@@ -389,7 +389,6 @@ export const renderCheckout = ({
     <CheckoutProvider
       clientSecret={checkout.client_secret}
       initialCheckout={checkout}
-      serverURL={API_URL}
     >
       <CheckoutFormProvider locale={locale}>
         <CheckoutPage embed={embed} theme={theme} locale={locale} />

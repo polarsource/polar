@@ -1,17 +1,15 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
-import { API_VERSION } from '@polar-sh/client'
+import { act, render, screen } from '@testing-library/react'
 import { useEffect } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createCheckout } from '../test-utils/makeCheckout'
 
-const { mockClient, mockCreateClient } = vi.hoisted(() => ({
-  mockClient: {
-    GET: vi.fn(),
+const { mockClient, mockCreateClient } = vi.hoisted(() => {
+  const mockClient = {
     POST: vi.fn(),
     PATCH: vi.fn(),
-  },
-  mockCreateClient: vi.fn(),
-}))
+  }
+  return { mockClient, mockCreateClient: vi.fn(() => mockClient) }
+})
 
 vi.mock('@polar-sh/client', async () => {
   const actual =
@@ -41,7 +39,7 @@ const fail = (error: { error: string; detail: unknown }, status = 422) => ({
 })
 
 const renderProvider = (
-  props: Partial<React.ComponentProps<typeof CheckoutProvider>> = {},
+  props: Pick<React.ComponentProps<typeof CheckoutProvider>, 'initialCheckout'>,
 ) => {
   const ctxRef: { current: CheckoutContextProps | null } = { current: null }
 
@@ -64,69 +62,8 @@ const renderProvider = (
 
 describe('CheckoutProvider', () => {
   beforeEach(() => {
-    mockClient.GET.mockReset()
     mockClient.POST.mockReset()
     mockClient.PATCH.mockReset()
-    mockCreateClient.mockReset()
-    mockCreateClient.mockImplementation(() => mockClient)
-  })
-
-  describe('baseUrl resolution', () => {
-    const versionHeaders = { 'Polar-Version': API_VERSION }
-
-    it('uses production by default', () => {
-      renderProvider({ initialCheckout: createCheckout() })
-      expect(mockCreateClient).toHaveBeenCalledWith(
-        'https://api.polar.sh',
-        undefined,
-        versionHeaders,
-      )
-    })
-
-    it('uses sandbox when server=sandbox', () => {
-      renderProvider({ server: 'sandbox', initialCheckout: createCheckout() })
-      expect(mockCreateClient).toHaveBeenCalledWith(
-        'https://sandbox-api.polar.sh',
-        undefined,
-        versionHeaders,
-      )
-    })
-
-    it('uses production when server=production', () => {
-      renderProvider({
-        server: 'production',
-        initialCheckout: createCheckout(),
-      })
-      expect(mockCreateClient).toHaveBeenCalledWith(
-        'https://api.polar.sh',
-        undefined,
-        versionHeaders,
-      )
-    })
-
-    it('uses serverURL when provided (stripping trailing /v1)', () => {
-      renderProvider({
-        serverURL: 'https://custom.example.com/v1',
-        initialCheckout: createCheckout(),
-      })
-      expect(mockCreateClient).toHaveBeenCalledWith(
-        'https://custom.example.com',
-        undefined,
-        versionHeaders,
-      )
-    })
-
-    it('uses serverURL verbatim when it has no /v1 suffix', () => {
-      renderProvider({
-        serverURL: 'https://custom.example.com',
-        initialCheckout: createCheckout(),
-      })
-      expect(mockCreateClient).toHaveBeenCalledWith(
-        'https://custom.example.com',
-        undefined,
-        versionHeaders,
-      )
-    })
   })
 
   describe('initial render', () => {
@@ -135,56 +72,6 @@ describe('CheckoutProvider', () => {
       const getCtx = renderProvider({ initialCheckout })
 
       expect(screen.getByTestId('ready')).toBeInTheDocument()
-      expect(getCtx().checkout.id).toBe('ch_initial')
-      expect(mockClient.GET).not.toHaveBeenCalled()
-    })
-
-    it('fetches the checkout and renders children once it resolves', async () => {
-      const fetched = createCheckout({ id: 'ch_fetched' })
-      mockClient.GET.mockResolvedValue(ok(fetched))
-
-      const getCtx = renderProvider()
-
-      await waitFor(() => {
-        expect(screen.getByTestId('ready')).toBeInTheDocument()
-        expect(getCtx().checkout.id).toBe('ch_fetched')
-      })
-      expect(mockClient.GET).toHaveBeenCalledWith(
-        '/v1/checkouts/client/{client_secret}',
-        { params: { path: { client_secret: 'cs_test' } } },
-      )
-    })
-  })
-
-  describe('refresh', () => {
-    it('calls GET and updates the checkout on success', async () => {
-      const initialCheckout = createCheckout({ id: 'ch_initial' })
-      const refreshed = createCheckout({ id: 'ch_refreshed' })
-      mockClient.GET.mockResolvedValue(ok(refreshed))
-
-      const getCtx = renderProvider({ initialCheckout })
-
-      await act(async () => {
-        const result = await getCtx().refresh()
-        expect(result.ok).toBe(true)
-      })
-
-      expect(getCtx().checkout.id).toBe('ch_refreshed')
-    })
-
-    it('returns an error Result when the API rejects', async () => {
-      const initialCheckout = createCheckout({ id: 'ch_initial' })
-      mockClient.GET.mockResolvedValue(
-        fail({ error: 'ResourceNotFound', detail: 'not found' }, 404),
-      )
-
-      const getCtx = renderProvider({ initialCheckout })
-
-      await act(async () => {
-        const result = await getCtx().refresh()
-        expect(result.ok).toBe(false)
-      })
-
       expect(getCtx().checkout.id).toBe('ch_initial')
     })
   })

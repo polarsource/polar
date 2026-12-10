@@ -26,7 +26,7 @@ import {
   type ProductCheckoutPublic,
 } from '@/checkout/guards'
 import { useCheckoutFulfillmentListener } from '@/checkout/hooks'
-import { useCheckout, useCheckoutForm } from '@/checkout/providers'
+import { useCheckoutForm } from '@/checkout/providers'
 import type { schemas } from '@polar-sh/client'
 import { AcceptedLocale } from '@polar-sh/i18n'
 import { Alert, Avatar } from '@polar-sh/orbit'
@@ -81,7 +81,6 @@ const Checkout = ({
   theme: _theme,
   locale: _locale,
 }: CheckoutProps) => {
-  const { client } = useCheckout()
   const {
     checkout,
     form,
@@ -150,10 +149,7 @@ const Checkout = ({
     () => confirmLoading || fullLoading,
     [confirmLoading, fullLoading],
   )
-  const [listenFulfillment, fullfillmentLabel] = useCheckoutFulfillmentListener(
-    client,
-    checkout,
-  )
+  const [listenFulfillment, fullfillmentLabel] = useCheckoutFulfillmentListener(checkout)
   const label = useMemo(
     () => fullfillmentLabel || loadingLabel,
     [fullfillmentLabel, loadingLabel],

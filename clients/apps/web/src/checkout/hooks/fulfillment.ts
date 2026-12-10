@@ -1,12 +1,12 @@
 'use client'
 
-import type { Client, schemas } from '@polar-sh/client'
+import type { schemas } from '@polar-sh/client'
 import { useCallback, useState } from 'react'
 
-import { createSSEListener } from '../utils/sse'
+import { getPublicServerURL } from '@/utils/api'
+import { createSSEListener } from '@/utils/sse'
 
 export const useCheckoutFulfillmentListener = (
-  client: Client,
   checkout: schemas['CheckoutPublic'],
   maxWaitingTimeMs: number = 15000,
 ): [() => Promise<void>, string | null] => {
@@ -14,7 +14,9 @@ export const useCheckoutFulfillmentListener = (
 
   const fulfillmentListener = useCallback(async () => {
     return await new Promise<void>((resolve, reject) => {
-      const url = `${client.baseUrl}/v1/checkouts/client/${checkout.client_secret}/stream`
+      const url = getPublicServerURL(
+        `/v1/checkouts/client/${checkout.client_secret}/stream`,
+      )
       const [checkoutEvents, listen] = createSSEListener(url)
       const controller = listen()
 
@@ -76,7 +78,7 @@ export const useCheckoutFulfillmentListener = (
         reject()
       }, maxWaitingTimeMs)
     })
-  }, [client, checkout, maxWaitingTimeMs])
+  }, [checkout, maxWaitingTimeMs])
 
   return [fulfillmentListener, fulfillmentLabel]
 }

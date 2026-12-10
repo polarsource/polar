@@ -349,11 +349,6 @@
       "apps/web/src/components/Subscriptions/SubscriptionActivityList.tsx"
     ]
   },
-  "CircleGauge": {
-    "source": "lucide",
-    "original": "CircleGauge",
-    "files": []
-  },
   "CircleQuestionMark": {
     "source": "lucide",
     "original": "CircleQuestionMark",
@@ -791,11 +786,6 @@
       "apps/web/src/components/Subscriptions/SubscriptionActivityList.tsx"
     ]
   },
-  "Radio": {
-    "source": "lucide",
-    "original": "Radio",
-    "files": []
-  },
   "RefreshCw": {
     "source": "lucide",
     "original": "RefreshCw",
@@ -1006,16 +996,6 @@
       "apps/web/src/components/DashboardOverview/OverviewQuickActions.tsx",
       "apps/web/src/components/PaymentMethodDisplay.tsx"
     ]
-  },
-  "WalletCards": {
-    "source": "lucide",
-    "original": "WalletCards",
-    "files": []
-  },
-  "WandSparkles": {
-    "source": "lucide",
-    "original": "WandSparkles",
-    "files": []
   },
   "X": {
     "source": "lucide",

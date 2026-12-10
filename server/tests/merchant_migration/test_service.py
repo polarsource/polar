@@ -1,7 +1,8 @@
+import hashlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
-from typing import Any, cast
+from typing import IO, Any, cast
 from unittest.mock import Mock
 from uuid import UUID
 
@@ -17,12 +18,16 @@ from sqlalchemy.orm import selectinload
 
 from polar.auth.models import AuthSubject
 from polar.benefit.repository import BenefitRepository
+from polar.benefit.strategies.downloadables.properties import (
+    BenefitDownloadablesProperties,
+)
 from polar.config import Environment, settings
 from polar.customer.repository import CustomerRepository
 from polar.customer.service import customer as customer_service
 from polar.discount.service import discount as discount_service
 from polar.email.schemas import MerchantMigrationSwitchReadyEmail
 from polar.enums import PaymentProcessor
+from polar.file.s3 import S3_SERVICES
 from polar.kit import encryption
 from polar.kit.encryption import LocalKeyProvider
 from polar.kit.pagination import PaginationParams
@@ -32,9 +37,11 @@ from polar.merchant_migration.adapters.lemon_squeezy import (
     LemonSqueezyAdapter,
     LemonSqueezyStoreRequired,
 )
+from polar.merchant_migration.benefits import FileCopyFailed
 from polar.merchant_migration.canonical import (
     CanonicalAccount,
     CanonicalBenefit,
+    CanonicalBenefitFile,
     CanonicalCollectionMethod,
     CanonicalCustomer,
     CanonicalDiscountDuration,
@@ -123,6 +130,7 @@ from polar.models import (
 )
 from polar.models.checkout import CheckoutStatus
 from polar.models.discount import DiscountDuration
+from polar.models.file import FileServiceTypes
 from polar.models.merchant_migration import (
     MerchantMigrationImportScope,
     MerchantMigrationSourcePlatform,
@@ -6850,6 +6858,35 @@ def _license_benefit() -> CanonicalBenefit:
     )
 
 
+def _file_benefit(*file_names: str) -> CanonicalBenefit:
+    return CanonicalBenefit(
+        source_id="1:downloadables:10",
+        kind="downloadables",
+        description="Sample pack",
+        product_source_ids=["variant_lifetime"],
+        files=[
+            CanonicalBenefitFile(source_id=name, name=name, size=4)
+            for name in file_names
+        ],
+    )
+
+
+def _stub_downloads(mocker: MockerFixture, failing: dict[str, int]) -> None:
+    """Files named in ``failing`` answer with that status; the rest download."""
+
+    async def download(url: str, buffer: IO[bytes]) -> tuple[int, Any]:
+        status = failing.get(url.rsplit("/", 1)[-1])
+        if status is not None:
+            raise FileCopyFailed(status)
+        buffer.write(b"data")
+        return 4, hashlib.sha256(b"data")
+
+    mocker.patch("polar.merchant_migration.benefits._download", new=download)
+    s3 = mocker.Mock()
+    s3.get_head_or_raise.return_value = {}
+    mocker.patch.dict(S3_SERVICES, {FileServiceTypes.downloadable: s3})
+
+
 async def _lemon_squeezy_imported_migration(
     mocker: MockerFixture,
     session: AsyncSession,
@@ -6884,6 +6921,9 @@ def _benefits_adapter(
 ) -> None:
     adapter = mocker.Mock(spec=LemonSqueezyAdapter)
     adapter.list_purchases = mocker.AsyncMock(return_value=(purchases or [], False))
+    adapter.file_download_url = mocker.AsyncMock(
+        side_effect=lambda file_source_id: f"https://files.test/{file_source_id}"
+    )
     mocker.patch.object(
         service, "_benefits_adapter", new=mocker.AsyncMock(return_value=adapter)
     )
@@ -7455,3 +7495,180 @@ class TestExecuteBenefits:
         await create_benefit_grant(save_fixture, late_buyer, benefit)
         listed = await service.get_benefits(session, auth_subject, migration.id)
         assert listed.past_buyers_granted == 0
+
+    @pytest.mark.auth
+    async def test_skips_a_file_that_fails_to_download(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+        redis: Redis,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        record_repository = MerchantMigrationRecordRepository.from_session(session)
+        await record_repository.upsert(
+            migration, organization, _file_benefit("broken.zip", "manual.pdf")
+        )
+        _benefits_adapter(
+            mocker,
+            purchases=[
+                CanonicalPurchase(
+                    source_id="order_1",
+                    product_source_id="variant_lifetime",
+                    email="bob@example.com",
+                    name="Bob",
+                    license_key=None,
+                )
+            ],
+        )
+        _stub_downloads(mocker, {"broken.zip": 403})
+        mocker.patch("polar.merchant_migration.service.enqueue_job")
+        mocker.patch("polar.benefit.grant.service.enqueue_job")
+        await service.set_up_benefits(
+            session,
+            auth_subject,
+            migration.id,
+            MerchantMigrationBenefitsCreate(
+                ids=["1:license_keys:3:1:year", "1:downloadables:10"],
+                grant_past_purchases=True,
+            ),
+        )
+
+        for _ in range(5):
+            await service.execute_benefits(
+                session, redis, migration.id, _run(migration)
+            )
+
+        assert migration.operation is not None
+        assert migration.operation.status == MerchantMigrationOperationStatus.done
+        benefit = await BenefitRepository.from_session(
+            session
+        ).get_by_external_id_and_organization(
+            "lemon_squeezy:1:downloadables:10", organization.id
+        )
+        assert benefit is not None
+        assert (
+            len(cast(BenefitDownloadablesProperties, benefit.properties)["files"]) == 1
+        )
+        record = await record_repository.get_by_source(
+            organization_id=organization.id,
+            type=MerchantMigrationRecordType.benefit,
+            source_id="1:downloadables:10",
+        )
+        assert record is not None
+        assert record.status == MerchantMigrationRecordStatus.failed
+        assert record.target_id == benefit.id
+        assert record.error is not None
+        assert "broken.zip" in record.error
+        assert "manual.pdf" not in record.error
+        license_benefit = await BenefitRepository.from_session(
+            session
+        ).get_by_external_id_and_organization(
+            "lemon_squeezy:1:license_keys:3:1:year", organization.id
+        )
+        assert license_benefit is not None
+        granted = await session.execute(
+            select(BenefitGrant.benefit_id).where(
+                BenefitGrant.benefit_id.in_([benefit.id, license_benefit.id])
+            )
+        )
+        assert set(granted.scalars().all()) == {benefit.id, license_benefit.id}
+
+    @pytest.mark.auth
+    async def test_goes_on_when_no_file_of_a_benefit_downloads(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+        redis: Redis,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        record_repository = MerchantMigrationRecordRepository.from_session(session)
+        await record_repository.upsert(
+            migration, organization, _file_benefit("broken.zip")
+        )
+        _benefits_adapter(mocker)
+        _stub_downloads(mocker, {"broken.zip": 403})
+        mocker.patch("polar.merchant_migration.service.enqueue_job")
+        await service.set_up_benefits(
+            session,
+            auth_subject,
+            migration.id,
+            MerchantMigrationBenefitsCreate(
+                ids=["1:downloadables:10", "1:license_keys:3:1:year"]
+            ),
+        )
+
+        for _ in range(5):
+            await service.execute_benefits(
+                session, redis, migration.id, _run(migration)
+            )
+
+        assert migration.operation is not None
+        assert migration.operation.status == MerchantMigrationOperationStatus.done
+        benefit_repository = BenefitRepository.from_session(session)
+        assert (
+            await benefit_repository.get_by_external_id_and_organization(
+                "lemon_squeezy:1:downloadables:10", organization.id
+            )
+            is None
+        )
+        assert (
+            await benefit_repository.get_by_external_id_and_organization(
+                "lemon_squeezy:1:license_keys:3:1:year", organization.id
+            )
+            is not None
+        )
+        record = await record_repository.get_by_source(
+            organization_id=organization.id,
+            type=MerchantMigrationRecordType.benefit,
+            source_id="1:downloadables:10",
+        )
+        assert record is not None
+        assert record.status == MerchantMigrationRecordStatus.failed
+        assert record.target_id is None
+        assert record.error is not None
+        assert "broken.zip" in record.error
+
+    @pytest.mark.auth
+    async def test_retries_a_file_the_storage_failed_to_serve(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+        redis: Redis,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        await MerchantMigrationRecordRepository.from_session(session).upsert(
+            migration, organization, _file_benefit("busy.zip")
+        )
+        _benefits_adapter(mocker)
+        _stub_downloads(mocker, {"busy.zip": 503})
+        mocker.patch("polar.merchant_migration.service.enqueue_job")
+        mocker.patch("polar.merchant_migration.service.can_retry", return_value=True)
+        await service.set_up_benefits(
+            session,
+            auth_subject,
+            migration.id,
+            MerchantMigrationBenefitsCreate(ids=["1:downloadables:10"]),
+        )
+
+        with pytest.raises(RuntimeError):
+            await service.execute_benefits(
+                session, redis, migration.id, _run(migration)
+            )

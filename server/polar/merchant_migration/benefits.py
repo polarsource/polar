@@ -61,6 +61,7 @@ from polar.models import (
     File,
     LicenseKeyActivation,
     MerchantMigration,
+    MerchantMigrationRecord,
     Organization,
 )
 from polar.models.benefit import BenefitType
@@ -196,14 +197,40 @@ class MigrationBenefits:
         """Create one selected benefit not created yet, with its files, and add
         it to its products. Selected benefits that already exist are added to
         any product still missing them, like one imported later. False once
-        every selected benefit exists."""
+        every selected benefit exists.
+
+        A file the source refuses to serve is left out and named on the
+        benefit's record, for the merchant to upload by hand. A benefit none of
+        whose files could be copied isn't created, nor tried again."""
+        repository = MerchantMigrationRecordRepository.from_session(self.session)
         for proposal in await self.proposals():
-            if proposal.source.source_id not in selected:
+            source = proposal.source
+            if source.source_id not in selected:
                 continue
-            benefit = proposal.created or await self._create(proposal.source)
-            for product_id in proposal.product_ids:
-                await self._attach(product_id, benefit)
-            await self._mark_created(proposal.source, benefit)
+            record = await repository.get_by_source(
+                organization_id=self.organization.id,
+                type=MerchantMigrationRecordType.benefit,
+                source_id=source.source_id,
+            )
+            assert record is not None
+            benefit = proposal.created
+            failed_files: list[str] = []
+            if benefit is None:
+                if record.status == MerchantMigrationRecordStatus.failed:
+                    continue
+                benefit, failed_files = await self._create(source)
+            if benefit is None:
+                await repository.update(
+                    record,
+                    update_dict={
+                        "status": MerchantMigrationRecordStatus.failed,
+                        "error": _files_not_copied(failed_files, created=False),
+                    },
+                )
+            else:
+                for product_id in proposal.product_ids:
+                    await self._attach(product_id, benefit)
+                await self._mark_created(record, benefit, failed_files)
             if proposal.created is None:
                 self._proposals = None
                 return True
@@ -232,7 +259,12 @@ class MigrationBenefits:
                 return None
         return page + 1
 
-    async def _create(self, source: CanonicalBenefit) -> Benefit:
+    async def _create(
+        self, source: CanonicalBenefit
+    ) -> tuple[Benefit | None, list[str]]:
+        """The benefit, None when it has files and none could be copied, and
+        the names of the files left out."""
+        failed_files: list[str] = []
         create: (
             BenefitLicenseKeysCreate | BenefitDownloadablesCreate | BenefitCustomCreate
         )
@@ -271,7 +303,9 @@ class MigrationBenefits:
                 ),
             )
         else:
-            files = [await self._copy_file(file) for file in source.files]
+            files, failed_files = await self._copy_files(source)
+            if not files:
+                return None, failed_files
             create = BenefitDownloadablesCreate(
                 type=BenefitType.downloadables,
                 description=source.description,
@@ -280,20 +314,29 @@ class MigrationBenefits:
                     files=[file.id for file in files]
                 ),
             )
-        return await benefit_service.user_create(
+        benefit = await benefit_service.user_create(
             self.session, self.redis, create, self.auth_subject
         )
+        return benefit, failed_files
 
-    async def _mark_created(self, source: CanonicalBenefit, benefit: Benefit) -> None:
+    async def _mark_created(
+        self,
+        record: MerchantMigrationRecord,
+        benefit: Benefit,
+        failed_files: list[str],
+    ) -> None:
         """Also for a benefit that existed before precheck staged its row."""
         repository = MerchantMigrationRecordRepository.from_session(self.session)
-        record = await repository.get_by_source(
-            organization_id=self.organization.id,
-            type=MerchantMigrationRecordType.benefit,
-            source_id=source.source_id,
-        )
-        assert record is not None
-        if record.status == MerchantMigrationRecordStatus.pending:
+        if failed_files:
+            await repository.update(
+                record,
+                update_dict={
+                    "status": MerchantMigrationRecordStatus.failed,
+                    "target_id": benefit.id,
+                    "error": _files_not_copied(failed_files, created=True),
+                },
+            )
+        elif record.status == MerchantMigrationRecordStatus.pending:
             await repository.update(
                 record,
                 update_dict={
@@ -313,6 +356,28 @@ class MigrationBenefits:
         await product_service.update_benefits(
             self.session, product, [*benefit_ids, benefit.id], self.auth_subject
         )
+
+    async def _copy_files(
+        self, source: CanonicalBenefit
+    ) -> tuple[list[File], list[str]]:
+        """The copied files, and the names of those the source refused to
+        serve. Any other failure is raised, so the run is retried."""
+        files: list[File] = []
+        failed: list[str] = []
+        for file in source.files:
+            try:
+                files.append(await self._copy_file(file))
+            except FileCopyFailed as error:
+                if not error.is_permanent:
+                    raise
+                log.warning(
+                    "merchant_migration.benefit_file_not_copied",
+                    organization_id=self.organization.id,
+                    file_source_id=file.source_id,
+                    status_code=error.status_code,
+                )
+                failed.append(file.name)
+        return files, failed
 
     async def _copy_file(self, source: CanonicalBenefitFile) -> File:
         """Stream the file through a temporary file, so a large download never
@@ -518,7 +583,27 @@ async def keep_key_state(
 
 class FileCopyFailed(Exception):
     def __init__(self, status_code: int) -> None:
+        self.status_code = status_code
         super().__init__(f"Downloading a file failed with status {status_code}.")
+
+    @property
+    def is_permanent(self) -> bool:
+        """The source refuses the file, like an expired or deleted one: a
+        retry gets the same answer."""
+        return self.status_code < 500 and self.status_code != 429
+
+
+def _files_not_copied(names: Sequence[str], *, created: bool) -> str:
+    listed = ", ".join(names)
+    if created:
+        return (
+            f"Couldn't copy {listed} from Lemon Squeezy. "
+            "Upload the missing files to the benefit by hand."
+        )
+    return (
+        f"Couldn't copy {listed} from Lemon Squeezy, so the benefit wasn't "
+        "created. Create it by hand and upload the files."
+    )
 
 
 async def _download(url: str, buffer: IO[bytes]) -> tuple[int, "hashlib._Hash"]:

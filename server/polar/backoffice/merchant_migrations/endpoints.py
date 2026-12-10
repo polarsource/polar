@@ -497,13 +497,19 @@ async def get_migration(
     rates = await merchant_migrations_service.usd_rates(redis, [breakdown])
     triage = attention(migration, records.failed)
     current = current_pan_step(migration)
+    # Benefits stay out of the import tally, but a file they left out is listed.
+    failed_total = sum(
+        count
+        for (_, _, status), count in counts.items()
+        if status == MerchantMigrationRecordStatus.failed
+    )
     failed = (
         await record_repository.list_by_migration_and_status(
             migration.id,
             MerchantMigrationRecordStatus.failed,
             limit=FAILED_RECORDS_LIMIT,
         )
-        if records.failed
+        if failed_total
         else []
     )
 
@@ -619,7 +625,7 @@ async def get_migration(
                 with tag.div(classes="flex flex-col gap-2"):
                     with tag.h2(classes="text-xl"):
                         text("Failed records")
-                    views.failed_records_table(failed, records.failed)
+                    views.failed_records_table(failed, failed_total)
 
 
 @router.get("/{id}/close", name="merchant_migrations:confirm_close")

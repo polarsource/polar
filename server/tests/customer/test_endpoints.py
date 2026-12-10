@@ -36,6 +36,7 @@ from tests.fixtures.random_objects import (
     create_benefit,
     create_benefit_grant,
     create_customer,
+    create_member,
     create_meter,
     create_order,
     create_organization,
@@ -1204,6 +1205,41 @@ class TestGetState:
             assert "external_product_id" not in subscription
             assert "external_benefit_id" not in grant
             assert "external_meter_id" not in customer_meter
+
+    @pytest.mark.api_version(V2026_10, V2027_01)
+    @pytest.mark.auth
+    async def test_member_grant(
+        self,
+        api_version: APIVersion,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+        customer: Customer,
+        benefit_organization: Benefit,
+    ) -> None:
+        member = await create_member(
+            save_fixture,
+            customer=customer,
+            organization=organization,
+            external_id="member_1",
+        )
+        await create_benefit_grant(
+            save_fixture, customer, benefit_organization, granted=True, member=member
+        )
+        session.expunge_all()
+
+        response = await client.get(f"/v1/customers/{customer.id}/state")
+
+        assert response.status_code == 200
+        [grant] = response.json()["granted_benefits"]
+        if api_version == V2027_01:
+            assert grant["member_id"] == str(member.id)
+            assert grant["external_member_id"] == "member_1"
+        else:
+            assert "member_id" not in grant
+            assert "external_member_id" not in grant
 
     @pytest.mark.api_version(V2027_01)
     @pytest.mark.auth

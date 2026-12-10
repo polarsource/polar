@@ -1,8 +1,10 @@
+import json
 from typing import Any
 
 import pytest
 from pydantic import ValidationError
 from pytest_mock import MockerFixture
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from polar.auth.models import AuthSubject, is_user
@@ -21,14 +23,26 @@ from polar.member.repository import MemberRepository
 from polar.models import Customer, Organization, User, UserOrganization
 from polar.models.customer import CustomerType
 from polar.models.member import Member, MemberRole
-from polar.models.webhook_endpoint import CustomerWebhookEventType, WebhookEventType
+from polar.models.webhook_endpoint import (
+    CustomerWebhookEventType,
+    WebhookEndpoint,
+    WebhookEventType,
+    WebhookFormat,
+)
+from polar.models.webhook_event import WebhookEvent
+from polar.outpost.schemas import to_epoch_microseconds
 from polar.postgres import AsyncSession
 from polar.redis import Redis
+from polar.reducer.service import reducer as reducer_service
 from polar.tax.tax_id import TaxIDFormat
-from polar.version import V2026_04, V2026_10
+from polar.version import V2026_04, V2026_10, V2027_01
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
-from tests.fixtures.random_objects import create_customer, create_member
+from tests.fixtures.random_objects import (
+    create_customer,
+    create_member,
+    webhook_endpoint_secret,
+)
 
 
 @pytest.mark.anyio
@@ -1918,6 +1932,47 @@ class TestWebhook:
         )
 
         assert send_mock.call_count == 1
+
+    @pytest.mark.parametrize("api_version", [V2026_10, V2027_01])
+    async def test_state_changed_state_version(
+        self,
+        api_version: APIVersion,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        mocker.patch("polar.webhook.service.enqueue_job")
+        endpoint = WebhookEndpoint(
+            url="https://example.com/hook",
+            format=WebhookFormat.raw,
+            organization=organization,
+            **await webhook_endpoint_secret("mysecret"),
+            events=[WebhookEventType.customer_state_changed],
+            api_version=api_version,
+        )
+        await save_fixture(endpoint)
+
+        await customer_service.webhook(
+            session, redis, WebhookEventType.customer_state_changed, customer
+        )
+
+        event = (
+            await session.execute(
+                select(WebhookEvent).where(
+                    WebhookEvent.webhook_endpoint_id == endpoint.id
+                )
+            )
+        ).scalar_one()
+        assert event.payload is not None
+        payload = json.loads(event.payload)
+        if api_version == V2027_01:
+            database_now = await reducer_service.get_database_now(session)
+            assert payload["state_version"] == to_epoch_microseconds(database_now)
+        else:
+            assert "state_version" not in payload
 
 
 @pytest.mark.anyio

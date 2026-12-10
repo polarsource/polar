@@ -431,7 +431,6 @@ class TestCreateSubscription:
     async def test_already_active_subscription(
         self,
         client: AsyncClient,
-        api_version: APIVersion,
         save_fixture: SaveFixture,
         user_organization: UserOrganization,
         product: Product,
@@ -459,12 +458,8 @@ class TestCreateSubscription:
             },
         )
 
-        if api_version == V2027_01:
-            assert response.status_code == 409
-            assert response.json()["error"] == "AlreadyActiveSubscription"
-        else:
-            assert response.status_code == 422
-            assert response.json()["detail"][0]["loc"] == ["body", "customer_id"]
+        assert response.status_code == 409
+        assert response.json()["error"] == "AlreadyActiveSubscription"
 
     async def test_anonymous(
         self,

@@ -16,7 +16,6 @@ class CustomerOrganizationService(ResourceServiceReader[Organization]):
             .where(
                 Organization.can_authenticate,
                 Organization.platform_id.is_(None),
-                Organization.slug == slug,
             )
             .options(
                 selectinload(
@@ -31,8 +30,22 @@ class CustomerOrganizationService(ResourceServiceReader[Organization]):
                 )
             )
         )
-        result = await session.execute(statement)
-        return result.unique().scalar_one_or_none()
+        result = await session.execute(statement.where(Organization.slug == slug))
+        organization = result.unique().scalar_one_or_none()
+        if organization is not None:
+            return organization
+
+        result = await session.execute(
+            statement.where(Organization.slug_history.contains([{"slug": slug}]))
+        )
+        return next(
+            (
+                organization
+                for organization in result.unique().scalars()
+                if organization.reserves_slug(slug)
+            ),
+            None,
+        )
 
 
 customer_organization = CustomerOrganizationService(Organization)

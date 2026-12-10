@@ -1,0 +1,27 @@
+server/polar/oauth2/constants.py
+  s_4cee75b811a29e::t_1e1a7d5ef5ce93 6
+server/tests/fixtures/random_objects.py
+  s_4cee75b811a29e::t_233c8f610d2a78 308,321
+  s_4cee75b811a29e::t_1e1a7d5ef5ce93 309
+server/polar/federation_policy/service.py
+  s_4cee75b811a29e::t_1e1a7d5ef5ce93 13-16,65
+  s_4cee75b811a29e::t_233c8f610d2a78 63,81
+server/tests/federation_policy/test_endpoints.py
+  s_4cee75b811a29e::t_1e1a7d5ef5ce93 219
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9c1127a607719fa77e418544d721cd34d498a149",
+  "prompts": {},
+  "sessions": {
+    "s_4cee75b811a29e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "22632f9d-2769-498e-aae3-ef3650276962",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

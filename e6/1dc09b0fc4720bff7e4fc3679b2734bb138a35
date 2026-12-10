@@ -1,0 +1,22 @@
+server/polar/models/organization.py
+  s_c227a5ed0cb1f4::t_6ff5564f14af37 619
+  s_c227a5ed0cb1f4::t_5dbc0410b1c48d 64,566-581,620,624-632
+server/migrations/versions/2026-12-08-1405_scope_organization_identifiers_to_platforms.py
+  s_c227a5ed0cb1f4::t_43f2e83f7d3910 1-92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e61dc09b0fc4720bff7e4fc3679b2734bb138a35",
+  "prompts": {},
+  "sessions": {
+    "s_c227a5ed0cb1f4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25505-c195-7301-ab2e-709c70218063",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": null
+    }
+  }
+}

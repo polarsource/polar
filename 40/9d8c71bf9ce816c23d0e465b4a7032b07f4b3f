@@ -1,0 +1,19 @@
+server/polar/oauth2/grants/token_exchange.py
+  s_4cee75b811a29e::t_26b565395b23a8 22,28,32-33,36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "409d8c71bf9ce816c23d0e465b4a7032b07f4b3f",
+  "prompts": {},
+  "sessions": {
+    "s_4cee75b811a29e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "22632f9d-2769-498e-aae3-ef3650276962",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

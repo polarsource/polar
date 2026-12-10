@@ -1,0 +1,57 @@
+server/tests/oauth2/grants/test_token_exchange.py
+  s_4cee75b811a29e::t_838d3a53c3d7fc 56,125,157-168,211
+  s_4cee75b811a29e::t_ef927e1fd3ea20 101,303
+  s_4cee75b811a29e::t_15d6584a0b6b41 406
+  s_4cee75b811a29e::t_cd3e5db372e398 372,374-382,386,390,394
+  s_4cee75b811a29e::t_20aac0c583469d 133-134
+  s_4cee75b811a29e::t_64248cbdbc82c0 127-132,135-156
+  s_4cee75b811a29e::t_ec3e2538469280 396-405,407-416
+  s_4cee75b811a29e::t_da1a1fe95b7f94 1-55,57-100,102-124,126,169-210,212-302,304-371,373,383-385,387-389,391-393,395
+server/polar/oauth2/grants/__init__.py
+  s_4cee75b811a29e::t_aafabac7f3074e 13,34
+server/polar/models/oauth2_token.py
+  s_4cee75b811a29e::t_20aac0c583469d 5,36
+  s_4cee75b811a29e::t_64248cbdbc82c0 35,37
+server/migrations/versions/2026-12-08-1153_add_oauth2_tokens_subject_token_expires_.py
+  s_4cee75b811a29e::t_20aac0c583469d 28
+  s_4cee75b811a29e::t_6ed5b0071a54ce 1-27,29-39
+server/tests/fixtures/random_objects.py
+  s_4cee75b811a29e::t_9cfcaa60362ff8 50,152,298-329
+  s_4cee75b811a29e::t_c7f9fa4324f56b 330-331
+server/polar/oauth2/constants.py
+  s_4cee75b811a29e::t_ef21355d9dfe77 23-27
+server/polar/oauth2/grants/token_exchange.py
+  s_4cee75b811a29e::t_ec3e2538469280 53,87,89,93,97-104,210
+  s_4cee75b811a29e::t_baff5e3c15065e 133
+  s_4cee75b811a29e::t_90f7319cbaabcd 1-19,23-27,34-35,37,39-52,54-72,74-86,88,90-92,94-96,105-113,116-130,139-140,142-151,159-177,181-186,189,196-206,208-209,212-217,219,223-238
+  s_4cee75b811a29e::t_838d3a53c3d7fc 29-31,114,134-138,141,211,218,220-221
+  s_4cee75b811a29e::t_64248cbdbc82c0 115,131-132,152-158,207,222
+  s_4cee75b811a29e::t_26b565395b23a8 22,28,32-33,36
+  s_4cee75b811a29e::t_5d5a0b288f2025 20-21,38,73,190-195
+  s_4cee75b811a29e::t_ef927e1fd3ea20 178-180
+  s_4cee75b811a29e::t_aafabac7f3074e 187-188
+server/tests/oauth2/service/test_oauth2_token.py
+  s_4cee75b811a29e::t_64248cbdbc82c0 322-353
+server/polar/oauth2/repository.py
+  s_4cee75b811a29e::t_5d5a0b288f2025 2,7,15,20,107-133
+  s_4cee75b811a29e::t_64248cbdbc82c0 177-179
+  s_4cee75b811a29e::t_838d3a53c3d7fc 136-148
+  s_4cee75b811a29e::t_a1102c8419436d 134-135,149-150
+  s_4cee75b811a29e::t_a07b64313003e6 176
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e045a4fc7ac699b094f9ae0fb8275a8eacfecc88",
+  "prompts": {},
+  "sessions": {
+    "s_4cee75b811a29e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "22632f9d-2769-498e-aae3-ef3650276962",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": null
+    }
+  }
+}

@@ -1,0 +1,95 @@
+server/polar/models/organization.py
+  s_c227a5ed0cb1f4::t_5dbc0410b1c48d 64,571-586,629-637
+  s_c227a5ed0cb1f4::t_75655e8bab55e4 75-79,988-991,994-995
+server/migrations/versions/2026-12-09-0901_scope_organization_identifiers_to_platforms.py
+  s_c227a5ed0cb1f4::t_43f2e83f7d3910 1-3,5-15,17-92
+server/tests/checkout/test_endpoints.py
+  s_c227a5ed0cb1f4::t_382b1d13ec2cda 1489,1524
+clients/apps/web/src/components/Layout/Dashboard/DashboardSidebar.tsx
+  s_c227a5ed0cb1f4::t_d14136c209e8ec 58,83
+  s_c227a5ed0cb1f4::t_e8736b57f7885e 56-57,59
+server/polar/user/schemas.py
+  s_c227a5ed0cb1f4::t_e8736b57f7885e 34
+clients/apps/web/src/utils/user.ts
+  s_c227a5ed0cb1f4::t_d14136c209e8ec 59
+server/tests/customer_session/test_endpoints.py
+  s_c227a5ed0cb1f4::t_04c905b6f40061 6-13,40-42
+  s_c227a5ed0cb1f4::t_fd272808d6ba89 29-39,43-45
+clients/apps/web/src/hooks/dashboardOrganization.ts
+  s_c227a5ed0cb1f4::t_e8736b57f7885e 7,9
+  s_c227a5ed0cb1f4::t_d14136c209e8ec 8
+server/polar/customer_portal/service/organization.py
+  s_c227a5ed0cb1f4::t_e8736b57f7885e 18
+clients/apps/web/src/app/(main)/dashboard/[organization]/layout.tsx
+  s_c227a5ed0cb1f4::t_d14136c209e8ec 37,43
+  s_c227a5ed0cb1f4::t_77e52915d8b57c 36,38
+  s_c227a5ed0cb1f4::t_e8736b57f7885e 42,44
+server/polar/organization/schemas.py
+  s_c227a5ed0cb1f4::t_e8736b57f7885e 656
+server/tests/customer_portal/endpoints/test_organization.py
+  s_c227a5ed0cb1f4::t_3111265be2e1cf 5,12-30
+server/polar/checkout/schemas.py
+  s_c227a5ed0cb1f4::t_75655e8bab55e4 806-808
+clients/apps/web/src/app/(checkout)/checkout/[clientSecret]/confirmation/page.tsx
+  s_c227a5ed0cb1f4::t_04c905b6f40061 59-63
+server/tests/models/test_organization.py
+  s_c227a5ed0cb1f4::t_fd272808d6ba89 1-2,8,14-21
+  s_c227a5ed0cb1f4::t_24679939b66595 22-23
+server/tests/organization/test_endpoints.py
+  s_c227a5ed0cb1f4::t_330876de84e4a1 67,77-79
+  s_c227a5ed0cb1f4::t_2b19e3a5c21a4c 21,66,68-76,80-85
+server/polar/backoffice/customers/endpoints.py
+  s_c227a5ed0cb1f4::t_4824249e3411ed 843,847,885,889
+server/polar/integrations/plain/service.py
+  s_c227a5ed0cb1f4::t_ac0b54f7398874 238-269,684,994,1231-1232,1235
+  s_c227a5ed0cb1f4::t_04c905b6f40061 235-237,1225-1229
+clients/packages/checkout/src/test-utils/makeCheckout.ts
+  s_c227a5ed0cb1f4::t_75655e8bab55e4 200
+clients/apps/web/src/utils/customerPortalPath.ts
+  s_c227a5ed0cb1f4::t_fd272808d6ba89 1-6
+server/tests/user/test_endpoints.py
+  s_c227a5ed0cb1f4::t_b647308133f3b1 148,181
+server/polar/organization/service.py
+  s_c227a5ed0cb1f4::t_e8736b57f7885e 415-417
+server/polar/customer_session/endpoints.py
+  s_c227a5ed0cb1f4::t_75655e8bab55e4 4
+  s_c227a5ed0cb1f4::t_04c905b6f40061 34-37
+clients/apps/web/src/hooks/checkout.ts
+  s_c227a5ed0cb1f4::t_04c905b6f40061 83-87
+server/polar/customer_session/service.py
+  s_c227a5ed0cb1f4::t_75655e8bab55e4 23,53-54
+clients/apps/web/src/hooks/checkout.test.ts
+  s_c227a5ed0cb1f4::t_75655e8bab55e4 40
+  s_c227a5ed0cb1f4::t_8df342d0437115 209-215
+server/polar/user/endpoints.py
+  s_c227a5ed0cb1f4::t_e8736b57f7885e 94
+server/polar/backoffice/organizations_v2/endpoints.py
+  s_c227a5ed0cb1f4::t_b647308133f3b1 3455-3457
+server/polar/organization/repository.py
+  s_c227a5ed0cb1f4::t_b647308133f3b1 196-200
+  s_c227a5ed0cb1f4::t_e8736b57f7885e 203,216,238
+docs/openapi/2027-01.openapi.json
+  s_c227a5ed0cb1f4::t_30ca4b87285f13 21557-21566,40838-40842,40870,59673-59694
+clients/packages/client/src/v1.ts
+  s_c227a5ed0cb1f4::t_548ede156d3fb1 16418-16422,27773-27783,29551-29552,36348-36349,64103-64111
+docs/openapi/2026-04.openapi.json
+  s_c227a5ed0cb1f4::t_d15c567f1afefa 19621-19630,55968-55989
+docs/openapi/2026-10.openapi.json
+  s_c227a5ed0cb1f4::t_0cdc814ea6712c 19621-19630,55994-56015
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4684ba0e8bb95f3d75d6b5523c6a281132ee3464",
+  "prompts": {},
+  "sessions": {
+    "s_c227a5ed0cb1f4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25505-c195-7301-ab2e-709c70218063",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": null
+    }
+  }
+}

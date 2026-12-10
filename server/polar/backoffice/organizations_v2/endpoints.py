@@ -3435,6 +3435,7 @@ async def edit_organization(
     request: Request,
     organization_id: UUID4,
     session: AsyncSession = Depends(get_db_session),
+    user_session: BackofficeUserSession = Depends(get_admin),
 ) -> HXRedirectResponse | None:
     """Edit organization details."""
     repository = OrganizationRepository(session)
@@ -3455,7 +3456,7 @@ async def edit_organization(
                 data, context={"current_slug": organization.slug}
             )
             organization = await organization_service.update_slug(
-                session, organization, form.slug
+                session, organization, form.slug, user=user_session.user
             )
             organization = await repository.update(
                 organization,

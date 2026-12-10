@@ -18,7 +18,7 @@ from polar.enums import (
     SubscriptionRecurringInterval,
     TaxBehaviorOption,
 )
-from polar.exceptions import PolarRequestValidationError
+from polar.exceptions import PolarError, PolarRequestValidationError
 from polar.integrations.stripe.account_risk import (
     MerchantRiskSignal,
     UnknownAccountRiskEvaluation,
@@ -33,6 +33,7 @@ from polar.models import (
     OrganizationDomain,
     OrganizationRiskSignal,
     PayoutAccount,
+    Platform,
     Product,
     User,
     UserOrganization,
@@ -998,6 +999,160 @@ class TestUpdateEmail:
         assert (
             await organization_email_service.get_current(session, organization) is None
         )
+
+
+@pytest.mark.anyio
+class TestUpdateSlug:
+    async def test_without_orders_releases_the_old_slug(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        user: User,
+    ) -> None:
+        organization.slug = "old-slug"
+        await save_fixture(organization)
+
+        await organization_service.update_slug(
+            session, organization, "new-slug", user=user
+        )
+
+        assert organization.slug == "new-slug"
+        assert organization.customer_invoice_prefix == "NEW-SLUG"
+        [entry] = organization.slug_history
+        assert entry["slug"] == "old-slug"
+        assert entry["user_id"] == str(user.id)
+        assert "released_at" in entry
+        repository = OrganizationRepository.from_session(session)
+        assert await repository.slug_exists("old-slug") is False
+
+    async def test_with_a_zero_amount_order_reserves_the_old_slug(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        customer: Customer,
+        user: User,
+    ) -> None:
+        organization.slug = "old-slug"
+        await save_fixture(organization)
+        await create_order(save_fixture, customer=customer, subtotal_amount=0)
+
+        await organization_service.update_slug(
+            session, organization, "new-slug", user=user
+        )
+
+        assert organization.slug == "new-slug"
+        assert organization.customer_invoice_prefix == "NEW-SLUG"
+        [entry] = organization.slug_history
+        assert "released_at" not in entry
+        repository = OrganizationRepository.from_session(session)
+        assert await repository.slug_exists("old-slug") is True
+
+    async def test_with_orders_allows_one_change(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        customer: Customer,
+        user: User,
+    ) -> None:
+        await create_order(save_fixture, customer=customer)
+        await organization_service.update_slug(
+            session, organization, "new-slug", user=user
+        )
+
+        with pytest.raises(PolarError) as e:
+            await organization_service.update_slug(
+                session, organization, "newer-slug", user=user
+            )
+
+        assert e.value.status_code == 403
+        assert organization.slug == "new-slug"
+
+    async def test_backoffice_changes_again(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        customer: Customer,
+        user: User,
+        backoffice_user: BackofficeUser,
+    ) -> None:
+        await create_order(save_fixture, customer=customer)
+        await organization_service.update_slug(
+            session, organization, "new-slug", user=user
+        )
+
+        await organization_service.update_slug(
+            session, organization, "newer-slug", user=backoffice_user
+        )
+
+        assert organization.slug == "newer-slug"
+        assert organization.slug_history[-1]["backoffice_user_id"] == str(
+            backoffice_user.id
+        )
+
+    async def test_rejects_a_slug_another_organization_reserves(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        organization_second: Organization,
+        user: User,
+    ) -> None:
+        organization_second.slug_history = [
+            {"slug": "reserved-slug", "changed_at": utc_now().isoformat()}
+        ]
+        await save_fixture(organization_second)
+
+        with pytest.raises(PolarRequestValidationError):
+            await organization_service.update_slug(
+                session, organization, "reserved-slug", user=user
+            )
+
+    async def test_backoffice_takes_back_a_slug_the_organization_reserves(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        customer: Customer,
+        user: User,
+        backoffice_user: BackofficeUser,
+    ) -> None:
+        organization.slug = "old-slug"
+        await save_fixture(organization)
+        await create_order(save_fixture, customer=customer)
+        await organization_service.update_slug(
+            session, organization, "new-slug", user=user
+        )
+
+        await organization_service.update_slug(
+            session, organization, "old-slug", user=backoffice_user
+        )
+
+        assert organization.slug == "old-slug"
+
+    async def test_ignores_a_reservation_on_another_platform(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        organization_second: Organization,
+        user: User,
+    ) -> None:
+        organization_second.slug_history = [
+            {"slug": "reserved-slug", "changed_at": utc_now().isoformat()}
+        ]
+        await save_fixture(organization_second)
+        organization.platform = Platform(name="Partner")
+        await save_fixture(organization)
+
+        await organization_service.update_slug(
+            session, organization, "reserved-slug", user=user
+        )
+
+        assert organization.slug == "reserved-slug"
 
 
 @pytest.mark.anyio

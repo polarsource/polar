@@ -140,6 +140,48 @@ interface GrantsSnapshot {
   version: number;
   benefits: SnapshotBenefit[];
 }
+// The fields of `customer.state_changed` Outpost applies, in API version 2027-01 or later.
+interface CustomerStateChanged {
+  state_version?: number;
+  data: {
+    id: string;
+    external_id: string | null;
+    deleted_at: string | null;
+    granted_benefits: {
+      benefit_id: string;
+      external_benefit_id: string | null;
+      member_id: string | null;
+      external_member_id: string | null;
+    }[];
+  };
+}
+
+/** The grants snapshots of a customer's state webhook: one for each of its IDs. */
+export const grantsSnapshots = (event: CustomerStateChanged): GrantsSnapshot[] => {
+  const version = event.state_version;
+  if (version === undefined)
+    throw new TypeError(
+      "customer.state_changed carries its state version from API version 2027-01",
+    );
+  const { id, external_id, deleted_at, granted_benefits } = event.data;
+  const benefits = granted_benefits.map((grant) => ({
+    id: grant.benefit_id,
+    external_id: grant.external_benefit_id,
+    member_id: grant.member_id,
+    external_member_id: grant.external_member_id,
+  }));
+  const identities: Pick<GrantsSnapshot, "customer_id" | "external_customer_id">[] = [
+    { customer_id: id, external_customer_id: null },
+  ];
+  if (external_id !== null)
+    identities.push({ customer_id: null, external_customer_id: external_id });
+  return identities.map((identity) => ({
+    ...identity,
+    customer_exists: deleted_at === null,
+    version,
+    benefits,
+  }));
+};
 interface Changes {
   changes: Snapshot[];
   grants?: GrantsSnapshot[];
@@ -693,6 +735,18 @@ export class Outpost {
         }
       );
     });
+  }
+
+  /**
+   * Applies a webhook event Polar sent, already checked with `validateEvent`. A
+   * `customer.state_changed` replaces the grants of a customer Outpost holds, so `benefit()`
+   * answers it before the next pull. Any other event is ignored.
+   */
+  async register(event: { type: string }): Promise<void> {
+    if (event.type !== "customer.state_changed") return;
+    const snapshots = grantsSnapshots(event as unknown as CustomerStateChanged);
+    this.requireRunning();
+    await Promise.all(snapshots.map((snapshot) => this.receiveGrants(snapshot, true, null)));
   }
 
   /** Wait for in-flight snapshot and customer fetch work. */
@@ -1344,6 +1398,7 @@ export class Outpost {
     if (!snapshot.customer_exists) {
       if (pulled && !(await this.requireRedis().exists(key))) return false;
       await this.backOff(missingKey, { forget: 2 * MAX_PULL_RETRY_DELAY });
+      await this.requireRedis().del(key);
       return false;
     }
     if (!Number.isSafeInteger(snapshot.version))

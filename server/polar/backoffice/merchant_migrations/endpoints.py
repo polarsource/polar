@@ -296,7 +296,7 @@ def _select_filter[E: StrEnum](
 ) -> None:
     with tag.select(
         name=name,
-        classes="select select-bordered",
+        classes="select select-bordered w-48",
         _="on change trigger submit on closest <form/>",
     ):
         with tag.option(value=""):

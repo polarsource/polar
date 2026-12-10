@@ -139,6 +139,12 @@ class EmitterBase(abc.ABC):
                 )
             )
             == 2,
+            # Outpost applies a customer's state webhook once it carries its version.
+            "state_webhooks": any(
+                model.name == "WebhookCustomerStateChangedPayload"
+                and any(field.name == "state_version" for field in model.fields)
+                for model in api.webhooks
+            ),
             "version": self.get_version_string(api),
             "webhook_event_types": self._get_webhook_event_types(api),
         }

@@ -51,6 +51,7 @@ from polar.v2027_01.services.products import ProductsAsync, ProductsSync
 from polar.v2027_01.services.refunds import RefundsAsync, RefundsSync
 from polar.v2027_01.services.subscriptions import SubscriptionsAsync, SubscriptionsSync
 from polar.v2027_01.services.webhooks import WebhooksAsync, WebhooksSync
+from polar.v2027_01.webhooks import WebhookPayload
 
 Environment = typing.Literal["production", "sandbox"]
 SERVERS: typing.Final[dict[Environment, str]] = {
@@ -280,6 +281,14 @@ class PolarAsync(PolarAsyncBase):
         """The benefit a customer holds, with its metadata, or None, from Outpost or the
         Polar API. With a member, a grant to that member or to the customer counts."""
         return await self._benefit(**selectors)
+
+    async def register(self, event: WebhookPayload) -> None:
+        """Apply a webhook event Polar sent, already checked with `validate_event`, to
+        Outpost: a `customer.state_changed` updates the customer's benefits before the next
+        pull. Without Outpost, or while Redis is out of reach, it does nothing: the pull
+        catches up. Raises ValueError for a `customer.state_changed` from an API version
+        before 2027-01."""
+        await self._register(event)
 
 
 __all__ = ["Actor", "Environment", "Polar", "PolarAsync"]

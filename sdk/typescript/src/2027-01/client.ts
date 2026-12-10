@@ -7,6 +7,7 @@ import type {
   References,
   CatalogReferencesOf,
 } from "../references";
+import type { WebhookPayload } from "./webhooks";
 
 import { ClientBase, ClientOptions, resolveBaseUrl, type RequestOptions } from "../base";
 import { PolarEventClient, type PolarEventOptions } from "../metering/client";
@@ -162,6 +163,7 @@ export function createPolar<Config extends HasCatalogReferences | undefined = un
     meter: (input: CustomerSelector & MeterSelector<CatalogReferencesOf<Config>>) =>
       events.meter(input),
     benefit: (input: ActorInput & BenefitSelector) => events.benefit(input),
+    register: (event: WebhookPayload) => events.register(event),
     flush: events.flush.bind(events),
     close: events.close.bind(events),
   };

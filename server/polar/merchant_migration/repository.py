@@ -230,6 +230,15 @@ class MerchantMigrationRepository(
         )
 
 
+def _copied_stripe_customer_id() -> ColumnElement[str]:
+    """Stripe records staged before `stripe_customer_id` existed carry it as
+    their source id."""
+    return func.coalesce(
+        MerchantMigrationRecord.canonical["stripe_customer_id"].astext,
+        MerchantMigrationRecord.source_id,
+    )
+
+
 def _merged_prices(
     current: CanonicalProduct, incoming: CanonicalProduct
 ) -> list[CanonicalPrice]:
@@ -575,16 +584,11 @@ class MerchantMigrationRecordRepository(
     async def get_imported_customer_ids_by_copied_stripe_id(
         self, organization_id: UUID, stripe_customer_ids: Collection[str]
     ) -> dict[str, UUID]:
-        """The Polar customer each copied Stripe customer was imported into.
-        Stripe records staged before `stripe_customer_id` existed carry it as
-        their source id."""
-        stripe_customer_id = MerchantMigrationRecord.canonical[
-            "stripe_customer_id"
-        ].astext
+        """The Polar customer each copied Stripe customer was imported into."""
         ids = bindparam(
             "stripe_customer_ids", list(stripe_customer_ids), type_=ARRAY(String)
         )
-        copied_id = func.coalesce(stripe_customer_id, MerchantMigrationRecord.source_id)
+        copied_id = _copied_stripe_customer_id()
         statement = (
             self.get_base_statement()
             .with_only_columns(copied_id, MerchantMigrationRecord.target_id)
@@ -601,6 +605,29 @@ class MerchantMigrationRecordRepository(
         return {
             copied: target_id
             for copied, target_id in result.all()
+            if target_id is not None
+        }
+
+    async def get_imported_customer_copied_stripe_ids(
+        self, migration_id: UUID
+    ) -> dict[UUID, str]:
+        """The copied Stripe customer of each customer this migration imported."""
+        copied_id = _copied_stripe_customer_id()
+        statement = (
+            self.get_base_statement()
+            .with_only_columns(MerchantMigrationRecord.target_id, copied_id)
+            .where(
+                MerchantMigrationRecord.merchant_migration_id == migration_id,
+                MerchantMigrationRecord.type == MerchantMigrationRecordType.customer,
+                MerchantMigrationRecord.status
+                == MerchantMigrationRecordStatus.imported,
+                MerchantMigrationRecord.target_id.is_not(None),
+            )
+        )
+        result = await self.session.execute(statement)
+        return {
+            target_id: copied
+            for target_id, copied in result.all()
             if target_id is not None
         }
 

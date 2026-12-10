@@ -1130,6 +1130,26 @@ class TestGetState:
             == benefit_organization.user_metadata
         )
 
+    @pytest.mark.auth
+    async def test_manually_revoked_grant(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        customer: Customer,
+        benefit_organization: Benefit,
+    ) -> None:
+        grant = await create_benefit_grant(
+            save_fixture, customer, benefit_organization, granted=True
+        )
+        grant.manually_revoked_at = utc_now()
+        await save_fixture(grant)
+
+        response = await client.get(f"/v1/customers/{customer.id}/state")
+
+        assert response.status_code == 200
+        assert response.json()["granted_benefits"] == []
+
     @pytest.mark.api_version(V2026_10, V2027_01)
     @pytest.mark.auth
     async def test_external_ids(

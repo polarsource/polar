@@ -4,7 +4,7 @@ import { ComponentProps, useCallback, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 
 export interface AvatarProps {
-  name: string | null | undefined
+  name: string
   avatar_url: string | null
   className?: string
   height?: number | undefined
@@ -76,7 +76,7 @@ const AvatarComponent = ({
         <>
           <ImageElement
             ref={imgRef}
-            alt={name ?? ''}
+            alt={name}
             src={avatar_url}
             height={height}
             width={width}
@@ -98,10 +98,7 @@ export const Avatar = (props: ComponentProps<typeof AvatarComponent>) => {
   return <AvatarComponent {...props} key={props.avatar_url} />
 }
 
-const getInitials = (fullName: string | null | undefined) => {
-  if (!fullName) {
-    return ''
-  }
+const getInitials = (fullName: string) => {
   const allNames = fullName
     .split('@')[0] // In case it's passed an email
     .replace(/[^a-zA-Z ]/g, ' ')

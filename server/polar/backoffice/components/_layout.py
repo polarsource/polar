@@ -151,7 +151,7 @@ def layout(
                             pass
                         text("Backoffice")
                         _environment_badge()
-                    command_palette_trigger()
+                    command_palette_trigger(request)
                     with menu(request, navigation, active_route_name):
                         pass
             command_palette(request, navigation)

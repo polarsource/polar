@@ -1040,7 +1040,12 @@ async def get_organization_detail(
                     has_open_appeal_case=appeal_case is not None and appeal_case_open,
                     risk_signals=risk_signals,
                 )
-                with overview.render(request):
+                with overview.render(
+                    request,
+                    below_profile=lambda: detail_view.render_startup_program_card(
+                        request
+                    ),
+                ):
                     pass
             elif section == "team":
                 team_section = TeamSection(organization)

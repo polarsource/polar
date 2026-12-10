@@ -15,6 +15,7 @@ from polar.kit.utils import utc_now
 from polar.models import BackofficeUserSession, Organization
 from polar.models.dispute import EVIDENCE_REVIEW_MARGIN
 from polar.models.organization import OrganizationStatus
+from polar.models.support_case import SupportCaseType
 from polar.postgres import AsyncSession, get_db_read_session
 
 from ..dependencies import get_admin
@@ -39,7 +40,8 @@ class Overview:
     my_open_cases: int
     dispute_deadlines: Sequence[tuple[date, int]]
     review_ages: Sequence[tuple[str, int]]
-    cases: Sequence[Row]
+    appeals: Sequence[Row]
+    disputes: Sequence[Row]
     organizations: Sequence[Organization]
 
 
@@ -218,16 +220,39 @@ def _render_overview(
         if overview is None or list_view is None:
             return
         _render_charts(overview)
+        cases_url = request.url_for("support_cases:list").include_query_params(
+            status="needs_action"
+        )
         with _section(
-            "Cases needing action",
-            request.url_for("support_cases:list").include_query_params(
-                status="needs_action", sort="evidence_due"
+            "Appeals needing action",
+            cases_url.include_query_params(type=SupportCaseType.review_appeal),
+        ):
+            if overview.appeals:
+                render_cases_table(
+                    request,
+                    overview.appeals,
+                    "recency",
+                    status="needs_action",
+                    type=SupportCaseType.review_appeal,
+                )
+            else:
+                _render_empty("No appeals need action.")
+        with _section(
+            "Disputes needing action",
+            cases_url.include_query_params(
+                type=SupportCaseType.dispute, sort="evidence_due"
             ),
         ):
-            if overview.cases:
-                render_cases_table(request, overview.cases, "evidence_due")
+            if overview.disputes:
+                render_cases_table(
+                    request,
+                    overview.disputes,
+                    "evidence_due",
+                    status="needs_action",
+                    type=SupportCaseType.dispute,
+                )
             else:
-                _render_empty("No cases need action.")
+                _render_empty("No disputes need action.")
         with _section(
             "Longest in review",
             request.url_for("organizations:list").include_query_params(status="review"),
@@ -298,15 +323,30 @@ async def overview(
     session: AsyncSession = Depends(get_db_read_session),
     user_session: BackofficeUserSession = Depends(get_admin),
 ) -> None:
-    def statement(status: str, due: str = "all", assigned: str = "all") -> Select[Row]:
+    def statement(
+        status: str,
+        due: str = "all",
+        assigned: str = "all",
+        case_type: str = "all",
+        sort: str = "recency",
+    ) -> Select[Row]:
         return cases_statement(
             status=status,
             due=due,
             assigned=assigned,
             assigned_user_id=user_session.user_id,
             viewer_user_id=user_session.user_id,
-            sort="evidence_due",
+            case_type=case_type,
+            sort=sort,
         )
+
+    async def cases_needing_action(
+        case_type: SupportCaseType, sort: str
+    ) -> Sequence[Row]:
+        result = await session.execute(
+            statement("needs_action", case_type=case_type, sort=sort).limit(LIST_LIMIT)
+        )
+        return result.all()  # type: ignore[return-value]
 
     async def count_cases(status: str, due: str = "all", assigned: str = "all") -> int:
         return (
@@ -327,7 +367,6 @@ async def overview(
     today = utc_now().date()
     list_view = OrganizationListView(session)
     organization_counts = await list_view.get_status_counts()
-    cases = await session.execute(statement("needs_action").limit(LIST_LIMIT))
     _render_overview(
         request,
         Overview(
@@ -342,7 +381,12 @@ async def overview(
                 for day in (today + timedelta(days=n) for n in range(DEADLINE_DAYS))
             ],
             review_ages=await list_view.get_review_age_counts(),
-            cases=cases.all(),  # type: ignore[arg-type]
+            appeals=await cases_needing_action(
+                SupportCaseType.review_appeal, "recency"
+            ),
+            disputes=await cases_needing_action(
+                SupportCaseType.dispute, "evidence_due"
+            ),
             organizations=await list_view.get_longest_in_review(LIST_LIMIT),
         ),
         list_view,

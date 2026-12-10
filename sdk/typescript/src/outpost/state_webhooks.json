@@ -1,0 +1,169 @@
+{
+  "event": {
+    "event_id": "event-1",
+    "type": "customer.state_changed",
+    "timestamp": "2026-12-10T12:00:00Z",
+    "api_version": "2027-01",
+    "state_version": 1796904000000000,
+    "data": {
+      "id": "customer-alice",
+      "created_at": "2026-12-01T12:00:00Z",
+      "modified_at": null,
+      "metadata": {},
+      "external_id": "alice",
+      "email": "alice@example.com",
+      "email_verified": true,
+      "type": "individual",
+      "name": null,
+      "billing_name": null,
+      "billing_address": null,
+      "tax_id": null,
+      "locale": null,
+      "organization_id": "org-1",
+      "default_payment_method_id": null,
+      "deleted_at": null,
+      "first_user_event_at": null,
+      "avatar_url": null,
+      "active_subscriptions": [],
+      "granted_benefits": [],
+      "active_meters": []
+    }
+  },
+  "grant": {
+    "id": "grant-1",
+    "created_at": "2026-12-01T12:00:00Z",
+    "modified_at": null,
+    "granted_at": "2026-12-01T12:00:00Z",
+    "benefit_id": "pro",
+    "external_benefit_id": null,
+    "member_id": null,
+    "external_member_id": null,
+    "benefit_type": "custom",
+    "benefit_metadata": {},
+    "properties": {}
+  },
+  "cases": [
+    {
+      "name": "a grant to the customer",
+      "data": {},
+      "grants": [{ "external_benefit_id": "pro-plan" }],
+      "snapshots": [
+        {
+          "customer_id": "customer-alice",
+          "external_customer_id": null,
+          "customer_exists": true,
+          "version": 1796904000000000,
+          "benefits": [
+            {
+              "id": "pro",
+              "external_id": "pro-plan",
+              "member_id": null,
+              "external_member_id": null
+            }
+          ]
+        },
+        {
+          "customer_id": null,
+          "external_customer_id": "alice",
+          "customer_exists": true,
+          "version": 1796904000000000,
+          "benefits": [
+            {
+              "id": "pro",
+              "external_id": "pro-plan",
+              "member_id": null,
+              "external_member_id": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a seat held by a member, with and without an external ID",
+      "data": {},
+      "grants": [
+        { "benefit_id": "seat", "member_id": "member-bob", "external_member_id": "bob" },
+        { "id": "grant-2", "benefit_id": "seat", "member_id": "member-carol" }
+      ],
+      "snapshots": [
+        {
+          "customer_id": "customer-alice",
+          "external_customer_id": null,
+          "customer_exists": true,
+          "version": 1796904000000000,
+          "benefits": [
+            {
+              "id": "seat",
+              "external_id": null,
+              "member_id": "member-bob",
+              "external_member_id": "bob"
+            },
+            {
+              "id": "seat",
+              "external_id": null,
+              "member_id": "member-carol",
+              "external_member_id": null
+            }
+          ]
+        },
+        {
+          "customer_id": null,
+          "external_customer_id": "alice",
+          "customer_exists": true,
+          "version": 1796904000000000,
+          "benefits": [
+            {
+              "id": "seat",
+              "external_id": null,
+              "member_id": "member-bob",
+              "external_member_id": "bob"
+            },
+            {
+              "id": "seat",
+              "external_id": null,
+              "member_id": "member-carol",
+              "external_member_id": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a customer with no external ID",
+      "data": { "external_id": null },
+      "grants": [{}],
+      "snapshots": [
+        {
+          "customer_id": "customer-alice",
+          "external_customer_id": null,
+          "customer_exists": true,
+          "version": 1796904000000000,
+          "benefits": [
+            { "id": "pro", "external_id": null, "member_id": null, "external_member_id": null }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a deleted customer",
+      "data": { "deleted_at": "2026-12-10T12:00:00Z" },
+      "grants": [],
+      "snapshots": [
+        {
+          "customer_id": "customer-alice",
+          "external_customer_id": null,
+          "customer_exists": false,
+          "version": 1796904000000000,
+          "benefits": []
+        },
+        {
+          "customer_id": null,
+          "external_customer_id": "alice",
+          "customer_exists": false,
+          "version": 1796904000000000,
+          "benefits": []
+        }
+      ]
+    }
+  ]
+}

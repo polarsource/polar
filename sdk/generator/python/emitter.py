@@ -230,6 +230,10 @@ class PythonEmitter(EmitterBase):
                 FIXTURES_DIRECTORY / "unique_hashes.json",
                 root_directory / "tests" / "outpost" / "unique_hashes.json",
             )
+            self.copy_file(
+                FIXTURES_DIRECTORY / "state_webhooks.json",
+                root_directory / "tests" / "outpost" / "state_webhooks.json",
+            )
             benchmarks_dir = root_directory / "tests" / "benchmarks"
             self.copy_file(
                 BENCHMARK_DATA_DIRECTORY / "customers.json",

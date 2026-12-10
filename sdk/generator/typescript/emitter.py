@@ -165,6 +165,10 @@ class TypeScriptEmitter(EmitterBase):
             src_dir / "outpost" / "unique_hashes.json",
         )
         self.copy_file(
+            FIXTURES_DIRECTORY / "state_webhooks.json",
+            src_dir / "outpost" / "state_webhooks.json",
+        )
+        self.copy_file(
             BENCHMARK_DATA_DIRECTORY / "customers.json",
             src_dir / "customers.benchmark.json",
         )

@@ -443,6 +443,10 @@ export interface WebhookCustomerStateChangedPayload {
    * data
    */
   data: CustomerState;
+  /**
+   * When Polar began reading this state, in microseconds since the Unix epoch. A payload with a lower state version holds an older state.
+   */
+  state_version: number;
 }
 /**
  * Sent when a customer is updated.

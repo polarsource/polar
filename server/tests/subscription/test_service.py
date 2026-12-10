@@ -3790,6 +3790,89 @@ class TestRevoke:
         assert meter_reset is not None
         assert meter_reset.timestamp == frozen_time
 
+    async def test_settles_usage_without_meter_interval(
+        self,
+        frozen_time: datetime,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        enqueue_job_mock: MagicMock,
+        product_recurring_metered: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product_recurring_metered, customer=customer
+        )
+        assert subscription.meter_interval is None
+
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            await subscription_service.revoke(session, ctx, subscription)
+
+        enqueue_job_mock.assert_any_call(
+            "order.create_meter_cycle_order",
+            subscription.id,
+            frozen_time.isoformat(),
+            [spp.product_price_id for spp in subscription.subscription_product_prices],
+            product_recurring_metered.id,
+            period_start=subscription.current_period_start.isoformat(),
+        )
+
+    async def test_settles_meter_period_with_meter_interval(
+        self,
+        frozen_time: datetime,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        enqueue_job_mock: MagicMock,
+        product_recurring_metered: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product_recurring_metered, customer=customer
+        )
+        meter_period_start = frozen_time - timedelta(days=3)
+        subscription.meter_interval = SubscriptionRecurringInterval.week
+        subscription.meter_interval_count = 1
+        subscription.current_meter_period_start = meter_period_start
+        subscription.current_meter_period_end = meter_period_start + timedelta(days=7)
+        await save_fixture(subscription)
+
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            await subscription_service.revoke(session, ctx, subscription)
+
+        enqueue_job_mock.assert_any_call(
+            "order.create_meter_cycle_order",
+            subscription.id,
+            frozen_time.isoformat(),
+            [spp.product_price_id for spp in subscription.subscription_product_prices],
+            product_recurring_metered.id,
+            period_start=meter_period_start.isoformat(),
+        )
+
+    async def test_trialing_does_not_settle_usage(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        enqueue_job_mock: MagicMock,
+        product_recurring_metered: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_trialing_subscription(
+            save_fixture, product=product_recurring_metered, customer=customer
+        )
+
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            await subscription_service.revoke(session, ctx, subscription)
+
+        assert not any(
+            call.args and call.args[0] == "order.create_meter_cycle_order"
+            for call in enqueue_job_mock.call_args_list
+        )
+
 
 @pytest.mark.anyio
 class TestCancel:

@@ -2078,10 +2078,9 @@ class SubscriptionService:
             [spp.product_price_id for spp in subscription.subscription_product_prices],
             subscription.product_id,
             period_start=(
-                subscription.current_meter_period_start.isoformat()
-                if subscription.current_meter_period_start is not None
-                else None
-            ),
+                subscription.current_meter_period_start
+                or subscription.current_period_start
+            ).isoformat(),
         )
 
     def check_meter_cycle_lag(self, subscription: Subscription) -> None:
@@ -3753,9 +3752,12 @@ class SubscriptionService:
             subscription.customer_cancellation_comment = customer_comment
 
         if immediately:
-            # Settle the final meter period before ending, so usage up to now isn't
-            # lost when the subscription closes.
-            if subscription.current_meter_period_end is not None:
+            # Settle usage accrued up to now before ending, so it isn't lost when
+            # the subscription closes.
+            if subscription.current_meter_period_end is not None or (
+                subscription.status
+                in {SubscriptionStatus.active, SubscriptionStatus.past_due}
+            ):
                 self._enqueue_meter_cycle_order(subscription, now)
             # Trial usage is never billed: drop it when an ended trial is closed.
             if subscription.status == SubscriptionStatus.trial_ended:

@@ -44,9 +44,3 @@ export const isOrderSummaryCollapsible = (
   (checkout.prices[checkout.product.id] ?? []).every(
     (price) => price.amount_type === 'fixed',
   )
-
-export const isExpiredCheckoutError = (error: unknown): boolean =>
-  typeof error === 'object' &&
-  error !== null &&
-  'error' in error &&
-  error.error === 'ExpiredCheckoutError'

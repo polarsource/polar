@@ -1,9 +1,5 @@
 import type { schemas } from '@polar-sh/client'
-import {
-  DEFAULT_LOCALE,
-  useTranslations,
-  type AcceptedLocale,
-} from '@polar-sh/i18n'
+import { useTranslations, type AcceptedLocale } from '@polar-sh/i18n'
 import { getMeterUnitFormat } from '@polar-sh/ui/lib/meterUnit'
 import { getMeteredTiers, type MeteredPrice } from '../utils/product'
 import DetailRow from './DetailRow'
@@ -11,7 +7,7 @@ import MeteredRate from './MeteredRate'
 
 interface MeteredTierRowsProps {
   price: MeteredPrice
-  locale?: AcceptedLocale
+  locale: AcceptedLocale
   discount?: schemas['CheckoutPublic']['discount']
 }
 
@@ -20,7 +16,7 @@ export const hasMeteredTierRows = (price: MeteredPrice): boolean =>
 
 const MeteredTierRows: React.FC<MeteredTierRowsProps> = ({
   price,
-  locale = DEFAULT_LOCALE,
+  locale,
   discount,
 }) => {
   const t = useTranslations(locale)

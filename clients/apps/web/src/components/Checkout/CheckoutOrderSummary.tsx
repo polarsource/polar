@@ -8,13 +8,9 @@ import CheckoutProductSwitcher from '@/checkout/components/CheckoutProductSwitch
 import { CheckoutPWYWForm } from '@/checkout/components/CheckoutPWYWForm'
 import CheckoutSeatSelector from '@/checkout/components/CheckoutSeatSelector'
 import CheckoutUnitSelector from '@/checkout/components/CheckoutUnitSelector'
-import {
-  getSeatPrice,
-  getUnitPrice,
-  type ProductCheckoutPublic,
-} from '@/checkout/guards'
+import { getSeatPrice, getUnitPrice } from '@/checkout/guards'
+import { useProductCheckoutForm } from '@/checkout/providers/CheckoutFormProvider'
 import type { schemas } from '@polar-sh/client'
-import type { AcceptedLocale } from '@polar-sh/i18n'
 import {
   Dialog,
   DialogContent,
@@ -23,26 +19,12 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@polar-sh/ui/components/ui/dialog'
-import type { ThemingPresetProps } from '@polar-sh/ui/hooks/theming'
 import { Slideshow } from '../Products/Slideshow'
 import { CheckoutDiscountInput } from './CheckoutDiscountInput'
 import { CheckoutProductDescription } from './CheckoutProductDescription'
 
-export interface CheckoutOrderSummaryProps {
-  checkout: ProductCheckoutPublic
-  update: (
-    data: schemas['CheckoutUpdatePublic'],
-  ) => Promise<schemas['CheckoutPublic']>
-  themePreset: ThemingPresetProps
-  locale: AcceptedLocale
-}
-
-export const CheckoutOrderSummary = ({
-  checkout,
-  update,
-  themePreset,
-  locale,
-}: CheckoutOrderSummaryProps) => {
+export const CheckoutOrderSummary = () => {
+  const { checkout, locale } = useProductCheckoutForm()
   const hasMedia = checkout.product.medias.length > 0
 
   return (
@@ -96,47 +78,18 @@ export const CheckoutOrderSummary = ({
           <CheckoutHeroPrice checkout={checkout} locale={locale} />
         </span>
       </div>
-      <CheckoutProductSwitcher
-        checkout={checkout}
-        update={
-          update as (
-            data: schemas['CheckoutUpdatePublic'],
-          ) => Promise<ProductCheckoutPublic>
-        }
-        themePreset={themePreset}
-        locale={locale}
-      />
+      <CheckoutProductSwitcher />
       {checkout.product_price.amount_type === 'custom' && (
         <CheckoutPWYWForm
-          checkout={checkout}
-          update={update}
           productPrice={checkout.product_price as schemas['ProductPriceCustom']}
-          locale={locale}
         />
       )}
       {!checkout.is_free_product_price && (
         <div className="flex flex-col gap-4 text-sm">
-          {!!getSeatPrice(checkout) && (
-            <CheckoutSeatSelector
-              checkout={checkout}
-              updateCheckout={update}
-              locale={locale}
-            />
-          )}
-          {!!getUnitPrice(checkout) && (
-            <CheckoutUnitSelector
-              checkout={checkout}
-              updateCheckout={update}
-              locale={locale}
-            />
-          )}
+          {!!getSeatPrice(checkout) && <CheckoutSeatSelector />}
+          {!!getUnitPrice(checkout) && <CheckoutUnitSelector />}
           <CheckoutPricingBreakdown checkout={checkout} locale={locale} />
-          <CheckoutDiscountInput
-            checkout={checkout}
-            update={update}
-            locale={locale}
-            collapsible
-          />
+          <CheckoutDiscountInput collapsible />
         </div>
       )}
       {checkout.product.description && (

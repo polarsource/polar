@@ -1,10 +1,6 @@
 import type { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
-import {
-  DEFAULT_LOCALE,
-  useTranslations,
-  type AcceptedLocale,
-} from '@polar-sh/i18n'
+import { useTranslations } from '@polar-sh/i18n'
 import MoneyInput from './ui/MoneyInput'
 import {
   Form,
@@ -16,20 +12,14 @@ import {
 import { useCallback, useEffect, useRef } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import useDebouncedCallback from '../hooks/debounce'
+import { useCheckoutForm } from '../providers/CheckoutFormProvider'
 
 export interface CheckoutPWYWFormProps {
-  update: (data: schemas['CheckoutUpdatePublic']) => void
-  checkout: schemas['CheckoutPublic']
   productPrice: schemas['ProductPriceCustom']
-  locale?: AcceptedLocale
 }
 
-export const CheckoutPWYWForm = ({
-  update,
-  checkout,
-  productPrice,
-  locale = DEFAULT_LOCALE,
-}: CheckoutPWYWFormProps) => {
+export const CheckoutPWYWForm = ({ productPrice }: CheckoutPWYWFormProps) => {
+  const { checkout, update, locale } = useCheckoutForm()
   const t = useTranslations(locale)
   const { amount } = checkout
 
@@ -75,7 +65,7 @@ export const CheckoutPWYWForm = ({
       if (newAmount === checkoutAmountRef.current) return
       const isValid = await trigger('amount')
       if (isValid) {
-        update?.({ amount: newAmount })
+        update({ amount: newAmount }).catch(() => {})
       }
     },
     600,

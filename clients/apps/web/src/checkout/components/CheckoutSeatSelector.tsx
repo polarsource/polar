@@ -1,29 +1,14 @@
-import { type schemas } from '@polar-sh/client'
-import {
-  DEFAULT_LOCALE,
-  useTranslations,
-  type AcceptedLocale,
-} from '@polar-sh/i18n'
+import { useTranslations } from '@polar-sh/i18n'
 import { Input } from './ui/Input'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getSeatPrice, type ProductCheckoutPublic } from '../guards'
+import { getSeatPrice } from '../guards'
+import { useProductCheckoutForm } from '../providers/CheckoutFormProvider'
 import { ErrorResponse } from '../providers/CheckoutProvider'
 import MinusIcon from './icons/MinusIcon'
 import PlusIcon from './icons/PlusIcon'
 
-export interface CheckoutSeatSelectorProps {
-  checkout: ProductCheckoutPublic
-  updateCheckout: (
-    data: schemas['CheckoutUpdatePublic'],
-  ) => Promise<schemas['CheckoutPublic']>
-  locale?: AcceptedLocale
-}
-
-const CheckoutSeatSelector = ({
-  checkout,
-  updateCheckout,
-  locale = DEFAULT_LOCALE,
-}: CheckoutSeatSelectorProps) => {
+const CheckoutSeatSelector = () => {
+  const { checkout, update: updateCheckout, locale } = useProductCheckoutForm()
   const t = useTranslations(locale)
   const [isUpdating, setIsUpdating] = useState(false)
   const [isEditing, setIsEditing] = useState(false)

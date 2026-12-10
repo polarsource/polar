@@ -18,7 +18,6 @@ import type { ProductCheckoutPublic } from '../guards'
 import {
   CheckoutFormContext,
   CheckoutFormProvider,
-  useCheckoutForm,
   type CheckoutFormContextProps,
 } from '../providers/CheckoutFormProvider'
 import {
@@ -97,19 +96,46 @@ afterEach(() => {
 
 function FormWrapper({
   checkout,
+  update = defaultProps.update,
+  isUpdatePending = false,
+  trialUnavailable = false,
+  locale = 'en',
   defaultValues,
   onForm,
   ...props
-}: Omit<Parameters<typeof CheckoutForm>[0], 'form'> & {
-  defaultValues?: Partial<schemas['CheckoutUpdatePublic']>
-  onForm?: (form: UseFormReturn<schemas['CheckoutUpdatePublic']>) => void
-}) {
+}: Parameters<typeof CheckoutForm>[0] &
+  Partial<
+    Pick<
+      CheckoutFormContextProps,
+      'update' | 'isUpdatePending' | 'trialUnavailable' | 'locale'
+    >
+  > & {
+    checkout: schemas['CheckoutPublic']
+    defaultValues?: Partial<schemas['CheckoutUpdatePublic']>
+    onForm?: (form: UseFormReturn<schemas['CheckoutUpdatePublic']>) => void
+  }) {
   const form = useForm<schemas['CheckoutUpdatePublic']>({
     defaultValues: { customer_email: '', ...defaultValues },
   })
   // oxlint-disable-next-line react/exhaustive-deps
   useEffect(() => onForm?.(form), [])
-  return <CheckoutForm form={form} checkout={checkout} {...props} />
+  return (
+    <CheckoutFormContext.Provider
+      value={{
+        checkout,
+        locale,
+        form,
+        update,
+        confirm: vi.fn(),
+        loading: false,
+        loadingLabel: undefined,
+        isUpdatePending,
+        trialUnavailable,
+      }}
+    >
+      <CheckoutForm {...props} />
+    </CheckoutFormContext.Provider>
+  )
 }
 
 const defaultProps = {
@@ -448,11 +474,11 @@ describe('CheckoutForm', () => {
       })
 
       render(
-        <CheckoutFormContext.Provider
-          value={{ trialUnavailable } as CheckoutFormContextProps}
-        >
-          <FormWrapper checkout={checkout} {...defaultProps} locale="en" />
-        </CheckoutFormContext.Provider>,
+        <FormWrapper
+          checkout={checkout}
+          {...defaultProps}
+          trialUnavailable={trialUnavailable}
+        />,
       )
     }
 
@@ -1255,22 +1281,6 @@ describe('CheckoutForm', () => {
         },
       })
       const confirm = vi.fn(defaultProps.confirm)
-      const ProviderForm = () => {
-        const { form, update, isUpdatePending } = useCheckoutForm()
-        return (
-          <CheckoutForm
-            form={form}
-            checkout={checkout}
-            update={update}
-            confirm={confirm}
-            loading={false}
-            loadingLabel={undefined}
-            isUpdatePending={isUpdatePending}
-            themePreset={{ stripe: {} } as ThemingPresetProps}
-            locale="en"
-          />
-        )
-      }
       render(
         <CheckoutContext.Provider
           value={{
@@ -1285,8 +1295,13 @@ describe('CheckoutForm', () => {
             cancelPayment: vi.fn(),
           }}
         >
-          <CheckoutFormProvider>
-            <ProviderForm />
+          <CheckoutFormProvider locale="en">
+            <CheckoutForm
+              confirm={confirm}
+              loading={false}
+              loadingLabel={undefined}
+              themePreset={{ stripe: {} } as ThemingPresetProps}
+            />
           </CheckoutFormProvider>
         </CheckoutContext.Provider>,
       )

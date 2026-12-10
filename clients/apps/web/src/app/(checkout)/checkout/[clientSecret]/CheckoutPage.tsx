@@ -2,19 +2,17 @@
 
 import Checkout from '@/components/Checkout/Checkout'
 import CheckoutLayout from '@/components/Checkout/CheckoutLayout'
-import { useCheckout } from '@/checkout/providers/CheckoutProvider'
-import { AcceptedLocale, getLocaleDirection } from '@polar-sh/i18n'
+import { useCheckoutForm } from '@/checkout/providers/CheckoutFormProvider'
+import { getLocaleDirection } from '@polar-sh/i18n'
 
 const ClientPage = ({
   embed,
   theme,
-  locale,
 }: {
   embed: boolean
   theme?: 'light' | 'dark'
-  locale: AcceptedLocale
 }) => {
-  const { checkout } = useCheckout()
+  const { checkout, locale } = useCheckoutForm()
 
   return (
     <CheckoutLayout
@@ -23,7 +21,7 @@ const ClientPage = ({
       theme={theme}
       dir={getLocaleDirection(locale)}
     >
-      <Checkout embed={embed} theme={theme} locale={locale} />
+      <Checkout embed={embed} theme={theme} />
     </CheckoutLayout>
   )
 }

@@ -1,18 +1,18 @@
 import type { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
-import { DEFAULT_LOCALE, type AcceptedLocale } from '@polar-sh/i18n'
+import { type AcceptedLocale } from '@polar-sh/i18n'
 
 interface MeteredRateProps {
   amount: number
   currency: string
-  locale?: AcceptedLocale
+  locale: AcceptedLocale
   discount?: schemas['CheckoutPublic']['discount']
 }
 
 const MeteredRate: React.FC<MeteredRateProps> = ({
   amount,
   currency,
-  locale = DEFAULT_LOCALE,
+  locale,
   discount,
 }) => {
   const format = formatCurrency('subcent', locale)

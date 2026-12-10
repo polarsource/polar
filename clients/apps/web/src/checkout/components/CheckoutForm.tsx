@@ -1,6 +1,6 @@
 import type { schemas } from '@polar-sh/client'
 import { enums } from '@polar-sh/client'
-import { useTranslations, type AcceptedLocale } from '@polar-sh/i18n'
+import { useTranslations } from '@polar-sh/i18n'
 import { MandateText } from './MandateText'
 import { Button } from './ui/Button'
 import CountryPicker from './ui/CountryPicker'
@@ -33,12 +33,7 @@ import {
   StripePaymentElementChangeEvent,
 } from '@stripe/stripe-js'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import {
-  UseFormReturn,
-  WatchObserver,
-  useWatch,
-  useFormState,
-} from 'react-hook-form'
+import { WatchObserver, useWatch, useFormState } from 'react-hook-form'
 import { hasProductCheckout } from '../guards'
 import { useDebouncedCallback } from '../hooks/debounce'
 import {
@@ -73,8 +68,6 @@ const KRW_PAYMENT_METHOD_ORDER = [
 type ContactField = 'customer_email' | 'customer_name'
 
 interface BaseCheckoutFormProps {
-  form: UseFormReturn<schemas['CheckoutUpdatePublic']>
-  checkout: schemas['CheckoutPublic']
   confirm: (
     data: schemas['CheckoutConfirmStripe'],
   ) => Promise<schemas['CheckoutPublicConfirmed']>
@@ -84,8 +77,6 @@ interface BaseCheckoutFormProps {
   loading: boolean
   loadingLabel: string | undefined
   disabled?: boolean
-  isUpdatePending?: boolean
-  locale?: AcceptedLocale
   isWalletPayment?: boolean
   isPaymentFormReady?: boolean
   isPaymentFormComplete?: boolean
@@ -96,16 +87,12 @@ interface BaseCheckoutFormProps {
 }
 
 const BaseCheckoutForm = ({
-  form,
-  checkout,
   confirm,
   update,
   loading,
   loadingLabel,
   disabled,
-  isUpdatePending,
   children,
-  locale: localeProp,
   isWalletPayment,
   isPaymentFormReady = true,
   isPaymentFormComplete = false,
@@ -114,20 +101,18 @@ const BaseCheckoutForm = ({
   embed,
   webMCP = false,
 }: React.PropsWithChildren<BaseCheckoutFormProps>) => {
+  const { checkout, form, isUpdatePending, locale, trialUnavailable } =
+    useCheckoutForm()
   const interval = hasProductCheckout(checkout)
     ? checkout.product.recurring_interval
     : null
   const { control, handleSubmit, watch, clearErrors, resetField } = form
   const { errors } = useFormState({ control })
 
-  const { trialUnavailable } = useCheckoutForm()
-
   const discount = checkout.discount
   const isDiscountWithoutCode = discount && discount.code === null
 
   const { is_business_customer: isBusinessCustomer } = checkout
-
-  const locale: AcceptedLocale = localeProp || 'en'
 
   const t = useTranslations(locale)
 
@@ -282,7 +267,7 @@ const BaseCheckoutForm = ({
     try {
       await confirm({
         ...data,
-        locale: localeProp,
+        locale,
         custom_field_data: cleanedFieldData,
       })
     } catch (error) {
@@ -863,11 +848,6 @@ const BaseCheckoutForm = ({
 }
 
 interface CheckoutFormProps {
-  form: UseFormReturn<schemas['CheckoutUpdatePublic']>
-  checkout: schemas['CheckoutPublic']
-  update: (
-    data: schemas['CheckoutUpdatePublic'],
-  ) => Promise<schemas['CheckoutPublic']>
   confirm: (
     data: schemas['CheckoutConfirmStripe'],
     stripe: Stripe | null,
@@ -876,24 +856,16 @@ interface CheckoutFormProps {
   loading: boolean
   loadingLabel: string | undefined
   disabled?: boolean
-  isUpdatePending?: boolean
   theme?: 'light' | 'dark'
   themePreset: ThemingPresetProps
-  locale?: AcceptedLocale
   beforeSubmit?: React.ReactNode
   embed?: boolean
   webMCP?: boolean
 }
 
 const StripeCheckoutForm = (props: CheckoutFormProps) => {
-  const {
-    form,
-    checkout,
-    confirm,
-    update,
-    themePreset: themePresetProps,
-    locale,
-  } = props
+  const { confirm, themePreset: themePresetProps } = props
+  const { checkout, form, update, locale } = useCheckoutForm()
   const {
     payment_processor_metadata: { publishable_key },
   } = checkout
@@ -911,7 +883,7 @@ const StripeCheckoutForm = (props: CheckoutFormProps) => {
   const isWalletPayment = selectedPaymentMethod
     ? WALLET_PAYMENT_METHODS.includes(selectedPaymentMethod)
     : false
-  const t = useTranslations(locale ?? 'en')
+  const t = useTranslations(locale)
   const [isPaymentElementReady, setIsPaymentElementReady] = useState(false)
   const [isPaymentElementComplete, setIsPaymentElementComplete] =
     useState(false)
@@ -995,7 +967,7 @@ const StripeCheckoutForm = (props: CheckoutFormProps) => {
       options={{
         ...elementsOptions,
         paymentMethodTypes: checkout.payment_method_types,
-        locale: locale ? convertLocaleToStripeElementLocale(locale) : undefined,
+        locale: convertLocaleToStripeElementLocale(locale),
         customerSessionClientSecret: (
           checkout.payment_processor_metadata as {
             customer_session_client_secret?: string
@@ -1014,7 +986,7 @@ const StripeCheckoutForm = (props: CheckoutFormProps) => {
         }) => (
           <BaseCheckoutForm
             {...props}
-            checkout={checkout}
+            update={update}
             confirm={(data) => confirm(data, stripe, elements)}
             isWalletPayment={isWalletPayment}
             isPaymentFormReady={isPaymentFormReady}
@@ -1074,7 +1046,8 @@ const StripeCheckoutForm = (props: CheckoutFormProps) => {
 }
 
 const DummyCheckoutForm = (props: CheckoutFormProps) => {
-  const { checkout, disabled } = props
+  const { disabled } = props
+  const { checkout } = useCheckoutForm()
   return (
     <BaseCheckoutForm
       {...props}
@@ -1092,7 +1065,7 @@ const DummyCheckoutForm = (props: CheckoutFormProps) => {
 const CheckoutForm = (props: CheckoutFormProps) => {
   const {
     checkout: { payment_processor },
-  } = props
+  } = useCheckoutForm()
 
   if (payment_processor === 'stripe') {
     return <StripeCheckoutForm {...props} />

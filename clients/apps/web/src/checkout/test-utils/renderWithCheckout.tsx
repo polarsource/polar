@@ -32,7 +32,7 @@ export const renderWithCheckout = ({
   update,
   confirm = vi.fn(),
   cancelPayment = vi.fn(),
-  locale,
+  locale = 'en',
 }: RenderWithCheckoutOptions) => {
   const checkout = createCheckout({
     // oxlint-disable-next-line typescript/no-explicit-any

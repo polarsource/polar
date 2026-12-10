@@ -2,12 +2,7 @@
 
 import { useWatch } from 'react-hook-form'
 import { useCheckoutForm } from '@/checkout/providers/CheckoutFormProvider'
-import type { schemas } from '@polar-sh/client'
-import {
-  DEFAULT_LOCALE,
-  useTranslations,
-  type AcceptedLocale,
-} from '@polar-sh/i18n'
+import { useTranslations } from '@polar-sh/i18n'
 import { Button } from '@polar-sh/orbit'
 import { Input } from '@polar-sh/orbit'
 import {
@@ -39,25 +34,15 @@ const XIcon = ({ className }: { className?: string }) => {
   )
 }
 
-interface CheckoutDiscountInputProps {
-  checkout: schemas['CheckoutPublic']
-  update: (
-    data: schemas['CheckoutUpdatePublic'],
-  ) => Promise<schemas['CheckoutPublic']>
-  locale?: AcceptedLocale
-  collapsible?: boolean
-}
-
 export const CheckoutDiscountInput = ({
-  checkout,
-  update,
-  locale = DEFAULT_LOCALE,
   collapsible = false,
-}: CheckoutDiscountInputProps) => {
+}: {
+  collapsible?: boolean
+}) => {
+  const { checkout, update, locale, form } = useCheckoutForm()
   const t = useTranslations(locale)
   const [expanded, setExpanded] = useState(false)
   const discountCodeInputId = useId()
-  const { form } = useCheckoutForm()
   const { control, setValue, clearErrors } = form
 
   const hasDiscount = !!checkout.discount

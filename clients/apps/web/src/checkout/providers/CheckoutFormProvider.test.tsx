@@ -1,6 +1,7 @@
 import { act } from '@testing-library/react'
 import type { Stripe, StripeElements } from '@stripe/stripe-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { stubLocationReload } from '@/test-utils/location'
 import { renderWithCheckout } from '../test-utils/renderWithCheckout'
 import {
   isShownToBuyer,
@@ -189,27 +190,44 @@ describe('CheckoutFormProvider', () => {
       expect(getCtx().errors.root?.message).toBe('limit reached')
     })
 
-    it.each(['ResourceNotFound', 'ExpiredCheckoutError'] as const)(
-      'does not set a form error for %s',
-      async (errorCode) => {
-        const getCtx = renderWithCheckout({
-          update: vi.fn<CheckoutContextProps['update']>(async () =>
-            updateErrorResult({
-              error: errorCode,
-              detail: `${errorCode} detail`,
-            }),
-          ),
-        })
+    it('does not set a form error for ResourceNotFound', async () => {
+      const getCtx = renderWithCheckout({
+        update: vi.fn<CheckoutContextProps['update']>(async () =>
+          updateErrorResult({
+            error: 'ResourceNotFound',
+            detail: 'ResourceNotFound detail',
+          }),
+        ),
+      })
 
-        await act(async () => {
-          await expect(
-            getCtx().update({ customer_email: 'a@b.com' }),
-          ).rejects.toBeDefined()
-        })
+      await act(async () => {
+        await expect(
+          getCtx().update({ customer_email: 'a@b.com' }),
+        ).rejects.toBeDefined()
+      })
 
-        expect(getCtx().errors).toEqual({})
-      },
-    )
+      expect(getCtx().errors).toEqual({})
+    })
+
+    it('reloads the page on ExpiredCheckoutError', async () => {
+      const reload = stubLocationReload()
+      const getCtx = renderWithCheckout({
+        update: vi.fn<CheckoutContextProps['update']>(async () =>
+          updateErrorResult({
+            error: 'ExpiredCheckoutError',
+            detail: 'The checkout has expired',
+          }),
+        ),
+      })
+
+      await act(async () => {
+        await expect(
+          getCtx().update({ customer_email: 'a@b.com' }),
+        ).rejects.toBeDefined()
+      })
+
+      expect(reload).toHaveBeenCalledOnce()
+    })
   })
 
   describe('update (single-flight)', () => {
@@ -505,6 +523,7 @@ describe('CheckoutFormProvider', () => {
     ] as const)(
       'marks a %s rejection as displayed: %s',
       async (errorCode, displayed) => {
+        stubLocationReload()
         const getCtx = renderWithCheckout({
           checkout: freeCheckout,
           update: vi.fn(),
@@ -577,29 +596,48 @@ describe('CheckoutFormProvider', () => {
       expect(getCtx().errors.root?.message).toBe('limit reached')
     })
 
-    it.each(['ResourceNotFound', 'ExpiredCheckoutError'] as const)(
-      'does not set a form error for %s',
-      async (errorCode) => {
-        const getCtx = renderWithCheckout({
-          checkout: freeCheckout,
-          update: vi.fn(),
-          confirm: vi.fn<CheckoutContextProps['confirm']>(async () =>
-            confirmErrorResult({
-              error: errorCode,
-              detail: `${errorCode} detail`,
-            }),
-          ),
-        })
+    it('does not set a form error for ResourceNotFound', async () => {
+      const getCtx = renderWithCheckout({
+        checkout: freeCheckout,
+        update: vi.fn(),
+        confirm: vi.fn<CheckoutContextProps['confirm']>(async () =>
+          confirmErrorResult({
+            error: 'ResourceNotFound',
+            detail: 'ResourceNotFound detail',
+          }),
+        ),
+      })
 
-        await act(async () => {
-          await expect(
-            getCtx().confirm({ customer_email: 'a@b.com' }, null, null),
-          ).rejects.toBeDefined()
-        })
+      await act(async () => {
+        await expect(
+          getCtx().confirm({ customer_email: 'a@b.com' }, null, null),
+        ).rejects.toBeDefined()
+      })
 
-        expect(getCtx().errors).toEqual({})
-      },
-    )
+      expect(getCtx().errors).toEqual({})
+    })
+
+    it('reloads the page on ExpiredCheckoutError', async () => {
+      const reload = stubLocationReload()
+      const getCtx = renderWithCheckout({
+        checkout: freeCheckout,
+        update: vi.fn(),
+        confirm: vi.fn<CheckoutContextProps['confirm']>(async () =>
+          confirmErrorResult({
+            error: 'ExpiredCheckoutError',
+            detail: 'The checkout has expired',
+          }),
+        ),
+      })
+
+      await act(async () => {
+        await expect(
+          getCtx().confirm({ customer_email: 'a@b.com' }, null, null),
+        ).rejects.toBeDefined()
+      })
+
+      expect(reload).toHaveBeenCalledOnce()
+    })
 
     it('throws when payment form is required but stripe/elements are missing', async () => {
       const getCtx = renderWithCheckout({

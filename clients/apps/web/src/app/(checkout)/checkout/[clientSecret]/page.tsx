@@ -89,7 +89,7 @@ export default async function Page(props: {
       initialCheckout={checkout}
     >
       <CheckoutFormProvider locale={locale}>
-        <CheckoutPage theme={theme} embed={embed} locale={locale} />
+        <CheckoutPage theme={theme} embed={embed} />
       </CheckoutFormProvider>
     </CheckoutProvider>
   )

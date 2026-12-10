@@ -2,6 +2,7 @@ import type { ProductCheckoutPublic } from '@/checkout/guards'
 import type { schemas } from '@polar-sh/client'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { CheckoutFormTestProvider } from '@/checkout/test-utils/CheckoutFormTestProvider'
 import { CheckoutCollapsibleOrderSummary } from './CheckoutCollapsibleOrderSummary'
 
 afterEach(cleanup)
@@ -45,12 +46,9 @@ const createCheckout = (
 
 const renderSummary = (checkout = createCheckout()) =>
   render(
-    <CheckoutCollapsibleOrderSummary
-      checkout={checkout}
-      update={vi.fn()}
-      themePreset={{} as never}
-      locale="en"
-    />,
+    <CheckoutFormTestProvider checkout={checkout}>
+      <CheckoutCollapsibleOrderSummary />
+    </CheckoutFormTestProvider>,
   )
 
 describe('CheckoutCollapsibleOrderSummary', () => {

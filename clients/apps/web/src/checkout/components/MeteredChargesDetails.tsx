@@ -1,6 +1,5 @@
 import { schemas } from '@polar-sh/client'
 import {
-  DEFAULT_LOCALE,
   useTranslations,
   type AcceptedLocale,
   type TranslateFn,
@@ -41,12 +40,12 @@ const getUnitNoun = (
 
 interface MeteredChargesDetailsProps {
   checkout: schemas['CheckoutPublic']
-  locale?: AcceptedLocale
+  locale: AcceptedLocale
 }
 
 const MeteredChargesDetails = ({
   checkout,
-  locale = DEFAULT_LOCALE,
+  locale,
 }: MeteredChargesDetailsProps) => {
   const t = useTranslations(locale)
   const [expanded, setExpanded] = useState(false)

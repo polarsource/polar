@@ -1,17 +1,13 @@
 import type { schemas } from '@polar-sh/client'
-import {
-  DEFAULT_LOCALE,
-  useTranslations,
-  type AcceptedLocale,
-} from '@polar-sh/i18n'
+import { useTranslations, type AcceptedLocale } from '@polar-sh/i18n'
 import {
   RadioGroup,
   RadioGroupItem,
 } from '@polar-sh/ui/components/ui/radio-group'
-import { ThemingPresetProps } from '@polar-sh/ui/hooks/theming'
 import { cn } from '@polar-sh/ui/lib/utils'
 import { useCallback, useMemo } from 'react'
 import type { ProductCheckoutPublic } from '../guards'
+import { useProductCheckoutForm } from '../providers/CheckoutFormProvider'
 import { capitalize, decapitalize } from '../utils/string'
 import {
   getBasePricePerUnit,
@@ -26,7 +22,7 @@ export interface CheckoutProductSwitcherItemPriceProps {
   product: ProductCheckoutPublic['product']
   price: schemas['ProductPrice']
   checkout: ProductCheckoutPublic
-  locale?: AcceptedLocale
+  locale: AcceptedLocale
 }
 
 export const CheckoutProductSwitcherItemPrice = ({
@@ -143,9 +139,9 @@ const FixedSeatPrice = ({
   fixedPrice: schemas['ProductPriceFixed']
   seatPrice: schemas['ProductPriceSeatBased']
   product: ProductCheckoutPublic['product']
-  locale?: AcceptedLocale
+  locale: AcceptedLocale
 }) => {
-  const t = useTranslations(locale ?? DEFAULT_LOCALE)
+  const t = useTranslations(locale)
   const basePricePerSeat = getBasePricePerUnit(seatPrice)
   return (
     <span className="flex flex-wrap items-baseline justify-end gap-x-1">
@@ -178,9 +174,9 @@ const FixedUnitPrice = ({
   fixedPrice: schemas['ProductPriceFixed']
   unitPrice: schemas['ProductPriceUnitBased']
   product: ProductCheckoutPublic['product']
-  locale?: AcceptedLocale
+  locale: AcceptedLocale
 }) => {
-  const t = useTranslations(locale ?? DEFAULT_LOCALE)
+  const t = useTranslations(locale)
   const { unitLabel } = getUnitLabels(unitPrice, locale)
   const basePricePerUnit = getBasePricePerUnit(unitPrice)
   return (
@@ -216,9 +212,9 @@ const FromPrice = ({
   currency: string
   interval?: schemas['RecurringInterval'] | null
   intervalCount?: number | null
-  locale?: AcceptedLocale
+  locale: AcceptedLocale
 }) => {
-  const t = useTranslations(locale ?? DEFAULT_LOCALE)
+  const t = useTranslations(locale)
   return (
     <span className="flex items-baseline">
       {t('checkout.productSwitcher.fromPrefix')}&nbsp;
@@ -234,21 +230,8 @@ const FromPrice = ({
   )
 }
 
-interface CheckoutProductSwitcherProps {
-  checkout: ProductCheckoutPublic
-  update?: (
-    data: schemas['CheckoutUpdatePublic'],
-  ) => Promise<ProductCheckoutPublic>
-  disabled?: boolean
-  themePreset: ThemingPresetProps
-  locale?: AcceptedLocale
-}
-
-const CheckoutProductSwitcher = ({
-  checkout,
-  update,
-  locale = DEFAULT_LOCALE,
-}: CheckoutProductSwitcherProps) => {
+const CheckoutProductSwitcher = () => {
+  const { checkout, update, locale } = useProductCheckoutForm()
   const t = useTranslations(locale)
 
   const {
@@ -279,7 +262,7 @@ const CheckoutProductSwitcher = ({
       const [productId] = value.split(':')
       const product = products.find((product) => product.id === productId)
       if (product) {
-        update?.({ product_id: product.id })
+        update({ product_id: product.id }).catch(() => {})
       }
     },
     [update, products],

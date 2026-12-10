@@ -2,11 +2,7 @@
 
 import type { schemas } from '@polar-sh/client'
 
-import {
-  DEFAULT_LOCALE,
-  useTranslations,
-  type AcceptedLocale,
-} from '@polar-sh/i18n'
+import { useTranslations, type AcceptedLocale } from '@polar-sh/i18n'
 import type {
   ConfirmationToken,
   Stripe,
@@ -16,6 +12,7 @@ import type {
 import { createContext, useCallback, useContext, useRef, useState } from 'react'
 import type { UseFormReturn } from 'react-hook-form'
 import { useForm } from 'react-hook-form'
+import { hasProductCheckout, type ProductCheckoutPublic } from '../guards'
 import { setValidationErrors } from '../utils/form'
 import { useCheckout } from './CheckoutProvider'
 
@@ -58,6 +55,7 @@ const isContactOnly = (data: schemas['CheckoutUpdatePublic']) =>
 
 export interface CheckoutFormContextProps {
   checkout: schemas['CheckoutPublic']
+  locale: AcceptedLocale
   form: UseFormReturn<schemas['CheckoutUpdatePublic']>
   update: (
     data: schemas['CheckoutUpdatePublic'],
@@ -78,8 +76,8 @@ export const CheckoutFormContext = createContext<CheckoutFormContextProps>(stub)
 
 export const CheckoutFormProvider = ({
   children,
-  locale = DEFAULT_LOCALE,
-}: React.PropsWithChildren<{ locale?: AcceptedLocale }>) => {
+  locale,
+}: React.PropsWithChildren<{ locale: AcceptedLocale }>) => {
   const {
     checkout,
     update: updateOuter,
@@ -140,8 +138,10 @@ export const CheckoutFormProvider = ({
             case 'PaymentNotReady':
               setError('root', { message: error.detail })
               break
-            case 'ResourceNotFound':
             case 'ExpiredCheckoutError':
+              window.location.reload()
+              break
+            case 'ResourceNotFound':
               break
           }
         }
@@ -246,6 +246,9 @@ export const CheckoutFormProvider = ({
             setTrialUnavailable(true)
             await update({ allow_trial: false })
             break
+          case 'ExpiredCheckoutError':
+            window.location.reload()
+            throw error
           default:
             throw error
         }
@@ -389,6 +392,7 @@ export const CheckoutFormProvider = ({
     <CheckoutFormContext.Provider
       value={{
         checkout,
+        locale,
         form,
         update,
         confirm,
@@ -405,4 +409,14 @@ export const CheckoutFormProvider = ({
 
 export const useCheckoutForm = () => {
   return useContext(CheckoutFormContext)
+}
+
+export const useProductCheckoutForm = (): CheckoutFormContextProps & {
+  checkout: ProductCheckoutPublic
+} => {
+  const context = useCheckoutForm()
+  if (!hasProductCheckout(context.checkout)) {
+    throw new Error('This component only renders for product checkouts.')
+  }
+  return { ...context, checkout: context.checkout }
 }

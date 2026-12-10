@@ -147,6 +147,7 @@ export const OrderPaymentForm = ({
           isTrial={false}
           isRecurring={order.subscription !== null}
           buttonLabel={submitLabel}
+          locale="en"
         />
       </Box>
     </Form>

@@ -392,7 +392,7 @@ export const renderCheckout = ({
       initialCheckout={checkout}
     >
       <CheckoutFormProvider locale={locale}>
-        <CheckoutPage embed={embed} theme={theme} locale={locale} />
+        <CheckoutPage embed={embed} theme={theme} />
       </CheckoutFormProvider>
     </CheckoutProvider>,
     {

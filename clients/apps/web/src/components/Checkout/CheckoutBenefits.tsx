@@ -3,11 +3,7 @@ import { useCustomerSSE } from '@/hooks/sse'
 import { createClientSideAPI } from '@/utils/client'
 import type { ProductCheckoutPublic } from '@/checkout/guards'
 import { UnauthorizedResponseError } from '@polar-sh/client'
-import {
-  DEFAULT_LOCALE,
-  useTranslations,
-  type AcceptedLocale,
-} from '@polar-sh/i18n'
+import { useTranslations, type AcceptedLocale } from '@polar-sh/i18n'
 import { List, ListItem } from '@polar-sh/orbit'
 import { useRouter } from 'next/navigation'
 import { useEffect } from 'react'
@@ -16,14 +12,14 @@ import { SpinnerNoMargin } from '@polar-sh/orbit'
 
 interface CheckoutBenefitsProps {
   checkout: ProductCheckoutPublic
-  locale?: AcceptedLocale
+  locale: AcceptedLocale
   customerSessionToken?: string
   maxWaitingTimeMs?: number
 }
 
 const CheckoutBenefits = ({
   checkout,
-  locale = DEFAULT_LOCALE,
+  locale,
   customerSessionToken,
   maxWaitingTimeMs = 15000,
 }: CheckoutBenefitsProps) => {

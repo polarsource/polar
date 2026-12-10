@@ -6,10 +6,13 @@ from polar.kit.utils import utc_now
 from polar.models.dispute import EVIDENCE_REVIEW_MARGIN, DisputeStatus
 
 
-def _time_left(remaining: timedelta) -> str:
-    if remaining.days >= 1:
-        return f"{remaining.days} day{'s' if remaining.days > 1 else ''} left"
+def time_left(remaining: timedelta, *, with_hours: bool = False) -> str:
     hours = remaining.seconds // 3600
+    if remaining.days >= 1:
+        days = f"{remaining.days} day{'s' if remaining.days > 1 else ''}"
+        if with_hours and hours:
+            return f"{days} {hours} hour{'s' if hours > 1 else ''} left"
+        return f"{days} left"
     if hours >= 1:
         return f"{hours} hour{'s' if hours > 1 else ''} left"
     return "Under an hour left"
@@ -41,12 +44,12 @@ def evidence_due_label(
                 text("Past due")
         elif remaining < EVIDENCE_REVIEW_MARGIN:
             with tag.span(classes="text-warning font-medium"):
-                text(_time_left(remaining))
+                text(time_left(remaining))
         else:
             with tag.span(classes="font-medium"):
-                text(_time_left(remaining))
+                text(time_left(remaining))
         with tag.span(classes="text-xs text-base-content/50"):
             text(when)
 
 
-__all__ = ["evidence_due_label"]
+__all__ = ["evidence_due_label", "time_left"]

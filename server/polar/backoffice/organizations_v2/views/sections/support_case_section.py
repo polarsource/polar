@@ -5,6 +5,7 @@ chargeback itself (amount, reason, evidence deadline)."""
 
 import contextlib
 from collections.abc import Generator, Sequence
+from datetime import timedelta
 from typing import Any
 from urllib.parse import urlencode
 from uuid import UUID
@@ -22,7 +23,7 @@ from polar.dispute.evidence_pack import evidence_filename
 from polar.enums import PaymentProcessor
 from polar.kit.utils import utc_now
 from polar.models import Dispute, File, Organization
-from polar.models.dispute import DisputeStatus
+from polar.models.dispute import EVIDENCE_REVIEW_MARGIN, DisputeStatus
 from polar.models.support_case import (
     DisputeSupportCase,
     DisputeWinReason,
@@ -43,6 +44,7 @@ from ....components import (
     evidence_due_label,
     waiting_on_label,
 )
+from ....components._evidence_due_label import time_left
 from ....support_cases.urls import append_return_to
 
 _AUTHOR_LABELS: dict[SupportCaseMessageAuthorKind, str] = {
@@ -572,11 +574,7 @@ class SupportCaseSection:
                         )
                 with self._fact("Reason", "icon-circle-question-mark"):
                     text(self._dispute_reason(dispute))
-                with self._fact("Evidence due", "icon-calendar-clock"):
-                    evidence_due_label(
-                        dispute.evidence_due_by, dispute.past_due, dispute.status
-                    )
-                    self._render_merchant_deadline(dispute)
+                self._render_evidence_due(dispute)
                 with self._fact("Sent to the processor", "icon-send"):
                     if dispute.has_evidence:
                         text(f"Submitted ({dispute.submission_count})")
@@ -584,20 +582,36 @@ class SupportCaseSection:
                         with tag.span(classes="text-base-content/50"):
                             text("Not submitted")
 
-    def _render_merchant_deadline(self, dispute: Dispute) -> None:
-        merchant_due_by = dispute.merchant_evidence_due_by
-        if (
-            dispute.status != DisputeStatus.needs_response
-            or merchant_due_by is None
-            or merchant_due_by == dispute.evidence_due_by
-        ):
+    def _render_evidence_due(self, dispute: Dispute) -> None:
+        due_by = dispute.evidence_due_by
+        if dispute.status != DisputeStatus.needs_response or due_by is None:
+            with self._fact("Evidence due", "icon-calendar-clock"):
+                evidence_due_label(due_by, dispute.past_due, dispute.status)
             return
-        with tag.div(classes="mt-1 text-xs font-normal text-base-content/50"):
-            when = merchant_due_by.strftime("%b %-d, %H:%M UTC")
-            if merchant_due_by < utc_now():
-                text(f"Merchant deadline passed {when}")
-            else:
-                text(f"Merchant deadline {when}")
+        now = utc_now()
+        merchant_due_by = dispute.merchant_evidence_due_by
+        if merchant_due_by is None or merchant_due_by == due_by:
+            deadlines = [("Evidence due", "icon-calendar-clock", due_by)]
+        else:
+            deadlines = [
+                ("Evidence due from us", "icon-calendar-clock", due_by),
+                ("Evidence due from merchant", "icon-store", merchant_due_by),
+            ]
+        for label, icon, deadline in deadlines:
+            ours = deadline is due_by
+            remaining = deadline - now
+            with self._fact(label, icon):
+                with tag.div(classes="flex flex-col leading-tight"):
+                    with tag.span(classes="font-medium"):
+                        if remaining < timedelta(0) or (ours and dispute.past_due):
+                            classes("text-error" if ours else "text-base-content/50")
+                            text("Past due" if ours else "Passed")
+                        else:
+                            if ours and remaining < EVIDENCE_REVIEW_MARGIN:
+                                classes("text-warning")
+                            text(time_left(remaining, with_hours=True))
+                    with tag.span(classes="text-xs text-base-content/50"):
+                        text(deadline.strftime("%b %-d, %Y %H:%M UTC"))
 
     def _panel_header(self, icon: str, title: str) -> None:
         with tag.div(
@@ -1063,7 +1077,7 @@ class SupportCaseSection:
             if message.body:
                 with tag.div(classes=f"flex {justify}"):
                     with tag.div(
-                        classes=f"max-w-md text-sm leading-relaxed whitespace-pre-wrap p-3 rounded-s {self._bubble(message, internal)}"
+                        classes=f"max-w-md text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere p-3 rounded-s {self._bubble(message, internal)}"
                     ):
                         text(message.body)
             for attachment in attachments:

@@ -44,6 +44,7 @@ from polar.models import (
 )
 from polar.models.benefit import BenefitType
 from polar.models.discount import Discount, DiscountDuration, DiscountType
+from polar.models.merchant_migration import MerchantMigrationSourcePlatform
 from polar.models.merchant_migration_record import (
     MerchantMigrationCutoverStatus,
     MerchantMigrationRecordStatus,
@@ -1860,6 +1861,273 @@ class TestAlreadyLiveOnPolar:
 
         assert outcome.status == MerchantMigrationCutoverStatus.moved
         assert adapter.stopped == []
+
+
+async def _allow_multiple_subscriptions(
+    save_fixture: SaveFixture, organization: Organization, allowed: bool = True
+) -> None:
+    organization.subscription_settings = {
+        **organization.subscription_settings,
+        "allow_multiple_subscriptions": allowed,
+    }
+    await save_fixture(organization)
+
+
+async def _pending_extra(
+    save_fixture: SaveFixture,
+    migration: MerchantMigration,
+    organization: Organization,
+    source_id: str,
+) -> MerchantMigrationRecord:
+    record = MerchantMigrationRecord(
+        merchant_migration=migration,
+        organization=organization,
+        type=MerchantMigrationRecordType.subscription,
+        status=MerchantMigrationRecordStatus.pending,
+        source_id=source_id,
+        canonical=serialize(canonical_subscription(source_id=source_id)),
+    )
+    await save_fixture(record)
+    return record
+
+
+@pytest.mark.anyio
+class TestMultipleSubscriptionsToTheSameProduct:
+    """Extra per-seat or per-site licenses: one customer holding several
+    subscriptions to one product on the source."""
+
+    @pytest.fixture
+    async def moved_sibling(
+        self,
+        save_fixture: SaveFixture,
+        migration: MerchantMigration,
+        organization: Organization,
+        product: Product,
+        imported_customer: Customer,
+    ) -> Subscription:
+        subscription = await create_subscription(
+            save_fixture,
+            product=product,
+            customer=imported_customer,
+            status=SubscriptionStatus.active,
+        )
+        await stage_subscription_record(
+            save_fixture,
+            migration,
+            organization,
+            subscription,
+            source_id="sub_0",
+            cutover_status=MerchantMigrationCutoverStatus.moved,
+        )
+        return subscription
+
+    @pytest.mark.parametrize(
+        "platform",
+        [
+            MerchantMigrationSourcePlatform.stripe,
+            MerchantMigrationSourcePlatform.lemon_squeezy,
+        ],
+    )
+    async def test_moves_beside_a_sibling_imported_from_another_source_subscription(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        cutover: RunCutover,
+        migration: MerchantMigration,
+        organization: Organization,
+        pending_record: MerchantMigrationRecord,
+        moved_sibling: Subscription,
+        platform: MerchantMigrationSourcePlatform,
+    ) -> None:
+        migration.source_platform = platform
+        await save_fixture(migration)
+        await _allow_multiple_subscriptions(save_fixture, organization)
+        copied_cards(mocker, build_stripe_payment_method(customer="cus_1"))
+        adapter = _source()
+
+        outcome = await cutover(adapter)
+
+        assert outcome.status == MerchantMigrationCutoverStatus.moved
+        assert adapter.stopped == ["sub_1"]
+        subscription = await _created(session, pending_record)
+        assert subscription.id != moved_sibling.id
+        assert subscription.product_id == moved_sibling.product_id
+        assert subscription.customer_id == moved_sibling.customer_id
+
+    async def test_setting_off_keeps_the_extra_on_the_source(
+        self,
+        save_fixture: SaveFixture,
+        cutover: RunCutover,
+        organization: Organization,
+        pending_record: MerchantMigrationRecord,
+        moved_sibling: Subscription,
+    ) -> None:
+        await _allow_multiple_subscriptions(save_fixture, organization, False)
+        adapter = _source()
+
+        outcome = await cutover(adapter)
+
+        assert outcome.status == MerchantMigrationCutoverStatus.skipped
+        assert "already has a live subscription" in (outcome.message or "")
+        assert "Allow multiple subscriptions" in (outcome.message or "")
+        _assert_left_alone(adapter, pending_record)
+
+    async def test_a_subscription_started_on_polar_still_blocks_it(
+        self,
+        save_fixture: SaveFixture,
+        cutover: RunCutover,
+        organization: Organization,
+        pending_record: MerchantMigrationRecord,
+        product: Product,
+        imported_customer: Customer,
+    ) -> None:
+        """A customer who signed up again on Polar would be billed twice."""
+        await _allow_multiple_subscriptions(save_fixture, organization)
+        await create_subscription(
+            save_fixture,
+            product=product,
+            customer=imported_customer,
+            status=SubscriptionStatus.active,
+        )
+        adapter = _source()
+
+        outcome = await cutover(adapter)
+
+        assert outcome.status == MerchantMigrationCutoverStatus.skipped
+        assert "already has a live subscription" in (outcome.message or "")
+        _assert_left_alone(adapter, pending_record)
+
+    async def test_a_polar_signup_blocks_it_even_beside_moved_siblings(
+        self,
+        save_fixture: SaveFixture,
+        cutover: RunCutover,
+        organization: Organization,
+        pending_record: MerchantMigrationRecord,
+        product: Product,
+        imported_customer: Customer,
+        moved_sibling: Subscription,
+    ) -> None:
+        await _allow_multiple_subscriptions(save_fixture, organization)
+        await create_subscription(
+            save_fixture,
+            product=product,
+            customer=imported_customer,
+            status=SubscriptionStatus.active,
+        )
+        adapter = _source()
+
+        outcome = await cutover(adapter)
+
+        assert outcome.status == MerchantMigrationCutoverStatus.skipped
+        _assert_left_alone(adapter, pending_record)
+
+    async def test_never_imports_the_same_source_subscription_twice(
+        self,
+        save_fixture: SaveFixture,
+        cutover: RunCutover,
+        migration: MerchantMigration,
+        organization: Organization,
+        pending_record: MerchantMigrationRecord,
+        product: Product,
+        imported_customer: Customer,
+    ) -> None:
+        """An earlier migration already moved this very source subscription."""
+        await _allow_multiple_subscriptions(save_fixture, organization)
+        earlier = await build_connected_migration(save_fixture, organization)
+        subscription = await create_subscription(
+            save_fixture,
+            product=product,
+            customer=imported_customer,
+            status=SubscriptionStatus.active,
+        )
+        await save_fixture(
+            MerchantMigrationRecord(
+                merchant_migration=earlier,
+                organization=organization,
+                type=MerchantMigrationRecordType.subscription,
+                status=MerchantMigrationRecordStatus.imported,
+                source_id="sub_1",
+                target_id=subscription.id,
+                cutover_status=MerchantMigrationCutoverStatus.moved,
+                canonical=serialize(canonical_subscription()),
+                deleted_at=utc_now(),
+            )
+        )
+        adapter = _source()
+
+        outcome = await cutover(adapter)
+
+        assert outcome.status == MerchantMigrationCutoverStatus.skipped
+        _assert_left_alone(adapter, pending_record)
+
+    async def test_moves_several_extras_in_one_switch_and_a_rerun_adds_none(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        migration: MerchantMigration,
+        organization: Organization,
+        pending_record: MerchantMigrationRecord,
+        product: Product,
+        imported_customer: Customer,
+    ) -> None:
+        await _allow_multiple_subscriptions(save_fixture, organization)
+        extras = [pending_record] + [
+            await _pending_extra(save_fixture, migration, organization, source_id)
+            for source_id in ("sub_2", "sub_3")
+        ]
+        copied_cards(mocker, build_stripe_payment_method(customer="cus_1"))
+
+        for record in extras:
+            adapter = _source(source_id=record.source_id)
+            outcome = await SubscriptionCutover(session, migration, adapter).run(record)
+            assert outcome.status == MerchantMigrationCutoverStatus.moved
+            assert adapter.stopped == [record.source_id]
+
+        for record in extras:
+            adapter = _source(source_id=record.source_id, **STOPPED_BY_US)
+            outcome = await SubscriptionCutover(session, migration, adapter).run(record)
+            assert outcome.status == MerchantMigrationCutoverStatus.moved
+            assert adapter.stopped == []
+
+        subscription_ids = await SubscriptionRepository.from_session(
+            session
+        ).get_ids_by_product(product.id)
+        assert sorted(subscription_ids) == sorted(
+            record.target_id for record in extras if record.target_id is not None
+        )
+        assert len(set(subscription_ids)) == 3
+
+    async def test_a_failed_attempt_leaves_nothing_to_block_its_retry(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        cutover: RunCutover,
+        organization: Organization,
+        pending_record: MerchantMigrationRecord,
+        moved_sibling: Subscription,
+    ) -> None:
+        await _allow_multiple_subscriptions(save_fixture, organization)
+        copied_cards(mocker, build_stripe_payment_method(customer="cus_1"))
+        failing = _source()
+        mocker.patch.object(
+            failing,
+            "stop_source_subscription",
+            side_effect=stripe_lib.APIConnectionError("down"),
+        )
+
+        first = await cutover(failing)
+
+        assert first.status == MerchantMigrationCutoverStatus.failed
+        assert pending_record.target_id is None
+
+        adapter = _source()
+        retried = await cutover(adapter)
+
+        assert retried.status == MerchantMigrationCutoverStatus.moved
+        assert adapter.stopped == ["sub_1"]
 
 
 @pytest.mark.anyio

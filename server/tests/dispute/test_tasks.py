@@ -1,5 +1,5 @@
 from datetime import UTC, datetime, timedelta
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, call
 
 import pytest
 from pytest_mock import MockerFixture
@@ -10,8 +10,10 @@ from polar.dispute.tasks import (
     attach_receipt,
     auto_accept,
     enqueue_auto_accepts,
+    enqueue_response_reminders,
     notify_opened,
     post_dispute_greeting,
+    send_response_reminder,
 )
 from polar.kit.utils import utc_now
 from polar.models import (
@@ -31,6 +33,7 @@ from polar.models.support_case import (
 )
 from polar.postgres import AsyncSession
 from polar.support_case.repository import (
+    DisputeSupportCaseRepository,
     SupportCaseAttachmentRepository,
     SupportCaseMessageRepository,
 )
@@ -38,6 +41,7 @@ from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     create_dispute,
     create_dispute_case,
+    create_email_log,
     create_order,
     create_payment,
 )
@@ -47,6 +51,8 @@ _enqueue_auto_accepts = enqueue_auto_accepts.__wrapped__  # type: ignore[attr-de
 _auto_accept = auto_accept.__wrapped__  # type: ignore[attr-defined]
 _attach_receipt = attach_receipt.__wrapped__  # type: ignore[attr-defined]
 _notify_opened = notify_opened.__wrapped__  # type: ignore[attr-defined]
+_enqueue_response_reminders = enqueue_response_reminders.__wrapped__  # type: ignore[attr-defined]
+_send_response_reminder = send_response_reminder.__wrapped__  # type: ignore[attr-defined]
 _attach_evidence_pack = attach_evidence_pack.__wrapped__  # type: ignore[attr-defined]
 
 
@@ -327,6 +333,114 @@ class TestNotifyOpened:
         await _notify_opened(dispute.id)
 
         assert enqueue_email.call_args.args[0].props.auto_accept_at is None
+
+
+@pytest.mark.anyio
+class TestEnqueueResponseReminders:
+    async def test_enqueues_each_reminder_once_for_unanswered_disputes(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        organization.feature_settings = {"disputes_enabled": True}
+        await save_fixture(organization)
+        now = utc_now()
+        case_repository = DisputeSupportCaseRepository.from_session(session)
+
+        async def dispute_due_in(
+            days: int, processor_id: str, opened_days_ago: int = 5
+        ) -> tuple[Dispute, DisputeSupportCase]:
+            dispute = await _dispute(
+                save_fixture, organization, customer, product, processor_id=processor_id
+            )
+            dispute.evidence_due_by = now + timedelta(days=days + 3)
+            dispute.created_at = now - timedelta(days=30)
+            await save_fixture(dispute)
+            case = await case_repository.get_by_dispute(dispute.id)
+            assert case is not None
+            case.created_at = now - timedelta(days=opened_days_ago)
+            await save_fixture(case)
+            return dispute, case
+
+        due_soon, _ = await dispute_due_in(2, "du_due_soon")
+        await dispute_due_in(10, "du_due_later")
+        week_old, _ = await dispute_due_in(10, "du_week_old", opened_days_ago=8)
+        _, answered_case = await dispute_due_in(2, "du_answered")
+        await save_fixture(
+            SupportCaseMessage(
+                case=answered_case,
+                type=SupportCaseMessageType.chat,
+                author_kind=SupportCaseMessageAuthorKind.merchant,
+                audience=[SupportCaseAudience.merchant],
+            )
+        )
+        reminded, _ = await dispute_due_in(2, "du_reminded")
+        email_log = await create_email_log(save_fixture, created_at=now)
+        email_log.deduplication_key = (
+            f"dispute_response_reminder:{reminded.id}:before_deadline"
+        )
+        await save_fixture(email_log)
+        mocker.patch(
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get", return_value=session
+        )
+        enqueue_mock = mocker.patch("polar.dispute.tasks.enqueue_job")
+
+        await _enqueue_response_reminders()
+
+        assert enqueue_mock.call_count == 2
+        enqueue_mock.assert_has_calls(
+            [
+                call(
+                    "dispute.send_response_reminder", week_old.id, "week_after_opening"
+                ),
+                call("dispute.send_response_reminder", due_soon.id, "before_deadline"),
+            ],
+            any_order=True,
+        )
+
+
+@pytest.mark.anyio
+class TestSendResponseReminder:
+    async def test_emails_the_managers_the_respond_by_date(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+        user_organization: UserOrganization,
+        user_organization_second: UserOrganization,
+    ) -> None:
+        organization.feature_settings = {"disputes_enabled": True}
+        await save_fixture(organization)
+        dispute = await _dispute(save_fixture, organization, customer, product)
+        dispute.evidence_due_by = datetime(2026, 12, 23, 11, 53, tzinfo=UTC)
+        await save_fixture(dispute)
+        enqueue_email = mocker.patch("polar.dispute.tasks.enqueue_email_template")
+        mocker.patch(
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get", return_value=session
+        )
+
+        await _send_response_reminder(dispute.id, "before_deadline")
+
+        enqueue_email.assert_called_once()
+        assert enqueue_email.call_args.kwargs["to_email_addr"] == (
+            user_organization.user.email
+        )
+        assert enqueue_email.call_args.kwargs["deduplication_key"] == (
+            f"dispute_response_reminder:{dispute.id}:before_deadline"
+        )
+        props = enqueue_email.call_args.args[0].props
+        assert props.respond_by == "2026-12-20T11:53:00+00:00"
+        assert props.url.endswith(
+            f"/sales/disputes/{dispute.id}?utm_source=email"
+            "&utm_campaign=dispute_response_reminder&utm_content=before_deadline"
+        )
 
 
 @pytest.mark.anyio

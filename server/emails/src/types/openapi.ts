@@ -1226,6 +1226,29 @@ export interface components {
       /** Url */
       url: string
     }
+    /** DisputeResponseReminderEmail */
+    DisputeResponseReminderEmail: {
+      /**
+       * Template
+       * @default dispute_response_reminder
+       * @constant
+       */
+      template: 'dispute_response_reminder'
+      props: components['schemas']['DisputeResponseReminderProps']
+    }
+    /** DisputeResponseReminderProps */
+    DisputeResponseReminderProps: {
+      /** Email */
+      email: string
+      /** Organization Name */
+      organization_name: string
+      /** Amount */
+      amount: string
+      /** Respond By */
+      respond_by: string
+      /** Url */
+      url: string
+    }
     /** DomainVerificationLostEmail */
     DomainVerificationLostEmail: {
       /**

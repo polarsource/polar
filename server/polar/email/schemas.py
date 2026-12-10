@@ -45,6 +45,7 @@ class EmailTemplate(StrEnum):
     organization_invite = "organization_invite"
     organization_offboarded = "organization_offboarded"
     dispute_opened = "dispute_opened"
+    dispute_response_reminder = "dispute_response_reminder"
     support_case_organization_new_message = "support_case_organization_new_message"
     payment_method_expiration_reminder = "payment_method_expiration_reminder"
     personal_access_token_leaked = "personal_access_token_leaked"
@@ -266,6 +267,20 @@ class DisputeOpenedProps(EmailProps):
 class DisputeOpenedEmail(BaseModel):
     template: Literal[EmailTemplate.dispute_opened] = EmailTemplate.dispute_opened
     props: DisputeOpenedProps
+
+
+class DisputeResponseReminderProps(EmailProps):
+    organization_name: str
+    amount: str
+    respond_by: str
+    url: str
+
+
+class DisputeResponseReminderEmail(BaseModel):
+    template: Literal[EmailTemplate.dispute_response_reminder] = (
+        EmailTemplate.dispute_response_reminder
+    )
+    props: DisputeResponseReminderProps
 
 
 class SupportCaseOrganizationNewMessageProps(EmailProps):
@@ -711,6 +726,7 @@ Email = Annotated[
     | OrganizationInviteEmail
     | OrganizationOffboardedEmail
     | DisputeOpenedEmail
+    | DisputeResponseReminderEmail
     | SupportCaseOrganizationNewMessageEmail
     | PaymentMethodExpirationReminderEmail
     | PersonalAccessTokenLeakedEmail

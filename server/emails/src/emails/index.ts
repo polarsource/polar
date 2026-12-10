@@ -3,6 +3,7 @@ import { CustomerEmailChangedNotification } from './customer_email_changed_notif
 import { CustomerEmailUpdateVerification } from './customer_email_update_verification'
 import { CustomerSessionCode } from './customer_session_code'
 import { DisputeOpened } from './dispute_opened'
+import { DisputeResponseReminder } from './dispute_response_reminder'
 import { DomainVerificationLost } from './domain_verification_lost'
 import { EmailUpdate } from './email_update'
 import { LoginCode } from './login_code'
@@ -80,6 +81,7 @@ const TEMPLATES: Record<string, React.FC<never>> = {
   subscription_updated: SubscriptionUpdated,
   subscription_usage_invoice: SubscriptionUsageInvoice,
   dispute_opened: DisputeOpened,
+  dispute_response_reminder: DisputeResponseReminder,
   support_case_organization_new_message: SupportCaseOrganizationNewMessage,
   webhook_endpoint_disabled: WebhookEndpointDisabled,
   notification_new_sale: NotificationNewSale,

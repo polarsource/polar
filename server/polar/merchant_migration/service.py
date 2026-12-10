@@ -463,6 +463,13 @@ class PaymentMethodMappingCandidate:
 
 
 @dataclass(frozen=True)
+class PaymentMethodMappingImport:
+    unknown_customers: int
+    # Paid on Polar while the copy ran, so they kept their own Stripe customer.
+    kept_stripe_customers: int
+
+
+@dataclass(frozen=True)
 class PaymentMethodMappingMatch:
     customers: int
     cards: int
@@ -1697,7 +1704,7 @@ class MerchantMigrationService:
         session: AsyncSession,
         migration: MerchantMigration,
         contents: bytes,
-    ) -> int:
+    ) -> PaymentMethodMappingImport:
         mapping_file = parse_payment_method_mapping_csv(contents)
         if not mapping_file.customer_ids:
             raise PaymentMethodMappingCSVError("The mapping has no customers.")
@@ -1724,7 +1731,10 @@ class MerchantMigrationService:
         await self._rewrite_staged_payment_methods(
             session, migration.id, payment_methods
         )
-        return len(mapping_file.customer_ids - customer_ids.keys())
+        return PaymentMethodMappingImport(
+            unknown_customers=len(mapping_file.customer_ids - customer_ids.keys()),
+            kept_stripe_customers=len(customer_ids) - len(bound),
+        )
 
     async def _mapped_customer_ids(
         self,

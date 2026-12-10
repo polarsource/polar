@@ -105,26 +105,17 @@
   --warning: oklch(0.828 0.189 84.429);
 }
 
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
 @layer components {
-  .btn:not([data-variant]):not(
-      .btn-primary,
-      .btn-neutral,
-      .btn-secondary,
-      .btn-accent,
-      .btn-soft,
-      .btn-ghost,
-      .btn-link,
-      .btn-error,
-      .btn-success,
-      .btn-warning,
-      .btn-info
-    ),
+  .btn:not([data-variant]):not(.btn-primary, .btn-neutral, .btn-ghost, .btn-link),
   .btn.btn-outline {
     @apply border-border bg-background text-foreground shadow-xs hover:bg-muted hover:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50;
-  }
-
-  .btn:is(.btn-secondary, .btn-accent, .btn-soft) {
-    @apply bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)];
   }
 
   .btn.btn-ghost {
@@ -135,20 +126,20 @@
     @apply bg-transparent text-primary shadow-none underline-offset-4 hover:bg-transparent hover:underline;
   }
 
-  .btn.btn-error {
-    @apply bg-destructive/10 text-destructive hover:bg-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30;
+  .btn:not([data-variant]).btn-error {
+    @apply text-destructive hover:border-destructive/30 hover:bg-destructive/10 hover:text-destructive dark:hover:border-destructive/40 dark:hover:bg-destructive/20;
   }
 
-  .btn.btn-success {
-    @apply bg-success/10 text-success hover:bg-success/20;
+  .btn:not([data-variant]).btn-success {
+    @apply text-success hover:border-success/30 hover:bg-success/10 hover:text-success dark:hover:border-success/40 dark:hover:bg-success/20;
   }
 
-  .btn.btn-warning {
-    @apply bg-warning/10 text-warning hover:bg-warning/20;
+  .btn:not([data-variant]).btn-warning {
+    @apply text-warning hover:border-warning/30 hover:bg-warning/10 hover:text-warning dark:hover:border-warning/40 dark:hover:bg-warning/20;
   }
 
-  .btn.btn-info {
-    @apply bg-info/10 text-info hover:bg-info/20;
+  .btn:not([data-variant]).btn-info {
+    @apply text-info hover:border-info/30 hover:bg-info/10 hover:text-info dark:hover:border-info/40 dark:hover:bg-info/20;
   }
 
   .btn.btn-xs {

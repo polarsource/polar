@@ -205,7 +205,7 @@ class OrganizationDetailView:
                 # the discount is part of billing history and can't be removed.
                 with tag.div(classes="w-full"):
                     with button(
-                        variant="secondary",
+                        variant="warning",
                         size="sm",
                         outline=True,
                         hx_post=str(
@@ -430,7 +430,7 @@ class OrganizationDetailView:
                 with tag.h3(classes="font-bold text-sm uppercase tracking-wide mb-3"):
                     text("Actions")
 
-                with tag.div(classes="space-y-2"):
+                with tag.div(classes="space-y-2 [&_.btn]:w-full"):
                     is_blocked = self.org.is_blocked()
 
                     # Context-aware actions based on status
@@ -472,7 +472,7 @@ class OrganizationDetailView:
 
                         with tag.div(classes="w-full"):
                             with button(
-                                variant="secondary",
+                                variant="warning",
                                 size="sm",
                                 outline=True,
                                 hx_get=str(
@@ -493,7 +493,7 @@ class OrganizationDetailView:
                         ):
                             with tag.div(classes="w-full"):
                                 with button(
-                                    variant="secondary",
+                                    variant="error",
                                     size="sm",
                                     outline=True,
                                     hx_get=str(
@@ -510,7 +510,7 @@ class OrganizationDetailView:
                         # Active organizations can be denied or set under review
                         with tag.div(classes="w-full"):
                             with button(
-                                variant="secondary",
+                                variant="warning",
                                 size="sm",
                                 outline=True,
                                 hx_get=str(
@@ -525,7 +525,7 @@ class OrganizationDetailView:
 
                         with tag.div(classes="w-full"):
                             with button(
-                                variant="secondary",
+                                variant="error",
                                 size="sm",
                                 outline=True,
                                 hx_get=str(
@@ -594,7 +594,7 @@ class OrganizationDetailView:
 
                         with tag.div(classes="w-full"):
                             with button(
-                                variant="secondary",
+                                variant="error",
                                 size="sm",
                                 outline=True,
                                 hx_get=str(
@@ -609,7 +609,7 @@ class OrganizationDetailView:
 
                         with tag.div(classes="w-full"):
                             with button(
-                                variant="secondary",
+                                variant="warning",
                                 size="sm",
                                 outline=True,
                                 hx_get=str(
@@ -624,7 +624,7 @@ class OrganizationDetailView:
 
                         with tag.div(classes="w-full"):
                             with button(
-                                variant="secondary",
+                                variant="warning",
                                 size="sm",
                                 outline=True,
                                 hx_get=str(
@@ -699,7 +699,7 @@ class OrganizationDetailView:
 
                         with tag.div(classes="w-full"):
                             with button(
-                                variant="secondary",
+                                variant="error",
                                 size="sm",
                                 outline=True,
                                 hx_get=str(
@@ -717,7 +717,7 @@ class OrganizationDetailView:
                         # completed (moved to the terminal offboarded state).
                         with tag.div(classes="w-full"):
                             with button(
-                                variant="secondary",
+                                variant="warning",
                                 size="sm",
                                 outline=True,
                                 hx_get=str(
@@ -732,7 +732,7 @@ class OrganizationDetailView:
 
                         with tag.div(classes="w-full"):
                             with button(
-                                variant="secondary",
+                                variant="warning",
                                 size="sm",
                                 outline=True,
                                 hx_get=str(
@@ -747,7 +747,7 @@ class OrganizationDetailView:
 
                         with tag.div(classes="w-full"):
                             with button(
-                                variant="secondary",
+                                variant="error",
                                 size="sm",
                                 outline=True,
                                 hx_get=str(
@@ -778,7 +778,7 @@ class OrganizationDetailView:
 
                         with tag.div(classes="w-full"):
                             with button(
-                                variant="secondary",
+                                variant="error",
                                 size="sm",
                                 outline=True,
                                 hx_get=str(
@@ -830,7 +830,7 @@ class OrganizationDetailView:
 
                     with tag.div(classes="w-full"):
                         with button(
-                            variant="secondary",
+                            variant="error",
                             size="sm",
                             outline=True,
                             hx_get=str(

@@ -993,7 +993,7 @@ async def revoke_benefits(
                 with tag.form(method="dialog"):
                     with button(
                         type="button",
-                        variant="primary",
+                        variant="error",
                         hx_post=str(
                             request.url_for("customers:revoke_benefits", id=customer.id)
                         ),

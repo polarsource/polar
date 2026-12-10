@@ -755,7 +755,7 @@ async def cancel(
                 with tag.form(method="dialog"):
                     with button(
                         type="button",
-                        variant="primary",
+                        variant="error",
                         hx_post=str(request.url_for("payouts:cancel", id=payout.id)),
                         hx_target="#modal",
                     ):

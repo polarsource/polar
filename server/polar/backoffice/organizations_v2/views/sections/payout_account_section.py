@@ -158,6 +158,7 @@ class PayoutAccountSection:
                                 and not self.org.is_deleted
                             ):
                                 with button(
+                                    variant="warning",
                                     size="sm",
                                     hx_get=str(
                                         request.url_for(

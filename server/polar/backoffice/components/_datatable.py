@@ -205,7 +205,7 @@ class DatatableAttrColumn[M, PE: StrEnum](DatatableSortingColumn[M, PE]):
                         attr("target", "_blank")
                         attr("rel", "noopener noreferrer")
                 if value is not None and is_id:
-                    classes("font-mono text-xs whitespace-nowrap")
+                    classes("font-mono whitespace-nowrap")
                     attr("title", value)
                     text(value[:8])
                 else:

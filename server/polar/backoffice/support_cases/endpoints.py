@@ -607,13 +607,6 @@ async def case_detail(
         return_to=return_to if is_safe_return_to(return_to) else None,
     )
 
-    came_from_org = is_safe_return_to(return_to)
-    assert not came_from_org or return_to is not None
-    back_href = (
-        return_to if came_from_org else str(request.url_for("support_cases:list"))
-    )
-    back_label = "← Back to organization" if came_from_org else "← Back to cases"
-
     with layout(
         request,
         [
@@ -626,11 +619,12 @@ async def case_detail(
         "support_cases:list",
     ):
         with tag.div(classes="flex flex-col gap-4"):
-            with tag.a(
-                href=back_href,
-                classes="link text-sm text-base-content/60",
-            ):
-                text(back_label)
+            if section.return_to is not None:
+                with tag.a(
+                    href=section.return_to,
+                    classes="link text-sm text-base-content/60",
+                ):
+                    text("← Back to organization")
             with section.render(request):
                 pass
 

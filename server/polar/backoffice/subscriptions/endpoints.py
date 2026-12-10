@@ -595,6 +595,7 @@ async def get(
                 with tag.div(classes="flex flex-row gap-2"):
                     if subscription.can_cancel():
                         with button(
+                            variant="error",
                             hx_get=str(
                                 request.url_for(
                                     "subscriptions:cancel", id=subscription.id
@@ -637,6 +638,7 @@ async def get(
                             text("Update Billing Period End")
                     if subscription.status in STATUS_TRANSITIONS:
                         with button(
+                            variant="warning",
                             hx_get=str(
                                 request.url_for(
                                     "subscriptions:update_status", id=subscription.id

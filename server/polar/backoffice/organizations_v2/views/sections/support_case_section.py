@@ -367,22 +367,21 @@ class SupportCaseSection:
 
             case, is_open, messages = self.thread
             self._case_type = case.type
-            with card(bordered=True):
+            with tag.div():
                 self._render_header(request, case, is_open, messages)
                 if self.dispute is None:
-                    self._render_timeline(request, messages)
-                    self._render_composer(request, case, is_open)
+                    self._render_conversation(request, case, is_open, messages)
                 else:
-                    self._render_dispute_summary(self.dispute)
                     with tag.div(
                         classes="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_18rem] "
-                        "gap-8 items-start"
+                        "gap-6 items-start"
                     ):
-                        self._render_dispute_details(request, self.dispute)
+                        with tag.div(classes="flex flex-col gap-6"):
+                            self._render_dispute_summary(self.dispute)
+                            self._render_dispute_details(request, self.dispute)
                         with tag.div(classes="min-w-0 lg:order-first"):
                             self._render_merchant_response(request, self.dispute)
-                            self._render_timeline(request, messages)
-                            self._render_composer(request, case, is_open)
+                            self._render_conversation(request, case, is_open, messages)
             yield
 
     # -- Header -------------------------------------------------------------
@@ -427,47 +426,37 @@ class SupportCaseSection:
         outcome = self._outcome(messages)
         is_appeal = self._case_type == SupportCaseType.review_appeal
         with tag.div(classes="flex items-start justify-between gap-4 mb-6"):
-            with tag.div(classes="flex items-start gap-4"):
-                with tag.div(
-                    classes="flex-none w-11 h-11 rounded-xl bg-base-200 "
-                    "flex items-center justify-center"
-                ):
-                    icon = (
-                        "icon-message-square" if self.dispute is None else "icon-gavel"
-                    )
-                    with tag.span(classes=f"{icon} text-lg text-base-content/70"):
-                        pass
-                with tag.div(classes="flex flex-col gap-2"):
-                    with tag.h2(classes="text-xl font-semibold leading-none"):
-                        text(self._case_title())
-                    with tag.div(classes="flex flex-wrap items-center gap-2"):
-                        if self.dispute is not None:
-                            dispute_status_badge(self.dispute.status)
-                            if not is_open:
-                                with tag.div(classes="badge badge-ghost badge-sm"):
-                                    text("Closed")
-                            waiting_on_label(
-                                self.org,
-                                is_open,
-                                self._awaiting_platform(messages),
-                                self.dispute.status,
-                                prefix="Waiting on ",
-                            )
-                        else:
-                            status = "badge-success" if is_open else "badge-neutral"
-                            with tag.div(classes=f"badge {status} badge-sm"):
-                                text("Open" if is_open else "Closed")
-                            if outcome is not None:
-                                badge, icon, label = _OUTCOMES[outcome]
-                                with tag.div(classes=f"badge {badge} badge-sm gap-1"):
-                                    with tag.span(classes=icon):
-                                        pass
-                                    text(label)
-                            elif is_open and is_appeal:
-                                with tag.div(classes="badge badge-ghost badge-sm"):
-                                    text("Awaiting decision")
-                        if is_open:
-                            self._render_assignment_chip(case)
+            with tag.div(classes="flex flex-col gap-3"):
+                with tag.h1(classes="text-4xl"):
+                    text(self._case_title())
+                with tag.div(classes="flex flex-wrap items-center gap-2"):
+                    if self.dispute is not None:
+                        dispute_status_badge(self.dispute.status)
+                        if not is_open:
+                            with tag.div(classes="badge badge-ghost badge-sm"):
+                                text("Closed")
+                        waiting_on_label(
+                            self.org,
+                            is_open,
+                            self._awaiting_platform(messages),
+                            self.dispute.status,
+                            prefix="Waiting on ",
+                        )
+                    else:
+                        status = "badge-success" if is_open else "badge-neutral"
+                        with tag.div(classes=f"badge {status} badge-sm"):
+                            text("Open" if is_open else "Closed")
+                        if outcome is not None:
+                            badge, icon, label = _OUTCOMES[outcome]
+                            with tag.div(classes=f"badge {badge} badge-sm gap-1"):
+                                with tag.span(classes=icon):
+                                    pass
+                                text(label)
+                        elif is_open and is_appeal:
+                            with tag.div(classes="badge badge-ghost badge-sm"):
+                                text("Awaiting decision")
+                    if is_open:
+                        self._render_assignment_chip(case)
             # Right-side controls: a link to the organization plus the actions
             # while the case is open. Assignment is advisory on any open case;
             # the approve/deny decision is appeal-only (disputes are
@@ -518,6 +507,8 @@ class SupportCaseSection:
         take_url, release_url = self._assignment_urls(request, case)
         if case.backoffice_assigned_user_id == self.current_user_id:
             with button(size="sm", outline=True, hx_post=release_url):
+                with tag.span(classes="icon-user-minus"):
+                    pass
                 text("Release")
         else:
             label = (
@@ -526,6 +517,8 @@ class SupportCaseSection:
                 else "Take case"
             )
             with button(variant="neutral", size="sm", hx_post=take_url):
+                with tag.span(classes="icon-user-plus"):
+                    pass
                 text(label)
 
     def _render_appeal_decision_buttons(self, request: Request) -> None:
@@ -552,10 +545,14 @@ class SupportCaseSection:
             hx_get=deny_url,
             hx_target="#modal",
         ):
+            with tag.span(classes="icon-x"):
+                pass
             text("Deny appeal")
         with button(
             variant="primary", size="sm", hx_get=approve_url, hx_target="#modal"
         ):
+            with tag.span(classes="icon-check"):
+                pass
             text("Approve appeal")
 
     # -- Dispute details ----------------------------------------------------
@@ -563,26 +560,29 @@ class SupportCaseSection:
     def _render_dispute_summary(self, dispute: Dispute) -> None:
         """The chargeback at a glance: what is owed, why, by when, and whether
         it has gone to the processor."""
-        with tag.div(classes="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-8"):
-            with self._stat("Amount at risk"):
-                text(
-                    formatters.currency(
-                        dispute.amount + dispute.tax_amount, dispute.currency
+        with tag.div(classes="rounded-xl border border-base-300"):
+            self._panel_header("icon-gavel", "Dispute")
+            with tag.div(classes="flex flex-col gap-4 px-4 py-4"):
+                with self._fact("Amount at risk", "icon-banknote"):
+                    with tag.span(classes="font-medium"):
+                        text(
+                            formatters.currency(
+                                dispute.amount + dispute.tax_amount, dispute.currency
+                            )
+                        )
+                with self._fact("Reason", "icon-circle-question-mark"):
+                    text(self._dispute_reason(dispute))
+                with self._fact("Evidence due", "icon-calendar-clock"):
+                    evidence_due_label(
+                        dispute.evidence_due_by, dispute.past_due, dispute.status
                     )
-                )
-            with self._stat("Reason"):
-                text(self._dispute_reason(dispute))
-            with self._stat("Evidence due"):
-                evidence_due_label(
-                    dispute.evidence_due_by, dispute.past_due, dispute.status
-                )
-                self._render_merchant_deadline(dispute)
-            with self._stat("Sent to the processor"):
-                if dispute.has_evidence:
-                    text(f"Submitted ({dispute.submission_count})")
-                else:
-                    with tag.span(classes="text-base-content/50"):
-                        text("Not submitted")
+                    self._render_merchant_deadline(dispute)
+                with self._fact("Sent to the processor", "icon-send"):
+                    if dispute.has_evidence:
+                        text(f"Submitted ({dispute.submission_count})")
+                    else:
+                        with tag.span(classes="text-base-content/50"):
+                            text("Not submitted")
 
     def _render_merchant_deadline(self, dispute: Dispute) -> None:
         merchant_due_by = dispute.merchant_evidence_due_by
@@ -599,15 +599,14 @@ class SupportCaseSection:
             else:
                 text(f"Merchant deadline {when}")
 
-    @contextlib.contextmanager
-    def _stat(self, label: str) -> Generator[None]:
-        with tag.div(classes="rounded-xl border border-base-300 px-4 py-3 min-w-0"):
-            with tag.div(
-                classes="text-xs uppercase tracking-wide text-base-content/40"
-            ):
-                text(label)
-            with tag.div(classes="mt-1 text-base font-medium"):
-                yield
+    def _panel_header(self, icon: str, title: str) -> None:
+        with tag.div(
+            classes="flex items-center gap-2 px-4 py-3 border-b border-base-300"
+        ):
+            with tag.span(classes=f"{icon} text-base-content/60"):
+                pass
+            with tag.span(classes="text-sm font-medium"):
+                text(title)
 
     def _render_dispute_details(self, request: Request, dispute: Dispute) -> None:
         """Where to look the chargeback up: its customer, order and processor."""
@@ -615,25 +614,19 @@ class SupportCaseSection:
         customer = dispute.customer
         customer_url = str(request.url_for("customers:get", id=customer.id))
         with tag.div(classes="rounded-xl border border-base-300"):
-            with tag.div(
-                classes="flex items-center gap-2 px-4 py-3 border-b border-base-300"
-            ):
-                with tag.span(classes="icon-info text-base-content/60"):
-                    pass
-                with tag.span(classes="text-sm font-medium"):
-                    text("Details")
+            self._panel_header("icon-info", "Details")
             with tag.div(classes="flex flex-col gap-4 px-4 py-4"):
-                with self._fact("Customer"):
+                with self._fact("Customer", "icon-user"):
                     with tag.a(href=customer_url, classes="link break-all"):
                         text(customer.email or customer.display_name)
                     if customer.email and customer.name:
                         with tag.div(classes="text-xs text-base-content/60"):
                             text(customer.name)
-                with self._fact("Order"):
+                with self._fact("Order", "icon-receipt"):
                     with tag.a(href=order_url, classes="link"):
                         text("View order")
                 if dispute.payment_processor_id:
-                    with self._fact("Processor dispute ID"):
+                    with self._fact("Processor dispute ID", "icon-hash"):
                         self._render_processor_id(dispute)
 
     def _render_win_reason(self, case: DisputeSupportCase) -> None:
@@ -705,13 +698,7 @@ class SupportCaseSection:
             hx_swap="outerHTML",
             classes="mb-8 rounded-xl border border-base-300",
         ):
-            with tag.div(
-                classes="flex items-center gap-2 px-4 py-3 border-b border-base-300"
-            ):
-                with tag.span(classes="icon-store text-base-content/60"):
-                    pass
-                with tag.span(classes="text-sm font-medium"):
-                    text("Merchant's response")
+            self._panel_header("icon-store", "Merchant's response")
             if not any(
                 message.author_kind == SupportCaseMessageAuthorKind.merchant
                 for message in messages
@@ -917,11 +904,15 @@ class SupportCaseSection:
                 self._render_missing()
 
     @contextlib.contextmanager
-    def _fact(self, label: str) -> Generator[None]:
+    def _fact(self, label: str, icon: str | None = None) -> Generator[None]:
         with tag.div(classes="flex flex-col gap-1 min-w-0"):
             with tag.div(
-                classes="text-xs uppercase tracking-wide text-base-content/40"
+                classes="flex items-center gap-1.5 text-xs uppercase tracking-wide "
+                "text-base-content/40"
             ):
+                if icon is not None:
+                    with tag.span(classes=icon):
+                        pass
                 text(label)
             with tag.div(classes="text-sm"):
                 yield
@@ -954,6 +945,19 @@ class SupportCaseSection:
         return label
 
     # -- Timeline -----------------------------------------------------------
+
+    def _render_conversation(
+        self,
+        request: Request,
+        case: SupportCase,
+        is_open: bool,
+        messages: Sequence[SupportCaseMessage],
+    ) -> None:
+        with tag.div(classes="rounded-xl border border-base-300"):
+            self._panel_header("icon-messages-square", "Conversation")
+            with tag.div(classes="px-4 py-6"):
+                self._render_timeline(request, messages)
+            self._render_composer(request, case, is_open)
 
     def _render_timeline(
         self, request: Request, messages: Sequence[SupportCaseMessage]
@@ -1090,7 +1094,9 @@ class SupportCaseSection:
         )
         # A closed case only takes internal follow-ups after the decision.
         internal_only = not is_open
-        with tag.div(classes="mt-8 pt-6 border-t border-base-300"):
+        with tag.div(
+            classes="rounded-b-xl border-t border-base-300 bg-base-200/50 px-4 py-4"
+        ):
             if not is_open:
                 with tag.div(
                     classes="flex items-center gap-2 mb-3 text-sm text-base-content/60"
@@ -1101,7 +1107,7 @@ class SupportCaseSection:
             with tag.form(hx_post=reply_url, classes="flex flex-col gap-3"):
                 with tag.textarea(
                     name="body",
-                    classes="textarea textarea-bordered w-full rounded-lg",
+                    classes="textarea textarea-bordered w-full rounded-lg bg-base-100",
                     placeholder="Add an internal note…"
                     if internal_only
                     else "Write a reply to the merchant…",
@@ -1132,6 +1138,10 @@ class SupportCaseSection:
                                 pass
                             text("Internal note — not visible to the merchant")
                     with button(variant="primary", size="sm", type="submit"):
+                        with tag.span(
+                            classes="icon-lock" if internal_only else "icon-send"
+                        ):
+                            pass
                         text("Add note" if internal_only else "Send")
 
 

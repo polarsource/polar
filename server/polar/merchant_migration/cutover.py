@@ -831,13 +831,9 @@ class SubscriptionCutover:
                 return _PLAN_CHANGED
             if _add_on_terms(staged) != _add_on_terms(source):
                 return _PLAN_CHANGED
-            if source.currency is None and imported_currency is not None:
+            if source.currency is None:
                 return _CURRENCY_UNKNOWN
-            if (
-                source.currency is not None
-                and imported_currency is not None
-                and source.currency != imported_currency
-            ):
+            if imported_currency is not None and source.currency != imported_currency:
                 return _CURRENCY_CHANGED.format(
                     source_currency=source.currency.upper(),
                     imported_currency=imported_currency.upper(),

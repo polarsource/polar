@@ -26,9 +26,11 @@ Usage:
 from dataclasses import dataclass, field
 from uuid import UUID
 
+import dramatiq
 import typer
 from rich.console import Console
 
+from polar import tasks  # noqa: F401
 from polar.customer.repository import CustomerRepository
 from polar.kit.db.postgres import AsyncSession, create_async_sessionmaker
 from polar.merchant_migration.pan_transfer import stripe_mapping_applied
@@ -38,6 +40,8 @@ from polar.merchant_migration.repository import (
 )
 from polar.models import Customer, MerchantMigration
 from polar.postgres import create_async_engine
+from polar.redis import create_redis
+from polar.worker import JobQueueManager
 from scripts.helper import configure_script_console_logging, typer_async
 
 cli = typer.Typer()
@@ -103,29 +107,35 @@ async def unbind_customers_awaiting_stripe_copy(
 ) -> None:
     engine = create_async_engine("script")
     sessionmaker = create_async_sessionmaker(engine)
+    redis = create_redis("script")
+    broker = dramatiq.get_broker()
     try:
         async with sessionmaker() as session:
-            migrations = await MerchantMigrationRepository.from_session(
-                session
-            ).list_open_before_stripe_copy()
-            for migration in migrations:
-                unbinding = await unbind_migration_customers(
-                    session, migration, execute=execute
-                )
-                if execute:
-                    await session.commit()
-                if unbinding is None:
-                    continue
-                console.print(
-                    f"Migration {unbinding.migration_id}: "
-                    f"{len(unbinding.unbind)} to unbind, "
-                    f"{len(unbinding.charged)} kept (charged)"
-                )
-                for customer in unbinding.charged:
-                    console.print(f"  kept {customer.id}")
-            if not execute:
-                console.print("Dry run: pass --execute to unbind")
+            async with JobQueueManager.open(broker, redis, session) as manager:
+                migrations = await MerchantMigrationRepository.from_session(
+                    session
+                ).list_open_before_stripe_copy()
+                for migration in migrations:
+                    unbinding = await unbind_migration_customers(
+                        session, migration, execute=execute
+                    )
+                    if execute:
+                        await manager.flush_to_database(broker, session)
+                        await session.commit()
+                        await manager.flush(broker, redis, session)
+                    if unbinding is None:
+                        continue
+                    console.print(
+                        f"Migration {unbinding.migration_id}: "
+                        f"{len(unbinding.unbind)} to unbind, "
+                        f"{len(unbinding.charged)} kept (charged)"
+                    )
+                    for customer in unbinding.charged:
+                        console.print(f"  kept {customer.id}")
+                if not execute:
+                    console.print("Dry run: pass --execute to unbind")
     finally:
+        await redis.aclose()
         await engine.dispose()
 
 

@@ -1,12 +1,21 @@
+from typing import Any, Self
+from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import uuid4
+
 import pytest
 
+import scripts.unbind_customers_awaiting_stripe_copy as script
 from polar.kit.db.postgres import AsyncSession
 from polar.merchant_migration.repository import MerchantMigrationRepository
 from polar.models import Organization
 from polar.models.merchant_migration import (
     MerchantMigrationSourcePlatform,
 )
-from scripts.unbind_customers_awaiting_stripe_copy import unbind_migration_customers
+from polar.worker import JobQueueManager, enqueue_job
+from scripts.unbind_customers_awaiting_stripe_copy import (
+    MigrationUnbinding,
+    unbind_migration_customers,
+)
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_payment_method
 from tests.merchant_migration._helpers import awaiting_copy, imported_customer
@@ -90,3 +99,70 @@ class TestUnbindCustomersAwaitingStripeCopy:
         assert (
             await unbind_migration_customers(session, migration, execute=True) is None
         )
+
+
+class _FakeSession:
+    def __init__(self, events: list[str]) -> None:
+        self.events = events
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(self, *args: object) -> None: ...
+
+    async def commit(self) -> None:
+        self.events.append("commit")
+
+
+class TestUnbindCustomersAwaitingStripeCopyCommand:
+    def test_execute_persists_jobs_before_commit_and_publishes_after(
+        self,
+    ) -> None:
+        events: list[str] = []
+        session = _FakeSession(events)
+        flushed_actors: list[str] = []
+        migration = MagicMock(id=uuid4())
+
+        async def unbind(*args: Any, **kwargs: Any) -> MigrationUnbinding:
+            enqueue_job("customer.webhook", "customer.updated", str(uuid4()))
+            return MigrationUnbinding(migration.id)
+
+        async def flush_to_database(
+            self: JobQueueManager, broker: Any, db_session: Any
+        ) -> None:
+            assert db_session is session
+            events.append("flush_to_database")
+
+        async def flush(
+            self: JobQueueManager, broker: Any, redis: Any, db_session: Any | None
+        ) -> None:
+            events.append("flush")
+            flushed_actors.extend(actor for actor, _, _, _ in self._enqueued_jobs)
+            self.reset()
+
+        migration_repository = MagicMock()
+        migration_repository.from_session.return_value.list_open_before_stripe_copy = (
+            AsyncMock(return_value=[migration])
+        )
+
+        with (
+            patch.object(
+                script,
+                "create_async_engine",
+                return_value=MagicMock(dispose=AsyncMock()),
+            ),
+            patch.object(
+                script, "create_async_sessionmaker", return_value=lambda: session
+            ),
+            patch.object(
+                script, "create_redis", return_value=MagicMock(aclose=AsyncMock())
+            ),
+            patch.object(script, "MerchantMigrationRepository", migration_repository),
+            patch.object(script, "unbind_migration_customers", unbind),
+            patch.object(JobQueueManager, "flush_to_database", flush_to_database),
+            patch.object(JobQueueManager, "flush", flush),
+        ):
+            script.unbind_customers_awaiting_stripe_copy(execute=True)
+
+        assert events[:3] == ["flush_to_database", "commit", "flush"]
+        assert flushed_actors == ["customer.webhook"]

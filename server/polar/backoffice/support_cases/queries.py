@@ -7,7 +7,7 @@ dispute's order to find the owning org.
 """
 
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, cast
 from uuid import UUID
 
@@ -195,6 +195,22 @@ def cases_statement(
     # ``assignee_email`` is NULL for unassigned cases (outer join), which the
     # column type doesn't capture; ``Row`` models it as ``str | None``.
     return cast("Select[Row]", statement.order_by(*order_by))
+
+
+def dispute_deadlines_statement(days: int) -> Select[date, int]:
+    """Disputes still owed a response, counted per day of the processor's
+    deadline, over ``days`` calendar days starting today."""
+    day = func.date(Dispute.evidence_due_by).label("day")
+    return (
+        select(day, func.count())
+        .where(
+            Dispute.status == DisputeStatus.needs_response,
+            Dispute.past_due.is_(False),
+            Dispute.evidence_due_by >= func.now(),
+            day < func.current_date() + days,
+        )
+        .group_by("day")
+    )
 
 
 def open_case_organization_ids(

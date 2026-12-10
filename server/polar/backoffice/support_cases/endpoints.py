@@ -228,10 +228,10 @@ def _case_summary(case: SupportCase, dispute: Dispute | None) -> str:
     return " · ".join(parts)
 
 
-def _render_table(request: Request, rows: Sequence[Row], sort: str) -> None:
-    with tag.div(classes="overflow-x-auto rounded-xl border border-base-300"):
+def render_cases_table(request: Request, rows: Sequence[Row], sort: str) -> None:
+    with tag.div(classes="overflow-x-auto"):
         with tag.table(classes="table"):
-            with tag.thead(classes="bg-base-200/50"):
+            with tag.thead():
                 with tag.tr():
                     with tag.th():
                         text("Case")
@@ -705,7 +705,7 @@ async def list_cases(
                 query=query,
             )
             if rows:
-                _render_table(request, rows, sort)
+                render_cases_table(request, rows, sort)
             else:
                 with tag.div(classes="text-center py-12 text-base-content/50"):
                     text("No cases in this view.")

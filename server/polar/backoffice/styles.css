@@ -89,7 +89,6 @@
   --radius-box: var(--radius);
   --size-selector: 0.25rem;
   --size-field: 0.225rem;
-  --border: 1px;
   --depth: 0;
   --noise: 0;
 }
@@ -357,8 +356,16 @@
   }
 
   .drawer > :is(.drawer-content, .drawer-side) {
-    @apply bg-transparent text-base text-foreground;
+    @apply rounded-none border-t-0 bg-transparent text-base text-foreground;
   }
+}
+
+.checkbox,
+.radio,
+.toggle,
+.file-input,
+.stat {
+  --border: 1px;
 }
 
 .menu {

@@ -5,6 +5,8 @@ from collections.abc import Generator, Sequence
 from fastapi import Request
 from tagflow import tag, text
 
+from polar.config import settings
+
 from ..static_urls import static_url
 from ._base import base, title
 from ._icon import icon
@@ -13,30 +15,47 @@ from ._navigation import NavigationItem
 _UUID_TAIL = re.compile(r"(?<=[0-9a-f]{8})(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 
+def _environment_badge() -> None:
+    if settings.is_production():
+        return
+    label = "Local" if settings.is_development() else settings.ENV.value.capitalize()
+    with tag.span(
+        classes="badge badge-xs "
+        + ("badge-warning" if settings.is_sandbox() else "badge-info")
+    ):
+        text(label)
+
+
 @contextlib.contextmanager
 def content(
     request: Request,
     breadcrumbs: Sequence[tuple[str, str]],
 ) -> Generator[None]:
-    trail = [("Backoffice", str(request.url_for("index"))), *breadcrumbs]
-    with tag.nav(
-        classes="sticky top-0 z-10 flex h-12 items-center border-b bg-background px-6 text-sm",
-        aria_label="Breadcrumb",
-    ):
-        with tag.ol(classes="flex min-w-0 items-center gap-2 text-muted-foreground"):
-            for index, (label, href) in enumerate(trail):
-                if index:
-                    with tag.li(classes="flex text-xs opacity-60", aria_hidden="true"):
-                        icon("chevron-right")
-                with tag.li(classes="truncate"):
-                    if index == len(trail) - 1:
-                        with tag.span(
-                            classes="font-medium text-foreground", aria_current="page"
+    if breadcrumbs:
+        trail = [("Backoffice", str(request.url_for("index"))), *breadcrumbs]
+        with tag.nav(
+            classes="sticky top-0 z-10 flex h-12 items-center border-b bg-background px-6 text-sm",
+            aria_label="Breadcrumb",
+        ):
+            with tag.ol(
+                classes="flex min-w-0 items-center gap-2 text-muted-foreground"
+            ):
+                for index, (label, href) in enumerate(trail):
+                    if index:
+                        with tag.li(
+                            classes="flex text-xs opacity-60", aria_hidden="true"
                         ):
-                            text(_UUID_TAIL.sub("", label))
-                    else:
-                        with tag.a(href=href, classes="hover:text-foreground"):
-                            text(_UUID_TAIL.sub("", label))
+                            icon("chevron-right")
+                    with tag.li(classes="truncate"):
+                        if index == len(trail) - 1:
+                            with tag.span(
+                                classes="font-medium text-foreground",
+                                aria_current="page",
+                            ):
+                                text(_UUID_TAIL.sub("", label))
+                        else:
+                            with tag.a(href=href, classes="hover:text-foreground"):
+                                text(_UUID_TAIL.sub("", label))
     with tag.div(classes="flex flex-col gap-4 p-6"):
         yield
 
@@ -130,6 +149,7 @@ def layout(
                         ):
                             pass
                         text("Backoffice")
+                        _environment_badge()
                     with menu(request, navigation, active_route_name):
                         pass
 

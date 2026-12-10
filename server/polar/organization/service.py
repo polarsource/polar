@@ -768,6 +768,35 @@ class OrganizationService:
         await self._after_update(session, organization)
         return organization
 
+    async def update_slug(
+        self, session: AsyncSession, organization: Organization, slug: str
+    ) -> Organization:
+        if slug == organization.slug:
+            return organization
+
+        repository = OrganizationRepository.from_session(session)
+        existing = await repository.get_by_slug(
+            slug, include_deleted=True, platform_id=organization.platform_id
+        )
+        if existing is not None and existing.id != organization.id:
+            raise PolarRequestValidationError(
+                [
+                    {
+                        "loc": ("body", "slug"),
+                        "msg": "An organization with this slug already exists.",
+                        "type": "value_error",
+                        "input": slug,
+                    }
+                ]
+            )
+
+        organization = await repository.update(organization, update_dict={"slug": slug})
+        # The organization slug is its Polar-for-Polar billing customer's slug.
+        polar_self_service.enqueue_update_customer_slug(
+            organization_id=organization.id, slug=slug
+        )
+        return organization
+
     async def add_embed_hosts(
         self, session: AsyncSession, organization: Organization, hosts: Sequence[str]
     ) -> Organization:

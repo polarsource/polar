@@ -703,8 +703,7 @@ class TestEditOrganization:
         await save_fixture(organization)
 
         enqueue_update_customer_slug_mock = mocker.patch(
-            "polar.backoffice.organizations_v2.endpoints"
-            ".polar_self_service.enqueue_update_customer_slug"
+            "polar.organization.service.polar_self_service.enqueue_update_customer_slug"
         )
 
         response = await backoffice_client.post(
@@ -733,8 +732,7 @@ class TestEditOrganization:
         await save_fixture(organization)
 
         enqueue_update_customer_slug_mock = mocker.patch(
-            "polar.backoffice.organizations_v2.endpoints"
-            ".polar_self_service.enqueue_update_customer_slug"
+            "polar.organization.service.polar_self_service.enqueue_update_customer_slug"
         )
 
         response = await backoffice_client.post(

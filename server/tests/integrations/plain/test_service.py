@@ -214,6 +214,23 @@ class TestCreateFeedbackThread:
         assert note_input.text.startswith("The dashboard is broken.")
         assert f"/feedbacks/{_FEEDBACK_ID}" in note_input.markdown
 
+    async def test_truncates_note_to_plain_limit(
+        self,
+        plain_service: PlainService,
+        feedback_thread_client: MagicMock,
+    ) -> None:
+        transcript = "**User**\n\nHow do I do X?\n\n**Assistant**\n\n" + "a" * 20_000
+        feedback = _feedback(message=f"## Transcript\n\n{transcript}")
+
+        await plain_service.create_feedback_thread(feedback)
+
+        note_input = feedback_thread_client.create_note.call_args.args[0]
+        assert len(note_input.text) <= 10_000
+        assert len(note_input.markdown) <= 10_000
+        assert note_input.text.startswith("**User**\n\nHow do I do X?")
+        assert f"/feedbacks/{_FEEDBACK_ID}" in note_input.text
+        assert f"/feedbacks/{_FEEDBACK_ID}" in note_input.markdown
+
 
 @pytest.mark.anyio
 class TestGenerateThreadSubject:

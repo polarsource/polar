@@ -75,6 +75,32 @@ class TestUnbindCustomersAwaitingStripeCopy:
         await session.refresh(bound)
         assert bound.stripe_customer_id is None
 
+    async def test_includes_migrations_before_the_card_transfer(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = MerchantMigration(
+            organization=organization,
+            source_platform=MerchantMigrationSourcePlatform.lemon_squeezy,
+            step=MerchantMigrationStep.set_up_benefits,
+            pan_transfer_steps=[],
+        )
+        await save_fixture(migration)
+        bound = await imported_customer(
+            save_fixture,
+            migration,
+            organization,
+            source_id="ls_1",
+            own_stripe_customer_id="cus_ls_1",
+            copied_stripe_customer_id="cus_ls_1",
+        )
+
+        [unbinding] = await find_customers_bound_before_copy(session)
+
+        assert unbinding.unbind == [bound]
+
     async def test_ignores_migrations_whose_copy_landed(
         self,
         session: AsyncSession,

@@ -24,7 +24,13 @@ from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_customer
 from tests.fixtures.stripe import build_stripe_payment_method
-from tests.merchant_migration._helpers import MAPPING_CSV_HEADER
+from tests.merchant_migration._helpers import (
+    MAPPING_CSV_HEADER,
+    build_connected_migration,
+)
+from tests.merchant_migration._helpers import (
+    imported_customer as stage_imported_customer,
+)
 
 
 def _stripe_payment_method(
@@ -397,6 +403,62 @@ class TestLinkPaymentMethod:
         assert second is not None
         assert first.id == second.id
         assert len(await _payment_methods(session, imported_customer)) == 1
+
+
+@pytest.fixture
+async def unbound_customer(
+    save_fixture: SaveFixture, organization: Organization
+) -> Customer:
+    migration = await build_connected_migration(save_fixture, organization)
+    return await stage_imported_customer(
+        save_fixture,
+        migration,
+        organization,
+        source_id="ls_customer_1",
+        own_stripe_customer_id=None,
+        copied_stripe_customer_id="cus_ls_1",
+    )
+
+
+@pytest.mark.anyio
+class TestLinkPaymentMethodBindsTheCopiedCustomer:
+    async def test_binds_once_cards_are_found(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        unbound_customer: Customer,
+    ) -> None:
+        _listing(mocker, [_stripe_payment_method("pm_copied")])
+
+        payment_method = await link_payment_method(session, unbound_customer)
+
+        assert payment_method is not None
+        assert unbound_customer.stripe_customer_id == "cus_ls_1"
+
+    async def test_leaves_it_unbound_without_cards(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        unbound_customer: Customer,
+    ) -> None:
+        _listing(mocker, [])
+
+        assert await link_payment_method(session, unbound_customer) is None
+        assert unbound_customer.stripe_customer_id is None
+
+    async def test_leaves_it_unbound_when_not_copied(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        unbound_customer: Customer,
+    ) -> None:
+        _listing(
+            mocker,
+            error=stripe_lib.InvalidRequestError("No such customer", "customer"),
+        )
+
+        assert await link_payment_method(session, unbound_customer) is None
+        assert unbound_customer.stripe_customer_id is None
 
 
 @pytest.mark.anyio

@@ -38,6 +38,7 @@ from polar.kit.repository import (
 )
 from polar.kit.time_queries import TimeInterval, get_timestamp_series_cte
 from polar.models import (
+    Checkout,
     Customer,
     MerchantMigrationRecord,
     MerchantMigrationRecordStatus,
@@ -45,6 +46,7 @@ from polar.models import (
     PaymentMethod,
     Subscription,
 )
+from polar.models.checkout import CheckoutStatus
 from polar.models.customer import EXTERNAL_ID_METADATA_KEY
 from polar.models.subscription import SubscriptionStatus
 from polar.models.webhook_endpoint import WebhookEventType
@@ -290,8 +292,8 @@ class CustomerRepository(
         return or_(self.get_stripe_customer_charged_clause(), migration_import_exists)
 
     def get_stripe_customer_charged_clause(self) -> ColumnElement[bool]:
-        """A saved card or a billable subscription charges the customer's
-        Stripe id."""
+        """A saved card, a billable subscription or a payment in progress
+        charges the customer's Stripe id."""
         payment_method_exists = (
             select(PaymentMethod.id)
             .where(
@@ -300,7 +302,20 @@ class CustomerRepository(
             )
             .exists()
         )
-        return or_(payment_method_exists, self.get_active_clause(True))
+        payment_in_progress = (
+            select(Checkout.id)
+            .where(
+                Checkout.customer_id == Customer.id,
+                Checkout.status == CheckoutStatus.confirmed,
+                Checkout.deleted_at.is_(None),
+            )
+            .exists()
+        )
+        return or_(
+            payment_method_exists,
+            self.get_active_clause(True),
+            payment_in_progress,
+        )
 
     async def get_stripe_customer_charged_ids(
         self, customer_ids: Collection[UUID]

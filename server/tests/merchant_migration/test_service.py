@@ -122,6 +122,7 @@ from polar.models import (
     User,
     UserOrganization,
 )
+from polar.models.checkout import CheckoutStatus
 from polar.models.discount import DiscountDuration
 from polar.models.merchant_migration import (
     MerchantMigrationImportScope,
@@ -153,6 +154,7 @@ from polar.tax.tax_id import TaxIDFormat
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     create_benefit_grant,
+    create_checkout,
     create_customer,
     create_payment_method,
     create_subscription,
@@ -4583,12 +4585,15 @@ class TestImportPaymentMethodMappings:
         )
         assert payment_method is not None
 
+    @pytest.mark.parametrize("charge", ["saved_card", "payment_in_progress"])
     async def test_keeps_a_stripe_customer_charged_during_the_copy(
         self,
         mocker: MockerFixture,
         session: AsyncSession,
         save_fixture: SaveFixture,
         organization: Organization,
+        product: Product,
+        charge: str,
     ) -> None:
         migration = await _awaiting_copy(
             save_fixture, organization, MerchantMigrationSourcePlatform.lemon_squeezy
@@ -4601,7 +4606,15 @@ class TestImportPaymentMethodMappings:
             own_stripe_customer_id="cus_paid_on_polar",
             copied_stripe_customer_id="cus_ls_1",
         )
-        await create_payment_method(save_fixture, customer)
+        if charge == "saved_card":
+            await create_payment_method(save_fixture, customer)
+        else:
+            await create_checkout(
+                save_fixture,
+                products=[product],
+                customer=customer,
+                status=CheckoutStatus.confirmed,
+            )
         get_payment_method = mocker.patch(
             "polar.merchant_migration.cards.stripe_service.get_payment_method"
         )

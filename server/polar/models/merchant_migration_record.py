@@ -2,7 +2,17 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-from sqlalchemy import ForeignKey, Index, String, Text, Uuid, text
+from sqlalchemy import (
+    ColumnElement,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    Uuid,
+    case,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
 
@@ -113,3 +123,11 @@ class MerchantMigrationRecord(RecordModel):
     @declared_attr
     def organization(cls) -> Mapped["Organization"]:
         return relationship("Organization", lazy="raise")
+
+    @classmethod
+    def copied_stripe_customer_id_clause(cls) -> ColumnElement[str | None]:
+        """Mirrors `CanonicalCustomer.copied_stripe_customer_id`."""
+        return func.coalesce(
+            cls.canonical["stripe_customer_id"].astext,
+            case((cls.source_id.startswith("cus_", autoescape=True), cls.source_id)),
+        )

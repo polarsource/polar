@@ -13,7 +13,6 @@ from sqlalchemy import (
     and_,
     any_,
     bindparam,
-    case,
     delete,
     distinct,
     exists,
@@ -215,6 +214,18 @@ class MerchantMigrationRepository(
         )
         return await self.get_all(statement)
 
+    async def list_open_before_stripe_copy(self) -> Sequence[MerchantMigration]:
+        """Open migrations whose Stripe copy hasn't completed, including those
+        that haven't started their card-transfer checklist."""
+        steps = type_coerce(MerchantMigration.pan_transfer_steps, JSONB)
+        statement = self.get_base_statement().where(
+            MerchantMigration.step.not_in(MERCHANT_MIGRATION_FINISHED_STEPS),
+            ~steps.contains(
+                [{"key": STEP_STRIPE_COPY, "status": PanStepStatus.completed}]
+            ),
+        )
+        return await self.get_all(statement)
+
     async def get_ops_by_id(
         self, id: UUID, *, for_update: bool = False
     ) -> MerchantMigration | None:
@@ -229,15 +240,6 @@ class MerchantMigrationRepository(
         return await self.get_one_or_none(
             self.get_ops_statement().where(MerchantMigration.id == id)
         )
-
-
-def _copied_stripe_customer_id() -> ColumnElement[str | None]:
-    """Mirrors `CanonicalCustomer.copied_stripe_customer_id`."""
-    source_id = MerchantMigrationRecord.source_id
-    return func.coalesce(
-        MerchantMigrationRecord.canonical["stripe_customer_id"].astext,
-        case((source_id.startswith("cus_", autoescape=True), source_id)),
-    )
 
 
 def _merged_prices(
@@ -589,7 +591,7 @@ class MerchantMigrationRecordRepository(
         ids = bindparam(
             "stripe_customer_ids", list(stripe_customer_ids), type_=ARRAY(String)
         )
-        copied_id = _copied_stripe_customer_id()
+        copied_id = MerchantMigrationRecord.copied_stripe_customer_id_clause()
         statement = (
             self.get_base_statement()
             .with_only_columns(copied_id, MerchantMigrationRecord.target_id)
@@ -613,7 +615,7 @@ class MerchantMigrationRecordRepository(
         self, migration_id: UUID
     ) -> dict[UUID, str]:
         """The copied Stripe customer of each customer this migration imported."""
-        copied_id = _copied_stripe_customer_id()
+        copied_id = MerchantMigrationRecord.copied_stripe_customer_id_clause()
         statement = (
             self.get_base_statement()
             .with_only_columns(MerchantMigrationRecord.target_id, copied_id)
@@ -632,6 +634,29 @@ class MerchantMigrationRecordRepository(
             for target_id, copied in result.all()
             if target_id is not None and copied is not None
         }
+
+    async def get_staged_copied_stripe_customer_ids(
+        self, customer_id: UUID
+    ) -> set[str]:
+        """The copied Stripe customers open migrations imported this customer
+        from."""
+        copied_id = MerchantMigrationRecord.copied_stripe_customer_id_clause()
+        statement = (
+            self.get_base_statement()
+            .with_only_columns(copied_id)
+            .join(MerchantMigrationRecord.merchant_migration)
+            .where(
+                MerchantMigration.step.not_in(MERCHANT_MIGRATION_FINISHED_STEPS),
+                MerchantMigrationRecord.target_id == customer_id,
+                MerchantMigrationRecord.type == MerchantMigrationRecordType.customer,
+                MerchantMigrationRecord.status
+                == MerchantMigrationRecordStatus.imported,
+                copied_id.is_not(None),
+            )
+            .distinct()
+        )
+        result = await self.session.scalars(statement)
+        return {copied for copied in result.all() if copied is not None}
 
     async def get_imported_customer_dependency(
         self, organization_id: UUID, customer_source_id: str

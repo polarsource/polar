@@ -6,8 +6,9 @@ merchant's Stripe customer at catalog import, but Stripe only creates that
 customer on our account when the card copy lands. Until then every Stripe call
 for the customer fails, starting with checkout. The importer no longer does
 this: customers move onto their copied Stripe customer when the payment method
-mapping is imported. This clears the early binding on migrations still waiting
-for their copy, so they follow the same path.
+mapping is imported, or once their cards are found when no mapping comes. This
+clears the early binding on migrations whose copy hasn't completed, including
+those that haven't started their card transfer, so they follow the same path.
 
 A customer with a saved card or an active subscription keeps its Stripe
 customer: those only exist once Stripe accepted it, and they are reported.
@@ -56,7 +57,7 @@ async def find_customers_bound_before_copy(
 ) -> list[MigrationUnbinding]:
     migrations = await MerchantMigrationRepository.from_session(
         session
-    ).list_awaiting_stripe_copy()
+    ).list_open_before_stripe_copy()
     record_repository = MerchantMigrationRecordRepository.from_session(session)
     customer_repository = CustomerRepository.from_session(session)
     unbindings: list[MigrationUnbinding] = []

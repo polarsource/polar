@@ -1,4 +1,5 @@
 import re
+import uuid
 from collections.abc import AsyncGenerator
 from datetime import timedelta
 
@@ -32,6 +33,7 @@ from polar.merchant_migration.repository import (
     MerchantMigrationRecordRepository,
     MerchantMigrationRepository,
 )
+from polar.merchant_migration.tasks import merchant_migration_import_card_mapping
 from polar.models import MerchantMigration, Organization
 from polar.models.backoffice_user_session import BackofficeUserSession
 from polar.models.merchant_migration import (
@@ -882,6 +884,35 @@ def _mapping_files(
     ]
 
 
+async def _import_in_background(
+    mocker: MockerFixture,
+    backoffice_client: httpx2.AsyncClient,
+    *files: tuple[str, bytes],
+) -> httpx2.Response:
+    """Apply the files, run the import jobs, and read the progress they left."""
+    enqueue_job = mocker.patch("polar.merchant_migration.service.enqueue_job")
+    applied = await backoffice_client.post(
+        "/merchant-migrations/card-mappings",
+        data={"apply": "1"},
+        files=_mapping_files(*files),
+        headers={"HX-Request": "true"},
+    )
+    assert applied.status_code == 200
+    jobs = list(enqueue_job.call_args_list)
+    if not jobs:
+        return applied
+    for job in jobs:
+        assert job.args == ("merchant_migration.import_card_mapping",)
+        await merchant_migration_import_card_mapping(**job.kwargs)
+    import_id = jobs[0].kwargs["import_id"]
+    progress = await backoffice_client.get(
+        f"/merchant-migrations/card-mappings/imports/{import_id}",
+        headers={"HX-Request": "true"},
+    )
+    assert progress.status_code == 200
+    return progress
+
+
 @pytest.mark.anyio
 class TestUploadCardMappings:
     async def test_previews_each_file_with_its_migration(
@@ -918,6 +949,7 @@ class TestUploadCardMappings:
 
     async def test_imports_the_matched_files(
         self,
+        mocker: MockerFixture,
         session: AsyncSession,
         backoffice_client: httpx2.AsyncClient,
         save_fixture: SaveFixture,
@@ -941,18 +973,17 @@ class TestUploadCardMappings:
         migration_ids = [migration.id for migration in migrations]
         session.expunge_all()
 
-        response = await backoffice_client.post(
-            "/merchant-migrations/card-mappings",
-            data={"apply": "1"},
-            files=_mapping_files(
-                ("first.csv", b"cus_1,,cus_1,\n"),
-                ("second.csv", b"cus_2,,cus_2,\n"),
-            ),
-            headers={"HX-Request": "true"},
+        response = await _import_in_background(
+            mocker,
+            backoffice_client,
+            ("first.csv", b"cus_1,,cus_1,\n"),
+            ("second.csv", b"cus_2,,cus_2,\n"),
         )
 
         assert response.status_code == 200
         assert response.text.count("Imported for") == 2
+        assert "All 2 files are done." in response.text
+        assert "every 2s" not in response.text
         repository = MerchantMigrationRepository.from_session(session)
         for migration_id in migration_ids:
             reloaded = await repository.get_by_id(migration_id)
@@ -963,6 +994,55 @@ class TestUploadCardMappings:
                 if step.key == "stripe_copy"
             )
             assert step.status == PanStepStatus.completed
+
+    async def test_queues_the_import_and_polls_its_progress(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await _create_migration(
+            save_fixture,
+            organization,
+            step=MerchantMigrationStep.copy_cards,
+            steps=_advance_to("stripe_copy"),
+        )
+        await imported_customer(
+            save_fixture, migration, organization, source_id="cus_1"
+        )
+        enqueue_job = mocker.patch("polar.merchant_migration.service.enqueue_job")
+
+        response = await backoffice_client.post(
+            "/merchant-migrations/card-mappings",
+            data={"apply": "1"},
+            files=_mapping_files(("mapping.csv", b"cus_1,,cus_1,\n")),
+            headers={"HX-Request": "true"},
+        )
+
+        assert response.status_code == 200
+        enqueue_job.assert_called_once()
+        import_id = enqueue_job.call_args.kwargs["import_id"]
+        assert f"/card-mappings/imports/{import_id}" in response.text
+        assert "every 2s" in response.text
+        assert "Waiting to import." in response.text
+        await _reload(session, migration)
+        current = pan_transfer.current(migration.pan_transfer_steps)
+        assert current is not None
+        assert current.key == "stripe_copy"
+
+    async def test_expired_progress(
+        self, backoffice_client: httpx2.AsyncClient
+    ) -> None:
+        response = await backoffice_client.get(
+            f"/merchant-migrations/card-mappings/imports/{uuid.uuid4()}",
+            headers={"HX-Request": "true"},
+        )
+
+        assert response.status_code == 200
+        assert "progress has expired" in response.text
+        assert "every 2s" not in response.text
 
     async def test_a_stripe_error_fails_only_its_file(
         self,
@@ -991,14 +1071,11 @@ class TestUploadCardMappings:
             side_effect=stripe_lib.APIConnectionError("Stripe is down"),
         )
 
-        response = await backoffice_client.post(
-            "/merchant-migrations/card-mappings",
-            data={"apply": "1"},
-            files=_mapping_files(
-                ("failing.csv", b"cus_1,pm_old,cus_1,pm_new\n"),
-                ("fine.csv", b"cus_2,,cus_2,\n"),
-            ),
-            headers={"HX-Request": "true"},
+        response = await _import_in_background(
+            mocker,
+            backoffice_client,
+            ("failing.csv", b"cus_1,pm_old,cus_1,pm_new\n"),
+            ("fine.csv", b"cus_2,,cus_2,\n"),
         )
 
         assert response.status_code == 200
@@ -1036,6 +1113,7 @@ class TestUploadCardMappings:
 
     async def test_leaves_an_ambiguous_file_for_the_operator(
         self,
+        mocker: MockerFixture,
         session: AsyncSession,
         backoffice_client: httpx2.AsyncClient,
         save_fixture: SaveFixture,
@@ -1059,16 +1137,13 @@ class TestUploadCardMappings:
             files=_mapping_files(("mapping.csv", b"cus_1,,cus_1,\n")),
             headers={"HX-Request": "true"},
         )
-        applied = await backoffice_client.post(
-            "/merchant-migrations/card-mappings",
-            data={"apply": "1"},
-            files=_mapping_files(("mapping.csv", b"cus_1,,cus_1,\n")),
-            headers={"HX-Request": "true"},
+        applied = await _import_in_background(
+            mocker, backoffice_client, ("mapping.csv", b"cus_1,,cus_1,\n")
         )
 
         assert "Several migrations match" in preview.text
         assert '<option value="" selected' in preview.text
-        assert "Skipped." in applied.text
+        assert "Not imported, no migration chosen: mapping.csv" in applied.text
         for migration in migrations:
             await _reload(session, migration)
             step = next(
@@ -1080,6 +1155,7 @@ class TestUploadCardMappings:
 
     async def test_imports_a_file_for_a_migration_still_before_its_copy(
         self,
+        mocker: MockerFixture,
         session: AsyncSession,
         backoffice_client: httpx2.AsyncClient,
         save_fixture: SaveFixture,
@@ -1097,13 +1173,10 @@ class TestUploadCardMappings:
         migration_id = migration.id
         session.expunge_all()
 
-        response = await backoffice_client.post(
-            "/merchant-migrations/card-mappings",
-            data={"apply": "1"},
-            files=_mapping_files(
-                ("payment_methods_migreq_1UiRJmDG1jUQrXw.csv", b"cus_1,,cus_1,\n")
-            ),
-            headers={"HX-Request": "true"},
+        response = await _import_in_background(
+            mocker,
+            backoffice_client,
+            ("payment_methods_migreq_1UiRJmDG1jUQrXw.csv", b"cus_1,,cus_1,\n"),
         )
 
         assert response.status_code == 200

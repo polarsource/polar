@@ -24,7 +24,7 @@ from polar.models.organization import Organization, OrganizationStatus
 from polar.models.organization_risk_signal import OrganizationRiskSignal
 from polar.models.user import User
 from polar.organization_review.repository import OrganizationReviewRepository
-from polar.organization_review.schemas import AUPSection
+from polar.organization_review.schemas import AUPSection, DecisionType
 from polar.payout_account.repository import PayoutAccountRepository
 from polar.postgres import AsyncSession, get_db_session
 from tests.fixtures.database import SaveFixture
@@ -989,6 +989,106 @@ class TestListDaysInStatus:
         assert organization.display_name in response.text
         assert organization_second.display_name not in response.text
         assert ">2–3 days<" in response.text
+
+
+@pytest.mark.anyio
+class TestListSnoozedBy:
+    async def _snooze(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        reviewer: BackofficeUser | None,
+    ) -> None:
+        organization.status = OrganizationStatus.SNOOZED
+        await save_fixture(organization)
+        if reviewer is not None:
+            await OrganizationReviewRepository(session).record_human_decision(
+                organization_id=organization.id,
+                backoffice_reviewer=reviewer,
+                decision=DecisionType.SNOOZE,
+            )
+
+    async def test_filters_and_labels_by_who_snoozed(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        backoffice_user: BackofficeUser,
+        organization: Organization,
+        organization_second: Organization,
+        user: User,
+    ) -> None:
+        colleague = BackofficeUser(email="colleague@example.com")
+        await save_fixture(colleague)
+        unattributed = await create_organization(
+            save_fixture, await create_account(save_fixture, user)
+        )
+        await self._snooze(session, save_fixture, organization, backoffice_user)
+        await self._snooze(session, save_fixture, organization_second, colleague)
+        await self._snooze(session, save_fixture, unattributed, None)
+
+        everyone = await backoffice_client.get(
+            "/organizations/", params={"status": "snoozed"}
+        )
+        mine = await backoffice_client.get(
+            "/organizations/", params={"status": "snoozed", "snoozed_by": "me"}
+        )
+        theirs = await backoffice_client.get(
+            "/organizations/",
+            params={"status": "snoozed", "snoozed_by": str(colleague.id)},
+        )
+
+        assert all(
+            org.display_name in everyone.text
+            for org in (organization, organization_second, unattributed)
+        )
+        assert ">Snoozed By<" in everyone.text
+        assert ">colleague<" in everyone.text
+        assert f'value="{colleague.id}"' in everyone.text
+        assert "Snoozed by: Me" in everyone.text
+
+        assert organization.display_name in mine.text
+        assert organization_second.display_name not in mine.text
+        assert unattributed.display_name not in mine.text
+
+        assert organization_second.display_name in theirs.text
+        assert organization.display_name not in theirs.text
+
+    async def test_options_follow_the_deleted_filter(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        colleague = BackofficeUser(email="colleague@example.com")
+        await save_fixture(colleague)
+        organization.deleted_at = utc_now()
+        await self._snooze(session, save_fixture, organization, colleague)
+
+        default = await backoffice_client.get(
+            "/organizations/", params={"status": "snoozed"}
+        )
+        with_deleted = await backoffice_client.get(
+            "/organizations/", params={"status": "snoozed", "deleted": "include"}
+        )
+
+        assert f'value="{colleague.id}"' not in default.text
+        assert f'value="{colleague.id}"' in with_deleted.text
+
+    async def test_ignored_outside_the_snoozed_tab(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        organization: Organization,
+    ) -> None:
+        response = await backoffice_client.get(
+            "/organizations/", params={"snoozed_by": "me"}
+        )
+
+        assert response.status_code == 200
+        assert organization.display_name in response.text
+        assert ">Snoozed By<" not in response.text
 
 
 @pytest.mark.anyio

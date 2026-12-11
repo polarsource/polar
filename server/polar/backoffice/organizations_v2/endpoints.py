@@ -46,7 +46,9 @@ from polar.kit.pagination import count_subquery
 from polar.kit.sorting import Sorting
 from polar.models import (
     AccountCredit,
+    BackofficeUser,
     Organization,
+    OrganizationReviewFeedback,
     OrganizationRiskSignal,
     PayoutAccount,
     User,
@@ -451,6 +453,80 @@ async def _orgs_awaiting_reply(
     return set(result.scalars().all())
 
 
+def _current_snoozes() -> Select[uuid.UUID | None, uuid.UUID, str]:
+    return (
+        select(
+            OrganizationReviewFeedback.organization_id,
+            BackofficeUser.id,
+            BackofficeUser.email,
+        )
+        .join(
+            BackofficeUser,
+            BackofficeUser.id == OrganizationReviewFeedback.backoffice_reviewer_id,
+        )
+        .where(
+            OrganizationReviewFeedback.is_current.is_(True),
+            OrganizationReviewFeedback.deleted_at.is_(None),
+            OrganizationReviewFeedback.decision == DecisionType.SNOOZE,
+        )
+    )
+
+
+def _staff_name(email: str) -> str:
+    return email.split("@")[0]
+
+
+async def _snoozed_by_options(
+    session: AsyncSession, current_user_id: uuid.UUID, deleted: DeletedFilter
+) -> list[tuple[str, str]]:
+    result = await session.execute(
+        apply_deleted_filter(
+            _current_snoozes()
+            .join(
+                Organization,
+                Organization.id == OrganizationReviewFeedback.organization_id,
+            )
+            .where(Organization.status == OrganizationStatus.SNOOZED)
+            .with_only_columns(BackofficeUser.id, BackofficeUser.email)
+            .distinct(),
+            deleted,
+        )
+    )
+    colleagues = sorted(
+        (str(user_id), _staff_name(email))
+        for user_id, email in result
+        if user_id != current_user_id
+    )
+    return [("", "Anyone"), ("me", "Me"), *colleagues]
+
+
+async def _snoozed_by_org(
+    session: AsyncSession, organizations: Sequence[Organization]
+) -> dict[uuid.UUID, str]:
+    org_ids = [org.id for org in organizations]
+    if not org_ids:
+        return {}
+    result = await session.execute(
+        _current_snoozes().where(
+            OrganizationReviewFeedback.organization_id.in_(org_ids)
+        )
+    )
+    return {
+        org_id: _staff_name(email) for org_id, _, email in result if org_id is not None
+    }
+
+
+def _parse_snoozed_by(
+    snoozed_by: str | None, current_user_id: uuid.UUID
+) -> uuid.UUID | None:
+    if snoozed_by == "me":
+        return current_user_id
+    try:
+        return uuid.UUID(snoozed_by or "")
+    except ValueError:
+        return None
+
+
 async def _build_review_signals(
     session: AsyncSession, orgs: Sequence[Organization]
 ) -> dict[uuid.UUID, Signals]:
@@ -602,7 +678,9 @@ async def list_organizations(
     has_appeal: str | None = Query(""),
     first_reviews: str | None = Query(""),
     flagged_names: str | None = Query(""),
+    snoozed_by: str | None = Query(""),
     deleted: DeletedFilter | None = Query(None),
+    user_session: BackofficeUserSession = Depends(get_admin),
 ) -> None:
     """
     List organizations with enhanced filtering and smart grouping.
@@ -752,6 +830,19 @@ async def list_organizations(
             )
         )
 
+    is_snoozed_tab = status_filter == OrganizationStatus.SNOOZED
+    snoozed_by_id = (
+        _parse_snoozed_by(snoozed_by, user_session.user_id) if is_snoozed_tab else None
+    )
+    if snoozed_by_id is not None:
+        stmt = stmt.where(
+            Organization.id.in_(
+                _current_snoozes()
+                .where(BackofficeUser.id == snoozed_by_id)
+                .with_only_columns(OrganizationReviewFeedback.organization_id)
+            )
+        )
+
     stmt = apply_deleted_filter(stmt, deleted_filter)
 
     is_review_tab = status_filter == OrganizationStatus.REVIEW
@@ -806,6 +897,9 @@ async def list_organizations(
 
     open_case_org_ids = await _orgs_with_open_cases(session, organizations)
     awaiting_reply_org_ids = await _orgs_awaiting_reply(session, organizations)
+    snoozed_by_org = (
+        await _snoozed_by_org(session, organizations) if is_snoozed_tab else None
+    )
 
     is_htmx_table_request = request.headers.get("HX-Target") == "org-list"
 
@@ -823,6 +917,7 @@ async def list_organizations(
             awaiting_reply_org_ids=awaiting_reply_org_ids,
             selected_open_cases=selected_open_cases,
             search_too_short=search_too_short,
+            snoozed_by_org=snoozed_by_org,
         ):
             pass
     else:
@@ -857,6 +952,15 @@ async def list_organizations(
                 selected_days_in_status=days_in_status,
                 selected_has_appeal=has_appeal,
                 selected_flagged_names=flagged_names,
+                selected_snoozed_by=snoozed_by or "",
+                snoozed_by_options=(
+                    await _snoozed_by_options(
+                        session, user_session.user_id, deleted_filter
+                    )
+                    if is_snoozed_tab
+                    else None
+                ),
+                snoozed_by_org=snoozed_by_org,
                 selected_deleted=deleted_filter,
                 signals_by_org=signals_by_org,
                 open_case_org_ids=open_case_org_ids,

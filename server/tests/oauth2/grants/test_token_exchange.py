@@ -70,12 +70,19 @@ def _platform_resource(platform_id: uuid.UUID) -> str:
     return settings.generate_external_url(f"/v1/platforms/{platform_id}")
 
 
+def _policy_resource(policy: FederationPolicy) -> str:
+    if policy.organization_id is not None:
+        return _resource(policy.organization_id)
+    assert policy.platform_id is not None
+    return _platform_resource(policy.platform_id)
+
+
 def _data(policy: FederationPolicy, **overrides: str) -> dict[str, str]:
     return {
         "grant_type": TOKEN_EXCHANGE_GRANT_TYPE,
         "subject_token": _subject_token(policy),
         "subject_token_type": ID_TOKEN_TYPE,
-        "resource": _resource(policy.organization_id),
+        "resource": _policy_resource(policy),
         **overrides,
     }
 

@@ -214,23 +214,6 @@ class TestCheck:
             in third["blocks"][1]["elements"][0]["text"]
         )
 
-    async def test_changed_failure_says_changed(
-        self, session: AsyncSession, decoding_redis: Redis, mocker: MockerFixture
-    ) -> None:
-        mocker.patch.object(_TogglingInvariant, "failing_ids", ["a"])
-        post_message_mock = mocker.patch(
-            "polar.observability.invariants.service.slack_client.chat_post_message",
-            return_value=SLACK_RESPONSE,
-        )
-
-        await invariant_service.check(session, decoding_redis, _TogglingInvariant)
-        mocker.patch.object(_TogglingInvariant, "failing_ids", ["a", "b"])
-        await invariant_service.check(session, decoding_redis, _TogglingInvariant)
-
-        assert post_message_mock.call_args.kwargs["blocks"][0]["text"]["text"] == (
-            ":rotating_light: Invariant Failure Changed"
-        )
-
     async def test_new_failure_after_resolution_starts_fresh(
         self, session: AsyncSession, decoding_redis: Redis, mocker: MockerFixture
     ) -> None:
@@ -268,6 +251,9 @@ class TestCheck:
         await invariant_service.check(session, decoding_redis, _TogglingInvariant)
 
         assert post_message_mock.call_count == 2
+        assert post_message_mock.call_args.kwargs["blocks"][0]["text"]["text"] == (
+            ":rotating_light: Invariant Failure Changed"
+        )
 
     async def test_reacts_to_failure_messages_on_resolution(
         self, session: AsyncSession, decoding_redis: Redis, mocker: MockerFixture

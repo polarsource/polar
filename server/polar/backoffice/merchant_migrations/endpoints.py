@@ -5,7 +5,6 @@ from enum import StrEnum
 from typing import Annotated, Any
 from uuid import UUID
 
-import stripe as stripe_lib
 from fastapi import Depends, HTTPException, Query, Request
 from pydantic import UUID4, BeforeValidator, ValidationError
 from starlette.datastructures import UploadFile
@@ -16,14 +15,14 @@ from polar.config import settings
 from polar.kit.pagination import PaginationParamsQuery
 from polar.kit.schemas import empty_str_to_none
 from polar.kit.sorting import Sorting, SortingGetter
+from polar.merchant_migration import card_mapping_import
+from polar.merchant_migration.card_mapping_import import CardMappingImportFile
 from polar.merchant_migration.cards import PaymentMethodMappingCSVError
-from polar.merchant_migration.errors import MerchantMigrationError
 from polar.merchant_migration.pan_transfer import (
     STEP_STRIPE_COPY,
     PanStepOwner,
     PanStepStatus,
     PanTransferStep,
-    reaches_stripe_copy,
 )
 from polar.merchant_migration.repository import (
     MerchantMigrationRecordRepository,
@@ -429,7 +428,8 @@ async def list_migrations(
 )
 async def upload_card_mappings(
     request: Request,
-    session: AsyncSession = Depends(get_db_session),
+    session: AsyncReadSession = Depends(get_db_read_session),
+    redis: Redis = Depends(get_redis),
 ) -> None:
     """Match each of Stripe's mapping CSVs to the migration waiting on its copy,
     by the customers in it. A first POST previews the matches; the operator
@@ -482,78 +482,56 @@ async def upload_card_mappings(
         bulk_mappings.render_preview(uploads)
         return
 
-    outcomes: list[bulk_mappings.ImportOutcome] = []
+    files: list[tuple[CardMappingImportFile, bytes]] = []
+    skipped: list[str] = []
     proposals = bulk_mappings.proposals(uploads)
     for index, upload in enumerate(uploads):
         selected = form.get(bulk_mappings.selection_field(index), proposals[index])
-        if not selected:
-            outcomes.append(bulk_mappings.ImportOutcome(upload.filename, "Skipped."))
-            continue
         try:
-            candidate = upload.candidate(UUID(str(selected)))
+            candidate = upload.candidate(UUID(str(selected))) if selected else None
         except ValueError:
             candidate = None
         if candidate is None:
-            outcomes.append(
-                bulk_mappings.ImportOutcome(
+            skipped.append(upload.filename)
+            continue
+        files.append(
+            (
+                CardMappingImportFile(
                     upload.filename,
-                    "The chosen migration no longer matches it.",
-                    "error",
-                )
-            )
-            continue
-        organization_name = candidate.migration.organization.name
-        try:
-            async with session.begin_nested():
-                migration = candidate.migration
-                await MerchantMigrationRepository.from_session(
-                    session
-                ).refresh_for_update(migration)
-                if is_finished(migration) or not reaches_stripe_copy(
-                    migration.pan_transfer_steps
-                ):
-                    raise PaymentMethodMappingCSVError(
-                        "The migration is no longer waiting on its Stripe copy."
-                    )
-                current = current_pan_step(migration)
-                if current is not None and current.key != STEP_STRIPE_COPY:
-                    await merchant_migration_service.catch_up_to_stripe_copy(
-                        session, migration, request_id=upload.request_id
-                    )
-                unknown_customers = (
-                    await merchant_migration_service.import_payment_method_mappings(
-                        session, migration, upload.contents
-                    )
-                )
-                await merchant_migration_service.complete_pan_step_as_ops(
-                    session, migration, STEP_STRIPE_COPY, inputs={}
-                )
-        except (
-            PaymentMethodMappingCSVError,
-            MerchantMigrationError,
-            stripe_lib.StripeError,
-        ) as e:
-            outcomes.append(
-                bulk_mappings.ImportOutcome(
-                    upload.filename, f"{organization_name}: {e}", "error"
-                )
-            )
-            continue
-        message = f"Imported for {organization_name}."
-        if unknown_customers:
-            message += (
-                f" {unknown_customers} customers don't match any of its customers;"
-                " their cards were skipped."
-            )
-        outcomes.append(
-            bulk_mappings.ImportOutcome(
-                upload.filename, message, "warning" if unknown_customers else "success"
+                    candidate.migration.id,
+                    candidate.migration.organization.display_name,
+                ),
+                upload.contents,
             )
         )
-    bulk_mappings.render_outcomes(
-        outcomes, str(request.url_for("merchant_migrations:list"))
+    if skipped:
+        with alert("warning" if not files else None, soft=True):
+            text(f"Not imported, no migration chosen: {', '.join(skipped)}")
+    if not files:
+        return
+    import_id = await merchant_migration_service.start_card_mapping_import(redis, files)
+    bulk_mappings.render_progress(
+        request, import_id, [file for file, _ in files], attempts=0
     )
-    return
+
+
+@router.get(
+    "/card-mappings/imports/{import_id}",
+    name="merchant_migrations:card_mapping_import",
+    response_model=None,
+)
+async def card_mapping_import_progress(
+    request: Request,
+    import_id: UUID4,
+    attempts: int = 0,
+    redis: Redis = Depends(get_redis),
+) -> None:
+    files = await card_mapping_import.get_files(redis, import_id)
+    if files is None:
+        with alert("warning", soft=True):
+            text("This import's progress has expired. Check each migration instead.")
+        return
+    bulk_mappings.render_progress(request, import_id, files, attempts=attempts + 1)
 
 
 async def _get_migration(

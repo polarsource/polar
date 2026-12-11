@@ -2,10 +2,15 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from uuid import UUID
 
+from fastapi import Request
 from starlette.datastructures import FormData, UploadFile
-from tagflow import tag, text
+from tagflow import attr, tag, text
 
 from polar.config import settings
+from polar.merchant_migration.card_mapping_import import (
+    CardMappingImportFile,
+    CardMappingImportStatus,
+)
 from polar.merchant_migration.cards import PaymentMethodMappingCSVError
 from polar.merchant_migration.pan_transfer import (
     MIGRATION_REQUEST_ID_SEARCH_PATTERN,
@@ -67,10 +72,6 @@ class MappingUpload:
         return candidates[0].migration.id if len(candidates) == 1 else None
 
     @property
-    def request_id(self) -> str | None:
-        return self.match.request_id if self.match is not None else None
-
-    @property
     def cards(self) -> int:
         return self.match.cards if self.match is not None else 0
 
@@ -119,13 +120,6 @@ def proposals(uploads: Sequence[MappingUpload]) -> list[UUID | None]:
         else None
         for upload, migration_id in zip(uploads, proposed, strict=True)
     ]
-
-
-@dataclass(frozen=True)
-class ImportOutcome:
-    filename: str
-    message: str
-    variant: str = "info"
 
 
 def selection_field(index: int) -> str:
@@ -226,16 +220,73 @@ def render_preview(uploads: Sequence[MappingUpload]) -> None:
                                     )
 
 
-def render_outcomes(outcomes: Sequence[ImportOutcome], list_url: str) -> None:
-    with tag.table(classes="table table-sm"):
-        with tag.tbody():
-            for outcome in outcomes:
-                with tag.tr():
-                    with tag.td(
-                        classes="max-w-xs truncate text-xs", title=outcome.filename
-                    ):
-                        text(outcome.filename)
-                    with tag.td(classes=f"text-sm {_STATUS_CLASSES[outcome.variant]}"):
-                        text(outcome.message)
-    with tag.a(href=list_url, classes="btn btn-sm"):
-        text("Back to migrations")
+PROGRESS_REGION_ID = "card-mapping-import"
+PROGRESS_POLL_MAX_ATTEMPTS = 300
+
+
+def _progress_status(file: CardMappingImportFile) -> tuple[str, str]:
+    match file.status:
+        case CardMappingImportStatus.queued:
+            return "info", "Waiting to import."
+        case CardMappingImportStatus.running:
+            return "info", "Importing…"
+        case CardMappingImportStatus.failed:
+            return "error", f"{file.organization_name}: {file.message}"
+    message = f"Imported for {file.organization_name}."
+    if file.unknown_customers:
+        return "warning", (
+            f"{message} {file.unknown_customers} customers don't match any of its "
+            "customers; their cards were skipped."
+        )
+    return "success", message
+
+
+def render_progress(
+    request: Request,
+    import_id: UUID,
+    files: Sequence[CardMappingImportFile],
+    *,
+    attempts: int,
+) -> None:
+    """The status of each file, polling itself until every file is done."""
+    done = sum(file.status.finished for file in files)
+    timed_out = attempts >= PROGRESS_POLL_MAX_ATTEMPTS
+    with tag.div(id=PROGRESS_REGION_ID, classes="flex flex-col gap-2"):
+        if done < len(files) and not timed_out:
+            attr(
+                "hx-get",
+                str(
+                    request.url_for(
+                        "merchant_migrations:card_mapping_import", import_id=import_id
+                    ).include_query_params(attempts=attempts)
+                ),
+            )
+            attr("hx-trigger", "every 2s")
+            attr("hx-target", "this")
+            attr("hx-swap", "outerHTML")
+        with tag.p(classes="text-sm"):
+            if done == len(files):
+                text(f"All {len(files)} files are done.")
+            elif timed_out:
+                text(
+                    f"{done} of {len(files)} files are done. The rest are still "
+                    "running: check their migrations."
+                )
+            else:
+                text(f"Importing in the background: {done} of {len(files)} done.")
+        with tag.table(classes="table table-sm"):
+            with tag.tbody():
+                for file in files:
+                    variant, message = _progress_status(file)
+                    with tag.tr():
+                        with tag.td(
+                            classes="max-w-xs truncate text-xs", title=file.filename
+                        ):
+                            text(file.filename)
+                        with tag.td(classes=f"text-sm {_STATUS_CLASSES[variant]}"):
+                            text(message)
+        with tag.a(
+            href=str(request.url_for("merchant_migrations:list")),
+            classes="btn btn-sm self-start",
+        ):
+            text("Back to migrations")

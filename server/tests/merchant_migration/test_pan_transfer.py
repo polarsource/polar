@@ -6,6 +6,7 @@ from polar.merchant_migration import pan_transfer
 from polar.merchant_migration.pan_transfer import (
     STEP_CUTOVER,
     STEP_RESOLVE_UNCOVERED,
+    STEP_STRIPE_COPY,
     STEP_VERIFY_CARDS,
     PanStepActor,
     PanStepKind,
@@ -192,6 +193,49 @@ class TestSkipTo:
             pan_transfer.skip_to(
                 PanTransferMethod.pan_copy, _copy_steps(), "nope", note="x"
             )
+
+
+class TestCatchUpToStripeCopy:
+    def test_settles_the_provider_steps_and_keeps_the_request_id(self) -> None:
+        steps = pan_transfer.build(
+            PanTransferMethod.pan_copy, provider_starts_copy=True
+        )
+        current = pan_transfer.current(steps)
+        assert current is not None
+        assert current.key == "request_copy"
+
+        steps = pan_transfer.catch_up_to_stripe_copy(
+            PanTransferMethod.pan_copy,
+            steps,
+            request_id="migreq_1UiRJmDG1jUQrXw",
+            note="Mapping arrived.",
+        )
+
+        current = pan_transfer.current(steps)
+        assert current is not None
+        assert current.key == STEP_STRIPE_COPY
+        start_copy = next(step for step in steps if step.key == "start_copy")
+        assert start_copy.inputs == {
+            "stripe_migration_request_id": "migreq_1UiRJmDG1jUQrXw"
+        }
+        assert start_copy.completed_by == PanStepActor.system
+
+
+class TestReachesStripeCopy:
+    def test_reaches_a_copy_still_ahead(self) -> None:
+        assert pan_transfer.reaches_stripe_copy(
+            pan_transfer.build(PanTransferMethod.pan_copy, provider_starts_copy=True)
+        )
+
+    def test_does_not_reach_a_copy_already_done(self) -> None:
+        assert not pan_transfer.reaches_stripe_copy(
+            _advance_to(_copy_steps(), STEP_VERIFY_CARDS)
+        )
+
+    def test_does_not_reach_a_checklist_without_a_copy(self) -> None:
+        assert not pan_transfer.reaches_stripe_copy(
+            pan_transfer.build(PanTransferMethod.pan_import)
+        )
 
 
 def _stuck_on_uncovered() -> list[PanTransferStep]:

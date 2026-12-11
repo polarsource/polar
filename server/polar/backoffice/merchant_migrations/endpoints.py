@@ -23,6 +23,7 @@ from polar.merchant_migration.pan_transfer import (
     PanStepOwner,
     PanStepStatus,
     PanTransferStep,
+    reaches_stripe_copy,
 )
 from polar.merchant_migration.repository import (
     MerchantMigrationRecordRepository,
@@ -508,10 +509,16 @@ async def upload_card_mappings(
                 await MerchantMigrationRepository.from_session(
                     session
                 ).refresh_for_update(migration)
-                current = current_pan_step(migration)
-                if current is None or current.key != STEP_STRIPE_COPY:
+                if is_finished(migration) or not reaches_stripe_copy(
+                    migration.pan_transfer_steps
+                ):
                     raise PaymentMethodMappingCSVError(
                         "The migration is no longer waiting on its Stripe copy."
+                    )
+                current = current_pan_step(migration)
+                if current is not None and current.key != STEP_STRIPE_COPY:
+                    await merchant_migration_service.catch_up_to_stripe_copy(
+                        session, migration, request_id=upload.request_id
                     )
                 unknown_customers = (
                     await merchant_migration_service.import_payment_method_mappings(

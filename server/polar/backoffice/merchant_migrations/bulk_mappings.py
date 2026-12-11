@@ -7,7 +7,10 @@ from tagflow import tag, text
 
 from polar.config import settings
 from polar.merchant_migration.cards import PaymentMethodMappingCSVError
-from polar.merchant_migration.pan_transfer import MIGRATION_REQUEST_ID_SEARCH_PATTERN
+from polar.merchant_migration.pan_transfer import (
+    MIGRATION_REQUEST_ID_SEARCH_PATTERN,
+    STEP_STRIPE_COPY,
+)
 from polar.merchant_migration.service import (
     PaymentMethodMappingCandidate,
     PaymentMethodMappingMatch,
@@ -18,6 +21,7 @@ from polar.merchant_migration.service import (
 from polar.postgres import AsyncReadSession
 
 from ..components import alert
+from .status import PAN_STEP_LABELS, current_pan_step
 
 PAYMENT_METHOD_MAPPING_MAX_BYTES = settings.API_MAX_REQUEST_BODY_SIZE
 FILES_FIELD = "payment_method_mappings"
@@ -55,8 +59,16 @@ class MappingUpload:
         if len(candidates) > 1:
             candidates = [
                 candidate for candidate in candidates if candidate.request_id_matches
+            ] or [
+                candidate
+                for candidate in candidates
+                if not candidate.request_id_conflicts
             ]
         return candidates[0].migration.id if len(candidates) == 1 else None
+
+    @property
+    def request_id(self) -> str | None:
+        return self.match.request_id if self.match is not None else None
 
     @property
     def cards(self) -> int:
@@ -151,6 +163,11 @@ def _candidate_label(candidate: PaymentMethodMappingCandidate, customers: int) -
     )
     if candidate.request_id_matches:
         label += " · request ID matches"
+    elif candidate.request_id_conflicts:
+        label += " · a different request ID is saved"
+    current = current_pan_step(migration)
+    if current is not None and current.key != STEP_STRIPE_COPY:
+        label += f" · still on “{PAN_STEP_LABELS.get(current.key, current.key)}”"
     return label
 
 

@@ -638,22 +638,9 @@ class Datatable[M, PE: StrEnum]:
                                     text(column.label)
                                     continue
 
-                                with tag.a(
-                                    href=str(
-                                        self._get_column_sort_url(
-                                            request, sorting, column
-                                        )
-                                    ),
-                                    classes="inline-flex items-center gap-1 hover:text-foreground",
-                                ):
-                                    text(column.label)
-                                    column_sort = self._get_column_sort(sorting, column)
-                                    if column_sort == SortWay.ASC:
-                                        icon("arrow-up", "text-foreground")
-                                    elif column_sort == SortWay.DESC:
-                                        icon("arrow-down", "text-foreground")
-                                    else:
-                                        icon("chevrons-up-down", "opacity-50")
+                                sortable_header(
+                                    request, column.label, column.sorting, sorting
+                                )
 
                 with tag.tbody():
                     if not items:
@@ -683,39 +670,46 @@ class Datatable[M, PE: StrEnum]:
 
         yield
 
-    def _get_column_sort(
-        self, sorting: list[Sorting[PE]] | None, column: DatatableSortingColumn[M, PE]
-    ) -> SortWay | None:
-        if sorting is None or column.sorting is None:
-            return None
-
-        for field, is_desc in sorting:
-            if field == column.sorting:
-                return SortWay.DESC if is_desc else SortWay.ASC
-
-        return None
-
-    def _get_column_sort_url(
-        self,
-        request: Request,
-        sorting: list[Sorting[PE]] | None,
-        column: DatatableSortingColumn[M, PE],
-    ) -> URL:
-        url = request.url.remove_query_params("sorting")
-
-        for field, is_desc in sorting or []:
-            if field == column.sorting:
-                if not is_desc:
-                    url = url.include_query_params(sorting=f"-{field.value}")
-                break
-        else:
-            if column.sorting is not None:
-                url = url.include_query_params(sorting=column.sorting.value)
-
-        return url
-
     def __repr__(self) -> str:
         return f"{self.__class__.__name__}(columns={self.columns!r}, empty_message={self.empty_message!r})"
+
+
+def _sort_way[PE: StrEnum](sorting: list[Sorting[PE]], field: PE) -> SortWay | None:
+    for sort_field, is_desc in sorting:
+        if sort_field == field:
+            return SortWay.DESC if is_desc else SortWay.ASC
+    return None
+
+
+def _sort_url[PE: StrEnum](
+    request: Request, sorting: list[Sorting[PE]], field: PE
+) -> URL:
+    """Cycle a column through ascending, descending, then back to the default."""
+    url = request.url.remove_query_params("sorting")
+    match _sort_way(sorting, field):
+        case SortWay.ASC:
+            return url.include_query_params(sorting=f"-{field.value}")
+        case SortWay.DESC:
+            return url
+        case None:
+            return url.include_query_params(sorting=field.value)
+
+
+def sortable_header[PE: StrEnum](
+    request: Request, label: str, field: PE, sorting: list[Sorting[PE]]
+) -> None:
+    with tag.a(
+        href=str(_sort_url(request, sorting, field)),
+        classes="inline-flex items-center gap-1 hover:text-foreground",
+    ):
+        text(label)
+        match _sort_way(sorting, field):
+            case SortWay.ASC:
+                icon("arrow-up", "text-foreground")
+            case SortWay.DESC:
+                icon("arrow-down", "text-foreground")
+            case None:
+                icon("chevrons-up-down", "opacity-50")
 
 
 @contextlib.contextmanager
@@ -849,4 +843,5 @@ __all__ = [
     "DatatableDateTimeColumn",
     "pagination",
     "pagination_has_more",
+    "sortable_header",
 ]

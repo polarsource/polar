@@ -1,7 +1,7 @@
 import html
 import uuid
 from collections.abc import AsyncGenerator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx2
 import pytest
@@ -965,6 +965,30 @@ class TestOverviewLazyCards:
         )
 
         assert "Lost on 2026-10-01" in response.text
+
+
+@pytest.mark.anyio
+class TestListDaysInStatus:
+    async def test_range_keeps_only_organizations_inside_it(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        organization.status_updated_at = datetime.now(UTC) - timedelta(days=2, hours=12)
+        await save_fixture(organization)
+        organization_second.status_updated_at = datetime.now(UTC) - timedelta(days=5)
+        await save_fixture(organization_second)
+
+        response = await backoffice_client.get(
+            "/organizations/", params={"days_in_status": "2-3"}
+        )
+
+        assert response.status_code == 200
+        assert organization.display_name in response.text
+        assert organization_second.display_name not in response.text
+        assert ">2–3 days<" in response.text
 
 
 @pytest.mark.anyio

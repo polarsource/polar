@@ -435,7 +435,7 @@ async def create(
 @version(starting_from=V2027_01)
 async def create_v2027_01(
     organization_create: OrganizationCreate,
-    auth_subject: auth.OrganizationsCreate,
+    auth_subject: auth.PlatformOrganizationsCreate,
     session: AsyncSession = Depends(get_db_session),
 ) -> Organization:
     """Create an organization."""

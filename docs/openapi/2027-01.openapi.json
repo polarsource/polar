@@ -12183,16 +12183,17 @@
         },
         "x-polar-allowed-subjects": [
           "Agent",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
           {
             "lang": "python",
-            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.organizations.create(\n    name='string',\n    slug='string',\n)\nprint(response)\n"
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.organizations.create(\n    name='string',\n)\nprint(response)\n"
           },
           {
             "lang": "typescript",
-            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.organizations.create(\n  {\n    \"name\": \"string\",\n    \"slug\": \"string\"\n  },\n);\nconsole.log(response);\n"
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.organizations.create(\n  {\n    \"name\": \"string\"\n  },\n);\nconsole.log(response);\n"
           }
         ]
       }
@@ -69629,6 +69630,31 @@
             ],
             "description": "Two-letter country code (ISO 3166-1 alpha-2)."
           },
+          "platform_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid4"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Platform Id",
+            "description": "ID of the platform that manages the organization."
+          },
+          "external_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Id",
+            "description": "ID of the organization in its platform's system."
+          },
           "account_id": {
             "anyOf": [
               {
@@ -69684,6 +69710,8 @@
           "customer_email_settings",
           "customer_portal_settings",
           "dispute_settings",
+          "platform_id",
+          "external_id",
           "account_id",
           "payout_account_id",
           "capabilities"
@@ -69987,10 +70015,45 @@
             "title": "Name"
           },
           "slug": {
-            "type": "string",
-            "maxLength": 64,
-            "minLength": 3,
-            "title": "Slug"
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug",
+            "description": "Required, except for an organization created by a platform."
+          },
+          "external_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Id",
+            "description": "ID of the organization in the platform's system. Only a platform can set it."
+          },
+          "customer_invoice_prefix": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 3,
+                "pattern": "^[a-zA-Z0-9\\-]+[a-zA-Z0-9]$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Invoice Prefix",
+            "description": "Prefix of customer invoice numbers. Defaults to the slug, or to the start of the organization ID. Only a platform can set it."
           },
           "avatar_url": {
             "anyOf": [
@@ -70381,8 +70444,7 @@
         },
         "type": "object",
         "required": [
-          "name",
-          "slug"
+          "name"
         ],
         "title": "OrganizationCreate"
       },

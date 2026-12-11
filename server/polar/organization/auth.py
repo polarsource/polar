@@ -33,6 +33,18 @@ OrganizationsCreate = Annotated[
     ),
 ]
 
+PlatformOrganizationsCreate = Annotated[
+    AuthSubject[Platform | User | Agent],
+    Depends(
+        Authenticator(
+            required_scopes={
+                Scope.organizations_write,
+            },
+            allowed_subjects={Platform, User, Agent},
+        )
+    ),
+]
+
 OrganizationsAccess = Annotated[
     AuthzContext[Platform | User | Organization | Agent],
     Depends(OrgPolicyGuard(allowed_subjects={Platform, User, Organization, Agent})),

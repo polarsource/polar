@@ -925,7 +925,7 @@ class OverviewSection(ChecklistMixin):
 
     @contextlib.contextmanager
     def render(
-        self, request: Request, below_profile: Callable[[], None] | None = None
+        self, request: Request, below_review: Callable[[], None] | None = None
     ) -> Generator[None]:
         payment_metrics_url = str(
             request.url_for(
@@ -945,16 +945,16 @@ class OverviewSection(ChecklistMixin):
                 with self.organization_review_card(request):
                     pass
 
-                with self.organization_profile_card(request):
-                    pass
-
-                if below_profile is not None:
-                    below_profile()
+                if below_review is not None:
+                    below_review()
 
             # Right: supporting evidence stacked (~40%)
             with tag.div(classes="lg:w-2/5 space-y-6"):
                 lazy_card(title="Payment Metrics", url=payment_metrics_url)
                 lazy_card(title="Setup & Checklist", url=setup_checklist_url)
+
+                with self.organization_profile_card(request):
+                    pass
 
             yield
 

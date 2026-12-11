@@ -1042,7 +1042,7 @@ async def get_organization_detail(
                 )
                 with overview.render(
                     request,
-                    below_profile=lambda: detail_view.render_startup_program_card(
+                    below_review=lambda: detail_view.render_startup_program_card(
                         request
                     ),
                 ):

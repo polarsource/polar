@@ -2,13 +2,13 @@ import { ArrowOutwardOutlined } from '@polar-sh/orbit/icons'
 import { Grid, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
-import { PropsWithChildren } from 'react'
+import { PropsWithChildren, useState } from 'react'
 import { PolarLogotype } from '../Layout/Public/PolarLogotype'
 import { CookiePreferencesButton } from '../Privacy/CookiePreferencesButton'
 
-const CURRENT_YEAR = new Date().getFullYear()
-
 const Footer = () => {
+  const [currentYear] = useState(() => new Date().getFullYear())
+
   return (
     <Box
       as="footer"
@@ -57,7 +57,7 @@ const Footer = () => {
               </Box>
             </Link>
             <Text variant="body" color="muted">
-              &copy; Polar Software, Inc. {CURRENT_YEAR}
+              &copy; Polar Software, Inc. {currentYear}
             </Text>
           </Box>
         </Box>

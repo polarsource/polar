@@ -1,0 +1,83 @@
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/analytics/costs/[spanId]/CostsEventsTable.tsx
+  s_48577f9d295b15::t_8d77b8b7cba174 14
+  s_48577f9d295b15::t_5be5d0917570b3 43-49
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/analytics/costs/[spanId]/CostsSpanPage.tsx
+  s_48577f9d295b15::t_5be5d0917570b3 58-64
+  s_48577f9d295b15::t_8d77b8b7cba174 24
+clients/apps/app/app/(authenticated)/customers/[id]/index.tsx
+  s_48577f9d295b15::t_5be5d0917570b3 30,32-34
+  s_48577f9d295b15::t_86596a7554519e 16
+clients/apps/web/src/components/Subscriptions/UpdateSubscriptionTrialForm.tsx
+  s_48577f9d295b15::t_5be5d0917570b3 39,44
+  s_48577f9d295b15::t_86596a7554519e 17
+clients/apps/web/src/components/Settings/PersonalInformationSettings.tsx
+  s_48577f9d295b15::t_86596a7554519e 25
+  s_48577f9d295b15::t_5be5d0917570b3 102
+clients/apps/app/components/Orders/OrderRow.tsx
+  s_48577f9d295b15::t_5be5d0917570b3 54-58
+clients/apps/web/src/components/Subscriptions/BillingPeriodEntityLink.tsx
+  s_48577f9d295b15::t_5be5d0917570b3 50,57-58,62
+  s_48577f9d295b15::t_86596a7554519e 20
+clients/apps/app/app/(authenticated)/metrics/index.tsx
+  s_48577f9d295b15::t_5be5d0917570b3 24-25,29-30,38
+clients/packages/checkout/src/hooks/debounce.ts
+  s_48577f9d295b15::t_5be5d0917570b3 20
+clients/packages/checkout/src/components/CheckoutPricingBreakdown.tsx
+  s_48577f9d295b15::t_512eb58b3ac31b 78
+clients/pnpm-lock.yaml
+  ai_agent 406-407,531,537,18315,18335,18413,18433,18495,18521,18548,18566,18579,18627,18634,27375,27383-27384,27387-27388,30388,30397,30476
+clients/apps/web/src/components/Organization/Footer.tsx
+  s_48577f9d295b15::t_5be5d0917570b3 60
+clients/apps/web/src/components/Upsell/PlanUpsell.tsx
+  s_48577f9d295b15::t_5be5d0917570b3 58,61
+  s_48577f9d295b15::t_1cc1867649e84e 32
+clients/apps/web/src/components/Discounts/DiscountForm.tsx
+  s_48577f9d295b15::t_5be5d0917570b3 66
+  s_48577f9d295b15::t_86596a7554519e 33
+clients/packages/config/tsconfig.lint.json
+  s_48577f9d295b15::t_6796eba8831355 5-6
+clients/apps/web/src/components/Payouts/WithdrawModal.tsx
+  s_48577f9d295b15::t_ac3f748005dabc 84-85
+clients/apps/app/components/Home/RevenueTile.tsx
+  s_48577f9d295b15::t_86596a7554519e 7
+  s_48577f9d295b15::t_5be5d0917570b3 21-22
+clients/apps/web/src/components/Products/ProductPage/ProductPage.tsx
+  s_48577f9d295b15::t_5be5d0917570b3 78,81-82
+clients/apps/app/app/(authenticated)/products/[id]/index.tsx
+  s_48577f9d295b15::t_86596a7554519e 14
+  s_48577f9d295b15::t_5be5d0917570b3 28
+clients/apps/web/src/components/Costs/CostsSidebarFilters.tsx
+  s_48577f9d295b15::t_8d77b8b7cba174 11
+  s_48577f9d295b15::t_5be5d0917570b3 46-52
+clients/apps/app/components/Home/CatalogueTile.tsx
+  s_48577f9d295b15::t_86596a7554519e 7
+  s_48577f9d295b15::t_5be5d0917570b3 23-24
+clients/packages/checkout/src/components/CheckoutForm.tsx
+  s_48577f9d295b15::t_5be5d0917570b3 202
+clients/apps/web/src/components/Customer/CustomerContextView.tsx
+  s_48577f9d295b15::t_512eb58b3ac31b 13
+  s_48577f9d295b15::t_5be5d0917570b3 38,41
+clients/apps/web/src/components/Subscriptions/UpdateSubscriptionBillingPeriodForm.tsx
+  s_48577f9d295b15::t_86596a7554519e 17
+  s_48577f9d295b15::t_5be5d0917570b3 31,36
+clients/package.json
+  s_48577f9d295b15::t_7772ebf566e929 28
+clients/apps/web/src/components/Onboarding/PersonalDetailsStep.tsx
+  s_48577f9d295b15::t_5be5d0917570b3 164
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "5315f24a87b6c7a5de571c9f7483deebc63fed78",
+  "prompts": {},
+  "sessions": {
+    "s_48577f9d295b15": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "728ee367-319f-4526-bb25-0d20e10503e2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Abris Simon <abris96@gmail.com>"
+    }
+  }
+}

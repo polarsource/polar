@@ -10,15 +10,13 @@ from typing import Any, Literal
 import pycountry
 from fastapi import Request
 from sqlalchemy import Select, case, func, select
-from sqlalchemy.orm import aliased
 from tagflow import tag, text
 
-from polar.models import Organization, OrganizationReviewFeedback, PayoutAccount
+from polar.models import Organization, PayoutAccount
 from polar.models.organization import (
     FIRST_REVIEW_THRESHOLD_CENTS,
     OrganizationStatus,
 )
-from polar.organization_review.schemas import ActorType, DecisionType
 from polar.postgres import AsyncSession
 
 from ... import formatters
@@ -48,6 +46,15 @@ REVIEW_AGE_BUCKETS: tuple[tuple[str, int | None], ...] = (
     ("8–14 days", 14),
     ("15+ days", None),
 )
+
+
+def review_age_filters() -> dict[str, str]:
+    filters: dict[str, str] = {}
+    lower = 0
+    for label, upper in REVIEW_AGE_BUCKETS:
+        filters[str(lower) if upper is None else f"{lower}-{upper}"] = label
+        lower = (upper or 0) + 1
+    return filters
 
 
 def apply_deleted_filter[*Ts](stmt: Select[*Ts], deleted: DeletedFilter) -> Select[*Ts]:
@@ -91,40 +98,6 @@ class OrganizationListView:
                 func.coalesce(Organization.status_updated_at, Organization.created_at)
             )
             .limit(limit)
-        )
-        return (await self.session.scalars(stmt)).all()
-
-    async def get_back_from_snooze(
-        self, reviewer_id: uuid.UUID
-    ) -> Sequence[Organization]:
-        decision = aliased(OrganizationReviewFeedback)
-        latest_human_decision = (
-            select(decision.id)
-            .where(
-                decision.organization_id == Organization.id,
-                decision.actor_type == ActorType.HUMAN,
-                decision.deleted_at.is_(None),
-            )
-            .order_by(decision.created_at.desc())
-            .limit(1)
-            .correlate(Organization)
-            .scalar_subquery()
-        )
-        stmt = (
-            select(Organization)
-            .join(
-                OrganizationReviewFeedback,
-                OrganizationReviewFeedback.id == latest_human_decision,
-            )
-            .where(
-                Organization.status == OrganizationStatus.REVIEW,
-                Organization.deleted_at.is_(None),
-                OrganizationReviewFeedback.decision == DecisionType.SNOOZE,
-                OrganizationReviewFeedback.backoffice_reviewer_id == reviewer_id,
-            )
-            .order_by(
-                func.coalesce(Organization.status_updated_at, Organization.created_at)
-            )
         )
         return (await self.session.scalars(stmt)).all()
 
@@ -735,13 +708,24 @@ class OrganizationListView:
                                     classes="select select-bordered select-sm w-full filter-select",
                                     name="days_in_status",
                                 ):
-                                    for opt_value, opt_label in (
-                                        ("", "Any Duration"),
-                                        ("1", ">1 day"),
-                                        ("3", ">3 days"),
-                                        ("7", ">7 days"),
-                                        ("30", ">30 days"),
-                                    ):
+                                    duration_options = {
+                                        "": "Any Duration",
+                                        "1": ">1 day",
+                                        "3": ">3 days",
+                                        "7": ">7 days",
+                                        "30": ">30 days",
+                                    }
+                                    selected_review_age = review_age_filters().get(
+                                        selected_days_in_status or ""
+                                    )
+                                    if selected_days_in_status and selected_review_age:
+                                        duration_options.setdefault(
+                                            selected_days_in_status, selected_review_age
+                                        )
+                                    for (
+                                        opt_value,
+                                        opt_label,
+                                    ) in duration_options.items():
                                         opt_attrs = {"value": opt_value}
                                         if (selected_days_in_status or "") == opt_value:
                                             opt_attrs["selected"] = ""

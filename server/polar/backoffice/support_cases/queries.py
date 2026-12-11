@@ -74,7 +74,7 @@ def cases_statement(
     (enabled/disabled/all, on the org's ``disputes_enabled`` flag) narrow the
     set, as do ``dispute_status`` (a ``DisputeStatus`` value), ``due`` (soon:
     a response is owed within the review margin; past_due: the deadline has
-    passed) and ``query`` (organization name or slug, or the processor's
+    passed; an ISO date: a response is owed by that UTC day) and ``query`` (organization name or slug, or the processor's
     dispute id); ``sort`` is pure recency, oldest first, support tier first, or
     the dispute evidence deadline soonest-first (rows without one last), each
     with recency as the tiebreaker.
@@ -174,6 +174,10 @@ def cases_statement(
         )
     elif due == "past_due":
         statement = statement.where(response_owed, past_due)
+    elif (due_date := parse_due_date(due)) is not None:
+        statement = statement.where(
+            response_owed, ~past_due, func.date(Dispute.evidence_due_by) == due_date
+        )
     if query:
         statement = statement.where(
             or_(
@@ -197,6 +201,13 @@ def cases_statement(
     # ``assignee_email`` is NULL for unassigned cases (outer join), which the
     # column type doesn't capture; ``Row`` models it as ``str | None``.
     return cast("Select[Row]", statement.order_by(*order_by))
+
+
+def parse_due_date(due: str) -> date | None:
+    try:
+        return date.fromisoformat(due)
+    except ValueError:
+        return None
 
 
 def dispute_deadlines_statement(days: int) -> Select[date, int]:

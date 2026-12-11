@@ -56,7 +56,7 @@ from ..organizations_v2.views.sections.support_case_section import (
     render_prepared_files_region,
 )
 from ..responses import HXRedirectResponse
-from .queries import TYPE_LABELS, Row, cases_statement
+from .queries import TYPE_LABELS, Row, cases_statement, parse_due_date
 from .urls import case_detail_url, is_safe_return_to
 
 router = BackofficeRouter()
@@ -153,10 +153,13 @@ def _render_filters(
     self_service: str,
     query: str,
 ) -> None:
+    due_options = _DUE_OPTIONS
+    if (due_date := parse_due_date(due)) is not None:
+        due_options = [*_DUE_OPTIONS, (f"Due {due_date:%a, %b} {due_date.day}", due)]
     selects = (
         ("type", case_type, _TYPE_OPTIONS),
         ("dispute_status", dispute_status, _DISPUTE_STATUS_OPTIONS),
-        ("due", due, _DUE_OPTIONS),
+        ("due", due, due_options),
         ("self_service", self_service, _SELF_SERVICE_OPTIONS),
     )
     with tag.form(
@@ -224,7 +227,7 @@ def _sort_header(
             pass
 
 
-def case_summary(case: SupportCase, dispute: Dispute | None) -> str:
+def _case_summary(case: SupportCase, dispute: Dispute | None) -> str:
     label = TYPE_LABELS.get(case.type, case.type.value)
     if dispute is None:
         return label
@@ -313,7 +316,7 @@ def render_cases_table(
                                     )
                                     text(organization.display_name)
                             with tag.div(classes="text-xs text-base-content/60"):
-                                text(case_summary(case, dispute))
+                                text(_case_summary(case, dispute))
                         with tag.td():
                             support_tier_badge(organization.support_tier)
                         with tag.td():

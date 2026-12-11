@@ -1078,6 +1078,88 @@ class TestUploadCardMappings:
             )
             assert step.status != PanStepStatus.completed
 
+    async def test_imports_a_file_for_a_migration_still_before_its_copy(
+        self,
+        session: AsyncSession,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await _create_migration(
+            save_fixture,
+            organization,
+            step=MerchantMigrationStep.copy_cards,
+            steps=_advance_to("start_copy"),
+        )
+        await imported_customer(
+            save_fixture, migration, organization, source_id="cus_1"
+        )
+        migration_id = migration.id
+        session.expunge_all()
+
+        response = await backoffice_client.post(
+            "/merchant-migrations/card-mappings",
+            data={"apply": "1"},
+            files=_mapping_files(
+                ("payment_methods_migreq_1UiRJmDG1jUQrXw.csv", b"cus_1,,cus_1,\n")
+            ),
+            headers={"HX-Request": "true"},
+        )
+
+        assert response.status_code == 200
+        assert "Imported for" in response.text
+        reloaded = await MerchantMigrationRepository.from_session(session).get_by_id(
+            migration_id
+        )
+        assert reloaded is not None
+        steps = {step.key: step for step in reloaded.pan_transfer_steps}
+        assert steps["start_copy"].status == PanStepStatus.completed
+        assert steps["start_copy"].inputs == {
+            "stripe_migration_request_id": "migreq_1UiRJmDG1jUQrXw"
+        }
+        assert steps["authorize_copy"].status == PanStepStatus.completed
+        assert steps["stripe_copy"].status == PanStepStatus.completed
+        current = pan_transfer.current(reloaded.pan_transfer_steps)
+        assert current is not None
+        assert current.key == "verify_cards"
+
+    async def test_proposes_the_migration_whose_request_id_does_not_conflict(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        other_copy = _advance_to("stripe_copy")
+        for step in other_copy:
+            if step.key == "start_copy":
+                step.inputs = {"stripe_migration_request_id": "migreq_1AAAAAAAAAAAAA"}
+        conflicting = await _create_migration(
+            save_fixture,
+            organization,
+            step=MerchantMigrationStep.copy_cards,
+            steps=other_copy,
+        )
+        waiting = await _create_migration(
+            save_fixture,
+            organization,
+            step=MerchantMigrationStep.copy_cards,
+            steps=_advance_to("start_copy"),
+        )
+        await imported_customer(
+            save_fixture, conflicting, organization, source_id="cus_1"
+        )
+
+        response = await backoffice_client.post(
+            "/merchant-migrations/card-mappings",
+            files=_mapping_files(
+                ("payment_methods_migreq_1UiRJmDG1jUQrXw.csv", b"cus_1,,cus_1,\n")
+            ),
+            headers={"HX-Request": "true"},
+        )
+
+        assert f'value="{waiting.id}" selected' in response.text
+        assert f'value="{conflicting.id}" selected' not in response.text
+
 
 @pytest.mark.anyio
 class TestAnnotateStep:

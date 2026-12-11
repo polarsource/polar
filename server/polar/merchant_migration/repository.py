@@ -203,14 +203,19 @@ class MerchantMigrationRepository(
 
     async def list_awaiting_stripe_copy(self) -> Sequence[MerchantMigration]:
         """Open migrations whose Stripe copy step hasn't completed yet, newest
-        first. The step may not be the current one yet: callers check that."""
+        first, including those still on an earlier step: a merchant can forget
+        to enter the copy request while Stripe runs it anyway."""
         steps = type_coerce(MerchantMigration.pan_transfer_steps, JSONB)
         statement = self.get_ops_statement().where(
             MerchantMigration.step.not_in(MERCHANT_MIGRATION_FINISHED_STEPS),
             or_(
                 *(
                     steps.contains([{"key": STEP_STRIPE_COPY, "status": status}])
-                    for status in (PanStepStatus.pending, PanStepStatus.in_progress)
+                    for status in (
+                        PanStepStatus.blocked,
+                        PanStepStatus.pending,
+                        PanStepStatus.in_progress,
+                    )
                 )
             ),
         )

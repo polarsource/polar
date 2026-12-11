@@ -95,6 +95,7 @@ from .pan_transfer import (
     STEP_STRIPE_COPY,
     STEP_VERIFY_CARDS,
     PanStepActor,
+    PanStepNotActionable,
     PanStepStatus,
     PanTransferAlreadyStarted,
     PanTransferNotReady,
@@ -175,6 +176,9 @@ _STALLED_OPERATION_ERROR = (
     "The last migration job stalled. Start it again, then try once it finishes."
 )
 _CARDS_ALREADY_ON_POLAR = "Every card was already on Polar, so nothing had to move."
+_MAPPING_ARRIVED_FIRST = (
+    "Stripe's card mapping arrived before this step was done, so the copy ran."
+)
 _PROVIDER_ALREADY_COPIED = (
     "Lemon Squeezy already copied this store's cards to Polar for an earlier "
     "migration, so they're reused. Customers who joined after that copy will "
@@ -460,12 +464,14 @@ class PaymentMethodMappingCandidate:
     migration: MerchantMigration
     matched_customers: int
     request_id_matches: bool
+    request_id_conflicts: bool
 
 
 @dataclass(frozen=True)
 class PaymentMethodMappingMatch:
     customers: int
     cards: int
+    request_id: str | None
     candidates: Sequence[PaymentMethodMappingCandidate]
 
 
@@ -1799,33 +1805,41 @@ class MerchantMigrationService:
     ) -> PaymentMethodMappingMatch:
         """The migrations waiting on their Stripe copy that this mapping can
         belong to, best first. Stripe customer IDs are unique across accounts, so
-        a migration with any of them is a real candidate. Stripe names the file
-        after the copy request, which tells apart migrations sharing customers,
-        like a second Lemon Squeezy migration in the same organization."""
+        a migration with any of them is a real candidate, even one still on an
+        earlier step because the merchant never entered the copy request. Stripe
+        names the file after the copy request, which tells apart migrations
+        sharing customers, like a second Lemon Squeezy migration in the same
+        organization."""
         mapping_file = parse_payment_method_mapping_csv(contents)
         if not mapping_file.customer_ids:
             raise PaymentMethodMappingCSVError("The mapping has no customers.")
-        request_id = pan_transfer.MIGRATION_REQUEST_ID_SEARCH_PATTERN.search(filename)
+        found = pan_transfer.MIGRATION_REQUEST_ID_SEARCH_PATTERN.search(filename)
+        request_id = found.group() if found is not None else None
         repository = MerchantMigrationRepository.from_session(session)
         candidates: list[PaymentMethodMappingCandidate] = []
         for migration in await repository.list_awaiting_stripe_copy():
-            current = pan_transfer.current(migration.pan_transfer_steps)
-            if current is None or current.key != STEP_STRIPE_COPY:
+            steps = migration.pan_transfer_steps
+            if not pan_transfer.reaches_stripe_copy(steps):
                 continue
             known = await self._mapped_customer_ids(
                 session, migration, mapping_file.customer_ids
             )
-            if known:
-                candidates.append(
-                    PaymentMethodMappingCandidate(
-                        migration,
-                        len(known),
-                        request_id is not None
-                        and pan_transfer.matches_migration_request_id(
-                            migration.pan_transfer_steps, request_id.group()
-                        ),
-                    )
+            if not known:
+                continue
+            request_id_matches = (
+                request_id is not None
+                and pan_transfer.matches_migration_request_id(steps, request_id)
+            )
+            candidates.append(
+                PaymentMethodMappingCandidate(
+                    migration,
+                    len(known),
+                    request_id_matches,
+                    request_id is not None
+                    and not request_id_matches
+                    and pan_transfer.stored_migration_request_id(steps) is not None,
                 )
+            )
         candidates.sort(
             key=lambda candidate: (
                 not candidate.request_id_matches,
@@ -1833,8 +1847,30 @@ class MerchantMigrationService:
             )
         )
         return PaymentMethodMappingMatch(
-            len(mapping_file.customer_ids), len(mapping_file.mappings), candidates
+            len(mapping_file.customer_ids),
+            len(mapping_file.mappings),
+            request_id,
+            candidates,
         )
+
+    async def catch_up_to_stripe_copy(
+        self,
+        session: AsyncSession,
+        migration: MerchantMigration,
+        *,
+        request_id: str | None,
+    ) -> None:
+        """Make the Stripe copy current once its mapping is here, settling any
+        step the merchant or ops left open before it. Ops-only."""
+        if not pan_transfer.reaches_stripe_copy(migration.pan_transfer_steps):
+            raise PanStepNotActionable(STEP_STRIPE_COPY)
+        steps = pan_transfer.catch_up_to_stripe_copy(
+            migration.pan_transfer_method,
+            list(migration.pan_transfer_steps),
+            request_id=request_id,
+            note=_MAPPING_ARRIVED_FIRST,
+        )
+        await self._advance_checklist(session, migration, steps)
 
     async def _link_mapped_payment_methods(
         self,

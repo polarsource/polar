@@ -154,7 +154,6 @@ class DisputeRepository(
     ) -> AsyncGenerator[Dispute]:
         """Disputes whose announced deadline has passed, on an opted-in
         organization."""
-        feature_settings = Organization.feature_settings
         announced = (
             select(SupportCaseMessage.id)
             .join(
@@ -176,8 +175,9 @@ class DisputeRepository(
             .where(
                 Dispute.status == DisputeStatus.needs_response,
                 announced,
-                feature_settings["disputes_enabled"].as_boolean(),
-                feature_settings["dispute_auto_accept_enabled"].as_boolean(),
+                Organization.feature_settings[
+                    "dispute_auto_accept_enabled"
+                ].as_boolean(),
                 Organization.dispute_settings["auto_accept_below_amount"]
                 .as_integer()
                 .isnot(None),
@@ -195,9 +195,9 @@ class DisputeRepository(
         merchant_due_after: datetime,
         merchant_due_before: datetime | None = None,
     ) -> AsyncGenerator[Dispute]:
-        """Unanswered disputes on an organization working disputes, whose case
-        opened before `opened_before` and whose merchant deadline is in the
-        given window, that haven't been sent this reminder yet."""
+        """Unanswered disputes whose case opened before `opened_before` and
+        whose merchant deadline is in the given window, that haven't been sent
+        this reminder yet."""
         replied = (
             select(SupportCaseMessage.id)
             .where(
@@ -216,12 +216,9 @@ class DisputeRepository(
         )
         statement = (
             self.get_base_statement()
-            .join(Order, Dispute.order_id == Order.id)
-            .join(Organization, Order.organization_id == Organization.id)
             .join(DisputeSupportCase, DisputeSupportCase.dispute_id == Dispute.id)
             .where(
                 Dispute.status == DisputeStatus.needs_response,
-                Organization.feature_settings["disputes_enabled"].as_boolean(),
                 DisputeSupportCase.deleted_at.is_(None),
                 DisputeSupportCase.created_at <= opened_before,
                 Dispute.evidence_due_by > merchant_due_after + EVIDENCE_REVIEW_MARGIN,

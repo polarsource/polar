@@ -34667,12 +34667,6 @@ export interface components {
        */
       preview_access_enabled: boolean
       /**
-       * Disputes Enabled
-       * @description If this organization has the disputes dashboard enabled
-       * @default false
-       */
-      disputes_enabled: boolean
-      /**
        * Sso Enabled
        * @description If this organization has single sign-on configuration enabled
        * @default false

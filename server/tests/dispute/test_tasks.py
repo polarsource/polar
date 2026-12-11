@@ -155,10 +155,7 @@ class TestEnqueueAutoAccepts:
         customer: Customer,
         product: Product,
     ) -> None:
-        organization.feature_settings = {
-            "disputes_enabled": True,
-            "dispute_auto_accept_enabled": True,
-        }
+        organization.feature_settings = {"dispute_auto_accept_enabled": True}
         organization.dispute_settings = {"auto_accept_below_amount": 2500}
         await save_fixture(organization)
 
@@ -192,10 +189,7 @@ class TestEnqueueAutoAccepts:
         customer: Customer,
         product: Product,
     ) -> None:
-        organization.feature_settings = {
-            "disputes_enabled": True,
-            "dispute_auto_accept_enabled": True,
-        }
+        organization.feature_settings = {"dispute_auto_accept_enabled": True}
         organization.dispute_settings = {"auto_accept_below_amount": None}
         await save_fixture(organization)
         await _dispute(
@@ -225,10 +219,7 @@ class TestEnqueueAutoAccepts:
         customer: Customer,
         product: Product,
     ) -> None:
-        organization.feature_settings = {
-            "disputes_enabled": True,
-            "dispute_auto_accept_enabled": True,
-        }
+        organization.feature_settings = {"dispute_auto_accept_enabled": True}
         organization.dispute_settings = {"auto_accept_below_amount": 2500}
         await save_fixture(organization)
         await _dispute(save_fixture, organization, customer, product)
@@ -282,8 +273,6 @@ class TestNotifyOpened:
         user_organization: UserOrganization,
         user_organization_second: UserOrganization,
     ) -> None:
-        organization.feature_settings = {"disputes_enabled": True}
-        await save_fixture(organization)
         announced_at = utc_now()
         dispute = await _dispute(
             save_fixture, organization, customer, product, announced_at=announced_at
@@ -349,8 +338,6 @@ class TestEnqueueResponseReminders:
         customer: Customer,
         product: Product,
     ) -> None:
-        organization.feature_settings = {"disputes_enabled": True}
-        await save_fixture(organization)
         now = utc_now()
         case_repository = DisputeSupportCaseRepository.from_session(session)
 
@@ -419,8 +406,6 @@ class TestSendResponseReminder:
         user_organization: UserOrganization,
         user_organization_second: UserOrganization,
     ) -> None:
-        organization.feature_settings = {"disputes_enabled": True}
-        await save_fixture(organization)
         dispute = await _dispute(save_fixture, organization, customer, product)
         dispute.evidence_due_by = datetime(2026, 12, 23, 11, 53, tzinfo=UTC)
         await save_fixture(dispute)

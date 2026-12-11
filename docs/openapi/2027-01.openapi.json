@@ -70739,12 +70739,6 @@
             "description": "If this organization has preview access to new features enabled",
             "default": false
           },
-          "disputes_enabled": {
-            "type": "boolean",
-            "title": "Disputes Enabled",
-            "description": "If this organization has the disputes dashboard enabled",
-            "default": false
-          },
           "sso_enabled": {
             "type": "boolean",
             "title": "Sso Enabled",

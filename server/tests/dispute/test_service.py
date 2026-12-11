@@ -914,18 +914,14 @@ class TestUpsertFromStripeDisputeCase:
         assert case.dispute_id == dispute.id
         assert await dispute_case_service.is_open(session, case)
 
-    @pytest.mark.parametrize("disputes_enabled", [True, False])
-    async def test_emails_the_merchant_once_per_status_only_with_disputes_enabled(
+    async def test_emails_the_merchant_once_per_status(
         self,
-        disputes_enabled: bool,
         mocker: MockerFixture,
         save_fixture: SaveFixture,
         session: AsyncSession,
         customer: Customer,
         organization: Organization,
     ) -> None:
-        organization.feature_settings = {"disputes_enabled": disputes_enabled}
-        await save_fixture(organization)
         order = await create_order(save_fixture, customer=customer)
         charge_id = "STRIPE_CHARGE_ID"
         await create_payment(
@@ -945,7 +941,7 @@ class TestUpsertFromStripeDisputeCase:
         await dispute_service.upsert_from_stripe(session, stripe_dispute)
         await dispute_service.upsert_from_stripe(session, stripe_dispute)
 
-        expected = [
+        assert enqueue_job_mock.call_args_list == [
             call("dispute.notify_opened", dispute.id),
             call(
                 "dispute.notify_status_changed",
@@ -953,7 +949,6 @@ class TestUpsertFromStripeDisputeCase:
                 DisputeStatus.under_review,
             ),
         ]
-        assert enqueue_job_mock.call_args_list == (expected if disputes_enabled else [])
 
     async def test_open_is_idempotent_on_repeated_webhook(
         self,
@@ -2059,7 +2054,6 @@ async def _eligible_dispute(
     product: Product,
     *,
     threshold: int | None = 2500,
-    disputes_enabled: bool = True,
     auto_accept_enabled: bool = True,
     amount: int = 1000,
     currency: str = "usd",
@@ -2067,10 +2061,7 @@ async def _eligible_dispute(
     status: DisputeStatus = DisputeStatus.needs_response,
     alert_processor: DisputeAlertProcessor | None = None,
 ) -> Dispute:
-    organization.feature_settings = {
-        "disputes_enabled": disputes_enabled,
-        "dispute_auto_accept_enabled": auto_accept_enabled,
-    }
+    organization.feature_settings = {"dispute_auto_accept_enabled": auto_accept_enabled}
     organization.dispute_settings = {"auto_accept_below_amount": threshold}
     await save_fixture(organization)
 
@@ -2238,25 +2229,6 @@ class TestAutoAcceptApplies:
             customer,
             product,
             auto_accept_enabled=False,
-        )
-
-        assert await dispute_service.auto_accept_applies(session, dispute) is False
-
-    async def test_disputes_flag_off(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        organization_with_account: Organization,
-        customer: Customer,
-        product: Product,
-        balance_mock: MagicMock,
-    ) -> None:
-        dispute = await _eligible_dispute(
-            save_fixture,
-            organization_with_account,
-            customer,
-            product,
-            disputes_enabled=False,
         )
 
         assert await dispute_service.auto_accept_applies(session, dispute) is False

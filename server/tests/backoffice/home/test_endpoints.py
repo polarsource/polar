@@ -11,6 +11,10 @@ from polar.backoffice.home.bufo import Bufo, get_daily_bufo
 from polar.kit.utils import utc_now
 from polar.models import BackofficeUserSession, Customer, Organization, Product
 from polar.models.organization import OrganizationStatus
+from polar.models.support_case import (
+    SupportCaseParticipant,
+    SupportCaseParticipantKind,
+)
 from polar.postgres import AsyncSession, get_db_read_session
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_dispute_case
@@ -66,6 +70,45 @@ class TestHome:
         assert f">{organization.slug}<" in response.text
         assert f'data-tip="{due_by:%a, %b} {due_by.day}: 1"' in response.text
         assert 'data-tip="0–1 days: 1"' in response.text
+
+    async def test_your_cases_lists_my_open_cases_unread_first(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        backoffice_user_session: BackofficeUserSession,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        me = backoffice_user_session.user
+        unread = await create_dispute_case(
+            save_fixture, organization, customer, product, payment_processor_id="dp_1"
+        )
+        unread.backoffice_assigned_user = me
+        unread.created_at = utc_now() - timedelta(days=2)
+        await save_fixture(unread)
+        read = await create_dispute_case(
+            save_fixture, organization, customer, product, payment_processor_id="dp_2"
+        )
+        read.backoffice_assigned_user = me
+        await save_fixture(read)
+        await save_fixture(
+            SupportCaseParticipant(
+                case=read,
+                kind=SupportCaseParticipantKind.platform,
+                backoffice_platform_user=me,
+                last_read_at=utc_now() + timedelta(minutes=1),
+            )
+        )
+        unassigned = await create_dispute_case(
+            save_fixture, organization, customer, product, payment_processor_id="dp_3"
+        )
+
+        response = await backoffice_client.get("/overview")
+
+        section = response.text.split("Your cases")[1].split("<h2")[0]
+        assert section.index(str(unread.id)) < section.index(str(read.id))
+        assert str(unassigned.id) not in section
 
 
 @pytest.mark.anyio

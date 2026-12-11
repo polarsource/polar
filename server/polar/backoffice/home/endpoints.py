@@ -40,6 +40,7 @@ class Overview:
     my_open_cases: int
     dispute_deadlines: Sequence[tuple[date, int]]
     review_ages: Sequence[tuple[str, int]]
+    mine: Sequence[Row]
     appeals: Sequence[Row]
     disputes: Sequence[Row]
     organizations: Sequence[Organization]
@@ -220,6 +221,14 @@ def _render_overview(
         if overview is None or list_view is None:
             return
         _render_charts(overview)
+        with _section(
+            "Your cases",
+            request.url_for("support_cases:list").include_query_params(assigned="me"),
+        ):
+            if overview.mine:
+                render_cases_table(request, overview.mine, "recency", assigned="me")
+            else:
+                _render_empty("No open cases are assigned to you.")
         cases_url = request.url_for("support_cases:list").include_query_params(
             status="needs_action"
         )
@@ -381,6 +390,11 @@ async def overview(
                 for day in (today + timedelta(days=n) for n in range(DEADLINE_DAYS))
             ],
             review_ages=await list_view.get_review_age_counts(),
+            mine=(
+                await session.execute(
+                    statement("open", assigned="me", sort="unread").limit(LIST_LIMIT)
+                )
+            ).all(),  # type: ignore[arg-type]
             appeals=await cases_needing_action(
                 SupportCaseType.review_appeal, "recency"
             ),

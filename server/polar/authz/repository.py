@@ -173,3 +173,13 @@ class AuthzRepository:
 
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
+
+    async def get_platform_organization_id(
+        self, platform_id: UUID, external_id: str
+    ) -> UUID | None:
+        stmt = select(Organization.id).where(
+            Organization.platform_id == platform_id,
+            Organization.external_id == external_id,
+        )
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()

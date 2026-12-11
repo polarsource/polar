@@ -22,7 +22,7 @@ import {
   FormLabel,
   FormMessage,
 } from '@polar-sh/ui/components/ui/form'
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from '../Toast/use-toast'
 import { SettingsGroup } from './SettingsGroup'
@@ -99,7 +99,7 @@ const PersonalInformationSettings = () => {
     }
   }, [currentUser, reset])
 
-  const currentYear = new Date().getFullYear()
+  const [currentYear] = useState(() => new Date().getFullYear())
   const years = Array.from({ length: 100 }, (_, i) =>
     String(currentYear - 18 - i),
   )

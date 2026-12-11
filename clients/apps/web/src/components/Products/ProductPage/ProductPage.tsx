@@ -75,10 +75,11 @@ export const ProductPage = ({ organization, product }: ProductPageProps) => {
           'cumulative_revenue',
         ],
   })
+  const [today] = useState(() => new Date())
   const { data: todayMetrics } = useMetrics({
     organization_id: organization.id,
-    startDate: new Date(),
-    endDate: new Date(),
+    startDate: today,
+    endDate: today,
     interval: 'day',
     ...productFilter,
     metrics: ['revenue'],

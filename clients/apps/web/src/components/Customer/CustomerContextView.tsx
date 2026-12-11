@@ -10,6 +10,7 @@ import { Button } from '@polar-sh/orbit'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
 import { Pill } from '@polar-sh/orbit'
 import Link from 'next/link'
+import { useState } from 'react'
 import { copyable } from '../Shared/ClickToCopy'
 import { ContextCard } from '../Shared/ContextCard'
 import { DetailRow } from '../Shared/DetailRow'
@@ -34,9 +35,10 @@ export const CustomerContextView = ({
   organization,
   customer,
 }: CustomerContextViewProps) => {
+  const [now] = useState(() => new Date())
   const metrics = useMetrics({
     startDate: new Date(customer.created_at),
-    endDate: new Date(),
+    endDate: now,
     organization_id: organization.id,
     interval: 'month',
     customer_id: [customer.id],

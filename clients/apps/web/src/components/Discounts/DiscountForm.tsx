@@ -30,7 +30,7 @@ import {
   FormLabel,
   FormMessage,
 } from '@polar-sh/ui/components/ui/form'
-import React, { useCallback, useMemo } from 'react'
+import React, { useCallback, useState } from 'react'
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form'
 import { CurrencySelector } from '../CurrencySelector'
 import ProductSelect from '../Products/ProductSelect'
@@ -63,7 +63,7 @@ const DiscountForm: React.FC<DiscountFormProps> = ({
     name: 'duration',
   }) as schemas['DiscountDuration']
 
-  const now = useMemo(() => new Date(), [])
+  const [now] = useState(() => new Date())
   const startsAt = useWatch({ control, name: 'starts_at' })
   const endsAt = useWatch({ control, name: 'ends_at' })
 

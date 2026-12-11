@@ -9,7 +9,7 @@ import {
 } from '@polar-sh/i18n'
 import { formatDate } from '@polar-sh/i18n/formatters/date'
 import { addMonths } from 'date-fns'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import {
   getFixedPrice,
   getSeatPrice,
@@ -64,6 +64,8 @@ const CheckoutPricingBreakdown = ({
     ? checkout.product.recurring_interval_count
     : null
 
+  const [now] = useState(() => new Date())
+
   const discountEndLabel = useMemo(() => {
     if (!checkout.discount || checkout.discount.duration === 'forever') {
       return ''
@@ -73,9 +75,7 @@ const CheckoutPricingBreakdown = ({
       return ''
     }
 
-    const baseDate = checkout.trial_end
-      ? new Date(checkout.trial_end)
-      : new Date()
+    const baseDate = checkout.trial_end ? new Date(checkout.trial_end) : now
 
     if (
       'duration_in_months' in checkout.discount &&
@@ -104,6 +104,7 @@ const CheckoutPricingBreakdown = ({
   }, [
     checkout.discount,
     checkout.trial_end,
+    now,
     interval,
     intervalCount,
     t,

@@ -29,7 +29,7 @@ import { Box } from '@polar-sh/orbit/Box'
 import { Button } from '@polar-sh/orbit'
 import { subDays } from 'date-fns'
 import Link from 'next/link'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { CycleArrow } from '../Landing/graphics/CycleArrow'
 
 interface PlanUpsellProps {
@@ -55,10 +55,10 @@ export const PlanUpsell = ({ organization }: PlanUpsellProps) => {
     successPath: `/dashboard/${organization.slug}/settings/billing`,
   })
 
-  const { startDate, endDate } = useMemo(() => {
+  const [{ startDate, endDate }] = useState(() => {
     const now = new Date()
     return { startDate: subDays(now, 30), endDate: now }
-  }, [])
+  })
 
   const metricsQuery = useMetrics(
     {

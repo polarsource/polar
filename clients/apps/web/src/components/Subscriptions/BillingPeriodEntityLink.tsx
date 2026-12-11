@@ -17,7 +17,7 @@ import {
   ShortText,
 } from '@polar-sh/orbit/icons'
 import { format } from 'date-fns'
-import { type ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 
 const formatDay = (date: Date) => format(date, 'MMM d')
 const formatMoment = (date: Date) => format(date, 'MMM d, yyyy HH:mm')
@@ -47,18 +47,19 @@ export const BillingPeriodEntityLink = ({
   customerId?: string
   orderId?: string | null
 }) => {
+  const [now] = useState(() => new Date())
   const from = new Date(start)
   const to = end ? new Date(end) : null
   const dashboard = `/dashboard/${organization.slug}`
   // The stretches of time around the period a list can be narrowed to, as
   // the timestamp menu offers them around a moment.
   const ranges = [
-    { label: 'in this period', from, to: to ?? new Date() },
-    { label: 'since this period', from, to: new Date() },
+    { label: 'in this period', from, to: to ?? now },
+    { label: 'since this period', from, to: now },
     {
       label: 'up to this period',
       from: new Date(organization.created_at),
-      to: to ?? new Date(),
+      to: to ?? now,
     },
   ]
   const links = (

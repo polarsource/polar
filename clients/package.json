@@ -25,7 +25,7 @@
     "knip": "^6.49.0",
     "only-allow": "1.2.2",
     "oxfmt": "^0.81.0",
-    "oxlint": "^1.85.0",
+    "oxlint": "^1.97.0",
     "oxlint-tsgolint": "^7.0.2009",
     "turbo": "^2.11.13",
     "typescript": "catalog:"

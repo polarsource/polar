@@ -11,7 +11,7 @@ import { useProduct } from '@/hooks/polar/products'
 import { OrganizationContext } from '@/providers/OrganizationProvider'
 import { formatCurrency } from '@polar-sh/currency'
 import { Stack, useLocalSearchParams } from 'expo-router'
-import { useContext, useMemo } from 'react'
+import { useContext, useState } from 'react'
 import { RefreshControl, ScrollView } from 'react-native'
 
 export default function Index() {
@@ -25,7 +25,7 @@ export default function Index() {
     isRefetching,
   } = useProduct(organization?.id, id as string)
 
-  const now = useMemo(() => new Date(), [])
+  const [now] = useState(() => new Date())
 
   const { data: metrics } = useMetrics(
     organization?.id,

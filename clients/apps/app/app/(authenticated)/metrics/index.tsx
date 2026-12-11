@@ -21,11 +21,13 @@ export default function Index() {
   const [selectedTimeInterval, setSelectedTimeInterval] =
     useState<keyof ReturnType<typeof timeRange>>('30d')
 
+  const [now] = useState(() => new Date())
+
   const { startDate, endDate } = useMemo(() => {
     if (!organization) {
       return {
-        startDate: new Date(),
-        endDate: new Date(),
+        startDate: now,
+        endDate: now,
       }
     }
 
@@ -33,7 +35,7 @@ export default function Index() {
       startDate: timeRange(organization)[selectedTimeInterval].startDate,
       endDate: timeRange(organization)[selectedTimeInterval].endDate,
     }
-  }, [selectedTimeInterval, organization])
+  }, [selectedTimeInterval, organization, now])
 
   const previousPeriod = useMemo(() => {
     const previousParams = getPreviousParams(startDate)

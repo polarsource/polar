@@ -81,10 +81,8 @@ const WithdrawModal: React.FC<WithdrawModalProps> = ({
     )
   }, [latestPayouts, account.payout_interval])
 
-  const isPayoutIntervalLimited = useMemo(
-    () => nextPayoutAt !== null && nextPayoutAt > new Date(),
-    [nextPayoutAt],
-  )
+  const [now] = useState(() => new Date())
+  const isPayoutIntervalLimited = nextPayoutAt !== null && nextPayoutAt > now
 
   const canEstimatePayout =
     canManageFinance &&

@@ -13,7 +13,7 @@ import { useSubscriptions } from '@/hooks/polar/subscriptions'
 import { OrganizationContext } from '@/providers/OrganizationProvider'
 import { formatCurrency } from '@polar-sh/currency'
 import { Stack, useLocalSearchParams } from 'expo-router'
-import React, { useCallback, useContext, useMemo } from 'react'
+import React, { useCallback, useContext, useMemo, useState } from 'react'
 import { RefreshControl, ScrollView } from 'react-native'
 
 export default function Index() {
@@ -27,13 +27,11 @@ export default function Index() {
     isRefetching: isCustomerRefetching,
   } = useCustomer(organization?.id, id as string)
 
-  const startDate = useMemo(() => {
-    return new Date(customer?.created_at ?? new Date())
-  }, [customer])
+  const [endDate] = useState(() => new Date())
 
-  const endDate = useMemo(() => {
-    return new Date()
-  }, [])
+  const startDate = useMemo(() => {
+    return new Date(customer?.created_at ?? endDate)
+  }, [customer, endDate])
 
   const {
     data: metrics,

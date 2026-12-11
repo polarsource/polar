@@ -161,7 +161,7 @@ export function PersonalDetailsStep({ geoCountry }: { geoCountry?: string }) {
     return formatCountry(country)
   }, [country])
 
-  const currentYear = new Date().getFullYear()
+  const [currentYear] = useState(() => new Date().getFullYear())
   const years = Array.from({ length: 100 }, (_, i) =>
     String(currentYear - 18 - i),
   )

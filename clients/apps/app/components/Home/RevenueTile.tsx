@@ -4,7 +4,7 @@ import { useMetrics } from '@/hooks/polar/metrics'
 import { OrganizationContext } from '@/providers/OrganizationProvider'
 import { formatCurrency } from '@polar-sh/currency'
 import { subDays } from 'date-fns'
-import { useContext, useEffect, useMemo } from 'react'
+import { useContext, useEffect, useMemo, useState } from 'react'
 import { useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
 import { CartesianChart, Line } from 'victory-native'
 import { Text } from '../Shared/Text'
@@ -18,8 +18,8 @@ export const RevenueTile = ({ loading }: RevenueTileProps) => {
   const { organization } = useContext(OrganizationContext)
   const theme = useTheme()
 
-  const startDate = useMemo(() => subDays(new Date(), 29), [])
-  const endDate = useMemo(() => new Date(), [])
+  const [startDate] = useState(() => subDays(new Date(), 29))
+  const [endDate] = useState(() => new Date())
 
   const metrics = useMetrics(organization?.id, startDate, endDate, {
     interval: 'day',

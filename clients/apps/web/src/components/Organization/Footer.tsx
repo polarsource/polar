@@ -6,6 +6,8 @@ import { PropsWithChildren } from 'react'
 import { PolarLogotype } from '../Layout/Public/PolarLogotype'
 import { CookiePreferencesButton } from '../Privacy/CookiePreferencesButton'
 
+const CURRENT_YEAR = new Date().getFullYear()
+
 const Footer = () => {
   return (
     <Box
@@ -55,7 +57,7 @@ const Footer = () => {
               </Box>
             </Link>
             <Text variant="body" color="muted">
-              &copy; Polar Software, Inc. {new Date().getFullYear()}
+              &copy; Polar Software, Inc. {CURRENT_YEAR}
             </Text>
           </Box>
         </Box>

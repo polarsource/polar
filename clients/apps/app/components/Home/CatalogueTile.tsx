@@ -4,7 +4,7 @@ import { useMetrics } from '@/hooks/polar/metrics'
 import { useProducts } from '@/hooks/polar/products'
 import { OrganizationContext } from '@/providers/OrganizationProvider'
 import { subDays } from 'date-fns'
-import { useContext, useMemo } from 'react'
+import { useContext, useState } from 'react'
 import { Text } from '../Shared/Text'
 import { Tile } from './Tile'
 
@@ -20,13 +20,8 @@ export const CatalogueTile = ({ loading }: CatalogueTileProps) => {
     limit: 100,
   })
 
-  const startDate = useMemo(() => {
-    return subDays(new Date(), 6)
-  }, [])
-
-  const endDate = useMemo(() => {
-    return new Date()
-  }, [])
+  const [startDate] = useState(() => subDays(new Date(), 6))
+  const [endDate] = useState(() => new Date())
 
   const metrics = useMetrics(organization?.id, startDate, endDate, {
     interval: 'day',

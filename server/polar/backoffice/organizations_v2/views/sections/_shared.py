@@ -100,7 +100,9 @@ def render_checklist_row(
         ):
             pass
         with tag.div(classes="min-w-0 flex-1"):
-            with tag.div(classes="flex items-center justify-between gap-2"):
+            with tag.div(
+                classes="flex flex-wrap items-center justify-between gap-x-2 gap-y-1"
+            ):
                 with tag.span(classes="text-sm font-medium"):
                     text(label)
                 if badge is not None:

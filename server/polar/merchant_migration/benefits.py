@@ -389,7 +389,13 @@ class MigrationBenefits:
             f"{file_id}/{source.name}"
         )
         mime_type = mimetypes.guess_type(source.name)[0] or "application/octet-stream"
-        url = await self.adapter.file_download_url(source.source_id)
+        try:
+            url = await self.adapter.file_download_url(source.source_id)
+        except httpx2.HTTPStatusError as error:
+            # A refused API key stops the run rather than skipping every file.
+            if error.response.status_code in (401, 403):
+                raise
+            raise FileCopyFailed(error.response.status_code) from error
         with tempfile.TemporaryFile() as buffer:
             size, sha256 = await _download(url, buffer)
             buffer.seek(0)

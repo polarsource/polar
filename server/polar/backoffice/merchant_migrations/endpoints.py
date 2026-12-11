@@ -495,14 +495,15 @@ async def get_migration(
         [migration.id],
     )[migration.id]
     rates = await merchant_migrations_service.usd_rates(redis, [breakdown])
-    triage = attention(migration, records.failed)
     current = current_pan_step(migration)
-    # Benefits stay out of the import tally, but a file they left out is listed.
+    # Benefits stay out of the import tally, but a file they left out is listed
+    # and triaged, like in the list.
     failed_total = sum(
         count
         for (_, _, status), count in counts.items()
         if status == MerchantMigrationRecordStatus.failed
     )
+    triage = attention(migration, failed_total)
     failed = (
         await record_repository.list_by_migration_and_status(
             migration.id,

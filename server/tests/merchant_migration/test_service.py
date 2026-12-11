@@ -6922,7 +6922,7 @@ def _run(migration: MerchantMigration) -> str:
 
 def _benefits_adapter(
     mocker: MockerFixture, purchases: list[CanonicalPurchase] | None = None
-) -> None:
+) -> Any:
     adapter = mocker.Mock(spec=LemonSqueezyAdapter)
     adapter.list_purchases = mocker.AsyncMock(return_value=(purchases or [], False))
     adapter.file_download_url = mocker.AsyncMock(
@@ -6931,6 +6931,7 @@ def _benefits_adapter(
     mocker.patch.object(
         service, "_benefits_adapter", new=mocker.AsyncMock(return_value=adapter)
     )
+    return adapter
 
 
 @pytest.fixture
@@ -7585,8 +7586,10 @@ class TestExecuteBenefits:
         assert set(granted.scalars().all()) == {benefit.id, license_benefit.id}
 
     @pytest.mark.auth
+    @pytest.mark.parametrize("refused_by", ["storage", "file_lookup"])
     async def test_goes_on_when_no_file_of_a_benefit_downloads(
         self,
+        refused_by: str,
         mocker: MockerFixture,
         failing_downloads: dict[str, int],
         session: AsyncSession,
@@ -7603,8 +7606,15 @@ class TestExecuteBenefits:
         await record_repository.upsert(
             migration, organization, _file_benefit("broken.zip")
         )
-        _benefits_adapter(mocker)
-        failing_downloads["broken.zip"] = 403
+        adapter = _benefits_adapter(mocker)
+        if refused_by == "storage":
+            failing_downloads["broken.zip"] = 403
+        else:
+            adapter.file_download_url.side_effect = httpx2.HTTPStatusError(
+                "Not Found",
+                request=httpx2.Request("GET", "https://api.test/files/broken.zip"),
+                response=httpx2.Response(404),
+            )
         mocker.patch("polar.merchant_migration.service.enqueue_job")
         await service.set_up_benefits(
             session,

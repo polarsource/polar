@@ -87,7 +87,12 @@ async def enqueue_benefits_grants(
 
     # Allow deleted customers to be processed for revocation tasks
     if customer.is_deleted and task == "grant":
-        raise CustomerDoesNotExist(customer_id)
+        log.info(
+            "Customer is deleted, skipping benefits grant",
+            customer_id=customer_id,
+            product_id=product_id,
+        )
+        return
 
     product_repository = ProductRepository.from_session(session)
     product = await product_repository.get_by_id(product_id)

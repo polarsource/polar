@@ -4,7 +4,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 
 from polar.kit.db.postgres import create_async_sessionmaker
 from polar.models import Dispute, Order, Organization
-from polar.models.dispute import EVIDENCE_REVIEW_MARGIN, DisputeStatus
+from polar.models.dispute import DisputeStatus
 from polar.postgres import create_async_engine
 from scripts.helper import (
     configure_script_logging,
@@ -25,23 +25,19 @@ def disabled() -> ColumnElement[bool]:
     return Organization.feature_settings[FLAG].as_boolean().is_not(True)
 
 
-def past_due_once_enabled_statement() -> Select[Dispute]:
+def awaiting_response_statement() -> Select[Dispute]:
     return (
         select(Dispute)
         .join(Order, Dispute.order_id == Order.id)
         .join(Organization, Order.organization_id == Organization.id)
-        .where(
-            disabled(),
-            Dispute.status == DisputeStatus.needs_response,
-            Dispute.evidence_due_by < func.now() + EVIDENCE_REVIEW_MARGIN,
-        )
+        .where(disabled(), Dispute.status == DisputeStatus.needs_response)
         .order_by(Dispute.evidence_due_by)
     )
 
 
 def ready_statement() -> Select[Organization]:
     held_back = (
-        past_due_once_enabled_statement()
+        awaiting_response_statement()
         .with_only_columns(Order.organization_id)
         .order_by(None)
     )
@@ -84,10 +80,10 @@ async def enable_disputes_flag(
             ready = await session.scalar(
                 ready_statement().with_only_columns(func.count(Organization.id))
             )
-            held_back = (await session.scalars(past_due_once_enabled_statement())).all()
+            held_back = (await session.scalars(awaiting_response_statement())).all()
             typer.echo(f"Organizations ready to enable: {ready}")
             typer.echo(
-                f"Disputes past their merchant deadline once enabled: {len(held_back)}"
+                f"Disputes awaiting a response: {len(held_back)}"
                 " (their organizations are held back)"
             )
             for dispute in held_back:

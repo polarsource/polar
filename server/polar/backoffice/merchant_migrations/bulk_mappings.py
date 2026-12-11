@@ -163,6 +163,8 @@ def _candidate_label(candidate: PaymentMethodMappingCandidate, customers: int) -
     )
     if candidate.request_id_matches:
         label += " · request ID matches"
+    elif candidate.request_id_conflicts:
+        label += " · a different request ID is saved"
     current = current_pan_step(migration)
     if current is not None and current.key != STEP_STRIPE_COPY:
         label += f" · still on “{PAN_STEP_LABELS.get(current.key, current.key)}”"

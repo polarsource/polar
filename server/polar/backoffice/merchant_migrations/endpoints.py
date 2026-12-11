@@ -509,7 +509,9 @@ async def upload_card_mappings(
                 await MerchantMigrationRepository.from_session(
                     session
                 ).refresh_for_update(migration)
-                if not reaches_stripe_copy(migration.pan_transfer_steps):
+                if is_finished(migration) or not reaches_stripe_copy(
+                    migration.pan_transfer_steps
+                ):
                     raise PaymentMethodMappingCSVError(
                         "The migration is no longer waiting on its Stripe copy."
                     )

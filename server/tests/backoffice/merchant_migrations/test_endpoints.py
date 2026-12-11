@@ -1159,6 +1159,7 @@ class TestUploadCardMappings:
 
         assert f'value="{waiting.id}" selected' in response.text
         assert f'value="{conflicting.id}" selected' not in response.text
+        assert "a different request ID is saved" in response.text
 
 
 @pytest.mark.anyio

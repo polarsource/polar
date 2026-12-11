@@ -19,7 +19,7 @@
     "check": "pnpm format:check && pnpm lint",
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
-    "lint": "oxlint --type-aware --deny-warnings .",
+    "lint": "effect-tsgo oxlint --type-aware --deny-warnings .",
     "build:binary": "bun build ./src/cli.ts --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --compile-autoload-package-json --compile-autoload-tsconfig --outfile polar",
     "build:binary:darwin-arm64": "bun build ./src/cli.ts --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --compile-autoload-package-json --compile-autoload-tsconfig --target=bun-darwin-arm64 --outfile polar",
     "build:binary:darwin-x64": "bun build ./src/cli.ts --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --compile-autoload-package-json --compile-autoload-tsconfig --target=bun-darwin-x64 --outfile polar",

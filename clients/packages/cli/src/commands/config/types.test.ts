@@ -33,9 +33,9 @@ const run = async (
 ) => {
   const cli = runCli(types, args)
   const fs = await Effect.runPromise(
-    Effect.gen(function* () {
-      return yield* FileSystem.FileSystem
-    }).pipe(Effect.provide(BunServices.layer)),
+    Effect.service(FileSystem.FileSystem).pipe(
+      Effect.provide(BunServices.layer),
+    ),
   )
   const exit = await Effect.runPromiseExit(
     cli.effect.pipe(

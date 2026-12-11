@@ -16,7 +16,7 @@ import { formatCurrency } from '@polar-sh/currency'
 import { Button, Modal, Spinner as SpinnerNoMargin } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
-import React, { useCallback, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { DetailRow } from '../Shared/DetailRow'
 import { SupportEmailBlocker } from './SupportEmailBlocker'
 import { toast } from '../Toast/use-toast'
@@ -28,6 +28,8 @@ const COOLDOWN_PAYOUT_STATUSES: schemas['PayoutStatus'][] = [
   'failed',
   'held',
 ]
+
+const MAX_TIMEOUT_MS = 2 ** 31 - 1
 
 const getEstimateErrorMessage = (error: Error): string | null => {
   const detail =
@@ -81,10 +83,21 @@ const WithdrawModal: React.FC<WithdrawModalProps> = ({
     )
   }, [latestPayouts, account.payout_interval])
 
-  const isPayoutIntervalLimited = useMemo(
-    () => nextPayoutAt !== null && nextPayoutAt > new Date(),
-    [nextPayoutAt],
-  )
+  const nextPayoutTime = nextPayoutAt?.getTime() ?? null
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (nextPayoutTime === null || nextPayoutTime <= now) {
+      return
+    }
+    const timeout = setTimeout(
+      () => setNow(Date.now()),
+      Math.min(nextPayoutTime - Date.now(), MAX_TIMEOUT_MS),
+    )
+    return () => clearTimeout(timeout)
+  }, [nextPayoutTime, now])
+
+  const isPayoutIntervalLimited =
+    nextPayoutTime !== null && nextPayoutTime > now
 
   const canEstimatePayout =
     canManageFinance &&

@@ -237,6 +237,46 @@ class TestCheck:
             ":rotating_light: Invariant Check Failed"
         )
 
+    async def test_new_failure_after_unmarked_resolution_starts_fresh(
+        self, session: AsyncSession, decoding_redis: Redis, mocker: MockerFixture
+    ) -> None:
+        mocker.patch.object(_TogglingInvariant, "failing_ids", ["a"])
+        post_message_mock = mocker.patch(
+            "polar.observability.invariants.service.slack_client.chat_post_message",
+            side_effect=[
+                {"ok": True, "channel": "C123", "ts": "1.1"},
+                {"ok": True, "channel": "C123", "ts": "2.2"},
+                {"ok": True, "channel": "C123", "ts": "3.3"},
+            ],
+        )
+        reactions_add_mock = mocker.patch(
+            "polar.observability.invariants.service.slack_client.reactions_add",
+            side_effect=[Exception("Slack is down"), None, None],
+        )
+        start = datetime(2026, 1, 1, tzinfo=UTC)
+
+        with time_machine.travel(start, tick=False):
+            await invariant_service.check(session, decoding_redis, _TogglingInvariant)
+            mocker.patch.object(_TogglingInvariant, "failing_ids", [])
+            await invariant_service.check(session, decoding_redis, _TogglingInvariant)
+            mocker.patch.object(_TogglingInvariant, "failing_ids", ["a"])
+            await invariant_service.check(session, decoding_redis, _TogglingInvariant)
+        with time_machine.travel(start + REALERT_INTERVAL, tick=False):
+            await invariant_service.check(session, decoding_redis, _TogglingInvariant)
+            mocker.patch.object(_TogglingInvariant, "failing_ids", [])
+            await invariant_service.check(session, decoding_redis, _TogglingInvariant)
+
+        second, third = (call.kwargs for call in post_message_mock.call_args_list[1:])
+        assert second["blocks"][0]["text"]["text"] == (
+            ":rotating_light: Invariant Check Failed"
+        )
+        assert "Unresolved" not in str(second["blocks"])
+        assert third["blocks"][1]["elements"][0]["text"].endswith("· 1 earlier alert")
+        assert [
+            call.kwargs["timestamp"] for call in reactions_add_mock.call_args_list
+        ] == ["1.1", "1.1", "2.2", "3.3"]
+        assert not await decoding_redis.exists(_alert_key(_TogglingInvariant))
+
     async def test_notifies_when_failure_changes(
         self, session: AsyncSession, decoding_redis: Redis, mocker: MockerFixture
     ) -> None:

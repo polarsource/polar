@@ -44,6 +44,12 @@ class _AlertState(TypedDict):
     notified_at: datetime
     messages: list[_SlackMessage]
     failing_since: NotRequired[datetime]
+    resolved: NotRequired[bool]
+    alert_count: NotRequired[int]
+
+
+def _alert_count(state: _AlertState) -> int:
+    return state.get("alert_count", len(state["messages"]))
 
 
 def _slack_date(value: datetime) -> str:
@@ -106,7 +112,7 @@ def _format_invariant_failure_payload(
         status = ["Unresolved"]
         if "failing_since" in previous:
             status.append(f"failing since {_slack_date(previous['failing_since'])}")
-        if earlier_alerts := len(previous["messages"]):
+        if earlier_alerts := _alert_count(previous):
             status.append(
                 f"{earlier_alerts} earlier alert{'s' if earlier_alerts > 1 else ''}"
             )
@@ -184,14 +190,15 @@ class InvariantService:
                     "Failed to read invariant alert state, notifying anyway",
                     invariant=invariant_cls.__name__,
                 )
-            if not _should_notify(state, fingerprint):
+            ongoing = None if state is None or state.get("resolved") else state
+            if not _should_notify(ongoing, fingerprint):
                 log.debug(
                     "Invariant failure already notified",
                     invariant=invariant_cls.__name__,
                 )
                 return
             message = await self._notify(
-                _format_invariant_failure_payload(e, fingerprint, state)
+                _format_invariant_failure_payload(e, fingerprint, ongoing)
             )
             if message is None:
                 return
@@ -200,11 +207,14 @@ class InvariantService:
                 "fingerprint": fingerprint,
                 "notified_at": now,
                 "messages": [*(state["messages"] if state else []), message],
+                "alert_count": 1,
             }
-            if state is None:
+            if ongoing is None:
                 new_state["failing_since"] = now
-            elif "failing_since" in state:
-                new_state["failing_since"] = state["failing_since"]
+            else:
+                new_state["alert_count"] += _alert_count(ongoing)
+                if "failing_since" in ongoing:
+                    new_state["failing_since"] = ongoing["failing_since"]
             try:
                 await _store_alert_state(redis, alert_key, new_state)
             except RedisError:
@@ -228,7 +238,9 @@ class InvariantService:
             try:
                 if unmarked:
                     await _store_alert_state(
-                        redis, alert_key, {**state, "messages": unmarked}
+                        redis,
+                        alert_key,
+                        {**state, "messages": unmarked, "resolved": True},
                     )
                 else:
                     await redis.delete(alert_key)

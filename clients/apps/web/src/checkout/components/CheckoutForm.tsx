@@ -855,7 +855,7 @@ const BaseCheckoutForm = ({
         href="https://polar.sh?utm_source=checkout"
         className="dark:text-polar-600 flex w-full flex-row items-center justify-center gap-x-3 text-sm text-gray-400"
         target="_blank"
-        rel="noreferrer"
+        rel="noopener noreferrer"
       >
         <span>{t('checkout.footer.poweredBy')}</span>
         <PolarLogo className="h-5" />

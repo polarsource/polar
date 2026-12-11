@@ -1,6 +1,6 @@
 'use client'
 
-import { LazyMarkdown } from '@polar-sh/checkout/components'
+import { LazyMarkdown } from '@/checkout/components'
 import { Modal } from '@polar-sh/orbit'
 import { markdownOptions } from '@/utils/markdown'
 import { AcceptedLocale, useTranslations } from '@polar-sh/i18n'

@@ -1,4 +1,4 @@
-import type { ProductCheckoutPublic } from '@polar-sh/checkout/guards'
+import type { ProductCheckoutPublic } from '@/checkout/guards'
 import type { schemas } from '@polar-sh/client'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -10,7 +10,7 @@ vi.mock('./CheckoutOrderSummary', () => ({
   CheckoutOrderSummary: () => <div data-testid="order-summary" />,
 }))
 
-vi.mock('@polar-sh/checkout/components', () => ({
+vi.mock('@/checkout/components', () => ({
   CheckoutHeroPrice: ({ compact }: { compact?: boolean }) => (
     <span>{compact ? 'compact price' : 'hero price'}</span>
   ),

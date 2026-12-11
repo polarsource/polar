@@ -41,7 +41,7 @@ const { mockLoadStripe, ElementsCapture, captureOptions } = vi.hoisted(() => {
     options: unknown
   }) => {
     captureOptions(options)
-    return <>{children}</>
+    return children
   }
   return { mockLoadStripe, ElementsCapture, captureOptions }
 })

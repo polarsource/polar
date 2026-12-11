@@ -16,10 +16,6 @@
     "typecheck": "tsc --noEmit"
   },
   "exports": {
-    "./guards": {
-      "types": "./dist/guards.d.ts",
-      "default": "./src/guards.ts"
-    },
     "./embed": {
       "types": "./dist/embed.d.ts",
       "default": "./dist/embed.js"
@@ -31,31 +27,11 @@
     "./react/payment-method": {
       "types": "./dist/react/payment-method.d.ts",
       "default": "./dist/react/payment-method.js"
-    },
-    "./components": {
-      "types": "./dist/components/index.d.ts",
-      "default": "./src/components/index.ts"
-    },
-    "./hooks": {
-      "types": "./dist/hooks/index.d.ts",
-      "default": "./src/hooks/index.ts"
-    },
-    "./providers": {
-      "types": "./dist/providers/index.d.ts",
-      "default": "./src/providers/index.ts"
-    },
-    "./test-utils": {
-      "types": "./src/test-utils/index.ts",
-      "default": "./src/test-utils/index.ts"
     }
   },
   "publishConfig": {
     "access": "public",
     "exports": {
-      "./guards": {
-        "types": "./dist/guards.d.ts",
-        "default": "./dist/guards.js"
-      },
       "./embed": {
         "types": "./dist/embed.d.ts",
         "default": "./dist/embed.js"
@@ -67,29 +43,13 @@
       "./react/payment-method": {
         "types": "./dist/react/payment-method.d.ts",
         "default": "./dist/react/payment-method.js"
-      },
-      "./components": {
-        "types": "./dist/components/index.d.ts",
-        "default": "./dist/components/index.js"
-      },
-      "./hooks": {
-        "types": "./dist/hooks/index.d.ts",
-        "default": "./dist/hooks/index.js"
-      },
-      "./providers": {
-        "types": "./dist/providers/index.d.ts",
-        "default": "./dist/providers/index.js"
       }
     }
   },
   "devDependencies": {
     "@babel/core": "catalog:",
     "@polar-sh/typescript-config": "workspace:*",
-    "@radix-ui/react-checkbox": "catalog:",
-    "@radix-ui/react-select": "catalog:",
     "@rolldown/plugin-babel": "catalog:",
-    "@stripe/react-stripe-js": "catalog:",
-    "@stripe/stripe-js": "catalog:",
     "@testing-library/jest-dom": "catalog:",
     "@types/node": "catalog:",
     "@testing-library/react": "catalog:",
@@ -102,22 +62,9 @@
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
-    "@polar-sh/currency": "workspace:^",
-    "@polar-sh/client": "workspace:*",
-    "@polar-sh/i18n": "workspace:*",
-    "@polar-sh/ui": "workspace:^",
-    "event-source-plus": "catalog:",
-    "eventemitter3": "catalog:",
-    "markdown-to-jsx": "catalog:",
-    "react-hook-form": "catalog:",
     "@typescript/native": "catalog:"
   },
-  "dependencies": {
-    "date-fns": "catalog:"
-  },
   "peerDependencies": {
-    "@stripe/react-stripe-js": "^3.6.0 || ^4.0.2 || ^5.6.1",
-    "@stripe/stripe-js": "^7.1.0 || ^8.11.0",
     "react": "^18 || ^19"
   }
 }

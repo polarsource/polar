@@ -63,7 +63,7 @@ export const MandateText = (props: MandateProps) => {
           <a
             href="https://polar.sh/legal/checkout-buyer-terms"
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             className="underline"
           >
             {buyerTermsLabel}

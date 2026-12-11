@@ -4,7 +4,7 @@ import { useCheckoutConfirmedRedirect } from '@/hooks/checkout'
 import { useCheckoutClientSSE } from '@/hooks/sse'
 import { getServerURL } from '@/utils/api'
 import { getSSRHeaders } from '@/utils/client'
-import { hasProductCheckout } from '@polar-sh/checkout/guards'
+import { hasProductCheckout } from '@/checkout/guards'
 import { createClient, unwrap, type schemas } from '@polar-sh/client'
 import {
   DEFAULT_LOCALE,

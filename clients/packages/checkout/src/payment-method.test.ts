@@ -192,6 +192,75 @@ describe('PolarEmbedPaymentMethod', () => {
     })
   })
 
+  describe('createInline', () => {
+    afterEach(cleanupDom)
+
+    it('replaces the element contents with an inline iframe', () => {
+      const element = document.createElement('div')
+      element.appendChild(document.createElement('span'))
+      document.body.appendChild(element)
+
+      PolarEmbedPaymentMethod.createInline({
+        sessionToken: CUSTOMER_SESSION_TOKEN,
+        element,
+        theme: 'dark',
+        setAsDefault: false,
+        locale: 'fr-FR',
+      })
+
+      expect(element.children).toHaveLength(1)
+      const iframe = element.querySelector('iframe')!
+      const src = new URL(iframe.src)
+      expect(src.searchParams.get('mode')).toBe('inline')
+      expect(src.searchParams.get('session_token')).toBe(CUSTOMER_SESSION_TOKEN)
+      expect(src.searchParams.get('theme')).toBe('dark')
+      expect(src.searchParams.get('set_default')).toBe('false')
+      expect(src.searchParams.get('locale')).toBe('fr-FR')
+      expect(iframe.style.colorScheme).toBe('dark')
+      expect(document.body.classList.contains('polar-no-scroll')).toBe(false)
+    })
+
+    it('resizes the iframe to the reported content height', () => {
+      const element = document.createElement('div')
+      document.body.appendChild(element)
+
+      const embed = PolarEmbedPaymentMethod.createInline({
+        sessionToken: CUSTOMER_SESSION_TOKEN,
+        element,
+      })
+
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: ALLOWED_ORIGIN,
+          data: {
+            type: 'POLAR_PAYMENT_METHOD',
+            event: 'resize',
+            height: 480.4,
+          },
+        }),
+      )
+
+      expect(element.querySelector('iframe')!.style.height).toBe('481px')
+      embed.close()
+    })
+
+    it('calls onLoaded when the embed loads', () => {
+      const element = document.createElement('div')
+      document.body.appendChild(element)
+      const onLoaded = vi.fn()
+
+      const embed = PolarEmbedPaymentMethod.createInline({
+        sessionToken: CUSTOMER_SESSION_TOKEN,
+        element,
+        onLoaded,
+      })
+      dispatchLoaded()
+
+      expect(onLoaded).toHaveBeenCalledOnce()
+      embed.close()
+    })
+  })
+
   describe('close', () => {
     afterEach(cleanupDom)
 

@@ -13,7 +13,7 @@ from sqlalchemy import select
 from polar.config import settings
 from polar.kit.crypto import get_token_hash
 from polar.kit.db.postgres import Session
-from polar.models import FederationPolicy, OAuth2Token, Organization
+from polar.models import FederationPolicy, OAuth2Token, Organization, Platform
 from polar.oauth2.constants import (
     ACCESS_TOKEN_TYPE,
     ID_TOKEN_TYPE,
@@ -64,6 +64,10 @@ def _subject_token(
 
 def _resource(organization_id: uuid.UUID) -> str:
     return settings.generate_external_url(f"/v1/organizations/{organization_id}")
+
+
+def _platform_resource(platform_id: uuid.UUID) -> str:
+    return settings.generate_external_url(f"/v1/platforms/{platform_id}")
 
 
 def _data(policy: FederationPolicy, **overrides: str) -> dict[str, str]:
@@ -364,6 +368,164 @@ class TestTokenExchangeGrant:
     ) -> None:
         response = await client.post(
             "/v1/oauth2/token", data=_data(federation_policy, **overrides)
+        )
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "invalid_request"
+
+
+@pytest.fixture
+async def platform_federation_policy(
+    save_fixture: SaveFixture, platform: Platform
+) -> FederationPolicy:
+    return await create_federation_policy(save_fixture, platform=platform)
+
+
+def _get_token(sync_session: Session, access_token: str) -> OAuth2Token:
+    return (
+        sync_session.execute(
+            select(OAuth2Token).where(
+                OAuth2Token.access_token == get_token_hash(access_token)
+            )
+        )
+        .unique()
+        .scalar_one()
+    )
+
+
+@pytest.mark.anyio
+class TestPlatformTokenExchange:
+    async def test_platform_token(
+        self,
+        client: AsyncClient,
+        sync_session: Session,
+        platform: Platform,
+        platform_federation_policy: FederationPolicy,
+    ) -> None:
+        response = await client.post(
+            "/v1/oauth2/token",
+            data=_data(
+                platform_federation_policy, resource=_platform_resource(platform.id)
+            ),
+        )
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["access_token"].startswith("polar_at_p_")
+        assert json["scope"] == "products:read orders:read"
+        assert "refresh_token" not in json
+
+        token = _get_token(sync_session, json["access_token"])
+        assert token.sub_type == SubType.platform
+        assert token.platform_id == platform.id
+        assert token.organization_id is None
+
+    async def test_other_platform(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        platform_federation_policy: FederationPolicy,
+    ) -> None:
+        other_platform = Platform(name="Other Platform")
+        await save_fixture(other_platform)
+
+        response = await client.post(
+            "/v1/oauth2/token",
+            data=_data(
+                platform_federation_policy,
+                resource=_platform_resource(other_platform.id),
+            ),
+        )
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "invalid_request"
+
+    async def test_deleted_platform(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        platform: Platform,
+        platform_federation_policy: FederationPolicy,
+    ) -> None:
+        platform.set_deleted_at()
+        await save_fixture(platform)
+
+        response = await client.post(
+            "/v1/oauth2/token",
+            data=_data(
+                platform_federation_policy, resource=_platform_resource(platform.id)
+            ),
+        )
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "invalid_request"
+
+    async def test_organization_policy_platform_resource(
+        self,
+        client: AsyncClient,
+        platform: Platform,
+        federation_policy: FederationPolicy,
+    ) -> None:
+        response = await client.post(
+            "/v1/oauth2/token",
+            data=_data(federation_policy, resource=_platform_resource(platform.id)),
+        )
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "invalid_request"
+
+    async def test_owned_organization(
+        self,
+        client: AsyncClient,
+        sync_session: Session,
+        organization: Organization,
+        platform_federation_policy: FederationPolicy,
+    ) -> None:
+        response = await client.post(
+            "/v1/oauth2/token",
+            data=_data(platform_federation_policy, resource=_resource(organization.id)),
+        )
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["access_token"].startswith("polar_at_o_")
+
+        token = _get_token(sync_session, json["access_token"])
+        assert token.sub_type == SubType.organization
+        assert token.organization_id == organization.id
+        assert token.platform_id is None
+
+    async def test_organization_of_other_platform(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization_second: Organization,
+        platform_federation_policy: FederationPolicy,
+    ) -> None:
+        organization_second.platform = Platform(name="Other Platform")
+        await save_fixture(organization_second)
+
+        response = await client.post(
+            "/v1/oauth2/token",
+            data=_data(
+                platform_federation_policy, resource=_resource(organization_second.id)
+            ),
+        )
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "invalid_request"
+
+    async def test_organization_without_platform(
+        self,
+        client: AsyncClient,
+        organization_second: Organization,
+        platform_federation_policy: FederationPolicy,
+    ) -> None:
+        response = await client.post(
+            "/v1/oauth2/token",
+            data=_data(
+                platform_federation_policy, resource=_resource(organization_second.id)
+            ),
         )
 
         assert response.status_code == 400

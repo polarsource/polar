@@ -14,7 +14,7 @@ from pydantic import (
 from polar.backoffice import forms
 from polar.enums import RateLimitGroup
 from polar.kit.schemas import EmptyStrToNone, HttpUrlToStr, Int32
-from polar.organization.schemas import NameInput, SlugInput
+from polar.organization.schemas import CustomerInvoicePrefix, NameInput, SlugInput
 
 
 class UpdateAccountSettingsForm(forms.BaseForm):
@@ -44,12 +44,7 @@ class UpdateOrganizationBasicForm(forms.BaseForm):
 
     name: NameInput
     slug: Annotated[SlugInput, WrapValidator(_skip_unchanged_slug)]
-    customer_invoice_prefix: Annotated[
-        str,
-        StringConstraints(
-            to_upper=True, min_length=3, pattern=r"^[a-zA-Z0-9\-]+[a-zA-Z0-9]$"
-        ),
-    ]
+    customer_invoice_prefix: CustomerInvoicePrefix
 
 
 _ORGANIZATIONS_RATE_LIMIT_GROUPS: tuple[RateLimitGroup, ...] = (

@@ -1,4 +1,4 @@
-import type { BrowserOptions, ErrorEvent } from '@sentry/nextjs'
+import type { BrowserOptions, ErrorEvent, Exception } from '@sentry/nextjs'
 
 const DENIED_KEYS = ['forwarded', '-ip', 'remote-', 'via', '-user']
 
@@ -24,13 +24,20 @@ const INJECTED_SCRIPTS = [
   /^app:\/\/\/inpage\.js/,
   /^app:\/\/\/userscript\.html/,
   /_injected[^/]*\.js/,
+  /^pptr:/,
 ]
 
+// Sentry wraps callbacks passed to browser APIs, so its wrapper is the
+// outermost frame even when the callback was injected.
+const stripSentryWrapperFrame = (value: Exception) => {
+  const frames = value.stacktrace?.frames ?? []
+  return value.mechanism?.type.startsWith('auto.browser.browserapierrors.')
+    ? frames.slice(1)
+    : frames
+}
+
 export const isInjectedScriptError = (event: ErrorEvent): boolean => {
-  const frames =
-    event.exception?.values?.flatMap(
-      (value) => value.stacktrace?.frames ?? [],
-    ) ?? []
+  const frames = event.exception?.values?.flatMap(stripSentryWrapperFrame) ?? []
 
   return (
     frames.length > 0 &&

@@ -99,10 +99,10 @@ class TestCaseQueue:
         assert listing.status_code == 200
         assert organization.display_name in listing.text
         assert "10 days left" in listing.text
-        assert "Polar" in listing.text
+        assert "Merchant" in listing.text
         assert "No cases in this view." in empty.text
         assert detail.status_code == 200
-        assert "Waiting on Polar" in detail.text
+        assert "Waiting on Merchant" in detail.text
         assert "10 days left" in detail.text
         assert customer.display_name in detail.text
 

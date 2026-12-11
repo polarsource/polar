@@ -26,8 +26,8 @@ def evidence_due_label(
     """Dispute evidence deadline. The time left and the red "Past due" marker
     only show while a response is still owed: resolved or under-review disputes
     keep their stale ``past_due`` flag and deadline stamped, so status is the
-    discriminator. Inside the review margin the time left turns amber: a
-    self-service merchant can no longer answer, so the rest is ours."""
+    discriminator. Inside the review margin the time left turns amber: the
+    merchant can no longer answer, so the rest is ours."""
     if evidence_due_by is None:
         with tag.span(classes="text-base-content/50"):
             text("—")

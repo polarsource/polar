@@ -804,11 +804,7 @@ class Organization(RateLimitGroupMixin, RecordModel):
 
     @property
     def is_dispute_auto_accept_enabled(self) -> bool:
-        """Auto-accept is useless without the dispute dashboard: the merchant
-        would have no thread to read and no way to respond to stop it."""
-        return self.feature_settings.get("disputes_enabled", False) and (
-            self.feature_settings.get("dispute_auto_accept_enabled", False)
-        )
+        return self.feature_settings.get("dispute_auto_accept_enabled", False)
 
     @property
     def is_config_as_code_enabled(self) -> bool:

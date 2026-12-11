@@ -990,13 +990,9 @@ class TestUpdateDisputeSettings:
         save_fixture: SaveFixture,
         organization: Organization,
         *,
-        disputes: bool = True,
         auto_accept: bool = True,
     ) -> None:
-        organization.feature_settings = {
-            "disputes_enabled": disputes,
-            "dispute_auto_accept_enabled": auto_accept,
-        }
+        organization.feature_settings = {"dispute_auto_accept_enabled": auto_accept}
         await save_fixture(organization)
 
     @pytest.mark.auth
@@ -1027,23 +1023,6 @@ class TestUpdateDisputeSettings:
         user_organization: UserOrganization,
     ) -> None:
         await self._enable(save_fixture, organization, auto_accept=False)
-
-        response = await client.patch(
-            f"/v1/organizations/{organization.id}",
-            json={"dispute_settings": {"auto_accept_below_amount": 2500}},
-        )
-
-        assert response.status_code == 403
-
-    @pytest.mark.auth
-    async def test_disputes_disabled(
-        self,
-        client: AsyncClient,
-        save_fixture: SaveFixture,
-        organization: Organization,
-        user_organization: UserOrganization,
-    ) -> None:
-        await self._enable(save_fixture, organization, disputes=False)
 
         response = await client.patch(
             f"/v1/organizations/{organization.id}",

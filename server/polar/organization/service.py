@@ -359,6 +359,21 @@ class CannotChangeOwnerError(OrganizationError):
 _AGENT_ONE_ORGANIZATION_MESSAGE = "An agent can only create one organization."
 
 
+def _organization_exists_error(
+    field: str, value: str | None
+) -> PolarRequestValidationError:
+    return PolarRequestValidationError(
+        [
+            {
+                "loc": ("body", field),
+                "msg": f"An organization with this {field} already exists.",
+                "type": "value_error",
+                "input": value,
+            }
+        ]
+    )
+
+
 class CannotCreateOrganizationError(OrganizationError):
     def __init__(
         self,
@@ -495,16 +510,7 @@ class OrganizationService:
 
         repository = OrganizationRepository.from_session(session)
         if await repository.slug_exists(create_schema.slug):
-            raise PolarRequestValidationError(
-                [
-                    {
-                        "loc": ("body", "slug"),
-                        "msg": "An organization with this slug already exists.",
-                        "type": "value_error",
-                        "input": create_schema.slug,
-                    }
-                ]
-            )
+            raise _organization_exists_error("slug", create_schema.slug)
 
         create_data = create_schema.model_dump(
             exclude_unset=True, exclude_none=True, exclude={"socials"}
@@ -541,16 +547,7 @@ class OrganizationService:
                 organization.account = await account_service.create(session)
                 await session.flush()
         except IntegrityError as e:
-            raise PolarRequestValidationError(
-                [
-                    {
-                        "loc": ("body", "slug"),
-                        "msg": "An organization with this slug already exists.",
-                        "type": "value_error",
-                        "input": create_schema.slug,
-                    }
-                ]
-            ) from e
+            raise _organization_exists_error("slug", create_schema.slug) from e
 
         enqueue_job("organization.created", organization_id=organization.id)
 

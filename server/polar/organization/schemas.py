@@ -145,6 +145,13 @@ SlugInput = Annotated[
     AfterValidator(validate_blocked_words),
 ]
 
+CustomerInvoicePrefix = Annotated[
+    str,
+    StringConstraints(
+        to_upper=True, min_length=3, pattern=r"^[a-zA-Z0-9\-]+[a-zA-Z0-9]$"
+    ),
+]
+
 
 class OrganizationSlugCheck(Schema):
     slug: str = Field(description="The slug to check availability for.")

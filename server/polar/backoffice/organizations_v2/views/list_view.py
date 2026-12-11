@@ -3,13 +3,13 @@
 import contextlib
 import json
 import uuid
-from collections.abc import Generator
+from collections.abc import Generator, Sequence
 from datetime import UTC, datetime
 from typing import Any, Literal
 
 import pycountry
 from fastapi import Request
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, case, func, select
 from tagflow import tag, text
 
 from polar.models import Organization, PayoutAccount
@@ -37,6 +37,15 @@ FIRST_REVIEW_THRESHOLD_LABEL = formatters.currency(FIRST_REVIEW_THRESHOLD_CENTS,
 MIN_SEARCH_LENGTH = 3
 
 DeletedFilter = Literal["exclude", "include", "only"]
+
+
+REVIEW_AGE_BUCKETS: tuple[tuple[str, int | None], ...] = (
+    ("0–1 days", 1),
+    ("2–3 days", 3),
+    ("4–7 days", 7),
+    ("8–14 days", 14),
+    ("15+ days", None),
+)
 
 
 def apply_deleted_filter[*Ts](stmt: Select[*Ts], deleted: DeletedFilter) -> Select[*Ts]:
@@ -68,6 +77,47 @@ class OrganizationListView:
         stmt = apply_deleted_filter(stmt, deleted)
         result = await self.session.execute(stmt)
         return {row.status: row.count for row in result}  # type: ignore[misc]
+
+    async def get_longest_in_review(self, limit: int) -> Sequence[Organization]:
+        stmt = (
+            select(Organization)
+            .where(
+                Organization.status == OrganizationStatus.REVIEW,
+                Organization.deleted_at.is_(None),
+            )
+            .order_by(
+                func.coalesce(Organization.status_updated_at, Organization.created_at)
+            )
+            .limit(limit)
+        )
+        return (await self.session.scalars(stmt)).all()
+
+    async def get_review_age_counts(self) -> list[tuple[str, int]]:
+        days = func.extract(
+            "day",
+            func.now()
+            - func.coalesce(Organization.status_updated_at, Organization.created_at),
+        )
+        bucket = case(
+            *(
+                (days <= upper, index)
+                for index, (_, upper) in enumerate(REVIEW_AGE_BUCKETS[:-1])
+            ),
+            else_=len(REVIEW_AGE_BUCKETS) - 1,
+        ).label("bucket")
+        stmt = (
+            select(bucket, func.count())
+            .where(
+                Organization.status == OrganizationStatus.REVIEW,
+                Organization.deleted_at.is_(None),
+            )
+            .group_by("bucket")
+        )
+        counts = {index: count for index, count in await self.session.execute(stmt)}
+        return [
+            (label, counts.get(index, 0))
+            for index, (label, _) in enumerate(REVIEW_AGE_BUCKETS)
+        ]
 
     async def get_distinct_countries(self) -> list[str]:
         """Get list of distinct countries across payout accounts."""
@@ -101,9 +151,9 @@ class OrganizationListView:
 
         # Determine indicator
         if is_active:
-            indicator = "↑" if current_direction == "asc" else "↓"
+            indicator = "arrow-up" if current_direction == "asc" else "arrow-down"
         else:
-            indicator = "↕"
+            indicator = "chevrons-up-down"
 
         align_class = {
             "left": "",
@@ -119,7 +169,7 @@ class OrganizationListView:
         hx_vals = json.dumps(hx_vals_dict)
 
         with tag.th(
-            classes=f"cursor-pointer hover:bg-base-300 {align_class}",
+            classes=f"cursor-pointer hover:text-foreground {align_class}",
             **{
                 "hx-get": str(request.url_for("organizations:list")),
                 "hx-vals": hx_vals,
@@ -137,8 +187,8 @@ class OrganizationListView:
             with tag.div(classes=f"flex items-center gap-1 {justify}"):
                 text(label)
                 indicator_opacity = "opacity-100" if is_active else "opacity-50"
-                with tag.span(classes=f"text-xs {indicator_opacity}"):
-                    text(indicator)
+                with tag.span(classes=f"icon-{indicator} {indicator_opacity}"):
+                    pass
 
         yield
 
@@ -167,30 +217,37 @@ class OrganizationListView:
             common_vals["status"] = status_param
 
         def _nav_button(target_page: int, label: str, disabled: bool) -> None:
+            def _content() -> None:
+                if target_page < page:
+                    with tag.span(classes="icon-chevron-left"):
+                        pass
+                text(label)
+                if target_page > page:
+                    with tag.span(classes="icon-chevron-right"):
+                        pass
+
             if disabled:
-                with tag.button(
-                    type="button", classes="join-item btn btn-sm", disabled=True
-                ):
-                    text(label)
+                with tag.button(type="button", classes="btn btn-sm", disabled=True):
+                    _content()
                 return
             hx_vals = {**common_vals, "page": target_page}
             with tag.button(
                 type="button",
-                classes="join-item btn btn-sm",
+                classes="btn btn-sm",
                 hx_get=str(request.url_for("organizations:list")),
                 hx_vals=json.dumps(hx_vals),
                 hx_include="#filter-form",
                 hx_target="#org-list",
                 hx_push_url="true",
             ):
-                text(label)
+                _content()
 
-        with tag.div(classes="flex justify-between items-center mt-6"):
-            with tag.div(classes="text-sm text-base-content/60"):
+        with tag.div(classes="flex justify-between items-center mt-4"):
+            with tag.div(classes="text-sm text-muted-foreground"):
                 text(f"Page {page}")
-            with tag.div(classes="join"):
-                _nav_button(page - 1, "← Previous", disabled=page <= 1)
-                _nav_button(page + 1, "Next →", disabled=not has_more)
+            with tag.div(classes="flex gap-2"):
+                _nav_button(page - 1, "Previous", disabled=page <= 1)
+                _nav_button(page + 1, "Next", disabled=not has_more)
 
     @contextlib.contextmanager
     def organization_row(
@@ -219,14 +276,12 @@ class OrganizationListView:
 
         with tag.tr(classes="hover:bg-base-100"):
             # Organization name and status
-            with tag.td(classes="py-4 max-w-xs"):
+            with tag.td():
                 with tag.div(classes="flex flex-col gap-1"):
-                    with tag.a(
-                        href=detail_url,
-                        classes="font-semibold hover:underline flex items-center gap-2",
-                    ):
-                        with tag.span(
-                            classes="truncate max-w-[200px] inline-block",
+                    with tag.div(classes="flex items-center gap-2"):
+                        with tag.a(
+                            href=detail_url,
+                            classes="font-medium hover:underline truncate max-w-[200px]",
                             title=org.display_name,
                         ):
                             text(org.display_name)
@@ -244,32 +299,34 @@ class OrganizationListView:
                         else:
                             with status_badge(org.status):
                                 pass
-                    with tag.div(
-                        classes="text-xs text-base-content/60 font-mono truncate max-w-[200px]",
-                        title=org.slug,
-                    ):
-                        text(org.slug or "—")
-                    # Appeal indicator
-                    if (
-                        org.review
-                        and org.review.appeal_submitted_at
-                        and not org.review.appeal_reviewed_at
-                    ):
-                        with tag.span(classes="badge badge-info badge-xs mt-1"):
-                            text("Appeal Pending")
-                    # Open support case(s) — generic, not appeal-specific
-                    if has_open_case:
-                        with tag.div(classes="flex items-center gap-1 mt-1"):
-                            with tag.span(classes="badge badge-warning badge-xs"):
+                        # Appeal indicator
+                        if (
+                            org.review
+                            and org.review.appeal_submitted_at
+                            and not org.review.appeal_reviewed_at
+                        ):
+                            with tag.span(classes="badge badge-info"):
+                                text("Appeal Pending")
+                        # Open support case(s) — generic, not appeal-specific
+                        if has_open_case:
+                            with tag.span(classes="badge badge-warning"):
                                 text("Open case")
                             if awaiting_reply:
                                 with tag.span(
                                     classes="tooltip text-warning",
                                     data_tip="Awaiting reply",
                                 ):
-                                    text("●")
-                    # Support tier (SLA priority) — paid tiers only
-                    support_tier_badge(org.support_tier, size="badge-xs")
+                                    with tag.span(
+                                        classes="inline-block size-2 rounded-full bg-warning motion-safe:animate-pulse"
+                                    ):
+                                        pass
+                        # Support tier (SLA priority) — paid tiers only
+                        support_tier_badge(org.support_tier)
+                    with tag.div(
+                        classes="text-xs text-base-content/60 font-mono truncate max-w-[200px]",
+                        title=org.slug,
+                    ):
+                        text(org.slug or "—")
 
             # Priority — Review tab only, sits next to Organization
             if signals is not None:
@@ -281,7 +338,7 @@ class OrganizationListView:
                     f"Held Payouts {signals.held_payout_pts:.0f} + "
                     f"Support Tier {signals.support_tier_pts:.0f}"
                 )
-                with tag.td(classes="text-sm font-bold text-center"):
+                with tag.td(classes="text-sm font-medium text-center"):
                     with tag.span(title=tooltip):
                         text(f"{signals.priority:.0f}")
 
@@ -299,7 +356,7 @@ class OrganizationListView:
                 text(f"{days_old}d ago")
 
             # Days in status
-            with tag.td(classes="text-sm font-semibold text-center"):
+            with tag.td(classes="text-sm text-center"):
                 text(f"{days_in_status}d")
 
             # Risk — hidden on Review tab (encoded in Priority breakdown)
@@ -313,7 +370,7 @@ class OrganizationListView:
                             color = "text-warning"
                         else:
                             color = "text-success"
-                        with tag.span(classes=f"font-bold {color}"):
+                        with tag.span(classes=f"font-medium {color}"):
                             text(str(risk))
                     else:
                         with tag.span(classes="text-base-content/40"):
@@ -335,7 +392,9 @@ class OrganizationListView:
                     ),
                     classes="btn btn-ghost btn-sm",
                 ):
-                    text("View →")
+                    text("View")
+                    with tag.span(classes="icon-arrow-right"):
+                        pass
 
         yield
 
@@ -487,9 +546,8 @@ class OrganizationListView:
     ) -> Generator[None]:
         """Render the complete list view."""
 
-        with tag.div(classes="flex items-center justify-between mb-8"):
-            with tag.h1(classes="text-3xl font-bold"):
-                text("Organizations")
+        with tag.h1(classes="text-3xl font-bold"):
+            text("Organizations")
 
         self.render_status_tabs(
             request,
@@ -501,14 +559,13 @@ class OrganizationListView:
         )
 
         # Search and filters section
-        with tag.div(classes="my-6"):
+        with tag.div():
             # Preserve `status` via hx-vals, not a hidden input: with
             # `change from:.filter-select` HTMX may serialize from the
             # select and drop sibling form inputs, leaking Snoozed orgs
             # into the Review tab.
             form_attrs: dict[str, Any] = {
                 "id": "filter-form",
-                "classes": "space-y-4",
                 "hx_get": str(request.url_for("organizations:list")),
                 "hx_trigger": "submit, change from:.filter-select",
                 "hx_target": "#org-list",

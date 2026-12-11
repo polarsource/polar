@@ -324,8 +324,8 @@ async def get(
     with layout(
         request,
         [
-            (f"{order.id}", str(request.url)),
             ("Orders", str(request.url_for("orders:list"))),
+            (f"{order.id}", str(request.url)),
         ],
         "orders:get",
     ):
@@ -355,7 +355,7 @@ async def get(
                                 request.url_for("orders:block_refunds", id=order.id)
                             ),
                         ):
-                            with button(type="submit", outline=True):
+                            with button(variant="warning", type="submit", outline=True):
                                 text("Block Refunds")
                     # Add Refund button if order is paid, can be refunded, and refunds are not blocked
                     if (
@@ -364,6 +364,7 @@ async def get(
                         and order.remaining_balance > 0
                     ):
                         with button(
+                            variant="warning",
                             hx_get=str(request.url_for("orders:refund", id=order.id)),
                             hx_target="#modal",
                         ):
@@ -378,6 +379,7 @@ async def get(
                         ):
                             text("Retry Payment")
                         with button(
+                            variant="error",
                             hx_get=str(request.url_for("orders:void", id=order.id)),
                             hx_target="#modal",
                         ):

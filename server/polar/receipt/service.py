@@ -1,6 +1,7 @@
 import asyncio
 from datetime import datetime
 
+import anyio.to_thread
 import logfire
 
 from polar.config import settings
@@ -117,6 +118,14 @@ class ReceiptService:
                 organization_id=order.organization_id,
             )
             return order
+
+    async def download_pdf(self, order: Order) -> bytes:
+        assert order.receipt_path is not None
+        s3 = S3Service(settings.S3_CUSTOMER_RECEIPTS_BUCKET_NAME)
+        s3_object = await anyio.to_thread.run_sync(
+            s3.get_object_or_raise, order.receipt_path
+        )
+        return await anyio.to_thread.run_sync(s3_object["Body"].read)
 
     async def get_pdf_url_or_status(self, order: Order) -> tuple[str, datetime] | None:
         if order.receipt_path is None:

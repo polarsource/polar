@@ -12,9 +12,11 @@ from collections import Counter
 from collections.abc import AsyncIterable, Container, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
+from dateutil.relativedelta import relativedelta
 from polar_currency import (
     PresentmentCurrency,
     format_currency,
@@ -28,6 +30,7 @@ from polar.discount.schemas import BasisPoints, DurationInMonths
 from polar.enums import SubscriptionRecurringInterval, TaxBehavior
 from polar.invoice.generator import format_date
 from polar.kit.address import Address
+from polar.kit.math import polar_round
 from polar.models import Organization
 from polar.models.organization import OrganizationStatus
 from polar.product.schemas import PRODUCT_NAME_MAX_LENGTH, PRODUCT_NAME_MIN_LENGTH
@@ -166,6 +169,15 @@ _SUBSCRIPTION_PRODUCT_MISSING_REASON = (
     "This subscription's price wasn't in the catalog Polar read from the "
     "source. "
     "That usually means the product was deleted. It stays on the source."
+)
+_SUBSCRIPTION_CURRENCY_MISMATCH_REASON = (
+    "This subscription pays in {subscription_currency}, but its price is listed "
+    "in {price_currency}. Polar can't tell the right amount to charge, so it "
+    "stays on the source."
+)
+_SUBSCRIPTION_CURRENCY_UNKNOWN_REASON = (
+    "Polar couldn't read which currency this subscription pays in, so it "
+    "can't tell the right amount to charge. It stays on the source."
 )
 _SUBSCRIPTION_CUSTOMER_REASON = (
     "The customer for this subscription won't be imported, so it stays on the source."
@@ -1125,6 +1137,9 @@ def _item(
     tax_behavior: TaxBehavior | None = None,
     discount_name: str | None = None,
     discount_code: str | None = None,
+    discount_duration: CanonicalDiscountDuration | None = None,
+    discount_duration_in_months: int | None = None,
+    discounted_amount: int | None = None,
     cancels_at_period_end: bool | None = None,
     payment_method_type: CanonicalPaymentMethodType | None = None,
     payment_method_assessment: PaymentMethodAssessment | None = None,
@@ -1168,6 +1183,9 @@ def _item(
         tax_behavior=tax_behavior,
         discount_name=discount_name,
         discount_code=discount_code,
+        discount_duration=discount_duration,
+        discount_duration_in_months=discount_duration_in_months,
+        discounted_amount=discounted_amount,
         card_status=None,
         has_payment_method=None,
         payment_method_type=payment_method_type,
@@ -1474,6 +1492,7 @@ def _subscription_items(
         key = subscription_price_key(subscription)
         kept_id = kept_discount_source_id(subscription, importable_discount_ids)
         kept_discount = discounts_by_source.get(kept_id) if kept_id else None
+        price = price_by_key.get(key) if key is not None else None
         items.append(
             _item(
                 PrecheckEntity.subscriptions,
@@ -1482,7 +1501,7 @@ def _subscription_items(
                 _humanize_subscription_status(subscription.status),
                 skip=plans[subscription.source_id],
                 note=note,
-                price=price_by_key.get(key) if key is not None else None,
+                price=price,
                 product_name=product.name if product is not None else None,
                 product_source_id=(
                     product.product_source_id if product is not None else None
@@ -1504,6 +1523,19 @@ def _subscription_items(
                 tax_behavior=subscription.import_tax_behavior(),
                 discount_name=kept_discount.name if kept_discount is not None else None,
                 discount_code=kept_discount.code if kept_discount is not None else None,
+                discount_duration=(
+                    kept_discount.duration if kept_discount is not None else None
+                ),
+                discount_duration_in_months=(
+                    kept_discount.duration_in_months
+                    if kept_discount is not None
+                    else None
+                ),
+                discounted_amount=(
+                    renewal_amount_after_discount(subscription, kept_discount, price)
+                    if kept_discount is not None and price is not None
+                    else None
+                ),
                 cancels_at_period_end=subscription.cancel_at_period_end,
                 payment_method_type=(
                     subscription.payment_method.type
@@ -1583,6 +1615,10 @@ def _subscription_product_skip_reason(
     plan = product_plans[product.source_id]
     if plan.skip is not None:
         return plan.skip
+    if subscription.currency is None:
+        return Reason(
+            "subscription_currency_unknown", _SUBSCRIPTION_CURRENCY_UNKNOWN_REASON
+        )
     key = subscription_price_key(subscription)
     for price in product.prices:
         if key is not None and canonical_price_key(price) == key:
@@ -1592,6 +1628,23 @@ def _subscription_product_skip_reason(
             if price_skip is not None:
                 return price_skip
             break
+    else:
+        other_currency = next(
+            (
+                price.currency
+                for price in product.prices
+                if price.source_id == subscription.price_source_id
+            ),
+            None,
+        )
+        if other_currency is not None:
+            return Reason(
+                "subscription_currency_mismatch",
+                _SUBSCRIPTION_CURRENCY_MISMATCH_REASON.format(
+                    subscription_currency=subscription.currency.upper(),
+                    price_currency=other_currency.upper(),
+                ),
+            )
     return Reason(
         "subscription_product_not_importable",
         _SUBSCRIPTION_PRODUCT_MISSING_REASON,
@@ -1943,6 +1996,51 @@ def kept_discount_source_id(
         if source_id in importable_discount_source_ids:
             return source_id
     return None
+
+
+def renewal_amount_after_discount(
+    subscription: CanonicalSubscription,
+    discount: CanonicalDiscount,
+    price: PriceDisplay,
+) -> int | None:
+    """What the next renewal costs once Polar applies the kept coupon, rounded
+    the way Polar's own discounts round. None when the coupon won't discount
+    that renewal, or the amount can't be told from the price alone."""
+    if price.amount is None or price.currency is None:
+        return None
+    started_at = discount_started_at_for(subscription, discount.source_id)
+    # A running trial first charges at its end, as the cutover bills it.
+    trial_end = subscription.trial_end
+    renewal = (
+        trial_end
+        if trial_end is not None and trial_end > datetime.now(UTC)
+        else subscription.current_period_end
+    )
+    if (
+        discount.duration == CanonicalDiscountDuration.repeating
+        and discount.duration_in_months is not None
+        and started_at is not None
+        and renewal is not None
+        and started_at + relativedelta(months=discount.duration_in_months) <= renewal
+    ):
+        return None
+    if discount.discount_type == CanonicalDiscountType.percentage:
+        if discount.basis_points is None:
+            return None
+        off = polar_round(Decimal(price.amount) * discount.basis_points / 10_000)
+    else:
+        # A fixed coupon is shared with the add-on, which this price leaves out.
+        if subscription.add_on is not None:
+            return None
+        try:
+            currency = PresentmentCurrency(price.currency.lower())
+        except ValueError:
+            return None
+        fixed = polar_discount_amounts(discount.amounts).get(currency)
+        if fixed is None:
+            return None
+        off = min(fixed, price.amount)
+    return price.amount - off
 
 
 def _importable_discount_source_ids(

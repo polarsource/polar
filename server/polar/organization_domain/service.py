@@ -9,7 +9,6 @@ import dns.resolver
 import structlog
 from sqlalchemy.exc import IntegrityError
 
-from polar.auth.permission import ROLE_PERMISSIONS, OrganizationPermission
 from polar.config import settings
 from polar.email.schemas import DomainVerificationLostEmail, DomainVerificationLostProps
 from polar.email.sender import enqueue_email_template
@@ -367,13 +366,10 @@ class OrganizationDomainService:
         settings_url = settings.generate_frontend_url(
             organization.dashboard_path("/settings#domains")
         )
-        members = await user_organization_service.list_by_org(session, organization.id)
+        members = await user_organization_service.list_managers(
+            session, organization.id
+        )
         for member in members:
-            if (
-                OrganizationPermission.organization_manage
-                not in ROLE_PERMISSIONS[member.role]
-            ):
-                continue
             enqueue_email_template(
                 DomainVerificationLostEmail(
                     props=DomainVerificationLostProps(

@@ -8,6 +8,7 @@ from enum import Enum, StrEnum, auto
 from inspect import isgenerator
 from operator import attrgetter
 from typing import Any, Protocol
+from uuid import UUID
 
 from fastapi import Request
 from fastapi.datastructures import URL
@@ -18,6 +19,7 @@ from polar.kit.sorting import Sorting
 
 from .. import formatters
 from ._clipboard_button import clipboard_button
+from ._icon import icon
 
 
 class DatatableColumn[M]:
@@ -192,7 +194,8 @@ class DatatableAttrColumn[M, PE: StrEnum](DatatableSortingColumn[M, PE]):
         """
         value = self.get_value(item)
         href = self.href_getter(request, item) if self.href_getter else None
-        with tag.div(classes="flex items-center gap-1"):
+        is_id = isinstance(self.get_raw_value(item), UUID)
+        with tag.div(classes="flex items-center gap-1.5"):
             value_tag = tag.a if href else tag.div
             with value_tag():
                 if href:
@@ -201,8 +204,13 @@ class DatatableAttrColumn[M, PE: StrEnum](DatatableSortingColumn[M, PE]):
                     if self.external_href:
                         attr("target", "_blank")
                         attr("rel", "noopener noreferrer")
-                text(value if value is not None else "—")
-            if value is not None and self.clipboard:
+                if value is not None and is_id:
+                    classes("font-mono whitespace-nowrap")
+                    attr("title", value)
+                    text(value[:8])
+                else:
+                    text(value if value is not None else "—")
+            if value is not None and (self.clipboard or is_id):
                 with clipboard_button(value):
                     pass
         return None
@@ -348,12 +356,13 @@ class DatatableBooleanColumn[M, PE: StrEnum](DatatableAttrColumn[M, PE]):
         with tag.div():
             if value is None:
                 text("—")
-            elif value:
-                with tag.div(classes="icon-check"):
-                    pass
             else:
-                with tag.div(classes="icon-x"):
-                    pass
+                if value:
+                    icon("check", "text-success")
+                else:
+                    icon("x", "text-muted-foreground")
+                with tag.span(classes="sr-only"):
+                    text("Yes" if value else "No")
 
         return None
 
@@ -548,7 +557,7 @@ class DatatableActionsColumn[M](DatatableColumn[M]):
         popover_id = "".join(random.choice(string.ascii_letters) for _ in range(8))
         with tag.button(
             type="button",
-            classes="btn btn-ghost m-1",
+            classes="btn btn-ghost btn-sm btn-square",
             popovertarget=f"popover-{popover_id}",
             style=f"anchor-name:--anchor-{popover_id}",
         ):
@@ -615,9 +624,7 @@ class Datatable[M, PE: StrEnum]:
             sorting: Current sorting configuration for sortable columns.
             If None, no sorting controls are rendered.
         """
-        with tag.div(
-            classes="overflow-x-auto rounded-box bg-base-100 border-1 border-base-200"
-        ):
+        with tag.div(classes="overflow-x-auto"):
             with tag.table(classes="table table-auto"):
                 with tag.thead():
                     with tag.tr():
@@ -637,29 +644,40 @@ class Datatable[M, PE: StrEnum]:
                                             request, sorting, column
                                         )
                                     ),
-                                    classes="flex gap-1",
+                                    classes="inline-flex items-center gap-1 hover:text-foreground",
                                 ):
                                     text(column.label)
                                     column_sort = self._get_column_sort(sorting, column)
-                                    with tag.div("font-normal"):
-                                        if column_sort == SortWay.ASC:
-                                            classes("icon-arrow-down-a-z")
-                                        elif column_sort == SortWay.DESC:
-                                            classes("icon-arrow-up-z-a")
+                                    if column_sort == SortWay.ASC:
+                                        icon("arrow-up", "text-foreground")
+                                    elif column_sort == SortWay.DESC:
+                                        icon("arrow-down", "text-foreground")
+                                    else:
+                                        icon("chevrons-up-down", "opacity-50")
 
                 with tag.tbody():
                     if not items:
                         with tag.tr():
                             with tag.td(
-                                classes="text-2xl h-96 text-gray-500 text-center my-10",
+                                classes="h-48 text-center text-sm text-muted-foreground",
                                 colspan=len(self.columns),
                             ):
-                                text(self.empty_message)
+                                with tag.div(
+                                    classes="flex flex-col items-center gap-2"
+                                ):
+                                    icon("inbox", "text-2xl opacity-50")
+                                    text(self.empty_message)
                     else:
                         for item in items:
                             with tag.tr():
                                 for column in self.columns:
                                     with tag.td():
+                                        if isinstance(
+                                            column,
+                                            DatatableDateTimeColumn
+                                            | DatatableCurrencyColumn,
+                                        ):
+                                            classes("whitespace-nowrap tabular-nums")
                                         with column._do_render(request, item):
                                             pass
 
@@ -732,13 +750,13 @@ def pagination(
         request, pagination, has_next=end < count, hx_target=hx_target
     ):
         text("Showing ")
-        with tag.span(classes="font-bold"):
+        with tag.span(classes="font-medium text-foreground"):
             text(str(start))
         text(" to ")
-        with tag.span(classes="font-bold"):
+        with tag.span(classes="font-medium text-foreground"):
             text(str(end))
         text(" of ")
-        with tag.span(classes="font-bold"):
+        with tag.span(classes="font-medium text-foreground"):
             text(str(count))
         text(" entries")
     yield
@@ -768,10 +786,10 @@ def pagination_has_more(
     with _pagination_controls(request, pagination, has_next=has_more, hx_target=None):
         if items_count > 0:
             text("Showing ")
-            with tag.span(classes="font-bold"):
+            with tag.span(classes="font-medium text-foreground"):
                 text(str(start))
             text(" to ")
-            with tag.span(classes="font-bold"):
+            with tag.span(classes="font-medium text-foreground"):
                 text(str(end))
     yield
 
@@ -795,12 +813,12 @@ def _pagination_controls(
             **{**request.query_params, "page": pagination.page - 1}
         )
 
-    with tag.div(classes="flex justify-between"):
-        with tag.div(classes="text-sm"):
+    with tag.div(classes="flex items-center justify-between"):
+        with tag.div(classes="text-sm text-muted-foreground"):
             yield
-        with tag.div(classes="join grid grid-cols-2"):
+        with tag.div(classes="flex gap-2"):
             with tag.a(
-                classes="join-item btn",
+                classes="btn btn-sm",
                 href=str(previous_url) if previous_url else "",
             ):
                 if previous_url is None:
@@ -808,9 +826,10 @@ def _pagination_controls(
                 elif hx_target is not None:
                     attr("hx-get", str(previous_url))
                     attr("hx-target", hx_target)
+                icon("chevron-left")
                 text("Previous")
             with tag.a(
-                classes="join-item btn",
+                classes="btn btn-sm",
                 href=str(next_url) if next_url else "",
             ):
                 if next_url is None:
@@ -819,6 +838,7 @@ def _pagination_controls(
                     attr("hx-get", str(next_url))
                     attr("hx-target", hx_target)
                 text("Next")
+                icon("chevron-right")
 
 
 __all__ = [

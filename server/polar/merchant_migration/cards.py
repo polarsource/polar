@@ -21,6 +21,7 @@ from polar.postgres import AsyncSession
 
 from .canonical import CanonicalPaymentMethod
 from .errors import MerchantMigrationError
+from .repository import MerchantMigrationRecordRepository
 
 CARD_TYPE = "card"
 PAYMENT_METHOD_MAPPING_HEADERS = (
@@ -139,18 +140,36 @@ async def link_payment_method(
     ``source_method`` is what the source subscription was charging; its copy
     wins. Idempotent, so it can run again as more cards arrive.
     """
-    if customer.stripe_customer_id is None:
-        return None
+    stripe_customer_id = customer.stripe_customer_id
+    if stripe_customer_id is None:
+        # No mapping bound it, like a customer of a Lemon Squeezy store copied
+        # by an earlier migration. Bound below only if its cards are there: a
+        # customer added after that copy has none.
+        copied_ids = await MerchantMigrationRecordRepository.from_session(
+            session
+        ).get_staged_copied_stripe_customer_ids(customer.organization_id, customer.id)
+        if len(copied_ids) != 1:
+            return None
+        [stripe_customer_id] = copied_ids
     try:
         stripe_payment_methods = [
             stripe_payment_method
             async for stripe_payment_method in stripe_service.list_payment_methods(
-                customer.stripe_customer_id
+                stripe_customer_id
             )
         ]
     except stripe_lib.InvalidRequestError:
         # No such customer on our account: the copy hasn't reached them.
         return None
+    if customer.stripe_customer_id is None:
+        if not any(
+            stripe_payment_method.type == CARD_TYPE
+            for stripe_payment_method in stripe_payment_methods
+        ):
+            return None
+        await CustomerRepository.from_session(session).update(
+            customer, update_dict={"stripe_customer_id": stripe_customer_id}
+        )
 
     # Only cards: like Link, a copied bank debit isn't charged on Polar, and
     # the customer enters their billing details again.

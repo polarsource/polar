@@ -371,7 +371,8 @@ async def get(
                         tabindex="0",
                         **{"aria-label": "More options"},
                     ):
-                        text("⋮")
+                        with tag.span(classes="icon-ellipsis-vertical"):
+                            pass
                     with tag.ul(
                         classes="dropdown-content menu shadow bg-base-100 rounded-box w-56 z-10",
                         tabindex="0",

@@ -1,6 +1,6 @@
 import builtins
 from collections import Counter
-from collections.abc import AsyncGenerator, AsyncIterator, Callable, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
@@ -13,7 +13,7 @@ import structlog
 from pydantic import MISSING
 
 from polar.auth.models import AuthSubject, Organization, User
-from polar.auth.permission import ROLE_PERMISSIONS, OrganizationPermission
+from polar.auth.permission import OrganizationPermission
 from polar.auth.scope import Scope
 from polar.authz.service import assert_organization_permission
 from polar.benefit.grant.repository import BenefitGrantRepository
@@ -93,6 +93,7 @@ from .importer import CatalogImporter
 from .pan_transfer import (
     STEP_CUTOVER,
     STEP_MOVE_SUBSCRIPTIONS,
+    STEP_STRIPE_COPY,
     STEP_VERIFY_CARDS,
     PanStepActor,
     PanStepStatus,
@@ -453,6 +454,20 @@ def _ensure_no_active_operation(migration: MerchantMigration) -> None:
             if operation.is_stalled()
             else MigrationOperationInProgress()
         )
+
+
+@dataclass(frozen=True)
+class PaymentMethodMappingCandidate:
+    migration: MerchantMigration
+    matched_customers: int
+    request_id_matches: bool
+
+
+@dataclass(frozen=True)
+class PaymentMethodMappingMatch:
+    customers: int
+    cards: int
+    candidates: Sequence[PaymentMethodMappingCandidate]
 
 
 @dataclass(frozen=True)
@@ -1633,13 +1648,10 @@ class MerchantMigrationService:
         migration_url = settings.generate_frontend_url(
             organization.dashboard_path(f"/settings/migrations/{migration.id}")
         )
-        members = await user_organization_service.list_by_org(session, organization.id)
+        members = await user_organization_service.list_managers(
+            session, organization.id
+        )
         for member in members:
-            if (
-                OrganizationPermission.organization_manage
-                not in ROLE_PERMISSIONS[member.role]
-            ):
-                continue
             enqueue_email_template(
                 MerchantMigrationSwitchReadyEmail(
                     props=MerchantMigrationSwitchReadyProps(
@@ -1687,61 +1699,153 @@ class MerchantMigrationService:
         migration: MerchantMigration,
         contents: bytes,
     ) -> int:
-        """Return how many of the file's customers matched none of this
-        organization's customers, so their cards were skipped."""
         mapping_file = parse_payment_method_mapping_csv(contents)
-        unknown = await self._unknown_mapping_customers(
+        if not mapping_file.customer_ids:
+            raise PaymentMethodMappingCSVError("The mapping has no customers.")
+        customer_ids = await self._mapped_customer_ids(
             session, migration, mapping_file.customer_ids
         )
+        # Refuse a mapping with none of this merchant's customers: Stripe writes
+        # the file, so its customer IDs are the only thing tying it to us, and
+        # they are unique across Stripe accounts. Unknown ones alone are fine: a
+        # copy can cover customers the merchant left out or will move in a later
+        # migration.
+        if not customer_ids:
+            raise PaymentMethodMappingCSVError(
+                f"None of the {len(mapping_file.customer_ids)} customers in this "
+                "mapping belong to this organization. Check that it is this "
+                "merchant's file."
+            )
+        bound = await self._bind_copied_stripe_customers(
+            session, migration, customer_ids
+        )
         payment_methods = await self._link_mapped_payment_methods(
-            session, migration, mapping_file.mappings
+            session, bound, mapping_file.mappings
         )
         await self._rewrite_staged_payment_methods(
             session, migration.id, payment_methods
         )
-        return len(unknown)
+        return len(mapping_file.customer_ids - customer_ids.keys())
 
-    async def _unknown_mapping_customers(
+    async def _mapped_customer_ids(
+        self,
+        session: AsyncReadSession,
+        migration: MerchantMigration,
+        stripe_customer_ids: frozenset[str],
+    ) -> dict[str, UUID]:
+        """The Polar customer each copied Stripe customer belongs to. The import
+        stages it. Another source's customer may also carry it already as its
+        Stripe customer: bound at import before the copy landed, or not
+        migrated at all."""
+        customer_ids = await MerchantMigrationRecordRepository.from_session(
+            session
+        ).get_imported_customer_ids_by_copied_stripe_id(
+            migration.organization_id, stripe_customer_ids
+        )
+        if migration.source_platform != MerchantMigrationSourcePlatform.stripe:
+            bound = await CustomerRepository.from_session(
+                session
+            ).get_ids_by_stripe_customer_ids(
+                migration.organization_id, stripe_customer_ids - customer_ids.keys()
+            )
+            customer_ids = {**bound, **customer_ids}
+        return customer_ids
+
+    async def _bind_copied_stripe_customers(
         self,
         session: AsyncSession,
         migration: MerchantMigration,
-        customer_ids: frozenset[str],
-    ) -> frozenset[str]:
-        """Refuse a mapping with none of this merchant's customers: Stripe writes
-        the file, so its customer IDs are the only thing tying it to us, and they
-        are unique across Stripe accounts. Unknown ones alone are fine: a copy can
-        cover customers the merchant left out or will move in a later migration."""
-        if not customer_ids:
+        customer_ids: Mapping[str, UUID],
+    ) -> dict[str, Customer]:
+        """Move each customer onto its copied Stripe customer, which only exists
+        on our account once the copy lands: its cards are there, and renewals
+        charge them through it. A customer charged on its own Stripe customer
+        while the copy ran keeps it, since moving would break those charges."""
+        repository = CustomerRepository.from_session(session)
+        customers = {
+            customer.id: customer
+            for customer in await repository.get_all_by_organization_and_ids(
+                migration.organization_id, customer_ids.values()
+            )
+        }
+        charged_ids = await repository.get_stripe_customer_charged_ids(
+            [
+                customer.id
+                for stripe_customer_id, customer_id in customer_ids.items()
+                if (customer := customers.get(customer_id)) is not None
+                and customer.stripe_customer_id not in (None, stripe_customer_id)
+            ]
+        )
+        bound: dict[str, Customer] = {}
+        for stripe_customer_id, customer_id in customer_ids.items():
+            customer = customers.get(customer_id)
+            if customer is None:
+                continue
+            if customer.stripe_customer_id != stripe_customer_id:
+                if customer.id in charged_ids:
+                    log.info(
+                        "merchant_migration.copied_stripe_customer_kept_own",
+                        merchant_migration_id=migration.id,
+                        customer_id=customer.id,
+                    )
+                    continue
+                await repository.update(
+                    customer, update_dict={"stripe_customer_id": stripe_customer_id}
+                )
+            bound[stripe_customer_id] = customer
+        return bound
+
+    async def match_payment_method_mapping(
+        self, session: AsyncReadSession, contents: bytes, *, filename: str = ""
+    ) -> PaymentMethodMappingMatch:
+        """The migrations waiting on their Stripe copy that this mapping can
+        belong to, best first. Stripe customer IDs are unique across accounts, so
+        a migration with any of them is a real candidate. Stripe names the file
+        after the copy request, which tells apart migrations sharing customers,
+        like a second Lemon Squeezy migration in the same organization."""
+        mapping_file = parse_payment_method_mapping_csv(contents)
+        if not mapping_file.customer_ids:
             raise PaymentMethodMappingCSVError("The mapping has no customers.")
-        known = await MerchantMigrationRecordRepository.from_session(
-            session
-        ).get_imported_customer_source_ids(migration.organization_id, customer_ids)
-        if migration.source_platform != MerchantMigrationSourcePlatform.stripe:
-            known |= await CustomerRepository.from_session(
-                session
-            ).get_stripe_customer_ids_by_organization(
-                migration.organization_id, customer_ids - known
+        request_id = pan_transfer.MIGRATION_REQUEST_ID_SEARCH_PATTERN.search(filename)
+        repository = MerchantMigrationRepository.from_session(session)
+        candidates: list[PaymentMethodMappingCandidate] = []
+        for migration in await repository.list_awaiting_stripe_copy():
+            current = pan_transfer.current(migration.pan_transfer_steps)
+            if current is None or current.key != STEP_STRIPE_COPY:
+                continue
+            known = await self._mapped_customer_ids(
+                session, migration, mapping_file.customer_ids
             )
-        if not known:
-            raise PaymentMethodMappingCSVError(
-                f"None of the {len(customer_ids)} customers in this mapping belong "
-                "to this organization. Check that it is this merchant's file."
+            if known:
+                candidates.append(
+                    PaymentMethodMappingCandidate(
+                        migration,
+                        len(known),
+                        request_id is not None
+                        and pan_transfer.matches_migration_request_id(
+                            migration.pan_transfer_steps, request_id.group()
+                        ),
+                    )
+                )
+        candidates.sort(
+            key=lambda candidate: (
+                not candidate.request_id_matches,
+                -candidate.matched_customers,
             )
-        return customer_ids - known
+        )
+        return PaymentMethodMappingMatch(
+            len(mapping_file.customer_ids), len(mapping_file.mappings), candidates
+        )
 
     async def _link_mapped_payment_methods(
         self,
         session: AsyncSession,
-        migration: MerchantMigration,
+        customers: Mapping[str, Customer],
         mappings: Sequence[PaymentMethodMapping],
     ) -> MappedPaymentMethods:
-        record_repository = MerchantMigrationRecordRepository.from_session(session)
-        customer_repository = CustomerRepository.from_session(session)
         payment_methods: MappedPaymentMethods = {}
         for mapping in mappings:
-            customer = await self._mapped_customer(
-                record_repository, customer_repository, migration, mapping.customer_id
-            )
+            customer = customers.get(mapping.customer_id)
             if customer is None:
                 continue
             payment_method = await link_mapped_payment_method(
@@ -1755,27 +1859,6 @@ class MerchantMigrationService:
                 payment_method
             )
         return payment_methods
-
-    async def _mapped_customer(
-        self,
-        record_repository: MerchantMigrationRecordRepository,
-        customer_repository: CustomerRepository,
-        migration: MerchantMigration,
-        stripe_customer_id: str,
-    ) -> Customer | None:
-        """The Polar customer a mapping row's Stripe customer moved into. A Stripe
-        source's customer is staged under that id; any other source's customer
-        took it as its Stripe customer at import."""
-        customer_record = await record_repository.get_imported_customer_dependency(
-            migration.organization_id, stripe_customer_id
-        )
-        if customer_record is not None and customer_record.target_id is not None:
-            return await customer_repository.get_by_id(customer_record.target_id)
-        if migration.source_platform == MerchantMigrationSourcePlatform.stripe:
-            return None
-        return await customer_repository.get_by_stripe_customer_id_and_organization(
-            stripe_customer_id, migration.organization_id
-        )
 
     async def _rewrite_staged_payment_methods(
         self,

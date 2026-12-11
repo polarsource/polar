@@ -85,8 +85,9 @@ class CatalogOutdatedCounts(Schema):
     customers_count: int = Field(
         description=(
             "Customers whose unused credits would move right away: credits on a "
-            "meter version that has a live version, and that none of their "
-            "subscriptions uses. Counted from each meter's balance, which can "
+            "meter version that has a live version. A customer whose "
+            "subscription moves to the live version keeps them until its "
+            "renewal switches it. Counted from each meter's balance, which can "
             "trail the latest events by a few seconds."
         )
     )

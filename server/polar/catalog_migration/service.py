@@ -11,7 +11,6 @@ from polar.catalog.repository import CatalogRepository
 from polar.catalog.service import assert_reducer_billing
 from polar.customer.repository import CustomerRepository
 from polar.customer_meter.repository import CustomerMeterRepository
-from polar.customer_meter.service import customer_meter as customer_meter_service
 from polar.enums import SubscriptionProrationBehavior
 from polar.exceptions import NotPermitted, PolarError
 from polar.kit.pagination import PaginationParams
@@ -257,8 +256,8 @@ class CatalogMigrationService:
     ) -> bool:
         """Handle one batch, and return whether more may remain.
 
-        Subscriptions go first, then the customers whose credits sit on a meter
-        version no subscription of theirs uses anymore. Rows are taken in id order
+        Subscriptions go first, then the customers whose credits sit on an
+        archived meter version and who have no subscription to switch. Rows are taken in id order
         after the last one handled, so one rejected by a business rule is skipped
         once instead of retried forever. The migration row is locked, so
         overlapping runs don't process a batch twice.
@@ -337,16 +336,17 @@ class CatalogMigrationService:
     async def _migrate_customers(
         self, session: AsyncSession, migration: CatalogMigration, batch_size: int
     ) -> bool:
-        """Move credits left on meter versions no subscription of the customer
-        uses, such as one-time packs. Nothing resets those meters, so unused
-        non-rollover credits move too.
+        """Move customers' credits on archived meter versions, such as one-time
+        packs, to the live versions.
 
-        A meter a subscription still uses is left for that subscription: its
-        renewal moves the credits once its product uses the live version.
+        A customer whose subscription the migration switches keeps them until
+        that subscription's renewal applies its product change, which moves
+        everything together.
         """
         repository = CatalogMigrationRepository.from_session(session)
-        customer_meter_repository = CustomerMeterRepository.from_session(session)
-        customer_ids = await customer_meter_repository.get_retired_meter_customer_ids(
+        customer_ids = await CustomerMeterRepository.from_session(
+            session
+        ).get_retired_meter_customer_ids(
             migration.organization_id,
             limit=batch_size,
             customer_ids=migration.customer_ids,
@@ -358,58 +358,19 @@ class CatalogMigrationService:
         )
         assert organization is not None
         customer_repository = CustomerRepository.from_session(session)
-        subscription_repository = SubscriptionRepository.from_session(session)
         moved = 0
         reset_at = utc_now()
         for customer_id in customer_ids:
             customer = await customer_repository.get_by_id(customer_id)
             assert customer is not None
-            customer_moved = False
-            reset_live_meter_ids: set[uuid.UUID] = set()
-            for (
-                meter,
-                live_meter,
-            ) in await customer_meter_repository.get_retired_meters_with_live_versions(
-                customer_id
+            if await subscription_service.move_retired_meter_credits(
+                session,
+                organization,
+                customer,
+                reset_at=reset_at,
+                reset_meter_ids=set(),
+                catalog_migration=migration,
             ):
-                (
-                    rollover_units,
-                    non_rollover_units,
-                ) = await customer_meter_service.get_unused_units(
-                    session, customer, meter, cutoff=reset_at
-                )
-                if rollover_units + non_rollover_units <= 0:
-                    continue
-                # The live meter matches the same events, so it counted usage
-                # from before the move. Start its window now, keeping its own
-                # unused credits, unless a subscription already resets it.
-                if (
-                    live_meter.id not in reset_live_meter_ids
-                    and not await subscription_repository.is_meter_used_by_customer(
-                        customer_id, live_meter.id
-                    )
-                ):
-                    reset_live_meter_ids.add(live_meter.id)
-                    await subscription_service.reset_customer_meter(
-                        session,
-                        organization,
-                        customer,
-                        live_meter,
-                        reset_at=reset_at,
-                        include_non_rollover=True,
-                    )
-                await subscription_service.reset_customer_meter(
-                    session,
-                    organization,
-                    customer,
-                    meter,
-                    reset_at=reset_at,
-                    to_meter=live_meter,
-                    include_non_rollover=True,
-                    catalog_migration=migration,
-                )
-                customer_moved = True
-            if customer_moved:
                 moved += 1
 
         await repository.update(

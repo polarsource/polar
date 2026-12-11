@@ -283,6 +283,21 @@ class OrderRepository(
             statement = statement.where(Order.status == status)
         return await self.get_all(statement)
 
+    async def get_earlier_undisputed_paid(
+        self, order: Order, *, limit: int
+    ) -> tuple[list[Order], int]:
+        statement = (
+            self.get_base_statement()
+            .where(
+                Order.customer_id == order.customer_id,
+                Order.status.in_(OrderStatus.paid_statuses()),
+                Order.created_at < order.created_at,
+                ~select(Dispute.id).where(Dispute.order_id == Order.id).exists(),
+            )
+            .order_by(Order.created_at.desc())
+        )
+        return await self.paginate(statement, limit=limit, page=1)
+
     async def count_dunning_by_subscription(self, subscription_id: UUID) -> int:
         statement = self.get_base_statement().where(
             Order.subscription_id == subscription_id,

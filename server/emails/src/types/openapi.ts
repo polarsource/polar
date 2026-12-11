@@ -1201,6 +1201,85 @@ export interface components {
       /** Domain */
       domain: string
     }
+    /** DisputeOpenedEmail */
+    DisputeOpenedEmail: {
+      /**
+       * Template
+       * @default dispute_opened
+       * @constant
+       */
+      template: 'dispute_opened'
+      props: components['schemas']['DisputeOpenedProps']
+    }
+    /** DisputeOpenedProps */
+    DisputeOpenedProps: {
+      /** Email */
+      email: string
+      /** Organization Name */
+      organization_name: string
+      /** Amount */
+      amount: string
+      /** Respond By */
+      respond_by: string | null
+      /** Auto Accept At */
+      auto_accept_at: string | null
+      /** Url */
+      url: string
+    }
+    /** DisputeResponseReminderEmail */
+    DisputeResponseReminderEmail: {
+      /**
+       * Template
+       * @default dispute_response_reminder
+       * @constant
+       */
+      template: 'dispute_response_reminder'
+      props: components['schemas']['DisputeResponseReminderProps']
+    }
+    /** DisputeResponseReminderProps */
+    DisputeResponseReminderProps: {
+      /** Email */
+      email: string
+      /** Organization Name */
+      organization_name: string
+      /** Amount */
+      amount: string
+      /** Respond By */
+      respond_by: string
+      /** Url */
+      url: string
+    }
+    /** DisputeStatusChangedEmail */
+    DisputeStatusChangedEmail: {
+      /**
+       * Template
+       * @default dispute_status_changed
+       * @constant
+       */
+      template: 'dispute_status_changed'
+      props: components['schemas']['DisputeStatusChangedProps']
+    }
+    /** DisputeStatusChangedProps */
+    DisputeStatusChangedProps: {
+      /** Email */
+      email: string
+      /** Organization Name */
+      organization_name: string
+      /** Amount */
+      amount: string
+      /**
+       * Update
+       * @enum {string}
+       */
+      update:
+        | 'under_review'
+        | 'won'
+        | 'lost'
+        | 'accepted'
+        | 'accepted_automatically'
+      /** Url */
+      url: string
+    }
     /** DomainVerificationLostEmail */
     DomainVerificationLostEmail: {
       /**
@@ -1974,6 +2053,7 @@ export interface components {
       website: string | null
       /**
        * Socials
+       * @deprecated
        * @description Links to social profiles.
        */
       socials: components['schemas']['OrganizationSocialLink'][]

@@ -68,16 +68,26 @@ const decodeProviderMetadata = (metadata: unknown) =>
 // OpenRouter's own usage object, as usage.raw, says whether a call used the
 // user's provider key. AI SDK 5 has no usage.raw, and a BYOK cost without it
 // would be only OpenRouter's fee, so AI SDK 5 reports no OpenRouter cost.
-const openRouterCost = (usage: AISDKUsage, metadata: ProviderMetadata) =>
-  metadata.openrouter != null && usage.raw != null
+// An @ai-sdk/openai Responses model pointed at a host like Router reports
+// usage.cost there too. OpenAI itself doesn't send one.
+const rawCost = (
+  provider: string,
+  usage: AISDKUsage,
+  metadata: ProviderMetadata | undefined,
+) =>
+  usage.raw != null &&
+  (metadata?.openrouter != null || provider.endsWith('.responses'))
     ? reportedCost(usage.raw)
     : undefined
 
-const cost = (usage: AISDKUsage, metadata: ProviderMetadata | undefined) =>
-  cents(metadata?.gateway?.cost) ??
-  (metadata ? openRouterCost(usage, metadata) : undefined)
+const cost = (
+  provider: string,
+  usage: AISDKUsage,
+  metadata: ProviderMetadata | undefined,
+) => cents(metadata?.gateway?.cost) ?? rawCost(provider, usage, metadata)
 
 const aiSdkUsage = (
+  provider: string,
   usage: AISDKUsage | undefined,
   metadata: ProviderMetadata | undefined,
 ): Usage | undefined =>
@@ -90,7 +100,7 @@ const aiSdkUsage = (
     cacheWriteInputTokens: breakdown(usage.inputTokens)?.cacheWrite,
     reasoningOutputTokens:
       usage.reasoningTokens ?? breakdown(usage.outputTokens)?.reasoning,
-    cost: cost(usage, metadata),
+    cost: cost(provider, usage, metadata),
   }
 
 export const aiSdkMethods = (model: LLMStrategyAISDK, ingest: Ingest) => {
@@ -103,6 +113,7 @@ export const aiSdkMethods = (model: LLMStrategyAISDK, ingest: Ingest) => {
       await ingest(
         identity,
         aiSdkUsage(
+          model.provider,
           result.usage,
           decodeProviderMetadata(result.providerMetadata),
         ),
@@ -122,6 +133,7 @@ export const aiSdkMethods = (model: LLMStrategyAISDK, ingest: Ingest) => {
                 await ingest(
                   identity,
                   aiSdkUsage(
+                    model.provider,
                     chunk.usage,
                     decodeProviderMetadata(chunk.providerMetadata),
                   ),

@@ -5,6 +5,7 @@ from enum import StrEnum
 from typing import Annotated
 from uuid import UUID
 
+import stripe as stripe_lib
 from fastapi import Depends, HTTPException, Query, Request
 from pydantic import UUID4, ValidationError
 from starlette.datastructures import UploadFile
@@ -14,6 +15,7 @@ from polar.backoffice.routing import BackofficeRouter
 from polar.config import settings
 from polar.kit.pagination import PaginationParamsQuery
 from polar.merchant_migration.cards import PaymentMethodMappingCSVError
+from polar.merchant_migration.errors import MerchantMigrationError
 from polar.merchant_migration.pan_transfer import (
     STEP_STRIPE_COPY,
     PanStepOwner,
@@ -52,7 +54,7 @@ from ..components._tab_nav import Tab, tab_nav
 from ..layout import layout
 from ..responses import HXRedirectResponse
 from ..toast import add_toast
-from . import mrr, views
+from . import bulk_mappings, mrr, views
 from .forms import AnnotatePanStepForm
 from .mrr import MrrBreakdown
 from .service import merchant_migrations as merchant_migrations_service
@@ -77,7 +79,6 @@ router = BackofficeRouter()
 # A failed record needs reading, not scrolling: past this many, one page of
 # examples already tells us what broke.
 FAILED_RECORDS_LIMIT = 50
-PAYMENT_METHOD_MAPPING_MAX_BYTES = settings.API_MAX_REQUEST_BODY_SIZE
 
 
 class View(StrEnum):
@@ -174,9 +175,7 @@ def _render_table(
     mrr_by_migration: dict[UUID, MrrBreakdown],
     rates: dict[str, float],
 ) -> None:
-    with tag.div(
-        classes="overflow-x-auto rounded-box bg-base-100 border-1 border-base-200"
-    ):
+    with tag.div(classes="overflow-x-auto"):
         with tag.table(classes="table table-auto"):
             with tag.thead():
                 with tag.tr():
@@ -251,13 +250,152 @@ async def list_migrations(
         "merchant_migrations:list",
     ):
         with tag.div(classes="flex flex-col gap-4"):
-            with tag.h1(classes="text-4xl"):
-                text("Migrations")
+            with tag.div(classes="flex items-center gap-4"):
+                with tag.h1(classes="text-4xl"):
+                    text("Migrations")
+                with tag.div(classes="ml-auto"):
+                    with button(
+                        size="sm",
+                        hx_get=str(
+                            request.url_for("merchant_migrations:upload_card_mappings")
+                        ),
+                        hx_target="#modal",
+                    ):
+                        text("Upload card mappings")
             with tab_nav(_view_tabs(request, rows, view)):
                 pass
             _render_table(request, page, mrr_by_migration, rates)
             with datatable.pagination(request, pagination, len(matching)):
                 pass
+
+
+@router.api_route(
+    "/card-mappings",
+    name="merchant_migrations:upload_card_mappings",
+    methods=["GET", "POST"],
+    response_model=None,
+)
+async def upload_card_mappings(
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+) -> None:
+    """Match each of Stripe's mapping CSVs to the migration waiting on its copy,
+    by the customers in it. A first POST previews the matches; the operator
+    confirms or corrects them, and the same files are posted again to apply."""
+    if request.method == "GET":
+        with modal("Upload card mappings", open=True, wide=True):
+            with tag.form(
+                hx_post=str(
+                    request.url_for("merchant_migrations:upload_card_mappings")
+                ),
+                hx_target="#card-mapping-matches",
+                hx_encoding="multipart/form-data",
+                classes="flex flex-col gap-4",
+            ):
+                with tag.p(classes="text-sm"):
+                    text(
+                        "Drop every payment method mapping CSV from Stripe. Each "
+                        "file is matched to the migration waiting on its Stripe "
+                        "copy that has its customers."
+                    )
+                with tag.input(
+                    name=bulk_mappings.FILES_FIELD,
+                    type="file",
+                    accept=".csv,text/csv",
+                    multiple=True,
+                    required=True,
+                    classes="file-input w-full",
+                    hx_post=str(
+                        request.url_for("merchant_migrations:upload_card_mappings")
+                    ),
+                    hx_trigger="change",
+                    hx_target="#card-mapping-matches",
+                ):
+                    pass
+                with tag.div(id="card-mapping-matches"):
+                    pass
+                with tag.div(classes="modal-action"):
+                    with tag.form(method="dialog"):
+                        with button(ghost=True):
+                            text("Cancel")
+                    with button(
+                        type="submit", variant="primary", name="apply", value="1"
+                    ):
+                        text("Import matched files")
+        return
+
+    form = await request.form()
+    uploads = await bulk_mappings.match_uploads(session, form)
+    if not form.get("apply"):
+        bulk_mappings.render_preview(uploads)
+        return
+
+    outcomes: list[bulk_mappings.ImportOutcome] = []
+    proposals = bulk_mappings.proposals(uploads)
+    for index, upload in enumerate(uploads):
+        selected = form.get(bulk_mappings.selection_field(index), proposals[index])
+        if not selected:
+            outcomes.append(bulk_mappings.ImportOutcome(upload.filename, "Skipped."))
+            continue
+        try:
+            candidate = upload.candidate(UUID(str(selected)))
+        except ValueError:
+            candidate = None
+        if candidate is None:
+            outcomes.append(
+                bulk_mappings.ImportOutcome(
+                    upload.filename,
+                    "The chosen migration no longer matches it.",
+                    "error",
+                )
+            )
+            continue
+        organization_name = candidate.migration.organization.name
+        try:
+            async with session.begin_nested():
+                migration = candidate.migration
+                await MerchantMigrationRepository.from_session(
+                    session
+                ).refresh_for_update(migration)
+                current = current_pan_step(migration)
+                if current is None or current.key != STEP_STRIPE_COPY:
+                    raise PaymentMethodMappingCSVError(
+                        "The migration is no longer waiting on its Stripe copy."
+                    )
+                unknown_customers = (
+                    await merchant_migration_service.import_payment_method_mappings(
+                        session, migration, upload.contents
+                    )
+                )
+                await merchant_migration_service.complete_pan_step_as_ops(
+                    session, migration, STEP_STRIPE_COPY, inputs={}
+                )
+        except (
+            PaymentMethodMappingCSVError,
+            MerchantMigrationError,
+            stripe_lib.StripeError,
+        ) as e:
+            outcomes.append(
+                bulk_mappings.ImportOutcome(
+                    upload.filename, f"{organization_name}: {e}", "error"
+                )
+            )
+            continue
+        message = f"Imported for {organization_name}."
+        if unknown_customers:
+            message += (
+                f" {unknown_customers} customers don't match any of its customers;"
+                " their cards were skipped."
+            )
+        outcomes.append(
+            bulk_mappings.ImportOutcome(
+                upload.filename, message, "warning" if unknown_customers else "success"
+            )
+        )
+    bulk_mappings.render_outcomes(
+        outcomes, str(request.url_for("merchant_migrations:list"))
+    )
+    return
 
 
 async def _get_migration(
@@ -379,8 +517,8 @@ async def get_migration(
     with layout(
         request,
         [
-            (migration.organization.display_name, organization_url),
             ("Migrations", str(request.url_for("merchant_migrations:list"))),
+            (migration.organization.display_name, organization_url),
         ],
         "merchant_migrations:list",
     ):
@@ -551,12 +689,7 @@ async def complete_step(
                     raise PaymentMethodMappingCSVError(
                         "Upload Stripe's payment method mapping CSV."
                     )
-                contents = await mapping_file.read(PAYMENT_METHOD_MAPPING_MAX_BYTES + 1)
-                if len(contents) > PAYMENT_METHOD_MAPPING_MAX_BYTES:
-                    raise PaymentMethodMappingCSVError(
-                        "The payment method mapping CSV is larger than "
-                        f"{PAYMENT_METHOD_MAPPING_MAX_BYTES // (1024 * 1024)} MB."
-                    )
+                contents = await bulk_mappings.read_payment_method_mapping(mapping_file)
                 async with session.begin_nested():
                     unknown_customers = (
                         await merchant_migration_service.import_payment_method_mappings(

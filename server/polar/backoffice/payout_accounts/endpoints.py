@@ -170,11 +170,11 @@ async def get(
     with layout(
         request,
         [
+            ("Payout Accounts", str(request.url_for("payout_accounts:list"))),
             (
                 f"Payout Account {payout_account.id}",
                 str(request.url),
             ),
-            ("Payout Accounts", str(request.url_for("payout_accounts:list"))),
         ],
         "payout_accounts:get",
     ):
@@ -257,7 +257,9 @@ async def get(
                                 rel="noopener noreferrer",
                                 classes="btn btn-secondary btn-sm",
                             ):
-                                text("Open in Stripe →")
+                                text("Open in Stripe")
+                                with tag.span(classes="icon-external-link"):
+                                    pass
 
             # Admin (user) details
             with tag.div(classes="card card-border w-full shadow-sm"):

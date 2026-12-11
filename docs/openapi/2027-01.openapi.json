@@ -69289,14 +69289,6 @@
             "title": "Website",
             "description": "Official website of the organization."
           },
-          "socials": {
-            "items": {
-              "$ref": "#/components/schemas/OrganizationSocialLink"
-            },
-            "type": "array",
-            "title": "Socials",
-            "description": "Links to social profiles."
-          },
           "status": {
             "$ref": "#/components/schemas/OrganizationStatus",
             "description": "Current organization status"
@@ -69681,7 +69673,6 @@
           "allow_customer_updates",
           "email",
           "website",
-          "socials",
           "status",
           "details_submitted_at",
           "onboarding_resubmission_requested_at",
@@ -70067,21 +70058,6 @@
             ],
             "title": "Website",
             "description": "Official website of the organization."
-          },
-          "socials": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/OrganizationSocialLink"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Socials",
-            "description": "Link to social profiles."
           },
           "details": {
             "anyOf": [
@@ -71048,44 +71024,6 @@
         ],
         "title": "OrganizationPaymentUnavailableReason"
       },
-      "OrganizationSocialLink": {
-        "properties": {
-          "platform": {
-            "$ref": "#/components/schemas/OrganizationSocialPlatforms",
-            "description": "The social platform of the URL"
-          },
-          "url": {
-            "type": "string",
-            "maxLength": 2083,
-            "minLength": 1,
-            "format": "uri",
-            "title": "Url",
-            "description": "The URL to the organization profile"
-          }
-        },
-        "type": "object",
-        "required": [
-          "platform",
-          "url"
-        ],
-        "title": "OrganizationSocialLink"
-      },
-      "OrganizationSocialPlatforms": {
-        "type": "string",
-        "enum": [
-          "x",
-          "github",
-          "facebook",
-          "instagram",
-          "youtube",
-          "tiktok",
-          "linkedin",
-          "threads",
-          "discord",
-          "other"
-        ],
-        "title": "OrganizationSocialPlatforms"
-      },
       "OrganizationSortProperty": {
         "type": "string",
         "enum": [
@@ -71216,14 +71154,6 @@
             ],
             "title": "Website",
             "description": "Official website of the organization."
-          },
-          "socials": {
-            "items": {
-              "$ref": "#/components/schemas/OrganizationSocialLink"
-            },
-            "type": "array",
-            "title": "Socials",
-            "description": "Links to social profiles."
           },
           "details": {
             "$ref": "#/components/schemas/OrganizationDetailsInput",

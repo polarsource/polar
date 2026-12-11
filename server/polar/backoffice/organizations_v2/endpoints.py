@@ -1040,7 +1040,12 @@ async def get_organization_detail(
                     has_open_appeal_case=appeal_case is not None and appeal_case_open,
                     risk_signals=risk_signals,
                 )
-                with overview.render(request):
+                with overview.render(
+                    request,
+                    below_profile=lambda: detail_view.render_startup_program_card(
+                        request
+                    ),
+                ):
                     pass
             elif section == "team":
                 team_section = TeamSection(organization)
@@ -2734,8 +2739,9 @@ async def activate_dialog(
                         icon_color = (
                             "text-success" if requirement.ready else "text-error"
                         )
-                        with tag.span(classes=f"{icon_color} font-semibold"):
-                            text("✓" if requirement.ready else "✗")
+                        icon_name = "check" if requirement.ready else "x"
+                        with tag.span(classes=f"icon-{icon_name} {icon_color} mt-0.5"):
+                            pass
                         with tag.div():
                             with tag.p(classes="font-medium"):
                                 text(requirement.label)

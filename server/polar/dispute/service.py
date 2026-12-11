@@ -1,6 +1,7 @@
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
+from enum import StrEnum
 from typing import Literal, assert_never
 
 import stripe as stripe_lib
@@ -49,6 +50,7 @@ from polar.transaction.service.transaction import (
     transaction as transaction_service,
 )
 from polar.webhook.service import webhook as webhook_service
+from polar.worker import enqueue_job
 
 from .repository import DisputeRepository
 from .sorting import DisputeSortProperty
@@ -57,6 +59,15 @@ from .stripe import get_dispute_balance_transaction, is_rapid_resolution_dispute
 # Long enough for a late ChargebackStop alert, an RDR resolution or the
 # merchant's own reply to take the dispute out of scope.
 DISPUTE_AUTO_ACCEPT_DELAY = timedelta(hours=24)
+
+
+class DisputeResponseReminder(StrEnum):
+    week_after_opening = "week_after_opening"
+    before_deadline = "before_deadline"
+
+
+DISPUTE_RESPONSE_REMINDER_LEAD = timedelta(days=3)
+DISPUTE_RESPONSE_REMINDER_MIN_GAP = timedelta(days=1)
 
 
 class DisputeError(PolarError):
@@ -346,6 +357,20 @@ class DisputeService:
 
         dispute = await repository.update(dispute)
         await self._sync_support_case(session, dispute, previous_status=previous_status)
+        if (
+            dispute.status != previous_status
+            and dispute.order.organization.feature_settings.get(
+                "disputes_enabled", False
+            )
+        ):
+            if dispute.status == DisputeStatus.needs_response:
+                enqueue_job("dispute.notify_opened", dispute.id)
+            elif dispute.status in {
+                DisputeStatus.under_review,
+                DisputeStatus.won,
+                DisputeStatus.lost,
+            }:
+                enqueue_job("dispute.notify_status_changed", dispute.id, dispute.status)
         if created:
             await self._send_webhook(session, dispute, WebhookEventType.dispute_created)
         elif dispute.status != previous_status:

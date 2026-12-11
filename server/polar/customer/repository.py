@@ -1,6 +1,6 @@
 import contextlib
 from collections.abc import AsyncGenerator, Collection, Mapping, Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, NamedTuple
 from uuid import UUID
 
@@ -37,7 +37,9 @@ from polar.kit.repository import (
     RepositorySoftDeletionMixin,
 )
 from polar.kit.time_queries import TimeInterval, get_timestamp_series_cte
+from polar.kit.utils import utc_now
 from polar.models import (
+    Checkout,
     Customer,
     MerchantMigrationRecord,
     MerchantMigrationRecordStatus,
@@ -45,10 +47,15 @@ from polar.models import (
     PaymentMethod,
     Subscription,
 )
+from polar.models.checkout import CheckoutStatus
 from polar.models.customer import EXTERNAL_ID_METADATA_KEY
 from polar.models.subscription import SubscriptionStatus
 from polar.models.webhook_endpoint import WebhookEventType
 from polar.worker import enqueue_job
+
+# A confirmed checkout settles within minutes; one left confirmed longer was
+# abandoned, so it no longer holds the customer's Stripe id.
+PAYMENT_IN_PROGRESS_WINDOW = timedelta(days=1)
 
 
 class CustomerStripeIdentity(NamedTuple):
@@ -276,14 +283,6 @@ class CustomerRepository(
     def get_stripe_customer_in_use_clause(self) -> ColumnElement[bool]:
         """Counts a merchant migration's import too: it may still link copied
         cards to the customer's Stripe id."""
-        payment_method_exists = (
-            select(PaymentMethod.id)
-            .where(
-                PaymentMethod.customer_id == Customer.id,
-                PaymentMethod.deleted_at.is_(None),
-            )
-            .exists()
-        )
         migration_import_exists = (
             select(MerchantMigrationRecord.id)
             .where(
@@ -295,11 +294,54 @@ class CustomerRepository(
             )
             .exists()
         )
+        return or_(self.get_stripe_customer_charged_clause(), migration_import_exists)
+
+    def get_stripe_customer_charged_clause(self) -> ColumnElement[bool]:
+        """A saved card, a billable subscription or a payment in progress
+        charges the customer's Stripe id."""
+        payment_method_exists = (
+            select(PaymentMethod.id)
+            .where(
+                PaymentMethod.customer_id == Customer.id,
+                PaymentMethod.deleted_at.is_(None),
+            )
+            .exists()
+        )
+        payment_in_progress = (
+            select(Checkout.id)
+            .where(
+                Checkout.customer_id == Customer.id,
+                Checkout.status == CheckoutStatus.confirmed,
+                Checkout.deleted_at.is_(None),
+                func.coalesce(Checkout.modified_at, Checkout.created_at)
+                > utc_now() - PAYMENT_IN_PROGRESS_WINDOW,
+            )
+            .exists()
+        )
         return or_(
             payment_method_exists,
             self.get_active_clause(True),
-            migration_import_exists,
+            payment_in_progress,
         )
+
+    async def get_all_by_organization_and_ids(
+        self, organization_id: UUID, ids: Collection[UUID]
+    ) -> Sequence[Customer]:
+        statement = self.get_base_statement().where(
+            Customer.organization_id == organization_id,
+            Customer.id == any_(bindparam("ids", list(ids), type_=ARRAY(Uuid))),
+        )
+        return await self.get_all(statement)
+
+    async def get_stripe_customer_charged_ids(
+        self, customer_ids: Collection[UUID]
+    ) -> set[UUID]:
+        statement = select(Customer.id).where(
+            Customer.id
+            == any_(bindparam("ids", list(customer_ids), type_=ARRAY(Uuid))),
+            self.get_stripe_customer_charged_clause(),
+        )
+        return set((await self.session.scalars(statement)).all())
 
     def get_search_clause(self, query: str) -> ColumnElement[bool]:
         return or_(
@@ -329,21 +371,12 @@ class CustomerRepository(
         )
         return await self.get_one_or_none(statement)
 
-    async def get_by_stripe_customer_id_and_organization(
-        self, stripe_customer_id: str, organization_id: UUID
-    ) -> Customer | None:
-        statement = self.get_base_statement().where(
-            Customer.stripe_customer_id == stripe_customer_id,
-            Customer.organization_id == organization_id,
-        )
-        return await self.get_one_or_none(statement)
-
-    async def get_stripe_customer_ids_by_organization(
+    async def get_ids_by_stripe_customer_ids(
         self, organization_id: UUID, stripe_customer_ids: Collection[str]
-    ) -> set[str]:
+    ) -> dict[str, UUID]:
         statement = (
             self.get_base_statement()
-            .with_only_columns(NotNullable(Customer.stripe_customer_id))
+            .with_only_columns(NotNullable(Customer.stripe_customer_id), Customer.id)
             .where(
                 Customer.organization_id == organization_id,
                 Customer.stripe_customer_id
@@ -356,7 +389,8 @@ class CustomerRepository(
                 ),
             )
         )
-        return set(await self.session.scalars(statement))
+        result = await self.session.execute(statement)
+        return {stripe_customer_id: id for stripe_customer_id, id in result.all()}
 
     async def stream_by_organization(
         self,

@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING
 
-from tagflow import tag, text
+from tagflow import classes, tag, text
 
 if TYPE_CHECKING:
     from polar.models import Organization
@@ -93,27 +93,33 @@ def render_checklist_row(
     badge: tuple[str, str, str | None] | None = None,
 ) -> None:
     """Render a single checklist row with a green/red status dot."""
-    with tag.div(
-        classes="flex items-center justify-between py-2 border-b border-base-200"
-    ):
-        with tag.div(classes="flex items-center gap-2"):
-            dot_class = "bg-success" if is_set else "bg-error"
-            with tag.span(classes=f"w-2.5 h-2.5 rounded-full {dot_class} inline-block"):
-                pass
-            with tag.span(classes="text-sm font-medium"):
-                text(label)
-        with tag.div(classes="flex items-center gap-2"):
-            with tag.span(
-                classes="text-sm" + (" text-base-content/60" if not is_set else "")
-            ):
-                text((value or "Set") if is_set else "Missing")
-            if badge is not None:
-                badge_label, badge_class, badge_tip = badge
-                with tag.div(
-                    classes="tooltip" if badge_tip else "", data_tip=badge_tip
-                ):
-                    with tag.span(classes=f"badge badge-sm {badge_class}"):
-                        text(badge_label)
+    with tag.div(classes="flex items-start gap-2 py-2 border-b border-base-200"):
+        dot_class = "bg-success" if is_set else "bg-error"
+        with tag.span(
+            classes=f"mt-1.5 w-2.5 h-2.5 shrink-0 rounded-full {dot_class} inline-block"
+        ):
+            pass
+        with tag.div(classes="min-w-0 flex-1"):
+            with tag.div(classes="flex items-center justify-between gap-2"):
+                with tag.span(classes="text-sm font-medium"):
+                    text(label)
+                if badge is not None:
+                    badge_label, badge_class, badge_tip = badge
+                    with tag.div(
+                        classes="tooltip" if badge_tip else "", data_tip=badge_tip
+                    ):
+                        with tag.span(
+                            classes=f"badge badge-sm whitespace-nowrap {badge_class}"
+                        ):
+                            text(badge_label)
+                elif not (is_set and value):
+                    with tag.span(classes="text-sm"):
+                        if not is_set:
+                            classes("text-base-content/60")
+                        text("Set" if is_set else "Missing")
+            if is_set and value:
+                with tag.div(classes="text-sm text-base-content/60 break-all"):
+                    text(value)
 
 
 def render_dimension(dim: DimensionAssessment) -> None:

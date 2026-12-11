@@ -113,7 +113,7 @@
     "babel-plugin-react-compiler": "1.0.0",
     "jsdom": "catalog:",
     "msw": "^3.0.8",
-    "playwright": "1.65.1",
+    "playwright": "1.65.2",
     "postcss": "^8.5.34",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",

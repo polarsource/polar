@@ -76,6 +76,29 @@ def get_matching_organization_policies(
     return session.execute(statement).unique().tuples().all()
 
 
+def get_matching_external_organization_policies(
+    session: Session,
+    *,
+    external_id: str,
+    issuer: str,
+    subject: str,
+    audiences: Sequence[str],
+) -> Sequence[tuple[FederationPolicy, Organization]]:
+    """Policies of the platform that knows the organization by this external ID."""
+    statement = (
+        select(FederationPolicy, Organization)
+        .join(Organization, FederationPolicy.platform_id == Organization.platform_id)
+        .join(FederationPolicy.oauth2_client)
+        .where(
+            Organization.external_id == external_id,
+            Organization.can_authenticate,
+            *_matches_subject_token(issuer, subject, audiences),
+        )
+        .options(contains_eager(FederationPolicy.oauth2_client))
+    )
+    return session.execute(statement).unique().tuples().all()
+
+
 def get_matching_platform_policies(
     session: Session,
     *,

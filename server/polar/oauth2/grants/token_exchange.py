@@ -17,6 +17,7 @@ from authlib.oauth2.rfc6749.hooks import hooked
 
 from polar.config import settings
 from polar.federation_policy.repository import (
+    get_matching_external_organization_policies,
     get_matching_organization_policies,
     get_matching_platform_policies,
 )
@@ -159,11 +160,17 @@ class TokenExchangeGrant(BaseGrant, TokenEndpointMixin):
             self.TOKEN_RESPONSE_HEADER,
         )
 
-    def _get_target(self, resource: str | None) -> tuple[SubType, UUID]:
+    def _get_target(self, resource: str | None) -> tuple[SubType, UUID | str]:
+        """The target's ID, or an organization's external ID."""
         if not resource:
             raise InvalidRequestError("Missing 'resource' in request.")
         organizations = settings.generate_external_url("/v1/organizations/")
+        external = settings.generate_external_url("/v1/organizations/external/")
         platforms = settings.generate_external_url("/v1/platforms/")
+        if resource.startswith(external) and (
+            external_id := resource.removeprefix(external)
+        ):
+            return SubType.organization, external_id
         for sub_type, prefix in (
             (SubType.organization, organizations),
             (SubType.platform, platforms),
@@ -175,13 +182,13 @@ class TokenExchangeGrant(BaseGrant, TokenEndpointMixin):
                     break
         raise InvalidTargetError(
             description=(
-                f"'resource' must be {organizations}{{organization_id}} "
-                f"or {platforms}{{platform_id}}."
+                f"'resource' must be {organizations}{{organization_id}}, "
+                f"{external}{{external_id}} or {platforms}{{platform_id}}."
             )
         )
 
     def _get_policy(
-        self, target: tuple[SubType, UUID], subject_token: str
+        self, target: tuple[SubType, UUID | str], subject_token: str
     ) -> tuple[FederationPolicy, SubTypeValue]:
         try:
             claims = jwt.decode(subject_token, options={"verify_signature": False})
@@ -195,7 +202,15 @@ class TokenExchangeGrant(BaseGrant, TokenEndpointMixin):
         sub_type, target_id = target
         audiences = [a for a in claimed_audiences if isinstance(a, str)]
         policies: Sequence[tuple[FederationPolicy, Organization | Platform]]
-        if sub_type == SubType.platform:
+        if isinstance(target_id, str):
+            policies = get_matching_external_organization_policies(
+                self.server.session,
+                external_id=target_id,
+                issuer=issuer,
+                subject=subject,
+                audiences=audiences,
+            )
+        elif sub_type == SubType.platform:
             policies = get_matching_platform_policies(
                 self.server.session,
                 platform_id=target_id,

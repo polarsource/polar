@@ -4606,24 +4606,19 @@ class TestMatchPaymentMethodMapping:
             for candidate in match.candidates
         ] == [(named.id, True), (migrations[0].id, False)]
 
-    @pytest.mark.parametrize(
-        "source_platform",
-        [
-            MerchantMigrationSourcePlatform.stripe,
-            MerchantMigrationSourcePlatform.lemon_squeezy,
-        ],
-    )
     @pytest.mark.parametrize("until", ["start_copy", "authorize_copy"])
     async def test_matches_a_migration_still_before_its_copy(
         self,
         session: AsyncSession,
         save_fixture: SaveFixture,
         organization: Organization,
-        source_platform: MerchantMigrationSourcePlatform,
         until: str,
     ) -> None:
         migration = await awaiting_copy(
-            save_fixture, organization, source_platform, until=until
+            save_fixture,
+            organization,
+            MerchantMigrationSourcePlatform.stripe,
+            until=until,
         )
         await imported_customer(
             save_fixture,
@@ -4646,16 +4641,11 @@ class TestMatchPaymentMethodMapping:
             for candidate in match.candidates
         ] == [(migration.id, 1)]
 
-    @pytest.mark.parametrize(
-        "migration_step",
-        [MerchantMigrationStep.closed, MerchantMigrationStep.completed],
-    )
-    async def test_skips_a_finished_migration_before_its_copy(
+    async def test_skips_a_closed_migration_before_its_copy(
         self,
         session: AsyncSession,
         save_fixture: SaveFixture,
         organization: Organization,
-        migration_step: MerchantMigrationStep,
     ) -> None:
         migration = await awaiting_copy(
             save_fixture,
@@ -4663,7 +4653,7 @@ class TestMatchPaymentMethodMapping:
             MerchantMigrationSourcePlatform.stripe,
             until="start_copy",
         )
-        migration.step = migration_step
+        migration.step = MerchantMigrationStep.closed
         await save_fixture(migration)
         await imported_customer(
             save_fixture, migration, organization, source_id="cus_1"

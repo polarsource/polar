@@ -92,10 +92,8 @@ from .importer import CatalogImporter
 from .pan_transfer import (
     STEP_CUTOVER,
     STEP_MOVE_SUBSCRIPTIONS,
-    STEP_STRIPE_COPY,
     STEP_VERIFY_CARDS,
     PanStepActor,
-    PanStepNotActionable,
     PanStepStatus,
     PanTransferAlreadyStarted,
     PanTransferNotReady,
@@ -1861,9 +1859,8 @@ class MerchantMigrationService:
         request_id: str | None,
     ) -> None:
         """Make the Stripe copy current once its mapping is here, settling any
-        step the merchant or ops left open before it. Ops-only."""
-        if not pan_transfer.reaches_stripe_copy(migration.pan_transfer_steps):
-            raise PanStepNotActionable(STEP_STRIPE_COPY)
+        step the merchant or ops left open before it. Ops-only: the caller
+        checks the copy is still ahead with `reaches_stripe_copy`."""
         steps = pan_transfer.catch_up_to_stripe_copy(
             migration.pan_transfer_method,
             list(migration.pan_transfer_steps),

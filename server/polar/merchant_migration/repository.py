@@ -208,15 +208,9 @@ class MerchantMigrationRepository(
         steps = type_coerce(MerchantMigration.pan_transfer_steps, JSONB)
         statement = self.get_ops_statement().where(
             MerchantMigration.step.not_in(MERCHANT_MIGRATION_FINISHED_STEPS),
-            or_(
-                *(
-                    steps.contains([{"key": STEP_STRIPE_COPY, "status": status}])
-                    for status in (
-                        PanStepStatus.blocked,
-                        PanStepStatus.pending,
-                        PanStepStatus.in_progress,
-                    )
-                )
+            steps.contains([{"key": STEP_STRIPE_COPY}]),
+            ~steps.contains(
+                [{"key": STEP_STRIPE_COPY, "status": PanStepStatus.completed}]
             ),
         )
         return await self.get_all(statement)

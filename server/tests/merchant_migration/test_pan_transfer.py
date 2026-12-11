@@ -203,7 +203,6 @@ class TestCatchUpToStripeCopy:
         current = pan_transfer.current(steps)
         assert current is not None
         assert current.key == "request_copy"
-        assert pan_transfer.reaches_stripe_copy(steps)
 
         steps = pan_transfer.catch_up_to_stripe_copy(
             PanTransferMethod.pan_copy,
@@ -221,10 +220,19 @@ class TestCatchUpToStripeCopy:
         }
         assert start_copy.completed_by == PanStepActor.system
 
-    def test_does_not_reach_a_copy_already_done(self) -> None:
-        steps = _advance_to(_copy_steps(), STEP_VERIFY_CARDS)
 
-        assert not pan_transfer.reaches_stripe_copy(steps)
+class TestReachesStripeCopy:
+    def test_reaches_a_copy_still_ahead(self) -> None:
+        assert pan_transfer.reaches_stripe_copy(
+            pan_transfer.build(PanTransferMethod.pan_copy, provider_starts_copy=True)
+        )
+
+    def test_does_not_reach_a_copy_already_done(self) -> None:
+        assert not pan_transfer.reaches_stripe_copy(
+            _advance_to(_copy_steps(), STEP_VERIFY_CARDS)
+        )
+
+    def test_does_not_reach_a_checklist_without_a_copy(self) -> None:
         assert not pan_transfer.reaches_stripe_copy(
             pan_transfer.build(PanTransferMethod.pan_import)
         )

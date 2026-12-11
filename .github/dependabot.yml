@@ -110,9 +110,12 @@ updates:
         dependency-type: "development"
         patterns:
           - "*"
-  # The clients workspace is split into one update per area. A single update
-  # covering every workspace runs out of time before it opens a pull request.
-  # A new workspace under clients/ must be added to one of these entries.
+  # The clients pnpm workspace shares one lockfile, clients/pnpm-lock.yaml.
+  # Dependabot only updates it from an entry on the workspace root: an entry
+  # on a single workspace changes its package.json alone, and the frozen
+  # install in CI then fails. This entry updates every workspace.
+  # The Expo SDK pins the versions of its native modules, React and React
+  # Native. Upgrade those with `npx expo install --fix` when moving to a new SDK.
   - package-ecosystem: "npm"
     directory: "/clients"
     schedule:
@@ -125,69 +128,6 @@ updates:
         patterns:
           - "*"
       clients-root-development:
-        dependency-type: "development"
-        patterns:
-          - "*"
-    ignore:
-      - dependency-name: "@types/node"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "typescript"
-        update-types: ["version-update:semver-major"]
-  - package-ecosystem: "npm"
-    directory: "/clients/apps/web"
-    schedule:
-      interval: "weekly"
-    cooldown:
-      default-days: 7
-    groups:
-      clients-web-production:
-        dependency-type: "production"
-        patterns:
-          - "*"
-      clients-web-development:
-        dependency-type: "development"
-        patterns:
-          - "*"
-    ignore:
-      - dependency-name: "@types/node"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "typescript"
-        update-types: ["version-update:semver-major"]
-  - package-ecosystem: "npm"
-    directories:
-      - "/clients/packages/*"
-    schedule:
-      interval: "weekly"
-    cooldown:
-      default-days: 7
-    groups:
-      clients-packages-production:
-        dependency-type: "production"
-        patterns:
-          - "*"
-      clients-packages-development:
-        dependency-type: "development"
-        patterns:
-          - "*"
-    ignore:
-      - dependency-name: "@types/node"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "typescript"
-        update-types: ["version-update:semver-major"]
-  # The Expo SDK pins the versions of its native modules, React and React
-  # Native. Upgrade those with `npx expo install --fix` when moving to a new SDK.
-  - package-ecosystem: "npm"
-    directory: "/clients/apps/app"
-    schedule:
-      interval: "weekly"
-    cooldown:
-      default-days: 7
-    groups:
-      clients-app-production:
-        dependency-type: "production"
-        patterns:
-          - "*"
-      clients-app-development:
         dependency-type: "development"
         patterns:
           - "*"
@@ -212,32 +152,6 @@ updates:
       - dependency-name: "@sentry/react-native"
       - dependency-name: "@shopify/flash-list"
       - dependency-name: "@shopify/react-native-skia"
-  - package-ecosystem: "npm"
-    directories:
-      - "/clients/adapters/*"
-      - "/clients/apps/demo-app"
-      - "/clients/apps/mcp"
-      - "/clients/apps/orbit"
-      - "/clients/examples/*"
-      - "/clients/scripts/*"
-    schedule:
-      interval: "weekly"
-    cooldown:
-      default-days: 7
-    groups:
-      clients-other-production:
-        dependency-type: "production"
-        patterns:
-          - "*"
-      clients-other-development:
-        dependency-type: "development"
-        patterns:
-          - "*"
-    ignore:
-      - dependency-name: "@types/node"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "typescript"
-        update-types: ["version-update:semver-major"]
   - package-ecosystem: "npm"
     directory: "/server/emails"
     schedule:

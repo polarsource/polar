@@ -510,6 +510,7 @@ class OrganizationService:
             # flag. Drop this once those versions no longer read it.
             "meter_cycling_enabled": True,
             "reducer_billing_enabled": True,
+            "disputes_enabled": True,
         }
         if "subscription_settings" in create_data:
             create_data["subscription_settings"] = {

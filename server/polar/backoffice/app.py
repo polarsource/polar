@@ -13,6 +13,7 @@ from .dependencies import get_admin
 from .email_logs.endpoints import router as email_logs_router
 from .exception_handlers import backoffice_polar_exception_handler
 from .external_events.endpoints import router as external_events_router
+from .favorites.endpoints import router as favorites_router
 from .feedbacks.endpoints import router as feedbacks_router
 from .files.endpoints import router as files_router
 from .home.endpoints import router as home_router
@@ -55,6 +56,7 @@ app.mount(
 app.include_router(auth_router)
 protected_router = APIRouter(dependencies=[Depends(get_admin)])
 protected_router.include_router(home_router)
+protected_router.include_router(favorites_router)
 protected_router.include_router(command_palette_router, prefix="/command-palette")
 protected_router.include_router(users_router, prefix="/users")
 protected_router.include_router(

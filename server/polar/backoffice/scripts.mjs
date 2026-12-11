@@ -142,6 +142,23 @@ document.addEventListener("click", (event) => {
   }
 });
 
+const followRowLink = (event) => {
+  const link = event.target
+    .closest("[data-row-link]")
+    ?.querySelector("a[href]");
+  if (!link || event.target.closest("a, button, input, select, label")) {
+    return;
+  }
+  if (event.button === 1 || event.metaKey || event.ctrlKey || event.shiftKey) {
+    window.open(link.href, "_blank", "noopener");
+  } else if (event.type === "click") {
+    link.click();
+  }
+};
+
+document.addEventListener("click", followRowLink);
+document.addEventListener("auxclick", followRowLink);
+
 document.addEventListener("input", (event) => {
   const palette = event.target.closest("#command-palette");
   if (palette) {

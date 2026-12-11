@@ -336,10 +336,7 @@ def _render_table(
                     detail_url = str(
                         request.url_for("merchant_migrations:detail", id=migration.id)
                     )
-                    with tag.tr(
-                        classes="hover cursor-pointer",
-                        _=f"on click set window.location to '{detail_url}'",
-                    ):
+                    with tag.tr(classes="hover cursor-pointer", data_row_link=""):
                         with tag.td():
                             with tag.a(href=detail_url, classes="no-underline"):
                                 text(migration.organization.display_name)

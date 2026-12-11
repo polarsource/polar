@@ -65,10 +65,7 @@ class SupportCasesListSection:
                         case_url = case_detail_url(
                             request, case.id, return_to=return_to
                         )
-                        with tag.tr(
-                            classes="hover cursor-pointer",
-                            _=f"on click set window.location to '{case_url}'",
-                        ):
+                        with tag.tr(classes="hover cursor-pointer", data_row_link=""):
                             with tag.td():
                                 link_classes = "link"
                                 if unread:

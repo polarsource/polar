@@ -477,16 +477,20 @@ def _staff_name(email: str) -> str:
 
 
 async def _snoozed_by_options(
-    session: AsyncSession, current_user_id: uuid.UUID
+    session: AsyncSession, current_user_id: uuid.UUID, deleted: DeletedFilter
 ) -> list[tuple[str, str]]:
     result = await session.execute(
-        _current_snoozes()
-        .join(
-            Organization, Organization.id == OrganizationReviewFeedback.organization_id
+        apply_deleted_filter(
+            _current_snoozes()
+            .join(
+                Organization,
+                Organization.id == OrganizationReviewFeedback.organization_id,
+            )
+            .where(Organization.status == OrganizationStatus.SNOOZED)
+            .with_only_columns(BackofficeUser.id, BackofficeUser.email)
+            .distinct(),
+            deleted,
         )
-        .where(Organization.status == OrganizationStatus.SNOOZED)
-        .with_only_columns(BackofficeUser.id, BackofficeUser.email)
-        .distinct()
     )
     colleagues = sorted(
         (str(user_id), _staff_name(email))
@@ -950,7 +954,9 @@ async def list_organizations(
                 selected_flagged_names=flagged_names,
                 selected_snoozed_by=snoozed_by or "",
                 snoozed_by_options=(
-                    await _snoozed_by_options(session, user_session.user_id)
+                    await _snoozed_by_options(
+                        session, user_session.user_id, deleted_filter
+                    )
                     if is_snoozed_tab
                     else None
                 ),

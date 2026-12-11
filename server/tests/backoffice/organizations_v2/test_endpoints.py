@@ -1055,6 +1055,28 @@ class TestListSnoozedBy:
         assert organization_second.display_name in theirs.text
         assert organization.display_name not in theirs.text
 
+    async def test_options_follow_the_deleted_filter(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        colleague = BackofficeUser(email="colleague@example.com")
+        await save_fixture(colleague)
+        organization.deleted_at = utc_now()
+        await self._snooze(session, save_fixture, organization, colleague)
+
+        default = await backoffice_client.get(
+            "/organizations/", params={"status": "snoozed"}
+        )
+        with_deleted = await backoffice_client.get(
+            "/organizations/", params={"status": "snoozed", "deleted": "include"}
+        )
+
+        assert f'value="{colleague.id}"' not in default.text
+        assert f'value="{colleague.id}"' in with_deleted.text
+
     async def test_ignored_outside_the_snoozed_tab(
         self,
         backoffice_client: httpx2.AsyncClient,

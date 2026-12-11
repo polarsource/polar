@@ -114,6 +114,7 @@ updates:
   # Dependabot only updates it from an entry on the workspace root: an entry
   # on a single workspace changes its package.json alone, and the frozen
   # install in CI then fails. This entry updates every workspace.
+  # Major updates open one pull request each, outside the groups.
   # The Expo SDK pins the versions of its native modules, React and React
   # Native. Upgrade those with `npx expo install --fix` when moving to a new SDK.
   - package-ecosystem: "npm"
@@ -127,10 +128,16 @@ updates:
         dependency-type: "production"
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
       clients-root-development:
         dependency-type: "development"
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
     ignore:
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]

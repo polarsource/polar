@@ -378,7 +378,7 @@ class TestCasesStatementQueueFilters:
             evidence_due_by=now - timedelta(days=1),
             payment_processor_id="STRIPE_DISPUTE_OVERDUE",
         )
-        await create_dispute_case(
+        later = await create_dispute_case(
             save_fixture,
             organization,
             customer,
@@ -403,8 +403,15 @@ class TestCasesStatementQueueFilters:
             session, organization_id=organization.id, due="past_due"
         )
 
+        day_rows = await _rows(
+            session,
+            organization_id=organization.id,
+            due=(now + timedelta(days=10)).date().isoformat(),
+        )
+
         assert [row[0].id for row in soon_rows] == [soon.id]
         assert [row[0].id for row in overdue_rows] == [overdue.id]
+        assert [row[0].id for row in day_rows] == [later.id]
 
     async def test_dispute_status_and_search(
         self,

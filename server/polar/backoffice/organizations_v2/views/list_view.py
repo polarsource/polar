@@ -48,6 +48,15 @@ REVIEW_AGE_BUCKETS: tuple[tuple[str, int | None], ...] = (
 )
 
 
+def review_age_filters() -> dict[str, str]:
+    filters: dict[str, str] = {}
+    lower = 0
+    for label, upper in REVIEW_AGE_BUCKETS:
+        filters[str(lower) if upper is None else f"{lower}-{upper}"] = label
+        lower = (upper or 0) + 1
+    return filters
+
+
 def apply_deleted_filter[*Ts](stmt: Select[*Ts], deleted: DeletedFilter) -> Select[*Ts]:
     if deleted == "only":
         return stmt.where(Organization.deleted_at.is_not(None))
@@ -699,13 +708,24 @@ class OrganizationListView:
                                     classes="select select-bordered select-sm w-full filter-select",
                                     name="days_in_status",
                                 ):
-                                    for opt_value, opt_label in (
-                                        ("", "Any Duration"),
-                                        ("1", ">1 day"),
-                                        ("3", ">3 days"),
-                                        ("7", ">7 days"),
-                                        ("30", ">30 days"),
-                                    ):
+                                    duration_options = {
+                                        "": "Any Duration",
+                                        "1": ">1 day",
+                                        "3": ">3 days",
+                                        "7": ">7 days",
+                                        "30": ">30 days",
+                                    }
+                                    selected_review_age = review_age_filters().get(
+                                        selected_days_in_status or ""
+                                    )
+                                    if selected_days_in_status and selected_review_age:
+                                        duration_options.setdefault(
+                                            selected_days_in_status, selected_review_age
+                                        )
+                                    for (
+                                        opt_value,
+                                        opt_label,
+                                    ) in duration_options.items():
                                         opt_attrs = {"value": opt_value}
                                         if (selected_days_in_status or "") == opt_value:
                                             opt_attrs["selected"] = ""

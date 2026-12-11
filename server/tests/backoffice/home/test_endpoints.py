@@ -65,7 +65,10 @@ class TestHome:
         assert _count(response.text, "My open cases") == 0
         assert f">{organization.slug}<" in response.text
         assert f'data-tip="{due_by:%a, %b} {due_by.day}: 1"' in response.text
+        assert f"due={due_by.date().isoformat()}" in response.text
         assert 'data-tip="0–1 days: 1"' in response.text
+        assert "days_in_status=0-1" in response.text
+        assert "days_in_status=2-3" not in response.text
 
 
 @pytest.mark.anyio

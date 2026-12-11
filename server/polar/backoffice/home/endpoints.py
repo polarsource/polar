@@ -8,7 +8,7 @@ from typing import Any
 from fastapi import Depends, Request
 from sqlalchemy import Select, func, select
 from starlette.datastructures import URL
-from tagflow import tag, text
+from tagflow import classes, tag, text
 
 from polar.kit.pagination import count_subquery
 from polar.kit.utils import utc_now
@@ -20,7 +20,10 @@ from polar.postgres import AsyncSession, get_db_read_session
 
 from ..dependencies import get_admin
 from ..layout import layout
-from ..organizations_v2.views.list_view import OrganizationListView
+from ..organizations_v2.views.list_view import (
+    OrganizationListView,
+    review_age_filters,
+)
 from ..routing import BackofficeRouter
 from ..support_cases.endpoints import render_cases_table
 from ..support_cases.queries import Row, cases_statement, dispute_deadlines_statement
@@ -94,39 +97,47 @@ def _render_stats(request: Request, overview: Overview | None) -> None:
 
 
 def _render_bar_chart(
-    title: str, description: str, bars: Sequence[tuple[str, str, int]]
+    title: str, description: str, bars: Sequence[tuple[str, str, int, URL | None]]
 ) -> None:
-    peak = max((count for _, _, count in bars), default=0) or 1
+    peak = max((count for _, _, count, _ in bars), default=0) or 1
     with tag.div(classes="rounded-xl border border-base-300 p-4 min-w-0"):
         with tag.div(classes="text-sm font-medium"):
             text(title)
         with tag.div(classes="text-xs text-base-content/60"):
             text(description)
         with tag.div(classes="mt-4 flex h-32 items-end gap-0.5 border-b"):
-            for _, tip, count in bars:
-                with tag.div(
+            for _, tip, count, url in bars:
+                link: dict[str, Any] = {"href": str(url)} if url and count else {}
+                with (tag.a if link else tag.div)(
                     classes="tooltip flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1",
                     data_tip=tip,
+                    **link,
                 ):
+                    if link:
+                        classes("group")
                     if count:
                         with tag.span(
                             classes="text-xs tabular-nums text-base-content/60"
                         ):
                             text(f"{count:,}")
                         with tag.div(
-                            classes="w-full max-w-6 rounded-t bg-(--chart-2)",
+                            classes="w-full max-w-6 rounded-t bg-(--chart-2) group-hover:opacity-70",
                             style=f"height: calc({count / peak:.3f} * (100% - 1.25rem))",
                         ):
                             pass
         with tag.div(classes="mt-1 flex gap-0.5"):
-            for label, _, _ in bars:
+            for label, _, _, _ in bars:
                 with tag.div(
                     classes="min-w-0 flex-1 whitespace-pre-line text-center text-xs leading-tight text-base-content/60"
                 ):
                     text(label)
 
 
-def _render_charts(overview: Overview) -> None:
+def _render_charts(request: Request, overview: Overview) -> None:
+    cases_url = request.url_for("support_cases:list")
+    organizations_in_review_url = request.url_for(
+        "organizations:list"
+    ).include_query_params(status="review")
     with tag.div(classes="grid grid-cols-1 lg:grid-cols-2 gap-3"):
         _render_bar_chart(
             f"Dispute deadlines, next {DEADLINE_DAYS} days",
@@ -136,6 +147,9 @@ def _render_charts(overview: Overview) -> None:
                     f"{day:%a}\n{day.day}",
                     f"{day:%a, %b} {day.day}: {count:,}",
                     count,
+                    cases_url.include_query_params(
+                        due=day.isoformat(), sort="evidence_due"
+                    ),
                 )
                 for day, count in overview.dispute_deadlines
             ],
@@ -144,8 +158,17 @@ def _render_charts(overview: Overview) -> None:
             "Review queue by waiting time",
             "Organizations in review, by days since they entered review",
             [
-                (label, f"{label}: {count:,}", count)
-                for label, count in overview.review_ages
+                (
+                    label,
+                    f"{label}: {count:,}",
+                    count,
+                    organizations_in_review_url.include_query_params(
+                        days_in_status=days_in_status
+                    ),
+                )
+                for days_in_status, (label, count) in zip(
+                    review_age_filters(), overview.review_ages, strict=True
+                )
             ],
         )
 
@@ -219,7 +242,7 @@ def _render_overview(
         _render_stats(request, overview)
         if overview is None or list_view is None:
             return
-        _render_charts(overview)
+        _render_charts(request, overview)
         cases_url = request.url_for("support_cases:list").include_query_params(
             status="needs_action"
         )

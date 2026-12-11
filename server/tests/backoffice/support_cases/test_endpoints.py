@@ -126,6 +126,21 @@ class TestCaseLists:
         assert '<h1 class="text-4xl">Cases</h1>' in response.text
         assert "/support-cases/?status=needs_action&amp;type=all" in response.text
 
+    async def test_tab_badges_count_their_own_status(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        await create_appeal_case(save_fixture, organization)
+
+        response = await backoffice_client.get(
+            "/support-cases/appeals", params={"status": "closed"}
+        )
+
+        open_tab = response.text.split(">Open", 1)[1]
+        assert open_tab.split('ml-2">', 1)[1].split("<", 1)[0] == "1"
+
     async def test_case_page_points_back_to_its_list(
         self,
         backoffice_client: httpx2.AsyncClient,

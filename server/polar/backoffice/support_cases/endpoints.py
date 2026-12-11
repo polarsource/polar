@@ -606,7 +606,7 @@ async def _render_case_list(
 
     def statement_for(status: str) -> Select[Row]:
         return cases_statement(
-            status=filters.status,
+            status=status,
             assigned=filters.assigned,
             assigned_user_id=user_session.user_id,
             viewer_user_id=user_session.user_id,

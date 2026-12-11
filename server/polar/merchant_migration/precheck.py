@@ -592,9 +592,14 @@ class PrecheckEngine:
                     source_id=product.source_id,
                 )
         # A Polar product must price in the organization's default currency: it's
-        # the fallback for every checkout that has no local price. A product with
-        # no importable price at all is reported as such instead.
-        if importable_currencies and default_currency not in importable_currencies:
+        # the fallback for every checkout that has no local price. An archived
+        # product has no checkout, so it only bills the subscribers already on it.
+        # A product with no importable price at all is reported as such instead.
+        if (
+            importable_currencies
+            and default_currency not in importable_currencies
+            and not product.archived
+        ):
             yield PrecheckIssue(
                 level=PrecheckIssueLevel.warning,
                 code="missing_default_currency_price",

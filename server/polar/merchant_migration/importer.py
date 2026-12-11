@@ -904,6 +904,10 @@ class CatalogImporter:
                 archived_amounts.add((currency, price.amount))
             else:
                 sold_amounts.setdefault(currency, price.amount)
+        if default_currency not in sold_amounts:
+            return await self._create_archived_product(
+                product, sold_amounts, archived_amounts
+            )
         prices: list[ProductPriceCreate] = [
             ProductPriceFixedCreate(
                 amount_type=ProductPriceAmountType.fixed,
@@ -950,6 +954,49 @@ class CatalogImporter:
             polar_product.is_archived = True
             await self.session.flush()
         return polar_product
+
+    async def _create_archived_product(
+        self,
+        product: CanonicalProduct,
+        sold_amounts: dict[str, int],
+        archived_amounts: set[tuple[str, int]],
+    ) -> Product:
+        """An archived product with no price in the organization's default
+        currency, like an older-currency price on a product an earlier import
+        already made. The create schema requires that currency because a sold
+        product falls back to it at checkout; this one only bills the
+        subscribers already on it."""
+        prices = [
+            ProductPriceFixed(price_currency=currency, price_amount=amount)
+            for currency, amount in sold_amounts.items()
+        ] + [
+            ProductPriceFixed(
+                price_currency=currency, price_amount=amount, is_archived=True
+            )
+            for currency, amount in archived_amounts
+        ]
+        return await ProductRepository.from_session(self.session).create(
+            Product(
+                name=polar_product_name(product.name),
+                organization=self.organization,
+                recurring_interval=(
+                    SubscriptionRecurringInterval(product.recurring_interval)
+                    if product.recurring_interval is not None
+                    else None
+                ),
+                recurring_interval_count=(
+                    product.recurring_interval_count
+                    if product.recurring_interval is not None
+                    else None
+                ),
+                is_archived=True,
+                all_prices=prices,
+                product_benefits=[],
+                product_medias=[],
+                attached_custom_fields=[],
+            ),
+            flush=True,
+        )
 
     async def _create_discount(
         self, discount: CanonicalDiscount, product_ids: list[UUID]

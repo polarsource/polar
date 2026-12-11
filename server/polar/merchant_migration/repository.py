@@ -676,10 +676,16 @@ class MerchantMigrationRecordRepository(
         return await self.get_one_or_none(statement)
 
     async def get_imported_product_dependency(
-        self, organization_id: UUID, price_source_id: str
+        self,
+        organization_id: UUID,
+        price_source_id: str,
+        currency: str | None = None,
     ) -> MerchantMigrationRecord | None:
+        """The imported product holding a price. With ``currency``, only the row
+        holding the price in that currency: a price a store charged in an older
+        currency can sit on a later row than the same price in its current one."""
         statement = self._product_by_price_statement(
-            organization_id, price_source_id
+            organization_id, price_source_id, currency
         ).where(
             MerchantMigrationRecord.status == MerchantMigrationRecordStatus.imported,
             MerchantMigrationRecord.target_id.is_not(None),
@@ -695,8 +701,16 @@ class MerchantMigrationRecordRepository(
         )
 
     def _product_by_price_statement(
-        self, organization_id: UUID, price_source_id: str
+        self,
+        organization_id: UUID,
+        price_source_id: str,
+        currency: str | None = None,
     ) -> Select[MerchantMigrationRecord]:
+        price = func.jsonb_build_object("source_id", price_source_id)
+        if currency is not None:
+            price = func.jsonb_build_object(
+                "source_id", price_source_id, "currency", currency.lower()
+            )
         # An archived price can sit on two rows; the oldest is the one earlier
         # moves used.
         return (
@@ -705,9 +719,7 @@ class MerchantMigrationRecordRepository(
                 MerchantMigrationRecord.organization_id == organization_id,
                 MerchantMigrationRecord.type == MerchantMigrationRecordType.product,
                 MerchantMigrationRecord.canonical["prices"].op("@>")(
-                    func.jsonb_build_array(
-                        func.jsonb_build_object("source_id", price_source_id)
-                    )
+                    func.jsonb_build_array(price)
                 ),
             )
             .order_by(MerchantMigrationRecord.created_at, MerchantMigrationRecord.id)

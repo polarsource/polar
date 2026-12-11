@@ -1,6 +1,7 @@
 import hashlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import IO, Any, cast
 from unittest.mock import Mock
@@ -2317,6 +2318,110 @@ class TestImportCatalog:
         assert item.status == PrecheckRecordStatus.importable
         assert (item.amount, item.currency) == (30000, "php")
         assert item.dependencies_imported is True
+
+    @pytest.mark.auth
+    async def test_price_from_an_older_store_currency_on_an_imported_product_imports(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        def standard_monthly(*prices: CanonicalPrice) -> CanonicalProduct:
+            return CanonicalProduct(
+                source_id="variant_1",
+                product_source_id="variant_1",
+                name="Standard Monthly",
+                recurring_interval="month",
+                recurring_interval_count=1,
+                prices=list(prices),
+            )
+
+        old_usd = CanonicalPrice(
+            source_id="price_old",
+            currency="usd",
+            amount=30000,
+            pricing_scheme=CanonicalPricingScheme.fixed,
+            active=False,
+        )
+        new_usd = CanonicalPrice(
+            source_id="price_new",
+            currency="usd",
+            amount=500,
+            pricing_scheme=CanonicalPricingScheme.fixed,
+            is_default=True,
+        )
+        old_php = replace(old_usd, currency="php")
+        customer = CanonicalCustomer(
+            source_id="cus_1", email="alice@example.com", name="Alice", country="PH"
+        )
+        subscription = CanonicalSubscription(
+            source_id="sub_php",
+            customer_source_id="cus_1",
+            price_source_id="price_old",
+            status=CanonicalSubscriptionStatus.active,
+            collection_method=CanonicalCollectionMethod.charge_automatically,
+            current_period_start=None,
+            current_period_end=None,
+            trialing=False,
+            paused_collection=False,
+            line_item_count=1,
+            quantity=1,
+            payment_method=None,
+            currency="php",
+        )
+        migration = await _staged_migration(
+            mocker,
+            session,
+            save_fixture,
+            auth_subject,
+            organization,
+            records=[
+                standard_monthly(old_usd, new_usd),
+                customer,
+                replace(subscription, currency="usd"),
+            ],
+        )
+        await _import_catalog(session, auth_subject, migration.id)
+        mocker.patch(
+            "polar.merchant_migration.service.StripeAdapter",
+            return_value=_FakeAdapter(
+                [standard_monthly(old_usd, new_usd, old_php), customer, subscription]
+            ),
+        )
+        await service.run_precheck(session, auth_subject, migration.id)
+
+        items, _ = await service.list_records(
+            session,
+            auth_subject,
+            migration.id,
+            entity=PrecheckEntity.subscriptions,
+            status=None,
+            pagination=PaginationParams(page=1, limit=20),
+        )
+        [item] = items
+        assert item.status == PrecheckRecordStatus.importable
+        assert (item.amount, item.currency) == (30000, "php")
+
+        await _import_catalog(session, auth_subject, migration.id)
+
+        record = await MerchantMigrationRecordRepository.from_session(
+            session
+        ).get_imported_product_dependency(organization.id, "price_old", "php")
+        assert record is not None
+        [sibling] = [
+            product
+            for product in await _products(session, organization)
+            if product.id == record.target_id
+        ]
+        assert sibling.is_archived is True
+        assert {
+            (price.price_currency, price.price_amount)
+            for price in sibling.prices
+            if isinstance(price, ProductPriceFixed)
+        } == {("php", 30000)}
 
     @pytest.mark.auth
     async def test_skipped_row_sharing_a_price_does_not_hold_back_the_pending_one(

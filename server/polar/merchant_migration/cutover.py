@@ -569,7 +569,7 @@ class SubscriptionCutover:
             self.migration.organization_id, staged.customer_source_id
         )
         product_record = await self.record_repository.get_imported_product_dependency(
-            self.migration.organization_id, staged.price_source_id
+            self.migration.organization_id, staged.price_source_id, staged.currency
         )
         if (
             customer_record is None

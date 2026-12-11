@@ -61,6 +61,7 @@ from tests.fixtures.random_objects import (
     create_customer,
     create_discount,
     create_payment_method,
+    create_product,
     create_product_price_fixed,
     create_subscription,
     set_product_benefits,
@@ -612,6 +613,61 @@ class TestRun:
         assert [
             price.product_price_id for price in subscription.subscription_product_prices
         ] == [php_price.id]
+
+    async def test_older_currency_price_on_an_archived_sibling_moves_in_that_currency(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        cutover: RunCutover,
+        migration: MerchantMigration,
+        pending_record: MerchantMigrationRecord,
+        organization: Organization,
+    ) -> None:
+        sibling_product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=RecurringInterval.month,
+            is_archived=True,
+            prices=[(30000, "php")],
+        )
+        await save_fixture(
+            MerchantMigrationRecord(
+                merchant_migration=migration,
+                organization=organization,
+                type=MerchantMigrationRecordType.product,
+                status=MerchantMigrationRecordStatus.imported,
+                source_id="prod_1:month:1:archived",
+                target_id=sibling_product.id,
+                created_at=utc_now() + timedelta(hours=1),
+                canonical=serialize(
+                    CanonicalProduct(
+                        source_id="prod_1:month:1:archived",
+                        product_source_id="prod_1",
+                        name="Product",
+                        recurring_interval="month",
+                        recurring_interval_count=1,
+                        prices=[
+                            CanonicalPrice(
+                                source_id="price_1",
+                                currency="php",
+                                amount=30000,
+                                pricing_scheme=CanonicalPricingScheme.fixed,
+                                active=False,
+                            )
+                        ],
+                        archived=True,
+                    )
+                ),
+            )
+        )
+        pending_record.canonical = serialize(canonical_subscription(currency="php"))
+        await save_fixture(pending_record)
+        copied_cards(mocker, build_stripe_payment_method(customer="cus_1"))
+
+        outcome = await cutover(_source(currency="php"))
+
+        assert outcome.status == MerchantMigrationCutoverStatus.moved, outcome
 
     async def test_a_price_replaced_on_polar_keeps_the_subscriber_on_their_amount(
         self,

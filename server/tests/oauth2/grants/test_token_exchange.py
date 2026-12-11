@@ -66,6 +66,10 @@ def _resource(organization_id: uuid.UUID) -> str:
     return settings.generate_external_url(f"/v1/organizations/{organization_id}")
 
 
+def _external_resource(external_id: str) -> str:
+    return settings.generate_external_url(f"/v1/organizations/external/{external_id}")
+
+
 def _platform_resource(platform_id: uuid.UUID) -> str:
     return settings.generate_external_url(f"/v1/platforms/{platform_id}")
 
@@ -533,6 +537,68 @@ class TestPlatformTokenExchange:
             data=_data(
                 platform_federation_policy, resource=_resource(organization_second.id)
             ),
+        )
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "invalid_request"
+
+    async def test_owned_organization_external_id(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        sync_session: Session,
+        organization: Organization,
+        platform_federation_policy: FederationPolicy,
+    ) -> None:
+        organization.external_id = "acme"
+        await save_fixture(organization)
+
+        response = await client.post(
+            "/v1/oauth2/token",
+            data=_data(platform_federation_policy, resource=_external_resource("acme")),
+        )
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["access_token"].startswith("polar_at_o_")
+
+        token = _get_token(sync_session, json["access_token"])
+        assert token.sub_type == SubType.organization
+        assert token.organization_id == organization.id
+
+    async def test_external_id_of_other_platform(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization_second: Organization,
+        platform_federation_policy: FederationPolicy,
+    ) -> None:
+        organization_second.platform = Platform(name="Other Platform")
+        organization_second.external_id = "acme"
+        await save_fixture(organization_second)
+
+        response = await client.post(
+            "/v1/oauth2/token",
+            data=_data(platform_federation_policy, resource=_external_resource("acme")),
+        )
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "invalid_request"
+
+    async def test_organization_policy_external_id(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        platform: Platform,
+        federation_policy: FederationPolicy,
+    ) -> None:
+        organization.external_id = "acme"
+        await save_fixture(organization)
+
+        response = await client.post(
+            "/v1/oauth2/token",
+            data=_data(federation_policy, resource=_external_resource("acme")),
         )
 
         assert response.status_code == 400

@@ -20,18 +20,16 @@ export const DisputesBanner = ({ organization }: DisputesBannerProps) => {
     organization.id,
     'organization:manage',
   )
-  const disputesEnabled =
-    !!organization.feature_settings?.disputes_enabled && canManageOrganization
 
   const { data } = useSupportCases(
     organization.id,
     { type: 'dispute', dispute_status: ACTION_REQUIRED_STATUS, limit: 1 },
-    disputesEnabled,
+    canManageOrganization,
   )
 
   const count = data?.pagination.total_count ?? 0
 
-  if (!disputesEnabled || count === 0) {
+  if (count === 0) {
     return null
   }
 

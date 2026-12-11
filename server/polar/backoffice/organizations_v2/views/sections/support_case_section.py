@@ -438,7 +438,6 @@ class SupportCaseSection:
                             with tag.div(classes="badge badge-ghost badge-sm"):
                                 text("Closed")
                         waiting_on_label(
-                            self.org,
                             is_open,
                             self._awaiting_platform(messages),
                             self.dispute.status,

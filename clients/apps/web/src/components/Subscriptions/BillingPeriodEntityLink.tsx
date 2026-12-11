@@ -16,6 +16,7 @@ import {
   ShoppingCart,
   ShortText,
 } from '@polar-sh/orbit/icons'
+import { useMountTime } from '@polar-sh/ui/hooks/useMountTime'
 import { format } from 'date-fns'
 import { type ReactNode } from 'react'
 
@@ -47,23 +48,37 @@ export const BillingPeriodEntityLink = ({
   customerId?: string
   orderId?: string | null
 }) => {
+  const mountTime = useMountTime()
   const from = new Date(start)
   const to = end ? new Date(end) : null
   const dashboard = `/dashboard/${organization.slug}`
   // The stretches of time around the period a list can be narrowed to, as
   // the timestamp menu offers them around a moment. One still running ends
-  // when the link is followed.
+  // at `now`.
   const ranges = [
-    { label: 'in this period', get: () => ({ from, to: to ?? new Date() }) },
-    { label: 'since this period', get: () => ({ from, to: new Date() }) },
+    { label: 'in this period', get: (now: Date) => ({ from, to: to ?? now }) },
+    { label: 'since this period', get: (now: Date) => ({ from, to: now }) },
     {
       label: 'up to this period',
-      get: () => ({
+      get: (now: Date) => ({
         from: new Date(organization.created_at),
-        to: to ?? new Date(),
+        to: to ?? now,
       }),
     },
   ]
+  const rangeHref = (
+    path: string,
+    fromKey: string,
+    toKey: string,
+    extra: Record<string, string>,
+    range: { from: Date; to: Date },
+  ) =>
+    `${path}${path.includes('?') ? '&' : '?'}${new URLSearchParams({
+      ...extra,
+      [fromKey]: range.from.toISOString(),
+      [toKey]: range.to.toISOString(),
+    }).toString()}`
+  // Menu items work their URL out when picked, so a running range ends then.
   const links = (
     verb: string,
     path: string,
@@ -73,14 +88,7 @@ export const BillingPeriodEntityLink = ({
   ) =>
     ranges.map(({ label, get }) => ({
       label: `${verb} ${label}`,
-      href: () => {
-        const range = get()
-        return `${path}${path.includes('?') ? '&' : '?'}${new URLSearchParams({
-          ...extra,
-          [fromKey]: range.from.toISOString(),
-          [toKey]: range.to.toISOString(),
-        }).toString()}`
-      },
+      href: () => rangeHref(path, fromKey, toKey, extra, get(new Date())),
     }))
 
   // The customer's events the meter counts, the way the period is measured.
@@ -88,13 +96,13 @@ export const BillingPeriodEntityLink = ({
     meterId: meter.id,
     ...(customerId ? { customerIds: customerId } : {}),
   }
-  const [eventsHref] = links(
-    'Sent',
+  const eventsHref = rangeHref(
     `${dashboard}/analytics/events`,
     'startDate',
     'endDate',
     eventFilters,
-  ).map(({ href }) => href)
+    ranges[0].get(mountTime),
+  )
 
   const menuItems: EntityLinkMenuItem[] = [
     { label: 'Copy period start', copy: from.toISOString() },

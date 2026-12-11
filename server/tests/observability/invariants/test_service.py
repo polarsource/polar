@@ -176,6 +176,107 @@ class TestCheck:
             call.kwargs["timestamp"] for call in reactions_add_mock.call_args_list
         ] == ["1.1", "2.2"]
 
+    async def test_realert_says_still_failing(
+        self, session: AsyncSession, decoding_redis: Redis, mocker: MockerFixture
+    ) -> None:
+        mocker.patch.object(_TogglingInvariant, "failing_ids", ["a"])
+        post_message_mock = mocker.patch(
+            "polar.observability.invariants.service.slack_client.chat_post_message",
+            return_value=SLACK_RESPONSE,
+        )
+        start = datetime(2026, 1, 1, tzinfo=UTC)
+
+        with time_machine.travel(start, tick=False):
+            await invariant_service.check(session, decoding_redis, _TogglingInvariant)
+        with time_machine.travel(start + REALERT_INTERVAL, tick=False):
+            await invariant_service.check(session, decoding_redis, _TogglingInvariant)
+        with time_machine.travel(start + 2 * REALERT_INTERVAL, tick=False):
+            await invariant_service.check(session, decoding_redis, _TogglingInvariant)
+
+        first, second, third = (
+            call.kwargs for call in post_message_mock.call_args_list
+        )
+        assert first["blocks"][0]["text"]["text"] == (
+            ":rotating_light: Invariant Check Failed"
+        )
+        assert "Unresolved" not in str(first["blocks"])
+        assert second["blocks"][0]["text"]["text"] == (
+            ":repeat: Invariant Still Failing"
+        )
+        assert "still failing" in second["text"]
+        assert second["blocks"][1]["elements"][0]["text"] == (
+            f"Unresolved · failing since <!date^{int(start.timestamp())}"
+            f"^{{date_short_pretty}} at {{time}}|{start.isoformat()}> · 1 earlier alert"
+        )
+        assert "· 2 earlier alerts" in third["blocks"][1]["elements"][0]["text"]
+        assert (
+            f"<!date^{int(start.timestamp())}^"
+            in third["blocks"][1]["elements"][0]["text"]
+        )
+
+    async def test_new_failure_after_resolution_starts_fresh(
+        self, session: AsyncSession, decoding_redis: Redis, mocker: MockerFixture
+    ) -> None:
+        mocker.patch.object(_TogglingInvariant, "failing_ids", ["a"])
+        post_message_mock = mocker.patch(
+            "polar.observability.invariants.service.slack_client.chat_post_message",
+            return_value=SLACK_RESPONSE,
+        )
+        mocker.patch(
+            "polar.observability.invariants.service.slack_client.reactions_add"
+        )
+
+        await invariant_service.check(session, decoding_redis, _TogglingInvariant)
+        mocker.patch.object(_TogglingInvariant, "failing_ids", [])
+        await invariant_service.check(session, decoding_redis, _TogglingInvariant)
+        mocker.patch.object(_TogglingInvariant, "failing_ids", ["a"])
+        await invariant_service.check(session, decoding_redis, _TogglingInvariant)
+
+        assert post_message_mock.call_count == 2
+        assert post_message_mock.call_args.kwargs["blocks"][0]["text"]["text"] == (
+            ":rotating_light: Invariant Check Failed"
+        )
+
+    async def test_new_failure_after_unmarked_resolution_starts_fresh(
+        self, session: AsyncSession, decoding_redis: Redis, mocker: MockerFixture
+    ) -> None:
+        mocker.patch.object(_TogglingInvariant, "failing_ids", ["a"])
+        post_message_mock = mocker.patch(
+            "polar.observability.invariants.service.slack_client.chat_post_message",
+            side_effect=[
+                {"ok": True, "channel": "C123", "ts": "1.1"},
+                {"ok": True, "channel": "C123", "ts": "2.2"},
+                {"ok": True, "channel": "C123", "ts": "3.3"},
+            ],
+        )
+        reactions_add_mock = mocker.patch(
+            "polar.observability.invariants.service.slack_client.reactions_add",
+            side_effect=[Exception("Slack is down"), None, None],
+        )
+        start = datetime(2026, 1, 1, tzinfo=UTC)
+
+        with time_machine.travel(start, tick=False):
+            await invariant_service.check(session, decoding_redis, _TogglingInvariant)
+            mocker.patch.object(_TogglingInvariant, "failing_ids", [])
+            await invariant_service.check(session, decoding_redis, _TogglingInvariant)
+            mocker.patch.object(_TogglingInvariant, "failing_ids", ["a"])
+            await invariant_service.check(session, decoding_redis, _TogglingInvariant)
+        with time_machine.travel(start + REALERT_INTERVAL, tick=False):
+            await invariant_service.check(session, decoding_redis, _TogglingInvariant)
+            mocker.patch.object(_TogglingInvariant, "failing_ids", [])
+            await invariant_service.check(session, decoding_redis, _TogglingInvariant)
+
+        second, third = (call.kwargs for call in post_message_mock.call_args_list[1:])
+        assert second["blocks"][0]["text"]["text"] == (
+            ":rotating_light: Invariant Check Failed"
+        )
+        assert "Unresolved" not in str(second["blocks"])
+        assert third["blocks"][1]["elements"][0]["text"].endswith("· 1 earlier alert")
+        assert [
+            call.kwargs["timestamp"] for call in reactions_add_mock.call_args_list
+        ] == ["1.1", "1.1", "2.2", "3.3"]
+        assert not await decoding_redis.exists(_alert_key(_TogglingInvariant))
+
     async def test_notifies_when_failure_changes(
         self, session: AsyncSession, decoding_redis: Redis, mocker: MockerFixture
     ) -> None:
@@ -190,6 +291,9 @@ class TestCheck:
         await invariant_service.check(session, decoding_redis, _TogglingInvariant)
 
         assert post_message_mock.call_count == 2
+        assert post_message_mock.call_args.kwargs["blocks"][0]["text"]["text"] == (
+            ":rotating_light: Invariant Failure Changed"
+        )
 
     async def test_reacts_to_failure_messages_on_resolution(
         self, session: AsyncSession, decoding_redis: Redis, mocker: MockerFixture

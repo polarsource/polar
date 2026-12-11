@@ -1,7 +1,7 @@
 import hashlib
 import json
 from datetime import datetime, timedelta
-from typing import Any, TypedDict, cast
+from typing import Any, NotRequired, TypedDict, cast
 
 import structlog
 from pydantic import TypeAdapter, ValidationError
@@ -34,14 +34,47 @@ def _fingerprint(error: InvariantError) -> str:
     return hashlib.sha256(serialized.encode()).hexdigest()
 
 
-def _format_invariant_failure_payload(error: InvariantError) -> SlackPayload:
+class _SlackMessage(TypedDict):
+    channel: str
+    ts: str
+
+
+class _AlertState(TypedDict):
+    fingerprint: str
+    notified_at: datetime
+    messages: list[_SlackMessage]
+    failing_since: NotRequired[datetime]
+    resolved: NotRequired[bool]
+    alert_count: NotRequired[int]
+
+
+def _alert_count(state: _AlertState) -> int:
+    return state.get("alert_count", len(state["messages"]))
+
+
+def _slack_date(value: datetime) -> str:
+    return f"<!date^{int(value.timestamp())}^{{date_short_pretty}} at {{time}}|{value.isoformat()}>"
+
+
+def _format_invariant_failure_payload(
+    error: InvariantError, fingerprint: str, previous: _AlertState | None
+) -> SlackPayload:
     invariant_name = error.invariant.__name__
+    if previous is None:
+        title = ":rotating_light: Invariant Check Failed"
+        text = f":rotating_light: Invariant check `{invariant_name}` failed"
+    elif previous["fingerprint"] == fingerprint:
+        title = ":repeat: Invariant Still Failing"
+        text = f":repeat: Invariant check `{invariant_name}` is still failing"
+    else:
+        title = ":rotating_light: Invariant Failure Changed"
+        text = f":rotating_light: Invariant check `{invariant_name}` is failing differently"
     blocks: list[dict[str, Any]] = [
         {
             "type": "header",
             "text": {
                 "type": "plain_text",
-                "text": ":rotating_light: Invariant Check Failed",
+                "text": title,
                 "emoji": True,
             },
         },
@@ -75,23 +108,22 @@ def _format_invariant_failure_payload(error: InvariantError) -> SlackPayload:
             },
         },
     ]
-    return get_branded_slack_payload(
-        {
-            "text": f":rotating_light: Invariant check `{invariant_name}` failed",
-            "blocks": blocks,
-        }
-    )
-
-
-class _SlackMessage(TypedDict):
-    channel: str
-    ts: str
-
-
-class _AlertState(TypedDict):
-    fingerprint: str
-    notified_at: datetime
-    messages: list[_SlackMessage]
+    if previous is not None:
+        status = ["Unresolved"]
+        if "failing_since" in previous:
+            status.append(f"failing since {_slack_date(previous['failing_since'])}")
+        if earlier_alerts := _alert_count(previous):
+            status.append(
+                f"{earlier_alerts} earlier alert{'s' if earlier_alerts > 1 else ''}"
+            )
+        blocks.insert(
+            1,
+            {
+                "type": "context",
+                "elements": [{"type": "mrkdwn", "text": " · ".join(status)}],
+            },
+        )
+    return get_branded_slack_payload({"text": text, "blocks": blocks})
 
 
 _alert_state_adapter = TypeAdapter(_AlertState)
@@ -158,25 +190,33 @@ class InvariantService:
                     "Failed to read invariant alert state, notifying anyway",
                     invariant=invariant_cls.__name__,
                 )
-            if not _should_notify(state, fingerprint):
+            ongoing = None if state is None or state.get("resolved") else state
+            if not _should_notify(ongoing, fingerprint):
                 log.debug(
                     "Invariant failure already notified",
                     invariant=invariant_cls.__name__,
                 )
                 return
-            message = await self._notify(_format_invariant_failure_payload(e))
+            message = await self._notify(
+                _format_invariant_failure_payload(e, fingerprint, ongoing)
+            )
             if message is None:
                 return
+            now = utc_now()
+            new_state: _AlertState = {
+                "fingerprint": fingerprint,
+                "notified_at": now,
+                "messages": [*(state["messages"] if state else []), message],
+                "alert_count": 1,
+            }
+            if ongoing is None:
+                new_state["failing_since"] = now
+            else:
+                new_state["alert_count"] += _alert_count(ongoing)
+                if "failing_since" in ongoing:
+                    new_state["failing_since"] = ongoing["failing_since"]
             try:
-                await _store_alert_state(
-                    redis,
-                    alert_key,
-                    {
-                        "fingerprint": fingerprint,
-                        "notified_at": utc_now(),
-                        "messages": [*(state["messages"] if state else []), message],
-                    },
-                )
+                await _store_alert_state(redis, alert_key, new_state)
             except RedisError:
                 log.exception(
                     "Failed to store invariant alert state",
@@ -198,7 +238,9 @@ class InvariantService:
             try:
                 if unmarked:
                     await _store_alert_state(
-                        redis, alert_key, {**state, "messages": unmarked}
+                        redis,
+                        alert_key,
+                        {**state, "messages": unmarked, "resolved": True},
                     )
                 else:
                     await redis.delete(alert_key)

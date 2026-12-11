@@ -4,7 +4,7 @@ import contextlib
 import json
 import uuid
 from collections.abc import Generator, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 import pycountry
@@ -39,10 +39,10 @@ MIN_SEARCH_LENGTH = 3
 DeletedFilter = Literal["exclude", "include", "only"]
 
 
+REVIEW_WAIT_DAYS = 3
 REVIEW_AGE_BUCKETS: tuple[tuple[str, int | None], ...] = (
-    ("0–1 days", 1),
-    ("2–3 days", 3),
-    ("4–7 days", 7),
+    (f"0–{REVIEW_WAIT_DAYS - 1} days", REVIEW_WAIT_DAYS - 1),
+    (f"{REVIEW_WAIT_DAYS}–7 days", 7),
     ("8–14 days", 14),
     ("15+ days", None),
 )
@@ -87,16 +87,20 @@ class OrganizationListView:
         result = await self.session.execute(stmt)
         return {row.status: row.count for row in result}  # type: ignore[misc]
 
-    async def get_longest_in_review(self, limit: int) -> Sequence[Organization]:
+    async def get_longest_in_review(
+        self, min_days: int, limit: int
+    ) -> Sequence[Organization]:
+        in_review_since = func.coalesce(
+            Organization.status_updated_at, Organization.created_at
+        )
         stmt = (
             select(Organization)
             .where(
                 Organization.status == OrganizationStatus.REVIEW,
                 Organization.deleted_at.is_(None),
+                in_review_since <= func.now() - timedelta(days=min_days),
             )
-            .order_by(
-                func.coalesce(Organization.status_updated_at, Organization.created_at)
-            )
+            .order_by(in_review_since)
             .limit(limit)
         )
         return (await self.session.scalars(stmt)).all()

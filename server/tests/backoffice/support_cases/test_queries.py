@@ -413,6 +413,44 @@ class TestCasesStatementQueueFilters:
         assert [row[0].id for row in overdue_rows] == [overdue.id]
         assert [row[0].id for row in day_rows] == [later.id]
 
+    async def test_waiting_counts_from_the_first_unanswered_message(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        now = datetime.now(UTC)
+        merchant = SupportCaseMessageAuthorKind.merchant
+        platform = SupportCaseMessageAuthorKind.platform
+        nudged = await create_dispute_case(
+            save_fixture, organization, customer, product, payment_processor_id="a"
+        )
+        answered = await create_dispute_case(
+            save_fixture, organization, customer, product, payment_processor_id="b"
+        )
+        for case, author_kind, days_ago in (
+            (nudged, merchant, 3),
+            (nudged, merchant, 0),
+            (answered, merchant, 5),
+            (answered, platform, 4),
+            (answered, merchant, 1),
+        ):
+            await save_fixture(
+                SupportCaseMessage(
+                    case=case,
+                    type=SupportCaseMessageType.chat,
+                    author_kind=author_kind,
+                    audience=[SupportCaseAudience.merchant],
+                    created_at=now - timedelta(days=days_ago),
+                )
+            )
+
+        rows = await _rows(session, organization_id=organization.id, waiting="2")
+
+        assert [row[0].id for row in rows] == [nudged.id]
+
     async def test_dispute_status_and_search(
         self,
         session: AsyncSession,

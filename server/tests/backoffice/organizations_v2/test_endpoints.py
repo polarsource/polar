@@ -976,19 +976,19 @@ class TestListDaysInStatus:
         organization: Organization,
         organization_second: Organization,
     ) -> None:
-        organization.status_updated_at = datetime.now(UTC) - timedelta(days=2, hours=12)
+        organization.status_updated_at = datetime.now(UTC) - timedelta(days=5)
         await save_fixture(organization)
-        organization_second.status_updated_at = datetime.now(UTC) - timedelta(days=5)
+        organization_second.status_updated_at = datetime.now(UTC) - timedelta(days=9)
         await save_fixture(organization_second)
 
         response = await backoffice_client.get(
-            "/organizations/", params={"days_in_status": "2-3"}
+            "/organizations/", params={"days_in_status": "3-7"}
         )
 
         assert response.status_code == 200
         assert organization.display_name in response.text
         assert organization_second.display_name not in response.text
-        assert ">2–3 days<" in response.text
+        assert ">3–7 days<" in response.text
 
 
 @pytest.mark.anyio

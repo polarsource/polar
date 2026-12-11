@@ -7,11 +7,12 @@ dispute's order to find the owning org.
 """
 
 from collections.abc import Sequence
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any, cast
 from uuid import UUID
 
-from sqlalchemy import Select, and_, func, or_, select
+from sqlalchemy import ScalarSelect, Select, and_, func, or_, select
+from sqlalchemy.orm import aliased
 
 from polar.models import BackofficeUser, Dispute, Organization
 from polar.models.dispute import EVIDENCE_REVIEW_MARGIN, DisputeStatus
@@ -19,6 +20,7 @@ from polar.models.support_case import (
     DisputeSupportCase,
     SupportCase,
     SupportCaseMessage,
+    SupportCaseMessageAuthorKind,
     SupportCaseMessageType,
     SupportCaseParticipant,
     SupportCaseParticipantKind,
@@ -64,6 +66,7 @@ def cases_statement(
     self_service: str = "all",
     dispute_status: str = "all",
     due: str = "all",
+    waiting: str = "all",
     query: str | None = None,
     sort: str = "recency",
 ) -> Select[Row]:
@@ -74,7 +77,9 @@ def cases_statement(
     (enabled/disabled/all, on the org's ``disputes_enabled`` flag) narrow the
     set, as do ``dispute_status`` (a ``DisputeStatus`` value), ``due`` (soon:
     a response is owed within the review margin; past_due: the deadline has
-    passed; an ISO date: a response is owed by that UTC day) and ``query`` (organization name or slug, or the processor's
+    passed; an ISO date: a response is owed by that UTC day), ``waiting`` (a
+    number of days: a participant has gone at least that long without a reply
+    from the platform) and ``query`` (organization name or slug, or the processor's
     dispute id); ``sort`` is pure recency, oldest first, support tier first, or
     the dispute evidence deadline soonest-first (rows without one last), each
     with recency as the tiebreaker.
@@ -178,6 +183,10 @@ def cases_statement(
         statement = statement.where(
             response_owed, ~past_due, func.date(Dispute.evidence_due_by) == due_date
         )
+    if waiting.isdecimal():
+        statement = statement.where(
+            _waiting_since() <= func.now() - timedelta(days=int(waiting))
+        )
     if query:
         statement = statement.where(
             or_(
@@ -208,6 +217,39 @@ def parse_due_date(due: str) -> date | None:
         return date.fromisoformat(due)
     except ValueError:
         return None
+
+
+def _waiting_since() -> ScalarSelect[datetime]:
+    reply = aliased(SupportCaseMessage)
+    last_platform_reply = (
+        select(func.max(reply.created_at))
+        .where(
+            reply.case_id == SupportCase.id,
+            func.cardinality(reply.audience) > 0,
+            reply.author_kind == SupportCaseMessageAuthorKind.platform,
+        )
+        .correlate(SupportCase)
+        .scalar_subquery()
+    )
+    return (
+        select(func.min(SupportCaseMessage.created_at))
+        .where(
+            SupportCaseMessage.case_id == SupportCase.id,
+            func.cardinality(SupportCaseMessage.audience) > 0,
+            SupportCaseMessage.author_kind.notin_(
+                [
+                    SupportCaseMessageAuthorKind.platform,
+                    SupportCaseMessageAuthorKind.system,
+                ]
+            ),
+            or_(
+                last_platform_reply.is_(None),
+                SupportCaseMessage.created_at > last_platform_reply,
+            ),
+        )
+        .correlate(SupportCase)
+        .scalar_subquery()
+    )
 
 
 def dispute_deadlines_statement(days: int) -> Select[date, int]:

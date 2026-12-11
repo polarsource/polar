@@ -14,7 +14,9 @@ import {
   FormLabel,
   FormMessage,
 } from '@polar-sh/ui/components/ui/form'
-import { useCallback, useState } from 'react'
+import { addDays, startOfDay } from 'date-fns'
+import { useCallback } from 'react'
+import { useMountTime } from '@polar-sh/ui/hooks/useMountTime'
 import { useForm } from 'react-hook-form'
 import { toast } from '../Toast/use-toast'
 import { subscriptionUpdateValidationDiscriminators } from './utils'
@@ -28,12 +30,7 @@ export const UpdateSubscriptionBillingPeriodForm = ({
 }) => {
   const updateSubscription = useUpdateSubscription(subscription.id)
 
-  const [minDate] = useState<Date>(() => {
-    const tomorrow = new Date()
-    tomorrow.setHours(0, 0, 0, 0)
-    tomorrow.setDate(tomorrow.getDate() + 1)
-    return tomorrow
-  })
+  const minDate = addDays(startOfDay(useMountTime()), 1)
 
   const form = useForm<schemas['SubscriptionUpdateBillingPeriod']>({
     defaultValues: {

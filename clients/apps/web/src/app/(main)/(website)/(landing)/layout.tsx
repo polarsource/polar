@@ -47,7 +47,7 @@ const jsonLd = {
   ],
 }
 
-export default function Layout({ children }: PropsWithChildren) {
+export default async function Layout({ children }: PropsWithChildren) {
   return (
     <>
       <HomepageAgentSignupHint />
@@ -58,7 +58,7 @@ export default function Layout({ children }: PropsWithChildren) {
           __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c'),
         }}
       />
-      <LandingLayout>{children}</LandingLayout>
+      <LandingLayout year={new Date().getFullYear()}>{children}</LandingLayout>
     </>
   )
 }

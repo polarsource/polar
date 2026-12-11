@@ -8,6 +8,7 @@ import { Box } from '@/components/Shared/Box'
 import { Tabs, TabsList, TabsTrigger } from '@/components/Shared/Tabs'
 import { useTheme } from '@/design-system/useTheme'
 import { useMetrics } from '@/hooks/polar/metrics'
+import { useMountTime } from '@/hooks/useMountTime'
 import { OrganizationContext } from '@/providers/OrganizationProvider'
 import { schemas } from '@polar-sh/client'
 import { FlashList } from '@shopify/flash-list'
@@ -21,7 +22,7 @@ export default function Index() {
   const [selectedTimeInterval, setSelectedTimeInterval] =
     useState<keyof ReturnType<typeof timeRange>>('30d')
 
-  const [now] = useState(() => new Date())
+  const now = useMountTime()
 
   const { startDate, endDate } = useMemo(() => {
     if (!organization) {

@@ -22,7 +22,8 @@ import {
   FormLabel,
   FormMessage,
 } from '@polar-sh/ui/components/ui/form'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect } from 'react'
+import { useMountTime } from '@polar-sh/ui/hooks/useMountTime'
 import { useForm } from 'react-hook-form'
 import { toast } from '../Toast/use-toast'
 import { SettingsGroup } from './SettingsGroup'
@@ -99,7 +100,7 @@ const PersonalInformationSettings = () => {
     }
   }, [currentUser, reset])
 
-  const [currentYear] = useState(() => new Date().getFullYear())
+  const currentYear = useMountTime().getFullYear()
   const years = Array.from({ length: 100 }, (_, i) =>
     String(currentYear - 18 - i),
   )

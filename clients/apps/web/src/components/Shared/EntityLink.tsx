@@ -14,7 +14,7 @@ import {
   ShortText,
 } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
-import { type ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { PANEL_CLASS } from './Toolbar/ToolbarFilterMenu'
 import {
@@ -140,7 +140,9 @@ export const EntityLink = ({
   kind: EntityKind
   // In place of the kind's own mark, for a kind whose entities differ.
   icon?: EntityIcon
-  href: string
+  // A function is worked out again as the link is pressed, for a place that
+  // depends on when it is followed.
+  href: string | (() => string)
   menuItems?: EntityLinkMenuItem[]
   // Leaves the mark out, where the column already says what the name is.
   minimal?: boolean
@@ -158,9 +160,16 @@ export const EntityLink = ({
   const Icon = icon ?? kindIcon
   const popupSide = usePopupSide()
   const hasMenu = menuItems != null && menuItems.length > 0
+  const [pressedHref, setPressedHref] = useState(() =>
+    typeof href === 'function' ? href() : href,
+  )
+  const updateHref =
+    typeof href === 'function' ? () => setPressedHref(href()) : undefined
   const link = (
     <Link
-      href={href}
+      href={typeof href === 'function' ? pressedHref : href}
+      onPointerDown={updateHref}
+      onKeyDown={updateHref}
       className={`${LINK_CLASS} ${hasMenu ? 'pr-1' : 'pr-1.5'}`}
     >
       {!minimal && <Icon className={`${ICON_CLASS} ${hover}`} aria-hidden />}

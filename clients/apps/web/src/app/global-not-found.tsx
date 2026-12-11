@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 }
 
-export default function GlobalNotFound() {
+export default async function GlobalNotFound() {
   return (
     <html
       lang="en"
@@ -45,7 +45,7 @@ export default function GlobalNotFound() {
                 {CONFIG.IS_SANDBOX && <SandboxBanner />}
                 <Suspense>
                   <PolarThemeProvider>
-                    <LandingLayout>
+                    <LandingLayout year={new Date().getFullYear()}>
                       <NotFound />
                     </LandingLayout>
                   </PolarThemeProvider>

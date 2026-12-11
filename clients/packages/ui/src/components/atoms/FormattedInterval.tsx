@@ -1,5 +1,6 @@
 import { isSameDay } from 'date-fns/isSameDay'
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
+import { useMountTime } from '@/hooks/useMountTime'
 
 interface FormattedIntervalProps {
   startDatetime: Date | string
@@ -14,7 +15,7 @@ const FormattedInterval: React.FC<FormattedIntervalProps> = ({
   locale = 'en-US',
   hideCurrentYear = true,
 }) => {
-  const [currentYear] = useState(() => new Date().getFullYear())
+  const currentYear = useMountTime().getFullYear()
 
   const formatted = useMemo(() => {
     const startDate = new Date(startDatetime)

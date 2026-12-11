@@ -1,9 +1,9 @@
 import LandingLayout from '@/components/Landing/LandingLayout'
 import { NotFound } from '@/components/Landing/NotFound'
 
-export default function MainNotFound() {
+export default async function MainNotFound() {
   return (
-    <LandingLayout>
+    <LandingLayout year={new Date().getFullYear()}>
       <NotFound />
     </LandingLayout>
   )

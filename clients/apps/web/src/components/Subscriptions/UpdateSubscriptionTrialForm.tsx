@@ -14,7 +14,9 @@ import {
   FormLabel,
   FormMessage,
 } from '@polar-sh/ui/components/ui/form'
+import { addDays, startOfDay } from 'date-fns'
 import { useCallback, useState } from 'react'
+import { useMountTime } from '@polar-sh/ui/hooks/useMountTime'
 import { useForm, useFormState } from 'react-hook-form'
 import { ConfirmModal } from '../Modal/ConfirmModal'
 import { useModal } from '../Modal/useModal'
@@ -36,12 +38,7 @@ export const UpdateSubscriptionTrialForm = ({
     isShown: isConfirmModalShown,
   } = useModal()
 
-  const [minDate] = useState<Date>(() => {
-    const tomorrow = new Date()
-    tomorrow.setHours(0, 0, 0, 0)
-    tomorrow.setDate(tomorrow.getDate() + 1)
-    return tomorrow
-  })
+  const minDate = addDays(startOfDay(useMountTime()), 1)
 
   const form = useForm<schemas['SubscriptionUpdateBase']>({
     defaultValues: {

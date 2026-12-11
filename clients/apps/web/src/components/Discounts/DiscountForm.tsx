@@ -30,7 +30,8 @@ import {
   FormLabel,
   FormMessage,
 } from '@polar-sh/ui/components/ui/form'
-import React, { useCallback, useState } from 'react'
+import React, { useCallback } from 'react'
+import { useMountTime } from '@polar-sh/ui/hooks/useMountTime'
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form'
 import { CurrencySelector } from '../CurrencySelector'
 import ProductSelect from '../Products/ProductSelect'
@@ -63,7 +64,7 @@ const DiscountForm: React.FC<DiscountFormProps> = ({
     name: 'duration',
   }) as schemas['DiscountDuration']
 
-  const [now] = useState(() => new Date())
+  const now = useMountTime()
   const startsAt = useWatch({ control, name: 'starts_at' })
   const endsAt = useWatch({ control, name: 'ends_at' })
 

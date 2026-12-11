@@ -3909,6 +3909,33 @@ class TestRevoke:
             period_start=subscription.current_period_start.isoformat(),
         )
 
+    async def test_past_due_does_not_settle_usage(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        enqueue_job_mock: MagicMock,
+        product_recurring_metered: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_subscription(
+            save_fixture,
+            product=product_recurring_metered,
+            customer=customer,
+            status=SubscriptionStatus.past_due,
+        )
+
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            await subscription_service.revoke(
+                session, ctx, subscription, bill_usage=True
+            )
+
+        assert not any(
+            call.args and call.args[0] == "order.create_meter_cycle_order"
+            for call in enqueue_job_mock.call_args_list
+        )
+
     async def test_does_not_settle_usage_by_default(
         self,
         session: AsyncSession,

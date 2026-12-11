@@ -105,7 +105,7 @@ The amount is in cents, not dollars: `150` is $1.50, and `0.0014` is $0.000014. 
 | `input_tokens` | Yes | Input tokens |
 | `output_tokens` | Yes | Output tokens |
 | `total_tokens` | Yes | Total tokens |
-| `cached_input_tokens` | No | Deprecated. Input tokens served from cache (emitted as `0` by the LLM strategy when unreported). |
+| `cached_input_tokens` | No | Deprecated. Input tokens served from cache. Use `cache_read_input_tokens` instead. |
 | `uncached_input_tokens` | No | Input tokens neither read from nor written to the prompt cache |
 | `cache_read_input_tokens` | No | Input tokens read from the prompt cache. Use this for new meters; omitted when unreported. |
 | `cache_write_input_tokens` | No | Input tokens written to the prompt cache (all retention tiers) |

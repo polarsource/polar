@@ -1,11 +1,11 @@
 ---
 title: "Track LLM tokens"
-description: "Send token usage for every LLM call from TypeScript or Python, record its cost by hand or from the Vercel AI Gateway or OpenRouter, and create a meter that sums it."
+description: "Send token usage for every LLM call from TypeScript or Python, record its cost by hand or from a gateway like the Vercel AI Gateway, OpenRouter or Router, and create a meter that sums it."
 ---
 
 To track LLM usage, send one event per model call with its token counts, and create a meter that sums them. Bill for the meter, or use it only to see what each customer consumes and costs you. This page shows both, plus how to record what each call cost you.
 
-The examples use the sandbox and API version `2026-10`, with the sample customer `user_123` and the event name `ai_usage`. See [Usage](/concepts/usage) for how events and meters work.
+The examples use the sandbox and API version `2027-01`, with the sample customer `user_123` and the event name `ai_usage`. See [Usage](/concepts/usage) for how events and meters work.
 
 ## TypeScript
 
@@ -18,12 +18,12 @@ The LLM strategy from `@polar-sh/ingestion` wraps the model or client you alread
 | [OpenAI SDK](#openai-sdk) | 7.x | An `OpenAI` client |
 | [Anthropic SDK](#anthropic-sdk) | 0.130 and later | An `Anthropic` client |
 
-Requires Node.js 24 or later and `@polar-sh/sdk` 1.4.0 or later. Strategies for S3, streams and timings are on [Ingestion strategies](/features/usage-based-billing/ingestion-strategies/ingestion-strategy).
+Requires Node.js 24 or later and `@polar-sh/sdk` 1.4.0 or later. Strategies for S3 and streams are on [Ingestion strategies](/features/usage-based-billing/ingestion-strategies/ingestion-strategy).
 
 Every example imports one shared Polar client. It queues events and sends them to Polar in batches:
 
 ```typescript polar.ts
-import { createPolar } from "@polar-sh/sdk/2026-10";
+import { createPolar } from "@polar-sh/sdk/2027-01";
 
 export const polar = createPolar({
   accessToken: process.env.POLAR_ACCESS_TOKEN!,
@@ -54,7 +54,7 @@ const llm = Ingestion(polar)
 export async function POST(request: Request) {
   const { prompt }: { prompt: string } = await request.json();
 
-  const model = llm.client({ externalCustomerId: "user_123" });
+  const model = llm.client({ external_customer_id: "user_123" });
   const { text } = await generateText({ model, prompt });
 
   after(() => polar.flush());
@@ -88,7 +88,7 @@ const llm = Ingestion(polar)
 export async function POST(request: Request) {
   const { messages, threadId } = await request.json();
 
-  const adapter = llm.client({ externalCustomerId: "user_123" });
+  const adapter = llm.client({ external_customer_id: "user_123" });
   const { text } = await chat({ adapter, threadId, messages, stream: false });
 
   after(() => polar.flush());
@@ -96,6 +96,8 @@ export async function POST(request: Request) {
   return Response.json({ text });
 }
 ```
+
+A run that fails after the provider answered still sends the tokens it used, when the adapter reports them.
 
 ### OpenAI SDK
 
@@ -119,7 +121,7 @@ const llm = Ingestion(polar)
 export async function POST(request: Request) {
   const { prompt }: { prompt: string } = await request.json();
 
-  const openai = llm.client({ externalCustomerId: "user_123" });
+  const openai = llm.client({ external_customer_id: "user_123" });
   const response = await openai.responses.create({ model: "gpt-4o", input: prompt });
 
   after(() => polar.flush());
@@ -154,7 +156,7 @@ const llm = Ingestion(polar)
 export async function POST(request: Request) {
   const { prompt }: { prompt: string } = await request.json();
 
-  const anthropic = llm.client({ externalCustomerId: "user_123" });
+  const anthropic = llm.client({ external_customer_id: "user_123" });
   const text = await anthropic.messages
     .stream({
       model: "claude-sonnet-5-5",
@@ -173,22 +175,22 @@ Anthropic reports cache reads and writes apart from the input tokens. The strate
 
 A streamed message sends its event when it finishes, so a stream you abort sends nothing. Token counting and message batches send nothing either. The Bedrock and Vertex clients are untested.
 
-### The event it sends
+## The event it sends
 
 ```json Event
 {
   "name": "ai_usage",
   "external_customer_id": "user_123",
   "metadata": {
+    "strategy": "LLM",
     "_llm": {
       "vendor": "openai.responses",
       "model": "gpt-4.1-nano",
       "input_tokens": 58,
-      "cached_input_tokens": 0,
-      "output_tokens": 19,
-      "total_tokens": 77,
       "uncached_input_tokens": 58,
       "cache_read_input_tokens": 0,
+      "output_tokens": 19,
+      "total_tokens": 77,
       "reasoning_output_tokens": 0
     }
   }
@@ -196,8 +198,6 @@ A streamed message sends its event when it finishes, so a stream you abort sends
 ```
 
 `vendor` is the AI SDK provider ID for an AI SDK model, the adapter's provider for TanStack AI, and `openai` or `anthropic` for those clients. The `_llm` object is what Polar reads for the **By Model** and **By Vendor** views in [Cost insights](/features/cost-insights/introduction).
-
-The event also carries camelCase copies of the token counts at the top level of `metadata`, like `totalTokens`. They stay for backwards compatibility, so meter on the `_llm` fields.
 
 When a provider reports prompt caching or reasoning usage, `_llm` breaks those counts out alongside the totals:
 
@@ -209,9 +209,9 @@ When a provider reports prompt caching or reasoning usage, `_llm` breaks those c
 | `cache_write_1h_input_tokens` | Subset of `cache_write_input_tokens` written with 1-hour retention |
 | `reasoning_output_tokens` | Subset of `output_tokens` spent on reasoning |
 
-`input_tokens` equals `uncached_input_tokens` + `cache_read_input_tokens` + `cache_write_input_tokens`, with any omitted key counting as `0`. Counts the provider doesn't report are omitted rather than sent as `0` (for example, OpenAI doesn't report cache writes). `cached_input_tokens` is still sent for backwards compatibility with existing meters, but new meters should use `cache_read_input_tokens`.
+`input_tokens` equals `uncached_input_tokens` + `cache_read_input_tokens` + `cache_write_input_tokens`, with any omitted key counting as `0`. `uncached_input_tokens` is always sent. The other counts are omitted when the provider doesn't report them, rather than sent as `0` (for example, OpenAI doesn't report cache writes).
 
-These breakdown keys require API version `2027-01`, so import `createPolar` from `@polar-sh/sdk/2027-01`. Older versions drop them.
+These breakdown keys require API version `2027-01`, which the examples use. Older versions drop them.
 
 ## Record the cost
 
@@ -221,12 +221,13 @@ Record what each call cost you, and [Cost insights](/features/cost-insights/intr
 
 A **gateway** is a service between your app and the model providers. It calls the model for you and bills you for each call. It knows what it charged, including cache discounts and tools it ran for you, like web search. The strategy copies that amount onto the event.
 
-You don't keep a price table. The cost stays right when a provider changes its prices or you switch models. The strategy reads the cost from two gateways:
+You don't keep a price table. The cost stays right when a provider changes its prices or you switch models. The strategy reads the cost from three gateways:
 
 | Gateway | You wrap |
 | --- | --- |
 | [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) | An AI SDK model from `gateway()` |
-| [OpenRouter](https://openrouter.ai) | A model from `@openrouter/ai-sdk-provider` on AI SDK 6 or later, or an `OpenAI` client pointed at OpenRouter |
+| [OpenRouter](https://openrouter.ai) | A model from `@openrouter/ai-sdk-provider` on AI SDK 6 or later, a TanStack AI adapter like `openRouterText()` from `@tanstack/ai-openrouter`, or an `OpenAI` client pointed at OpenRouter |
+| [Router](https://docs.router.com/) | An `@ai-sdk/openai` model on AI SDK 6 or later, or an `OpenAI` client, pointed at Router's Responses API |
 
 <CodeGroup>
 ```typescript Vercel AI Gateway
@@ -259,17 +260,32 @@ const llm = Ingestion(polar)
   .strategy(new LLMStrategy(openrouter))
   .ingest("ai_usage");
 ```
+
+```typescript Router
+import { createOpenAI } from "@ai-sdk/openai";
+
+const router = createOpenAI({
+  name: "router",
+  baseURL: "https://api.router.com/v1",
+  apiKey: process.env.ROUTER_API_KEY,
+});
+
+const llm = Ingestion(polar)
+  .strategy(new LLMStrategy(router("gpt-5-mini")))
+  .ingest("ai_usage");
+```
 </CodeGroup>
 
 No `.cost()` needed. Call `.client()` and use the result as in the examples above.
 
-The two gateways differ when you use your own provider key. The Vercel AI Gateway charges nothing for the call, so the event has no cost. OpenRouter charges only its fee, and reports what the provider charged next to it. The strategy adds the two together. If OpenRouter doesn't report the provider's charge, the event gets no `_cost`. The fee alone would make the call look cheaper than it was.
+The gateways differ when you use your own provider key. The Vercel AI Gateway charges nothing for the call, so the event has no cost. OpenRouter charges only its fee, and reports what the provider charged next to it. The strategy adds the two together. If OpenRouter doesn't report the provider's charge, the event gets no `_cost`. The fee alone would make the call look cheaper than it was. Router reports the provider's list price, so the event has a cost either way.
 
 A few setups get no reported cost. Use `.cost()` for these:
 
 - An OpenAI or Anthropic client pointed at the Vercel AI Gateway. Only an AI SDK model gets the cost back.
 - `@openrouter/ai-sdk-provider` on AI SDK 5, which doesn't expose raw usage data to detect BYOK calls.
-- TanStack AI adapters.
+- A TanStack AI adapter that doesn't report a cost.
+- Router's Chat Completions and Anthropic Messages APIs. Router reports a cost only on its Responses API.
 
 ### Set it yourself
 
@@ -285,19 +301,20 @@ const prices: Record<string, { input: number; cachedInput: number; output: numbe
 const llm = Ingestion(polar)
   .strategy(new LLMStrategy(new OpenAI()))
   .cost((ctx) => {
-    const price = prices[ctx.model];
+    const { model, inputTokens, cacheReadInputTokens = 0, outputTokens } = ctx._llm;
+    const price = prices[model];
     if (!price) return { amount: 0, currency: "usd" };
 
-    const uncached = (ctx.inputTokens - ctx.cachedInputTokens) * price.input;
-    const cached = ctx.cachedInputTokens * price.cachedInput;
-    const output = ctx.outputTokens * price.output;
+    const uncached = (inputTokens - cacheReadInputTokens) * price.input;
+    const cached = cacheReadInputTokens * price.cachedInput;
+    const output = outputTokens * price.output;
 
     return { amount: (uncached + cached + output) / 1_000_000, currency: "usd" };
   })
   .ingest("ai_usage");
 ```
 
-Use your provider's current rates. `inputTokens` includes the cached tokens, which providers bill at a lower rate. Anthropic bills cache writes above the input rate (1.25x for a 5-minute cache, 2x for a 1-hour cache). To price cached or reasoning tokens at their own rates, read them from `ctx._llm` in camelCase (`uncachedInputTokens`, `cacheReadInputTokens`, `cacheWriteInputTokens`, `cacheWrite1hInputTokens`, `reasoningOutputTokens`). Any field the provider didn't report is `undefined`.
+Use your provider's current rates. `ctx._llm` holds the token counts in camelCase. `inputTokens` includes the cached tokens, which providers bill at a lower rate. Anthropic bills cache writes above the input rate (1.25x for a 5-minute cache, 2x for a 1-hour cache). To price those at their own rates, read `uncachedInputTokens`, `cacheReadInputTokens`, `cacheWriteInputTokens`, `cacheWrite1hInputTokens` and `reasoningOutputTokens`. Any of these but `uncachedInputTokens` is `undefined` when the provider didn't report it.
 
 ## Python: PydanticAI
 
@@ -318,7 +335,7 @@ from pydantic_ai import Agent
 
 from my_app.auth import User
 from polar.integrations.fastapi import PolarDependency, PolarMiddleware
-from polar.v2026_10 import PolarAsync
+from polar.v2027_01 import PolarAsync
 
 app = FastAPI()
 app.add_middleware(
@@ -349,7 +366,7 @@ async def answer(question: Question, user: User, polar: PolarClient) -> dict[str
                 "vendor": "openai",
                 "model": "gpt-4.1-nano",
                 "input_tokens": usage.input_tokens,
-                "cached_input_tokens": usage.cache_read_tokens,
+                "cache_read_input_tokens": usage.cache_read_tokens,
                 "output_tokens": usage.output_tokens,
                 "total_tokens": usage.total_tokens,
             },
@@ -366,11 +383,10 @@ Without FastAPI, open the client yourself with `async with PolarAsync(...) as po
 
 This uses PydanticAI 2.x, where `result.usage` is a property. To record the cost, add `"_cost": {"amount": ..., "currency": "usd"}` next to `_llm`, with the amount in cents.
 
-To include [cached and reasoning tokens](#the-event-it-sends), import `PolarAsync` from `polar.v2027_01` and add the breakdown fields to `_llm` (requires PydanticAI 2.58+, which defaults unreported counts to `0`):
+To include the rest of the [cached and reasoning tokens](#the-event-it-sends), add the breakdown fields to `_llm` (requires PydanticAI 2.58+, which defaults unreported counts to `0`):
 
 ```python
 "uncached_input_tokens": usage.input_tokens - usage.cache_read_tokens - usage.cache_write_tokens,
-"cache_read_input_tokens": usage.cache_read_tokens,
 "cache_write_input_tokens": usage.cache_write_tokens,
 "cache_write_1h_input_tokens": usage.cache_write_1h_tokens,
 "reasoning_output_tokens": usage.output_reasoning_tokens,
@@ -420,14 +436,14 @@ polar meters quantities <meter-id> --external-customer-id user_123 \
 ```
 
 <Visibility for="agents">
-  The TypeScript LLM strategy sends `_llm` in snake_case (`input_tokens`, `cached_input_tokens`, `output_tokens`, `total_tokens`) plus camelCase copies at the top level of `metadata`. The breakdown keys (`uncached_input_tokens`, `cache_read_input_tokens`, `cache_write_input_tokens`, `cache_write_1h_input_tokens`, `reasoning_output_tokens`) are only in `_llm`, require a client on API version 2027-01, and are omitted when unreported by the provider. Meter on `_llm.total_tokens` so TypeScript and Python events share one meter. Pass one shared `createPolar` client to `Ingestion()` and flush it before a serverless function returns. With a Vercel AI Gateway or OpenRouter model, skip `.cost()`. In Python, send events with `await polar.track(...)` on a `PolarAsync` client, using `PolarMiddleware` and `PolarDependency[PolarAsync]` in FastAPI. Never pass `customerId: "xxx"` placeholders: use the app's user ID as `externalCustomerId`. Use the sandbox until the user says otherwise.
+  The TypeScript LLM strategy sends the usage only in `_llm`, in snake_case (`input_tokens`, `uncached_input_tokens`, `output_tokens`, `total_tokens`, plus `cache_read_input_tokens`, `cache_write_input_tokens`, `cache_write_1h_input_tokens` and `reasoning_output_tokens` when the provider reports them). The breakdown keys require a client on API version 2027-01. Meter on `_llm.total_tokens` so TypeScript and Python events share one meter. Pass one shared `createPolar` client to `Ingestion()` and flush it before a serverless function returns. With a Vercel AI Gateway, OpenRouter or Router model, skip `.cost()`. In Python, send events with `await polar.track(...)` on a `PolarAsync` client, using `PolarMiddleware` and `PolarDependency[PolarAsync]` in FastAPI. `client()` takes snake_case keys only since `@polar-sh/ingestion` 1.1.0: pass the app's user ID as `external_customer_id`, never `externalCustomerId` or a `customer_id: "xxx"` placeholder. Use the sandbox until the user says otherwise.
 </Visibility>
 
 ## Learn more
 
 | Resource | Description |
 | --- | --- |
-| [Ingestion strategies](/features/usage-based-billing/ingestion-strategies/ingestion-strategy) | S3, stream, timing and OpenTelemetry strategies |
+| [Ingestion strategies](/features/usage-based-billing/ingestion-strategies/ingestion-strategy) | S3, stream and OpenTelemetry strategies |
 | [Send events](/features/usage-based-billing/event-ingestion) | Event fields, batching and limits |
 | [Meters](/features/usage-based-billing/meters) | Filters, aggregations and units |
 | [Usage-based pricing](/features/usage-based-billing/billing) | Charge per token |

@@ -9,8 +9,7 @@ An **ingestion strategy** wraps a client you already use, like an LLM client, an
 | --- | --- | --- |
 | [LLM](/features/usage-based-billing/ingestion-strategies/llm-strategy) | An AI SDK model, a TanStack AI adapter, or an OpenAI or Anthropic client | Input, output and total tokens |
 | [S3](#s3) | An AWS SDK v3 `S3Client` | Bytes uploaded |
-| [Stream](#stream) | A readable Node.js stream | Bytes read |
-| [Delta time](#delta-time) | A clock function | Elapsed time |
+| [Stream](#stream) | A web stream, or a Node.js stream through `pipeline()` | Bytes that pass through |
 
 For Python, or for events no strategy covers, send events with the SDK. See [Send events](/features/usage-based-billing/event-ingestion).
 
@@ -46,9 +45,9 @@ Every strategy then follows the same pattern:
 1. `Ingestion(polar)` connects the strategy to your client.
 2. `.strategy(...)` picks what to measure.
 3. `.ingest("event_name")` names the events it sends.
-4. `.client({ externalCustomerId: "user_123" })` returns the wrapped client for one customer. Use it like the original.
+4. `.client({ external_customer_id: "user_123" })` returns the wrapped client for one customer. Use it like the original.
 
-Identify the customer with your own user ID as `externalCustomerId`, or with Polar's customer ID as `customerId`. See [Identify the customer](/features/usage-based-billing/event-ingestion#identify-the-customer).
+Identify the customer with your own user ID as `external_customer_id`, or with Polar's customer ID as `customer_id`. When the customer is a team, add `external_member_id` or `member_id` to attribute the usage to one member. Keys are snake_case, as in the Polar API. See [Identify the customer](/features/usage-based-billing/event-ingestion#identify-the-customer).
 
 To attach what each event cost you, add `.cost()`. It receives what the strategy measured, like `bytes`, and returns an amount in cents:
 
@@ -91,7 +90,7 @@ const s3Ingestion = Ingestion(polar)
   .ingest("s3_upload");
 
 export async function POST(request: Request) {
-  const s3 = s3Ingestion.client({ externalCustomerId: "user_123" });
+  const s3 = s3Ingestion.client({ external_customer_id: "user_123" });
 
   await s3.send(
     new PutObjectCommand({
@@ -130,31 +129,48 @@ Each request with a body sends one event. Requests without one, like reads, send
 
 ## Stream
 
-Wrap a readable Node.js stream to send the bytes read from it.
+Pipe a stream through a meter to send the bytes that pass through it. The meter is a web `TransformStream`, so it works with `fetch` and `Response` bodies on Node.js, Bun, Deno and Cloudflare Workers.
 
 ```typescript
-import { createReadStream, type ReadStream } from "node:fs";
-import { Readable } from "node:stream";
 import { Ingestion } from "@polar-sh/ingestion";
 import { StreamStrategy } from "@polar-sh/ingestion/strategies/Stream";
 import { after } from "next/server";
 import { polar } from "./polar";
 
+const streamIngestion = Ingestion(polar)
+  .strategy(new StreamStrategy())
+  .ingest("file_streamed");
+
 export async function GET() {
-  const stream = Ingestion(polar)
-    .strategy(new StreamStrategy<ReadStream>(createReadStream("./video.mp4")))
-    .ingest("file_streamed")
-    .client({ externalCustomerId: "user_123" });
+  const file = await fetch("https://storage.example.com/report.pdf");
 
-  after(() => polar.flush());
+  if (!file.ok || !file.body) {
+    await file.body?.cancel();
+    return new Response(null, { status: 502 });
+  }
 
-  return new Response(Readable.toWeb(stream) as ReadableStream);
+  const meter = streamIngestion.client({ external_customer_id: "user_123" });
+
+  after(() => meter.done.then(() => polar.flush()));
+
+  return new Response(file.body.pipeThrough(meter), {
+    headers: { "Content-Type": "application/pdf" },
+  });
 }
 ```
 
-The event is sent when the stream ends, so your code has to read the stream to the end.
+Set up the strategy once and call `.client()` for each stream. Each stream sends one event when it ends, also when it's cut short. A stream with no bytes sends nothing.
 
-Create one strategy per stream. A stream can only be read once, so the strategy counts it for the first customer you pass to `.client()`.
+The event is queued after your handler returns. `meter.done` resolves once it's handed to the client, so flush after it: `after(() => meter.done.then(() => polar.flush()))` in Next.js, or `ctx.waitUntil(meter.done.then(() => polar.flush()))` on Cloudflare Workers.
+
+For a Node.js stream, pass the meter to `pipeline()`. A chain of `.pipe()` calls doesn't notice a client disconnect.
+
+```typescript
+import { createReadStream } from "node:fs";
+import { pipeline } from "node:stream/promises";
+
+await pipeline(createReadStream("./report.pdf"), meter, res);
+```
 
 ```json Event
 {
@@ -168,47 +184,6 @@ Create one strategy per stream. A stream can only be read once, so the strategy 
 ```
 
 **Meter:** filter `name` equals `file_streamed`, **Sum** over `bytes`.
-
-## Delta time
-
-Measure how long something takes. You provide the clock, so you choose the unit.
-
-```typescript
-import { Ingestion } from "@polar-sh/ingestion";
-import { DeltaTimeStrategy } from "@polar-sh/ingestion/strategies/DeltaTime";
-import { polar } from "./polar";
-
-const timer = Ingestion(polar)
-  .strategy(new DeltaTimeStrategy(() => performance.now()))
-  .ingest("execution_time");
-
-export async function runJob(userId: string, job: () => Promise<void>) {
-  const start = timer.client({ externalCustomerId: userId });
-  const stop = start();
-
-  await job();
-
-  const deltaTime = stop();
-  await polar.flush();
-
-  return deltaTime;
-}
-```
-
-`start()` reads the clock. `stop()` reads it again, sends the difference as `deltaTime` and returns it. With `performance.now()` or `Date.now()`, `deltaTime` is in milliseconds.
-
-```json Event
-{
-  "name": "execution_time",
-  "external_customer_id": "user_123",
-  "metadata": {
-    "deltaTime": 1250.4,
-    "strategy": "DeltaTime"
-  }
-}
-```
-
-**Meter:** filter `name` equals `execution_time`, **Sum** over `deltaTime`.
 
 ## OpenTelemetry
 
@@ -259,7 +234,7 @@ Attribute names with dots, like `gen_ai.usage.input_tokens`, are stored as they 
 
 ## With an access token
 
-You can pass an access token to `Ingestion()` and `PolarTraceExporter` instead of the client. This works with `@polar-sh/sdk` 1.3.1 or later, but sends every event in its own request, right when it happens.
+You can pass an access token to `Ingestion()` and `PolarTraceExporter` instead of the client. It sends every event in its own request, right when it happens.
 
 ```typescript
 const s3Ingestion = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN, server: "sandbox" })
@@ -274,7 +249,7 @@ const s3Ingestion = Ingestion({ accessToken: process.env.POLAR_ACCESS_TOKEN, ser
 </Note>
 
 <Visibility for="agents">
-  Create one `createPolar` client per app and pass it to `Ingestion()`. Flush it with `after(() => polar.flush())` in Next.js route handlers, or `await polar.flush()` before a serverless function returns. Use the app's user ID as `externalCustomerId`, never a placeholder. Use the sandbox until the user says otherwise.
+  Create one `createPolar` client per app and pass it to `Ingestion()`. Flush it with `after(() => polar.flush())` in Next.js route handlers, or `await polar.flush()` before a serverless function returns. Pass the app's user ID to `client()` as `external_customer_id`, never a placeholder. Use the sandbox until the user says otherwise.
 </Visibility>
 
 ## Learn more

@@ -27,7 +27,9 @@ const DownloadableItem = ({
   fileIcon?: boolean
 }) => {
   const onCopySHA = useCallback(() => {
-    navigator.clipboard.writeText(downloadable.file.checksum_sha256_hex ?? '')
+    navigator.clipboard
+      .writeText(downloadable.file.checksum_sha256_hex ?? '')
+      .catch(() => undefined)
   }, [downloadable])
 
   return (

@@ -23,8 +23,12 @@ const CopyToClipboardInput = ({
 }) => {
   const [isCopied, setIsCopied] = useState(false)
 
-  const copyToClipboard = () => {
-    navigator.clipboard.writeText(value ?? '')
+  const copyToClipboard = async () => {
+    try {
+      await navigator.clipboard.writeText(value ?? '')
+    } catch {
+      return
+    }
 
     if (onCopy) {
       onCopy()

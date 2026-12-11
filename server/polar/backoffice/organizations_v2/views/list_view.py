@@ -268,6 +268,8 @@ class OrganizationListView:
         has_open_case: bool = False,
         awaiting_reply: bool = False,
         link_to_case: bool = False,
+        snoozed_by: str | None = None,
+        show_snoozed_by: bool = False,
     ) -> Generator[None]:
         """Render a single organization row in the table.
 
@@ -367,6 +369,14 @@ class OrganizationListView:
             # Days in status
             with tag.td(classes="text-sm text-center"):
                 text(f"{days_in_status}d")
+
+            if show_snoozed_by:
+                with tag.td(classes="text-sm"):
+                    if snoozed_by:
+                        text(snoozed_by)
+                    else:
+                        with tag.span(classes="text-base-content/40"):
+                            text("—")
 
             # Risk — hidden on Review tab (encoded in Priority breakdown)
             if signals is None:
@@ -544,6 +554,9 @@ class OrganizationListView:
         selected_days_in_status: str | None = None,
         selected_has_appeal: str | None = None,
         selected_flagged_names: str | None = None,
+        selected_snoozed_by: str = "",
+        snoozed_by_options: list[tuple[str, str]] | None = None,
+        snoozed_by_org: dict[uuid.UUID, str] | None = None,
         selected_deleted: DeletedFilter = "exclude",
         signals_by_org: dict[uuid.UUID, Signals] | None = None,
         open_case_org_ids: set[uuid.UUID] | None = None,
@@ -601,6 +614,22 @@ class OrganizationListView:
                             search_attrs["value"] = selected_q
                         with tag.input(**search_attrs):
                             pass
+
+                    if snoozed_by_options:
+                        with tag.select(
+                            classes="select select-bordered w-48 filter-select",
+                            name="snoozed_by",
+                            aria_label="Snoozed by",
+                        ):
+                            for (
+                                snoozed_by_value,
+                                snoozed_by_label,
+                            ) in snoozed_by_options:
+                                with tag.option(
+                                    value=snoozed_by_value,
+                                    selected=selected_snoozed_by == snoozed_by_value,
+                                ):
+                                    text(f"Snoozed by: {snoozed_by_label}")
 
                     # Advanced filters toggle button
                     with tag.button(
@@ -837,6 +866,7 @@ class OrganizationListView:
             awaiting_reply_org_ids,
             selected_open_cases,
             search_too_short,
+            snoozed_by_org,
         )
 
         yield
@@ -855,6 +885,7 @@ class OrganizationListView:
         awaiting_reply_org_ids: set[uuid.UUID] | None = None,
         selected_open_cases: bool = False,
         search_too_short: bool = False,
+        snoozed_by_org: dict[uuid.UUID, str] | None = None,
     ) -> None:
         """Render the ``#org-list`` block — table with Review-only columns.
 
@@ -865,6 +896,8 @@ class OrganizationListView:
         open_case_org_ids = open_case_org_ids or set()
         awaiting_reply_org_ids = awaiting_reply_org_ids or set()
         is_review_tab = status_filter == OrganizationStatus.REVIEW
+        is_snoozed_tab = status_filter == OrganizationStatus.SNOOZED
+        snoozed_by_org = snoozed_by_org or {}
         # "Open cases" isn't an OrganizationStatus, so carry it as the status
         # query value to preserve the selection across HTMX sort/pagination.
         status_param = (
@@ -946,6 +979,10 @@ class OrganizationListView:
                             ):
                                 pass
 
+                            if is_snoozed_tab:
+                                with tag.th():
+                                    text("Snoozed By")
+
                             # Risk hidden on Review tab — it's already
                             # encoded in the Priority breakdown tooltip.
                             if not is_review_tab:
@@ -983,6 +1020,8 @@ class OrganizationListView:
                                 has_open_case=org.id in open_case_org_ids,
                                 awaiting_reply=org.id in awaiting_reply_org_ids,
                                 link_to_case=selected_open_cases,
+                                snoozed_by=snoozed_by_org.get(org.id),
+                                show_snoozed_by=is_snoozed_tab,
                             ):
                                 pass
 
@@ -1011,6 +1050,7 @@ class OrganizationListView:
         awaiting_reply_org_ids: set[uuid.UUID] | None = None,
         selected_open_cases: bool = False,
         search_too_short: bool = False,
+        snoozed_by_org: dict[uuid.UUID, str] | None = None,
     ) -> Generator[None]:
         """Render only the organization table (for HTMX updates)."""
 
@@ -1027,6 +1067,7 @@ class OrganizationListView:
             awaiting_reply_org_ids,
             selected_open_cases,
             search_too_short,
+            snoozed_by_org,
         )
 
         yield

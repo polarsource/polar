@@ -2,7 +2,7 @@ import contextlib
 import re
 from collections.abc import Generator, Sequence
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from fastapi import Depends, Request
@@ -13,22 +13,24 @@ from tagflow import tag, text
 from polar.kit.pagination import count_subquery
 from polar.kit.utils import utc_now
 from polar.models import BackofficeUserSession, Organization
-from polar.models.dispute import EVIDENCE_REVIEW_MARGIN
+from polar.models.dispute import EVIDENCE_REVIEW_MARGIN, DisputeStatus
 from polar.models.organization import OrganizationStatus
 from polar.models.support_case import SupportCaseType
 from polar.postgres import AsyncSession, get_db_read_session
 
+from ..components._evidence_due_label import time_left
 from ..dependencies import get_admin
 from ..layout import layout
 from ..organizations_v2.views.list_view import OrganizationListView
 from ..routing import BackofficeRouter
-from ..support_cases.endpoints import render_cases_table
+from ..support_cases.endpoints import case_summary, render_cases_table
 from ..support_cases.queries import Row, cases_statement, dispute_deadlines_statement
 from .bufo import get_daily_bufo
 
 router = BackofficeRouter()
 
 LIST_LIMIT = 5
+YOUR_WORK_LIMIT = 8
 DEADLINE_DAYS = 14
 
 
@@ -37,10 +39,10 @@ class Overview:
     organizations_in_review: int
     cases_needing_action: int
     disputes_due_soon: int
-    my_open_cases: int
     dispute_deadlines: Sequence[tuple[date, int]]
     review_ages: Sequence[tuple[str, int]]
     mine: Sequence[Row]
+    back_from_snooze: Sequence[Organization]
     appeals: Sequence[Row]
     disputes: Sequence[Row]
     organizations: Sequence[Organization]
@@ -62,7 +64,6 @@ def _render_stats(request: Request, overview: Overview | None) -> None:
             f"Disputes due in {EVIDENCE_REVIEW_MARGIN.days} days",
             cases_url.include_query_params(due="soon"),
         ),
-        ("My open cases", cases_url.include_query_params(assigned="me")),
     )
     counts: Sequence[int | None] = (
         [None] * len(links)
@@ -71,16 +72,13 @@ def _render_stats(request: Request, overview: Overview | None) -> None:
             overview.organizations_in_review,
             overview.cases_needing_action,
             overview.disputes_due_soon,
-            overview.my_open_cases,
         ]
     )
-    with tag.div(
-        classes="grid grid-cols-2 lg:grid-cols-4 gap-px overflow-hidden rounded-xl border border-base-300 bg-base-300"
-    ):
+    with tag.div(classes="flex flex-wrap gap-x-8 gap-y-1"):
         for (label, url), count in zip(links, counts, strict=True):
             with tag.a(
                 href=str(url),
-                classes="flex items-baseline gap-2 bg-background px-4 py-2.5 no-underline hover:bg-muted",
+                classes="group flex items-baseline gap-1 no-underline",
             ):
                 with tag.span(classes="font-semibold"):
                     if count is None:
@@ -90,8 +88,158 @@ def _render_stats(request: Request, overview: Overview | None) -> None:
                             pass
                     else:
                         text(f"{count:,}")
-                with tag.span(classes="text-sm text-base-content/60"):
+                with tag.span(
+                    classes="text-sm text-base-content/60 group-hover:underline"
+                ):
                     text(label)
+
+
+@dataclass
+class WorkItem:
+    icon: str
+    kind: str
+    name: str
+    reason: str
+    url: URL
+    rank: int
+    since: datetime
+    tone: str = "text-base-content/60"
+
+
+def _case_work_item(request: Request, row: Row, now: datetime) -> WorkItem | None:
+    (
+        case,
+        organization,
+        _,
+        _,
+        _,
+        unread,
+        dispute_status,
+        due_by,
+        past_due,
+        needs_action,
+        dispute,
+    ) = row
+    deadline = due_by if dispute_status == DisputeStatus.needs_response else None
+    overdue = deadline is not None and (past_due or deadline < now)
+    ours_alone = deadline is not None and deadline - now < EVIDENCE_REVIEW_MARGIN
+    if not (needs_action or ours_alone):
+        return None
+    item = WorkItem(
+        icon="icon-message-square",
+        kind=case_summary(case, None),
+        name=organization.display_name,
+        reason="Waiting on us",
+        url=request.url_for("support_cases:detail", case_id=case.id),
+        rank=2 if unread else 3,
+        since=case.created_at,
+    )
+    if deadline is not None:
+        item.since = deadline
+        if overdue:
+            item.icon = "icon-triangle-alert"
+            item.reason = f"Evidence past due since {deadline:%b} {deadline.day}"
+            item.tone = "text-error"
+            item.rank = 0
+        else:
+            item.icon = "icon-calendar-clock"
+            item.reason = f"Evidence due, {time_left(deadline - now).lower()}"
+            item.rank = 1
+            if ours_alone:
+                item.tone = "text-warning"
+    if unread:
+        item.reason += " · New activity"
+    return item
+
+
+def _work_items(request: Request, overview: Overview) -> list[WorkItem]:
+    now = utc_now()
+    items = [
+        item
+        for row in overview.mine
+        if (item := _case_work_item(request, row, now)) is not None
+    ]
+    for organization in overview.back_from_snooze:
+        since = organization.status_updated_at or organization.created_at
+        items.append(
+            WorkItem(
+                icon="icon-alarm-clock",
+                kind="Organization review",
+                name=organization.display_name,
+                reason=f"Back from your snooze since {since:%b} {since.day}",
+                url=request.url_for(
+                    "organizations:detail", organization_id=organization.id
+                ),
+                rank=2,
+                since=since,
+            )
+        )
+    return sorted(items, key=lambda item: (item.rank, item.since))
+
+
+def _work_summary(items: Sequence[WorkItem]) -> str:
+    if not items:
+        return "Nothing needs you right now."
+    count = len(items)
+    sentences = [f"{count} {'item needs' if count == 1 else 'items need'} you."]
+    past_due = sum(item.rank == 0 for item in items)
+    next_deadline = next((item for item in items if item.rank == 1), None)
+    if past_due:
+        sentences.append(f"{past_due} {'is' if past_due == 1 else 'are'} past due.")
+    elif next_deadline is not None:
+        remaining = time_left(next_deadline.since - utc_now()).lower()
+        sentences.append(f"The next evidence deadline has {remaining}.")
+    return " ".join(sentences)
+
+
+def _render_work_row(item: WorkItem) -> None:
+    with tag.a(
+        href=str(item.url),
+        classes="flex items-center gap-3 border-t border-base-300 px-1 py-2 text-sm no-underline hover:bg-muted",
+    ):
+        with tag.span(classes=f"{item.icon} shrink-0 {item.tone}"):
+            pass
+        with tag.div(
+            classes="flex min-w-0 flex-1 flex-col gap-x-4 sm:flex-row sm:items-center sm:justify-between"
+        ):
+            with tag.div(classes="truncate"):
+                with tag.span(classes="font-medium"):
+                    text(item.kind)
+                text(f" · {item.name}")
+            with tag.div(classes=f"sm:whitespace-nowrap {item.tone}"):
+                text(item.reason)
+
+
+def _render_your_work(request: Request, overview: Overview | None) -> None:
+    items = [] if overview is None else _work_items(request, overview)
+    with tag.div(classes="flex flex-col"):
+        with tag.div(classes="flex items-end justify-between gap-4 pb-3"):
+            with tag.div(classes="flex flex-col"):
+                with tag.h2(classes="text-lg font-semibold"):
+                    text("Your work")
+                with tag.p(classes="text-sm text-base-content/60"):
+                    if overview is None:
+                        with tag.span(
+                            classes="loading loading-spinner loading-xs", role="status"
+                        ):
+                            pass
+                    else:
+                        text(_work_summary(items))
+            if overview is not None and overview.mine:
+                with tag.a(
+                    href=str(
+                        request.url_for("support_cases:list").include_query_params(
+                            assigned="me"
+                        )
+                    ),
+                    classes="link text-sm whitespace-nowrap",
+                ):
+                    text(f"View all {len(overview.mine)} cases")
+        for item in items[:YOUR_WORK_LIMIT]:
+            _render_work_row(item)
+        if items:
+            with tag.div(classes="border-t border-base-300"):
+                pass
 
 
 def _render_bar_chart(
@@ -217,18 +365,15 @@ def _render_overview(
         else {}
     )
     with tag.div(classes="flex flex-col gap-8", **lazy_attrs):
-        _render_stats(request, overview)
+        _render_your_work(request, overview)
+        with tag.div(classes="flex flex-col gap-4"):
+            with tag.h2(classes="text-lg font-semibold"):
+                text("Across the team")
+            _render_stats(request, overview)
+            if overview is not None:
+                _render_charts(overview)
         if overview is None or list_view is None:
             return
-        _render_charts(overview)
-        with _section(
-            "Your cases",
-            request.url_for("support_cases:list").include_query_params(assigned="me"),
-        ):
-            if overview.mine:
-                render_cases_table(request, overview.mine, "recency", assigned="me")
-            else:
-                _render_empty("No open cases are assigned to you.")
         cases_url = request.url_for("support_cases:list").include_query_params(
             status="needs_action"
         )
@@ -384,17 +529,13 @@ async def overview(
             ),
             cases_needing_action=await count_cases("needs_action"),
             disputes_due_soon=await count_cases("open", due="soon"),
-            my_open_cases=await count_cases("open", assigned="me"),
             dispute_deadlines=[
                 (day, deadline_counts.get(day, 0))
                 for day in (today + timedelta(days=n) for n in range(DEADLINE_DAYS))
             ],
             review_ages=await list_view.get_review_age_counts(),
-            mine=(
-                await session.execute(
-                    statement("open", assigned="me", sort="unread").limit(LIST_LIMIT)
-                )
-            ).all(),  # type: ignore[arg-type]
+            mine=(await session.execute(statement("open", assigned="me"))).all(),  # type: ignore[arg-type]
+            back_from_snooze=await list_view.get_back_from_snooze(user_session.user_id),
             appeals=await cases_needing_action(
                 SupportCaseType.review_appeal, "recency"
             ),

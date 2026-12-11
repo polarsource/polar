@@ -10,13 +10,15 @@ from typing import Any, Literal
 import pycountry
 from fastapi import Request
 from sqlalchemy import Select, case, func, select
+from sqlalchemy.orm import aliased
 from tagflow import tag, text
 
-from polar.models import Organization, PayoutAccount
+from polar.models import Organization, OrganizationReviewFeedback, PayoutAccount
 from polar.models.organization import (
     FIRST_REVIEW_THRESHOLD_CENTS,
     OrganizationStatus,
 )
+from polar.organization_review.schemas import ActorType, DecisionType
 from polar.postgres import AsyncSession
 
 from ... import formatters
@@ -89,6 +91,40 @@ class OrganizationListView:
                 func.coalesce(Organization.status_updated_at, Organization.created_at)
             )
             .limit(limit)
+        )
+        return (await self.session.scalars(stmt)).all()
+
+    async def get_back_from_snooze(
+        self, reviewer_id: uuid.UUID
+    ) -> Sequence[Organization]:
+        decision = aliased(OrganizationReviewFeedback)
+        latest_human_decision = (
+            select(decision.id)
+            .where(
+                decision.organization_id == Organization.id,
+                decision.actor_type == ActorType.HUMAN,
+                decision.deleted_at.is_(None),
+            )
+            .order_by(decision.created_at.desc())
+            .limit(1)
+            .correlate(Organization)
+            .scalar_subquery()
+        )
+        stmt = (
+            select(Organization)
+            .join(
+                OrganizationReviewFeedback,
+                OrganizationReviewFeedback.id == latest_human_decision,
+            )
+            .where(
+                Organization.status == OrganizationStatus.REVIEW,
+                Organization.deleted_at.is_(None),
+                OrganizationReviewFeedback.decision == DecisionType.SNOOZE,
+                OrganizationReviewFeedback.backoffice_reviewer_id == reviewer_id,
+            )
+            .order_by(
+                func.coalesce(Organization.status_updated_at, Organization.created_at)
+            )
         )
         return (await self.session.scalars(stmt)).all()
 

@@ -224,7 +224,7 @@ def _sort_header(
             pass
 
 
-def _case_summary(case: SupportCase, dispute: Dispute | None) -> str:
+def case_summary(case: SupportCase, dispute: Dispute | None) -> str:
     label = TYPE_LABELS.get(case.type, case.type.value)
     if dispute is None:
         return label
@@ -313,7 +313,7 @@ def render_cases_table(
                                     )
                                     text(organization.display_name)
                             with tag.div(classes="text-xs text-base-content/60"):
-                                text(_case_summary(case, dispute))
+                                text(case_summary(case, dispute))
                         with tag.td():
                             support_tier_badge(organization.support_tier)
                         with tag.td():

@@ -21,6 +21,7 @@ from polar.support_case.repository import SupportCaseAttachmentRepository
 from polar.support_case.service import support_case as support_case_service
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
+    create_appeal_case,
     create_dispute_case,
     create_support_case_attachment_file,
 )
@@ -72,6 +73,74 @@ async def _merchant_file(
     )
 
 
+def _active_nav_label(html: str) -> str:
+    return html.split('class="menu-active"')[1].split("</a>")[0].rsplit(">", 1)[1]
+
+
+@pytest.mark.anyio
+class TestCaseLists:
+    async def test_appeals_list_hides_dispute_filters(
+        self, backoffice_client: httpx2.AsyncClient
+    ) -> None:
+        response = await backoffice_client.get("/support-cases/appeals")
+
+        assert response.status_code == 200
+        assert '<h1 class="text-4xl">Appeals</h1>' in response.text
+        assert _active_nav_label(response.text) == "Appeals"
+        assert 'name="dispute_status"' not in response.text
+        assert 'href="http://test/support-cases/appeals?status=needs_action' in (
+            response.text
+        )
+
+    async def test_disputes_list(self, backoffice_client: httpx2.AsyncClient) -> None:
+        response = await backoffice_client.get("/support-cases/disputes")
+
+        assert '<h1 class="text-4xl">Disputes</h1>' in response.text
+        assert _active_nav_label(response.text) == "Disputes"
+        assert 'name="dispute_status"' in response.text
+
+    @pytest.mark.parametrize(
+        ("query", "location"),
+        [
+            ("", "/support-cases/appeals"),
+            ("?type=dispute&status=closed", "/support-cases/disputes?status=closed"),
+            ("?type=review_appeal", "/support-cases/appeals"),
+        ],
+    )
+    async def test_root_redirects_to_one_list(
+        self, backoffice_client: httpx2.AsyncClient, query: str, location: str
+    ) -> None:
+        response = await backoffice_client.get(f"/support-cases/{query}")
+
+        assert response.status_code == 307
+        assert response.headers["location"] == f"http://test{location}"
+
+    async def test_all_types_list_stays_on_the_root(
+        self, backoffice_client: httpx2.AsyncClient
+    ) -> None:
+        response = await backoffice_client.get(
+            "/support-cases/", params={"type": "all"}
+        )
+
+        assert response.status_code == 200
+        assert '<h1 class="text-4xl">Cases</h1>' in response.text
+        assert "/support-cases/?status=needs_action&amp;type=all" in response.text
+
+    async def test_case_page_points_back_to_its_list(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        case = await create_appeal_case(save_fixture, organization)
+
+        response = await backoffice_client.get(f"/support-cases/{case.id}")
+
+        assert response.status_code == 200
+        assert _active_nav_label(response.text) == "Appeals"
+        assert 'href="http://test/support-cases/appeals"' in response.text
+
+
 @pytest.mark.anyio
 class TestCaseQueue:
     async def test_list_and_case_page_show_the_deadline_and_who_acts_next(
@@ -91,9 +160,11 @@ class TestCaseQueue:
         )
 
         listing = await backoffice_client.get(
-            "/support-cases/", params={"q": "STRIPE_DISPUTE_ID", "due": "all"}
+            "/support-cases/disputes", params={"q": "STRIPE_DISPUTE_ID", "due": "all"}
         )
-        empty = await backoffice_client.get("/support-cases/", params={"due": "soon"})
+        empty = await backoffice_client.get(
+            "/support-cases/disputes", params={"due": "soon"}
+        )
         detail = await backoffice_client.get(f"/support-cases/{case.id}")
 
         assert listing.status_code == 200

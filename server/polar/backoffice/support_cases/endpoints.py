@@ -5,7 +5,7 @@ from urllib.parse import urlencode
 
 from fastapi import Depends, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
-from pydantic import UUID4
+from pydantic import UUID4, BaseModel
 from sqlalchemy import Select, func, select
 from sqlalchemy.orm import joinedload
 from tagflow import classes, tag, text
@@ -14,7 +14,11 @@ from polar.backoffice.routing import BackofficeRouter
 from polar.dispute.evidence import DisputeEvidenceField
 from polar.dispute.repository import DisputeRepository
 from polar.file.service import file as file_service
-from polar.kit.pagination import PaginationParamsQuery, count_subquery
+from polar.kit.pagination import (
+    PaginationParams,
+    PaginationParamsQuery,
+    count_subquery,
+)
 from polar.models import BackofficeUser, Dispute, Organization, User
 from polar.models.backoffice_user_session import BackofficeUserSession
 from polar.models.dispute import EVIDENCE_REVIEW_MARGIN, DisputeStatus
@@ -62,12 +66,42 @@ from .urls import case_detail_url, is_safe_return_to
 router = BackofficeRouter()
 
 
+ALL_CASE_TYPES = "all"
+_CASE_LISTS = {
+    SupportCaseType.review_appeal.value: ("Appeals", "support_cases:appeals"),
+    SupportCaseType.dispute.value: ("Disputes", "support_cases:disputes"),
+}
+_ALL_CASES = ("Cases", "support_cases:list")
+_CASE_TYPE_BY_ROUTE = {
+    route: case_type for case_type, (_, route) in _CASE_LISTS.items()
+}
+
+
+def case_list_url(request: Request, case_type: str, **params: str) -> str:
+    """The list of one case type, or of every type for ``ALL_CASE_TYPES``."""
+    _, route_name = _CASE_LISTS.get(case_type, _ALL_CASES)
+    if case_type not in _CASE_LISTS:
+        params = {**params, "type": ALL_CASE_TYPES}
+    url = str(request.url_for(route_name))
+    return f"{url}?{urlencode(params)}" if params else url
+
+
+def _case_list(request: Request, case_type: str) -> tuple[str, str, str]:
+    """Title, URL and sidebar route of the list a case type belongs to."""
+    title, route_name = _CASE_LISTS.get(case_type, _ALL_CASES)
+    return title, case_list_url(request, case_type), route_name
+
+
 def _list_url(request: Request, **params: str) -> str:
     """The list with the current filters, ``params`` replacing some of them.
     Changing a filter drops the current page: the rows it showed have moved."""
     query = {**request.query_params, **params}
     query.pop("page", None)
-    return f"{request.url_for('support_cases:list')}?{urlencode(query)}"
+    route = request.scope.get("route")
+    case_type = query.pop("type", None) or _CASE_TYPE_BY_ROUTE.get(
+        getattr(route, "name", ""), ALL_CASE_TYPES
+    )
+    return case_list_url(request, case_type, **query)
 
 
 def _status_tabs(
@@ -111,11 +145,6 @@ def _status_tabs(
     ]
 
 
-_TYPE_OPTIONS = [
-    ("All types", "all"),
-    ("Appeals", SupportCaseType.review_appeal.value),
-    ("Disputes", SupportCaseType.dispute.value),
-]
 _DISPUTE_STATUS_OPTIONS = [
     ("Any dispute status", "all"),
     ("Needs response", DisputeStatus.needs_response.value),
@@ -135,7 +164,7 @@ _SELF_SERVICE_OPTIONS = [
     ("Self-service", "enabled"),
     ("No self-service", "disabled"),
 ]
-_KEPT_BY_FILTERS = ("status", "assigned", "sort")
+_KEPT_BY_FILTERS = ("status", "assigned", "sort", "type")
 
 
 def _status_badge(is_open: bool) -> None:
@@ -156,15 +185,17 @@ def _render_filters(
     due_options = _DUE_OPTIONS
     if (due_date := parse_due_date(due)) is not None:
         due_options = [*_DUE_OPTIONS, (f"Due {due_date:%a, %b} {due_date.day}", due)]
-    selects = (
-        ("type", case_type, _TYPE_OPTIONS),
+    dispute_selects = (
         ("dispute_status", dispute_status, _DISPUTE_STATUS_OPTIONS),
         ("due", due, due_options),
+    )
+    selects = (
+        *(dispute_selects if case_type != SupportCaseType.review_appeal else ()),
         ("self_service", self_service, _SELF_SERVICE_OPTIONS),
     )
     with tag.form(
         method="GET",
-        action=str(request.url_for("support_cases:list")),
+        action=case_list_url(request, case_type),
         classes="flex flex-wrap items-center gap-2",
     ):
         for name in _KEPT_BY_FILTERS:
@@ -199,7 +230,7 @@ def _render_filters(
                 for name in _KEPT_BY_FILTERS
                 if name in request.query_params
             }
-            href = f"{request.url_for('support_cases:list')}?{urlencode(cleared)}"
+            href = case_list_url(request, case_type, **cleared)
             with tag.a(href=href, classes="link link-hover text-sm ml-1"):
                 text("Clear filters")
 
@@ -553,6 +584,151 @@ async def prepared_attachments_partial(
     )
 
 
+class CaseListFilters(BaseModel):
+    status: str = "open"
+    assigned: str = "all"
+    sort: str = "recency"
+    self_service: str = "all"
+    dispute_status: str = "all"
+    due: str = "all"
+    q: str = ""
+
+
+async def _render_case_list(
+    request: Request,
+    case_type: str,
+    filters: CaseListFilters,
+    pagination: PaginationParams,
+    session: AsyncSession,
+    user_session: BackofficeUserSession,
+) -> None:
+    query = filters.q.strip()
+
+    def statement_for(status: str) -> Select[Row]:
+        return cases_statement(
+            status=filters.status,
+            assigned=filters.assigned,
+            assigned_user_id=user_session.user_id,
+            viewer_user_id=user_session.user_id,
+            case_type=case_type,
+            self_service=filters.self_service,
+            dispute_status=filters.dispute_status,
+            due=filters.due,
+            query=query,
+            sort=filters.sort,
+        )
+
+    async def count_for(status: str) -> int:
+        return (
+            await session.scalar(
+                select(func.count()).select_from(count_subquery(statement_for(status)))
+            )
+            or 0
+        )
+
+    counts = {
+        "open": await count_for("open"),
+        "needs_action": await count_for("needs_action"),
+    }
+    count = (
+        counts[filters.status]
+        if filters.status in counts
+        else await count_for(filters.status)
+    )
+    result = await session.execute(
+        statement_for(filters.status)
+        .limit(pagination.limit)
+        .offset((pagination.page - 1) * pagination.limit)
+    )
+    rows: Sequence[Row] = result.all()  # type: ignore[assignment]
+
+    list_title, list_url, active_route_name = _case_list(request, case_type)
+    with layout(request, [(list_title, list_url)], active_route_name):
+        with tag.div(classes="flex flex-col gap-4"):
+            with tag.h1(classes="text-4xl"):
+                text(list_title)
+            with tab_nav(
+                _status_tabs(request, filters.status, filters.assigned, counts)
+            ):
+                pass
+            _render_filters(
+                request,
+                case_type=case_type,
+                dispute_status=filters.dispute_status,
+                due=filters.due,
+                self_service=filters.self_service,
+                query=query,
+            )
+            if rows:
+                render_cases_table(request, rows, filters.sort)
+            else:
+                with tag.div(classes="text-center py-12 text-base-content/50"):
+                    text("No cases in this view.")
+            with datatable.pagination(request, pagination, count):
+                pass
+
+
+@router.get("/appeals", name="support_cases:appeals")
+async def list_appeals(
+    request: Request,
+    filters: Annotated[CaseListFilters, Query()],
+    pagination: PaginationParamsQuery,
+    session: AsyncSession = Depends(get_db_read_session),
+    user_session: BackofficeUserSession = Depends(get_admin),
+) -> None:
+    await _render_case_list(
+        request,
+        SupportCaseType.review_appeal.value,
+        filters,
+        pagination,
+        session,
+        user_session,
+    )
+
+
+@router.get("/disputes", name="support_cases:disputes")
+async def list_disputes(
+    request: Request,
+    filters: Annotated[CaseListFilters, Query()],
+    pagination: PaginationParamsQuery,
+    session: AsyncSession = Depends(get_db_read_session),
+    user_session: BackofficeUserSession = Depends(get_admin),
+) -> None:
+    await _render_case_list(
+        request,
+        SupportCaseType.dispute.value,
+        filters,
+        pagination,
+        session,
+        user_session,
+    )
+
+
+@router.get("/", name="support_cases:list", response_model=None)
+async def list_cases(
+    request: Request,
+    filters: Annotated[CaseListFilters, Query()],
+    pagination: PaginationParamsQuery,
+    type: Annotated[str, Query()] = "",
+    session: AsyncSession = Depends(get_db_read_session),
+    user_session: BackofficeUserSession = Depends(get_admin),
+) -> RedirectResponse | None:
+    """Every case type with ``type=all``; otherwise the list of one type,
+    appeals by default."""
+    if type == ALL_CASE_TYPES:
+        await _render_case_list(
+            request, ALL_CASE_TYPES, filters, pagination, session, user_session
+        )
+        return None
+    query = {key: value for key, value in request.query_params.items() if key != "type"}
+    case_type = (
+        SupportCaseType.dispute.value
+        if type == SupportCaseType.dispute
+        else SupportCaseType.review_appeal.value
+    )
+    return RedirectResponse(case_list_url(request, case_type, **query))
+
+
 @router.get("/{case_id}", name="support_cases:detail")
 async def case_detail(
     request: Request,
@@ -624,16 +800,17 @@ async def case_detail(
         return_to=return_to if is_safe_return_to(return_to) else None,
     )
 
+    list_title, list_url, active_route_name = _case_list(request, case.type.value)
     with layout(
         request,
         [
-            ("Cases", str(request.url_for("support_cases:list"))),
+            (list_title, list_url),
             (
                 organization.display_name,
                 case_detail_url(request, case.id, return_to=return_to),
             ),
         ],
-        "support_cases:list",
+        active_route_name,
     ):
         with tag.div(classes="flex flex-col gap-4"):
             if section.return_to is not None:
@@ -643,82 +820,4 @@ async def case_detail(
                 ):
                     text("← Back to organization")
             with section.render(request):
-                pass
-
-
-@router.get("/", name="support_cases:list")
-async def list_cases(
-    request: Request,
-    pagination: PaginationParamsQuery,
-    status: Annotated[str, Query()] = "open",
-    assigned: Annotated[str, Query()] = "all",
-    sort: Annotated[str, Query()] = "recency",
-    type: Annotated[str, Query()] = "all",
-    self_service: Annotated[str, Query()] = "all",
-    dispute_status: Annotated[str, Query()] = "all",
-    due: Annotated[str, Query()] = "all",
-    q: Annotated[str, Query()] = "",
-    session: AsyncSession = Depends(get_db_read_session),
-    user_session: BackofficeUserSession = Depends(get_admin),
-) -> None:
-    query = q.strip()
-
-    def statement_for(status: str) -> Select[Row]:
-        return cases_statement(
-            status=status,
-            assigned=assigned,
-            assigned_user_id=user_session.user_id,
-            viewer_user_id=user_session.user_id,
-            case_type=type,
-            self_service=self_service,
-            dispute_status=dispute_status,
-            due=due,
-            query=query,
-            sort=sort,
-        )
-
-    async def count_for(status: str) -> int:
-        return (
-            await session.scalar(
-                select(func.count()).select_from(count_subquery(statement_for(status)))
-            )
-            or 0
-        )
-
-    counts = {
-        "open": await count_for("open"),
-        "needs_action": await count_for("needs_action"),
-    }
-    count = counts[status] if status in counts else await count_for(status)
-    result = await session.execute(
-        statement_for(status)
-        .limit(pagination.limit)
-        .offset((pagination.page - 1) * pagination.limit)
-    )
-    rows: Sequence[Row] = result.all()  # type: ignore[assignment]
-
-    with layout(
-        request,
-        [("Cases", str(request.url_for("support_cases:list")))],
-        "support_cases:list",
-    ):
-        with tag.div(classes="flex flex-col gap-4"):
-            with tag.h1(classes="text-4xl"):
-                text("Cases")
-            with tab_nav(_status_tabs(request, status, assigned, counts)):
-                pass
-            _render_filters(
-                request,
-                case_type=type,
-                dispute_status=dispute_status,
-                due=due,
-                self_service=self_service,
-                query=query,
-            )
-            if rows:
-                render_cases_table(request, rows, sort)
-            else:
-                with tag.div(classes="text-center py-12 text-base-content/50"):
-                    text("No cases in this view.")
-            with datatable.pagination(request, pagination, count):
                 pass

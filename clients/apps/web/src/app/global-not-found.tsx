@@ -20,8 +20,6 @@ export const metadata: Metadata = {
 }
 
 export default function GlobalNotFound() {
-  // oxlint-disable-next-line react/purity -- server component: renders once per request, never re-renders on the client
-  const year = new Date().getFullYear()
   return (
     <html
       lang="en"
@@ -47,7 +45,7 @@ export default function GlobalNotFound() {
                 {CONFIG.IS_SANDBOX && <SandboxBanner />}
                 <Suspense>
                   <PolarThemeProvider>
-                    <LandingLayout year={year}>
+                    <LandingLayout>
                       <NotFound />
                     </LandingLayout>
                   </PolarThemeProvider>

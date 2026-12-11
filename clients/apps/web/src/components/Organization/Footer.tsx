@@ -5,8 +5,9 @@ import Link from 'next/link'
 import { PropsWithChildren } from 'react'
 import { PolarLogotype } from '../Layout/Public/PolarLogotype'
 import { CookiePreferencesButton } from '../Privacy/CookiePreferencesButton'
+import { CopyrightYear } from './CopyrightYear'
 
-const Footer = ({ year }: { year: number }) => {
+const Footer = () => {
   return (
     <Box
       as="footer"
@@ -55,7 +56,7 @@ const Footer = ({ year }: { year: number }) => {
               </Box>
             </Link>
             <Text variant="body" color="muted">
-              &copy; Polar Software, Inc. {year}
+              &copy; Polar Software, Inc. <CopyrightYear />
             </Text>
           </Box>
         </Box>

@@ -20,10 +20,7 @@ import { useModal } from '../Modal/useModal'
 import { LandingPageDesktopNavigation } from './DesktopNav'
 import { NavLink } from './NavLink'
 
-export default function Layout({
-  children,
-  year,
-}: PropsWithChildren<{ year: number }>) {
+export default function Layout({ children }: PropsWithChildren) {
   return (
     <>
       <AnnouncementBanner />
@@ -40,7 +37,7 @@ export default function Layout({
             {children}
           </div>
         </div>
-        <LandingPageFooter year={year} />
+        <LandingPageFooter />
       </div>
     </>
   )
@@ -162,10 +159,10 @@ const LandingPageTopbar = () => {
   )
 }
 
-const LandingPageFooter = ({ year }: { year: number }) => {
+const LandingPageFooter = () => {
   return (
     <div className="relative flex w-full flex-col items-center">
-      <Footer year={year} />
+      <Footer />
     </div>
   )
 }

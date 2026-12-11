@@ -48,8 +48,6 @@ const jsonLd = {
 }
 
 export default function Layout({ children }: PropsWithChildren) {
-  // oxlint-disable-next-line react/purity -- server component: renders once per request, never re-renders on the client
-  const year = new Date().getFullYear()
   return (
     <>
       <HomepageAgentSignupHint />
@@ -60,7 +58,7 @@ export default function Layout({ children }: PropsWithChildren) {
           __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c'),
         }}
       />
-      <LandingLayout year={year}>{children}</LandingLayout>
+      <LandingLayout>{children}</LandingLayout>
     </>
   )
 }

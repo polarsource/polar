@@ -27,6 +27,7 @@ from polar.event.endpoints import ingest_router as event_ingest_router
 from polar.event.endpoints import router as event_router
 from polar.event_type.endpoints import router as event_type_router
 from polar.eventstream.endpoints import router as stream_router
+from polar.federation_policy.endpoints import router as federation_policy_router
 from polar.feedback.endpoints import router as feedback_router
 from polar.file.endpoints import router as files_router
 from polar.integrations.chargeback_stop.endpoints import (
@@ -205,6 +206,8 @@ router.include_router(agent_router)
 router.include_router(slack_router)
 # /organizations/{id}/sso-connections
 router.include_router(sso_router)
+# /organizations/{id}/federation-policies
+router.include_router(federation_policy_router)
 # /integrations/github
 router.include_router(github_router)
 # /outpost

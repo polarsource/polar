@@ -2,7 +2,7 @@
 
 import contextlib
 import json
-from collections.abc import Generator, Sequence
+from collections.abc import Callable, Generator, Sequence
 from datetime import datetime
 from urllib.parse import urlparse
 
@@ -592,27 +592,58 @@ class OverviewSection(ChecklistMixin):
                 with tag.div(classes="space-y-2"):
                     payment_ready = setup_data.get("payment_ready", False)
 
-                    metrics = [
-                        ("Payment Ready", "Yes" if payment_ready else "No"),
-                        ("Checkout Links", setup_data.get("checkout_links_count", 0)),
-                        ("Webhooks", setup_data.get("webhooks_count", 0)),
-                        ("API Keys", setup_data.get("api_keys_count", 0)),
-                        ("Products", setup_data.get("products_count", 0)),
-                        ("Benefits", setup_data.get("benefits_count", 0)),
+                    metrics: list[tuple[str, int | str, str | None]] = [
+                        ("Payment Ready", "Yes" if payment_ready else "No", None),
+                        (
+                            "Checkout Links",
+                            setup_data.get("checkout_links_count", 0),
+                            None,
+                        ),
+                        (
+                            "Webhooks",
+                            setup_data.get("webhooks_count", 0),
+                            "webhooks:list",
+                        ),
+                        ("API Keys", setup_data.get("api_keys_count", 0), None),
+                        (
+                            "Products",
+                            setup_data.get("products_count", 0),
+                            "products:list",
+                        ),
+                        (
+                            "Benefits",
+                            setup_data.get("benefits_count", 0),
+                            "benefits:list",
+                        ),
                         (
                             "Enabled Benefits",
                             setup_data.get("enabled_benefits_count", 0),
+                            None,
                         ),
                     ]
 
-                    for label, value in metrics:
+                    for label, value, route in metrics:
                         with tag.div(
                             classes="flex items-center justify-between py-1.5 border-b border-base-200"
                         ):
                             with tag.span(classes="text-sm"):
                                 text(label)
-                            with tag.span(classes="font-mono text-sm font-semibold"):
-                                text(str(value))
+                            if route is None:
+                                with tag.span(
+                                    classes="font-mono text-sm font-semibold"
+                                ):
+                                    text(str(value))
+                            else:
+                                with tag.a(
+                                    href=str(
+                                        request.url_for(route).include_query_params(
+                                            query=str(self.org.id)
+                                        )
+                                    ),
+                                    classes="link font-mono text-sm font-semibold",
+                                    title=f"View this organization's {label.lower()}",
+                                ):
+                                    text(str(value))
 
             # --- Checklist section ---
             self._render_checklist(request)
@@ -893,7 +924,9 @@ class OverviewSection(ChecklistMixin):
     # ------------------------------------------------------------------
 
     @contextlib.contextmanager
-    def render(self, request: Request) -> Generator[None]:
+    def render(
+        self, request: Request, below_review: Callable[[], None] | None = None
+    ) -> Generator[None]:
         payment_metrics_url = str(
             request.url_for(
                 "organizations:overview_payment_metrics", organization_id=self.org.id
@@ -908,9 +941,12 @@ class OverviewSection(ChecklistMixin):
         # Two-column: AI review (primary, wider) + supporting evidence stacked
         with tag.div(classes="flex flex-col lg:flex-row gap-6"):
             # Left: AI Organization Review (~60%)
-            with tag.div(classes="lg:w-3/5 min-w-0"):
+            with tag.div(classes="lg:w-3/5 min-w-0 space-y-6"):
                 with self.organization_review_card(request):
                     pass
+
+                if below_review is not None:
+                    below_review()
 
             # Right: supporting evidence stacked (~40%)
             with tag.div(classes="lg:w-2/5 space-y-6"):

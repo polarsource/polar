@@ -47,6 +47,22 @@ class SendEmailError(EmailSenderError):
         super().__init__(message)
 
 
+class SendEmailRejectedError(SendEmailError):
+    """The provider rejected the email as invalid, so retrying won't help."""
+
+
+REJECTED_STATUS_CODES = {400, 422}
+
+
+def _get_resend_error_name(response: httpx2.Response) -> str | None:
+    try:
+        body = response.json()
+    except ValueError:
+        return None
+    name = body.get("name") if isinstance(body, dict) else None
+    return name if isinstance(name, str) else None
+
+
 class Attachment(TypedDict):
     remote_url: str
     filename: str
@@ -165,16 +181,26 @@ class ResendEmailSender(EmailSender):
             )
             raise EmailSenderOperationalError(str(e)) from e
         except httpx2.HTTPError as e:
+            status_code: int | None = None
+            error_name: str | None = None
+            if isinstance(e, httpx2.HTTPStatusError):
+                status_code = e.response.status_code
+                error_name = _get_resend_error_name(e.response)
             log.warning(
                 "resend.send_error",
                 template=tags.get("category") if tags else None,
                 organization_id=tags.get("tenant_id") if tags else None,
                 attachment_count=len(payload["attachments"]),
                 error_type=type(e).__name__,
-                status_code=e.response.status_code
-                if isinstance(e, httpx2.HTTPStatusError)
-                else None,
+                status_code=status_code,
+                error_name=error_name,
             )
+            if isinstance(e, httpx2.HTTPStatusError) and (
+                status_code in REJECTED_STATUS_CODES
+            ):
+                raise SendEmailRejectedError(
+                    f"Resend rejected the email with {status_code} ({error_name})"
+                ) from e
             raise SendEmailError(str(e)) from e
 
         log.info(

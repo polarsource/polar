@@ -323,9 +323,132 @@ class TestCasesStatementEvidenceDueSort:
         )
 
         assert [row[0].id for row in rows] == [lost.id, upcoming.id]
-        _case, _org, *_rest, evidence_due_by, evidence_past_due, _needs_action = rows[0]
+        evidence_due_by, evidence_past_due = rows[0][7], rows[0][8]
         assert evidence_due_by is not None
         assert evidence_past_due is True
+
+
+@pytest.mark.anyio
+class TestCasesStatementOpenedSort:
+    async def test_oldest_reverses_the_default_newest_first_order(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        older = await create_appeal_case(save_fixture, organization)
+        older.created_at = datetime.now(UTC) - timedelta(days=3)
+        await save_fixture(older)
+        newer = await create_dispute_case(save_fixture, organization, customer, product)
+
+        newest_first = await _rows(session, organization_id=organization.id)
+        oldest_first = await _rows(
+            session, organization_id=organization.id, sort="oldest"
+        )
+
+        assert [row[0].id for row in newest_first] == [newer.id, older.id]
+        assert [row[0].id for row in oldest_first] == [older.id, newer.id]
+
+
+class TestCasesStatementQueueFilters:
+    async def test_due_filters_split_owed_responses_by_deadline(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        now = datetime.now(UTC)
+        soon = await create_dispute_case(
+            save_fixture,
+            organization,
+            customer,
+            product,
+            evidence_due_by=now + timedelta(days=1),
+            payment_processor_id="STRIPE_DISPUTE_SOON",
+        )
+        overdue = await create_dispute_case(
+            save_fixture,
+            organization,
+            customer,
+            product,
+            evidence_due_by=now - timedelta(days=1),
+            payment_processor_id="STRIPE_DISPUTE_OVERDUE",
+        )
+        later = await create_dispute_case(
+            save_fixture,
+            organization,
+            customer,
+            product,
+            evidence_due_by=now + timedelta(days=10),
+            payment_processor_id="STRIPE_DISPUTE_LATER",
+        )
+        await create_dispute_case(
+            save_fixture,
+            organization,
+            customer,
+            product,
+            dispute_status=DisputeStatus.lost,
+            evidence_due_by=now - timedelta(days=1),
+            past_due=True,
+            payment_processor_id="STRIPE_DISPUTE_LOST",
+        )
+        await create_appeal_case(save_fixture, organization)
+
+        soon_rows = await _rows(session, organization_id=organization.id, due="soon")
+        overdue_rows = await _rows(
+            session, organization_id=organization.id, due="past_due"
+        )
+
+        day_rows = await _rows(
+            session,
+            organization_id=organization.id,
+            due=(now + timedelta(days=10)).date().isoformat(),
+        )
+
+        assert [row[0].id for row in soon_rows] == [soon.id]
+        assert [row[0].id for row in overdue_rows] == [overdue.id]
+        assert [row[0].id for row in day_rows] == [later.id]
+
+    async def test_dispute_status_and_search(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        lost = await create_dispute_case(
+            save_fixture,
+            organization,
+            customer,
+            product,
+            dispute_status=DisputeStatus.lost,
+            payment_processor_id="STRIPE_DISPUTE_LOST",
+        )
+        open_dispute = await create_dispute_case(
+            save_fixture,
+            organization,
+            customer,
+            product,
+            payment_processor_id="STRIPE_DISPUTE_OPEN",
+        )
+        appeal = await create_appeal_case(save_fixture, organization)
+
+        by_status = await _rows(
+            session, organization_id=organization.id, dispute_status="lost"
+        )
+        by_dispute_id = await _rows(session, query="STRIPE_DISPUTE_OPEN")
+        by_slug = await _rows(session, query=organization.display_name.upper())
+        by_wildcard = await _rows(session, query="%")
+
+        assert [row[0].id for row in by_status] == [lost.id]
+        assert [row[0].id for row in by_dispute_id] == [open_dispute.id]
+        assert {row[0].id for row in by_slug} == {lost.id, open_dispute.id, appeal.id}
+        assert by_wildcard == []
 
 
 @pytest.mark.anyio

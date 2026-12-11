@@ -60,6 +60,7 @@ Removed the following obsolete fields, including fields that were already hidden
 - Checkout links: `product_id`, `product_price_id`, `product`, and `product_price`. Use `products` instead.
 - Checkouts: `customer_external_id` (use `external_customer_id`), `customer_billing_address_fields` (use `billing_address_fields`), and `subtotal_amount` (use `net_amount`).
 - Organizations: `bio`, `company`, `blog`, `location`, `twitter_username`, `pledge_minimum_amount`, `pledge_badge_show_amount`, `default_upfront_split_to_contributors`, and `notification_settings`.
+- Organization social links: removed `socials` from organization responses and from create and update requests. Polar no longer collects social links, so every API version now ignores `socials` in requests. Earlier versions still return previously saved links.
 - Organizations embedded in other resources: `email`, `website`, `socials`, `status`, `details_submitted_at`, `feature_settings`, `subscription_settings`, and `customer_email_settings`.
 - Custom and Slack shared channel benefits: `is_tax_applicable`.
 - Discord benefit properties: `guild_token`. Use `guild_id` instead.

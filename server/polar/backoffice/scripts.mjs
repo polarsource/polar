@@ -1,8 +1,16 @@
 import htmx from "htmx.org";
 import "hyperscript.org";
 import { EventSourcePlus } from "event-source-plus";
+import "basecoat-css/basecoat";
+import "basecoat-css/command";
 
 window.htmx = htmx;
+
+const colorScheme = matchMedia("(prefers-color-scheme: dark)");
+const applyColorScheme = () =>
+  document.documentElement.classList.toggle("dark", colorScheme.matches);
+applyColorScheme();
+colorScheme.addEventListener("change", applyColorScheme);
 
 // Full HTML swapped into #content nests the sidebar inside itself.
 const extractContentSwapPartial = (html) => {
@@ -58,6 +66,109 @@ document.addEventListener("htmx:beforeSend", (event) => {
     document.getElementById("menu-toggle").checked = false;
   }
 });
+
+let commandPaletteSearch;
+
+const updateCommandPalette = (palette) => {
+  const query = palette.querySelector("header input").value.trim();
+  const menu = palette.querySelector("[role=menu]");
+  const results = palette.querySelector("[data-results-url]");
+  if (results.dataset.query !== query) {
+    results.dataset.query = query;
+    results.replaceChildren();
+    clearTimeout(commandPaletteSearch);
+    htmx.trigger(results, "htmx:abort");
+    const searching = query.length >= 3;
+    menu.dataset.empty = searching ? "Searching…" : "Nothing found";
+    if (searching) {
+      const url = `${results.dataset.resultsUrl}?q=${encodeURIComponent(query)}`;
+      commandPaletteSearch = setTimeout(
+        () =>
+          htmx
+            .ajax("GET", url, {
+              source: results,
+              target: results,
+              swap: "innerHTML",
+            })
+            .finally(() => {
+              if (results.dataset.query === query) {
+                menu.dataset.empty = "Nothing found";
+                refreshCommandPalette(palette);
+              }
+            }),
+        250,
+      );
+    }
+  }
+  refreshCommandPalette(palette);
+};
+
+const refreshCommandPalette = (palette) => {
+  palette.querySelectorAll("[role=menuitem]").forEach((item, index) => {
+    item.id = `command-palette-item-${index}`;
+    item.classList.remove("active");
+  });
+  palette.querySelector(".command").refresh?.();
+};
+
+const toggleCommandPalette = () => {
+  const palette = document.getElementById("command-palette");
+  if (!palette) {
+    return;
+  }
+  if (palette.open) {
+    palette.close();
+    return;
+  }
+  palette.querySelector("header input").value = "";
+  updateCommandPalette(palette);
+  palette.showModal();
+};
+
+document.addEventListener("keydown", (event) => {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+    event.preventDefault();
+    toggleCommandPalette();
+  }
+});
+
+document.addEventListener("click", (event) => {
+  if (event.target.closest("[data-command-palette-open]")) {
+    toggleCommandPalette();
+  } else if (event.target.id === "command-palette") {
+    event.target.close();
+  } else if (event.target.closest("#command-palette [role=menuitem]")) {
+    document.activeElement?.blur();
+  }
+});
+
+const followRowLink = (event) => {
+  const link = event.target
+    .closest("[data-row-link]")
+    ?.querySelector("a[href]");
+  if (!link || event.target.closest("a, button, input, select, label")) {
+    return;
+  }
+  if (event.button === 1 || event.metaKey || event.ctrlKey || event.shiftKey) {
+    window.open(link.href, "_blank", "noopener");
+  } else if (event.type === "click") {
+    link.click();
+  }
+};
+
+document.addEventListener("click", followRowLink);
+document.addEventListener("auxclick", followRowLink);
+
+document.addEventListener("input", (event) => {
+  const palette = event.target.closest("#command-palette");
+  if (palette) {
+    updateCommandPalette(palette);
+  }
+});
+
+document.addEventListener("htmx:historyRestore", () =>
+  window.basecoat.initAll({ force: true }),
+);
 
 const formPostSSE = (formElement, target) => {
   const eventSource = new EventSourcePlus(formElement.action, {

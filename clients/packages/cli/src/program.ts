@@ -5,11 +5,12 @@ import { Output } from '@/utils/output'
 import { agent } from '@/commands/agent'
 import { auth } from '@/commands/auth'
 import { config } from '@/commands/config'
+import { docs } from '@/commands/docs'
 import { polar } from '@/commands/home'
 import { update } from '@/commands/update'
 import { webhook } from '@/commands/webhook'
 
-const cliCommands = [auth, agent, config, webhook, update]
+const cliCommands = [auth, agent, config, docs, webhook, update]
 
 export const program = polar.pipe(
   Command.withSubcommands([

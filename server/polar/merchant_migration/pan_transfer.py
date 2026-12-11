@@ -146,6 +146,14 @@ def matches_migration_request_id(
     return False
 
 
+def stored_migration_request_id(steps: Sequence["PanTransferStep"]) -> str | None:
+    for step in steps:
+        request_id = step.inputs.get(STRIPE_MIGRATION_REQUEST_ID_INPUT)
+        if request_id is not None:
+            return request_id
+    return None
+
+
 def stripe_mapping_applied(
     method: PanTransferMethod | None, steps: Sequence["PanTransferStep"]
 ) -> bool:
@@ -464,6 +472,45 @@ def skip_to(
         step.note = note
         _settle(step, PanStepActor.system)
     return advance(method, steps)
+
+
+def reaches_stripe_copy(steps: Sequence[PanTransferStep]) -> bool:
+    """Whether the Stripe copy is the current step or still ahead of it, so its
+    mapping can land now."""
+    step = current(steps)
+    keys = [candidate.key for candidate in steps]
+    return (
+        step is not None
+        and STEP_STRIPE_COPY in keys
+        and keys.index(step.key) <= keys.index(STEP_STRIPE_COPY)
+    )
+
+
+def catch_up_to_stripe_copy(
+    method: PanTransferMethod,
+    steps: list[PanTransferStep],
+    *,
+    request_id: str | None,
+    note: str,
+) -> list[PanTransferStep]:
+    """Settle the steps before the Stripe copy once its mapping has arrived: the
+    copy ran, whatever the checklist still waits on. The copy's request ID
+    comes from the mapping's filename when the merchant never entered it."""
+    if request_id is not None and stored_migration_request_id(steps) is None:
+        templates = _TEMPLATES_BY_KEY[method]
+        for step in steps:
+            if step.key == STEP_STRIPE_COPY:
+                break
+            template = templates.get(step.key)
+            if (
+                template is not None
+                and STRIPE_MIGRATION_REQUEST_ID_INPUT in template.required_inputs
+            ):
+                step.inputs = {
+                    **step.inputs,
+                    STRIPE_MIGRATION_REQUEST_ID_INPUT: request_id,
+                }
+    return skip_to(method, steps, STEP_STRIPE_COPY, note=note)
 
 
 def current(steps: Sequence[PanTransferStep]) -> PanTransferStep | None:

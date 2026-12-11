@@ -107,7 +107,11 @@ class SetCapabilityModal:
                         with button(ghost=True, type="submit"):
                             text("Cancel")
 
-                    with button(variant="primary", outline=True, type="submit"):
+                    with button(
+                        variant="primary" if self.target_value else "warning",
+                        outline=True,
+                        type="submit",
+                    ):
                         text(f"{action_word} capability")
 
         yield

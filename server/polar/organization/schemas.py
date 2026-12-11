@@ -523,7 +523,7 @@ class OrganizationBase(IDSchema, TimestampedSchema):
     )
     blog: Annotated[SkipJsonSchema[str | None], Version(up_to=V2026_10)] = Field(
         ...,
-        deprecated="Legacy attribute no longer in use. See `socials` instead.",
+        deprecated="Legacy attribute no longer in use.",
     )
     location: Annotated[SkipJsonSchema[str | None], Version(up_to=V2026_10)] = Field(
         ...,
@@ -532,7 +532,7 @@ class OrganizationBase(IDSchema, TimestampedSchema):
     twitter_username: Annotated[SkipJsonSchema[str | None], Version(up_to=V2026_10)] = (
         Field(
             ...,
-            deprecated="Legacy attribute no longer in use. See `socials` instead.",
+            deprecated="Legacy attribute no longer in use.",
         )
     )
 
@@ -608,7 +608,8 @@ class OrganizationPublicBase(OrganizationBase):
 class Organization(OrganizationBase):
     email: str | None = Field(description="Public support email.")
     website: str | None = Field(description="Official website of the organization.")
-    socials: list[OrganizationSocialLink] = Field(
+    socials: Annotated[list[OrganizationSocialLink], Version(up_to=V2026_10)] = Field(
+        deprecated="Social links are no longer collected.",
         description="Links to social profiles.",
     )
     status: OrganizationStatus = Field(description="Current organization status")
@@ -778,9 +779,12 @@ class OrganizationCreate(Schema):
     website: HttpUrlToStr | None = Field(
         None, description="Official website of the organization."
     )
-    socials: list[OrganizationSocialLink] | None = Field(
-        None,
-        description="Link to social profiles.",
+    socials: Annotated[list[OrganizationSocialLink] | None, Version(up_to=V2026_10)] = (
+        Field(
+            None,
+            deprecated="Social links are no longer collected. This value is ignored.",
+            description="Link to social profiles.",
+        )
     )
     details: OrganizationDetailsInput | None = Field(
         None,
@@ -811,8 +815,12 @@ class OrganizationUpdate(Schema):
     website: HttpUrlToStr | None = Field(
         None, description="Official website of the organization."
     )
-    socials: Omissible[list[OrganizationSocialLink]] = Field(
-        MISSING, description="Links to social profiles."
+    socials: Annotated[
+        Omissible[list[OrganizationSocialLink]], Version(up_to=V2026_10)
+    ] = Field(
+        MISSING,
+        deprecated="Social links are no longer collected. This value is ignored.",
+        description="Links to social profiles.",
     )
     details: Omissible[OrganizationDetailsInput] = Field(
         MISSING,
@@ -859,7 +867,6 @@ class OrganizationReviewSubmission(Schema):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
     website: Annotated[str, StringConstraints(min_length=1)]
     email: EmailStrDNS
-    socials: list[OrganizationSocialLink] = Field(default_factory=list)
     details: Annotated[
         OrganizationReviewSubmissionDetails,
         BeforeValidator(_empty_review_submission_details_to_dict),

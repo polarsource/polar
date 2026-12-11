@@ -2,18 +2,20 @@ from collections.abc import Generator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, time
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
 import stripe as stripe_lib
 from fastapi import Depends, HTTPException, Query, Request
-from pydantic import UUID4, ValidationError
+from pydantic import UUID4, BeforeValidator, ValidationError
 from starlette.datastructures import UploadFile
 from tagflow import attr, tag, text
 
 from polar.backoffice.routing import BackofficeRouter
 from polar.config import settings
 from polar.kit.pagination import PaginationParamsQuery
+from polar.kit.schemas import empty_str_to_none
+from polar.kit.sorting import Sorting, SortingGetter
 from polar.merchant_migration.cards import PaymentMethodMappingCSVError
 from polar.merchant_migration.errors import MerchantMigrationError
 from polar.merchant_migration.pan_transfer import (
@@ -21,6 +23,7 @@ from polar.merchant_migration.pan_transfer import (
     PanStepOwner,
     PanStepStatus,
     PanTransferStep,
+    reaches_stripe_copy,
 )
 from polar.merchant_migration.repository import (
     MerchantMigrationRecordRepository,
@@ -30,6 +33,10 @@ from polar.merchant_migration.service import (
     merchant_migration as merchant_migration_service,
 )
 from polar.models import MerchantMigration
+from polar.models.merchant_migration import (
+    MerchantMigrationSourcePlatform,
+    MerchantMigrationStep,
+)
 from polar.models.merchant_migration_record import MerchantMigrationRecordStatus
 from polar.postgres import (
     AsyncReadSession,
@@ -47,6 +54,7 @@ from ..components import (
     confirmation_dialog,
     datatable,
     description_list,
+    input,
     metric_card,
     modal,
 )
@@ -59,12 +67,14 @@ from .forms import AnnotatePanStepForm
 from .mrr import MrrBreakdown
 from .service import merchant_migrations as merchant_migrations_service
 from .status import (
+    ATTENTION_LEVEL_LABELS,
     INPUT_LABELS,
     METHOD_LABELS,
     OWNER_LABELS,
     PAN_STEP_LABELS,
     STEP_LABELS,
     Attention,
+    AttentionLevel,
     attention,
     current_pan_step,
     is_finished,
@@ -88,6 +98,31 @@ class View(StrEnum):
     all = "all"
 
 
+class SortProperty(StrEnum):
+    organization = "organization"
+    source = "source"
+    progress = "progress"
+    attention = "attention"
+    updated = "updated"
+    created = "created"
+
+
+ListSorting = Annotated[
+    list[Sorting[SortProperty]],
+    Depends(SortingGetter(SortProperty, ["-created"])),
+]
+
+_ATTENTION_ORDER = list(AttentionLevel)
+
+
+@dataclass(frozen=True)
+class Filters:
+    q: str | None = None
+    source: MerchantMigrationSourcePlatform | None = None
+    step: MerchantMigrationStep | None = None
+    attention: AttentionLevel | None = None
+
+
 @dataclass(frozen=True)
 class Row:
     migration: MerchantMigration
@@ -103,6 +138,48 @@ class Row:
                 return is_finished(self.migration)
             case View.all:
                 return True
+
+    def matches_filters(self, filters: Filters) -> bool:
+        migration = self.migration
+        if filters.q is not None:
+            term = filters.q.casefold()
+            organization = migration.organization
+            if not any(
+                term in value.casefold()
+                for value in (organization.display_name, organization.slug)
+                if value is not None
+            ):
+                return False
+        if filters.source is not None and migration.source_platform != filters.source:
+            return False
+        if filters.step is not None and migration.step != filters.step:
+            return False
+        return filters.attention is None or self.attention.level == filters.attention
+
+    def sort_key(self, property: SortProperty) -> Any:
+        migration = self.migration
+        match property:
+            case SortProperty.organization:
+                return migration.organization.display_name.casefold()
+            case SortProperty.source:
+                return migration.source_platform.label
+            case SortProperty.progress:
+                return step_position(migration)[0]
+            case SortProperty.attention:
+                return (
+                    _ATTENTION_ORDER.index(self.attention.level),
+                    -(self.attention.stale_days or 0),
+                )
+            case SortProperty.updated:
+                return migration.modified_at or migration.created_at
+            case SortProperty.created:
+                return migration.created_at
+
+
+def _sort_rows(rows: list[Row], sorting: list[Sorting[SortProperty]]) -> list[Row]:
+    for property, is_desc in reversed(sorting):
+        rows = sorted(rows, key=lambda row: row.sort_key(property), reverse=is_desc)
+    return rows
 
 
 async def _load_rows(session: AsyncReadSession) -> list[Row]:
@@ -151,14 +228,14 @@ def _view_tabs(request: Request, rows: Sequence[Row], view: View) -> list[Tab]:
         View.completed: "Completed",
         View.all: "All",
     }
-    base = str(request.url_for("merchant_migrations:list"))
+    base = request.url.remove_query_params("page")
     tabs: list[Tab] = []
     for candidate in View:
         count = sum(1 for row in rows if row.matches(candidate))
         tabs.append(
             Tab(
                 labels[candidate],
-                url=f"{base}?view={candidate.value}",
+                url=str(base.include_query_params(view=candidate.value)),
                 active=view == candidate,
                 count=count,
                 badge_variant="error"
@@ -169,29 +246,85 @@ def _view_tabs(request: Request, rows: Sequence[Row], view: View) -> list[Tab]:
     return tabs
 
 
+_COLUMNS: list[tuple[str, SortProperty | None]] = [
+    ("Organization", SortProperty.organization),
+    ("Source", SortProperty.source),
+    ("Progress", SortProperty.progress),
+    ("MRR", None),
+    ("Attention", SortProperty.attention),
+    ("Waiting on", None),
+    ("Updated", SortProperty.updated),
+]
+
+
+def _render_filters(
+    request: Request,
+    view: View,
+    filters: Filters,
+    sorting: list[Sorting[SortProperty]],
+) -> None:
+    selects: tuple[tuple[str, str, StrEnum | None, dict[Any, str]], ...] = (
+        (
+            "source",
+            "All sources",
+            filters.source,
+            {p: p.label for p in MerchantMigrationSourcePlatform},
+        ),
+        ("step", "All steps", filters.step, STEP_LABELS),
+        ("attention", "Any attention", filters.attention, ATTENTION_LEVEL_LABELS),
+    )
+    with tag.form(method="GET", classes="flex flex-wrap items-center gap-2"):
+        with tag.input(type="hidden", name="view", value=view.value):
+            pass
+        for field, is_desc in sorting:
+            with tag.input(
+                type="hidden",
+                name="sorting",
+                value=f"-{field.value}" if is_desc else field.value,
+            ):
+                pass
+        with input.search("q", filters.q, placeholder="Search organizations"):
+            pass
+        for name, placeholder, value, labels in selects:
+            with input.select(
+                [(label, option.value) for option, label in labels.items()],
+                value.value if value else "",
+                name=name,
+                placeholder=placeholder,
+                classes="w-auto",
+            ):
+                pass
+        if filters != Filters():
+            with tag.a(
+                href=str(
+                    request.url_for("merchant_migrations:list").include_query_params(
+                        view=view.value
+                    )
+                ),
+                classes="link link-hover text-sm ml-1",
+            ):
+                text("Clear filters")
+
+
 def _render_table(
     request: Request,
     rows: Sequence[Row],
     mrr_by_migration: dict[UUID, MrrBreakdown],
     rates: dict[str, float],
+    sorting: list[Sorting[SortProperty]],
 ) -> None:
-    with tag.div(
-        classes="overflow-x-auto rounded-box bg-base-100 border-1 border-base-200"
-    ):
+    with tag.div(classes="overflow-x-auto"):
         with tag.table(classes="table table-auto"):
             with tag.thead():
                 with tag.tr():
-                    for header in (
-                        "Organization",
-                        "Source",
-                        "Progress",
-                        "MRR",
-                        "Attention",
-                        "Waiting on",
-                        "Updated",
-                    ):
+                    for header, property in _COLUMNS:
                         with tag.th():
-                            text(header)
+                            if property is None:
+                                text(header)
+                            else:
+                                datatable.sortable_header(
+                                    request, header, property, sorting
+                                )
             with tag.tbody():
                 if not rows:
                     with tag.tr():
@@ -204,10 +337,7 @@ def _render_table(
                     detail_url = str(
                         request.url_for("merchant_migrations:detail", id=migration.id)
                     )
-                    with tag.tr(
-                        classes="hover cursor-pointer",
-                        _=f"on click set window.location to '{detail_url}'",
-                    ):
+                    with tag.tr(classes="hover cursor-pointer", data_row_link=""):
                         with tag.td():
                             with tag.a(href=detail_url, classes="no-underline"):
                                 text(migration.organization.display_name)
@@ -233,12 +363,31 @@ def _render_table(
 async def list_migrations(
     request: Request,
     pagination: PaginationParamsQuery,
+    sorting: ListSorting,
     view: Annotated[View, Query()] = View.active,
+    q: Annotated[str | None, BeforeValidator(empty_str_to_none), Query()] = None,
+    source: Annotated[
+        MerchantMigrationSourcePlatform | None,
+        BeforeValidator(empty_str_to_none),
+        Query(),
+    ] = None,
+    step: Annotated[
+        MerchantMigrationStep | None, BeforeValidator(empty_str_to_none), Query()
+    ] = None,
+    attention: Annotated[
+        AttentionLevel | None, BeforeValidator(empty_str_to_none), Query()
+    ] = None,
     session: AsyncReadSession = Depends(get_db_read_session),
     redis: Redis = Depends(get_redis),
 ) -> None:
-    rows = await _load_rows(session)
-    matching = [row for row in rows if row.matches(view)]
+    filters = Filters(
+        q=q,
+        source=source,
+        step=step,
+        attention=attention,
+    )
+    rows = [row for row in await _load_rows(session) if row.matches_filters(filters)]
+    matching = _sort_rows([row for row in rows if row.matches(view)], sorting)
     start = (pagination.page - 1) * pagination.limit
     page = matching[start : start + pagination.limit]
     mrr_by_migration = await _page_mrr(session, page)
@@ -266,7 +415,8 @@ async def list_migrations(
                         text("Upload card mappings")
             with tab_nav(_view_tabs(request, rows, view)):
                 pass
-            _render_table(request, page, mrr_by_migration, rates)
+            _render_filters(request, view, filters, sorting)
+            _render_table(request, page, mrr_by_migration, rates, sorting)
             with datatable.pagination(request, pagination, len(matching)):
                 pass
 
@@ -359,10 +509,16 @@ async def upload_card_mappings(
                 await MerchantMigrationRepository.from_session(
                     session
                 ).refresh_for_update(migration)
-                current = current_pan_step(migration)
-                if current is None or current.key != STEP_STRIPE_COPY:
+                if is_finished(migration) or not reaches_stripe_copy(
+                    migration.pan_transfer_steps
+                ):
                     raise PaymentMethodMappingCSVError(
                         "The migration is no longer waiting on its Stripe copy."
+                    )
+                current = current_pan_step(migration)
+                if current is not None and current.key != STEP_STRIPE_COPY:
+                    await merchant_migration_service.catch_up_to_stripe_copy(
+                        session, migration, request_id=upload.request_id
                     )
                 unknown_customers = (
                     await merchant_migration_service.import_payment_method_mappings(
@@ -497,15 +653,22 @@ async def get_migration(
         [migration.id],
     )[migration.id]
     rates = await merchant_migrations_service.usd_rates(redis, [breakdown])
-    triage = attention(migration, records.failed)
     current = current_pan_step(migration)
+    # Benefits stay out of the import tally, but a file they left out is listed
+    # and triaged, like in the list.
+    failed_total = sum(
+        count
+        for (_, _, status), count in counts.items()
+        if status == MerchantMigrationRecordStatus.failed
+    )
+    triage = attention(migration, failed_total)
     failed = (
         await record_repository.list_by_migration_and_status(
             migration.id,
             MerchantMigrationRecordStatus.failed,
             limit=FAILED_RECORDS_LIMIT,
         )
-        if records.failed
+        if failed_total
         else []
     )
 
@@ -519,8 +682,8 @@ async def get_migration(
     with layout(
         request,
         [
-            (migration.organization.display_name, organization_url),
             ("Migrations", str(request.url_for("merchant_migrations:list"))),
+            (migration.organization.display_name, organization_url),
         ],
         "merchant_migrations:list",
     ):
@@ -621,7 +784,7 @@ async def get_migration(
                 with tag.div(classes="flex flex-col gap-2"):
                     with tag.h2(classes="text-xl"):
                         text("Failed records")
-                    views.failed_records_table(failed, records.failed)
+                    views.failed_records_table(failed, failed_total)
 
 
 @router.get("/{id}/close", name="merchant_migrations:confirm_close")

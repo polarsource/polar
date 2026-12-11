@@ -45,7 +45,9 @@ const AGGREGATION_VERBS: Record<AggregationFunction, string> = {
 export const getAggregationProperty = (
   aggregation: schemas['Meter']['aggregation'],
 ): string | null =>
-  'property' in aggregation ? formatProperty(aggregation.property) : null
+  'property' in aggregation && aggregation.property
+    ? formatProperty(aggregation.property)
+    : null
 
 // "Count", or "Sum of total_tokens".
 export const getAggregationLabel = (

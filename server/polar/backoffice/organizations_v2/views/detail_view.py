@@ -19,10 +19,12 @@ from ...components import (
     Tab,
     button,
     card,
+    modal,
     status_badge,
     tab_nav,
 )
 from ...components._clipboard_button import clipboard_button
+from ...components._icon import icon
 
 
 def _get_logfire_url(organization_id: UUID) -> str:
@@ -134,7 +136,7 @@ class OrganizationDetailView:
         yield
 
     def _render_create_review_ticket_button(self, request: Request) -> None:
-        with tag.div(classes="w-full"):
+        with tag.div(classes="flex-auto"):
             with button(
                 variant="secondary",
                 size="sm",
@@ -147,9 +149,10 @@ class OrganizationDetailView:
                 ),
                 hx_target="#modal",
             ):
+                icon("ticket")
                 text("Create Plain Ticket")
 
-    def _render_startup_program_card(self, request: Request) -> None:
+    def render_startup_program_card(self, request: Request) -> None:
         """Show Startup Program state and an Invite action.
 
         Status comes from the Polar API (customer + discount), pre-computed
@@ -159,8 +162,8 @@ class OrganizationDetailView:
         """
         if not settings.STARTUP_PROGRAM_ENABLED:
             return
-        with card(bordered=True, classes="mb-4"):
-            with tag.h3(classes="font-bold text-sm uppercase tracking-wide mb-3"):
+        with card(bordered=True):
+            with tag.h2(classes="text-lg font-bold mb-4"):
                 text("Startup Program")
 
             status_value = self.startup_program_status
@@ -205,7 +208,7 @@ class OrganizationDetailView:
                 # the discount is part of billing history and can't be removed.
                 with tag.div(classes="w-full"):
                     with button(
-                        variant="secondary",
+                        variant="warning",
                         size="sm",
                         outline=True,
                         hx_post=str(
@@ -226,199 +229,24 @@ class OrganizationDetailView:
     @contextlib.contextmanager
     def right_sidebar(self, request: Request) -> Generator[None]:
         """Render right sidebar with contextual actions and metadata."""
-        with tag.aside(classes="w-full lg:w-80 lg:pl-4"):
-            # Metadata card
-            with card(bordered=True, classes="mb-4"):
-                with tag.h3(classes="font-bold text-sm uppercase tracking-wide mb-3"):
-                    text("Metadata")
-
-                with tag.dl(classes="space-y-3 text-sm"):
-                    # Slug (copyable)
-                    if self.org.slug:
-                        with tag.div():
-                            with tag.dt(classes="text-base-content/60 mb-1"):
-                                text("Slug")
-                            with tag.dd(classes="flex items-center gap-2"):
-                                with tag.code(
-                                    classes="font-mono text-xs bg-base-200 px-2 py-1 rounded flex-1"
-                                ):
-                                    text(self.org.slug)
-                                with clipboard_button(self.org.slug):
-                                    pass
-
-                    # Previous slugs
-                    if self.org.slug_history:
-                        with tag.div():
-                            with tag.dt(classes="text-base-content/60 mb-1"):
-                                text("Previous Slugs")
-                            with tag.dd(classes="space-y-1"):
-                                for entry in self.org.slug_history:
-                                    with tag.div(classes="flex items-center gap-2"):
-                                        with tag.code(
-                                            classes="font-mono text-xs bg-base-200 px-2 py-1 rounded"
-                                        ):
-                                            text(entry.get("slug", ""))
-                                        deleted_at_raw = entry.get("deleted_at")
-                                        if deleted_at_raw:
-                                            deleted_at_dt = datetime.fromisoformat(
-                                                deleted_at_raw
-                                            )
-                                            days_ago = (
-                                                datetime.now(UTC) - deleted_at_dt
-                                            ).days
-                                            tooltip = deleted_at_dt.strftime(
-                                                "Deleted on %Y-%m-%d %H:%M:%S UTC"
-                                            )
-                                            with tag.span(
-                                                classes="text-xs text-base-content/60",
-                                                title=tooltip,
-                                            ):
-                                                text(f"deleted {days_ago}d ago")
-
-                    # ID (copyable)
-                    with tag.div():
-                        with tag.dt(classes="text-base-content/60 mb-1"):
-                            text("Organization ID")
-                        with tag.dd(classes="flex items-center gap-2"):
-                            with tag.code(
-                                classes="font-mono text-xs bg-base-200 px-2 py-1 rounded flex-1 break-all"
-                            ):
-                                text(str(self.org.id))
-                            with clipboard_button(str(self.org.id)):
-                                pass
-
-                    # Contact email (copyable)
-                    with tag.div():
-                        with tag.dt(classes="text-base-content/60 mb-1"):
-                            text("Contact Email")
-                        with tag.dd(classes="flex items-center gap-2"):
-                            with tag.code(
-                                classes="font-mono text-xs bg-base-200 px-2 py-1 rounded flex-1"
-                            ):
-                                text(self.org.email or "Not set")
-                            if self.org.email:
-                                with clipboard_button(self.org.email):
-                                    pass
-
-                    # Created
-                    with tag.div():
-                        with tag.dt(classes="text-base-content/60 mb-1"):
-                            text("Created")
-                        with tag.dd(classes="font-semibold"):
-                            days_ago = (datetime.now(UTC) - self.org.created_at).days
-                            text(f"{days_ago}d ago")
-
-                    # Status duration
-                    if self.org.status_updated_at:
-                        with tag.div():
-                            with tag.dt(classes="text-base-content/60 mb-1"):
-                                text("In Status")
-                            with tag.dd(classes="font-semibold"):
-                                days = (
-                                    datetime.now(UTC) - self.org.status_updated_at
-                                ).days
-                                text(f"{days} days")
-
-                    # Country
-                    if self.org.payout_account:
-                        with tag.div():
-                            with tag.dt(classes="text-base-content/60 mb-1"):
-                                text("Country")
-                            with tag.dd(classes="font-semibold"):
-                                text(self.org.payout_account.country)
-
-            # Impersonate
-            if self.impersonate_user:
-                with card(bordered=True, classes="mb-4"):
-                    with tag.h3(
-                        classes="font-bold text-sm uppercase tracking-wide mb-3"
-                    ):
-                        text("Impersonate")
-                    with tag.div(classes="text-sm text-base-content/60 mb-3"):
-                        text(self.impersonate_user.email)
-                    with tag.form(
-                        hx_post=str(request.url_for("backoffice:start_impersonation")),
-                        hx_swap="none",
-                        hx_confirm=f"Impersonate {self.impersonate_user.email}?",
-                    ):
-                        with tag.input(
-                            type="hidden",
-                            name="user_id",
-                            value=str(self.impersonate_user.id),
-                        ):
-                            pass
-                        with tag.input(
-                            type="hidden",
-                            name="organization_id",
-                            value=str(self.org.id),
-                        ):
-                            pass
-                        with button(
-                            variant="secondary",
-                            size="sm",
-                            outline=True,
-                            type="submit",
-                        ):
-                            text("Impersonate")
-
-            # Internal Notes
-            if self.org.internal_notes:
-                with card(bordered=True, classes="border-l-4 border-l-base-400 mb-4"):
-                    with tag.h3(
-                        classes="font-bold text-sm uppercase tracking-wide mb-3"
-                    ):
-                        text("Internal Note")
-                    with tag.div(
-                        classes="text-sm whitespace-pre-wrap wrap-anywhere text-base-content/90 leading-relaxed"
-                    ):
-                        text(self.org.internal_notes)
-                    with tag.div(classes="mt-3 pt-3 border-t border-base-300"):
-                        with button(
-                            variant="secondary",
-                            size="sm",
-                            ghost=True,
-                            hx_get=str(
-                                request.url_for(
-                                    "organizations:edit_note",
-                                    organization_id=self.org.id,
-                                )
-                            ),
-                            hx_target="#modal",
-                        ):
-                            text("Edit Note")
-            else:
-                with card(bordered=True, classes="mb-4"):
-                    with tag.h3(
-                        classes="font-bold text-sm uppercase tracking-wide mb-3"
-                    ):
-                        text("Internal Note")
-                    with tag.div(classes="text-sm text-base-content/60 mb-3"):
-                        text("No internal notes")
-                    with button(
-                        variant="secondary",
-                        size="sm",
-                        outline=True,
-                        hx_get=str(
-                            request.url_for(
-                                "organizations:add_note", organization_id=self.org.id
-                            )
-                        ),
-                        hx_target="#modal",
-                    ):
-                        text("Add Note")
-
+        with tag.aside(
+            classes="w-full lg:w-[23rem] lg:sticky lg:top-16 lg:self-start "
+            "lg:max-h-[calc(100vh-5rem)] lg:overflow-y-auto"
+        ):
             # Actions card
             with card(bordered=True, classes="mb-4"):
-                with tag.h3(classes="font-bold text-sm uppercase tracking-wide mb-3"):
+                with tag.h3(classes="font-bold text-sm mb-3"):
                     text("Actions")
 
-                with tag.div(classes="space-y-2"):
+                with tag.div(
+                    classes="flex flex-wrap gap-2 [&_.btn]:w-full [&_.btn]:px-2 [&_.btn]:gap-1"
+                ):
                     is_blocked = self.org.is_blocked()
 
                     # Context-aware actions based on status
                     if is_blocked:
                         # Blocked organizations can be unblocked and approved
-                        with tag.div(classes="w-full"):
+                        with tag.div(classes="flex-auto"):
                             with button(
                                 variant="secondary",
                                 size="sm",
@@ -431,13 +259,14 @@ class OrganizationDetailView:
                                 ),
                                 hx_target="#modal",
                             ):
+                                icon("shield-check")
                                 text("Unblock & Approve")
 
                     elif self.org.status == OrganizationStatus.DENIED:
                         # Denied organizations can be approved or, for merchants
                         # winding down after the fact, sent straight to
                         # offboarding to release their remaining balance.
-                        with tag.div(classes="w-full"):
+                        with tag.div(classes="flex-auto"):
                             with button(
                                 variant="secondary",
                                 size="sm",
@@ -450,9 +279,10 @@ class OrganizationDetailView:
                                 ),
                                 hx_target="#modal",
                             ):
+                                icon("check")
                                 text("Approve")
 
-                        with tag.div(classes="w-full"):
+                        with tag.div(classes="flex-auto"):
                             with button(
                                 variant="secondary",
                                 size="sm",
@@ -465,6 +295,7 @@ class OrganizationDetailView:
                                 ),
                                 hx_target="#modal",
                             ):
+                                icon("log-out")
                                 text("Set Offboarding")
 
                         # Show "Deny Appeal" when there's a pending appeal
@@ -473,9 +304,9 @@ class OrganizationDetailView:
                             and self.org.review.appeal_submitted_at
                             and self.org.review.appeal_decision is None
                         ):
-                            with tag.div(classes="w-full"):
+                            with tag.div(classes="flex-auto"):
                                 with button(
-                                    variant="secondary",
+                                    variant="error",
                                     size="sm",
                                     outline=True,
                                     hx_get=str(
@@ -486,13 +317,14 @@ class OrganizationDetailView:
                                     ),
                                     hx_target="#modal",
                                 ):
+                                    icon("x")
                                     text("Deny Appeal")
 
                     elif self.org.status == OrganizationStatus.ACTIVE:
                         # Active organizations can be denied or set under review
-                        with tag.div(classes="w-full"):
+                        with tag.div(classes="flex-auto"):
                             with button(
-                                variant="secondary",
+                                variant="warning",
                                 size="sm",
                                 outline=True,
                                 hx_get=str(
@@ -503,11 +335,12 @@ class OrganizationDetailView:
                                 ),
                                 hx_target="#modal",
                             ):
+                                icon("scan-search")
                                 text("Set Under Review")
 
-                        with tag.div(classes="w-full"):
+                        with tag.div(classes="flex-auto"):
                             with button(
-                                variant="secondary",
+                                variant="error",
                                 size="sm",
                                 outline=True,
                                 hx_get=str(
@@ -518,6 +351,7 @@ class OrganizationDetailView:
                                 ),
                                 hx_target="#modal",
                             ):
+                                icon("x")
                                 text("Deny")
 
                     elif self.org.status == OrganizationStatus.REVIEW:
@@ -529,7 +363,7 @@ class OrganizationDetailView:
 
                         if is_override:
                             # AI disagrees: open modal for reason + threshold
-                            with tag.div(classes="w-full"):
+                            with tag.div(classes="flex-auto"):
                                 with button(
                                     variant="secondary",
                                     size="sm",
@@ -542,6 +376,7 @@ class OrganizationDetailView:
                                     ),
                                     hx_target="#modal",
                                 ):
+                                    icon("check")
                                     text("Approve")
                         else:
                             # AI agrees: threshold input + approve button
@@ -552,7 +387,7 @@ class OrganizationDetailView:
                                         organization_id=self.org.id,
                                     )
                                 ),
-                                classes="w-full flex gap-2",
+                                classes="w-full flex gap-2 [&_.btn]:w-auto!",
                             ):
                                 with tag.label(
                                     classes="input input-bordered input-sm flex items-center gap-1 flex-1"
@@ -572,11 +407,12 @@ class OrganizationDetailView:
                                     outline=True,
                                     type="submit",
                                 ):
+                                    icon("check")
                                     text("Approve")
 
-                        with tag.div(classes="w-full"):
+                        with tag.div(classes="flex-auto"):
                             with button(
-                                variant="secondary",
+                                variant="error",
                                 size="sm",
                                 outline=True,
                                 hx_get=str(
@@ -587,11 +423,12 @@ class OrganizationDetailView:
                                 ),
                                 hx_target="#modal",
                             ):
+                                icon("x")
                                 text("Deny")
 
-                        with tag.div(classes="w-full"):
+                        with tag.div(classes="flex-auto"):
                             with button(
-                                variant="secondary",
+                                variant="warning",
                                 size="sm",
                                 outline=True,
                                 hx_get=str(
@@ -602,9 +439,10 @@ class OrganizationDetailView:
                                 ),
                                 hx_target="#modal",
                             ):
+                                icon("alarm-clock-off")
                                 text("Snooze")
 
-                        with tag.div(classes="w-full"):
+                        with tag.div(classes="flex-auto"):
                             with button(
                                 variant="secondary",
                                 size="sm",
@@ -617,6 +455,7 @@ class OrganizationDetailView:
                                 ),
                                 hx_target="#modal",
                             ):
+                                icon("log-out")
                                 text("Set Offboarding")
 
                     elif self.org.status == OrganizationStatus.SNOOZED:
@@ -650,7 +489,7 @@ class OrganizationDetailView:
                                     with tag.p():
                                         text("Deadline passed — auto re-review pending")
 
-                        with tag.div(classes="w-full"):
+                        with tag.div(classes="flex-auto"):
                             with button(
                                 variant="secondary",
                                 size="sm",
@@ -662,9 +501,10 @@ class OrganizationDetailView:
                                     )
                                 ),
                             ):
-                                text("Unsnooze → Review")
+                                icon("alarm-clock")
+                                text("Unsnooze to Review")
 
-                        with tag.div(classes="w-full"):
+                        with tag.div(classes="flex-auto"):
                             with button(
                                 variant="secondary",
                                 size="sm",
@@ -677,11 +517,12 @@ class OrganizationDetailView:
                                 ),
                                 hx_target="#modal",
                             ):
+                                icon("check")
                                 text("Approve")
 
-                        with tag.div(classes="w-full"):
+                        with tag.div(classes="flex-auto"):
                             with button(
-                                variant="secondary",
+                                variant="error",
                                 size="sm",
                                 outline=True,
                                 hx_get=str(
@@ -692,14 +533,15 @@ class OrganizationDetailView:
                                 ),
                                 hx_target="#modal",
                             ):
+                                icon("x")
                                 text("Deny")
 
                     elif self.org.status == OrganizationStatus.OFFBOARDING:
                         # Offboarding can be reverted to review, denied, or
                         # completed (moved to the terminal offboarded state).
-                        with tag.div(classes="w-full"):
+                        with tag.div(classes="flex-auto"):
                             with button(
-                                variant="secondary",
+                                variant="warning",
                                 size="sm",
                                 outline=True,
                                 hx_get=str(
@@ -710,11 +552,12 @@ class OrganizationDetailView:
                                 ),
                                 hx_target="#modal",
                             ):
+                                icon("scan-search")
                                 text("Set Under Review")
 
-                        with tag.div(classes="w-full"):
+                        with tag.div(classes="flex-auto"):
                             with button(
-                                variant="secondary",
+                                variant="warning",
                                 size="sm",
                                 outline=True,
                                 hx_get=str(
@@ -725,11 +568,12 @@ class OrganizationDetailView:
                                 ),
                                 hx_target="#modal",
                             ):
+                                icon("check-check")
                                 text("Complete Offboarding")
 
-                        with tag.div(classes="w-full"):
+                        with tag.div(classes="flex-auto"):
                             with button(
-                                variant="secondary",
+                                variant="error",
                                 size="sm",
                                 outline=True,
                                 hx_get=str(
@@ -740,10 +584,11 @@ class OrganizationDetailView:
                                 ),
                                 hx_target="#modal",
                             ):
+                                icon("x")
                                 text("Deny")
 
                     elif self.org.status == OrganizationStatus.CREATED:
-                        with tag.div(classes="w-full"):
+                        with tag.div(classes="flex-auto"):
                             with button(
                                 variant="secondary",
                                 size="sm",
@@ -756,11 +601,12 @@ class OrganizationDetailView:
                                 ),
                                 hx_target="#modal",
                             ):
+                                icon("zap")
                                 text("Activate")
 
-                        with tag.div(classes="w-full"):
+                        with tag.div(classes="flex-auto"):
                             with button(
-                                variant="secondary",
+                                variant="error",
                                 size="sm",
                                 outline=True,
                                 hx_get=str(
@@ -771,6 +617,7 @@ class OrganizationDetailView:
                                 ),
                                 hx_target="#modal",
                             ):
+                                icon("x")
                                 text("Deny")
 
                     elif self.org.status == OrganizationStatus.OFFBOARDED:
@@ -789,9 +636,9 @@ class OrganizationDetailView:
                         OrganizationStatus.REVIEW,
                         OrganizationStatus.SNOOZED,
                     }:
-                        with tag.div(classes="w-full"):
+                        with tag.div(classes="flex-auto"):
                             with button(
-                                variant="warning",
+                                variant="secondary",
                                 size="sm",
                                 outline=True,
                                 hx_get=str(
@@ -802,17 +649,18 @@ class OrganizationDetailView:
                                 ),
                                 hx_target="#modal",
                             ):
+                                icon("rotate-ccw")
                                 text("Reset Onboarding")
 
                     # Always available actions
-                    with tag.div(classes="divider my-2"):
+                    with tag.div(classes="divider w-full my-0"):
                         pass
 
                     self._render_create_review_ticket_button(request)
 
-                    with tag.div(classes="w-full"):
+                    with tag.div(classes="flex-auto"):
                         with button(
-                            variant="secondary",
+                            variant="error",
                             size="sm",
                             outline=True,
                             hx_get=str(
@@ -823,9 +671,164 @@ class OrganizationDetailView:
                             ),
                             hx_target="#modal",
                         ):
+                            icon("ban")
                             text("Block Organization")
 
-            self._render_startup_program_card(request)
+            # Metadata card
+            with card(bordered=True, classes="mb-4"):
+                with tag.h3(classes="font-bold text-sm mb-3"):
+                    text("Metadata")
+
+                with tag.dl(classes="space-y-3 text-sm"):
+                    # Slug (copyable)
+                    if self.org.slug:
+                        with tag.div():
+                            with tag.dt(classes="text-xs text-base-content/60 mb-1"):
+                                text("Slug")
+                            with tag.dd(classes="flex items-center gap-2"):
+                                with tag.code(
+                                    classes="font-mono text-xs bg-base-200 px-2 py-1 rounded flex-1 min-w-0 truncate",
+                                    title=self.org.slug,
+                                ):
+                                    text(self.org.slug)
+                                with clipboard_button(self.org.slug):
+                                    pass
+
+                    # Previous slugs
+                    if self.org.slug_history:
+                        with tag.div():
+                            with tag.dt(classes="text-xs text-base-content/60 mb-1"):
+                                text("Previous Slugs")
+                            with tag.dd(classes="space-y-1"):
+                                for entry in self.org.slug_history:
+                                    with tag.div(classes="flex items-center gap-2"):
+                                        with tag.code(
+                                            classes="font-mono text-xs bg-base-200 px-2 py-1 rounded"
+                                        ):
+                                            text(entry.get("slug", ""))
+                                        deleted_at_raw = entry.get("deleted_at")
+                                        if deleted_at_raw:
+                                            deleted_at_dt = datetime.fromisoformat(
+                                                deleted_at_raw
+                                            )
+                                            days_ago = (
+                                                datetime.now(UTC) - deleted_at_dt
+                                            ).days
+                                            tooltip = deleted_at_dt.strftime(
+                                                "Deleted on %Y-%m-%d %H:%M:%S UTC"
+                                            )
+                                            with tag.span(
+                                                classes="text-xs text-base-content/60",
+                                                title=tooltip,
+                                            ):
+                                                text(f"deleted {days_ago}d ago")
+
+                    # ID (copyable)
+                    with tag.div():
+                        with tag.dt(classes="text-xs text-base-content/60 mb-1"):
+                            text("Organization ID")
+                        with tag.dd(classes="flex items-center gap-2"):
+                            with tag.code(
+                                classes="font-mono text-xs bg-base-200 px-2 py-1 rounded flex-1 min-w-0 truncate",
+                                title=str(self.org.id),
+                            ):
+                                text(str(self.org.id))
+                            with clipboard_button(str(self.org.id)):
+                                pass
+
+                    # Contact email (copyable)
+                    with tag.div():
+                        with tag.dt(classes="text-xs text-base-content/60 mb-1"):
+                            text("Contact Email")
+                        with tag.dd(classes="flex items-center gap-2"):
+                            with tag.code(
+                                classes="font-mono text-xs bg-base-200 px-2 py-1 rounded flex-1 min-w-0 truncate",
+                                title=self.org.email or "",
+                            ):
+                                text(self.org.email or "Not set")
+                            if self.org.email:
+                                with clipboard_button(self.org.email):
+                                    pass
+
+                    if self.org.has_hosted_portal:
+                        with tag.div():
+                            with tag.dt(classes="text-xs text-base-content/60 mb-1"):
+                                text("Customer Portal")
+                            with tag.dd(classes="flex items-center gap-2"):
+                                with tag.code(
+                                    classes="font-mono text-xs bg-base-200 px-2 py-1 rounded flex-1 min-w-0 truncate",
+                                    title=self.org.hosted_portal_url,
+                                ):
+                                    with tag.a(
+                                        href=self.org.hosted_portal_url,
+                                        classes="link",
+                                        target="_blank",
+                                        rel="noopener noreferrer",
+                                    ):
+                                        text(self.org.hosted_portal_url)
+                                with clipboard_button(self.org.hosted_portal_url):
+                                    pass
+
+            # Internal Notes
+            if self.org.internal_notes:
+                with card(bordered=True, classes="mb-4"):
+                    with tag.h3(classes="font-bold text-sm mb-3"):
+                        text("Internal Note")
+                    with tag.button(
+                        type="button",
+                        classes="w-full text-left text-sm whitespace-pre-wrap wrap-anywhere text-base-content/90 leading-relaxed line-clamp-4 hover:text-base-content",
+                        title="Show full note",
+                        _="on click call (next <dialog/>).showModal()",
+                    ):
+                        text(self.org.internal_notes)
+                    with modal("Internal Note"):
+                        with tag.div(
+                            classes="text-sm whitespace-pre-wrap wrap-anywhere leading-relaxed"
+                        ):
+                            text(self.org.internal_notes)
+                    with tag.div(
+                        classes="mt-3 pt-3 border-t border-base-300 flex flex-wrap gap-2"
+                    ):
+                        with button(
+                            variant="secondary",
+                            size="sm",
+                            outline=True,
+                            type="button",
+                            _="on click call (previous <dialog/>).showModal()",
+                        ):
+                            icon("maximize-2")
+                            text("Show full note")
+                        with button(
+                            variant="secondary",
+                            size="sm",
+                            ghost=True,
+                            hx_get=str(
+                                request.url_for(
+                                    "organizations:edit_note",
+                                    organization_id=self.org.id,
+                                )
+                            ),
+                            hx_target="#modal",
+                        ):
+                            text("Edit Note")
+            else:
+                with card(bordered=True, classes="mb-4"):
+                    with tag.h3(classes="font-bold text-sm mb-3"):
+                        text("Internal Note")
+                    with tag.div(classes="text-sm text-base-content/60 mb-3"):
+                        text("No internal notes")
+                    with button(
+                        variant="secondary",
+                        size="sm",
+                        outline=True,
+                        hx_get=str(
+                            request.url_for(
+                                "organizations:add_note", organization_id=self.org.id
+                            )
+                        ),
+                        hx_target="#modal",
+                    ):
+                        text("Add Note")
 
             yield
 
@@ -838,12 +841,25 @@ class OrganizationDetailView:
             # Section content will be rendered by specific section components
             yield
 
+    def _render_facts(self) -> None:
+        now = datetime.now(UTC)
+        facts = [("calendar", f"Created {(now - self.org.created_at).days}d ago")]
+        if self.org.status_updated_at:
+            days = (now - self.org.status_updated_at).days
+            facts.append(("clock", f"In status for {days}d"))
+        if self.org.payout_account:
+            facts.append(("map-pin", self.org.payout_account.country))
+        for icon_name, fact in facts:
+            with tag.span(classes="flex items-center gap-1.5"):
+                icon(icon_name)
+                text(fact)
+
     @contextlib.contextmanager
     def render(self, request: Request, section: str = "overview") -> Generator[None]:
         """Render the complete detail view with top tabs."""
 
         # Header
-        with tag.div(classes="mb-6"):
+        with tag.div():
             with tag.div(classes="flex flex-wrap items-center justify-between gap-4"):
                 with tag.div(classes="flex items-center gap-3 min-w-0 flex-1"):
                     with tag.h1(
@@ -856,14 +872,44 @@ class OrganizationDetailView:
                             pass
 
                 with tag.div(classes="flex items-center gap-2"):
+                    if self.impersonate_user:
+                        with tag.form(
+                            hx_post=str(
+                                request.url_for("backoffice:start_impersonation")
+                            ),
+                            hx_swap="none",
+                            hx_confirm=f"Impersonate {self.impersonate_user.email}?",
+                        ):
+                            with tag.input(
+                                type="hidden",
+                                name="user_id",
+                                value=str(self.impersonate_user.id),
+                            ):
+                                pass
+                            with tag.input(
+                                type="hidden",
+                                name="organization_id",
+                                value=str(self.org.id),
+                            ):
+                                pass
+                            with button(
+                                size="sm",
+                                outline=True,
+                                type="submit",
+                                title=f"Impersonate {self.impersonate_user.email}",
+                            ):
+                                icon("hat-glasses")
+                                text("Impersonate")
+
                     # Top-right menu
                     with tag.div(classes="dropdown dropdown-end"):
                         with tag.button(
-                            classes="btn btn-circle btn-ghost",
+                            classes="btn btn-sm btn-outline",
                             tabindex="0",
                             **{"aria-label": "More options"},
                         ):
-                            text("\u22ee")
+                            icon("ellipsis")
+                            text("More")
                         with tag.ul(
                             classes="dropdown-content menu shadow bg-base-100 rounded-box w-56 z-10",
                             tabindex="0",
@@ -878,18 +924,21 @@ class OrganizationDetailView:
                                     ),
                                     hx_confirm="Run organization review agent?",
                                 ):
+                                    icon("bot")
                                     text("Run Review Agent")
                             with tag.li():
                                 with tag.a(
                                     href=f"https://app.plain.com/workspace/w_01JE9TRRX9KT61D8P2CH77XDQM/search/?q={self.owner_email or self.org.slug or self.org.id}",
                                     target="_blank",
                                 ):
+                                    icon("search")
                                     text("Search in Plain")
                             with tag.li():
                                 with tag.a(
                                     href=_get_logfire_url(self.org.id),
                                     target="_blank",
                                 ):
+                                    icon("scroll-text")
                                     text("View API Logs in Logfire")
                             with tag.li():
                                 with tag.a(
@@ -901,6 +950,7 @@ class OrganizationDetailView:
                                     ),
                                     hx_target="#modal",
                                 ):
+                                    icon("import")
                                     text("Import Orders")
                             with tag.li():
                                 with tag.a(
@@ -912,6 +962,7 @@ class OrganizationDetailView:
                                     ),
                                     hx_target="#modal",
                                 ):
+                                    icon("globe")
                                     text("Add Domain to Allowlist")
                             if (
                                 self.org.payout_account
@@ -927,6 +978,7 @@ class OrganizationDetailView:
                                         ),
                                         hx_confirm="Resync account data from Stripe?",
                                     ):
+                                        icon("refresh-cw")
                                         text("Resync Stripe Account")
                             with tag.li(classes="border-t border-base-200 mt-1 pt-1"):
                                 with tag.a(
@@ -938,10 +990,17 @@ class OrganizationDetailView:
                                     ),
                                     hx_target="#modal",
                                 ):
+                                    icon("trash-2")
                                     text("Delete Organization")
 
+            with tag.div(
+                classes="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm "
+                "text-base-content/60"
+            ):
+                self._render_facts()
+
         # Section tabs (scrollable on mobile)
-        with tag.div(classes="mb-6 overflow-x-auto"):
+        with tag.div(classes="overflow-x-auto"):
             with self.section_tabs(request, section):
                 pass
 

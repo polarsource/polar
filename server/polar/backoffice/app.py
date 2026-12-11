@@ -1,14 +1,13 @@
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, FastAPI, Request
-from tagflow import tag, text
+from fastapi import APIRouter, Depends, FastAPI
 
 from polar.exceptions import PolarError
 from polar.observability.http_metrics import exclude_app_from_metrics
 
-from .ascii_logo import POLAR_ASCII_LOGO
 from .auth.endpoints import router as auth_router
 from .benefits.endpoints import router as benefits_router
+from .command_palette.endpoints import router as command_palette_router
 from .customers.endpoints import router as customers_router
 from .dependencies import get_admin
 from .email_logs.endpoints import router as email_logs_router
@@ -16,8 +15,8 @@ from .exception_handlers import backoffice_polar_exception_handler
 from .external_events.endpoints import router as external_events_router
 from .feedbacks.endpoints import router as feedbacks_router
 from .files.endpoints import router as files_router
+from .home.endpoints import router as home_router
 from .impersonation.endpoints import router as impersonation_router
-from .layout import layout
 from .merchant_migrations.endpoints import router as merchant_migrations_router
 from .middlewares import SecurityHeadersMiddleware, TagflowMiddleware
 from .orders.endpoints import router as orders_router
@@ -55,6 +54,8 @@ app.mount(
 )
 app.include_router(auth_router)
 protected_router = APIRouter(dependencies=[Depends(get_admin)])
+protected_router.include_router(home_router)
+protected_router.include_router(command_palette_router, prefix="/command-palette")
 protected_router.include_router(users_router, prefix="/users")
 protected_router.include_router(
     organizations_v2_router
@@ -77,19 +78,6 @@ protected_router.include_router(impersonation_router, prefix="/impersonation")
 protected_router.include_router(webhooks_router, prefix="/webhooks")
 protected_router.include_router(feedbacks_router, prefix="/feedbacks")
 protected_router.include_router(support_cases_router, prefix="/support-cases")
-
-
-@protected_router.get("/", name="index")
-async def index(request: Request) -> None:
-    with layout(request, [], "index"):
-        with tag.div(classes="flex flex-col items-center gap-8 py-16"):
-            with tag.pre(
-                classes="font-mono text-xs leading-none select-none",
-                aria_label="Polar",
-            ):
-                text(POLAR_ASCII_LOGO)
-            with tag.h1(classes="text-2xl font-bold"):
-                text("Backoffice Dashboard")
 
 
 app.include_router(protected_router)

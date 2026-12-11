@@ -598,7 +598,7 @@ async def list_organizations(
     # Advanced filters
     country: str | None = Query(""),
     risk_level: str | None = Query(""),
-    days_in_status: str | None = Query(""),
+    days_in_status: str | None = Query("", pattern=r"^(\d+(-\d+)?)?$"),
     has_appeal: str | None = Query(""),
     first_reviews: str | None = Query(""),
     flagged_names: str | None = Query(""),
@@ -621,7 +621,7 @@ async def list_organizations(
     country = country if country else None
     risk_level = risk_level if risk_level else None
     has_appeal = has_appeal if has_appeal else None
-    days_in_status_int = int(days_in_status) if days_in_status else None
+    min_days_in_status, _, max_days_in_status = (days_in_status or "").partition("-")
     # When searching, include deleted so matches surface.
     deleted_filter: DeletedFilter = deleted or ("include" if q else "exclude")
 
@@ -704,8 +704,13 @@ async def list_organizations(
             )
 
     # Days in status filter
-    if days_in_status_int:
-        threshold_date = datetime.now(UTC) - timedelta(days=days_in_status_int)
+    if max_days_in_status:
+        stmt = stmt.where(
+            func.coalesce(Organization.status_updated_at, Organization.created_at)
+            > datetime.now(UTC) - timedelta(days=int(max_days_in_status) + 1)
+        )
+    if min_days_in_status and int(min_days_in_status):
+        threshold_date = datetime.now(UTC) - timedelta(days=int(min_days_in_status))
         # Organizations in status for more than X days:
         # - Either status_updated_at exists and is older than threshold
         # - Or status_updated_at is NULL (never changed) and created_at is older than threshold
@@ -1040,7 +1045,12 @@ async def get_organization_detail(
                     has_open_appeal_case=appeal_case is not None and appeal_case_open,
                     risk_signals=risk_signals,
                 )
-                with overview.render(request):
+                with overview.render(
+                    request,
+                    below_review=lambda: detail_view.render_startup_program_card(
+                        request
+                    ),
+                ):
                     pass
             elif section == "team":
                 team_section = TeamSection(organization)
@@ -2734,8 +2744,9 @@ async def activate_dialog(
                         icon_color = (
                             "text-success" if requirement.ready else "text-error"
                         )
-                        with tag.span(classes=f"{icon_color} font-semibold"):
-                            text("✓" if requirement.ready else "✗")
+                        icon_name = "check" if requirement.ready else "x"
+                        with tag.span(classes=f"icon-{icon_name} {icon_color} mt-0.5"):
+                            pass
                         with tag.div():
                             with tag.p(classes="font-medium"):
                                 text(requirement.label)

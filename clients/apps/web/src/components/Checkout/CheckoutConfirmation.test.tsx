@@ -1,4 +1,5 @@
 import { createCheckout } from '@polar-sh/checkout/test-utils'
+import { API_VERSION } from '@polar-sh/client'
 import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import {
@@ -31,6 +32,25 @@ describe('CheckoutConfirmation', () => {
     expect(
       await screen.findByText('Thank you for your order!'),
     ).toBeInTheDocument()
+  })
+
+  it('refetches the checkout with the API version the page was rendered with', async () => {
+    const { api } = renderConfirmation({ checkout: { status: 'confirmed' } })
+
+    api.set({ status: 'succeeded' })
+    api.emitCheckoutEvent({
+      key: 'checkout.updated',
+      payload: { status: 'succeeded' },
+    })
+
+    await screen.findByText('Thank you for your order!')
+    expect(api.requests).toContainEqual(
+      expect.objectContaining({
+        method: 'GET',
+        path: '/v1/checkouts/client/polar_c_test',
+        apiVersion: API_VERSION,
+      }),
+    )
   })
 
   it('sends the customer back to the checkout when it reopened', async () => {

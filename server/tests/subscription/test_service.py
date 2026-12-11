@@ -100,6 +100,7 @@ from polar.subscription.repository import SubscriptionUpdateRepository
 from polar.subscription.schemas import (
     SubscriptionCreateCustomer,
     SubscriptionCreateExternalCustomer,
+    SubscriptionRevoke,
     SubscriptionUpdateBase,
     SubscriptionUpdateBillingPeriod,
     SubscriptionUpdateSeats,
@@ -3807,7 +3808,9 @@ class TestRevoke:
         async with SubscriptionUpdateContext(
             session, subscription, subscription_service
         ) as ctx:
-            await subscription_service.revoke(session, ctx, subscription)
+            await subscription_service.revoke(
+                session, ctx, subscription, bill_usage=True
+            )
 
         enqueue_job_mock.assert_any_call(
             "order.create_meter_cycle_order",
@@ -3840,7 +3843,9 @@ class TestRevoke:
         async with SubscriptionUpdateContext(
             session, subscription, subscription_service
         ) as ctx:
-            await subscription_service.revoke(session, ctx, subscription)
+            await subscription_service.revoke(
+                session, ctx, subscription, bill_usage=True
+            )
 
         enqueue_job_mock.assert_any_call(
             "order.create_meter_cycle_order",
@@ -3862,6 +3867,66 @@ class TestRevoke:
         subscription = await create_trialing_subscription(
             save_fixture, product=product_recurring_metered, customer=customer
         )
+
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            await subscription_service.revoke(
+                session, ctx, subscription, bill_usage=True
+            )
+
+        assert not any(
+            call.args and call.args[0] == "order.create_meter_cycle_order"
+            for call in enqueue_job_mock.call_args_list
+        )
+
+    async def test_merchant_revoke_settles_usage(
+        self,
+        frozen_time: datetime,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        enqueue_job_mock: MagicMock,
+        product_recurring_metered: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product_recurring_metered, customer=customer
+        )
+
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            await subscription_service.update(
+                session, ctx, subscription, update=SubscriptionRevoke(revoke=True)
+            )
+
+        enqueue_job_mock.assert_any_call(
+            "order.create_meter_cycle_order",
+            subscription.id,
+            frozen_time.isoformat(),
+            [spp.product_price_id for spp in subscription.subscription_product_prices],
+            product_recurring_metered.id,
+            period_start=subscription.current_period_start.isoformat(),
+        )
+
+    async def test_does_not_settle_usage_by_default(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        enqueue_job_mock: MagicMock,
+        product_recurring_metered: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product_recurring_metered, customer=customer
+        )
+        subscription.meter_interval = SubscriptionRecurringInterval.week
+        subscription.meter_interval_count = 1
+        subscription.current_meter_period_start = subscription.current_period_start
+        subscription.current_meter_period_end = (
+            subscription.current_period_start + timedelta(days=7)
+        )
+        await save_fixture(subscription)
 
         async with SubscriptionUpdateContext(
             session, subscription, subscription_service

@@ -1584,12 +1584,14 @@ class TestSubscriptionRevoke:
     @pytest.mark.auth
     async def test_valid(
         self,
+        mocker: MockerFixture,
         save_fixture: SaveFixture,
         client: AsyncClient,
         user_organization: UserOrganization,
         product: Product,
         customer: Customer,
     ) -> None:
+        enqueue_job_mock = mocker.patch("polar.subscription.service.enqueue_job")
         subscription = await create_active_subscription(
             save_fixture,
             product=product,
@@ -1602,6 +1604,11 @@ class TestSubscriptionRevoke:
         assert response.status_code == 200
         updated_subscription = response.json()
         assert updated_subscription["status"] == SubscriptionStatus.canceled
+        assert any(
+            call.args[0] == "order.create_meter_cycle_order"
+            and call.args[1] == subscription.id
+            for call in enqueue_job_mock.call_args_list
+        )
 
 
 @pytest.mark.anyio

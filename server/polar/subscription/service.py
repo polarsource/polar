@@ -2366,6 +2366,7 @@ class SubscriptionService:
                 customer_reason=update.customer_cancellation_reason,
                 customer_comment=update.customer_cancellation_comment,
                 immediately=True,
+                bill_usage=True,
             )
 
         if isinstance(update, SubscriptionPause):
@@ -3453,6 +3454,7 @@ class SubscriptionService:
         *,
         customer_reason: CustomerCancellationReason | None = None,
         customer_comment: str | None = None,
+        bill_usage: bool = False,
     ) -> Subscription:
         return await self._perform_cancellation(
             session,
@@ -3461,6 +3463,7 @@ class SubscriptionService:
             customer_reason=customer_reason,
             customer_comment=customer_comment,
             immediately=True,
+            bill_usage=bill_usage,
         )
 
     async def cancel(
@@ -3735,7 +3738,15 @@ class SubscriptionService:
         customer_comment: str | None = None,
         immediately: bool = False,
         revoke_benefits: bool = True,
+        bill_usage: bool = False,
     ) -> Subscription:
+        """Cancel the subscription at period end, or end it now if ``immediately``.
+
+        ``bill_usage`` bills the usage accrued so far when ending it now. Only a
+        merchant's revoke sets it: system revokes, such as a lost dispute, the
+        end of dunning, a deleted customer or a shut-down organization, must not
+        charge the customer again.
+        """
         if not subscription.can_cancel(immediately):
             raise AlreadyCanceledSubscription(subscription)
 
@@ -3752,10 +3763,9 @@ class SubscriptionService:
             subscription.customer_cancellation_comment = customer_comment
 
         if immediately:
-            # Settle usage accrued up to now before ending, so it isn't lost when
-            # the subscription closes.
-            if subscription.current_meter_period_end is not None or (
-                subscription.status
+            if bill_usage and (
+                subscription.current_meter_period_end is not None
+                or subscription.status
                 in {SubscriptionStatus.active, SubscriptionStatus.past_due}
             ):
                 self._enqueue_meter_cycle_order(subscription, now)

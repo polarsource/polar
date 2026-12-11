@@ -298,7 +298,7 @@ async def agent(save_fixture: SaveFixture, organization: Organization) -> Agent:
 async def create_federation_policy(
     save_fixture: SaveFixture,
     *,
-    organization: Organization,
+    organization: Organization | None = None,
     issuer: str = "https://token.actions.githubusercontent.com",
     audience: str = "polar",
     subject: str = "repo:acme/app:ref:refs/heads/main",

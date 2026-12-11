@@ -19,7 +19,9 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 }
 
-export default async function GlobalNotFound() {
+export default function GlobalNotFound() {
+  // oxlint-disable-next-line react/purity -- server component: renders once per request, never re-renders on the client
+  const year = new Date().getFullYear()
   return (
     <html
       lang="en"
@@ -45,7 +47,7 @@ export default async function GlobalNotFound() {
                 {CONFIG.IS_SANDBOX && <SandboxBanner />}
                 <Suspense>
                   <PolarThemeProvider>
-                    <LandingLayout year={new Date().getFullYear()}>
+                    <LandingLayout year={year}>
                       <NotFound />
                     </LandingLayout>
                   </PolarThemeProvider>

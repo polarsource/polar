@@ -1,9 +1,11 @@
 import LandingLayout from '@/components/Landing/LandingLayout'
 import { NotFound } from '@/components/Landing/NotFound'
 
-export default async function MainNotFound() {
+export default function MainNotFound() {
+  // oxlint-disable-next-line react/purity -- server component: renders once per request, never re-renders on the client
+  const year = new Date().getFullYear()
   return (
-    <LandingLayout year={new Date().getFullYear()}>
+    <LandingLayout year={year}>
       <NotFound />
     </LandingLayout>
   )

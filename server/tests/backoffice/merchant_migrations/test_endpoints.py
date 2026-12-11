@@ -12,6 +12,7 @@ from polar.backoffice.dependencies import get_admin
 from polar.kit.utils import utc_now
 from polar.merchant_migration import pan_transfer
 from polar.merchant_migration.canonical import (
+    CanonicalBenefit,
     CanonicalCollectionMethod,
     CanonicalCustomer,
     CanonicalPrice,
@@ -548,8 +549,24 @@ class TestDetail:
         assert response.status_code == 200
         assert "hasn't started the card transfer yet" in response.text
 
+    @pytest.mark.parametrize(
+        "canonical",
+        [
+            CanonicalCustomer(
+                source_id="cus_1", email="a@example.com", name="A", country="US"
+            ),
+            # Kept out of the import tally, but a file it left out is listed.
+            CanonicalBenefit(
+                source_id="1:downloadables:10",
+                kind="downloadables",
+                description="Sample pack",
+                product_source_ids=[],
+            ),
+        ],
+    )
     async def test_lists_failed_records_with_their_error(
         self,
+        canonical: CanonicalCustomer | CanonicalBenefit,
         session: AsyncSession,
         backoffice_client: httpx2.AsyncClient,
         save_fixture: SaveFixture,
@@ -557,13 +574,7 @@ class TestDetail:
     ) -> None:
         migration = await _create_migration(save_fixture, organization)
         record_repository = MerchantMigrationRecordRepository.from_session(session)
-        record = await record_repository.upsert(
-            migration,
-            organization,
-            CanonicalCustomer(
-                source_id="cus_1", email="a@example.com", name="A", country="US"
-            ),
-        )
+        record = await record_repository.upsert(migration, organization, canonical)
         await record_repository.update(
             record,
             update_dict={
@@ -578,7 +589,7 @@ class TestDetail:
         assert response.status_code == 200
         assert "Failed records" in response.text
         assert "Stripe said no" in response.text
-        assert "cus_1" in response.text
+        assert canonical.source_id in response.text
 
     async def test_links_the_organization_slug_to_the_organization_page(
         self,

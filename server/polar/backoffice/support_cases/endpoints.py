@@ -202,17 +202,24 @@ def _render_filters(
 
 
 def _sort_header(
-    request: Request, label: str, target_sort: str, active: bool, **filters: str
+    request: Request,
+    label: str,
+    target_sort: str,
+    active: bool,
+    *,
+    toggle_to: str = "recency",
+    active_icon: str = "icon-arrow-down",
+    **filters: str,
 ) -> None:
     """Clickable column header toggling a sort mode: click activates it,
-    clicking the active one returns to the default recency sort."""
-    href = _list_url(request, **filters, sort="recency" if active else target_sort)
+    clicking the active one switches to ``toggle_to``."""
+    href = _list_url(request, **filters, sort=toggle_to if active else target_sort)
     with tag.a(
         href=href, classes="inline-flex items-center gap-1 hover:text-foreground"
     ):
         text(label)
         with tag.span(
-            classes="icon-arrow-down" if active else "icon-chevrons-up-down opacity-50"
+            classes=active_icon if active else "icon-chevrons-up-down opacity-50"
         ):
             pass
 
@@ -255,13 +262,17 @@ def render_cases_table(
                     with tag.th():
                         text("Assignee")
                     with tag.th():
-                        # target "recency" on purpose: Opened's sort IS the
-                        # default, so both toggle directions lead there.
                         _sort_header(
                             request,
                             "Opened",
                             "recency",
                             sort not in ("tier", "evidence_due"),
+                            toggle_to="recency" if sort == "oldest" else "oldest",
+                            active_icon=(
+                                "icon-arrow-up"
+                                if sort == "oldest"
+                                else "icon-arrow-down"
+                            ),
                             **filters,
                         )
             with tag.tbody():
@@ -281,10 +292,7 @@ def render_cases_table(
                     case_url = str(
                         request.url_for("support_cases:detail", case_id=case.id)
                     )
-                    with tag.tr(
-                        classes="hover cursor-pointer",
-                        _=f"on click set window.location to '{case_url}'",
-                    ):
+                    with tag.tr(classes="hover cursor-pointer", data_row_link=""):
                         with tag.td():
                             with tag.a(
                                 href=case_url,

@@ -75,9 +75,9 @@ def cases_statement(
     set, as do ``dispute_status`` (a ``DisputeStatus`` value), ``due`` (soon:
     a response is owed within the review margin; past_due: the deadline has
     passed) and ``query`` (organization name or slug, or the processor's
-    dispute id); ``sort`` is pure recency, support tier first, or the dispute
-    evidence deadline soonest-first (rows without one last), each with recency
-    as the tiebreaker.
+    dispute id); ``sort`` is pure recency, oldest first, support tier first, or
+    the dispute evidence deadline soonest-first (rows without one last), each
+    with recency as the tiebreaker.
     """
     is_open = SupportCaseMessageRepository.is_open_expression()
     awaiting_platform = SupportCaseMessageRepository.awaiting_platform_expression()
@@ -189,6 +189,8 @@ def cases_statement(
         # Soonest deadline first; appeals and undated disputes sink to the
         # bottom rather than being dropped.
         order_by = (Dispute.evidence_due_by.asc().nullslast(),)
+    elif sort == "oldest":
+        order_by = (SupportCase.created_at.asc(),)
     else:
         order_by = ()
     order_by = (*order_by, SupportCase.created_at.desc())

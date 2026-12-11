@@ -329,6 +329,29 @@ class TestCasesStatementEvidenceDueSort:
 
 
 @pytest.mark.anyio
+class TestCasesStatementOpenedSort:
+    async def test_oldest_reverses_the_default_newest_first_order(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        older = await create_appeal_case(save_fixture, organization)
+        older.created_at = datetime.now(UTC) - timedelta(days=3)
+        await save_fixture(older)
+        newer = await create_dispute_case(save_fixture, organization, customer, product)
+
+        newest_first = await _rows(session, organization_id=organization.id)
+        oldest_first = await _rows(
+            session, organization_id=organization.id, sort="oldest"
+        )
+
+        assert [row[0].id for row in newest_first] == [newer.id, older.id]
+        assert [row[0].id for row in oldest_first] == [older.id, newer.id]
+
+
 class TestCasesStatementQueueFilters:
     async def test_due_filters_split_owed_responses_by_deadline(
         self,

@@ -1,8 +1,12 @@
 'use client'
 
-import { useMountTime } from '@polar-sh/ui/hooks/useMountTime'
+import { useSyncExternalStore } from 'react'
 
-export const CopyrightYear = () => {
-  const year = useMountTime().getFullYear()
-  return <span suppressHydrationWarning>{year}</span>
-}
+const subscribe = () => () => {}
+
+export const CopyrightYear = () =>
+  useSyncExternalStore(
+    subscribe,
+    () => new Date().getFullYear(),
+    () => null,
+  )

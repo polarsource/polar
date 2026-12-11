@@ -669,6 +669,12 @@ class Organization(OrganizationBase):
         None, description="Two-letter country code (ISO 3166-1 alpha-2)."
     )
 
+    platform_id: Annotated[UUID4 | None, Version(starting_from=V2027_01)] = Field(
+        description="ID of the platform that manages the organization."
+    )
+    external_id: Annotated[str | None, Version(starting_from=V2027_01)] = Field(
+        description="ID of the organization in its platform's system."
+    )
     account_id: UUID4 | None = Field(description="ID of the transactions account.")
     payout_account_id: UUID4 | None = Field(description="ID of the payout account.")
 
@@ -779,7 +785,28 @@ OrganizationLegalEntitySchema = Annotated[
 
 class OrganizationCreate(Schema):
     name: NameInput
-    slug: SlugInput
+    slug: SlugInput | None = Field(
+        None, description="Required, except for an organization created by a platform."
+    )
+    external_id: Annotated[
+        Annotated[str, StringConstraints(min_length=1)] | None,
+        Version(starting_from=V2027_01),
+    ] = Field(
+        None,
+        description=(
+            "ID of the organization in the platform's system. "
+            "Only a platform can set it."
+        ),
+    )
+    customer_invoice_prefix: Annotated[
+        CustomerInvoicePrefix | None, Version(starting_from=V2027_01)
+    ] = Field(
+        None,
+        description=(
+            "Prefix of customer invoice numbers. Defaults to the slug, "
+            "or to the start of the organization ID. Only a platform can set it."
+        ),
+    )
     avatar_url: AvatarUrl | None = None
     legal_entity: OrganizationLegalEntitySchema | None = None
     email: EmailStrDNS | None = Field(None, description="Public support email.")

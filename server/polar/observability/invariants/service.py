@@ -51,13 +51,13 @@ def _slack_date(value: datetime) -> str:
 
 
 def _format_invariant_failure_payload(
-    error: InvariantError, previous: _AlertState | None
+    error: InvariantError, fingerprint: str, previous: _AlertState | None
 ) -> SlackPayload:
     invariant_name = error.invariant.__name__
     if previous is None:
         title = ":rotating_light: Invariant Check Failed"
         text = f":rotating_light: Invariant check `{invariant_name}` failed"
-    elif previous["fingerprint"] == _fingerprint(error):
+    elif previous["fingerprint"] == fingerprint:
         title = ":repeat: Invariant Still Failing"
         text = f":repeat: Invariant check `{invariant_name}` is still failing"
     else:
@@ -190,7 +190,9 @@ class InvariantService:
                     invariant=invariant_cls.__name__,
                 )
                 return
-            message = await self._notify(_format_invariant_failure_payload(e, state))
+            message = await self._notify(
+                _format_invariant_failure_payload(e, fingerprint, state)
+            )
             if message is None:
                 return
             now = utc_now()

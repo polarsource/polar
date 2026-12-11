@@ -31,11 +31,13 @@ const unavailable = (message: string) =>
     hint: `Browse them at ${DOCS_URL}`,
   })
 
-export const pagePath = (page: string) =>
-  new URL(page, `${DOCS_URL}/`).pathname.replace(
-    /^\/(docs\/)?|\.mdx?$|\/$/g,
-    '',
-  )
+const pathOf = (url: URL) =>
+  url.pathname.replace(/^\/(docs\/)?|\.mdx?$|\/$/g, '')
+
+export const pagePath = (page: string) => {
+  const url = URL.parse(page, `${DOCS_URL}/`)
+  return url ? pathOf(url) : ''
+}
 
 const jsonRpcBody = (body: string) =>
   body.trimStart().startsWith('{')
@@ -96,11 +98,14 @@ export const searchDocs = (query: string) =>
 
 export const readDocsPage = (page: string) =>
   Effect.gen(function* () {
-    const path = pagePath(page)
+    const parsed = URL.parse(page, `${DOCS_URL}/`)
+    const path = parsed ? pathOf(parsed) : ''
     const url = new URL(`${path}.md`, `${DOCS_URL}/`)
-    const sameSite =
-      new URL(page, `${DOCS_URL}/`).origin === new URL(DOCS_URL).origin
-    if (!path || !sameSite || !url.href.startsWith(`${DOCS_URL}/`)) {
+    if (
+      !path ||
+      parsed?.origin !== new URL(DOCS_URL).origin ||
+      !url.href.startsWith(`${DOCS_URL}/`)
+    ) {
       return yield* new DocsError({
         message: `Not a Polar docs page: ${page}`,
         hint: 'Pass a page from `polar docs search`, e.g. features/checkout/links',

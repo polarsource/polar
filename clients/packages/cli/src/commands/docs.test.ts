@@ -128,3 +128,23 @@ test('read refuses pages outside the docs', async () => {
   expect(http.requests).toHaveLength(0)
   expect(exit).toMatchObject({ _tag: 'Failure' })
 })
+
+test('read reports a malformed URL as a DocsError', async () => {
+  const http = fakeHttp()
+  const { exit } = await run(['read', 'https://exa mple.com'], http)
+
+  expect(http.requests).toHaveLength(0)
+  expect(exit).toMatchObject({
+    _tag: 'Failure',
+    cause: {
+      reasons: [
+        {
+          error: {
+            _tag: 'DocsError',
+            message: 'Not a Polar docs page: https://exa mple.com',
+          },
+        },
+      ],
+    },
+  })
+})

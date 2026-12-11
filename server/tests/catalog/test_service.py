@@ -8,14 +8,14 @@ from sqlalchemy import update
 
 from polar.auth.models import AuthSubject
 from polar.auth.scope import Scope
+from polar.catalog.members import CatalogMembers, CatalogRemovals
+from polar.catalog.members import catalog_members as catalog_members_service
 from polar.catalog.schemas import CatalogUpdate
 from polar.catalog.service import (
-    CatalogMembers,
     CatalogMissingCurrency,
     CatalogNotDraft,
     CatalogNotFound,
     CatalogReducerBillingRequired,
-    CatalogRemovals,
     CatalogUniqueAggregationUnsupported,
 )
 from polar.catalog.service import catalog as catalog_service
@@ -156,7 +156,9 @@ class TestGetCatalogBenefits:
         await save_fixture(emptied)
 
         assert [
-            await catalog_service.get_catalog_benefits(session, organization, catalog)
+            await catalog_members_service.get_catalog_benefits(
+                session, organization, catalog
+            )
             for catalog in (archived, emptied)
         ] == [{"beta": current}, {}]
 
@@ -191,7 +193,9 @@ class TestGetCatalogMeters:
         )
 
         assert [
-            await catalog_service.get_catalog_meters(session, organization, catalog)
+            await catalog_members_service.get_catalog_meters(
+                session, organization, catalog
+            )
             for catalog in (legacy_draft, emptied, emptied_draft)
         ] == [{"tool-calls": current}, {}, {}]
 
@@ -231,7 +235,7 @@ class TestPublishDraft:
         catalogs: tuple[Catalog, Catalog, Catalog, Catalog],
     ) -> None:
         _, _, draft, _ = catalogs
-        await catalog_service.discard_draft(session, draft)
+        await catalog_members_service.discard_draft(session, draft)
 
         with pytest.raises(CatalogNotDraft):
             await catalog_service.publish_draft(
@@ -459,7 +463,7 @@ class TestSaveDraft:
         draft.name = "Spring launch"
         await save_fixture(draft)
 
-        saved = await catalog_service.save_draft(
+        saved = await catalog_members_service.save_draft(
             session,
             organization,
             live,
@@ -493,7 +497,7 @@ class TestDiscardDraft:
             CatalogProduct(catalog=draft, product=product, external_id="pro")
         )
 
-        await catalog_service.discard_draft(session, draft)
+        await catalog_members_service.discard_draft(session, draft)
 
         await session.refresh(product)
         assert (draft.deleted_at is not None, product.deleted_at is not None) == (

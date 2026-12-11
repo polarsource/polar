@@ -10,6 +10,7 @@ from polar.benefit.repository import BenefitRepository
 from polar.benefit.strategies.meter_credit.properties import (
     BenefitMeterCreditProperties,
 )
+from polar.catalog.members import catalog_members as catalog_members_service
 from polar.catalog.repository import (
     CatalogBenefitRepository,
     CatalogCustomFieldRepository,
@@ -298,7 +299,7 @@ async def export_config(
     if (
         catalog is not None
         and catalog.status != CatalogStatus.live
-        and await catalog_service.lists_meters(session, catalog)
+        and await catalog_members_service.lists_meters(session, catalog)
     ):
         meters_statement = CatalogMeterRepository.from_session(
             session
@@ -330,7 +331,7 @@ async def export_config(
     benefits_statement = benefit_repository.get_organization_statement(organization.id)
     if catalog is not None and catalog.status != CatalogStatus.live:
         catalog_benefit_repository = CatalogBenefitRepository.from_session(session)
-        if await catalog_service.lists_benefits(session, catalog):
+        if await catalog_members_service.lists_benefits(session, catalog):
             benefits_statement = catalog_benefit_repository.get_benefits_statement(
                 catalog.id
             )
@@ -356,7 +357,7 @@ async def export_config(
         if (
             catalog is not None
             and catalog.status != CatalogStatus.live
-            and await catalog_service.lists_custom_fields(session, catalog)
+            and await catalog_members_service.lists_custom_fields(session, catalog)
         ):
             custom_fields_statement = CatalogCustomFieldRepository.from_session(
                 session

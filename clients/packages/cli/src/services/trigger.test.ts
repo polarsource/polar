@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, test } from 'vitest'
 import { Effect } from 'effect'
 import type { ActiveOrganization } from '@/schemas/Auth'
 import { Auth } from '@/services/auth'
-import { closestEvent, make } from '@/services/trigger'
+import {
+  closestEvent,
+  make,
+  PayloadRejected,
+  UnknownEvent,
+} from '@/services/trigger'
 import { fakeHttp } from '@/utils/test-utils/http'
 import { fakeAuth } from '@/utils/test-utils/services'
 
@@ -146,10 +151,9 @@ describe('send', () => {
     api.routes[`GET ${eventsUrl}`] = Response.json(catalog)
 
     const error = await failure(send({}, 'order.create'))
-    expect(error).toMatchObject({
-      _tag: 'UnknownEvent',
-      suggestion: 'order.created',
-    })
+    expect(error).toEqual(
+      new UnknownEvent({ event: 'order.create', suggestion: 'order.created' }),
+    )
     expect(
       api.requests.map((request) => request.headers.get('Polar-Organization')),
     ).toEqual(['org-1', 'org-1'])
@@ -164,7 +168,7 @@ describe('send', () => {
     )
 
     const error = await failure(send({ 'data.amount': 'x' }))
-    expect(error).toMatchObject({ _tag: 'PayloadRejected' })
+    expect(error).toBeInstanceOf(PayloadRejected)
   })
 
   test.each([

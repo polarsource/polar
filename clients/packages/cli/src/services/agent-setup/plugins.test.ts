@@ -1,4 +1,5 @@
 import { BunServices } from '@effect/platform-bun'
+import { AgentSetupError } from '@/schemas/AgentSetup'
 import { Effect } from 'effect'
 import type { ChildProcessSpawner } from 'effect/process'
 import { describe, expect, test } from 'vitest'
@@ -157,11 +158,12 @@ describe('installPlugin', () => {
       },
     })
     const error = await run(Effect.flip(installPlugin(codex, exec, false)))
-    expect(error).toMatchObject({
-      _tag: 'AgentSetupError',
-      message: 'Codex is not signed in',
-      hint: 'Run codex login, then run polar agent setup again.',
-    })
+    expect(error).toEqual(
+      new AgentSetupError({
+        message: 'Codex is not signed in',
+        hint: 'Run codex login, then run polar agent setup again.',
+      }),
+    )
   })
 
   test('reports a timed-out install as a timeout', async () => {
@@ -171,8 +173,8 @@ describe('installPlugin', () => {
       }),
     })
     const error = await run(Effect.flip(installPlugin(codex, exec, false)))
+    expect(error).toBeInstanceOf(AgentSetupError)
     expect(error).toMatchObject({
-      _tag: 'AgentSetupError',
       message: `codex plugin add ${codex.plugin} did not respond within 180s`,
     })
   })

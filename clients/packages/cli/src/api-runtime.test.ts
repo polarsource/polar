@@ -1,4 +1,9 @@
-import { commands, CURRENT_API_VERSION, products } from '@polar-sh/cli-commands'
+import {
+  ApiCommandError,
+  commands,
+  CURRENT_API_VERSION,
+  products,
+} from '@polar-sh/cli-commands'
 import { Effect, Layer } from 'effect'
 import { Command, Prompt } from 'effect/cli'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -124,9 +129,11 @@ describe('generated commands', () => {
         Response.json({ detail: 'Not found' }, { status: 404 }),
       )
     })
-    await expect(
-      run(['products', 'get', 'missing-id']).promise,
-    ).rejects.toMatchObject({ _tag: 'ApiCommandError', statusCode: 404 })
+    const error = await run(['products', 'get', 'missing-id']).promise.catch(
+      (error: unknown) => error,
+    )
+    expect(error).toBeInstanceOf(ApiCommandError)
+    expect(error).toMatchObject({ statusCode: 404 })
   })
 
   describe('--fields', () => {

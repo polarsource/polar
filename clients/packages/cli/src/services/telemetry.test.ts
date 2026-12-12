@@ -1,8 +1,15 @@
 import { beforeEach, describe, expect, test } from 'vitest'
 import { Cause, Effect, Exit, FileSystem, Layer, PlatformError } from 'effect'
 import { CliError, Command } from 'effect/cli'
+import {
+  HttpClientError,
+  HttpClientRequest,
+  HttpClientResponse,
+} from 'effect/http'
 import { createColors } from 'picocolors'
 import { AuthError, type PolarEnvironment } from '@/schemas/Auth'
+import { TriggerError } from '@/schemas/Trigger'
+import { ListenError } from '@/services/listen'
 import { UsedEnvironments } from '@/services/api'
 import {
   Build,
@@ -287,25 +294,27 @@ describe('outcomes', () => {
 
   test('extracts status codes from listen and HTTP errors', () => {
     expect(
-      describeFailure({
-        _tag: 'ListenError',
-        message: 'Event stream error',
-        code: 403,
-      }),
+      describeFailure(
+        new ListenError({ message: 'Event stream error', code: 403 }),
+      ),
     ).toEqual({
       error: 'ListenError',
       errorMessage: 'Event stream error',
       errorCode: 403,
     })
-    expect(
-      describeFailure({
-        _tag: 'HttpClientError',
-        message: 'StatusCode: 429',
-        reason: { _tag: 'StatusCodeError', response: { status: 429 } },
+    const request = HttpClientRequest.get('https://api.polar.sh/v1/products')
+    const rateLimited = new HttpClientError.HttpClientError({
+      reason: new HttpClientError.StatusCodeError({
+        request,
+        response: HttpClientResponse.fromWeb(
+          request,
+          new Response(null, { status: 429 }),
+        ),
       }),
-    ).toEqual({
+    })
+    expect(describeFailure(rateLimited)).toEqual({
       error: 'HttpClientError:StatusCodeError',
-      errorMessage: 'StatusCode: 429',
+      errorMessage: rateLimited.message,
       errorCode: 429,
     })
     expect(
@@ -320,11 +329,12 @@ describe('outcomes', () => {
   })
 
   test('appends the hint to the message, and redacting drops terminal colors', () => {
-    const { error, errorMessage } = describeFailure({
-      _tag: 'TriggerError',
-      message: 'The API rejected the request',
-      hint: `${createColors(true).cyan('data.amount')}: Input should be a valid integer`,
-    })
+    const { error, errorMessage } = describeFailure(
+      new TriggerError({
+        message: 'The API rejected the request',
+        hint: `${createColors(true).cyan('data.amount')}: Input should be a valid integer`,
+      }),
+    )
     expect(error).toBe('TriggerError')
     expect(redact(errorMessage ?? '')).toBe(
       'The API rejected the request\ndata.amount: Input should be a valid integer',

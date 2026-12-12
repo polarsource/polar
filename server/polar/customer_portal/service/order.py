@@ -189,12 +189,13 @@ class CustomerOrderService:
     ) -> Order:
         if not order.is_payable_by_customer:
             raise OrderNotEligibleForRetry(order)
-        if (
-            order.status == OrderStatus.draft
-            and order.subscription is not None
-            and not order.subscription.can_reactivate_ended_trial()
-        ):
-            raise PaymentNotReady()
+        if order.status == OrderStatus.draft:
+            if order.subscription is not None:
+                is_payable = order.subscription.can_reactivate_ended_trial()
+            else:
+                is_payable = order.organization.can_accept_payments
+            if not is_payable:
+                raise PaymentNotReady()
         original_status = order.status
 
         try:

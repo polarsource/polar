@@ -173,7 +173,7 @@ async def update(
     responses={
         402: {"description": "Payment failed.", "model": PaymentError.schema()},
         403: {
-            "description": "The organization can't renew subscriptions.",
+            "description": "The organization can't accept this payment.",
             "model": PaymentNotReady.schema(),
         },
         404: OrderNotFound,

@@ -1,0 +1,27 @@
+clients/packages/cli/src/services/oauth.ts
+  s_cb7211b4f5f57f::t_1e6318b96d63fb 159
+clients/packages/cli/src/schemas/BillingConfig.ts
+  s_cb7211b4f5f57f::t_0ce92871ddf6bf 392
+clients/packages/cli/src/services/billing-config/languages/language.ts
+  s_cb7211b4f5f57f::t_93565e51fc5f64 95-103
+clients/packages/cli/src/schemas/Auth.ts
+  s_cb7211b4f5f57f::t_0ce92871ddf6bf 35
+clients/packages/cli/src/services/credentials.ts
+  s_cb7211b4f5f57f::t_1e6318b96d63fb 45,49,60-64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "5d63dac9064683350bc8e5f2e1d7256f1faac79a",
+  "prompts": {},
+  "sessions": {
+    "s_cb7211b4f5f57f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8d0298f3-f05b-4b31-a07b-0b0d173ab129",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Abris Simon <abris96@gmail.com>"
+    }
+  }
+}

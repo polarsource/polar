@@ -1,11 +1,41 @@
 import { ParsedMetricsResponse } from '@/hooks/queries/metrics'
 import { schemas } from '@polar-sh/client'
 import { Button } from '@polar-sh/orbit'
-import domtoimage from 'dom-to-image'
+import * as Sentry from '@sentry/nextjs'
+import {
+  type Context,
+  createContext,
+  destroyContext,
+  domToBlob,
+} from 'modern-screenshot'
 import { useEffect, useRef, useState } from 'react'
 import LogoType from '../Brand/logos/LogoType'
 import { toast } from '../Toast/use-toast'
 import MetricChartBox from './MetricChartBox'
+
+const CAPTURE_SCALE = 3
+const FILE_NAME = 'polar-chart.png'
+const CHART_SELECTOR =
+  '.recharts-line-curve, .recharts-area-curve, .recharts-bar-rectangle'
+const CHART_TIMEOUT_MS = 5000
+
+const waitForChart = (card: HTMLElement) =>
+  new Promise<void>((resolve) => {
+    if (card.querySelector(CHART_SELECTOR)) return resolve()
+
+    const observer = new MutationObserver(() => {
+      if (card.querySelector(CHART_SELECTOR)) done()
+    })
+    const timeout = setTimeout(done, CHART_TIMEOUT_MS)
+
+    function done() {
+      observer.disconnect()
+      clearTimeout(timeout)
+      requestAnimationFrame(() => resolve())
+    }
+
+    observer.observe(card, { childList: true, subtree: true })
+  })
 
 interface ShareChartModalProps {
   metric: keyof schemas['Metrics']
@@ -25,6 +55,11 @@ export const ShareChartModal = ({
   const chartRef = useRef<HTMLDivElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const [preview, setPreview] = useState({ scale: 1, height: 0 })
+  const [pendingAction, setPendingAction] = useState<
+    'copy' | 'download' | null
+  >(null)
+  const contextRef = useRef<Promise<Context<HTMLDivElement>> | null>(null)
+  const renderQueueRef = useRef<Promise<unknown>>(Promise.resolve())
 
   useEffect(() => {
     const container = containerRef.current
@@ -47,71 +82,101 @@ export const ShareChartModal = ({
 
   const isScaled = preview.scale < 1
 
-  const getParams = () => {
-    const scale = 3
+  const renderImage = () => {
+    const card = chartRef.current
 
-    if (!chartRef.current) return null
+    if (!card) return Promise.reject(new Error('Chart card is not mounted'))
 
-    const style = {
-      transform: 'scale(' + scale + ')',
-      transformOrigin: 'top left',
-      width: chartRef.current.offsetWidth + 'px',
-      height: chartRef.current.offsetHeight + 'px',
-      borderRadius: '0px',
-      border: 'none',
-    }
+    contextRef.current ??= createContext(card, {
+      scale: CAPTURE_SCALE,
+      width: card.offsetWidth,
+      height: card.offsetHeight,
+      type: 'image/png',
+      style: { transform: 'none', borderRadius: '0px', border: 'none' },
+    })
 
-    const params = {
-      height: chartRef.current.offsetHeight * scale,
-      width: chartRef.current.offsetWidth * scale,
-      quality: 1,
-      style,
-    }
+    const context = contextRef.current
+    const render = renderQueueRef.current
+      .then(() => waitForChart(card))
+      .then(() => context)
+      .then((readyContext) => domToBlob(readyContext))
 
-    return params
+    renderQueueRef.current = render.catch(() => {
+      if (contextRef.current === context) contextRef.current = null
+    })
+
+    return render
   }
 
-  const downloadImage = () => {
-    const params = getParams()
+  useEffect(() => {
+    renderImage().catch(() => undefined)
 
-    if (!params || !chartRef.current) return
+    return () => {
+      contextRef.current?.then(destroyContext, () => undefined)
+      contextRef.current = null
+    }
+  }, [])
 
-    domtoimage.toBlob(chartRef.current, params).then((blob) => {
-      if (!blob) return
+  const reportFailure = (error: unknown) => {
+    Sentry.captureException(error)
+    toast({
+      title: 'Could not export chart',
+      description: 'Something went wrong while creating the image. Try again.',
+      variant: 'error',
+    })
+  }
 
-      const objectUrl = URL.createObjectURL(blob)
+  const copyToClipboard = async () => {
+    const image = renderImage()
+    setPendingAction('copy')
+
+    try {
+      await navigator.clipboard.write([
+        new ClipboardItem({ 'image/png': image }),
+      ])
+      toast({
+        title: 'Copied to Clipboard',
+        description: 'Chart image copied to clipboard',
+      })
+    } catch (error) {
+      reportFailure(error)
+    } finally {
+      setPendingAction(null)
+    }
+  }
+
+  const downloadImage = async () => {
+    setPendingAction('download')
+
+    try {
+      const blob = await renderImage()
+      const file = new File([blob], FILE_NAME, { type: 'image/png' })
+
+      if (
+        window.matchMedia('(pointer: coarse)').matches &&
+        navigator.canShare?.({ files: [file] })
+      ) {
+        await navigator.share({ files: [file] })
+        return
+      }
+
+      const objectUrl = URL.createObjectURL(file)
       const link = document.createElement('a')
       link.href = objectUrl
-      link.download = 'polar-chart.png'
+      link.download = FILE_NAME
       link.click()
-      setTimeout(() => URL.revokeObjectURL(objectUrl), 0)
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000)
 
       toast({
         title: 'Downloaded Image',
         description: 'Chart image downloaded',
       })
-    })
-  }
-
-  const copyToClipboard = () => {
-    const params = getParams()
-
-    if (!chartRef.current || !params) return
-
-    domtoimage.toBlob(chartRef.current, params).then((blob) => {
-      if (!blob) return
-
-      navigator.clipboard.write([
-        new ClipboardItem({
-          'image/png': blob,
-        }),
-      ])
-
-      toast({
-        title: 'Copied to Clipboard',
-        description: 'Chart image copied to clipboard',
-      })
-    })
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return
+      reportFailure(error)
+    } finally {
+      setPendingAction(null)
+    }
   }
 
   return (
@@ -151,6 +216,7 @@ export const ShareChartModal = ({
               height={200}
               width={560}
               simple
+              animated={false}
               chartType="line"
             />
             <LogoType className="text-white dark:text-white" height={32} />
@@ -158,10 +224,21 @@ export const ShareChartModal = ({
         </div>
         <div className="flex w-full flex-col items-start gap-4 md:flex-row md:items-center md:justify-end md:gap-6">
           <div className="flex w-full flex-row gap-2 md:w-auto">
-            <Button fullWidth variant="ghost" onClick={copyToClipboard}>
+            <Button
+              fullWidth
+              variant="ghost"
+              loading={pendingAction === 'copy'}
+              disabled={pendingAction !== null}
+              onClick={copyToClipboard}
+            >
               Copy
             </Button>
-            <Button fullWidth onClick={downloadImage}>
+            <Button
+              fullWidth
+              loading={pendingAction === 'download'}
+              disabled={pendingAction !== null}
+              onClick={downloadImage}
+            >
               Download
             </Button>
           </div>

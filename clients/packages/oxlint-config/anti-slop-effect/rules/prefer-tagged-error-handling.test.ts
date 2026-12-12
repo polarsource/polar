@@ -15,6 +15,8 @@ new RuleTester().run(
       `${imports}Effect.catchTag("Wrapper", (error) => Predicate.isTagged(error.reason, "Timeout") ? retry : fail);`,
       `${imports}Effect.catch((error) => Effect.fail(error));`,
       `${imports}Effect.catch((error) => items.filter((item) => Predicate.isTagged(item, "Ready")));`,
+      `${imports}Effect.catch((error) => Predicate.isTagged(state, "Ready") ? a : b);`,
+      `${imports}Effect.catch((error) => Predicate.isTagged(state.reason, "Ready") ? a : b);`,
     ],
     invalid: [
       {
@@ -31,6 +33,10 @@ new RuleTester().run(
       },
       {
         code: `${imports}Effect.catch((error) => Predicate.isTagged(error.reason, "Timeout") ? retry : fail);`,
+        errors: [{ messageId: 'taggedReason' }],
+      },
+      {
+        code: `${imports}Effect.catch((error) => Predicate.isTagged(error?.reason, "Timeout") ? retry : fail);`,
         errors: [{ messageId: 'taggedReason' }],
       },
     ],

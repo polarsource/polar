@@ -79,46 +79,50 @@ function isServiceYield(
   )
 }
 
-/** The names a function's parameters bind directly: `id`, `id = 1`, and `...ids`. */
-function parameterNames(fn: FunctionNode | null): ReadonlySet<string> {
-  const names = new Set<string>()
+type ParameterBindings = ReadonlyMap<string, boolean>
+
+/** The names a function's parameters bind directly (`id`, `id = 1`, `...ids`), each mapped to whether it is a rest parameter. */
+function parameterBindings(fn: FunctionNode | null): ParameterBindings {
+  const bindings = new Map<string, boolean>()
   for (const parameter of fn?.params ?? []) {
     const pattern =
       parameter.type === 'TSParameterProperty' ? parameter.parameter : parameter
     if (pattern.type === 'Identifier') {
-      names.add(pattern.name)
+      bindings.set(pattern.name, false)
     } else if (
       pattern.type === 'AssignmentPattern' &&
       pattern.left.type === 'Identifier'
     ) {
-      names.add(pattern.left.name)
+      bindings.set(pattern.left.name, false)
     } else if (
       pattern.type === 'RestElement' &&
       pattern.argument.type === 'Identifier'
     ) {
-      names.add(pattern.argument.name)
+      bindings.set(pattern.argument.name, true)
     }
   }
-  return names
+  return bindings
 }
 
-/** Whether every argument passes one of the static's own parameters through unchanged. */
+/** Whether every argument passes one of the static's own parameters through unchanged: rest parameters spread, others not. */
 function forwardsParameters(
   call: ESTree.CallExpression,
-  parameters: ReadonlySet<string>,
+  parameters: ParameterBindings,
 ): boolean {
   return call.arguments.every((argument) => {
-    const value =
-      argument.type === 'SpreadElement' ? argument.argument : argument
-    const expression = unwrapExpression(value)
-    return expression.type === 'Identifier' && parameters.has(expression.name)
+    const spread = argument.type === 'SpreadElement'
+    const expression = unwrapExpression(spread ? argument.argument : argument)
+    return (
+      expression.type === 'Identifier' &&
+      parameters.get(expression.name) === spread
+    )
   })
 }
 
 /** The method name when `node` is `<receiver>.<method>(...parameters)` and `isReceiver` accepts the receiver. */
 function forwardedMethod(
   node: ESTree.Node | null | undefined,
-  parameters: ReadonlySet<string>,
+  parameters: ParameterBindings,
   isReceiver: (receiver: ESTree.Node) => boolean,
 ): string | null {
   if (node === null || node === undefined) {
@@ -167,7 +171,7 @@ function statementValue(statement: ESTree.Statement): ESTree.Expression | null {
 function generatorForward(
   generator: ESTree.Function,
   className: string | null,
-  parameters: ReadonlySet<string>,
+  parameters: ParameterBindings,
 ): string | null {
   const statements = generator.body?.body ?? []
   if (statements.length === 1) {
@@ -208,7 +212,7 @@ function generatorForward(
 /** The forwarded method when a callback is `(service) => service.method(...)` or `({ method }) => method(...)`. */
 function callbackForward(
   callback: ESTree.Node | undefined,
-  parameters: ReadonlySet<string>,
+  parameters: ParameterBindings,
 ): string | null {
   if (
     callback === undefined ||
@@ -290,14 +294,14 @@ function effectForward(
   expression: ESTree.Expression,
   names: EffectModuleNames,
   className: string | null,
-  outerParameters: ReadonlySet<string>,
+  outerParameters: ParameterBindings,
 ): string | null {
   const node = unwrapExpression(expression)
   const generator = effectGenerator(node, names)
   if (generator !== null) {
-    const parameters = new Set([
+    const parameters = new Map([
       ...outerParameters,
-      ...parameterNames(generator),
+      ...parameterBindings(generator),
     ])
     return generatorForward(generator, className, parameters)
   }
@@ -361,7 +365,7 @@ function staticForward(
 ): string | null {
   const node = unwrapExpression(value)
   if (!isFunction(node)) {
-    return effectForward(node, names, className, new Set())
+    return effectForward(node, names, className, new Map())
   }
   if (node.generator || node.async) {
     return null
@@ -373,7 +377,7 @@ function staticForward(
   if (node.body?.type === 'BlockStatement' && node.body.body.length !== 1) {
     return null
   }
-  return effectForward(returned, names, className, parameterNames(node))
+  return effectForward(returned, names, className, parameterBindings(node))
 }
 
 /** Reject static members of an Effect service that only fetch the service and call one of its methods. */

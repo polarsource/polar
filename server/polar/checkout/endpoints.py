@@ -8,7 +8,7 @@ from sse_starlette.sse import EventSourceResponse
 
 from polar.auth.permission import OrganizationPermission
 from polar.authz.service import assert_resource_permission
-from polar.eventstream.endpoints import subscribe
+from polar.eventstream.endpoints import subscribe_response
 from polar.eventstream.service import Receivers
 from polar.exceptions import NotPermitted, PaymentNotReady, ResourceNotFound
 from polar.kit.http import get_ip_address
@@ -549,7 +549,7 @@ async def client_stream(
     # The session is no longer needed after the checkout lookup.
     await session.commit()
     receivers = Receivers(checkout_client_secret=checkout.client_secret)
-    return EventSourceResponse(subscribe(redis, receivers.get_channels(), request))
+    return subscribe_response(redis, receivers.get_channels(), request)
 
 
 router = APIRouter(prefix="/checkouts")

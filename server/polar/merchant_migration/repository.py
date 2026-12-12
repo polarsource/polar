@@ -267,6 +267,24 @@ class MerchantMigrationRecordRepository(
 ):
     model = MerchantMigrationRecord
 
+    async def get_subscriptions_imported_from_other_sources(
+        self,
+        organization_id: UUID,
+        subscription_ids: Collection[UUID],
+        source_id: str,
+    ) -> set[UUID]:
+        """Of these Polar subscriptions, the ones a migration created from a
+        source subscription other than ``source_id``. Deleted records count:
+        they still say where the subscription came from."""
+        statement = select(MerchantMigrationRecord.target_id).where(
+            MerchantMigrationRecord.organization_id == organization_id,
+            MerchantMigrationRecord.type == MerchantMigrationRecordType.subscription,
+            MerchantMigrationRecord.target_id.in_(subscription_ids),
+            MerchantMigrationRecord.source_id != source_id,
+        )
+        result = await self.session.execute(statement)
+        return {target_id for target_id in result.scalars() if target_id is not None}
+
     async def get_moved_subscription_source(
         self, subscription_id: UUID
     ) -> MerchantMigrationSourcePlatform | None:

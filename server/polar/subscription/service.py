@@ -2078,10 +2078,9 @@ class SubscriptionService:
             [spp.product_price_id for spp in subscription.subscription_product_prices],
             subscription.product_id,
             period_start=(
-                subscription.current_meter_period_start.isoformat()
-                if subscription.current_meter_period_start is not None
-                else None
-            ),
+                subscription.current_meter_period_start
+                or subscription.current_period_start
+            ).isoformat(),
         )
 
     def check_meter_cycle_lag(self, subscription: Subscription) -> None:
@@ -2367,6 +2366,7 @@ class SubscriptionService:
                 customer_reason=update.customer_cancellation_reason,
                 customer_comment=update.customer_cancellation_comment,
                 immediately=True,
+                bill_usage=True,
             )
 
         if isinstance(update, SubscriptionPause):
@@ -3454,6 +3454,7 @@ class SubscriptionService:
         *,
         customer_reason: CustomerCancellationReason | None = None,
         customer_comment: str | None = None,
+        bill_usage: bool = False,
     ) -> Subscription:
         return await self._perform_cancellation(
             session,
@@ -3462,6 +3463,7 @@ class SubscriptionService:
             customer_reason=customer_reason,
             customer_comment=customer_comment,
             immediately=True,
+            bill_usage=bill_usage,
         )
 
     async def cancel(
@@ -3736,7 +3738,16 @@ class SubscriptionService:
         customer_comment: str | None = None,
         immediately: bool = False,
         revoke_benefits: bool = True,
+        bill_usage: bool = False,
     ) -> Subscription:
+        """Cancel the subscription at period end, or end it now if ``immediately``.
+
+        ``bill_usage`` bills the usage accrued so far when ending an active
+        subscription now. Only a merchant's revoke sets it: system revokes, such
+        as a lost dispute, the end of dunning, a deleted customer or a shut-down
+        organization, must not charge the customer again. Neither must a
+        past-due revoke, which voids the failed order on the same card.
+        """
         if not subscription.can_cancel(immediately):
             raise AlreadyCanceledSubscription(subscription)
 
@@ -3753,9 +3764,7 @@ class SubscriptionService:
             subscription.customer_cancellation_comment = customer_comment
 
         if immediately:
-            # Settle the final meter period before ending, so usage up to now isn't
-            # lost when the subscription closes.
-            if subscription.current_meter_period_end is not None:
+            if bill_usage and subscription.status == SubscriptionStatus.active:
                 self._enqueue_meter_cycle_order(subscription, now)
             # Trial usage is never billed: drop it when an ended trial is closed.
             if subscription.status == SubscriptionStatus.trial_ended:

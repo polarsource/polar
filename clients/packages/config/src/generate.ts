@@ -588,7 +588,7 @@ const renderEntries = <Resource extends { readonly external_id: string }>(
   return [`  ${property}: ${parameters} => ({`, ...lines, `  }),`]
 }
 
-export class DuplicateKeyError extends Data.TaggedError('DuplicateKeyError')<{
+class DuplicateKeyError extends Data.TaggedError('DuplicateKeyError')<{
   readonly message: string
 }> {}
 

@@ -1,4 +1,4 @@
-import { Effect, Option, type Terminal } from 'effect'
+import { Effect, Option, Predicate, type Terminal } from 'effect'
 import { describe, expect, test } from 'vitest'
 import { process, type State, type TableOptions } from '@/utils/table-prompt'
 
@@ -40,7 +40,7 @@ const initial: State = {
 const run = (state: State, inputs: ReadonlyArray<Terminal.UserInput>) =>
   inputs.reduce((current, input) => {
     const action = Effect.runSync(process(options)(input, current))
-    return action._tag === 'NextFrame' ? action.state : current
+    return Predicate.isTagged(action, 'NextFrame') ? action.state : current
   }, state)
 
 const filtered = run(initial, [

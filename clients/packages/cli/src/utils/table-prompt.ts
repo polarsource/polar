@@ -323,11 +323,12 @@ const shown = (
   options: TableOptions,
   state: State,
   action: Prompt.Action<State, ReadonlyArray<string>>,
-) => {
-  if (action._tag === 'Beep') return ''
-  if (action._tag === 'Submit') return `${ui.success(options.message)}\n`
-  return ui.hideCursor + frame(options, state).join('\n')
-}
+) =>
+  Action.$match(action, {
+    Beep: () => '',
+    NextFrame: () => ui.hideCursor + frame(options, state).join('\n'),
+    Submit: () => `${ui.success(options.message)}\n`,
+  })
 
 export const editTable = (options: TableOptions) =>
   Prompt.run(

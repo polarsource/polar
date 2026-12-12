@@ -94,7 +94,10 @@ class CustomerSeat(RecordModel):
         String, nullable=False, default=SeatStatus.pending
     )
 
-    customer_id: Mapped[UUID | None] = mapped_column(
+    # Write-only: kept in sync so code deployed before the derived `customer_id`
+    # keeps working until the column is dropped.
+    legacy_customer_id: Mapped[UUID | None] = mapped_column(
+        "customer_id",
         Uuid,
         ForeignKey("customers.id", ondelete="set null"),
         nullable=True,
@@ -139,10 +142,6 @@ class CustomerSeat(RecordModel):
         return relationship("Order", lazy="raise")
 
     @declared_attr
-    def customer(cls) -> Mapped["Customer | None"]:
-        return relationship("Customer", lazy="raise")
-
-    @declared_attr
     def member(cls) -> Mapped["Member | None"]:
         return relationship("Member", lazy="raise")
 
@@ -154,6 +153,25 @@ class CustomerSeat(RecordModel):
 
     def is_revoked(self) -> bool:
         return self.status == SeatStatus.revoked
+
+    @property
+    def _container(self) -> "Subscription | Order | None":
+        if self.is_revoked():
+            return None
+        if self.subscription_id is not None:
+            return self.subscription
+        return self.order
+
+    @property
+    def customer_id(self) -> UUID | None:
+        """The customer who owns the seat's subscription or order. None once revoked."""
+        container = self._container
+        return container.customer_id if container is not None else None
+
+    @property
+    def customer(self) -> "Customer | None":
+        container = self._container
+        return container.customer if container is not None else None
 
     @property
     def customer_email(self) -> str | None:

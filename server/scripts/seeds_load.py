@@ -2301,26 +2301,17 @@ async def _create_simple_fixture_graph(session: AsyncSession) -> None:
                             seat = CustomerSeat(
                                 subscription=subscription,
                                 status=SeatStatus.claimed,
-                                customer=seat_customer,
                                 member=members_for_seats[i],
                                 email=members_for_seats[i].email,
                                 claimed_at=utc_now(),
                             )
                         else:
-                            # Without member model - create a Customer for each seat holder
                             seat_holder_email = (
                                 f"seat{i + 1}@{customer_data['email'].split('@')[1]}"
-                            )
-                            seat_holder_customer = _create_seed_customer(
-                                session,
-                                organization,
-                                email=seat_holder_email,
-                                name=f"Seat Holder {i + 1}",
                             )
                             seat = CustomerSeat(
                                 subscription=subscription,
                                 status=SeatStatus.claimed,
-                                customer=seat_holder_customer,
                                 email=seat_holder_email,
                                 claimed_at=utc_now(),
                             )
@@ -2329,7 +2320,6 @@ async def _create_simple_fixture_graph(session: AsyncSession) -> None:
                         seat = CustomerSeat(
                             subscription=subscription,
                             status=SeatStatus.pending,
-                            customer=seat_customer,
                         )
                     session.add(seat)
 

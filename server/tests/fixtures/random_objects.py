@@ -2658,7 +2658,6 @@ async def create_customer_seat(
     subscription: Subscription | None = None,
     order: Order | None = None,
     status: SeatStatus = SeatStatus.pending,
-    customer: Customer | None = None,
     invitation_token: str | None = None,
     metadata: dict[str, Any] | None = None,
     claimed_at: datetime | None = None,
@@ -2678,7 +2677,6 @@ async def create_customer_seat(
     seat = CustomerSeat(
         id=id,
         status=status,
-        customer_id=customer.id if customer else None,
         invitation_token_hash=(
             get_token_hash(invitation_token) if invitation_token is not None else None
         ),

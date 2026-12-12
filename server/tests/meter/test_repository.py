@@ -169,7 +169,6 @@ class TestGetBilledByExternalId:
             save_fixture,
             subscription=subscription,
             status=SeatStatus.claimed,
-            customer=customer,
             claimed_at=utc_now(),
         )
 

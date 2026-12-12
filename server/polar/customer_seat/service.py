@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import structlog
-from sqlalchemy import inspect as sa_inspect
+from sqlalchemy.orm import contains_eager
 
 from polar.auth.models import AuthSubject
 from polar.authz.service import get_accessible_org_ids
@@ -117,9 +117,6 @@ SeatContainer = Subscription | Order
 class SeatAssignmentTarget:
     """Resolved target for a seat assignment."""
 
-    customer: Customer | None
-    """The billing customer (purchaser) to store on the seat."""
-
     member: Member | None
     """The member to store on the seat (if member was created)."""
 
@@ -147,9 +144,6 @@ class SeatService:
 
     def _get_container_id(self, container: SeatContainer) -> uuid.UUID:
         return container.id
-
-    def _is_subscription(self, container: SeatContainer) -> bool:
-        return isinstance(container, Subscription)
 
     async def _enqueue_benefit_grant(
         self, seat: CustomerSeat, product_id: uuid.UUID
@@ -254,7 +248,6 @@ class SeatService:
         organization_id = self._get_organization_id(container)
         billing_manager_customer = container.customer
         billing_customer_id = container.customer_id
-        is_subscription = self._is_subscription(container)
 
         repository = CustomerSeatRepository.from_session(session)
 
@@ -310,7 +303,6 @@ class SeatService:
             seat.status = SeatStatus.claimed if immediate_claim else SeatStatus.pending
             seat.invitation_token_hash = invitation_token_hash
             seat.invitation_token_expires_at = token_expires_at
-            seat.customer_id = target.customer.id if target.customer else None
             seat.member = target.member
             seat.email = target.email
             seat.seat_metadata = metadata or {}
@@ -321,17 +313,18 @@ class SeatService:
                 status=SeatStatus.claimed if immediate_claim else SeatStatus.pending,
                 invitation_token_hash=invitation_token_hash,
                 invitation_token_expires_at=token_expires_at,
-                customer=target.customer,
                 member=target.member,
                 email=target.email,
                 seat_metadata=metadata or {},
                 claimed_at=datetime.now(UTC) if immediate_claim else None,
             )
-            if is_subscription:
-                seat.subscription_id = source_id
-            else:
-                seat.order_id = source_id
             session.add(seat)
+
+        if isinstance(container, Subscription):
+            seat.subscription = container
+        else:
+            seat.order = container
+        seat.legacy_customer_id = container.customer_id
 
         await session.flush()
 
@@ -461,14 +454,8 @@ class SeatService:
         organization_id = product.organization_id
         product_id = product.id
 
-        # Validate seat has required data
-        if not seat.customer_id:
-            raise InvalidInvitationToken(invitation_token)
-
-        # seat.customer_id is the billing customer (purchaser).
-        customer_repository = CustomerRepository.from_session(session)
-        session_customer = await customer_repository.get_by_id(seat.customer_id)
-        if not session_customer:
+        session_customer = container.customer
+        if session_customer.is_deleted:
             raise InvalidInvitationToken(invitation_token)
 
         if not seat.member_id:
@@ -538,11 +525,10 @@ class SeatService:
         else:
             raise ValueError("Seat must have either subscription or order")
 
-        # Capture customer_id and member_id before clearing to avoid race condition
+        # Capture customer_id and member_id before revoking clears them
         original_customer_id = seat.customer_id
         original_member_id = seat.member_id
 
-        # Revoke benefits from the customer before clearing the customer_id
         if original_customer_id:
             if seat.subscription_id:
                 enqueue_job(
@@ -566,7 +552,7 @@ class SeatService:
         seat.status = SeatStatus.revoked
         seat.revoked_at = datetime.now(UTC)
         seat.invitation_token_hash = None
-        seat.customer_id = None
+        seat.legacy_customer_id = None
         seat.member_id = None
         seat.email = None
 
@@ -631,15 +617,7 @@ class SeatService:
         if seat.invitation_token_hash is None:
             raise InvalidInvitationToken("")
 
-        state = sa_inspect(seat)
-        seat_member_email = None
-        if seat.email:
-            seat_member_email = seat.email
-        elif "member" not in state.unloaded and seat.member and seat.member.email:
-            seat_member_email = seat.member.email
-        elif "customer" not in state.unloaded and seat.customer and seat.customer.email:
-            seat_member_email = seat.customer.email
-
+        seat_member_email = seat.customer_email
         if not seat_member_email:
             raise InvalidInvitationToken("")
 
@@ -832,12 +810,7 @@ class SeatService:
         if existing_seat and not existing_seat.is_revoked():
             raise SeatAlreadyAssigned(member.email)
 
-        billing_customer = await customer_repository.get_by_id(
-            billing_customer_id, include_deleted=True
-        )
-
         return SeatAssignmentTarget(
-            customer=billing_customer,
             member=member,
             email=member.email,
             seat_member_email=member.email,
@@ -946,7 +919,9 @@ class SeatService:
         calculate_delay = make_bulk_job_delay_calculator(total_count)
 
         index = 0
-        sub_stmt = repository.get_claimed_by_product_via_subscriptions(product.id)
+        sub_stmt = repository.get_claimed_by_product_via_subscriptions(
+            product.id, options=(contains_eager(CustomerSeat.subscription),)
+        )
         async for seat in repository.stream(sub_stmt):
             enqueue_job(
                 "benefit.enqueue_benefits_grants",
@@ -959,7 +934,9 @@ class SeatService:
             )
             index += 1
 
-        ord_stmt = repository.get_claimed_by_product_via_orders(product.id)
+        ord_stmt = repository.get_claimed_by_product_via_orders(
+            product.id, options=(contains_eager(CustomerSeat.order),)
+        )
         async for seat in repository.stream(ord_stmt):
             enqueue_job(
                 "benefit.enqueue_benefits_grants",
@@ -983,18 +960,14 @@ class SeatService:
         """
         repository = CustomerSeatRepository.from_session(session)
         seats = await repository.list_by_subscription_id(subscription.id)
-        claimed_seats = [
-            seat
-            for seat in seats
-            if seat.status == SeatStatus.claimed and seat.customer_id is not None
-        ]
+        claimed_seats = [seat for seat in seats if seat.is_claimed()]
 
         calculate_delay = make_bulk_job_delay_calculator(len(claimed_seats))
         for index, seat in enumerate(claimed_seats):
             enqueue_job(
                 "benefit.enqueue_benefits_grants",
                 task="grant",
-                customer_id=seat.customer_id,
+                customer_id=subscription.customer_id,
                 product_id=subscription.product_id,
                 member_id=seat.member_id,
                 subscription_id=seat.subscription_id,

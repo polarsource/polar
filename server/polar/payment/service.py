@@ -120,22 +120,30 @@ class PaymentService:
     ) -> Payment:
         repository = PaymentRepository.from_session(session)
 
+        status = PaymentStatus.from_stripe_charge(charge.status)
+        payment_method_details = charge.payment_method_details
+        assert payment_method_details is not None
+
+        # Atomic insert-if-missing, so concurrent writers for the same charge
+        # don't fail with a unique constraint violation.
+        await repository.insert_on_conflict_do_nothing(
+            processor=PaymentProcessor.stripe,
+            processor_id=charge.id,
+            status=status,
+            amount=charge.amount,
+            currency=charge.currency,
+            method=payment_method_details.type,
+            organization_id=organization.id,
+        )
         payment = await repository.get_by_processor_id(
             PaymentProcessor.stripe, charge.id
         )
-        if payment is None:
-            payment = Payment(
-                id=generate_uuid(),
-                processor=PaymentProcessor.stripe,
-                processor_id=charge.id,
-            )
+        assert payment is not None
 
-        payment.status = PaymentStatus.from_stripe_charge(charge.status)
+        payment.status = status
         payment.amount = charge.amount
         payment.currency = charge.currency
 
-        payment_method_details = charge.payment_method_details
-        assert payment_method_details is not None
         payment.method = payment_method_details.type
         payment.method_metadata = dict(
             payment_method_details[payment_method_details.type]

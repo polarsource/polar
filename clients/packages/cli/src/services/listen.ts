@@ -18,22 +18,24 @@ export class ListenError extends Data.TaggedError('ListenError')<{
   cause?: unknown
 }> {}
 
-export type ListenEvent =
-  | { _tag: 'Connected'; secret: string }
-  | { _tag: 'Undecodable'; key: string | undefined }
-  | {
-      _tag: 'Forwarded'
-      eventType: string
-      status: number
-      statusText: string
-      durationMs: number
-    }
-  | {
-      _tag: 'ForwardFailed'
-      eventType: string
-      reason: string
-      durationMs: number
-    }
+export type ListenEvent = Data.TaggedEnum<{
+  Connected: { readonly secret: string }
+  TargetDown: { readonly host: string }
+  Undecodable: { readonly key: string | undefined }
+  Forwarded: {
+    readonly eventType: string
+    readonly status: number
+    readonly statusText: string
+    readonly durationMs: number
+  }
+  ForwardFailed: {
+    readonly eventType: string
+    readonly reason: string
+    readonly durationMs: number
+  }
+}>
+
+export const ListenEvent = Data.taggedEnum<ListenEvent>()
 
 const RESPONSE_BODY_LIMIT = 2000
 const RESPONSE_BODY_TIMEOUT = '1 second'
@@ -153,7 +155,7 @@ export const startListening = ({
                 Schema.fromJsonString(Schema.Unknown),
               )(event.data)
               if (Exit.isFailure(decoded)) {
-                yield* onEvent({ _tag: 'Undecodable', key: undefined })
+                yield* onEvent(ListenEvent.Undecodable({ key: undefined }))
                 return
               }
               const json = decoded.value
@@ -161,7 +163,9 @@ export const startListening = ({
               if (Exit.isSuccess(ack)) {
                 if (connected) return
                 connected = true
-                yield* onEvent({ _tag: 'Connected', secret: ack.value.secret })
+                yield* onEvent(
+                  ListenEvent.Connected({ secret: ack.value.secret }),
+                )
                 return
               }
               if (
@@ -176,7 +180,7 @@ export const startListening = ({
                   typeof json === 'object' && json !== null && 'key' in json
                     ? String(json.key)
                     : undefined
-                yield* onEvent({ _tag: 'Undecodable', key })
+                yield* onEvent(ListenEvent.Undecodable({ key }))
                 return
               }
               const rawPayload = webhook.value.payload.payload
@@ -223,13 +227,14 @@ export const startListening = ({
                       })
                   ).pipe(
                     Effect.tap(() =>
-                      onEvent({
-                        _tag: 'Forwarded',
-                        eventType,
-                        status: result.status,
-                        statusText: result.statusText,
-                        durationMs: performance.now() - startedAt,
-                      }),
+                      onEvent(
+                        ListenEvent.Forwarded({
+                          eventType,
+                          status: result.status,
+                          statusText: result.statusText,
+                          durationMs: performance.now() - startedAt,
+                        }),
+                      ),
                     ),
                     Effect.flatMap((body) =>
                       record({
@@ -242,12 +247,13 @@ export const startListening = ({
                 ),
                 Effect.catch((error) => {
                   const failure = describeForwardFailure(error)
-                  return onEvent({
-                    _tag: 'ForwardFailed',
-                    eventType,
-                    reason: failure,
-                    durationMs: performance.now() - startedAt,
-                  }).pipe(Effect.andThen(record({ failure })))
+                  return onEvent(
+                    ListenEvent.ForwardFailed({
+                      eventType,
+                      reason: failure,
+                      durationMs: performance.now() - startedAt,
+                    }),
+                  ).pipe(Effect.andThen(record({ failure })))
                 }),
               )
             }),
@@ -259,24 +265,26 @@ export const startListening = ({
       }),
     )
     return yield* connection.pipe(
-      Effect.catchTags({
-        Retry: (retry) => {
-          retryDelay = retry.duration
-          if (retry.lastEventId !== undefined) lastEventId = retry.lastEventId
-          return Effect.succeed(false)
-        },
-        HttpClientError: (error) =>
-          error.reason._tag === 'TransportError' ||
-          error.reason._tag === 'DecodeError'
-            ? Effect.succeed(false)
-            : Effect.fail(
-                new ListenError({
-                  code: 0,
-                  message: error.message,
-                  cause: error,
-                }),
-              ),
+      Effect.catchTag('Retry', (retry) => {
+        retryDelay = retry.duration
+        if (retry.lastEventId !== undefined) lastEventId = retry.lastEventId
+        return Effect.succeed(false)
       }),
+      Effect.catchReasons(
+        'HttpClientError',
+        {
+          TransportError: () => Effect.succeed(false),
+          DecodeError: () => Effect.succeed(false),
+        },
+        (_, error) =>
+          Effect.fail(
+            new ListenError({
+              code: 0,
+              message: error.message,
+              cause: error,
+            }),
+          ),
+      ),
       Effect.flatMap((reconnect) =>
         reconnect ? Effect.void : Effect.sleep(retryDelay),
       ),

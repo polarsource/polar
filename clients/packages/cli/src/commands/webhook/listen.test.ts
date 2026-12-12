@@ -9,7 +9,7 @@ import {
 } from '@/commands/webhook/listen'
 import { Auth } from '@/services/auth'
 import { Deliveries } from '@/services/deliveries'
-import type { ListenEvent } from '@/services/listen'
+import { ListenEvent } from '@/services/listen'
 import { Organizations } from '@/services/organizations'
 import { runCli, stripAnsi } from '@/utils/test-utils/cli'
 import { fakeAuth, fakeOrganizations } from '@/utils/test-utils/services'
@@ -40,10 +40,9 @@ describe('renderEvent', () => {
   })
 
   test('shows the organization, forward URL and signing secret on connect', () => {
-    const { output, errors } = render({
-      _tag: 'Connected',
-      secret: 'whsec_test',
-    })
+    const { output, errors } = render(
+      ListenEvent.Connected({ secret: 'whsec_test' }),
+    )
     expect(output).toContain('Connected  Acme')
     expect(output).toContain('http://localhost:3000/webhook')
     expect(output).toContain('whsec_test')
@@ -52,7 +51,7 @@ describe('renderEvent', () => {
 
   test('keeps secrets in the forward URL out of the banner', () => {
     const { output } = render(
-      { _tag: 'Connected', secret: 'whsec_test' },
+      ListenEvent.Connected({ secret: 'whsec_test' }),
       'http://user:s3cret@localhost:3000/webhook?token=t0ken',
     )
     expect(output).toContain('http://***@localhost:3000/webhook?token=***')
@@ -60,25 +59,27 @@ describe('renderEvent', () => {
   })
 
   test('prints a forwarded event with its status and duration', () => {
-    const { output } = render({
-      _tag: 'Forwarded',
-      eventType: 'order.created',
-      status: 200,
-      statusText: 'OK',
-      durationMs: 12.4,
-    })
+    const { output } = render(
+      ListenEvent.Forwarded({
+        eventType: 'order.created',
+        status: 200,
+        statusText: 'OK',
+        durationMs: 12.4,
+      }),
+    )
     expect(output).toContain('order.created')
     expect(output).toContain('200 OK')
     expect(output).toContain('12ms')
   })
 
   test('reports a failed forward on stderr', () => {
-    const { output, errors } = render({
-      _tag: 'ForwardFailed',
-      eventType: 'order.paid',
-      reason: 'connection refused, is your server running?',
-      durationMs: 3,
-    })
+    const { output, errors } = render(
+      ListenEvent.ForwardFailed({
+        eventType: 'order.paid',
+        reason: 'connection refused, is your server running?',
+        durationMs: 3,
+      }),
+    )
     expect(errors).toContain('order.paid')
     expect(errors).toContain(
       'failed  connection refused, is your server running?',
@@ -87,12 +88,12 @@ describe('renderEvent', () => {
   })
 
   test('reports an undecodable event on stderr with its key', () => {
-    expect(render({ _tag: 'Undecodable', key: 'mystery' }).errors).toContain(
-      'Event key: mystery',
-    )
-    expect(render({ _tag: 'Undecodable', key: undefined }).errors).toContain(
-      'Event key: unknown',
-    )
+    expect(
+      render(ListenEvent.Undecodable({ key: 'mystery' })).errors,
+    ).toContain('Event key: mystery')
+    expect(
+      render(ListenEvent.Undecodable({ key: undefined })).errors,
+    ).toContain('Event key: unknown')
   })
 })
 

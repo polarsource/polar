@@ -24,7 +24,8 @@ export const FeaturePageHeader = ({
     paddingBottom={{ base: '3xl', md: '5xl' }}
   >
     <Grid
-      templateColumns={{ base: '1fr', lg: 'repeat(2, 1fr)' }}
+      width="100%"
+      templateColumns={{ base: '1fr', lg: 'repeat(2, minmax(0, 1fr))' }}
       gap={{ base: '3xl', lg: 'l' }}
     >
       <Box

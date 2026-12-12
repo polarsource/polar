@@ -105,6 +105,7 @@ const Footer = () => {
             <FooterLink href="https://polar.sh/assets/brand/polar_brand.zip">
               Brand Assets
             </FooterLink>
+            <FooterLink href="/security">Security</FooterLink>
             <FooterLink href="https://polar.sh/legal">Legal</FooterLink>
             <CookiePreferencesButton />
           </FooterSection>

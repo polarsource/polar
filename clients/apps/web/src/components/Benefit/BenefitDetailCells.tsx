@@ -218,7 +218,7 @@ export const MeterCreditCells = ({
   benefit: schemas['BenefitMeterCredit']
   organization: schemas['Organization']
 }) => {
-  const { meter_id, units, rollover } = benefit.properties
+  const { meter_id, units, rollover, prorate } = benefit.properties
   const { data: meter } = useMeter(meter_id)
 
   return (
@@ -243,6 +243,10 @@ export const MeterCreditCells = ({
         value={
           rollover ? 'Unused credits roll over' : 'Balance resets on each grant'
         }
+      />
+      <DetailCell
+        label="Plan changes"
+        value={prorate ? 'Prorated to the cycle' : 'Granted in full'}
       />
     </>
   )

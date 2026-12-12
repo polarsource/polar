@@ -259,6 +259,7 @@ export const benefitSentence = (input: unknown) => {
       ...(properties['rollover'] === true
         ? [['rollover', 'yes'] as const]
         : []),
+      ...(properties['prorate'] === true ? [['prorate', 'yes'] as const] : []),
       ...visibility,
     ])
   }

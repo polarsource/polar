@@ -68,7 +68,95 @@ export class Trigger extends Context.Service<
       request: TriggerRequest,
     ) => Effect.Effect<TriggerResult, SendError>
   }
->()('Trigger') {}
+>()('Trigger') {
+  static readonly make = Effect.gen(function* () {
+    const clients: Record<PolarEnvironment, ApiClient> = {
+      sandbox: yield* authenticatedClient('sandbox'),
+      production: yield* authenticatedClient('production'),
+      local: yield* authenticatedClient('local'),
+    }
+
+    const listEvents = Effect.fn('Trigger.listEvents')(
+      function* ({ id, environment }: ActiveOrganization) {
+        const response = yield* clients[environment].execute(
+          HttpClientRequest.get(yield* apiUrl(environment, '/cli/events')).pipe(
+            withOrganization(id),
+          ),
+        )
+        if (response.status !== 200) {
+          return yield* apiFailure(response.status, environment)
+        }
+        return yield* HttpClientResponse.schemaBodyJson(
+          Schema.Array(TriggerEventSchema),
+        )(response)
+      },
+      Effect.scoped,
+      Effect.catchTags({
+        HttpClientError: unreachable,
+        SchemaError: unexpectedResponse,
+      }),
+    )
+
+    const send = Effect.fn('Trigger.send')(
+      function* (organization: ActiveOrganization, request: TriggerRequest) {
+        const { environment } = organization
+        const httpRequest = yield* HttpClientRequest.post(
+          yield* apiUrl(environment, `/cli/trigger/${organization.id}`),
+        ).pipe(
+          withOrganization(organization.id),
+          HttpClientRequest.bodyJson(request),
+        )
+        const response = yield* clients[environment].execute(httpRequest)
+
+        if (response.status === 409) {
+          return yield* new NoActiveListener({ organization })
+        }
+        if (response.status === 422) {
+          const body =
+            yield* HttpClientResponse.schemaBodyJson(ErrorResponseSchema)(
+              response,
+            )
+          if (isUnknownEventError(body.detail)) {
+            const events = yield* listEvents(organization)
+            const suggestion = closestEvent(
+              request.event,
+              events.map((item) => item.type),
+            )
+            return yield* new UnknownEvent({
+              event: request.event,
+              ...(suggestion ? { suggestion } : {}),
+            })
+          }
+          return yield* new PayloadRejected({ detail: body.detail })
+        }
+        if (response.status !== 200) {
+          return yield* apiFailure(response.status, environment)
+        }
+
+        const result = yield* HttpClientResponse.schemaBodyJson(
+          TriggerResponseSchema,
+        )(response)
+        return {
+          webhookEventId: result.webhook_event_id,
+          event: result.event,
+          delivered: result.delivered,
+          payload: result.payload,
+        }
+      },
+      Effect.scoped,
+      Effect.catchTags({
+        HttpClientError: unreachable,
+        HttpBodyError: () =>
+          new TriggerError({ message: 'Could not encode the request' }),
+        SchemaError: unexpectedResponse,
+      }),
+    )
+
+    return Trigger.of({ listEvents, send })
+  })
+
+  static readonly layer = Layer.effect(this, this.make)
+}
 
 const normalizeEventName = (name: string) =>
   name.toLowerCase().replace(/[-_]/g, '.')
@@ -114,91 +202,3 @@ const unreachable = (error: { message: string }) =>
 
 const unexpectedResponse = () =>
   new TriggerError({ message: 'Unexpected response from the API' })
-
-export const make = Effect.gen(function* () {
-  const clients: Record<PolarEnvironment, ApiClient> = {
-    sandbox: yield* authenticatedClient('sandbox'),
-    production: yield* authenticatedClient('production'),
-    local: yield* authenticatedClient('local'),
-  }
-
-  const listEvents = ({ id, environment }: ActiveOrganization) =>
-    Effect.gen(function* () {
-      const response = yield* clients[environment].execute(
-        HttpClientRequest.get(yield* apiUrl(environment, '/cli/events')).pipe(
-          withOrganization(id),
-        ),
-      )
-      if (response.status !== 200) {
-        return yield* apiFailure(response.status, environment)
-      }
-      return yield* HttpClientResponse.schemaBodyJson(
-        Schema.Array(TriggerEventSchema),
-      )(response)
-    }).pipe(
-      Effect.scoped,
-      Effect.catchTags({
-        HttpClientError: unreachable,
-        SchemaError: unexpectedResponse,
-      }),
-    )
-
-  const send = (organization: ActiveOrganization, request: TriggerRequest) =>
-    Effect.gen(function* () {
-      const { environment } = organization
-      const httpRequest = yield* HttpClientRequest.post(
-        yield* apiUrl(environment, `/cli/trigger/${organization.id}`),
-      ).pipe(
-        withOrganization(organization.id),
-        HttpClientRequest.bodyJson(request),
-      )
-      const response = yield* clients[environment].execute(httpRequest)
-
-      if (response.status === 409) {
-        return yield* new NoActiveListener({ organization })
-      }
-      if (response.status === 422) {
-        const body =
-          yield* HttpClientResponse.schemaBodyJson(ErrorResponseSchema)(
-            response,
-          )
-        if (isUnknownEventError(body.detail)) {
-          const events = yield* listEvents(organization)
-          const suggestion = closestEvent(
-            request.event,
-            events.map((item) => item.type),
-          )
-          return yield* new UnknownEvent({
-            event: request.event,
-            ...(suggestion ? { suggestion } : {}),
-          })
-        }
-        return yield* new PayloadRejected({ detail: body.detail })
-      }
-      if (response.status !== 200) {
-        return yield* apiFailure(response.status, environment)
-      }
-
-      const result = yield* HttpClientResponse.schemaBodyJson(
-        TriggerResponseSchema,
-      )(response)
-      return {
-        webhookEventId: result.webhook_event_id,
-        event: result.event,
-        delivered: result.delivered,
-        payload: result.payload,
-      }
-    }).pipe(
-      Effect.scoped,
-      Effect.catchTags({
-        HttpClientError: unreachable,
-        HttpBodyError: () =>
-          new TriggerError({ message: 'Could not encode the request' }),
-        SchemaError: unexpectedResponse,
-      }),
-    )
-
-  return Trigger.of({ listEvents, send })
-})
-
-export const layer = Layer.effect(Trigger, make)

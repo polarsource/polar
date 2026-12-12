@@ -4,8 +4,8 @@ import type { ActiveOrganization } from '@/schemas/Auth'
 import { Auth } from '@/services/auth'
 import {
   closestEvent,
-  make,
   PayloadRejected,
+  Trigger,
   UnknownEvent,
 } from '@/services/trigger'
 import { fakeHttp } from '@/utils/test-utils/http'
@@ -27,7 +27,7 @@ const catalog = [
 let api: ReturnType<typeof fakeHttp>
 
 const service = () =>
-  make.pipe(
+  Trigger.make.pipe(
     Effect.provide(api.layer),
     Effect.provideService(Auth, fakeAuth({ environment: 'sandbox' }).auth),
   )

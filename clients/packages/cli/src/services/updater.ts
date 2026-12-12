@@ -298,25 +298,39 @@ export class Updater extends Context.Service<
       version: string,
     ) => Effect.Effect<void, UpdaterError>
   }
->()('Updater') {}
-
-export const layer = Layer.effect(
-  Updater,
-  Effect.gen(function* () {
-    const services = yield* Effect.context<
-      FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
-    >()
+>()('Updater') {
+  static readonly make = Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
     const http = yield* HttpClient.HttpClient
+    const withServices = <A, E>(
+      effect: Effect.Effect<
+        A,
+        E,
+        FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
+      >,
+    ) =>
+      effect.pipe(
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      )
     return Updater.of({
-      detect: detectMethod().pipe(Effect.provideContext(services)),
+      detect: detectMethod().pipe(
+        withServices,
+        Effect.withSpan('Updater.detect'),
+      ),
       binary: standaloneBinary(),
       latest: latestPackageVersion.pipe(
         Effect.provideService(HttpClient.HttpClient, http),
+        Effect.withSpan('Updater.latest'),
       ),
       upgrade: (method, version) =>
         upgradeWithPackageManager(method, version).pipe(
-          Effect.provideContext(services),
+          withServices,
+          Effect.withSpan('Updater.upgrade'),
         ),
     })
-  }),
-)
+  })
+
+  static readonly layer = Layer.effect(this, this.make)
+}

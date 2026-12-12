@@ -43,60 +43,56 @@ export class Auth extends Context.Service<
     override: Effect.Effect<boolean>
     environments: Effect.Effect<PolarEnvironment[], AuthError>
   }
->()('Auth') {}
-
-const isEnvironment = (value: string): value is PolarEnvironment =>
-  (environments as readonly string[]).includes(value)
-
-export const make = (
-  tokenOverride: Effect.Effect<string | undefined> = Effect.sync(
-    () => process.env['POLAR_ACCESS_TOKEN'],
-  ),
-  environmentOverride: Effect.Effect<string | undefined> = Effect.sync(
-    () => process.env['POLAR_ENVIRONMENT'],
-  ),
-) =>
-  Effect.gen(function* () {
-    const store = yield* Credentials
-    const config = yield* CLIConfig
-    const oauth = yield* OAuth
-    const locks = {
-      sandbox: yield* Semaphore.make(1),
-      production: yield* Semaphore.make(1),
-      local: yield* Semaphore.make(1),
-    }
-    const override = tokenOverride.pipe(
-      Effect.map((token) => token !== undefined),
-    )
-    const overrideEnvironment = Effect.gen(function* () {
-      const value = yield* environmentOverride
-      if (value === undefined) return 'production' as const
-      if (isEnvironment(value)) return value
-      return yield* new AuthError({
-        message:
-          'POLAR_ENVIRONMENT must be "sandbox", "production" or "local".',
-      })
-    })
-    const requireSavedMode = Effect.gen(function* () {
-      if (yield* override)
+>()('Auth') {
+  static readonly make = (
+    tokenOverride: Effect.Effect<string | undefined> = Effect.sync(
+      () => process.env['POLAR_ACCESS_TOKEN'],
+    ),
+    environmentOverride: Effect.Effect<string | undefined> = Effect.sync(
+      () => process.env['POLAR_ENVIRONMENT'],
+    ),
+  ) =>
+    Effect.gen(function* () {
+      const store = yield* Credentials
+      const config = yield* CLIConfig
+      const oauth = yield* OAuth
+      const locks = {
+        sandbox: yield* Semaphore.make(1),
+        production: yield* Semaphore.make(1),
+        local: yield* Semaphore.make(1),
+      }
+      const override = tokenOverride.pipe(
+        Effect.map((token) => token !== undefined),
+        Effect.withSpan('Auth.override'),
+      )
+      const overrideEnvironment = Effect.gen(function* () {
+        const value = yield* environmentOverride
+        if (value === undefined) return 'production' as const
+        if (isEnvironment(value)) return value
         return yield* new AuthError({
-          message: 'Unset POLAR_ACCESS_TOKEN to manage saved sessions.',
+          message:
+            'POLAR_ENVIRONMENT must be "sandbox", "production" or "local".',
         })
-    })
-    const saved = (environment: PolarEnvironment) =>
-      Effect.gen(function* () {
-        const session = yield* store.read(environment)
-        if (!session)
-          return yield* new AuthError({
-            message: `Not logged in to ${environment}. Run ${loginCommand(environment)} or set POLAR_ACCESS_TOKEN.`,
-          })
-        return session
       })
-    const resolve = (
-      environment: PolarEnvironment,
-      rejectedToken?: Redacted.Redacted<string>,
-    ) =>
-      Effect.gen(function* () {
+      const requireSavedMode = Effect.gen(function* () {
+        if (yield* override)
+          return yield* new AuthError({
+            message: 'Unset POLAR_ACCESS_TOKEN to manage saved sessions.',
+          })
+      })
+      const saved = (environment: PolarEnvironment) =>
+        Effect.gen(function* () {
+          const session = yield* store.read(environment)
+          if (!session)
+            return yield* new AuthError({
+              message: `Not logged in to ${environment}. Run ${loginCommand(environment)} or set POLAR_ACCESS_TOKEN.`,
+            })
+          return session
+        })
+      const resolve = Effect.fn('Auth.resolve')(function* (
+        environment: PolarEnvironment,
+        rejectedToken?: Redacted.Redacted<string>,
+      ) {
         const token = yield* tokenOverride
         if (token !== undefined) {
           if (!token.trim())
@@ -135,19 +131,22 @@ export const make = (
           }),
         )
       })
-    return Auth.of({
-      override,
-      resolve,
-      environments: Effect.gen(function* () {
-        if (yield* override) return [yield* overrideEnvironment]
-        const available: PolarEnvironment[] = []
-        for (const environment of environments) {
-          if (yield* store.read(environment)) available.push(environment)
-        }
-        return available
-      }),
-      login: (environment, newSession, announce) =>
-        Effect.gen(function* () {
+      return Auth.of({
+        override,
+        resolve,
+        environments: Effect.gen(function* () {
+          if (yield* override) return [yield* overrideEnvironment]
+          const available: PolarEnvironment[] = []
+          for (const environment of environments) {
+            if (yield* store.read(environment)) available.push(environment)
+          }
+          return available
+        }).pipe(Effect.withSpan('Auth.environments')),
+        login: Effect.fn('Auth.login')(function* (
+          environment: PolarEnvironment,
+          newSession: boolean,
+          announce: AnnounceAuthorization,
+        ) {
           yield* requireSavedMode
           if (!newSession && (yield* store.read(environment))) {
             yield* resolve(environment)
@@ -165,11 +164,16 @@ export const make = (
           )
           return true
         }),
-      logout: (targets) =>
-        Effect.gen(function* () {
+        logout: Effect.fn('Auth.logout')(function* (
+          targets: ReadonlyArray<PolarEnvironment>,
+        ) {
           const attempts = yield* Effect.forEach(targets, (environment) =>
             locks[environment].withPermit(store.delete(environment)).pipe(
-              Effect.map((removed) => ({ environment, removed, message: '' })),
+              Effect.map((removed) => ({
+                environment,
+                removed,
+                message: '',
+              })),
               Effect.catch(({ message }) =>
                 Effect.succeed({ environment, removed: false, message }),
               ),
@@ -197,7 +201,11 @@ export const make = (
             ...(warning === '' ? {} : { warning }),
           }
         }),
+      })
     })
-  })
 
-export const layer = Layer.effect(Auth, make())
+  static readonly layer = Layer.effect(this, this.make())
+}
+
+const isEnvironment = (value: string): value is PolarEnvironment =>
+  (environments as readonly string[]).includes(value)

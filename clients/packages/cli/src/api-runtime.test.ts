@@ -11,8 +11,8 @@ import * as ApiRuntime from '@/api-runtime'
 import type { ActiveOrganization } from '@/schemas/Auth'
 import { Auth } from '@/services/auth'
 import { CLIConfig } from '@/services/config'
-import * as OrganizationsService from '@/services/organizations'
-import * as Polar from '@/services/polar'
+import { Organizations } from '@/services/organizations'
+import { Polar } from '@/services/polar'
 import { type RunCliOptions, runCli } from '@/utils/test-utils/cli'
 import {
   fakeAuth,
@@ -56,7 +56,7 @@ describe('generated commands', () => {
     const runtime = ApiRuntime.layer.pipe(
       Layer.provide(
         Layer.succeed(
-          OrganizationsService.Organizations,
+          Organizations,
           fakeOrganizations({
             items: [organization],
             selected: organization,
@@ -519,7 +519,7 @@ describe('destructive flags', () => {
     const runtime = ApiRuntime.layer.pipe(
       Layer.provide(
         Layer.succeed(
-          OrganizationsService.Organizations,
+          Organizations,
           fakeOrganizations({
             items: [organization],
             selected: organization,
@@ -667,7 +667,7 @@ describe('organization resolution', () => {
       Layer.succeed(CLIConfig, config.config),
     )
     const polar = Polar.layer.pipe(Layer.provide(dependencies))
-    const organizations = OrganizationsService.layer.pipe(
+    const organizations = Organizations.layer.pipe(
       Layer.provide(Layer.mergeAll(polar, dependencies)),
     )
     const runtime = ApiRuntime.layer.pipe(

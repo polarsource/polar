@@ -6,6 +6,11 @@ const ConfigFile = Schema.Struct({
   activeOrganization: Schema.optional(OrganizationSelection),
 })
 
+const sameSelection = (
+  a: OrganizationSelection | undefined,
+  b: OrganizationSelection | undefined,
+) => a?.id === b?.id && a?.environment === b?.environment
+
 export class CLIConfig extends Context.Service<
   CLIConfig,
   {
@@ -17,16 +22,8 @@ export class CLIConfig extends Context.Service<
       selection: OrganizationSelection | undefined,
     ) => Effect.Effect<void, AuthError>
   }
->()('CLIConfig') {}
-
-const sameSelection = (
-  a: OrganizationSelection | undefined,
-  b: OrganizationSelection | undefined,
-) => a?.id === b?.id && a?.environment === b?.environment
-
-export const layer = Layer.effect(
-  CLIConfig,
-  Effect.gen(function* () {
+>()('CLIConfig') {
+  static readonly make = Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const directory = path.join(
@@ -64,12 +61,12 @@ export const layer = Layer.effect(
       )
     })
     return CLIConfig.of({
-      getActiveOrganization: Effect.map(
-        read,
-        (config) => config?.activeOrganization,
+      getActiveOrganization: read.pipe(
+        Effect.map((config) => config?.activeOrganization),
+        Effect.withSpan('CLIConfig.getActiveOrganization'),
       ),
-      setActiveOrganization: (selection) =>
-        Effect.gen(function* () {
+      setActiveOrganization: Effect.fn('CLIConfig.setActiveOrganization')(
+        function* (selection: OrganizationSelection | undefined) {
           const config = yield* read
           if (
             config?.activeOrganization !== undefined &&
@@ -82,15 +79,17 @@ export const layer = Layer.effect(
             file,
             `${JSON.stringify({ activeOrganization: selection }, null, 2)}\n`,
           )
-        }).pipe(
-          Effect.mapError((error) =>
-            error instanceof AuthError
-              ? error
-              : new AuthError({
-                  message: `Unable to write ${file}. Check its permissions.`,
-                }),
-          ),
+        },
+        Effect.mapError((error) =>
+          error instanceof AuthError
+            ? error
+            : new AuthError({
+                message: `Unable to write ${file}. Check its permissions.`,
+              }),
         ),
+      ),
     })
-  }),
-)
+  })
+
+  static readonly layer = Layer.effect(this, this.make)
+}

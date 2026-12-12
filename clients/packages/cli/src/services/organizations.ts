@@ -25,59 +25,38 @@ export class Organizations extends Context.Service<
       environment?: PolarEnvironment,
     ) => Effect.Effect<ActiveOrganization, AuthError>
   }
->()('Organizations') {}
-
-const activeOrganization = (
-  organization: { id: string; slug: string | null } & (
-    | { display_name: string }
-    | { name: string }
-  ),
-  environment: PolarEnvironment,
-): ActiveOrganization => ({
-  id: organization.id,
-  name:
-    'display_name' in organization
-      ? organization.display_name
-      : organization.name,
-  slug: organization.slug,
-  environment,
-})
-
-const isUuid = (value: string) =>
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
-
-export const layer = Layer.effect(
-  Organizations,
-  Effect.gen(function* () {
+>()('Organizations') {
+  static readonly make = Effect.gen(function* () {
     const polar = yield* Polar
     const auth = yield* Auth
     const config = yield* CLIConfig
-    const list = (environment: PolarEnvironment) =>
-      Effect.gen(function* () {
-        const organizations: ActiveOrganization[] = []
-        let page = 1
-        while (true) {
-          const response = yield* polar.use(
-            (client) => client.organizations.list({ page, limit: 100 }),
-            environment,
-          )
-          organizations.push(
-            ...response.items.map((organization) =>
-              activeOrganization(organization, environment),
-            ),
-          )
-          if (page >= response.pagination.max_page) break
-          page++
-        }
-        return organizations
-      })
+    const list = Effect.fn('Organizations.list')(function* (
+      environment: PolarEnvironment,
+    ) {
+      const organizations: ActiveOrganization[] = []
+      let page = 1
+      while (true) {
+        const response = yield* polar.use(
+          (client) => client.organizations.list({ page, limit: 100 }),
+          environment,
+        )
+        organizations.push(
+          ...response.items.map((organization) =>
+            activeOrganization(organization, environment),
+          ),
+        )
+        if (page >= response.pagination.max_page) break
+        page++
+      }
+      return organizations
+    })
     const listAll = Effect.gen(function* () {
       const organizations: ActiveOrganization[] = []
       for (const environment of yield* auth.environments) {
         organizations.push(...(yield* list(environment)))
       }
       return organizations
-    })
+    }).pipe(Effect.withSpan('Organizations.listAll'))
     const get = (id: string, environment: PolarEnvironment) =>
       Effect.map(
         polar.use((client) => client.organizations.get(id), environment, {
@@ -138,18 +117,19 @@ export const layer = Layer.effect(
       selected: Effect.gen(function* () {
         if (yield* auth.override) return undefined
         return yield* config.getActiveOrganization
+      }).pipe(Effect.withSpan('Organizations.selected')),
+      select: Effect.fn('Organizations.select')(function* (
+        selection: OrganizationSelection,
+      ) {
+        if (yield* auth.override)
+          return yield* new AuthError({
+            message: 'Unset POLAR_ACCESS_TOKEN to manage saved sessions.',
+          })
+        yield* auth.resolve(selection.environment)
+        yield* config.setActiveOrganization(selection)
       }),
-      select: (selection) =>
-        Effect.gen(function* () {
-          if (yield* auth.override)
-            return yield* new AuthError({
-              message: 'Unset POLAR_ACCESS_TOKEN to manage saved sessions.',
-            })
-          yield* auth.resolve(selection.environment)
-          yield* config.setActiveOrganization(selection)
-        }),
-      resolve: (id, environment) =>
-        Effect.gen(function* () {
+      resolve: Effect.fn('Organizations.resolve')(
+        function* (id?: string, environment?: PolarEnvironment) {
           if (id !== undefined) {
             if (id.trim() === '') {
               return yield* new AuthError({
@@ -182,7 +162,30 @@ export const layer = Layer.effect(
                 : error,
             ),
           )
-        }).pipe(Effect.tap(({ name }) => hideName(name))),
+        },
+        Effect.tap(({ name }) => hideName(name)),
+      ),
     })
-  }),
-)
+  })
+
+  static readonly layer = Layer.effect(this, this.make)
+}
+
+const activeOrganization = (
+  organization: { id: string; slug: string | null } & (
+    | { display_name: string }
+    | { name: string }
+  ),
+  environment: PolarEnvironment,
+): ActiveOrganization => ({
+  id: organization.id,
+  name:
+    'display_name' in organization
+      ? organization.display_name
+      : organization.name,
+  slug: organization.slug,
+  environment,
+})
+
+const isUuid = (value: string) =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)

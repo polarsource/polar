@@ -30,7 +30,131 @@ import {
 import { apiOrigin } from '@/services/api'
 import { Auth } from '@/services/auth'
 
-export class Polar extends Context.Service<Polar, PolarImpl>()('Polar') {}
+export class Polar extends Context.Service<Polar, PolarImpl>()('Polar') {
+  static readonly make = Effect.gen(function* () {
+    const auth = yield* Auth
+
+    const getClient = Effect.fn('Polar.getClient')(function* (
+      environment: PolarEnvironment = 'sandbox',
+    ) {
+      const baseUrl = yield* apiOrigin(environment)
+      const { accessToken } = yield* auth.resolve(environment)
+      return SDKS[CURRENT_API_VERSION].createPolar({
+        baseUrl,
+        accessToken: Redacted.value(accessToken),
+      })
+    })
+
+    const use = Effect.fn('Polar.use')(function* <
+      A,
+      V extends ApiVersion = CurrentApiVersion,
+    >(
+      fn: (
+        client: ApiClients[V]['client'],
+        core: ApiClients[V]['core'],
+      ) => Promise<A>,
+      environment: PolarEnvironment = 'sandbox',
+      options?: UseOptions<V>,
+    ) {
+      const {
+        authenticated = true,
+        apiVersion,
+        timeout = REQUEST_TIMEOUT_SECONDS,
+        ...requestOptions
+      } = options ?? {}
+      const sdk = SDKS[apiVersion ?? (CURRENT_API_VERSION as V)]
+      const baseUrl = yield* apiOrigin(environment)
+      const host = new URL(baseUrl).host
+      const credential = authenticated
+        ? yield* auth.resolve(environment)
+        : undefined
+
+      const request = (accessToken?: Redacted.Redacted<string>) => {
+        const token = accessToken ? Redacted.value(accessToken) : ''
+        return Effect.tryPromise({
+          try: () => {
+            const clientOptions = {
+              baseUrl,
+              accessToken: token,
+              timeout: timeout + SDK_ABORT_GRACE_SECONDS,
+              ...requestOptions,
+            }
+            return fn(
+              sdk.createPolar(clientOptions),
+              sdk.createPolarCore(clientOptions),
+            )
+          },
+          catch: fromSdkError(host, token),
+        }).pipe(
+          Effect.timeoutOrElse({
+            duration: Duration.seconds(timeout),
+            orElse: () => Effect.fail(new ApiTimeoutError({ host, timeout })),
+          }),
+          Effect.tapError((error) =>
+            Effect.logDebug('Polar API request failed').pipe(
+              Effect.annotateLogs({
+                environment,
+                api: baseUrl,
+                failure: error._tag,
+                timeout: `${timeout}s`,
+                ...debugAnnotations(error),
+              }),
+            ),
+          ),
+        )
+      }
+
+      const rejection = (error: ApiStatusError) =>
+        new AuthError({
+          statusCode: error.statusCode,
+          message: Match.value(error.statusCode).pipe(
+            Match.when(
+              401,
+              () =>
+                `Authentication rejected for ${environment}. Check POLAR_ACCESS_TOKEN or run ${loginCommand(environment)} --new-session.`,
+            ),
+            Match.when(403, () =>
+              error.apiError === 'RequestedOrganizationNotAccessible'
+                ? `Organization ${requestOptions.organizationId} is not accessible with this credential. Check --org or run ${orgCommand}.`
+                : 'Access denied. Check the token permissions (organizations:read is required to list organizations).',
+            ),
+            Match.when(404, () =>
+              error.apiError === 'InvoiceDoesNotExist'
+                ? `${error.detail ?? 'No invoice exists for this order.'} Run polar orders generate_invoice <id> to create it, then run polar orders invoice <id> again after a few seconds.`
+                : `${error.detail ?? 'Not found'} in ${environment}. Check the ID, or run ${orgCommand} to switch if it belongs to another organization.`,
+            ),
+            Match.orElse(() => error.message),
+          ),
+        })
+
+      return yield* request(credential?.accessToken).pipe(
+        Effect.catchTag('ApiStatusError', (error) =>
+          error.statusCode === 401 && credential?.source === 'keyring'
+            ? Effect.logDebug(
+                `Polar API rejected the ${environment} session, retrying with a refreshed token`,
+              ).pipe(
+                Effect.andThen(
+                  auth.resolve(environment, credential.accessToken),
+                ),
+                Effect.flatMap((refreshed) => request(refreshed.accessToken)),
+              )
+            : Effect.fail(error),
+        ),
+        Effect.catchTag('ApiStatusError', (error) =>
+          Effect.fail(rejection(error)),
+        ),
+        Effect.catchTag(
+          ['ApiTimeoutError', 'ApiUnreachableError', 'ApiUnexpectedError'],
+          (error) => Effect.fail(new AuthError({ message: error.message })),
+        ),
+      )
+    })
+
+    return Polar.of({ getClient, use })
+  })
+
+  static readonly layer = Layer.effect(this, this.make)
+}
 
 type CurrentApiVersion = typeof CURRENT_API_VERSION
 type PolarSDK = ApiClients[CurrentApiVersion]['client']
@@ -248,124 +372,3 @@ interface PolarImpl {
     options?: UseOptions<V>,
   ) => Effect.Effect<A, AuthError>
 }
-
-export const make = Effect.gen(function* () {
-  const auth = yield* Auth
-
-  const getClient = (environment: PolarEnvironment = 'sandbox') =>
-    Effect.gen(function* () {
-      const baseUrl = yield* apiOrigin(environment)
-      const { accessToken } = yield* auth.resolve(environment)
-      return SDKS[CURRENT_API_VERSION].createPolar({
-        baseUrl,
-        accessToken: Redacted.value(accessToken),
-      })
-    })
-
-  const use = <A, V extends ApiVersion = CurrentApiVersion>(
-    fn: (
-      client: ApiClients[V]['client'],
-      core: ApiClients[V]['core'],
-    ) => Promise<A>,
-    environment: PolarEnvironment = 'sandbox',
-    options?: UseOptions<V>,
-  ) =>
-    Effect.gen(function* () {
-      const {
-        authenticated = true,
-        apiVersion,
-        timeout = REQUEST_TIMEOUT_SECONDS,
-        ...requestOptions
-      } = options ?? {}
-      const sdk = SDKS[apiVersion ?? (CURRENT_API_VERSION as V)]
-      const baseUrl = yield* apiOrigin(environment)
-      const host = new URL(baseUrl).host
-      const credential = authenticated
-        ? yield* auth.resolve(environment)
-        : undefined
-
-      const request = (accessToken?: Redacted.Redacted<string>) => {
-        const token = accessToken ? Redacted.value(accessToken) : ''
-        return Effect.tryPromise({
-          try: () => {
-            const clientOptions = {
-              baseUrl,
-              accessToken: token,
-              timeout: timeout + SDK_ABORT_GRACE_SECONDS,
-              ...requestOptions,
-            }
-            return fn(
-              sdk.createPolar(clientOptions),
-              sdk.createPolarCore(clientOptions),
-            )
-          },
-          catch: fromSdkError(host, token),
-        }).pipe(
-          Effect.timeoutOrElse({
-            duration: Duration.seconds(timeout),
-            orElse: () => Effect.fail(new ApiTimeoutError({ host, timeout })),
-          }),
-          Effect.tapError((error) =>
-            Effect.logDebug('Polar API request failed').pipe(
-              Effect.annotateLogs({
-                environment,
-                api: baseUrl,
-                failure: error._tag,
-                timeout: `${timeout}s`,
-                ...debugAnnotations(error),
-              }),
-            ),
-          ),
-        )
-      }
-
-      const rejection = (error: ApiStatusError) =>
-        new AuthError({
-          statusCode: error.statusCode,
-          message: Match.value(error.statusCode).pipe(
-            Match.when(
-              401,
-              () =>
-                `Authentication rejected for ${environment}. Check POLAR_ACCESS_TOKEN or run ${loginCommand(environment)} --new-session.`,
-            ),
-            Match.when(403, () =>
-              error.apiError === 'RequestedOrganizationNotAccessible'
-                ? `Organization ${requestOptions.organizationId} is not accessible with this credential. Check --org or run ${orgCommand}.`
-                : 'Access denied. Check the token permissions (organizations:read is required to list organizations).',
-            ),
-            Match.when(404, () =>
-              error.apiError === 'InvoiceDoesNotExist'
-                ? `${error.detail ?? 'No invoice exists for this order.'} Run polar orders generate_invoice <id> to create it, then run polar orders invoice <id> again after a few seconds.`
-                : `${error.detail ?? 'Not found'} in ${environment}. Check the ID, or run ${orgCommand} to switch if it belongs to another organization.`,
-            ),
-            Match.orElse(() => error.message),
-          ),
-        })
-
-      return yield* request(credential?.accessToken).pipe(
-        Effect.catchTag('ApiStatusError', (error) =>
-          error.statusCode === 401 && credential?.source === 'keyring'
-            ? Effect.logDebug(
-                `Polar API rejected the ${environment} session, retrying with a refreshed token`,
-              ).pipe(
-                Effect.andThen(
-                  auth.resolve(environment, credential.accessToken),
-                ),
-                Effect.flatMap((refreshed) => request(refreshed.accessToken)),
-              )
-            : Effect.fail(error),
-        ),
-        Effect.catchTag('ApiStatusError', (error) =>
-          Effect.fail(rejection(error)),
-        ),
-        Effect.catchTag(
-          ['ApiTimeoutError', 'ApiUnreachableError', 'ApiUnexpectedError'],
-          (error) => Effect.fail(new AuthError({ message: error.message })),
-        ),
-      )
-    })
-
-  return Polar.of({ getClient, use })
-})
-
-export const layer = Layer.effect(Polar, make)

@@ -21,7 +21,6 @@ import {
   isCI,
   isOptedOut,
   isCompiledBinary,
-  layer,
   outcomeOf,
   redact,
   send,
@@ -82,7 +81,7 @@ const telemetry = (
         }),
     }),
   )
-  const live = layer.pipe(
+  const live = Telemetry.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
         fs,
@@ -654,7 +653,7 @@ describe('Telemetry.record', () => {
   })
 
   test('never fails the command when dispatch throws', async () => {
-    const exploding = layer.pipe(
+    const exploding = Telemetry.layer.pipe(
       Layer.provide(
         Layer.mergeAll(
           FileSystem.layerNoop({}),

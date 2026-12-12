@@ -114,7 +114,38 @@ export class OAuth extends Context.Service<
       session: Session,
     ) => Effect.Effect<Session, AuthError>
   }
->()('OAuth') {}
+>()('OAuth') {
+  static readonly make = Effect.gen(function* () {
+    const client = yield* HttpClient.HttpClient
+    return OAuth.of({
+      login: (environment, announce) =>
+        login(environment, announce).pipe(
+          Effect.provideService(HttpClient.HttpClient, client),
+          Effect.withSpan('OAuth.login'),
+        ),
+      refresh: Effect.fn('OAuth.refresh')(function* (
+        environment: PolarEnvironment,
+        session: Session,
+      ) {
+        if (!session.refreshToken) {
+          return yield* new AuthError({
+            message: `Session cannot be refreshed. Run ${loginCommand(environment)} --new-session.`,
+          })
+        }
+        return yield* exchange(
+          environment,
+          new URLSearchParams({
+            grant_type: 'refresh_token',
+            refresh_token: Redacted.value(session.refreshToken),
+          }),
+          session,
+        ).pipe(Effect.provideService(HttpClient.HttpClient, client))
+      }),
+    })
+  })
+
+  static readonly layer = Layer.effect(this, this.make)
+}
 
 const TokenResponse = Schema.Struct({
   access_token: Schema.NonEmptyString,
@@ -234,31 +265,3 @@ const login = (
       }),
     )
   })
-
-export const layer = Layer.effect(
-  OAuth,
-  Effect.gen(function* () {
-    const client = yield* HttpClient.HttpClient
-    return OAuth.of({
-      login: (environment, announce) =>
-        login(environment, announce).pipe(
-          Effect.provideService(HttpClient.HttpClient, client),
-        ),
-      refresh: (environment, session) =>
-        session.refreshToken
-          ? exchange(
-              environment,
-              new URLSearchParams({
-                grant_type: 'refresh_token',
-                refresh_token: Redacted.value(session.refreshToken),
-              }),
-              session,
-            ).pipe(Effect.provideService(HttpClient.HttpClient, client))
-          : Effect.fail(
-              new AuthError({
-                message: `Session cannot be refreshed. Run ${loginCommand(environment)} --new-session.`,
-              }),
-            ),
-    })
-  }),
-)

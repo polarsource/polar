@@ -22,9 +22,15 @@ export const isTagMember = (
 export const tagMemberFromComparison = (
   node: ESTree.BinaryExpression,
 ): ESTree.MemberExpression | undefined => {
-  if (!equalityOperators.has(node.operator)) return undefined
-  if (isTagMember(node.left) && isStringLiteral(node.right)) return node.left
-  if (isTagMember(node.right) && isStringLiteral(node.left)) return node.right
+  if (!equalityOperators.has(node.operator)) {
+    return undefined
+  }
+  if (isTagMember(node.left) && isStringLiteral(node.right)) {
+    return node.left
+  }
+  if (isTagMember(node.right) && isStringLiteral(node.left)) {
+    return node.right
+  }
   return undefined
 }
 
@@ -66,7 +72,7 @@ export const isReasonTagMember = (node: ESTree.MemberExpression): boolean =>
       node.object.property.value === 'reason'))
 
 export const propertyName = (
-  property: ESTree.ObjectProperty,
+  property: ESTree.ObjectProperty | ESTree.ObjectMethodProperty,
 ): string | undefined => {
   if (!property.computed && property.key.type === 'Identifier') {
     return property.key.name
@@ -78,22 +84,4 @@ export const propertyName = (
     return property.key.value
   }
   return undefined
-}
-
-export const isMatchPatternObject = (
-  node: ESTree.ObjectExpression,
-): boolean => {
-  const call = node.parent
-  if (call?.type !== 'CallExpression' || !call.arguments.includes(node)) {
-    return false
-  }
-  const callee = call.callee
-  return (
-    callee.type === 'MemberExpression' &&
-    callee.object.type === 'Identifier' &&
-    callee.object.name === 'Match' &&
-    !callee.computed &&
-    callee.property.type === 'Identifier' &&
-    (callee.property.name === 'when' || callee.property.name === 'not')
-  )
 }

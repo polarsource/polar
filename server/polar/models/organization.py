@@ -1,5 +1,5 @@
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from enum import IntEnum, StrEnum
 from typing import (
     TYPE_CHECKING,
@@ -563,6 +563,9 @@ ALLOWED_STATUS_TRANSITIONS: dict[OrganizationStatus, frozenset[OrganizationStatu
 # bound that qualifies an org as still being in its "first review" cycle
 # (alongside `initially_reviewed_at IS NULL` — either condition is enough).
 FIRST_REVIEW_THRESHOLD_CENTS = 1000
+
+# How long a deleted organization keeps the slugs it reserved.
+SLUG_RESERVATION_AFTER_DELETION = timedelta(days=120)
 
 
 class Organization(RateLimitGroupMixin, RecordModel):
@@ -1155,6 +1158,28 @@ class Organization(RateLimitGroupMixin, RecordModel):
         return (
             self.status == OrganizationStatus.ACTIVE
             or self.status in OrganizationStatus.review_statuses()
+        )
+
+    def reserves_slug(self, slug: str) -> bool:
+        if (
+            self.deleted_at is not None
+            and datetime.now(UTC) - self.deleted_at > SLUG_RESERVATION_AFTER_DELETION
+        ):
+            return False
+        return any(
+            entry["slug"] == slug
+            and "changed_at" in entry
+            and "released_at" not in entry
+            for entry in self.slug_history
+        )
+
+    @property
+    def has_reserved_a_slug(self) -> bool:
+        # A change without orders releases the old slug
+        # any other change reserved it
+        return any(
+            "changed_at" in entry and entry.get("released_at") != entry["changed_at"]
+            for entry in self.slug_history
         )
 
     def statement_descriptor(self, suffix: str = "") -> str:

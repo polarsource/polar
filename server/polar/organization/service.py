@@ -386,6 +386,15 @@ class SSOEnforcementRequiresConnection(OrganizationError):
         )
 
 
+class SlugChangeLimitReached(OrganizationError):
+    def __init__(self) -> None:
+        super().__init__(
+            "This organization has already changed its slug. "
+            "Contact support to change it again.",
+            403,
+        )
+
+
 class PayoutAccountAlreadyLinked(OrganizationError):
     def __init__(self) -> None:
         super().__init__(
@@ -766,6 +775,72 @@ class OrganizationService:
             )
 
         await self._after_update(session, organization)
+        return organization
+
+    async def update_slug(
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        slug: str,
+        *,
+        user: User | BackofficeUser,
+    ) -> Organization:
+        if slug == organization.slug:
+            return organization
+
+        repository = OrganizationRepository.from_session(session)
+        has_orders = await repository.has_orders(organization.id)
+        if isinstance(user, User) and has_orders and organization.has_reserved_a_slug:
+            raise SlugChangeLimitReached()
+
+        existing = await repository.get_by_slug(
+            slug, include_deleted=True, platform_id=organization.platform_id
+        )
+        reserving = await repository.get_all_reserving_slug(
+            slug, platform_id=organization.platform_id
+        )
+        if (existing is not None and existing.id != organization.id) or any(
+            reserving_organization.id != organization.id
+            for reserving_organization in reserving
+        ):
+            raise PolarRequestValidationError(
+                [
+                    {
+                        "loc": ("body", "slug"),
+                        "msg": "An organization with this slug already exists.",
+                        "type": "value_error",
+                        "input": slug,
+                    }
+                ]
+            )
+
+        slug_history = organization.slug_history
+        if organization.slug is not None:
+            now = datetime.now(UTC).isoformat()
+            entry: dict[str, Any] = {
+                "slug": organization.slug,
+                "changed_at": now,
+                "backoffice_user_id"
+                if isinstance(user, BackofficeUser)
+                else "user_id": str(user.id),
+            }
+            # Without orders, no customer holds a link with the old slug.
+            if not has_orders:
+                entry["released_at"] = now
+            slug_history = [*slug_history, entry]
+
+        organization = await repository.update(
+            organization,
+            update_dict={
+                "slug": slug,
+                "slug_history": slug_history,
+                "customer_invoice_prefix": slug.upper(),
+            },
+        )
+        # The organization slug is its Polar-for-Polar billing customer's slug.
+        polar_self_service.enqueue_update_customer_slug(
+            organization_id=organization.id, slug=slug
+        )
         return organization
 
     async def add_embed_hosts(

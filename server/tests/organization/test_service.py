@@ -26,6 +26,7 @@ from polar.integrations.stripe.account_risk import (
 )
 from polar.kit.http import UrlReachability
 from polar.kit.utils import utc_now
+from polar.member.service import member_service
 from polar.models import (
     Agent,
     Customer,
@@ -103,8 +104,10 @@ from tests.fixtures.random_objects import (
     create_active_subscription,
     create_benefit,
     create_checkout_link,
+    create_customer,
     create_discount,
     create_dispute,
+    create_member,
     create_order,
     create_organization,
     create_payment,
@@ -6401,9 +6404,79 @@ class TestChangeOwnerRoleSwap:
         assert previous.role == OrganizationRole.member
         assert new.role == OrganizationRole.owner
 
+    async def test_polar_self_member_sync_keeps_new_owner(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        organization_second: Organization,
+        user: User,
+        user_second: User,
+    ) -> None:
+        mocker.patch.object(settings, "POLAR_ACCESS_TOKEN", "polar_test_token")
+        mocker.patch.object(
+            settings, "POLAR_ORGANIZATION_ID", str(organization_second.id)
+        )
+        enqueue_update_member_mock = mocker.patch(
+            "polar.user_organization.service.polar_self_service.enqueue_update_member"
+        )
 
-@pytest.mark.anyio
-class TestAddUser:
+        await save_fixture(
+            UserOrganization(
+                user_id=user.id,
+                organization_id=organization.id,
+                role=OrganizationRole.owner,
+            )
+        )
+        await save_fixture(
+            UserOrganization(
+                user_id=user_second.id,
+                organization_id=organization.id,
+                role=OrganizationRole.member,
+            )
+        )
+        user_second.identity_verification_status = IdentityVerificationStatus.verified
+        await save_fixture(user_second)
+
+        customer = await create_customer(
+            save_fixture,
+            organization=organization_second,
+            external_id=str(organization.id),
+        )
+        await create_member(
+            save_fixture,
+            customer=customer,
+            organization=organization_second,
+            role=MemberRole.owner,
+            email="owner@example.com",
+            external_id=str(user.id),
+        )
+        new_owner_member = await create_member(
+            save_fixture,
+            customer=customer,
+            organization=organization_second,
+            role=MemberRole.member,
+            email="new-owner@example.com",
+            external_id=str(user_second.id),
+        )
+
+        await organization_service.change_owner(
+            session,
+            new_owner_id=user_second.id,
+            organization_id=organization.id,
+        )
+
+        enqueue_update_member_mock.assert_called_once()
+        enqueued_role = enqueue_update_member_mock.call_args.kwargs["role"]
+        updated_member = await member_service.update(
+            session,
+            new_owner_member,
+            role=enqueued_role,
+            allow_ownership_transfer=True,
+        )
+        assert updated_member.role == MemberRole.owner
+
     @pytest.mark.parametrize(
         ("organization_role", "expected_member_role"),
         [

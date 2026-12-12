@@ -15,6 +15,7 @@ from polar.integrations.polar.service import polar_self as polar_self_service
 from polar.integrations.resend.service import resend as resend_service
 from polar.kit.utils import utc_now
 from polar.models import User, UserOrganization
+from polar.models.member import MemberRole
 from polar.models.user import IdentityVerificationStatus
 from polar.models.user_organization import (
     OrganizationNotificationSettings,
@@ -321,7 +322,7 @@ class UserOrganizationService:
             external_customer_id=str(organization_id),
             external_id=str(new_owner_user_id),
             name=new_owner_user.full_name or new_owner_user.email.split("@", 1)[0],
-            role=billing_member_role(OrganizationRole.owner),
+            role=MemberRole.owner,
         )
         log.info(
             "organization.ownership.transferred",

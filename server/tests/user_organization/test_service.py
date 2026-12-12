@@ -936,7 +936,7 @@ class TestTransferOwnership:
         assert new is not None
         assert new.role == OrganizationRole.owner
 
-    async def test_syncs_billing_member_role_for_new_owner(
+    async def test_syncs_owner_member_role_for_new_owner(
         self,
         mocker: MockerFixture,
         save_fixture: SaveFixture,
@@ -975,7 +975,7 @@ class TestTransferOwnership:
             external_customer_id=str(organization.id),
             external_id=str(user_second.id),
             name=user_second.email.split("@", 1)[0],
-            role=MemberRole.billing_manager,
+            role=MemberRole.owner,
         )
 
     async def test_rejects_unverified_user(

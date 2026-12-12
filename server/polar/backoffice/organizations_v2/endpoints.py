@@ -3086,6 +3086,34 @@ async def unsnooze(
 
 
 @router.post(
+    "/{organization_id}/release-slug",
+    name="organizations:release_slug",
+    response_model=None,
+)
+async def release_slug(
+    request: Request,
+    organization_id: UUID4,
+    session: AsyncSession = Depends(get_db_session),
+    user_session: BackofficeUserSession = Depends(get_admin),
+) -> HXRedirectResponse:
+    repository = OrganizationRepository.from_session(session)
+    organization = await repository.get_by_id(
+        organization_id, include_blocked=True, include_deleted=True
+    )
+    if organization is None:
+        raise HTTPException(status_code=404, detail="Organization not found")
+
+    data = await request.form()
+    await organization_service.release_slug(session, organization, str(data["slug"]))
+
+    return HXRedirectResponse(
+        request,
+        str(request.url_for("organizations:detail", organization_id=organization_id)),
+        303,
+    )
+
+
+@router.post(
     "/{organization_id}/startup-program/mark-invited",
     name="organizations:startup_program_mark_invited",
     response_model=None,

@@ -722,6 +722,31 @@ class OrganizationDetailView:
                                                 title=tooltip,
                                             ):
                                                 text(f"deleted {days_ago}d ago")
+                                        if (
+                                            "changed_at" in entry
+                                            and "released_at" not in entry
+                                        ):
+                                            with tag.form(
+                                                hx_post=str(
+                                                    request.url_for(
+                                                        "organizations:release_slug",
+                                                        organization_id=self.org.id,
+                                                    )
+                                                ),
+                                                hx_confirm=f"Release {entry['slug']} so another organization can take it?",
+                                            ):
+                                                with tag.input(
+                                                    type="hidden",
+                                                    name="slug",
+                                                    value=entry["slug"],
+                                                ):
+                                                    pass
+                                                with button(
+                                                    size="xs",
+                                                    outline=True,
+                                                    type="submit",
+                                                ):
+                                                    text("Release")
 
                     # ID (copyable)
                     with tag.div():

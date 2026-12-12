@@ -81,6 +81,13 @@ const components: NavItem[] = [
     description: 'Variant-driven typography for every text node.',
   },
   {
+    title: 'Heading',
+    slug: 'heading',
+    href: '/components/heading',
+    description:
+      'Headings with a level for the outline and a size for the look.',
+  },
+  {
     title: 'Button',
     slug: 'button',
     href: '/components/button',
@@ -169,6 +176,12 @@ const components: NavItem[] = [
     slug: 'spinner',
     href: '/components/spinner',
     description: 'Indeterminate loading indicator.',
+  },
+  {
+    title: 'Skeleton',
+    slug: 'skeleton',
+    href: '/components/skeleton',
+    description: 'Pulsing placeholder for text that is still loading.',
   },
   {
     title: 'Tooltip',

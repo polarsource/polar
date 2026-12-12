@@ -360,6 +360,7 @@ export const colorStyles = stylex.create({
   'text-danger': { color: textColors['text-danger'] },
   'text-warning': { color: textColors['text-warning'] },
   'text-accent': { color: textColors['text-accent'] },
+  'text-inverse': { color: textColors['text-inverse'] },
 })
 
 export const borderColorStyles = stylex.create({

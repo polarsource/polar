@@ -21,6 +21,8 @@ const COMPONENTS = [
   { slug: 'grid', file: 'components/Grid.tsx', export: 'Grid' },
   { slug: 'grid-item', file: 'components/GridItem.tsx', export: 'GridItem' },
   { slug: 'text', file: 'components/Text.tsx', export: 'Text' },
+  { slug: 'heading', file: 'components/Heading.tsx', export: 'Heading' },
+  { slug: 'skeleton', file: 'components/Skeleton.tsx', export: 'Skeleton' },
   { slug: 'button', file: 'components/Button.tsx', export: 'Button' },
   {
     slug: 'button-group',

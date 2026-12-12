@@ -10,11 +10,14 @@ from polar.backoffice.dependencies import get_admin
 from polar.kit.address import Address, CountryAlpha2
 from polar.models import Customer, Order, Product
 from polar.models.backoffice_user_session import BackofficeUserSession
+from polar.models.dispute import DisputeStatus
+from polar.models.payment import PaymentStatus
 from polar.postgres import AsyncSession, get_db_read_session, get_db_session
 from polar.tax.calculation import TaxabilityReason
 from polar.tax.tax_id import TaxIDFormat
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
+    create_dispute,
     create_order_and_payment,
     create_payment,
     create_refund,
@@ -221,6 +224,8 @@ class TestGet:
             subtotal_amount=5_63,
             tax_amount=1_13,
         )
+        order.refunded_amount = 2_00
+        order.refunded_tax_amount = 40
         order.tax_breakdown = [
             {
                 "rate_type": "percentage",
@@ -240,6 +245,51 @@ class TestGet:
         assert response.status_code == 200
         assert "$1.13" in response.text
         assert "$1.12" not in response.text
+        assert "$2.40 refunded" in response.text
+        assert "-$2.40" in response.text
+
+    async def test_shows_disputes_and_why_a_payment_failed(
+        self,
+        save_fixture: SaveFixture,
+        backoffice_client: httpx2.AsyncClient,
+        order: Order,
+    ) -> None:
+        payment = await create_payment(save_fixture, order.organization, order=order)
+        await create_payment(
+            save_fixture,
+            order.organization,
+            order=order,
+            status=PaymentStatus.failed,
+            decline_message="Your card has insufficient funds.",
+            risk_level="elevated",
+            risk_score=70,
+        )
+        await create_dispute(save_fixture, order, payment)
+
+        response = await backoffice_client.get(f"/orders/{order.id}")
+
+        assert response.status_code == 200
+        assert "Disputed" in response.text
+        assert "Needs response" in response.text
+        assert "Your card has insufficient funds." in response.text
+        assert "Elevated · 70" in response.text
+
+    async def test_prevented_dispute_is_listed_without_disputed_badge(
+        self,
+        save_fixture: SaveFixture,
+        backoffice_client: httpx2.AsyncClient,
+        order: Order,
+    ) -> None:
+        payment = await create_payment(save_fixture, order.organization, order=order)
+        await create_dispute(
+            save_fixture, order, payment, status=DisputeStatus.prevented
+        )
+
+        response = await backoffice_client.get(f"/orders/{order.id}")
+
+        assert response.status_code == 200
+        assert "Disputes" in response.text
+        assert "Disputed" not in response.text
 
 
 @pytest.mark.anyio

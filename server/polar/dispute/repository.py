@@ -1,4 +1,4 @@
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Sequence
 from datetime import datetime
 from uuid import UUID
 
@@ -138,6 +138,14 @@ class DisputeRepository(
         if for_update:
             statement = statement.with_for_update(of=Dispute)
         return await self.get_one_or_none(statement)
+
+    async def get_all_by_order(self, order_id: UUID) -> Sequence[Dispute]:
+        statement = (
+            self.get_base_statement()
+            .where(Dispute.order_id == order_id)
+            .order_by(Dispute.created_at.desc())
+        )
+        return await self.get_all(statement)
 
     def get_statement_by_org_ids(
         self, org_ids: set[AccessibleOrganizationID]

@@ -13,7 +13,7 @@ from ._layout import layout
 from ._metric_card import metric_card
 from ._modal import modal
 from ._needs_action_badge import needs_action_badge
-from ._state import card, empty_state, lazy_card, loading_state
+from ._state import card, empty_state, lazy_card, loading_state, section
 from ._status_badge import status_badge
 from ._support_tier_badge import support_tier_badge
 from ._tab_nav import Tab, tab_nav
@@ -40,6 +40,7 @@ __all__ = [
     "modal",
     "navigation",
     "needs_action_badge",
+    "section",
     "status_badge",
     "support_tier_badge",
     "tab_nav",

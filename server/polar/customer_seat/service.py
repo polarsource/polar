@@ -324,7 +324,6 @@ class SeatService:
             seat.subscription = container
         else:
             seat.order = container
-        seat.legacy_customer_id = container.customer_id
 
         await session.flush()
 
@@ -552,7 +551,6 @@ class SeatService:
         seat.status = SeatStatus.revoked
         seat.revoked_at = datetime.now(UTC)
         seat.invitation_token_hash = None
-        seat.legacy_customer_id = None
         seat.member_id = None
         seat.email = None
 

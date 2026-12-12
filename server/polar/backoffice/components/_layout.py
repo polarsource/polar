@@ -27,6 +27,11 @@ def _environment_badge() -> None:
         text(label)
 
 
+def _current_path(request: Request) -> str:
+    query = request.url.query
+    return f"{request.url.path}?{query}" if query else request.url.path
+
+
 @contextlib.contextmanager
 def content(
     request: Request,
@@ -57,6 +62,22 @@ def content(
                         else:
                             with tag.a(href=href, classes="hover:text-foreground"):
                                 text(_UUID_TAIL.sub("", label))
+                with tag.li(
+                    classes="-ml-1 flex",
+                    hx_get=str(
+                        request.url_for("favorites:star").include_query_params(
+                            path=_current_path(request),
+                            title=" · ".join(
+                                _UUID_TAIL.sub("", label)
+                                for label, _ in reversed(breadcrumbs)
+                            ),
+                        )
+                    ),
+                    hx_trigger="load",
+                    hx_target="this",
+                    hx_swap="innerHTML",
+                ):
+                    pass
     with tag.div(classes="flex flex-col gap-4 p-6"):
         yield
 
@@ -152,6 +173,14 @@ def layout(
                         text("Backoffice")
                         _environment_badge()
                     command_palette_trigger(request)
+                    with tag.ul(
+                        id="favorites",
+                        hx_get=str(request.url_for("favorites:list")),
+                        hx_trigger="load",
+                        hx_target="this",
+                        hx_swap="outerHTML",
+                    ):
+                        pass
                     with menu(request, navigation, active_route_name):
                         pass
             command_palette(request, navigation)

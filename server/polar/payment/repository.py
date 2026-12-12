@@ -3,6 +3,7 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import Select, func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from polar.authz.types import AccessibleOrganizationID
 from polar.enums import PaymentProcessor
@@ -89,6 +90,32 @@ class PaymentRepository(
             .options(*options)
         )
         return await self.get_one_or_none(statement)
+
+    async def insert_on_conflict_do_nothing(
+        self,
+        *,
+        processor: PaymentProcessor,
+        processor_id: str,
+        status: PaymentStatus,
+        amount: int,
+        currency: str,
+        method: str,
+        organization_id: UUID,
+    ) -> None:
+        statement = (
+            pg_insert(Payment)
+            .values(
+                processor=processor,
+                processor_id=processor_id,
+                status=status,
+                amount=amount,
+                currency=currency,
+                method=method,
+                organization_id=organization_id,
+            )
+            .on_conflict_do_nothing(index_elements=["processor_id"])
+        )
+        await self.session.execute(statement)
 
     def get_statement_by_org_ids(
         self, org_ids: set[AccessibleOrganizationID]

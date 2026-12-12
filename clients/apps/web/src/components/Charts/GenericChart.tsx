@@ -90,6 +90,7 @@ interface GenericChartProps<T extends Record<string, unknown>> {
   maxBarSize?: number
   onDataIndexHover?: (index: number | null) => void
   simple?: boolean
+  animated?: boolean
   ticks?: AxisTick[]
   activeCursorIndex?: number | null
 }
@@ -142,6 +143,7 @@ export const GenericChart = <T extends Record<string, unknown>>({
   maxBarSize = 8,
   onDataIndexHover,
   simple = false,
+  animated = true,
   ticks: customTicks,
   activeCursorIndex,
 }: GenericChartProps<T>) => {
@@ -437,6 +439,7 @@ export const GenericChart = <T extends Record<string, unknown>>({
                   activeSeries === null || activeSeries === s.key ? 1 : 0.3
                 }
                 shape={<MinHeightBar />}
+                isAnimationActive={animated}
               />
             ))}
         </BarChart>
@@ -459,6 +462,7 @@ export const GenericChart = <T extends Record<string, unknown>>({
               type="linear"
               dot={false}
               strokeWidth={1.5}
+              isAnimationActive={animated}
               strokeOpacity={
                 activeSeries === null || activeSeries === s.key ? 1 : 0.3
               }
@@ -520,12 +524,14 @@ export const GenericChart = <T extends Record<string, unknown>>({
           fill={`url(#areaGradient-${id})`}
           type="linear"
           strokeWidth={1.5}
+          isAnimationActive={animated}
         />
       </AreaChart>
     )
   }, [
     chartType,
     maxBarSize,
+    animated,
     data,
     isDark,
     ticks,

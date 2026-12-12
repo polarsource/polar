@@ -1,5 +1,7 @@
 'use client'
 
+import { RateLimitAlert } from '@/components/Auth/RateLimitAlert'
+import { useRateLimitCooldown } from '@/components/Auth/useRateLimitCooldown'
 import { useEmailOTPVerify } from '@/hooks'
 import { setValidationErrors } from '@/utils/api/errors'
 import { CONFIG } from '@/utils/config'
@@ -30,13 +32,19 @@ const EmailOTPVerifyForm = ({
   const emailOTPVerify = useEmailOTPVerify()
 
   const [loading, setLoading] = useState(false)
+  const cooldown = useRateLimitCooldown()
   const submittingRef = useRef(false)
   const onSubmit: SubmitHandler<{ code: string }> = async ({ code }) => {
+    if (cooldown.isRateLimited) return
     if (submittingRef.current) return
     submittingRef.current = true
     setLoading(true)
     try {
-      const { error } = await emailOTPVerify.mutateAsync(code)
+      const { error, response } = await emailOTPVerify.mutateAsync(code)
+      if (response.status === 429) {
+        cooldown.start(response)
+        return
+      }
       if (error) {
         if (isValidationError(error.detail)) {
           setValidationErrors(error.detail, setError)
@@ -62,6 +70,9 @@ const EmailOTPVerifyForm = ({
         className="flex w-full flex-col items-center gap-y-6"
         onSubmit={handleSubmit(onSubmit)}
       >
+        {cooldown.isRateLimited && (
+          <RateLimitAlert secondsLeft={cooldown.secondsLeft} />
+        )}
         <FormField
           control={control}
           name="code"
@@ -96,7 +107,13 @@ const EmailOTPVerifyForm = ({
             )
           }}
         />
-        <Button type="submit" size="lg" className="w-full" loading={loading}>
+        <Button
+          type="submit"
+          size="lg"
+          className="w-full"
+          loading={loading}
+          disabled={cooldown.isRateLimited}
+        >
           {intent === 'signup' ? 'Sign up' : 'Sign in'}
           {CONFIG.IS_SANDBOX && ' to Sandbox'}
         </Button>

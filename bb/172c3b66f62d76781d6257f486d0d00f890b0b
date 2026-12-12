@@ -1,0 +1,25 @@
+clients/packages/cli/src/services/pull-request-comment.ts
+  ai_agent 1,161
+clients/packages/cli/src/utils/cli-output.ts
+  ai_agent 1,20
+clients/packages/cli/src/commands/config/publish.ts
+  ai_agent 1,240
+clients/packages/cli/src/services/github-releases.ts
+  ai_agent 1,65
+clients/packages/cli/src/services/billing-config/init.ts
+  ai_agent 2,124,190
+clients/packages/cli/src/utils/errors.ts
+  ai_agent 1,109-136
+clients/packages/cli/src/utils/output.ts
+  ai_agent 1,13
+clients/packages/cli/src/services/agent-setup/plugins.ts
+  ai_agent 1,215
+clients/packages/cli/src/services/config.ts
+  ai_agent 41-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "bb172c3b66f62d76781d6257f486d0d00f890b0b",
+  "prompts": {}
+}

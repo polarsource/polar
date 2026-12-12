@@ -12,30 +12,15 @@ import { useEffect, useRef, useState } from 'react'
 import LogoType from '../Brand/logos/LogoType'
 import { toast } from '../Toast/use-toast'
 import MetricChartBox from './MetricChartBox'
+import {
+  SHARE_FILE_NAME,
+  canShareFile,
+  downloadFile,
+  isAbortError,
+  waitForChart,
+} from './shareChartImage'
 
 const CAPTURE_SCALE = 3
-const FILE_NAME = 'polar-chart.png'
-const CHART_SELECTOR =
-  '.recharts-line-curve, .recharts-area-curve, .recharts-bar-rectangle'
-const CHART_TIMEOUT_MS = 5000
-
-const waitForChart = (card: HTMLElement) =>
-  new Promise<void>((resolve) => {
-    if (card.querySelector(CHART_SELECTOR)) return resolve()
-
-    const observer = new MutationObserver(() => {
-      if (card.querySelector(CHART_SELECTOR)) done()
-    })
-    const timeout = setTimeout(done, CHART_TIMEOUT_MS)
-
-    function done() {
-      observer.disconnect()
-      clearTimeout(timeout)
-      requestAnimationFrame(() => resolve())
-    }
-
-    observer.observe(card, { childList: true, subtree: true })
-  })
 
 interface ShareChartModalProps {
   metric: keyof schemas['Metrics']
@@ -60,6 +45,7 @@ export const ShareChartModal = ({
   >(null)
   const contextRef = useRef<Promise<Context<HTMLDivElement>> | null>(null)
   const renderQueueRef = useRef<Promise<unknown>>(Promise.resolve())
+  const latestFileRef = useRef<File | null>(null)
 
   useEffect(() => {
     const container = containerRef.current
@@ -100,6 +86,12 @@ export const ShareChartModal = ({
       .then(() => waitForChart(card))
       .then(() => context)
       .then((readyContext) => domToBlob(readyContext))
+      .then((blob) => {
+        latestFileRef.current = new File([blob], SHARE_FILE_NAME, {
+          type: 'image/png',
+        })
+        return blob
+      })
 
     renderQueueRef.current = render.catch(() => {
       if (contextRef.current === context) contextRef.current = null
@@ -109,13 +101,17 @@ export const ShareChartModal = ({
   }
 
   useEffect(() => {
+    latestFileRef.current = null
     renderImage().catch(() => undefined)
+  }, [data, previousData, metric, interval])
 
-    return () => {
+  useEffect(
+    () => () => {
       contextRef.current?.then(destroyContext, () => undefined)
       contextRef.current = null
-    }
-  }, [])
+    },
+    [],
+  )
 
   const reportFailure = (error: unknown) => {
     Sentry.captureException(error)
@@ -145,34 +141,28 @@ export const ShareChartModal = ({
     }
   }
 
+  const shareImage = async (file: File) => {
+    try {
+      await navigator.share({ files: [file] })
+    } catch (error) {
+      if (!isAbortError(error)) reportFailure(error)
+    }
+  }
+
   const downloadImage = async () => {
+    const cachedFile = latestFileRef.current
+    if (cachedFile && canShareFile(cachedFile)) return shareImage(cachedFile)
+
     setPendingAction('download')
 
     try {
       const blob = await renderImage()
-      const file = new File([blob], FILE_NAME, { type: 'image/png' })
-
-      if (
-        window.matchMedia('(pointer: coarse)').matches &&
-        navigator.canShare?.({ files: [file] })
-      ) {
-        await navigator.share({ files: [file] })
-        return
-      }
-
-      const objectUrl = URL.createObjectURL(file)
-      const link = document.createElement('a')
-      link.href = objectUrl
-      link.download = FILE_NAME
-      link.click()
-      setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000)
-
+      downloadFile(new File([blob], SHARE_FILE_NAME, { type: 'image/png' }))
       toast({
         title: 'Downloaded Image',
         description: 'Chart image downloaded',
       })
     } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') return
       reportFailure(error)
     } finally {
       setPendingAction(null)

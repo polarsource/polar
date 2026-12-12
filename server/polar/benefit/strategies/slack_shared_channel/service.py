@@ -219,6 +219,7 @@ class BenefitSlackSharedChannelService(
         *,
         attempt: int = 1,
         member: Member | None = None,
+        **scope: Unpack[BenefitGrantScopeArgs],
     ) -> BenefitGrantSlackSharedChannelProperties:
         bound_logger = log.bind(
             benefit_id=str(benefit.id), customer_id=str(customer.id)

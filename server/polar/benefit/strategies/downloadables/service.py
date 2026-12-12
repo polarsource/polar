@@ -129,6 +129,7 @@ class BenefitDownloadablesService(
         *,
         attempt: int = 1,
         member: Member | None = None,
+        **scope: Unpack[BenefitGrantScopeArgs],
     ) -> BenefitGrantDownloadablesProperties:
         await downloadable_service.revoke_for_benefit(
             self.session,

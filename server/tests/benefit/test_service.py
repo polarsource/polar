@@ -31,6 +31,7 @@ from polar.benefit.strategies.feature_flag.schemas import BenefitFeatureFlagUpda
 from polar.benefit.strategies.github_repository.schemas import (
     BenefitGitHubRepositoryUpdate,
 )
+from polar.benefit.strategies.meter_credit.schemas import BenefitMeterCreditUpdate
 from polar.benefit.strategies.slack_shared_channel.schemas import (
     BenefitSlackSharedChannelCreate,
     BenefitSlackSharedChannelCreateProperties,
@@ -57,7 +58,7 @@ from polar.redis import Redis
 from polar.worker import JobQueueManager
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
-from tests.fixtures.random_objects import create_benefit
+from tests.fixtures.random_objects import create_benefit, create_meter
 
 
 async def create_slack_integration(
@@ -900,6 +901,52 @@ class TestUpdate:
             "archived": {},
             "files": [str(uploaded_logo_jpg.id)],
         }
+
+    @pytest.mark.auth
+    async def test_meter_credit_update_without_prorate_keeps_prorate(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        auth_subject: AuthSubject[User],
+        user_organization: UserOrganization,
+    ) -> None:
+        mocker.patch.object(
+            benefit_grant_service,
+            "enqueue_benefit_grant_updates",
+            spec=BenefitGrantService.enqueue_benefit_grant_updates,
+        )
+        meter = await create_meter(save_fixture, organization=organization)
+        benefit = await create_benefit(
+            save_fixture,
+            type=BenefitType.meter_credit,
+            organization=organization,
+            properties={
+                "meter_id": str(meter.id),
+                "units": 100,
+                "rollover": False,
+                "prorate": True,
+            },
+        )
+
+        update_schema = BenefitMeterCreditUpdate.model_validate(
+            {
+                "type": BenefitType.meter_credit,
+                "properties": {
+                    "meter_id": str(meter.id),
+                    "units": 200,
+                    "rollover": False,
+                },
+            }
+        )
+
+        updated_benefit = await benefit_service.update(
+            session, redis, benefit, update_schema, auth_subject
+        )
+
+        assert dict(updated_benefit.properties)["prorate"] is True
 
     @pytest.mark.parametrize(
         "update_schema",

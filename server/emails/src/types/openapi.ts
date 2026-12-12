@@ -952,6 +952,11 @@ export interface components {
       /** Rollover */
       rollover: boolean
       /**
+       * Prorate
+       * @default false
+       */
+      prorate: boolean
+      /**
        * Meter Id
        * Format: uuid4
        */

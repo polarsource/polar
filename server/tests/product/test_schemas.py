@@ -916,6 +916,7 @@ class TestProductPriceSerialization:
                 "meter_id": METER_ID,
                 "meter": {
                     "id": METER_ID,
+                    "external_id": None,
                     "name": "Meter",
                     "unit": "scalar",
                     "custom_label": None,

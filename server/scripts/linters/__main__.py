@@ -17,6 +17,7 @@ from . import (
     hash_secret,
     org_scope,
     repository_session,
+    session_commit,
     subquery,
     table_column,
 )
@@ -30,6 +31,7 @@ RULES: tuple[Rule, ...] = (
     table_column.RULE,
     dry_run.RULE,
     repository_session.RULE,
+    session_commit.RULE,
 )
 
 

@@ -104,5 +104,6 @@ class ResourceService[
         res = await session.execute(upsert_stmt)
         instances = res.scalars().all()
         if autocommit:
-            await session.commit()
+            # Legacy autocommit flag; upsert_many currently has no callers.
+            await session.commit()  # lint-skip: session-commit
         return instances

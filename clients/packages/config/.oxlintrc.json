@@ -1,7 +1,10 @@
 {
   "$schema": "../../node_modules/oxlint/configuration_schema.json",
   "ignorePatterns": ["node_modules/**", "dist/**"],
-  "extends": ["../oxlint-config/oxlint-base.json"],
+  "extends": [
+    "../oxlint-config/oxlint-base.json",
+    "./node_modules/@effect/tsgo/oxlint-presets/recommended.json"
+  ],
   "plugins": ["typescript", "import", "oxc"],
   "jsPlugins": ["./lint/polar.ts"],
   "rules": {

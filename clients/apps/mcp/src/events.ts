@@ -32,7 +32,7 @@ const SubscribeParams = Schema.Struct({
     ...Delivery.fields,
     secret: Schema.optionalKey(Schema.String),
   }),
-  ttlMs: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+  ttlMs: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
 })
 
 const EventCatalog = Schema.Struct({
@@ -91,18 +91,19 @@ export const registerEvents = Effect.fn('registerEvents')(function* (
   { apiUrl, token }: PolarApiOutboundProps,
 ) {
   const client = yield* polarApiClient(token)
+  const runPromise = Effect.runPromiseWith(yield* Effect.context<never>())
 
   const send = (request: HttpClientRequest.HttpClientRequest) =>
     client.execute(request).pipe(
-      Effect.flatMap((response) =>
-        response.status >= 200 && response.status < 300
-          ? Effect.succeed(response)
-          : response.json.pipe(
-              Effect.orElseSucceed(() => undefined),
-              Effect.flatMap((body) =>
-                Effect.fail(apiError(response.status, body)),
-              ),
+      Effect.filterOrElse(
+        (response) => response.status >= 200 && response.status < 300,
+        (response) =>
+          response.json.pipe(
+            Effect.orElseSucceed(() => undefined),
+            Effect.flatMap((body) =>
+              Effect.fail(apiError(response.status, body)),
             ),
+          ),
       ),
     )
 
@@ -119,7 +120,7 @@ export const registerEvents = Effect.fn('registerEvents')(function* (
     'events/list',
     { params: Schema.toStandardSchemaV1(Schema.Struct({})) },
     (_, context) =>
-      Effect.runPromise(
+      runPromise(
         send(HttpClientRequest.get(`${apiUrl}/v1/mcp/events/`)).pipe(
           Effect.flatMap(HttpClientResponse.schemaBodyJson(EventCatalog)),
           Effect.map(({ items }) => ({
@@ -140,7 +141,7 @@ export const registerEvents = Effect.fn('registerEvents')(function* (
     'events/subscribe',
     { params: Schema.toStandardSchemaV1(SubscribeParams) },
     (params, context) =>
-      Effect.runPromise(
+      runPromise(
         webhookDelivery(params.delivery).pipe(
           Effect.flatMap((delivery) =>
             post('subscribe', {
@@ -167,7 +168,7 @@ export const registerEvents = Effect.fn('registerEvents')(function* (
     'events/unsubscribe',
     { params: Schema.toStandardSchemaV1(SubscriptionParams) },
     (params, context) =>
-      Effect.runPromise(
+      runPromise(
         webhookDelivery(params.delivery).pipe(
           Effect.flatMap((delivery) =>
             post('unsubscribe', {

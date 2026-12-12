@@ -10,10 +10,13 @@ const ToolErrorKind = Schema.Literals([
 ])
 export type ToolErrorKind = typeof ToolErrorKind.Type
 
-export class ToolError extends Schema.TaggedError<ToolError>()('ToolError', {
+export class ToolError extends Schema.TaggedError<
+  ToolError,
+  { readonly brand: unique symbol }
+>()('ToolError', {
   message: Schema.String,
   kind: Schema.optionalKey(ToolErrorKind),
-  status: Schema.optionalKey(Schema.Number),
+  status: Schema.optionalKey(Schema.Finite),
   fields: Schema.optionalKey(Schema.Array(Schema.String)),
   cause: Schema.optionalKey(Schema.Defect()),
 }) {

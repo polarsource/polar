@@ -8,6 +8,7 @@
     "prepare": "cf workers types",
     "dev": "pnpm generate && cf dev",
     "build": "pnpm generate && cf build",
+    "lint": "effect-tsgo oxlint --type-aware --deny-warnings .",
     "typecheck": "pnpm generate && cf workers types && tsc",
     "test": "pnpm generate && vitest run"
   },
@@ -20,6 +21,7 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.0.0-rc.7",
+    "@effect/tsgo": "catalog:",
     "@types/node": "catalog:",
     "@typescript/native": "catalog:",
     "cf": "1.0.0-rc.6",

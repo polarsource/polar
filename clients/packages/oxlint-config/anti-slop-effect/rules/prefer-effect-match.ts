@@ -58,7 +58,7 @@ export const preferEffectMatchRule = defineRule({
         let literalChecks = 1
         while (alternate.type === 'ConditionalExpression') {
           if (comparedValue(alternate.test) !== value) {
-            return
+            break
           }
           literalChecks += 1
           alternate = alternate.alternate

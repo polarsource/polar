@@ -43,5 +43,9 @@ new RuleTester().run('prefer-effect-match', preferEffectMatchRule, {
       code: 'kind === "a" ? 1 : kind === "b" ? 2 : kind === "c" ? 3 : 4;',
       errors: [{ messageId: 'preferMatch' }],
     },
+    {
+      code: 'kind === "a" ? 1 : kind === "b" ? 2 : other === "c" ? 3 : 4;',
+      errors: [{ messageId: 'preferMatch' }],
+    },
   ],
 })

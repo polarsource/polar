@@ -131,6 +131,12 @@ PublicSubscriptionProrationBehavior = Literal[
     SubscriptionProrationBehavior.next_period,
 ]
 
+SubscriptionBillingPeriodProrationBehavior = Literal[
+    "none",
+    SubscriptionProrationBehavior.prorate,
+    SubscriptionProrationBehavior.invoice,
+]
+
 AutoProrationBehavior = Annotated[Literal["auto"], Version(starting_from=V2027_01)]
 ProrationBehaviorSetting = SubscriptionProrationBehavior | AutoProrationBehavior
 

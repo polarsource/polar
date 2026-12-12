@@ -9,6 +9,7 @@ from polar_currency import PresentmentCurrency
 from pytest_mock import MockerFixture
 
 from polar.auth.scope import Scope
+from polar.billing_entry.repository import BillingEntryRepository
 from polar.enums import (
     SubscriptionProrationBehavior,
     SubscriptionRecurringInterval,
@@ -28,6 +29,7 @@ from polar.models import (
     Subscription,
     UserOrganization,
 )
+from polar.models.billing_entry import BillingEntryDirection
 from polar.models.billing_interval import UsagePolicy
 from polar.models.customer_seat import SeatStatus
 from polar.models.discount import DiscountDuration, DiscountType
@@ -1983,6 +1985,83 @@ class TestSubscriptionUpdateBillingPeriod:
             json={"current_billing_period_end": new_period_end},
         )
         assert response.status_code == 404
+
+    @pytest.mark.auth
+    @pytest.mark.api_version(V2027_01)
+    async def test_prorate(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+
+        new_period_end = datetime.now(UTC) + timedelta(days=365)
+        response = await client.patch(
+            f"/v1/subscriptions/{subscription.id}",
+            json={
+                "current_billing_period_end": new_period_end.isoformat(),
+                "proration_behavior": "prorate",
+            },
+        )
+
+        assert response.status_code == 200
+        billing_entries = await BillingEntryRepository.from_session(
+            session
+        ).get_pending_by_subscription(subscription.id)
+        assert [entry.direction for entry in billing_entries] == [
+            BillingEntryDirection.debit
+        ]
+
+    @pytest.mark.auth
+    @pytest.mark.api_version(V2027_01)
+    async def test_invoice_payment_failure_returns_402(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        mocker: MockerFixture,
+        user_organization: UserOrganization,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        mocker.patch.object(
+            subscription_service,
+            "_create_subscription_update_order",
+            new=AsyncMock(side_effect=PaymentFailed(PaymentFailedReason.card_error)),
+        )
+        subscription = await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+        original_period_end = subscription.current_period_end
+        nested = await session.begin_nested()
+        response = await client.patch(
+            f"/v1/subscriptions/{subscription.id}",
+            json={
+                "current_billing_period_end": (
+                    datetime.now(UTC) + timedelta(days=365)
+                ).isoformat(),
+                "proration_behavior": "invoice",
+            },
+        )
+
+        assert response.status_code == 402
+        await nested.rollback()
+        repository = SubscriptionRepository.from_session(session)
+        persisted_subscription = await repository.get_by_id(subscription.id)
+        assert persisted_subscription is not None
+        assert persisted_subscription.current_period_end == original_period_end
+        assert (
+            await BillingEntryRepository.from_session(
+                session
+            ).get_pending_by_subscription(subscription.id)
+            == []
+        )
 
     @pytest.mark.auth
     async def test_valid_extension(

@@ -1,0 +1,73 @@
+clients/packages/oxlint-config/anti-slop-effect/rules/prefer-effect-match.ts
+  s_ca7794c912fe7d::t_f2f84dc38cc0ff 1,3,6-20,22-32,34-38,40-46,48-54
+  s_ca7794c912fe7d::t_146c6fda2cb667 2,4-5,21,33,39,47
+clients/packages/oxlint-config/anti-slop-effect/LICENSE
+  s_ca7794c912fe7d::t_146c6fda2cb667 1-21
+clients/packages/oxlint-config/anti-slop-effect/rules/no-manual-tagged-construction.test.ts
+  s_ca7794c912fe7d::t_f2f84dc38cc0ff 1,3,6-27
+  s_ca7794c912fe7d::t_146c6fda2cb667 2,4-5
+clients/packages/oxlint-config/anti-slop-effect/rules/no-manual-tag-comparison.test.ts
+  s_ca7794c912fe7d::t_f2f84dc38cc0ff 1,3,5-26
+  s_ca7794c912fe7d::t_146c6fda2cb667 2,4
+clients/pnpm-workspace.yaml
+  s_ca7794c912fe7d::t_baaa515fdbc079 33
+clients/packages/config/.oxlintrc.json
+  s_ca7794c912fe7d::t_0209a942ea7f06 6-7
+clients/packages/oxlint-config/anti-slop-effect/index.ts
+  s_ca7794c912fe7d::t_f2f84dc38cc0ff 1,3-7,11-19,21
+  s_ca7794c912fe7d::t_146c6fda2cb667 2,8-10,20
+clients/packages/oxlint-config/README.md
+  s_ca7794c912fe7d::t_cceaa9400df2f8 4-13
+clients/packages/oxlint-config/oxlint-effect.json
+  s_ca7794c912fe7d::t_0209a942ea7f06 1-11
+clients/packages/oxlint-config/anti-slop-effect/rules/prefer-effect-match.test.ts
+  s_ca7794c912fe7d::t_f2f84dc38cc0ff 1,3,5-21
+  s_ca7794c912fe7d::t_146c6fda2cb667 2,4
+clients/apps/mcp/.oxlintrc.json
+  s_ca7794c912fe7d::t_54eacbca191efe 13-14
+  s_ca7794c912fe7d::t_0209a942ea7f06 6-7
+clients/pnpm-lock.yaml
+  ai_agent 198-200,1652-1659,5330-5333,19141
+clients/packages/oxlint-config/anti-slop-effect/rules/no-manual-tag-comparison.ts
+  s_ca7794c912fe7d::t_146c6fda2cb667 2-3,8-9
+  s_ca7794c912fe7d::t_f2f84dc38cc0ff 1,4-7,10-45
+clients/packages/oxlint-config/anti-slop-effect/rules/no-manual-tagged-construction.ts
+  s_ca7794c912fe7d::t_f2f84dc38cc0ff 1,4-7,10-37
+  s_ca7794c912fe7d::t_146c6fda2cb667 2-3,8-9
+clients/packages/oxlint-config/anti-slop-effect/rules/no-service-constructor-imports.test.ts
+  s_ca7794c912fe7d::t_f2f84dc38cc0ff 1,3,6-56
+  s_ca7794c912fe7d::t_146c6fda2cb667 2,4-5
+clients/packages/oxlint-config/anti-slop-effect/rules/no-service-constructor-imports.ts
+  s_ca7794c912fe7d::t_146c6fda2cb667 2,4,7-8,10-12,15-18
+  s_ca7794c912fe7d::t_f2f84dc38cc0ff 1,3,5-6,9,13-14,19-52
+clients/packages/oxlint-config/anti-slop-effect/shared/tagged-values.ts
+  s_ca7794c912fe7d::t_f2f84dc38cc0ff 1,3-4,7,9,12,14-20,23,25-29,32,34-40,43-57,60-66,69,71-99
+  s_ca7794c912fe7d::t_146c6fda2cb667 2,5-6,8,10-11,13,21-22,24,30-31,33,41-42,58-59,67-68,70
+clients/packages/oxlint-config/package.json
+  s_ca7794c912fe7d::t_cceaa9400df2f8 6-8
+  s_ca7794c912fe7d::t_baaa515fdbc079 5,9-12
+clients/packages/ingestion/.oxlintrc.json
+  s_ca7794c912fe7d::t_0209a942ea7f06 6-7
+clients/packages/oxlint-config/anti-slop-effect/rules/no-manual-effect-error-tag.test.ts
+  s_ca7794c912fe7d::t_f2f84dc38cc0ff 1,3,5-25
+  s_ca7794c912fe7d::t_146c6fda2cb667 2,4
+clients/packages/oxlint-config/anti-slop-effect/rules/no-manual-effect-error-tag.ts
+  s_ca7794c912fe7d::t_146c6fda2cb667 2-3,9-10
+  s_ca7794c912fe7d::t_f2f84dc38cc0ff 1,4-8,11-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "178323357f54b00f9bab0a4b37222490581e5584",
+  "prompts": {},
+  "sessions": {
+    "s_ca7794c912fe7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "af6df790-2fc3-4764-a093-fa1fe8017ac2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Abris Simon <abris96@gmail.com>"
+    }
+  }
+}

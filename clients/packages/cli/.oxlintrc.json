@@ -3,7 +3,8 @@
   "ignorePatterns": ["node_modules/**", "dist/**", "bin/**"],
   "extends": [
     "../oxlint-config/oxlint-base.json",
-    "./node_modules/@effect/tsgo/oxlint-presets/recommended.json"
+    "./node_modules/@effect/tsgo/oxlint-presets/recommended.json",
+    "../oxlint-config/oxlint-effect.json"
   ],
   "plugins": ["typescript", "import", "unicorn"],
   "jsPlugins": ["./lint/polar.js"],
@@ -42,6 +43,27 @@
         "polar-cli/no-effect-run-outside-entrypoint": "off",
         "no-console": "off",
         "complexity": "off"
+      }
+    },
+    {
+      "files": [
+        "src/services/telemetry.test.ts",
+        "src/services/update.test.ts"
+      ],
+      "rules": {
+        "anti-slop-effect/no-manual-tagged-construction": "off"
+      }
+    },
+    {
+      "files": ["src/api-runtime.ts"],
+      "rules": {
+        "anti-slop-effect/require-service-make-layer": "off"
+      }
+    },
+    {
+      "files": ["src/utils/help.ts"],
+      "rules": {
+        "anti-slop-effect/no-service-parameters": "off"
       }
     }
   ]

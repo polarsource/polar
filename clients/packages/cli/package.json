@@ -50,9 +50,9 @@
   },
   "devDependencies": {
     "@effect/tsgo": "catalog:",
-    "@opentelemetry/otlp-transformer": "^0.223.2",
-    "@opentelemetry/resources": "^2.12.1",
-    "@opentelemetry/sdk-metrics": "^2.12.1",
+    "@opentelemetry/otlp-transformer": "^0.302.0",
+    "@opentelemetry/resources": "^3.1.2",
+    "@opentelemetry/sdk-metrics": "^3.1.2",
     "@opentelemetry/sdk-trace": "^2.12.1",
     "@sindresorhus/tsconfig": "^9.0.0",
     "@types/bun": "^1.4.5",

@@ -1121,6 +1121,9 @@ class EventService:
         if len(errors) > 0:
             raise PolarRequestValidationError(errors)
 
+        if is_organization(auth_subject):
+            await self._route_by_metadata_key(session, auth_subject.subject, events)
+
         repository = EventRepository.from_session(session)
         organization_ids = {event["organization_id"] for event in events}
         org_ids_with_reducer_billing = await self._get_org_ids_with_feature(
@@ -1442,6 +1445,35 @@ class EventService:
             }
             if matched:
                 await customer_meter_repository.activate(meter.id, matched)
+
+    async def _route_by_metadata_key(
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        events: Sequence[dict[str, Any]],
+    ) -> None:
+        key = organization.usage_routing_metadata_key
+        if key is None:
+            return
+        targets = {
+            target
+            for event in events
+            if isinstance(target := event["user_metadata"].get(key), str)
+        }
+        if not targets:
+            return
+        customer_repository = CustomerRepository.from_session(session)
+        customers = (
+            await customer_repository.get_all_by_organization_and_ids_or_external_ids(
+                organization.id, [], targets
+            )
+        )
+        routed = {customer.external_id for customer in customers}
+        for event in events:
+            target = event["user_metadata"].get(key)
+            if target in routed:
+                event["customer_id"] = None
+                event["external_customer_id"] = target
 
     async def _get_org_ids_with_feature(
         self,

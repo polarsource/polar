@@ -13,7 +13,13 @@ from opentelemetry import trace
 from sqlalchemy import or_, select
 from sqlalchemy.dialects.postgresql import insert
 
-from polar.auth.models import AuthSubject, is_agent, is_organization, is_user
+from polar.auth.models import (
+    AuthSubject,
+    is_agent,
+    is_organization,
+    is_platform,
+    is_user,
+)
 from polar.auth.permission import OrganizationPermission
 from polar.authz.repository import select_accessible_org_ids
 from polar.authz.service import get_accessible_org_ids
@@ -24,7 +30,11 @@ from polar.event.tinybird_repository import TinybirdEventRepository
 from polar.event_type.repository import EventTypeRepository
 from polar.event_type.schemas import EventTypeWithStats
 from polar.event_type.service import event_type_service
-from polar.exceptions import PolarError, PolarRequestValidationError, ValidationError
+from polar.exceptions import (
+    PolarError,
+    PolarRequestValidationError,
+    ValidationError,
+)
 from polar.integrations.tinybird.service import (
     TinybirdTimeseriesStats,
     chunk_tinybird_events,
@@ -47,6 +57,7 @@ from polar.models import (
     Meter,
     MeterEvent,
     Organization,
+    Platform,
     User,
 )
 from polar.models.event import EventSource
@@ -118,7 +129,7 @@ class EventService:
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         filter: Filter | None = None,
         start_timestamp: datetime | None = None,
@@ -262,7 +273,7 @@ class EventService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         id: uuid.UUID,
         aggregate_fields: Sequence[str] = (),
     ) -> Event | None:
@@ -314,7 +325,7 @@ class EventService:
     async def list_statistics_timeseries(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         start_date: date,
         end_date: date,
@@ -499,7 +510,7 @@ class EventService:
     async def list_event_type_stats(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         filter: Filter | None = None,
         start_timestamp: datetime | None = None,
@@ -544,7 +555,7 @@ class EventService:
     async def get_histogram(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         start_timestamp: datetime,
         end_timestamp: datetime,
@@ -639,7 +650,7 @@ class EventService:
     async def list_property_group_stats(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         property: str,
         start_date: date,
@@ -705,7 +716,7 @@ class EventService:
     async def list_customer_stats(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         start_date: date,
         end_date: date,
@@ -811,7 +822,7 @@ class EventService:
     async def list_variance_events(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         start_date: date,
         end_date: date,
@@ -883,7 +894,7 @@ class EventService:
     async def list_names(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         organization_id: Sequence[uuid.UUID] | None = None,
         customer_id: Sequence[uuid.UUID] | None = None,
@@ -999,7 +1010,7 @@ class EventService:
     async def _resolve_tinybird_filters(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         organization_ids: set[AccessibleOrganizationID],
         *,
         filter: Filter | None = None,
@@ -1037,7 +1048,7 @@ class EventService:
     async def ingest(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         ingest: EventsIngest,
         *,
         redis: Redis | None = None,
@@ -1448,7 +1459,7 @@ class EventService:
         session: AsyncSession,
         organization_ids: set[uuid.UUID],
         feature: str,
-        auth_subject: AuthSubject[User | Organization | Agent] | None = None,
+        auth_subject: AuthSubject[Platform | User | Organization | Agent] | None = None,
     ) -> set[uuid.UUID]:
         if auth_subject is not None and is_organization(auth_subject):
             organization = auth_subject.subject
@@ -1465,7 +1476,7 @@ class EventService:
     async def _get_organization_validation_function(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
     ) -> Callable[[int, uuid.UUID | None], uuid.UUID]:
         if is_organization(auth_subject):
 
@@ -1493,9 +1504,11 @@ class EventService:
         allowed_organizations = await get_accessible_org_ids(
             session, auth_subject, permission=OrganizationPermission.events_ingest
         )
-        default_organization_id = (
-            auth_subject.subject.organization_id if is_agent(auth_subject) else None
-        )
+        default_organization_id = None
+        if is_agent(auth_subject):
+            default_organization_id = auth_subject.subject.organization_id
+        elif is_platform(auth_subject):
+            default_organization_id = auth_subject.scoped_organization_id
 
         def _validate_organization_id_by_user(
             index: int, organization_id: uuid.UUID | None
@@ -1532,7 +1545,7 @@ class EventService:
     async def _get_customer_validation_function(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         customer_ids: set[uuid.UUID],
     ) -> Callable[[int, uuid.UUID, uuid.UUID], uuid.UUID]:
         if not customer_ids:
@@ -1542,7 +1555,11 @@ class EventService:
                 ~Customer.is_deleted,
                 Customer.id.in_(customer_ids),
             )
-            if is_user(auth_subject) or is_agent(auth_subject):
+            if (
+                is_platform(auth_subject)
+                or is_user(auth_subject)
+                or is_agent(auth_subject)
+            ):
                 statement = statement.where(
                     Customer.organization_id.in_(
                         select_accessible_org_ids(auth_subject)
@@ -1580,7 +1597,7 @@ class EventService:
     async def _get_member_validation_function(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         member_ids: set[uuid.UUID],
     ) -> Callable[[int, uuid.UUID, uuid.UUID], uuid.UUID]:
         if not member_ids:
@@ -1590,7 +1607,11 @@ class EventService:
                 ~Member.is_deleted,
                 Member.id.in_(member_ids),
             )
-            if is_user(auth_subject) or is_agent(auth_subject):
+            if (
+                is_platform(auth_subject)
+                or is_user(auth_subject)
+                or is_agent(auth_subject)
+            ):
                 statement = statement.where(
                     Member.organization_id.in_(select_accessible_org_ids(auth_subject))
                 )
@@ -1626,7 +1647,7 @@ class EventService:
     async def _get_organization_ids_for_subject(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         organization_id: Sequence[uuid.UUID] | None,
     ) -> set[AccessibleOrganizationID]:
         """Get accessible org IDs, optionally filtered to a subset."""

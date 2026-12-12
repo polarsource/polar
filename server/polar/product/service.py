@@ -43,6 +43,7 @@ from polar.models import (
     Benefit,
     Organization,
     OrganizationRiskSignal,
+    Platform,
     Product,
     ProductBenefit,
     ProductMedia,
@@ -110,7 +111,7 @@ class ProductService:
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         id: Sequence[uuid.UUID] | None = None,
         external_id: Sequence[str] | None = None,
@@ -206,7 +207,7 @@ class ProductService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         id: uuid.UUID,
     ) -> Product | None:
         repository = ProductRepository.from_session(session)
@@ -223,7 +224,7 @@ class ProductService:
     async def get_by_external_ids(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         external_ids: Sequence[str],
     ) -> Sequence[Product]:
         repository = ProductRepository.from_session(session)
@@ -356,7 +357,7 @@ class ProductService:
         self,
         session: AsyncSession,
         create_schema: ProductCreate,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         notify: bool = True,
         declarative_config: bool = False,
@@ -494,7 +495,7 @@ class ProductService:
         session: AsyncSession,
         product: Product,
         update_schema: ProductUpdate,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         declarative_config: bool = False,
     ) -> Product:
@@ -720,7 +721,7 @@ class ProductService:
         session: AsyncSession,
         product: Product,
         benefits: Sequence[uuid.UUID],
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         notify: bool = True,
         declarative_config: bool = False,
@@ -823,7 +824,7 @@ class ProductService:
         self,
         session: AsyncSession,
         product: Product,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
     ) -> Product:
         await assert_resource_permission(
             session, auth_subject, product, OrganizationPermission.products_manage
@@ -846,7 +847,7 @@ class ProductService:
         prices_schema: Sequence[ExistingProductPrice | ProductPriceCreate],
         recurring_interval: SubscriptionRecurringInterval | None,
         product: Product | None,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         source: ProductPriceSource = ProductPriceSource.catalog,
         error_prefix: tuple[str, ...] = ("body", "prices"),
         *,

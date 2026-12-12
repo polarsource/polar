@@ -5,7 +5,7 @@ from pydantic import UUID4
 from polar.auth.models import AuthSubject, is_agent, is_organization
 from polar.authz.service import get_accessible_org_ids
 from polar.exceptions import PolarRequestValidationError
-from polar.models import Agent, Organization, User
+from polar.models import Agent, Organization, Platform, User
 from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncReadSession
 
@@ -23,7 +23,7 @@ OrganizationIDModel = _OrganizationIDModelNone | _OrganizationIDModel
 
 async def get_payload_organization(
     session: AsyncReadSession,
-    auth_subject: AuthSubject[User | Organization | Agent],
+    auth_subject: AuthSubject[Platform | User | Organization | Agent],
     model: OrganizationIDModel,
 ) -> Organization:
     if is_organization(auth_subject):

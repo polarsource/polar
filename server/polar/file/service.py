@@ -15,7 +15,7 @@ from polar.integrations.aws.s3 import S3Service
 from polar.integrations.aws.s3.schemas import S3File
 from polar.kit.pagination import PaginationParams
 from polar.kit.utils import utc_now
-from polar.models import Organization, ProductMedia, User
+from polar.models import Organization, Platform, ProductMedia, User
 from polar.models.file import File, FileServiceTypes, ProductMediaFile
 from polar.notifications.notification import (
     MaintainerFileFlaggedMaliciousNotificationPayload,
@@ -49,7 +49,7 @@ class FileService:
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         organization_id: Sequence[uuid.UUID] | None = None,
         ids: Sequence[uuid.UUID] | None = None,
@@ -78,7 +78,7 @@ class FileService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         id: uuid.UUID,
     ) -> File | None:
         repository = FileRepository.from_session(session)

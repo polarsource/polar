@@ -25,7 +25,7 @@ from sqlalchemy.dialects.postgresql import TIMESTAMP
 from sqlalchemy.orm import aliased
 from sqlalchemy.sql.selectable import CompoundSelect
 
-from polar.auth.models import AuthSubject, is_organization, is_user
+from polar.auth.models import AuthSubject, is_organization, is_platform, is_user
 from polar.auth.permission import OrganizationPermission
 from polar.authz.repository import select_accessible_org_ids
 from polar.config import settings
@@ -38,6 +38,7 @@ from polar.models import (
     CustomerSeat,
     Order,
     Organization,
+    Platform,
     Product,
     Subscription,
     Transaction,
@@ -84,7 +85,7 @@ class QueryCallable(Protocol):
         self,
         timestamp_series: CTE,
         interval: TimeInterval,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         metrics: list["type[SQLMetric]"],
         now: datetime,
         *,
@@ -97,7 +98,7 @@ class QueryCallable(Protocol):
 
 
 def _get_readable_orders_statement(
-    auth_subject: AuthSubject[User | Organization],
+    auth_subject: AuthSubject[Platform | User | Organization],
     *,
     organization_id: Sequence[uuid.UUID] | None = None,
     product_id: Sequence[uuid.UUID] | None = None,
@@ -106,7 +107,7 @@ def _get_readable_orders_statement(
 ) -> Select[uuid.UUID]:
     statement = select(Order.id)
 
-    if is_user(auth_subject):
+    if is_platform(auth_subject) or is_user(auth_subject):
         statement = statement.where(
             Order.organization_id.in_(
                 select_accessible_org_ids(
@@ -140,7 +141,7 @@ def _get_readable_orders_statement(
 def get_active_subscriptions_cte(
     timestamp_series: CTE,
     interval: TimeInterval,
-    auth_subject: AuthSubject[User | Organization],
+    auth_subject: AuthSubject[Platform | User | Organization],
     metrics: list["type[SQLMetric]"],
     now: datetime,
     *,
@@ -334,7 +335,7 @@ def get_active_subscriptions_cte(
 
 
 def _get_readable_subscriptions_statement(
-    auth_subject: AuthSubject[User | Organization],
+    auth_subject: AuthSubject[Platform | User | Organization],
     *,
     organization_id: Sequence[uuid.UUID] | None = None,
     product_id: Sequence[uuid.UUID] | None = None,
@@ -345,7 +346,7 @@ def _get_readable_subscriptions_statement(
         Product, onclause=Subscription.product_id == Product.id
     )
 
-    if is_user(auth_subject):
+    if is_platform(auth_subject) or is_user(auth_subject):
         statement = statement.where(
             Product.organization_id.in_(
                 select_accessible_org_ids(
@@ -384,7 +385,7 @@ CHECKOUT_OPENED_AT_CUTOFF = datetime(2026, 1, 22, 12, 13, 0, tzinfo=UTC)
 def get_checkouts_cte(
     timestamp_series: CTE,
     interval: TimeInterval,
-    auth_subject: AuthSubject[User | Organization],
+    auth_subject: AuthSubject[Platform | User | Organization],
     metrics: list["type[SQLMetric]"],
     now: datetime,
     *,
@@ -431,7 +432,7 @@ def get_checkouts_cte(
         )
     )
 
-    if is_user(auth_subject):
+    if is_platform(auth_subject) or is_user(auth_subject):
         readable_checkouts_statement = readable_checkouts_statement.where(
             Checkout.organization_id.in_(
                 select_accessible_org_ids(
@@ -503,7 +504,7 @@ def get_checkouts_cte(
 def get_churned_subscriptions_cte(
     timestamp_series: CTE,
     interval: TimeInterval,
-    auth_subject: AuthSubject[User | Organization],
+    auth_subject: AuthSubject[Platform | User | Organization],
     metrics: list["type[SQLMetric]"],
     now: datetime,
     *,
@@ -566,7 +567,7 @@ def get_churned_subscriptions_cte(
 def get_churn_rate_cte(
     timestamp_series: CTE,
     interval: TimeInterval,
-    auth_subject: AuthSubject[User | Organization],
+    auth_subject: AuthSubject[Platform | User | Organization],
     metrics: list["type[SQLMetric]"],
     now: datetime,
     *,
@@ -671,7 +672,7 @@ def get_churn_rate_cte(
 
 def _get_seat_source_clauses(
     source: SeatSource,
-    auth_subject: AuthSubject[User | Organization],
+    auth_subject: AuthSubject[Platform | User | Organization],
     *,
     organization_id: Sequence[uuid.UUID] | None = None,
     product_id: Sequence[uuid.UUID] | None = None,
@@ -680,7 +681,7 @@ def _get_seat_source_clauses(
 ) -> list[ColumnElement[bool]]:
     clauses: list[ColumnElement[bool]] = []
 
-    if is_user(auth_subject):
+    if is_platform(auth_subject) or is_user(auth_subject):
         clauses.append(
             source.organization_id.in_(
                 select_accessible_org_ids(
@@ -711,7 +712,7 @@ def _get_seat_source_clauses(
 
 
 def _get_readable_seats_statement(
-    auth_subject: AuthSubject[User | Organization],
+    auth_subject: AuthSubject[Platform | User | Organization],
     *,
     organization_id: Sequence[uuid.UUID] | None = None,
     product_id: Sequence[uuid.UUID] | None = None,
@@ -743,7 +744,7 @@ def _get_readable_seats_statement(
 def get_seats_cte(
     timestamp_series: CTE,
     interval: TimeInterval,
-    auth_subject: AuthSubject[User | Organization],
+    auth_subject: AuthSubject[Platform | User | Organization],
     metrics: list["type[SQLMetric]"],
     now: datetime,
     *,

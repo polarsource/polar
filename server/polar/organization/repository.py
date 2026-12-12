@@ -386,12 +386,14 @@ class OrganizationRepository(
                 )
 
     def get_statement_by_org_ids(
-        self, org_ids: set[AccessibleOrganizationID]
+        self, org_ids: set[AccessibleOrganizationID], *, include_blocked: bool = False
     ) -> Select[Organization]:
-        return self.get_base_statement().where(
-            Organization.id.in_(org_ids),
-            Organization.status != OrganizationStatus.BLOCKED,
-        )
+        statement = self.get_base_statement().where(Organization.id.in_(org_ids))
+        if not include_blocked:
+            statement = statement.where(
+                Organization.status != OrganizationStatus.BLOCKED
+            )
+        return statement
 
     async def get_owner_user(self, organization: Organization) -> User | None:
         """Get the owner of the organization."""

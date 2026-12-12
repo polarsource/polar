@@ -31,6 +31,7 @@ from polar.models import (
     Customer,
     Member,
     Organization,
+    Platform,
     Product,
     User,
 )
@@ -74,7 +75,7 @@ class BenefitGrantService:
     async def create(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         create: BenefitGrantCreate | BenefitGrantCreateExternal,
     ) -> BenefitGrant:
         external = isinstance(create, BenefitGrantCreateExternal)
@@ -206,7 +207,7 @@ class BenefitGrantService:
     async def revoke(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         grant_id: UUID,
     ) -> BenefitGrant:
         repository = BenefitGrantRepository.from_session(session)
@@ -234,7 +235,7 @@ class BenefitGrantService:
     async def update(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         grant_id: UUID,
         update: BenefitGrantUpdate,
     ) -> BenefitGrant:
@@ -315,7 +316,7 @@ class BenefitGrantService:
     async def list_by_organization(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: Sequence[UUID] | None = None,
         is_granted: bool | None = None,
@@ -956,7 +957,7 @@ class BenefitGrantService:
     async def _get_grant_for_update(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         grant_id: UUID,
     ) -> BenefitGrant:
         repository = BenefitGrantRepository.from_session(session)

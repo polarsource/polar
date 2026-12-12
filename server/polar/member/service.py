@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError, MultipleResultsFound
 from sqlalchemy.orm import joinedload
 from sqlalchemy.sql.elements import OrderByList
 
-from polar.auth.models import AuthSubject, Organization, User
+from polar.auth.models import AuthSubject, Organization, Platform, User
 from polar.auth.permission import OrganizationPermission
 from polar.authz.service import assert_resource_permission, get_accessible_org_ids
 from polar.authz.types import AccessibleOrganizationID
@@ -55,7 +55,7 @@ class MemberService:
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         customer_id: UUID | None = None,
         external_customer_id: str | None = None,
@@ -87,7 +87,7 @@ class MemberService:
     async def list_for_customer(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         customer_id: UUID | None = None,
         external_customer_id: str | None = None,
@@ -182,7 +182,7 @@ class MemberService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         id: UUID,
     ) -> Member | None:
         """Get a member by ID if the auth subject has access to it."""
@@ -196,7 +196,7 @@ class MemberService:
     async def get_for_customer(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         customer_id: UUID,
         member_id: UUID,
     ) -> Member | None:
@@ -209,7 +209,7 @@ class MemberService:
     async def get_by_external_id(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         external_id: str,
         *,
         customer_id: UUID | None = None,
@@ -662,7 +662,7 @@ class MemberService:
     async def create(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         customer_id: UUID | None = None,
         external_customer_id: str | None = None,

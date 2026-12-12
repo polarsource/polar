@@ -16,6 +16,7 @@ from polar.models import (
     Customer,
     Member,
     Organization,
+    Platform,
     User,
     UserSession,
 )
@@ -49,12 +50,21 @@ def make_session_stale(auth_subject: AuthSubject[User]) -> None:
     )
 
 
+@pytest.fixture
+async def platform(save_fixture: SaveFixture, organization: Organization) -> Platform:
+    platform = Platform(name="Platform")
+    organization.platform = platform
+    await save_fixture(organization)
+    return platform
+
+
 class AuthSubjectFixture:
     def __init__(
         self,
         *,
         subject: Literal[
             "anonymous",
+            "platform",
             "user",
             "user_second",
             "organization",
@@ -112,7 +122,7 @@ def auth_subject(request: pytest.FixtureRequest) -> AuthSubject[Subject]:
     auth_subject_fixture: AuthSubjectFixture = request.param
     subject_key = auth_subject_fixture.subject
 
-    subject: Anonymous | Customer | Member | User | Organization | Agent
+    subject: Platform | Anonymous | Customer | Member | User | Organization | Agent
     if subject_key == "anonymous":
         subject = Anonymous()
     else:

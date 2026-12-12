@@ -35,6 +35,7 @@ from polar.models import (
     CustomField,
     Meter,
     Organization,
+    Platform,
     Product,
     ProductMedia,
 )
@@ -358,7 +359,7 @@ class CatalogService:
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         organization_id: Sequence[uuid.UUID] | None = None,
         status: Sequence[CatalogStatus] | None = None,
@@ -387,7 +388,7 @@ class CatalogService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         id: uuid.UUID,
     ) -> Catalog | None:
         org_ids = await self._get_readable_org_ids(session, auth_subject)
@@ -442,7 +443,7 @@ class CatalogService:
     async def list_removed(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         organization_id: uuid.UUID,
     ) -> builtins.list[RemovedCatalogItem]:
         if organization_id not in await self._get_readable_org_ids(
@@ -516,7 +517,7 @@ class CatalogService:
     async def get_for_write(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         id: uuid.UUID,
     ) -> Catalog:
         org_ids = await get_accessible_org_ids(
@@ -532,7 +533,7 @@ class CatalogService:
     async def get_draft_for_write(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         id: uuid.UUID,
     ) -> Catalog:
         catalog = await self.get_for_write(session, auth_subject, id)
@@ -567,7 +568,7 @@ class CatalogService:
     async def _get_readable_org_ids(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
     ) -> set[AccessibleOrganizationID]:
         org_ids = await get_accessible_org_ids(
             session, auth_subject, permission=OrganizationPermission.products_read
@@ -1047,7 +1048,7 @@ class CatalogService:
     async def publish_draft(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         organization: Organization,
         draft: Catalog,
         *,

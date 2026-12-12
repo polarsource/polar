@@ -5,6 +5,7 @@ from fastapi import Depends
 from polar.auth.dependencies import Authenticator
 from polar.auth.models import AuthSubject, User
 from polar.auth.scope import Scope
+from polar.models import Platform
 from polar.models.organization import Organization
 
 _EventTypeRead = Authenticator(
@@ -12,12 +13,16 @@ _EventTypeRead = Authenticator(
         Scope.events_read,
         Scope.events_write,
     },
-    allowed_subjects={User, Organization},
+    allowed_subjects={Platform, User, Organization},
 )
-EventTypeRead = Annotated[AuthSubject[User | Organization], Depends(_EventTypeRead)]
+EventTypeRead = Annotated[
+    AuthSubject[Platform | User | Organization], Depends(_EventTypeRead)
+]
 
 _EventTypeWrite = Authenticator(
     required_scopes={Scope.events_write},
-    allowed_subjects={User, Organization},
+    allowed_subjects={Platform, User, Organization},
 )
-EventTypeWrite = Annotated[AuthSubject[User | Organization], Depends(_EventTypeWrite)]
+EventTypeWrite = Annotated[
+    AuthSubject[Platform | User | Organization], Depends(_EventTypeWrite)
+]

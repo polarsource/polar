@@ -24,6 +24,7 @@ from polar.models import (
     Member,
     Order,
     Organization,
+    Platform,
     Product,
     Subscription,
     User,
@@ -591,7 +592,7 @@ class SeatService:
     async def get_seat(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         seat_id: uuid.UUID,
     ) -> CustomerSeat | None:
         repository = CustomerSeatRepository.from_session(session)

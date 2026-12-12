@@ -7,6 +7,9 @@ new RuleTester().run('prefer-effect-match', preferEffectMatchRule, {
     'kind === "a" ? first : fallback;',
     'kind === "a" ? first : other === "b" ? second : fallback;',
     'condition ? first : otherCondition ? second : fallback;',
+    // Loose and negated comparisons are not literal dispatch.
+    'kind == null ? first : kind == "b" ? second : fallback;',
+    '`a` !== kind ? first : `b` === kind ? second : fallback;',
   ],
   invalid: [
     {
@@ -14,7 +17,7 @@ new RuleTester().run('prefer-effect-match', preferEffectMatchRule, {
       errors: [{ messageId: 'preferMatch' }],
     },
     {
-      code: '`a` !== kind ? first : `b` === kind ? second : fallback;',
+      code: '`a` === kind ? first : `b` === kind ? second : fallback;',
       errors: [{ messageId: 'preferMatch' }],
     },
   ],

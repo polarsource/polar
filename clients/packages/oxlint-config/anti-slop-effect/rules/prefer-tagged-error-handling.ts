@@ -1,5 +1,6 @@
 import { defineRule, type ESTree } from '@oxlint/plugins'
 
+import { collectEffectModuleNames } from '../shared/effect-modules.ts'
 import { isInsideBroadEffectHandler } from '../shared/tagged-values.ts'
 
 const isPredicateIsTagged = (node: ESTree.Node): boolean =>
@@ -47,11 +48,12 @@ export const preferTaggedErrorHandlingRule = defineRule({
         'Use Effect.catchReason or Effect.catchReasons instead of checking the error `reason` with `Predicate.isTagged` in a broad Effect catch handler.',
     },
   },
-  createOnce(context) {
+  create(context) {
+    const names = collectEffectModuleNames(context.sourceCode.ast)
     return {
       CallExpression(node) {
         const subject = taggedSubject(node)
-        if (subject === undefined || !isInsideBroadEffectHandler(node)) {
+        if (subject === undefined || !isInsideBroadEffectHandler(node, names)) {
           return
         }
         context.report({

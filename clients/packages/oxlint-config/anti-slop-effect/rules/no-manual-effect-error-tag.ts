@@ -1,9 +1,10 @@
 import { defineRule } from '@oxlint/plugins'
 
+import { collectEffectModuleNames } from '../shared/effect-modules.ts'
 import {
-  isInsideBroadEffectHandler,
+  isHandlerErrorTag,
   isReasonTagMember,
-  isTagMember,
+  tagMember,
   tagMemberFromComparison,
 } from '../shared/tagged-values.ts'
 
@@ -20,28 +21,27 @@ export const noManualEffectErrorTagRule = defineRule({
         'Use Effect.catchReason or Effect.catchReasons instead of manually discriminating a tagged `reason` in a broad Effect catch handler.',
     },
   },
-  createOnce(context) {
+  create(context) {
+    const names = collectEffectModuleNames(context.sourceCode.ast)
     return {
       BinaryExpression(node) {
-        const tagMember = tagMemberFromComparison(node)
-        if (tagMember === undefined || !isInsideBroadEffectHandler(node)) {
+        const member = tagMemberFromComparison(node)
+        if (member === undefined || !isHandlerErrorTag(member, node, names)) {
           return
         }
         context.report({
           node,
-          messageId: isReasonTagMember(tagMember) ? 'reason' : 'tag',
+          messageId: isReasonTagMember(member) ? 'reason' : 'tag',
         })
       },
       SwitchStatement(node) {
-        if (
-          !isTagMember(node.discriminant) ||
-          !isInsideBroadEffectHandler(node)
-        ) {
+        const member = tagMember(node.discriminant)
+        if (member === undefined || !isHandlerErrorTag(member, node, names)) {
           return
         }
         context.report({
           node,
-          messageId: isReasonTagMember(node.discriminant) ? 'reason' : 'tag',
+          messageId: isReasonTagMember(member) ? 'reason' : 'tag',
         })
       },
     }

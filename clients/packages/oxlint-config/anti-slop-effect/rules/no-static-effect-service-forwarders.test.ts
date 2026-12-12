@@ -18,6 +18,14 @@ tester.run(
   noStaticEffectServiceForwardersRule,
   {
     valid: [
+      // The callback does more than forward.
+      `${imports}
+		class Users extends Context.Service<Users, UsersShape>()("app/Users") {
+			static readonly find = (id: string) => Users.use((users) => {
+				audit(id);
+				return users.find(id);
+			});
+		}`,
       // Layers and constructors are the statics a service is for.
       `${imports}
 		class Users extends Context.Service<Users, UsersShape>()("app/Users") {

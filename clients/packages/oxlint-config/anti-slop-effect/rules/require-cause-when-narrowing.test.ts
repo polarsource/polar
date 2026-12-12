@@ -26,7 +26,8 @@ tester.run(
       `${imports}
 		const a = decode(text).pipe(Effect.tapError(Effect.logError), Effect.mapError(() => BadRequest.make({ reason: "Invalid JSON" })));
 		const b = Effect.fn("decode")(function* () {}, Effect.tapCause(Effect.logError), Effect.catch(() => Effect.fail(new Failed())));
-		const c = Effect.mapError(Effect.tapErrorCause(decode(text), Effect.logError), () => new Failed());`,
+		const c = Effect.mapError(Effect.tapErrorCause(decode(text), Effect.logError), () => new Failed());
+		const d = Effect.mapError(read.pipe(Effect.tapError(Effect.logError)), () => new Failed());`,
       // Specific expected tags are handled on purpose.
       `${imports}
 		const a = load.pipe(Effect.catchTag("NotFound", () => Effect.fail(new Missing())));
@@ -59,12 +60,14 @@ tester.run(
 			const c = read.pipe(Effect.orElse(() => Effect.gen(function* () {
 				return yield* new Unavailable({ reason: "down" });
 			})));
-			const d = read.pipe(Effect.catchCause(() => { return Effect.fail(Errors.Unavailable.make()); }));`,
+			const d = read.pipe(Effect.catchCause(() => { return Effect.fail(Errors.Unavailable.make()); }));
+			const e = read.pipe(Effect.mapError(() => new Errors.Unavailable()));`,
         errors: [
           missingCause('Effect.catch', 'AuthUnavailable'),
           missingCause('Effect.catchAll', 'Unavailable'),
           missingCause('Effect.orElse', 'Unavailable'),
           missingCause('Effect.catchCause', 'Errors.Unavailable'),
+          missingCause('Effect.mapError', 'Errors.Unavailable'),
         ],
       },
       {

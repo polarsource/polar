@@ -213,7 +213,9 @@ function callbackForward(
   if (
     callback === undefined ||
     !isFunction(callback) ||
-    callback.params.length !== 1
+    callback.params.length !== 1 ||
+    (callback.body?.type === 'BlockStatement' &&
+      callback.body.body.length !== 1)
   ) {
     return null
   }

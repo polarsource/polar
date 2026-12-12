@@ -1,7 +1,5 @@
 import { defineRule, type ESTree } from '@oxlint/plugins'
 
-const equalityOperators = new Set(['==', '===', '!=', '!=='])
-
 export const preferEffectMatchRule = defineRule({
   meta: {
     type: 'problem',
@@ -20,10 +18,7 @@ export const preferEffectMatchRule = defineRule({
       (node.type === 'TemplateLiteral' && node.expressions.length === 0)
 
     const comparedValue = (node: ESTree.Expression): string | undefined => {
-      if (
-        node.type !== 'BinaryExpression' ||
-        !equalityOperators.has(node.operator)
-      ) {
+      if (node.type !== 'BinaryExpression' || node.operator !== '===') {
         return undefined
       }
       if (isLiteral(node.left)) {

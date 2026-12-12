@@ -1,8 +1,9 @@
 import { defineRule } from '@oxlint/plugins'
 
+import { collectEffectModuleNames } from '../shared/effect-modules.ts'
 import {
-  isInsideBroadEffectHandler,
-  isTagMember,
+  isHandlerErrorTag,
+  tagMember,
   tagMemberFromComparison,
 } from '../shared/tagged-values.ts'
 
@@ -20,22 +21,19 @@ export const noManualTagComparisonRule = defineRule({
         'Use Match.value(value).pipe(Match.tag/Match.tags/Match.tagsExhaustive) or the tagged enum `$match` helper instead of switching on `_tag`.',
     },
   },
-  createOnce(context) {
+  create(context) {
+    const names = collectEffectModuleNames(context.sourceCode.ast)
     return {
       BinaryExpression(node) {
-        if (
-          tagMemberFromComparison(node) === undefined ||
-          isInsideBroadEffectHandler(node)
-        ) {
+        const member = tagMemberFromComparison(node)
+        if (member === undefined || isHandlerErrorTag(member, node, names)) {
           return
         }
         context.report({ node, messageId: 'manualComparison' })
       },
       SwitchStatement(node) {
-        if (
-          !isTagMember(node.discriminant) ||
-          isInsideBroadEffectHandler(node)
-        ) {
+        const member = tagMember(node.discriminant)
+        if (member === undefined || isHandlerErrorTag(member, node, names)) {
           return
         }
         context.report({ node, messageId: 'manualSwitch' })

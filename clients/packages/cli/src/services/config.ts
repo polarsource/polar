@@ -55,9 +55,10 @@ export const layer = Layer.effect(
         content,
       ).pipe(
         Effect.mapError(
-          () =>
+          (error) =>
             new AuthError({
               message: `Invalid config in ${file}. Fix or remove the file and select your organization again.`,
+              cause: error,
             }),
         ),
       )

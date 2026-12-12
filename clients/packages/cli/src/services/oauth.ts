@@ -135,10 +135,11 @@ export const exchange = (
     ).pipe(HttpClientRequest.bodyUrlParams(params))
     const response = yield* client.execute(request).pipe(
       Effect.mapError(
-        () =>
+        (error) =>
           new AuthError({
             message:
               'OAuth network request failed. Try again; the saved session was not changed.',
+            cause: error,
           }),
       ),
     )
@@ -154,7 +155,8 @@ export const exchange = (
       response,
     ).pipe(
       Effect.mapError(
-        () => new AuthError({ message: 'Invalid OAuth response.' }),
+        (error) =>
+          new AuthError({ message: 'Invalid OAuth response.', cause: error }),
       ),
     )
     const now = yield* DateTime.nowAsDate

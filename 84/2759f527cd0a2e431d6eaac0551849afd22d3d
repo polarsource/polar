@@ -1,0 +1,31 @@
+clients/pnpm-lock.yaml
+  ai_agent 1515-1517
+clients/packages/ingestion/src/strategies/LLM/openai.ts
+  s_f785d02f4062ed::t_05c2c948c0dd11 15,38-40,46-48
+clients/packages/ingestion/package.json
+  s_f785d02f4062ed::t_1749e925b66125 76,101
+clients/packages/ingestion/src/strategies/LLM/anthropic.ts
+  s_f785d02f4062ed::t_05c2c948c0dd11 11,24-25
+clients/packages/ingestion/src/strategies/LLM/tanstack.ts
+  s_f785d02f4062ed::t_87a96e8bd35e45 1
+clients/packages/ingestion/.oxlintrc.json
+  s_f785d02f4062ed::t_1749e925b66125 4-7
+clients/packages/ingestion/src/strategies/LLM/aiSdk.ts
+  s_f785d02f4062ed::t_87a96e8bd35e45 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "842759f527cd0a2e431d6eaac0551849afd22d3d",
+  "prompts": {},
+  "sessions": {
+    "s_f785d02f4062ed": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "43cd9022-530c-45fe-ad7b-04397f57108f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Abris Simon <abris96@gmail.com>"
+    }
+  }
+}

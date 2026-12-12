@@ -3,6 +3,7 @@ from typing import Annotated, Self
 from pydantic import Field, model_validator
 
 from polar.file.schemas import ProductMediaFileRead
+from polar.kit.external_id import ExternalIDOutputMixin
 from polar.kit.schemas import Schema
 from polar.kit.versioning import Version
 from polar.models.organization import OrganizationCustomerPortalSettings
@@ -13,7 +14,7 @@ from polar.product.schemas import BenefitPublicList, ProductBase, ProductPrice
 from polar.version import V2026_10
 
 
-class CustomerProduct(ProductBase):
+class CustomerProduct(ExternalIDOutputMixin, ProductBase):
     """Schema of a product for customer portal."""
 
     prices: list[ProductPrice] = Field(

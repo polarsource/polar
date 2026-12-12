@@ -135,6 +135,10 @@ const BenefitChanges = ({
   </Box>
 )
 
+const lineage = (
+  product: Pick<schemas['CustomerProduct'], 'id' | 'external_id'>,
+) => product.external_id ?? product.id
+
 const getNextInvoiceType = (
   preview: schemas['CustomerSubscriptionChangePreview'],
 ): 'charge' | 'balance' | 'credit' => {
@@ -331,7 +335,7 @@ const ChangePlanDialog = ({
   const availableProducts = useMemo(
     () =>
       products
-        .filter((product) => product.id !== subscription.product_id)
+        .filter((product) => lineage(product) !== lineage(subscription.product))
         .sort((a, b) =>
           a.name.localeCompare(b.name, 'en-US', { numeric: true }),
         ),

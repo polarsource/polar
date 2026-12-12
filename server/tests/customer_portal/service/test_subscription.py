@@ -331,6 +331,39 @@ class TestUpdate:
                 change=CustomerSubscriptionChangeProduct(product_id=product_second.id),
             )
 
+    async def test_other_version_of_same_product(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        subscription: Subscription,
+        product: Product,
+        organization: Organization,
+    ) -> None:
+        product.external_id = "pro"
+        product.is_current = False
+        await save_fixture(product)
+        current_version = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=product.recurring_interval,
+            external_id="pro",
+        )
+
+        with pytest.raises(PolarRequestValidationError):
+            await customer_subscription_service.preview_change(
+                session,
+                subscription,
+                change=CustomerSubscriptionChangeProduct(product_id=current_version.id),
+            )
+        with pytest.raises(PolarRequestValidationError):
+            await customer_subscription_service.update(
+                session,
+                subscription,
+                updates=CustomerSubscriptionUpdateProduct(
+                    product_id=current_version.id
+                ),
+            )
+
     @pytest.mark.keep_session_state
     async def test_valid(
         self,

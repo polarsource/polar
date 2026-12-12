@@ -8,7 +8,7 @@ from sqlalchemy.orm import contains_eager, joinedload, selectinload
 from sqlalchemy.sql.elements import OrderByList
 
 from polar.auth.models import AuthSubject, Customer, Member
-from polar.exceptions import PolarError
+from polar.exceptions import PolarError, PolarRequestValidationError
 from polar.kit.db.postgres import AsyncSession
 from polar.kit.pagination import PaginationParams, paginate
 from polar.kit.services import ResourceServiceReader
@@ -22,6 +22,7 @@ from polar.models import (
 )
 from polar.models.subscription import CustomerCancellationReason
 from polar.payment_method.service import payment_method as payment_method_service
+from polar.product.repository import ProductRepository
 from polar.subscription.schemas import SubscriptionChangePreview
 from polar.subscription.service import (
     AlreadyCanceledSubscription,
@@ -192,6 +193,9 @@ class CustomerSubscriptionService(ResourceServiceReader[Subscription]):
             if not organization.customer_portal_subscription_update_plan:
                 raise UpdateSubscriptionPlanNotAllowed()
 
+            await self._ensure_not_other_version(
+                session, subscription, updates.product_id
+            )
             return await self.update_product(
                 session,
                 subscription,
@@ -298,12 +302,38 @@ class CustomerSubscriptionService(ResourceServiceReader[Subscription]):
 
         if not organization.customer_portal_subscription_update_plan:
             raise UpdateSubscriptionPlanNotAllowed()
+        await self._ensure_not_other_version(session, subscription, change.product_id)
         return await subscription_service.calculate_change_preview(
             session,
             subscription,
             product_id=change.product_id,
             allowed_visibilities=frozenset({Visibility.public}),
         )
+
+    async def _ensure_not_other_version(
+        self,
+        session: AsyncSession,
+        subscription: Subscription,
+        product_id: uuid.UUID,
+    ) -> None:
+        # Moving between versions of a product is a merchant-run catalog migration.
+        external_id = subscription.product.external_id
+        if external_id is None or product_id == subscription.product_id:
+            return
+        product = await ProductRepository.from_session(
+            session
+        ).get_by_id_and_organization(product_id, subscription.product.organization_id)
+        if product is not None and product.external_id == external_id:
+            raise PolarRequestValidationError(
+                [
+                    {
+                        "type": "value_error",
+                        "loc": ("body", "product_id"),
+                        "msg": "Already subscribed to a version of this product.",
+                        "input": product_id,
+                    }
+                ]
+            )
 
     async def update_product(
         self,

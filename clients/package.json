@@ -5,8 +5,8 @@
     "build": "turbo run build",
     "dev": "turbo watch dev",
     "dev-web": "turbo run dev --filter=web",
-    "lint": "oxlint .",
-    "lint:fix": "oxlint --fix .",
+    "lint": "effect-tsgo oxlint .",
+    "lint:fix": "effect-tsgo oxlint --fix .",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "generate": "pnpm -C packages/client generate",
@@ -20,6 +20,7 @@
   },
   "devDependencies": {
     "@changesets/cli": "^2.31.1",
+    "@effect/tsgo": "0.76.2",
     "@manypkg/cli": "^0.25.1",
     "esbuild": "^0.28.2",
     "knip": "^6.49.0",

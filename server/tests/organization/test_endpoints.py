@@ -15,6 +15,7 @@ from polar.kit.utils import utc_now
 from polar.kit.versioning import APIVersion
 from polar.models import (
     Agent,
+    Customer,
     OAuth2Token,
     OrganizationDomain,
     OrganizationSSOConnection,
@@ -1828,6 +1829,89 @@ class TestSetPayoutAccount:
             json={"payout_account_id": str(uuid.uuid4())},
         )
         assert response.status_code == 422
+
+
+@pytest.mark.anyio
+class TestUpdateSlug:
+    async def test_anonymous(
+        self, client: AsyncClient, organization: Organization
+    ) -> None:
+        response = await client.patch(
+            f"/v1/organizations/{organization.id}/slug", json={"slug": "new-slug"}
+        )
+        assert response.status_code == 401
+
+    @pytest.mark.auth
+    async def test_non_member(
+        self, client: AsyncClient, organization: Organization
+    ) -> None:
+        response = await client.patch(
+            f"/v1/organizations/{organization.id}/slug", json={"slug": "new-slug"}
+        )
+        assert response.status_code == 404
+
+    @pytest.mark.auth
+    async def test_non_admin_member(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        user_organization.role = OrganizationRole.member
+        await save_fixture(user_organization)
+
+        response = await client.patch(
+            f"/v1/organizations/{organization.id}/slug", json={"slug": "new-slug"}
+        )
+        assert response.status_code == 403
+
+    @pytest.mark.auth
+    async def test_valid(
+        self,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        response = await client.patch(
+            f"/v1/organizations/{organization.id}/slug", json={"slug": "new-slug"}
+        )
+        assert response.status_code == 200
+        assert response.json()["slug"] == "new-slug"
+
+    @pytest.mark.auth
+    async def test_taken(
+        self,
+        client: AsyncClient,
+        organization: Organization,
+        organization_second: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        response = await client.patch(
+            f"/v1/organizations/{organization.id}/slug",
+            json={"slug": organization_second.slug},
+        )
+        assert response.status_code == 422
+
+    @pytest.mark.auth
+    async def test_second_change_after_an_order(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        user_organization: UserOrganization,
+    ) -> None:
+        await create_order(save_fixture, customer=customer)
+        response = await client.patch(
+            f"/v1/organizations/{organization.id}/slug", json={"slug": "new-slug"}
+        )
+        assert response.status_code == 200
+
+        response = await client.patch(
+            f"/v1/organizations/{organization.id}/slug", json={"slug": "newer-slug"}
+        )
+        assert response.status_code == 403
 
 
 @pytest.mark.anyio

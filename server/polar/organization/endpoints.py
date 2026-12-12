@@ -142,6 +142,7 @@ from .schemas import (
     OrganizationRoleDefinition,
     OrganizationSlugAvailability,
     OrganizationSlugCheck,
+    OrganizationSlugUpdate,
     OrganizationUpdate,
     OrganizationValidateWebsiteRequest,
     OrganizationValidateWebsiteResponse,
@@ -150,6 +151,7 @@ from .service import (
     CannotCreateOrganizationError,
     DisputeAutoAcceptNotEnabled,
     PayoutAccountAlreadyLinked,
+    SlugChangeLimitReached,
     SSOEnforcementRequiresConnection,
 )
 from .service import organization as organization_service
@@ -274,6 +276,30 @@ async def set_payout_account(
 
     return await organization_service.set_payout_account(
         session, authz.organization, payout_account
+    )
+
+
+@router.patch(
+    "/{id}/slug",
+    summary="Update Organization Slug",
+    response_model=OrganizationSchema,
+    responses={
+        403: {
+            "description": "The organization already used its self-serve change.",
+            "model": SlugChangeLimitReached.schema(),
+        },
+        404: OrganizationNotFound,
+    },
+    tags=[APITag.private],
+)
+async def update_slug(
+    authz: AuthorizeOrgManageUser,
+    body: OrganizationSlugUpdate,
+    session: AsyncSession = Depends(get_db_session),
+) -> Organization:
+    """Change an organization's slug."""
+    return await organization_service.update_slug(
+        session, authz.organization, body.slug, user=authz.auth_subject.subject
     )
 
 

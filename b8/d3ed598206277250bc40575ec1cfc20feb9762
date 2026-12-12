@@ -1,0 +1,9 @@
+clients/packages/cli/.oxlintrc.json
+  ai_agent 6-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "b8d3ed598206277250bc40575ec1cfc20feb9762",
+  "prompts": {}
+}

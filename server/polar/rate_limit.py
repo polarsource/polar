@@ -88,7 +88,7 @@ _BASE_RULES: dict[str, Sequence[Rule]] = {
         Rule(minute=6, hour=12, block_time=900, zone="customer-email-update"),
     ],
     "^/v1/customer-portal/license-keys/(validate|activate|deactivate)": [
-        Rule(second=3, block_time=60, zone="customer-license-key"),
+        Rule(second=20, minute=300, block_time=60, zone="customer-license-key"),
     ],
     "^/v1/customer-seats/claim/.+/stream": [
         Rule(minute=10, block_time=300, zone="seat-claim-stream"),

@@ -25,7 +25,7 @@ from polar.customer_portal.service.subscription import (
 from polar.customer_portal.service.subscription import (
     customer_subscription as customer_subscription_service,
 )
-from polar.enums import SubscriptionProrationBehavior
+from polar.enums import SubscriptionProrationBehavior, SubscriptionRecurringInterval
 from polar.exceptions import PolarRequestValidationError
 from polar.kit.pagination import PaginationParams
 from polar.models import (
@@ -541,6 +541,52 @@ class TestClearPendingUpdate:
         await save_fixture(updated)
 
         assert updated.pending_update is None
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="customer"))
+    async def test_clear_pending_version_switch(
+        self,
+        auth_subject: AuthSubject[Customer],
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        previous_version = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            external_id="pro",
+            is_current=False,
+        )
+        current_version = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            external_id="pro",
+        )
+        subscription = await create_active_subscription(
+            save_fixture,
+            product=previous_version,
+            customer=customer,
+        )
+        subscription_update, _ = generate_subscription_update(
+            subscription,
+            SubscriptionProrationBehavior.next_period,
+            product=current_version,
+        )
+        await save_fixture(subscription_update)
+        subscription.pending_update = subscription_update
+        await save_fixture(subscription)
+
+        with pytest.raises(PolarRequestValidationError) as exc_info:
+            await customer_subscription_service.update(
+                session,
+                subscription,
+                updates=CustomerSubscriptionUpdateClear(pending_update=None),
+            )
+
+        assert exc_info.value.errors()[0]["loc"] == ("body", "pending_update")
+        assert subscription.pending_update is subscription_update
 
     @pytest.mark.auth(AuthSubjectFixture(subject="customer"))
     async def test_clear_pending_update_no_pending(

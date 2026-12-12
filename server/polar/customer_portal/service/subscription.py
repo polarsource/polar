@@ -8,7 +8,7 @@ from sqlalchemy.orm import contains_eager, joinedload, selectinload
 from sqlalchemy.sql.elements import OrderByList
 
 from polar.auth.models import AuthSubject, Customer, Member
-from polar.exceptions import PolarError
+from polar.exceptions import PolarError, PolarRequestValidationError
 from polar.kit.db.postgres import AsyncSession
 from polar.kit.pagination import PaginationParams, paginate
 from polar.kit.services import ResourceServiceReader
@@ -227,6 +227,24 @@ class CustomerSubscriptionService(ResourceServiceReader[Subscription]):
                 )
 
         if isinstance(updates, CustomerSubscriptionUpdateClear):
+            # A catalog migration is the merchant's decision to move the subscription.
+            if await subscription_service.only_switches_product_version(
+                session, subscription
+            ):
+                raise PolarRequestValidationError(
+                    [
+                        {
+                            "type": "value_error",
+                            "loc": ("body", "pending_update"),
+                            "msg": (
+                                "This change moves the subscription to the latest "
+                                "version of its product and can't be cancelled."
+                            ),
+                            "input": None,
+                        }
+                    ]
+                )
+
             async with SubscriptionUpdateContext(
                 session, subscription, subscription_service
             ) as ctx:

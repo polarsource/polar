@@ -389,4 +389,5 @@ export interface LoadedConfig {
 export class BillingConfigError extends Data.TaggedError('BillingConfigError')<{
   message: string
   hint?: string | undefined
+  cause?: unknown
 }> {}

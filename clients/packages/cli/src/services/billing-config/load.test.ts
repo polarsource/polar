@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { BunServices } from '@effect/platform-bun'
 import { Effect, FileSystem } from 'effect'
+import type { BillingConfigError } from '@/schemas/BillingConfig'
 import { loader } from '@/services/billing-config/load'
 import { loadFailure } from '@/services/billing-config/languages/typescript'
 
@@ -54,8 +55,7 @@ const failure = (promise: Promise<unknown>) =>
     () => {
       throw new Error('expected failure')
     },
-    (error: unknown) =>
-      error as { _tag: string; message: string; hint?: string },
+    (error: unknown) => error as BillingConfigError,
   )
 
 describe('load', () => {

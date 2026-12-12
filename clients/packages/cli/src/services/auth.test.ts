@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'vitest'
 import { Effect, Redacted } from 'effect'
 import { AuthError } from '@/schemas/Auth'
-import { make } from '@/services/auth'
+import { Auth } from '@/services/auth'
 import { Credentials } from '@/services/credentials'
 import { CLIConfig } from '@/services/config'
 import { OAuth } from '@/services/oauth'
@@ -21,7 +21,7 @@ let override: string | undefined
 let environment: string | undefined
 
 const authEffect = () =>
-  make(
+  Auth.make(
     Effect.sync(() => override),
     Effect.sync(() => environment),
   ).pipe(

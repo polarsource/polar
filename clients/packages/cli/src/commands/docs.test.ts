@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
-import { Effect } from 'effect'
+import { Effect, Exit, Option } from 'effect'
 import { docs } from '@/commands/docs'
+import { DocsError } from '@/schemas/Docs'
 import { DOCS_MCP_URL } from '@/services/docs'
 import { runCli } from '@/utils/test-utils/cli'
 import { fakeHttp } from '@/utils/test-utils/http'
@@ -72,19 +73,14 @@ test('search fails with a DocsError when the search tool errors', async () => {
   })
   const { exit } = await run(['search', 'anything'], http)
 
-  expect(exit).toMatchObject({
-    _tag: 'Failure',
-    cause: {
-      reasons: [
-        {
-          error: {
-            _tag: 'DocsError',
-            message: 'Could not reach the Polar docs: boom',
-          },
-        },
-      ],
-    },
-  })
+  expect(Exit.findErrorOption(exit)).toEqual(
+    Option.some(
+      new DocsError({
+        message: 'Could not reach the Polar docs: boom',
+        hint: 'Browse them at https://polar.sh/docs',
+      }),
+    ),
+  )
 })
 
 test('read normalizes a docs URL and returns the page markdown', async () => {
@@ -111,14 +107,14 @@ test('read reports a missing page', async () => {
   })
   const { exit } = await run(['read', 'nope'], http)
 
-  expect(exit).toMatchObject({
-    _tag: 'Failure',
-    cause: {
-      reasons: [
-        { error: { _tag: 'DocsError', message: 'No Polar docs page at nope' } },
-      ],
-    },
-  })
+  expect(Exit.findErrorOption(exit)).toEqual(
+    Option.some(
+      new DocsError({
+        message: 'No Polar docs page at nope',
+        hint: 'Find the page with `polar docs search <query>`',
+      }),
+    ),
+  )
 })
 
 test('read refuses pages outside the docs', async () => {
@@ -126,7 +122,7 @@ test('read refuses pages outside the docs', async () => {
   const { exit } = await run(['read', 'https://example.com/docs/x'], http)
 
   expect(http.requests).toHaveLength(0)
-  expect(exit).toMatchObject({ _tag: 'Failure' })
+  expect(Exit.isFailure(exit)).toBe(true)
 })
 
 test('read reports a malformed URL as a DocsError', async () => {
@@ -134,17 +130,12 @@ test('read reports a malformed URL as a DocsError', async () => {
   const { exit } = await run(['read', 'https://exa mple.com'], http)
 
   expect(http.requests).toHaveLength(0)
-  expect(exit).toMatchObject({
-    _tag: 'Failure',
-    cause: {
-      reasons: [
-        {
-          error: {
-            _tag: 'DocsError',
-            message: 'Not a Polar docs page: https://exa mple.com',
-          },
-        },
-      ],
-    },
-  })
+  expect(Exit.findErrorOption(exit)).toEqual(
+    Option.some(
+      new DocsError({
+        message: 'Not a Polar docs page: https://exa mple.com',
+        hint: 'Pass a page from `polar docs search`, e.g. features/checkout/links',
+      }),
+    ),
+  )
 })

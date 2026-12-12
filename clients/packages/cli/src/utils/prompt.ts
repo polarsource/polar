@@ -1,6 +1,8 @@
-import { Console, Effect, Stdio } from 'effect'
+import { Console, Data, Effect, Stdio } from 'effect'
 import { Prompt } from 'effect/cli'
 import * as ui from '@/utils/ui'
+
+const Action = Data.taggedEnum<Prompt.ActionDefinition>()
 
 const theme = { prefix: `${ui.INDENT}?`, pointer: `${ui.INDENT}❯` }
 
@@ -55,12 +57,8 @@ const pickerAction = <A>(
   key: string,
 ): Prompt.Action<Picking, Array<A>> => {
   const count = options.choices.length
-  const next = (
-    change: Partial<Picking>,
-  ): Prompt.Action<Picking, Array<A>> => ({
-    _tag: 'NextFrame',
-    state: { ...state, ...change },
-  })
+  const next = (change: Partial<Picking>): Prompt.Action<Picking, Array<A>> =>
+    Action.NextFrame({ state: { ...state, ...change } })
   switch (key) {
     case 'up':
     case 'k':
@@ -81,16 +79,15 @@ const pickerAction = <A>(
       })
     case 'return':
     case 'enter':
-      return {
-        _tag: 'Submit',
+      return Action.Submit({
         value: options.choices
           .filter((_, index) => state.picked[index])
           .map((choice) => choice.value),
-      }
+      })
     case 'escape':
-      return { _tag: 'Submit', value: [] }
+      return Action.Submit({ value: [] })
     default:
-      return { _tag: 'Beep' }
+      return Action.Beep()
   }
 }
 
@@ -102,14 +99,15 @@ export const multiSelect = <A>(options: SelectOptions<A>) =>
         picked: options.choices.map((choice) => choice.selected === true),
       },
       {
-        render: (_, action) => {
-          if (action._tag === 'Submit') return Effect.succeed(ui.showCursor)
-          return Effect.succeed(
-            action._tag === 'NextFrame'
-              ? `${ui.hideCursor}${pickerFrame(options, action.state).join('\n')}`
-              : '',
-          )
-        },
+        render: (_, action) =>
+          Effect.succeed(
+            Action.$match(action, {
+              Beep: () => '',
+              NextFrame: ({ state }) =>
+                `${ui.hideCursor}${pickerFrame(options, state).join('\n')}`,
+              Submit: () => ui.showCursor,
+            }),
+          ),
         process: (input, state) =>
           Effect.succeed(pickerAction(options, state, input.key.name)),
         clear: (state) =>
@@ -134,17 +132,21 @@ export const interactive = Effect.gen(function* () {
 })
 
 const keyAction = (key: string): Prompt.Action<boolean, boolean> => {
-  if (key === 'y') return { _tag: 'Submit', value: true }
-  if (key === 'n' || key === 'escape') return { _tag: 'Submit', value: false }
-  return { _tag: 'Beep' }
+  if (key === 'y') return Action.Submit({ value: true })
+  if (key === 'n' || key === 'escape') return Action.Submit({ value: false })
+  return Action.Beep()
 }
 
 export const keypress = (frame: string) =>
   Prompt.Custom<boolean, boolean>(false, {
-    render: (_, action) => {
-      if (action._tag === 'NextFrame') return Effect.succeed(frame)
-      return Effect.succeed(action._tag === 'Submit' ? `${frame}\n` : '')
-    },
+    render: (_, action) =>
+      Effect.succeed(
+        Action.$match(action, {
+          Beep: () => '',
+          NextFrame: () => frame,
+          Submit: () => `${frame}\n`,
+        }),
+      ),
     process: (input) => Effect.succeed(keyAction(input.key.name)),
     clear: () => Effect.succeed(ui.clearLines(frame.split('\n').length)),
   })

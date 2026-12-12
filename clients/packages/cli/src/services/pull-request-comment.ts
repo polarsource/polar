@@ -1,4 +1,4 @@
-import { Data, Effect, FileSystem, Schema } from 'effect'
+import { Data, Effect, FileSystem, Predicate, Schema } from 'effect'
 import { HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http'
 import { Environment } from '@/services/api'
 
@@ -158,7 +158,7 @@ export const commentOnPullRequest = (key: string, body: string | undefined) =>
     } satisfies CommentResult
   }).pipe(
     Effect.mapError((cause) =>
-      cause._tag === 'PullRequestCommentError'
+      Predicate.isTagged(cause, 'PullRequestCommentError')
         ? cause
         : new PullRequestCommentError({
             message: `Could not comment on the pull request: ${cause.message}`,

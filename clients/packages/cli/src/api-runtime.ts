@@ -5,12 +5,21 @@ import {
   ApiRuntime,
   type ApiVersion,
 } from '@polar-sh/cli-commands'
-import { Console, Effect, Layer, Option, Result, Stdio, Terminal } from 'effect'
+import {
+  Console,
+  Effect,
+  Layer,
+  Option,
+  Predicate,
+  Result,
+  Stdio,
+  Terminal,
+} from 'effect'
 import { Prompt } from 'effect/cli'
 import { Organizations } from '@/services/organizations'
 import { Polar } from '@/services/polar'
 import { formatRecordPreview } from '@/utils/api-preview'
-import { selectFields } from '@/utils/fields'
+import { Selection, selectFields } from '@/utils/fields'
 import { printJson } from '@/utils/json'
 import * as ui from '@/utils/ui'
 
@@ -54,7 +63,7 @@ const print = (
       result,
       Option.getOrElse(fields ?? Option.none(), () => ''),
     )
-    if (selection._tag === 'Selected') {
+    if (Selection.$is('Selected')(selection)) {
       yield* Effect.sync(() => {
         for (const { field, parent, available } of selection.unmatched) {
           process.stderr.write(
@@ -142,7 +151,7 @@ export const layer = Layer.effect(
         )
         if (
           Result.isFailure(preview) &&
-          preview.failure._tag === 'AuthError' &&
+          Predicate.isTagged(preview.failure, 'AuthError') &&
           preview.failure.statusCode === 404
         ) {
           return yield* new ApiCommandError({

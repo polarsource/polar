@@ -1,4 +1,4 @@
-import { Effect, Schema, SchemaGetter } from 'effect'
+import { Effect, Predicate, Schema, SchemaGetter } from 'effect'
 import { HttpClient, HttpClientResponse } from 'effect/http'
 import type { ChildProcessSpawner } from 'effect/process'
 import {
@@ -212,7 +212,7 @@ const signedOut = (
   error: AgentSetupError | ExecTimeoutError,
 ) =>
   spec.login &&
-  error._tag === 'AgentSetupError' &&
+  Predicate.isTagged(error, 'AgentSetupError') &&
   SIGNED_OUT.test(error.hint ?? '')
     ? new AgentSetupError({
         message: `${spec.name} is not signed in`,

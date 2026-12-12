@@ -3,10 +3,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BunServices } from '@effect/platform-bun'
 import { afterAll, afterEach, describe, expect, test } from 'vitest'
-import { Effect, Exit, Layer } from 'effect'
+import { Effect, Exit, Layer, Option } from 'effect'
 import { FetchHttpClient } from 'effect/http'
 import { Environment } from '@/services/api'
-import { commentOnPullRequest } from '@/services/pull-request-comment'
+import {
+  commentOnPullRequest,
+  PullRequestCommentError,
+} from '@/services/pull-request-comment'
 import * as ui from '@/utils/ui'
 
 const MARKER = '<!-- polar-cli config%20plan%20org-1 -->'
@@ -182,26 +185,19 @@ describe('commentOnPullRequest', () => {
     const { requests, api } = github()
     const { GITHUB_TOKEN: _, ...env } = actions(api)
     const exit = await run(env)
-    expect(exit).toMatchObject({
-      cause: { reasons: [{ error: { _tag: 'PullRequestCommentError' } }] },
-    })
+    expect(Exit.findErrorOption(exit)).toEqual(
+      Option.some(expect.any(PullRequestCommentError)),
+    )
     expect(requests).toEqual([])
   })
 
   test('fails with a permissions hint when GitHub refuses', async () => {
     const { api } = github([], 403)
     const exit = await run(actions(api))
-    expect(exit).toMatchObject({
-      cause: {
-        reasons: [
-          {
-            error: {
-              _tag: 'PullRequestCommentError',
-              hint: expect.stringContaining('pull-requests: write'),
-            },
-          },
-        ],
-      },
+    const error = Option.getOrThrow(Exit.findErrorOption(exit))
+    expect(error).toBeInstanceOf(PullRequestCommentError)
+    expect(error).toMatchObject({
+      hint: expect.stringContaining('pull-requests: write'),
     })
   })
 })

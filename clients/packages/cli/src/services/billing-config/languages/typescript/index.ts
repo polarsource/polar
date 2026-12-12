@@ -283,19 +283,16 @@ export const typescript: Language = {
   load: (fs, file) =>
     Effect.gen(function* () {
       const source = yield* readSource(fs, file)
-      const exported = yield* Effect.tryPromise({
-        try: async () => {
-          const module = (await import(pathToFileURL(resolve(file)).href)) as {
-            default?: unknown
-          }
-          return typeof module.default === 'function'
-            ? ((await module.default()) as unknown)
-            : module.default
-        },
-        catch: (error) => error,
+      const exported = yield* Effect.tryPromise(async () => {
+        const module = (await import(pathToFileURL(resolve(file)).href)) as {
+          default?: unknown
+        }
+        return typeof module.default === 'function'
+          ? ((await module.default()) as unknown)
+          : module.default
       }).pipe(
         Effect.catch((error) =>
-          Effect.flip(loadFailure(fs, file, error, source)),
+          Effect.flip(loadFailure(fs, file, error.cause, source)),
         ),
       )
       const json = JSON.stringify(exported) as string | undefined

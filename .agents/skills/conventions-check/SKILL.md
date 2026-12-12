@@ -1,6 +1,6 @@
 ---
 name: conventions-check
-description: Check a diff against Polar's written conventions in server/AGENTS.md and clients/AGENTS.md — module structure, repository and service patterns, session types, auth dependencies, test organisation, Orbit Box usage, i18n placement. Use before opening a PR or when the user asks whether a change follows Polar's conventions.
+description: Check a diff against Polar's written conventions in server/AGENTS.md, clients/AGENTS.md and the orbit-ui skill — module structure, repository and service patterns, session types, auth dependencies, test organisation, Orbit Box usage, i18n placement. Use before opening a PR or when the user asks whether a change follows Polar's conventions.
 license: MIT
 metadata:
   author: polar
@@ -14,7 +14,8 @@ The handle is the **diff**. The evidence is a list of **places it breaks a rule 
 
 ## Rule
 
-`server/AGENTS.md` and `clients/AGENTS.md` are the source of truth. Read them in full before
+`server/AGENTS.md`, `clients/AGENTS.md` and, for UI, the `orbit-ui` skill
+(`.agents/skills/orbit-ui/SKILL.md`) are the source of truth. Read them in full before
 reviewing. Do not work from memory, and do not invent a rule that is not in those files. If
 you want to flag something they do not cover, put it under Question.
 

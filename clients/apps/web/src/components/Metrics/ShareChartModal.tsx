@@ -142,10 +142,15 @@ export const ShareChartModal = ({
   }
 
   const shareImage = async (file: File) => {
+    const share = navigator.share({ files: [file] })
+    setPendingAction('download')
+
     try {
-      await navigator.share({ files: [file] })
+      await share
     } catch (error) {
       if (!isAbortError(error)) reportFailure(error)
+    } finally {
+      setPendingAction(null)
     }
   }
 

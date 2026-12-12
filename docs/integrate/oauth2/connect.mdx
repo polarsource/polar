@@ -42,7 +42,17 @@ The parameters follow the [OpenID Connect specification](https://openid.net/spec
   Optional. Makes the user pick exactly one organization on the consent screen, so the token is limited to it.
 </ParamField>
 
+<ParamField path="prompt" type="string">
+  Optional. Controls whether Polar shows the consent screen:
+
+  - Omitted: shows it the first time. If the user has already approved the requested scopes for your client, Polar skips it and reuses their earlier choices, including the organizations they picked.
+  - `consent`: always shows it, so the user can pick different organizations. Their new choices replace the earlier ones.
+  - `none`: never shows it. If the user isn't signed in or hasn't approved the requested scopes yet, Polar redirects to your `redirect_uri` with a `login_required` or `consent_required` error.
+</ParamField>
+
 The user sees a consent screen listing the scopes you asked for. When they approve, Polar redirects them to your `redirect_uri` with a one-time `code` in the query string.
+
+To let a user reconnect with a different organization, send them to the authorization URL with `prompt=consent`.
 
 Polar issues **user-scoped** access tokens, tied to the user who approved access. On the consent screen, the user can limit the token to specific organizations. By default it can access all of their organizations, including ones they join later. Access always follows the user's current membership: if they leave an organization, the token loses access to it. To see which organizations a token is limited to, [introspect it](/api-reference/current/oauth2/introspect-token). The `organizations` array in the response is empty when the token isn't limited.
 

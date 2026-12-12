@@ -1,4 +1,4 @@
-import { Effect, Option } from 'effect'
+import { Effect, Option, Predicate } from 'effect'
 import { Command, Flag, Prompt } from 'effect/cli'
 import type { ActiveOrganization } from '@/schemas/Auth'
 import {
@@ -237,7 +237,7 @@ export const publish = Command.make('publish', {
                   ),
                   Effect.catchIf(
                     (error) =>
-                      error._tag === 'BillingConfigError' &&
+                      Predicate.isTagged(error, 'BillingConfigError') &&
                       error.message === NO_CONFIG_FILE &&
                       Option.isNone(file),
                     () =>

@@ -38,14 +38,16 @@ export const layer = Layer.effect(
     const file = path.join(directory, 'config.json')
     const read = Effect.gen(function* () {
       const content = yield* fs.readFileString(file).pipe(
-        Effect.catch((error) =>
-          error.reason._tag === 'NotFound'
-            ? Effect.void
-            : Effect.fail(
-                new AuthError({
-                  message: `Unable to read ${file}. Check its permissions.`,
-                }),
-              ),
+        Effect.catchReason(
+          'PlatformError',
+          'NotFound',
+          () => Effect.void,
+          () =>
+            Effect.fail(
+              new AuthError({
+                message: `Unable to read ${file}. Check its permissions.`,
+              }),
+            ),
         ),
       )
       if (content === undefined) return undefined

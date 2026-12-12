@@ -1,3 +1,4 @@
+import { Predicate } from 'effect'
 import { CliError, CliOutput } from 'effect/cli'
 
 const GUESSED = new Map([
@@ -16,7 +17,7 @@ const GUESSED = new Map([
 ])
 
 const suggestGuessed = (error: CliError.CliError) => {
-  if (error._tag !== 'UnknownSubcommand') return error
+  if (!Predicate.isTagged(error, 'UnknownSubcommand')) return error
   const intended = GUESSED.get(
     [...(error.parent ?? []).slice(1), error.subcommand].join(' '),
   )

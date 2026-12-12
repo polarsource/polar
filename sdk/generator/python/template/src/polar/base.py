@@ -469,6 +469,16 @@ class PolarAsyncBase:
         result: CustomerMeterList = parse_response_json(response, CustomerMeterList)
         return result.items[0] if result.items else None
 
+    async def _register(self, event: typing.Any) -> None:
+        if self.outpost is None:
+            return
+        from {{ module_name }}.outpost.errors import PolarOutpostError
+
+        try:
+            await self.outpost.register(event)
+        except PolarOutpostError:
+            pass
+
     async def _benefit(
         self,
         *,

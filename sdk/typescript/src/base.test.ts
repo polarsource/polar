@@ -168,6 +168,41 @@ test("checks a benefit from Outpost, and with Polar's grants while Outpost is no
   }
 });
 
+test("applies a webhook event through Outpost, and drops it while Redis is out of reach", async () => {
+  vi.spyOn(Outpost.prototype, "start").mockImplementation(async function (this: Outpost) {
+    return this;
+  });
+  vi.spyOn(Outpost.prototype, "close").mockResolvedValue(undefined);
+  const register = vi
+    .spyOn(Outpost.prototype, "register")
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(new UnavailableRedisError());
+  const polar = createJanuaryClient({
+    accessToken: "token",
+    eventQueue: null,
+    outpost: outpost({ redis: "redis://localhost" }),
+  });
+  const event = { type: "customer.updated" } as Parameters<typeof polar.register>[0];
+  try {
+    await polar.register(event);
+    expect(register).toHaveBeenCalledWith(event);
+    await expect(polar.register(event)).resolves.toBeUndefined();
+  } finally {
+    await polar.close();
+  }
+});
+
+test("applies no webhook event when Outpost is off", async () => {
+  const register = vi.spyOn(Outpost.prototype, "register");
+  const polar = createJanuaryClient({ accessToken: "token", eventQueue: null });
+  try {
+    await polar.register({ type: "customer.updated" } as Parameters<typeof polar.register>[0]);
+    expect(register).not.toHaveBeenCalled();
+  } finally {
+    await polar.close();
+  }
+});
+
 import { createPolar as createOctoberClient } from "./2026-10";
 
 test.skip("type-checks meter selectors by API version", () => {

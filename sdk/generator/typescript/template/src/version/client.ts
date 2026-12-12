@@ -2,6 +2,9 @@ import { ClientBase, ClientOptions, resolveBaseUrl, type RequestOptions } from "
 import type { ActorInput,{% if benefit_checks %} BenefitSelector,{% endif %} Actor as MeteringActor } from "../metering/actor";
 import { PolarEventClient, type PolarEventOptions } from "../metering/client";
 import { parseEventMetadata, type EventInput, type TrackedEventInput } from "../metering/event";
+{% if state_webhooks %}
+import type { WebhookPayload } from "./webhooks";
+{% endif %}
 import type { CatalogReferences, HasCatalogReferences, NoConfig,{% if meter_selectors.values() | selectattr("catalog_reference") | first %} CatalogReference,{% endif %} References, CatalogReferencesOf } from "../references";
 {% for service in api.services %}
 import { create{{ service.name }}Service } from "./services/{{ service.name | snake }}";
@@ -111,6 +114,9 @@ export function createPolar<Config extends HasCatalogReferences | undefined = un
     meter: (input: CustomerSelector & MeterSelector<CatalogReferencesOf<Config>>) => events.meter(input),
 {% if benefit_checks %}
     benefit: (input: ActorInput & BenefitSelector) => events.benefit(input),
+{% endif %}
+{% if state_webhooks %}
+    register: (event: WebhookPayload) => events.register(event),
 {% endif %}
     flush: events.flush.bind(events),
     close: events.close.bind(events),

@@ -15,7 +15,7 @@ import { RedisEventQueue } from "../metering/queue/redis";
 import { UnknownMeterError } from "../metering/errors";
 import { NotReadyError } from "./index";
 import { createPolar } from "../{{ (ir.versions[-2] | default(ir.versions[0])).version }}/client";
-import { Outpost, outpost, type OutpostOptions, isSampled, TELEMETRY_ENV } from "./client";
+import { Outpost, outpost, type OutpostOptions, grantsSnapshots, isSampled, TELEMETRY_ENV } from "./client";
 import { PolarOutpostError, UnavailableRedisError } from "./errors";
 import { consumedUnits, decodeState } from "./state";
 import { BUCKET_SIZE, getBucketStart, hashUniqueValue, type Reducer } from "./reducer";
@@ -29,6 +29,7 @@ import {
 } from "./scripts";
 import { SAMPLE_RATE_ATTRIBUTE } from "./telemetry";
 import { startRedisServer, type RedisServer } from "./testing";
+import stateWebhooks from "./state_webhooks.json";
 
 const { exported, metrics } = vi.hoisted(() => ({
   exported: [] as ReadableSpan[],
@@ -3164,5 +3165,98 @@ describe("a customer's benefit grants", () => {
   it("reads a customer Polar has no snapshot of as not ready", async () => {
     await redis.hset(missing, "retry_at", "123");
     expect(await read("id:pro")).toEqual(["123", null, null, null, null, null]);
+  });
+});
+
+describe("a customer's state webhook", () => {
+  const key = "outpost:v1:org-1:grants:external:alice";
+  const stateChanged = (
+    stateVersion: number,
+    grants: Record<string, unknown>[],
+    data: Record<string, unknown> = {},
+  ) => ({
+    ...stateWebhooks.event,
+    state_version: stateVersion,
+    data: {
+      ...stateWebhooks.event.data,
+      ...data,
+      granted_benefits: grants.map((grant) => ({ ...stateWebhooks.grant, ...grant })),
+    },
+  });
+  const check = async (outpost: Outpost, benefit_id: string) =>
+    (await outpost.benefit({ ...customer, benefit_id })) !== null;
+  const pro = { id: "pro", external_id: null, member_id: null, external_member_id: null };
+
+  it.each(stateWebhooks.cases)("maps $name to its grants snapshots", ({ data, grants, snapshots }) => {
+    expect(grantsSnapshots(stateChanged(stateWebhooks.event.state_version, grants, data))).toEqual(snapshots);
+  });
+
+  it("grants a benefit to a customer Outpost holds, without asking Polar", async () => {
+    benefitGrants = [];
+    const outpost = await start();
+    expect(await check(outpost, "pro")).toBe(false);
+    await outpost.register(stateChanged(2, [{}]));
+    expect(await check(outpost, "pro")).toBe(true);
+    expect(benefitGrantsRequests).toHaveLength(1);
+  });
+
+  it("revokes a benefit at once", async () => {
+    benefitGrants = [pro];
+    const outpost = await start();
+    expect(await check(outpost, "pro")).toBe(true);
+    await outpost.register(stateChanged(2, []));
+    expect(await check(outpost, "pro")).toBe(false);
+  });
+
+  it("ignores a state older than the one Outpost holds", async () => {
+    benefitGrants = [];
+    const outpost = await start();
+    expect(await check(outpost, "pro")).toBe(false);
+    await outpost.register(stateChanged(3, [{}]));
+    await outpost.register(stateChanged(2, []));
+    expect(await check(outpost, "pro")).toBe(true);
+  });
+
+  it("keeps a webhook's state over an older pulled change", async () => {
+    benefitGrants = [];
+    const outpost = await start();
+    expect(await check(outpost, "pro")).toBe(false);
+    await outpost.register(stateChanged(3, [{}]));
+    grantChanges.push({
+      customer_id: null,
+      external_customer_id: "alice",
+      customer_exists: true,
+      version: 2,
+      benefits: [],
+    });
+    await outpost["pull"]();
+    expect(await check(outpost, "pro")).toBe(true);
+  });
+
+  it("drops the grants of a deleted customer", async () => {
+    benefitGrants = [pro];
+    const outpost = await start();
+    expect(await check(outpost, "pro")).toBe(true);
+    await outpost.register(stateChanged(2, [{}], { deleted_at: "2026-12-10T12:00:00Z" }));
+    expect(await redis.exists(key)).toBe(0);
+    expect(await check(outpost, "pro")).toBe(false);
+  });
+
+  it("leaves a customer nobody here read to its first fetch", async () => {
+    benefitGrants = [];
+    const outpost = await start();
+    await outpost.register(stateChanged(2, [{}]));
+    expect(await redis.exists(key)).toBe(0);
+  });
+
+  it("refuses a state sent before API version 2027-01, which carries no state version", async () => {
+    const outpost = await start();
+    const { state_version: _, ...event } = stateChanged(2, []);
+    await expect(outpost.register(event)).rejects.toThrow("2027-01");
+  });
+
+  it("ignores any other event", async () => {
+    const outpost = await start();
+    await expect(outpost.register({ type: "customer.updated" })).resolves.toBeUndefined();
   });
 });

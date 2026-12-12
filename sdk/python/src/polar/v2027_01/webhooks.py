@@ -315,6 +315,9 @@ class WebhookCustomerStateChangedPayload:
 
     data: CustomerState
 
+    state_version: int
+    """When Polar began reading this state, in microseconds since the Unix epoch. A payload with a lower state version holds an older state."""
+
 
 @dataclasses.dataclass(kw_only=True, slots=True)
 class WebhookCustomerUpdatedPayload:

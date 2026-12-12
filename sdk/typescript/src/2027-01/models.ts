@@ -12602,6 +12602,14 @@ export interface CustomerStateBenefitGrant {
    */
   external_benefit_id: string | null;
   /**
+   * The ID of the member holding this grant, or `None` for a grant to the whole customer.
+   */
+  member_id: string | null;
+  /**
+   * The external ID of the member holding this grant, if any. `None` for a grant to the whole customer.
+   */
+  external_member_id: string | null;
+  /**
    * The type of the benefit concerned by this grant.
    */
   benefit_type: BenefitType;

@@ -23,6 +23,7 @@ interface OutpostBackend {
   actor(input: MeterInput): Promise<void>;
   meter(input: Record<string, string | undefined>): Promise<CustomerMeter | null>;
   benefit(input: ActorInput & BenefitSelector): Promise<GrantedBenefit | null>;
+  register(event: { type: string }): Promise<void>;
   flush(): Promise<void>;
   onAck(events: EventInput[]): Promise<void>;
   onRejected(events: EventInput[], reason: DropReason): Promise<void>;
@@ -198,6 +199,26 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
         if (!isUnavailable(error)) throw error;
       }
       return await this.grantedBenefit(input);
+    } finally {
+      if (--this.activeOperations === 0) this.onDrained?.();
+    }
+  }
+
+  /**
+   * Apply a webhook event Polar sent, already checked with `validateEvent`, to Outpost: a
+   * `customer.state_changed` updates the customer's benefits before the next pull.
+   *
+   * Without Outpost, or while Redis is out of reach, it does nothing: the pull catches up.
+   *
+   * @throws TypeError if a `customer.state_changed` comes from an API version before 2027-01.
+   */
+  async register(event: { type: string }): Promise<void> {
+    this.begin();
+    try {
+      const outpost = await this.startOutpost();
+      await outpost?.register(event);
+    } catch (error) {
+      if (!isUnavailable(error)) throw error;
     } finally {
       if (--this.activeOperations === 0) this.onDrained?.();
     }

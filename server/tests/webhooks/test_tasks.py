@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, Mock
 
 import httpx2
 import pytest
+from dramatiq import Retry
 from pytest_mock import MockerFixture
 
 from polar.config import settings
@@ -18,10 +19,13 @@ from polar.models import (
 )
 from polar.models.webhook_endpoint import WebhookEventType
 from polar.postgres import AsyncSession
+from polar.redis import Redis
 from polar.subscription.schemas import Subscription as SubscriptionSchema
 from polar.version import CURRENT_API_VERSION
+from polar.webhook.repository import WebhookDeliveryRepository
 from polar.webhook.service import webhook as webhook_service
 from polar.webhook.tasks import (
+    _rate_limit_key,
     _signing_secrets,
     _webhook_event_failed_debounce_key,
     _webhook_event_send,
@@ -156,6 +160,60 @@ class TestWebhookEventSend:
             webhook_event_id=event.id,
             webhook_endpoint_id=webhook_endpoint_mcp.id,
         )
+
+    async def test_rate_limited_sets_cooldown(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        http_mocks: dict[tuple[str, str], Mock],
+        webhook_endpoint_organization: WebhookEndpoint,
+        save_fixture: SaveFixture,
+    ) -> None:
+        event = WebhookEvent(
+            webhook_endpoint=webhook_endpoint_organization,
+            type=WebhookEventType.customer_created,
+            api_version=CURRENT_API_VERSION,
+            payload='{"foo":"bar"}',
+        )
+        await save_fixture(event)
+        http_mocks["POST", webhook_endpoint_organization.url] = Mock(
+            return_value=httpx2.Response(429, headers={"Retry-After": "120"})
+        )
+
+        with pytest.raises(Retry):
+            await _webhook_event_send(session, webhook_event_id=event.id)
+
+        assert await redis.ttl(_rate_limit_key(webhook_endpoint_organization)) == 120
+
+    async def test_cooldown_defers_without_sending(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        http_mocks: dict[tuple[str, str], Mock],
+        webhook_endpoint_organization: WebhookEndpoint,
+        save_fixture: SaveFixture,
+    ) -> None:
+        event = WebhookEvent(
+            webhook_endpoint=webhook_endpoint_organization,
+            type=WebhookEventType.customer_created,
+            api_version=CURRENT_API_VERSION,
+            payload='{"foo":"bar"}',
+        )
+        await save_fixture(event)
+        route = http_mocks["POST", webhook_endpoint_organization.url] = Mock(
+            return_value=httpx2.Response(200)
+        )
+        await redis.set(_rate_limit_key(webhook_endpoint_organization), 1, ex=60)
+
+        with pytest.raises(Retry) as exc_info:
+            await _webhook_event_send(session, webhook_event_id=event.id)
+
+        delay = exc_info.value.delay
+        assert delay is not None
+        assert 0 < delay <= 60_000
+        route.assert_not_called()
+        delivery_repository = WebhookDeliveryRepository.from_session(session)
+        assert await delivery_repository.count_by_event(event.id) == 0
 
 
 @pytest.mark.anyio

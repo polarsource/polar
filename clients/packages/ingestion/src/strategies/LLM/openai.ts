@@ -12,7 +12,7 @@ export type LLMStrategyOpenAI = FetchClient & {
 export const isOpenAI = (model: object): model is LLMStrategyOpenAI =>
   'responses' in model && 'withOptions' in model
 
-const Tokens = Schema.optional(Schema.NullOr(Schema.Number))
+const Tokens = Schema.optional(Schema.NullOr(Schema.Finite))
 
 const InputTokensDetails = Schema.optional(
   Schema.NullOr(
@@ -35,17 +35,17 @@ const OpenAIPayload = Schema.Struct({
   model: Schema.optional(Schema.String),
   usage: Schema.Union([
     Schema.Struct({
-      prompt_tokens: Schema.Number,
-      completion_tokens: Schema.Number,
-      total_tokens: Schema.optional(Schema.Number),
+      prompt_tokens: Schema.Finite,
+      completion_tokens: Schema.Finite,
+      total_tokens: Schema.optional(Schema.Finite),
       prompt_tokens_details: InputTokensDetails,
       completion_tokens_details: OutputTokensDetails,
       ...Cost,
     }),
     Schema.Struct({
-      input_tokens: Schema.Number,
-      output_tokens: Schema.Number,
-      total_tokens: Schema.optional(Schema.Number),
+      input_tokens: Schema.Finite,
+      output_tokens: Schema.Finite,
+      total_tokens: Schema.optional(Schema.Finite),
       input_tokens_details: InputTokensDetails,
       output_tokens_details: OutputTokensDetails,
       ...Cost,

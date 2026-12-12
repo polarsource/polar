@@ -1512,6 +1512,9 @@ importers:
       '@aws-sdk/client-s3':
         specifier: ^3.1181.0
         version: 3.1181.0
+      '@effect/tsgo':
+        specifier: 'catalog:'
+        version: 0.76.2
       '@opentelemetry/api':
         specifier: ^1.9.1
         version: 1.9.1

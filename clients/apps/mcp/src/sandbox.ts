@@ -50,9 +50,8 @@ export class Sandbox extends Context.Service<
     ) => Effect.Effect<string, ToolError, RequestLog>
   }
 >()('mcp/Sandbox') {
-  static layer(loader: Env['LOADER']) {
-    return Layer.succeed(
-      Sandbox,
+  static readonly make = (loader: Env['LOADER']) =>
+    Effect.succeed(
       Sandbox.of({
         run: Effect.fn('Sandbox.run')(function* ({
           code,
@@ -161,5 +160,7 @@ export default class Sandbox extends WorkerEntrypoint {
         }),
       }),
     )
-  }
+
+  static readonly layer = (loader: Env['LOADER']) =>
+    Layer.effect(this, this.make(loader))
 }

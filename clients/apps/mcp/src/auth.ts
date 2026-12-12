@@ -45,60 +45,59 @@ export class Auth extends Context.Service<
     ) => Effect.Effect<Caller | undefined, AuthUnavailable>
   }
 >()('mcp/Auth') {
-  static readonly layer = Layer.effect(
-    Auth,
-    Effect.gen(function* () {
-      const client = yield* HttpClient.HttpClient
-      // Only settled validations are shared: workerd cancels a request that
-      // waits on a lookup still in flight in another request as hung.
-      const validated = new Map<string, { until: number; caller: Caller }>()
+  static readonly make = Effect.gen(function* () {
+    const client = yield* HttpClient.HttpClient
+    // Only settled validations are shared: workerd cancels a request that
+    // waits on a lookup still in flight in another request as hung.
+    const validated = new Map<string, { until: number; caller: Caller }>()
 
-      const authenticate = Effect.fn('Auth.authenticate')(function* (
-        apiUrl: string,
-        token: string,
-      ) {
-        const path = VALIDATION_PATHS.find(([prefix]) =>
-          token.startsWith(prefix),
-        )?.[1]
-        if (!path) {
-          return undefined
-        }
-        const key = `${apiUrl} ${token}`
-        const now = yield* Clock.currentTimeMillis
-        const cached = validated.get(key)
-        if (cached && cached.until > now) {
-          return cached.caller
-        }
-        const response = yield* client
-          .get(`${apiUrl}${path}`, {
-            headers: { Authorization: `Bearer ${token}` },
-          })
-          .pipe(Effect.mapError((cause) => new AuthUnavailable({ cause })))
-        const { status } = response
-        if (status === 401) {
-          return undefined
-        }
-        if (status !== 403 && (status < 200 || status >= 300)) {
-          return yield* new AuthUnavailable({
-            cause: new Error(`${path} returned ${status}`),
-          })
-        }
-        const body =
-          status === 403
-            ? undefined
-            : yield* response.json.pipe(Effect.orElseSucceed(() => undefined))
-        const caller: Caller = { account: accountOf(token, body) }
-        validated.delete(key)
-        if (validated.size >= MAX_CACHED_TOKENS) {
-          validated.delete(validated.keys().next().value!)
-        }
-        validated.set(key, { until: now + VALIDATION_TTL_MILLIS, caller })
-        return caller
-      })
+    const authenticate = Effect.fn('Auth.authenticate')(function* (
+      apiUrl: string,
+      token: string,
+    ) {
+      const path = VALIDATION_PATHS.find(([prefix]) =>
+        token.startsWith(prefix),
+      )?.[1]
+      if (!path) {
+        return undefined
+      }
+      const key = `${apiUrl} ${token}`
+      const now = yield* Clock.currentTimeMillis
+      const cached = validated.get(key)
+      if (cached && cached.until > now) {
+        return cached.caller
+      }
+      const response = yield* client
+        .get(`${apiUrl}${path}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        .pipe(Effect.mapError((cause) => new AuthUnavailable({ cause })))
+      const { status } = response
+      if (status === 401) {
+        return undefined
+      }
+      if (status !== 403 && (status < 200 || status >= 300)) {
+        return yield* new AuthUnavailable({
+          cause: new Error(`${path} returned ${status}`),
+        })
+      }
+      const body =
+        status === 403
+          ? undefined
+          : yield* response.json.pipe(Effect.orElseSucceed(() => undefined))
+      const caller: Caller = { account: accountOf(token, body) }
+      validated.delete(key)
+      if (validated.size >= MAX_CACHED_TOKENS) {
+        validated.delete(validated.keys().next().value!)
+      }
+      validated.set(key, { until: now + VALIDATION_TTL_MILLIS, caller })
+      return caller
+    })
 
-      return Auth.of({ authenticate })
-    }),
-  )
+    return Auth.of({ authenticate })
+  })
+
+  static readonly layer = Layer.effect(this, this.make)
 }
 
 export const getBearerToken = (request: Request) => {

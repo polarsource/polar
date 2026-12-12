@@ -34,7 +34,7 @@ import {
   StripeElementsOptionsMode,
   StripePaymentElementChangeEvent,
 } from '@stripe/stripe-js'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   UseFormReturn,
   WatchObserver,
@@ -119,7 +119,8 @@ const BaseCheckoutForm = ({
   const interval = hasProductCheckout(checkout)
     ? checkout.product.recurring_interval
     : null
-  const { control, handleSubmit, watch, clearErrors, resetField } = form
+  const { control, handleSubmit, watch, clearErrors, resetField, getValues } =
+    form
   const { errors } = useFormState({ control })
 
   const { trialUnavailable } = useCheckoutForm()
@@ -137,6 +138,31 @@ const BaseCheckoutForm = ({
     control,
     name: 'customer_billing_address.country',
   })
+  const billingAddressChanged = useRef(false)
+  const sendBillingAddress = useCallback(async () => {
+    const customerBillingAddress = getValues('customer_billing_address')
+    if (!billingAddressChanged.current || !customerBillingAddress?.country) {
+      return
+    }
+    billingAddressChanged.current = false
+    clearErrors('customer_billing_address')
+    try {
+      await update({
+        customer_billing_address: {
+          ...customerBillingAddress,
+          country: customerBillingAddress.country,
+        },
+      })
+    } catch {
+      /* API errors handled by provider */
+    }
+  }, [getValues, clearErrors, update])
+  // Catches values filled without a blur, e.g. browser autofill
+  const debouncedSendBillingAddress = useDebouncedCallback(
+    sendBillingAddress,
+    1000,
+  )
+
   const watcher: WatchObserver<schemas['CheckoutUpdatePublic']> = useCallback(
     async (value, { name }) => {
       if (!name) {
@@ -172,19 +198,21 @@ const BaseCheckoutForm = ({
             resetField('customer_tax_id', { defaultValue: '' })
           }
         }
-        // Update other address fields
       } else if (name.startsWith('customer_billing_address')) {
-        const { customer_billing_address: customerBillingAddress } = value
-        if (customerBillingAddress && customerBillingAddress.country) {
-          payload = {
-            ...payload,
-            customer_billing_address: {
-              ...customerBillingAddress,
-              country: customerBillingAddress.country,
-            },
-          }
-          clearErrors('customer_billing_address')
+        billingAddressChanged.current = true
+        const { country: addressCountry, state } =
+          value.customer_billing_address ?? {}
+        const isPickedState =
+          name === 'customer_billing_address.state' &&
+          !!state &&
+          !!addressCountry &&
+          COUNTRIES_WITH_FIXED_STATE_OPTIONS.includes(addressCountry)
+        if (isPickedState) {
+          await sendBillingAddress()
+        } else {
+          debouncedSendBillingAddress()
         }
+        return
       }
 
       if (Object.keys(payload).length === 0) {
@@ -197,9 +225,16 @@ const BaseCheckoutForm = ({
         /* API errors handled by provider */
       }
     },
-    [checkout, clearErrors, country, resetField, update],
+    [
+      checkout,
+      clearErrors,
+      country,
+      resetField,
+      update,
+      sendBillingAddress,
+      debouncedSendBillingAddress,
+    ],
   )
-  const debouncedWatcher = useDebouncedCallback(watcher, 500)
 
   const captureContact = useCallback(
     async (name: ContactField, value: string) => {
@@ -237,9 +272,9 @@ const BaseCheckoutForm = ({
   )
 
   useEffect(() => {
-    const subscription = watch(debouncedWatcher)
+    const subscription = watch(watcher)
     return () => subscription.unsubscribe()
-  }, [watch, debouncedWatcher])
+  }, [watch, watcher])
 
   const taxId = useWatch({ control, name: 'customer_tax_id' })
   const addTaxID = useCallback(async () => {
@@ -466,6 +501,10 @@ const BaseCheckoutForm = ({
                                 )}
                                 {...field}
                                 value={field.value || ''}
+                                onBlur={() => {
+                                  field.onBlur()
+                                  void sendBillingAddress()
+                                }}
                               />
                               <FormMessage />
                             </>
@@ -497,6 +536,10 @@ const BaseCheckoutForm = ({
                                 )}
                                 {...field}
                                 value={field.value || ''}
+                                onBlur={() => {
+                                  field.onBlur()
+                                  void sendBillingAddress()
+                                }}
                               />
                               <FormMessage />
                             </>
@@ -544,6 +587,10 @@ const BaseCheckoutForm = ({
                                     )}
                                     {...field}
                                     value={field.value || ''}
+                                    onBlur={() => {
+                                      field.onBlur()
+                                      void sendBillingAddress()
+                                    }}
                                   />
                                   <FormMessage />
                                 </div>
@@ -575,6 +622,10 @@ const BaseCheckoutForm = ({
                                     )}
                                     {...field}
                                     value={field.value || ''}
+                                    onBlur={() => {
+                                      field.onBlur()
+                                      void sendBillingAddress()
+                                    }}
                                   />
                                   <FormMessage />
                                 </div>
@@ -608,6 +659,10 @@ const BaseCheckoutForm = ({
                                   country={country}
                                   value={field.value || ''}
                                   onChange={field.onChange}
+                                  onBlur={() => {
+                                    field.onBlur()
+                                    void sendBillingAddress()
+                                  }}
                                   placeholder={
                                     usesStateLabel(country)
                                       ? t('checkout.form.billingAddress.state')

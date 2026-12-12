@@ -3193,6 +3193,140 @@ class TestCheckoutLinkCreate:
         assert checkout.min_seats is None
         assert checkout.max_seats is None
 
+    async def test_query_prefill_seats(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product_seat_based_with_min_max: Product,
+    ) -> None:
+        price = product_seat_based_with_min_max.prices[0]
+        assert isinstance(price, ProductPriceSeatUnit)
+        checkout_link = await create_checkout_link(
+            save_fixture, products=[product_seat_based_with_min_max]
+        )
+
+        checkout = await checkout_service.checkout_link_create(
+            session, checkout_link, query_prefill={"seats": "5"}
+        )
+
+        assert checkout.seats == 5
+        assert checkout.min_seats is None
+        assert checkout.max_seats is None
+        assert checkout.amount == price.calculate_amount(5)
+
+    @pytest.mark.parametrize("seats", ["1", "21", "abc", "5.5"])
+    async def test_query_prefill_seats_invalid(
+        self,
+        seats: str,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product_seat_based_with_min_max: Product,
+    ) -> None:
+        price = product_seat_based_with_min_max.prices[0]
+        assert isinstance(price, ProductPriceSeatUnit)
+        checkout_link = await create_checkout_link(
+            save_fixture, products=[product_seat_based_with_min_max]
+        )
+
+        checkout = await checkout_service.checkout_link_create(
+            session, checkout_link, query_prefill={"seats": seats}
+        )
+
+        assert checkout.seats == price.get_minimum_seats()
+
+    async def test_query_prefill_seats_ignored_with_seat_lock(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product_seat_based_with_min_max: Product,
+    ) -> None:
+        checkout_link = await create_checkout_link(
+            save_fixture, products=[product_seat_based_with_min_max], seats=5
+        )
+
+        checkout = await checkout_service.checkout_link_create(
+            session, checkout_link, query_prefill={"seats": "10"}
+        )
+
+        assert checkout.seats == 5
+        assert checkout.min_seats == 5
+        assert checkout.max_seats == 5
+
+    async def test_query_prefill_seats_above_cap_ignored(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product_seat_based: Product,
+    ) -> None:
+        price = product_seat_based.prices[0]
+        assert isinstance(price, ProductPriceSeatUnit)
+        assert price.get_maximum_seats() is None
+        checkout_link = await create_checkout_link(
+            save_fixture, products=[product_seat_based]
+        )
+
+        checkout = await checkout_service.checkout_link_create(
+            session, checkout_link, query_prefill={"seats": "10001"}
+        )
+
+        assert checkout.seats == price.get_minimum_seats()
+
+    async def test_query_prefill_units_above_cap_ignored(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product_unit_based: Product,
+    ) -> None:
+        price = product_unit_based.prices[0]
+        assert isinstance(price, ProductPriceUnit)
+        assert price.get_maximum_units() is None
+        checkout_link = await create_checkout_link(
+            save_fixture, products=[product_unit_based]
+        )
+
+        checkout = await checkout_service.checkout_link_create(
+            session, checkout_link, query_prefill={"units": "3000000000"}
+        )
+
+        assert checkout.units == price.get_minimum_purchasable_units()
+
+    async def test_query_prefill_units(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product_unit_based_with_min: Product,
+    ) -> None:
+        checkout_link = await create_checkout_link(
+            save_fixture, products=[product_unit_based_with_min]
+        )
+
+        checkout = await checkout_service.checkout_link_create(
+            session, checkout_link, query_prefill={"units": "7"}
+        )
+
+        assert checkout.units == 7
+        assert checkout.min_units is None
+        assert checkout.max_units is None
+        assert checkout.amount == 7 * 2900
+
+    @pytest.mark.parametrize("units", ["4", "101", "abc"])
+    async def test_query_prefill_units_invalid(
+        self,
+        units: str,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product_unit_based_with_min: Product,
+    ) -> None:
+        checkout_link = await create_checkout_link(
+            save_fixture, products=[product_unit_based_with_min]
+        )
+
+        checkout = await checkout_service.checkout_link_create(
+            session, checkout_link, query_prefill={"units": units}
+        )
+
+        assert checkout.units == 5
+
     async def test_valid_with_discount(
         self,
         save_fixture: SaveFixture,

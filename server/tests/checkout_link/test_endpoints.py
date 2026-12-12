@@ -448,6 +448,18 @@ class TestRedirect:
         assert response.status_code == 307
         assert CHECKOUT_CLIENT_SECRET_PREFIX in response.headers["location"]
 
+    async def test_quantity_prefill_not_forwarded(
+        self, client: AsyncClient, checkout_link: CheckoutLink
+    ) -> None:
+        response = await client.get(
+            f"/v1/checkout-links/{checkout_link.client_secret}/redirect",
+            params={"seats": "5", "units": "5"},
+        )
+
+        assert response.status_code == 307
+        assert "seats" not in response.headers["location"]
+        assert "units" not in response.headers["location"]
+
     @pytest.mark.parametrize("product_id", ["", "   "])
     async def test_empty_product_id(
         self,

@@ -302,6 +302,29 @@ class EmbedHostNotAllowed(CheckoutError):
 CHECKOUT_CLIENT_SECRET_PREFIX = "polar_c_"
 
 
+MAXIMUM_PREFILL_SEATS = 10000
+MAXIMUM_PREFILL_UNITS = 2147483647
+
+
+def _get_prefill_quantity(
+    query_prefill: dict[str, str | UUID4 | dict[str, str] | None] | None,
+    key: str,
+    *,
+    minimum: int,
+    maximum: int | None,
+    cap: int,
+) -> int | None:
+    value = query_prefill.get(key) if query_prefill else None
+    if not isinstance(value, str):
+        return None
+    try:
+        quantity = int(value)
+    except ValueError:
+        return None
+    upper = cap if maximum is None else min(maximum, cap)
+    return quantity if minimum <= quantity <= upper else None
+
+
 class CheckoutService:
     async def list(
         self,
@@ -878,6 +901,16 @@ class CheckoutService:
                     seats = checkout_link.seats
                     min_seats = checkout_link.seats
                     max_seats = checkout_link.seats
+            if min_seats is None:
+                query_seats = _get_prefill_quantity(
+                    query_prefill,
+                    "seats",
+                    minimum=seat_price.get_minimum_seats(),
+                    maximum=seat_price.get_maximum_seats(),
+                    cap=MAXIMUM_PREFILL_SEATS,
+                )
+                if query_seats is not None:
+                    seats = query_seats
 
         unit_price = currency_prices.get_unit_price()
         units = None
@@ -897,6 +930,16 @@ class CheckoutService:
                     units = checkout_link.units
                     min_units = checkout_link.units
                     max_units = checkout_link.units
+            if min_units is None:
+                query_units = _get_prefill_quantity(
+                    query_prefill,
+                    "units",
+                    minimum=unit_price.get_minimum_purchasable_units(),
+                    maximum=unit_price.get_maximum_units(),
+                    cap=MAXIMUM_PREFILL_UNITS,
+                )
+                if query_units is not None:
+                    units = query_units
 
         custom_price = currency_prices.get_custom_price()
         custom_amount: int | None = None

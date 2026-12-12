@@ -1,0 +1,15 @@
+clients/packages/cli/src/services/listen.ts
+  ai_agent 21-38,158,166-168,183,230-237,250-256,268-271,273-287
+clients/packages/cli/src/commands/webhook/listen.ts
+  ai_agent 7,23-29,52-79,166,168,175
+clients/packages/cli/src/services/listen.test.ts
+  ai_agent 7,114-116,127-129,178,181-182,263-264,266,327-328,330,352-353,355,376,396,399,412
+clients/packages/cli/src/commands/webhook/listen.test.ts
+  ai_agent 12,43-45,54,62-69,76-82,91-96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "7a034544b25ecd3d6373ed804ccc803164900468",
+  "prompts": {}
+}

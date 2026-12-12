@@ -29,6 +29,7 @@ from polar.meter.repository import MeterRepository
 from polar.models import BenefitGrant, Customer, MeterReducer, Organization, Reducer
 from polar.models.reducer import ReducerKind
 from polar.redis import Redis
+from polar.reducer.credit import credit_reducer as credit_reducer_service
 from polar.reducer.repository import ReducerRepository
 from polar.reducer.service import get_reducer_bucket_start
 from polar.reducer.service import reducer as reducer_service
@@ -580,7 +581,7 @@ class OutpostService:
         since = get_reducer_bucket_start(version - SYNCED_LOOKBACK)
         organization_id = next(iter(requested)).organization_id
         # Direct reducers are the customer's and all in Polar: Outpost never counts any.
-        credits = await reducer_service.get_credits(
+        credits = await credit_reducer_service.get_totals(
             session,
             organization_id,
             [

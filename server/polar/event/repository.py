@@ -1,5 +1,6 @@
 from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime, timedelta
+from decimal import Decimal
 from itertools import batched
 from typing import Any
 from uuid import UUID
@@ -10,6 +11,7 @@ from sqlalchemy import (
     ColumnElement,
     ColumnExpressionArgument,
     NotNullable,
+    Numeric,
     Select,
     String,
     Uuid,
@@ -639,6 +641,46 @@ class EventRepository(RepositoryBase[Event], RepositoryIDMixin[Event, UUID]):
         if since is not None:
             statement = statement.where(Event.timestamp >= since)
         return (await self.session.scalars(statement)).all()
+
+    async def get_meter_credit_totals_by_rollover(
+        self,
+        customer: Customer,
+        meter_id: UUID,
+        *,
+        since: datetime | None = None,
+        cutoff: datetime | None = None,
+    ) -> tuple[Decimal, Decimal]:
+        """Sum of `(non_rollover, rollover)` `meter.credited` units for the customer
+        and meter in `[since, cutoff)`."""
+        rollover_expr = func.coalesce(
+            Event.user_metadata["rollover"].as_boolean(), False
+        )
+        units_expr = func.cast(Event.user_metadata["units"], Numeric)
+        statement = (
+            select(
+                rollover_expr.label("rollover"),
+                func.coalesce(func.sum(units_expr), 0).label("total"),
+            )
+            .where(
+                Event.organization_id == customer.organization_id,
+                Event.customer_id == customer.id,
+                Event.is_meter_credit,
+                Event.user_metadata["meter_id"].as_string() == str(meter_id),
+            )
+            .group_by(rollover_expr)
+        )
+        if since is not None:
+            statement = statement.where(Event.timestamp >= since)
+        if cutoff is not None:
+            statement = statement.where(Event.timestamp < cutoff)
+        non_rollover = Decimal(0)
+        rollover = Decimal(0)
+        for is_rollover, total in await self.session.execute(statement):
+            if is_rollover:
+                rollover = Decimal(total)
+            else:
+                non_rollover = Decimal(total)
+        return non_rollover, rollover
 
     async def has_meter_reset_ingested_after(
         self, customer: Customer, meter_id: UUID, ingested_after: datetime

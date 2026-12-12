@@ -1,0 +1,93 @@
+clients/packages/oxlint-config/anti-slop-effect/rules/no-service-parameters.test.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 1-95
+clients/packages/oxlint-config/anti-slop-effect/rules/require-service-make-layer.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 1-310
+clients/apps/mcp/src/auth.ts
+  s_ca7794c912fe7d::t_f7a94b8f10d121 48-52,54-95,97-100
+clients/packages/oxlint-config/anti-slop-effect/rules/no-unbounded-retry.test.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 1-153
+clients/packages/oxlint-config/anti-slop-effect/rules/no-test-code-in-src.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 1-219
+clients/packages/oxlint-config/anti-slop-effect/rules/require-service-make-layer.test.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 1-142
+clients/packages/oxlint-config/anti-slop-effect/index.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 6-7,9-12,14-20,29-30,32-35,37-43
+clients/packages/oxlint-config/anti-slop-effect/rules/prefer-yield-service.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 1-102
+clients/packages/oxlint-config/anti-slop-effect/rules/no-ordie-in-service-construction.test.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 1-119
+clients/packages/oxlint-config/anti-slop-effect/rules/stream-large-files.test.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 1-62
+clients/packages/oxlint-config/anti-slop-effect/rules/no-manual-tagged-type.test.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 1-59
+clients/packages/oxlint-config/anti-slop-effect/rules/no-static-effect-service-forwarders.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 1-420
+clients/packages/oxlint-config/anti-slop-effect/rules/stream-large-files.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 5-155
+clients/packages/oxlint-config/anti-slop-effect/rules/no-service-constructor-imports.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 13-15,37-39,42-44,47-49
+clients/packages/oxlint-config/anti-slop-effect/rules/throw-in-effect-gen.test.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 1-240
+clients/packages/oxlint-config/anti-slop-effect/shared/effect-modules.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 1-558
+clients/packages/oxlint-config/anti-slop-effect/rules/no-manual-tagged-construction.test.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 10,23-44
+clients/packages/oxlint-config/anti-slop-effect/rules/prefer-yield-service.test.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 1-95
+clients/packages/oxlint-config/anti-slop-effect/rules/throw-in-effect-gen.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 6-138
+clients/packages/oxlint-config/anti-slop-effect/rules/prefer-effect-match.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 29-34,40-42,44-46,51-53
+clients/packages/oxlint-config/anti-slop-effect/rules/require-cause-when-narrowing.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 1-230
+clients/packages/oxlint-config/README.md
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 8-11,13-22
+clients/packages/oxlint-config/anti-slop-effect/rules/no-manual-tagged-construction.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 1,3-9,20-22,30,36-40
+clients/packages/oxlint-config/anti-slop-effect/rules/require-operation-span.test.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 1-103
+clients/packages/oxlint-config/anti-slop-effect/rules/no-test-code-in-src.test.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 1-107
+clients/packages/oxlint-config/anti-slop-effect/rules/no-static-effect-service-forwarders.test.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 1-144
+clients/apps/mcp/src/sandbox.ts
+  s_ca7794c912fe7d::t_f7a94b8f10d121 53-54,163-165
+clients/packages/oxlint-config/anti-slop-effect/rules/no-service-parameters.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 1-219
+clients/packages/oxlint-config/anti-slop-effect/rules/require-operation-span.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 1-224
+clients/packages/oxlint-config/anti-slop-effect/rules/prefer-tagged-error-handling.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 1-64
+clients/packages/oxlint-config/anti-slop-effect/rules/no-manual-tagged-type.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 1-28
+clients/packages/oxlint-config/oxlint-effect.json
+  s_ca7794c912fe7d::t_9d21b2928e94e3 13
+clients/apps/mcp/src/docs.ts
+  s_ca7794c912fe7d::t_f7a94b8f10d121 27-32,34-45,47-59,61-64,66-69,71,74-80,82-83,85-86
+clients/packages/oxlint-config/anti-slop-effect/rules/no-unbounded-retry.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 4-445
+clients/packages/oxlint-config/anti-slop-effect/rules/prefer-tagged-error-handling.test.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 1-36
+clients/packages/oxlint-config/anti-slop-effect/rules/require-cause-when-narrowing.test.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 1-78
+clients/packages/oxlint-config/anti-slop-effect/rules/no-ordie-in-service-construction.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 1-199
+clients/packages/oxlint-config/anti-slop-effect/shared/tagged-values.ts
+  s_ca7794c912fe7d::t_d4cedf2c8007eb 25-33,75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "9da5dbaf3c24cbf74a2e877fffb0fbceaced9506",
+  "prompts": {},
+  "sessions": {
+    "s_ca7794c912fe7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "af6df790-2fc3-4764-a093-fa1fe8017ac2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Abris Simon <abris96@gmail.com>"
+    }
+  }
+}

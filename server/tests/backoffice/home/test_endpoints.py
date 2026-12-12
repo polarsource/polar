@@ -50,7 +50,7 @@ class TestHome:
         product: Product,
     ) -> None:
         organization.status = OrganizationStatus.REVIEW
-        organization.status_updated_at = utc_now()
+        organization.status_updated_at = utc_now() - timedelta(days=4)
         await save_fixture(organization)
         due_by = utc_now() + timedelta(days=1)
         await create_dispute_case(
@@ -60,15 +60,15 @@ class TestHome:
         response = await backoffice_client.get("/overview")
 
         assert response.status_code == 200
-        assert _count(response.text, "Organizations in review") == 1
-        assert _count(response.text, "Disputes due in 3 days") == 1
-        assert _count(response.text, "My open cases") == 0
+        assert _count(response.text, "of 1 reviews waiting 3+ days") == 1
+        assert _count(response.text, "of 0 appeals waiting 2+ days") == 0
+        assert _count(response.text, "of 1 disputes due within 3 days") == 1
         assert f">{organization.slug}<" in response.text
         assert f'data-tip="{due_by:%a, %b} {due_by.day}: 1"' in response.text
         assert f"due={due_by.date().isoformat()}" in response.text
-        assert 'data-tip="0–1 days: 1"' in response.text
-        assert "days_in_status=0-1" in response.text
-        assert "days_in_status=2-3" not in response.text
+        assert 'data-tip="3–7 days: 1"' in response.text
+        assert "days_in_status=3-7" in response.text
+        assert "days_in_status=0-2" not in response.text
 
 
 @pytest.mark.anyio

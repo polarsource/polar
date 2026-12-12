@@ -135,6 +135,10 @@ _SELF_SERVICE_OPTIONS = [
     ("Self-service", "enabled"),
     ("No self-service", "disabled"),
 ]
+_WAITING_OPTIONS = [
+    ("Any wait", "all"),
+    *((f"Waiting {days}+ days", str(days)) for days in (1, 2, 3, 7)),
+]
 _KEPT_BY_FILTERS = ("status", "assigned", "sort")
 
 
@@ -150,6 +154,7 @@ def _render_filters(
     case_type: str,
     dispute_status: str,
     due: str,
+    waiting: str,
     self_service: str,
     query: str,
 ) -> None:
@@ -160,6 +165,7 @@ def _render_filters(
         ("type", case_type, _TYPE_OPTIONS),
         ("dispute_status", dispute_status, _DISPUTE_STATUS_OPTIONS),
         ("due", due, due_options),
+        ("waiting", waiting, _WAITING_OPTIONS),
         ("self_service", self_service, _SELF_SERVICE_OPTIONS),
     )
     with tag.form(
@@ -657,6 +663,7 @@ async def list_cases(
     self_service: Annotated[str, Query()] = "all",
     dispute_status: Annotated[str, Query()] = "all",
     due: Annotated[str, Query()] = "all",
+    waiting: Annotated[str, Query()] = "all",
     q: Annotated[str, Query()] = "",
     session: AsyncSession = Depends(get_db_read_session),
     user_session: BackofficeUserSession = Depends(get_admin),
@@ -673,6 +680,7 @@ async def list_cases(
             self_service=self_service,
             dispute_status=dispute_status,
             due=due,
+            waiting=waiting,
             query=query,
             sort=sort,
         )
@@ -712,6 +720,7 @@ async def list_cases(
                 case_type=type,
                 dispute_status=dispute_status,
                 due=due,
+                waiting=waiting,
                 self_service=self_service,
                 query=query,
             )

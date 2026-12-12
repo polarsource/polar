@@ -13,7 +13,7 @@ from tagflow import classes, tag, text
 from polar.kit.pagination import count_subquery
 from polar.kit.utils import utc_now
 from polar.models import BackofficeUserSession, Organization
-from polar.models.dispute import EVIDENCE_REVIEW_MARGIN
+from polar.models.dispute import EVIDENCE_REVIEW_MARGIN, DisputeStatus
 from polar.models.organization import OrganizationStatus
 from polar.models.support_case import SupportCaseType
 from polar.postgres import AsyncSession, get_db_read_session
@@ -21,6 +21,7 @@ from polar.postgres import AsyncSession, get_db_read_session
 from ..dependencies import get_admin
 from ..layout import layout
 from ..organizations_v2.views.list_view import (
+    REVIEW_WAIT_DAYS,
     OrganizationListView,
     review_age_filters,
 )
@@ -33,14 +34,22 @@ router = BackofficeRouter()
 
 LIST_LIMIT = 5
 DEADLINE_DAYS = 14
+APPEAL_WAIT_DAYS = 2
+APPEAL_FILTERS = {
+    "status": "needs_action",
+    "type": SupportCaseType.review_appeal.value,
+    "waiting": str(APPEAL_WAIT_DAYS),
+}
+DISPUTE_FILTERS = {"due": "soon"}
 
 
 @dataclass
 class Overview:
     organizations_in_review: int
-    cases_needing_action: int
+    appeals_needing_action: int
+    appeals_waiting: int
+    disputes_awaiting_response: int
     disputes_due_soon: int
-    my_open_cases: int
     dispute_deadlines: Sequence[tuple[date, int]]
     review_ages: Sequence[tuple[str, int]]
     appeals: Sequence[Row]
@@ -48,52 +57,60 @@ class Overview:
     organizations: Sequence[Organization]
 
 
-def _render_stats(request: Request, overview: Overview | None) -> None:
-    organizations_url = request.url_for("organizations:list")
-    cases_url = request.url_for("support_cases:list")
-    links = (
-        (
-            "Organizations in review",
-            organizations_url.include_query_params(status="review"),
-        ),
-        (
-            "Cases needing action",
-            cases_url.include_query_params(status="needs_action"),
-        ),
-        (
-            f"Disputes due in {EVIDENCE_REVIEW_MARGIN.days} days",
-            cases_url.include_query_params(due="soon"),
-        ),
-        ("My open cases", cases_url.include_query_params(assigned="me")),
+def _reviews_url(request: Request) -> URL:
+    return request.url_for("organizations:list").include_query_params(
+        status="review", days_in_status=REVIEW_WAIT_DAYS
     )
-    counts: Sequence[int | None] = (
-        [None] * len(links)
+
+
+def _appeals_url(request: Request) -> URL:
+    return request.url_for("support_cases:list").include_query_params(
+        **APPEAL_FILTERS, sort="oldest"
+    )
+
+
+def _disputes_url(request: Request) -> URL:
+    return request.url_for("support_cases:list").include_query_params(
+        **DISPUTE_FILTERS, sort="evidence_due"
+    )
+
+
+def _render_stats(request: Request, overview: Overview | None) -> None:
+    labels = (
+        f"reviews waiting {REVIEW_WAIT_DAYS}+ days",
+        f"appeals waiting {APPEAL_WAIT_DAYS}+ days",
+        f"disputes due within {EVIDENCE_REVIEW_MARGIN.days} days",
+    )
+    figures: Sequence[tuple[int, int] | None] = (
+        [None] * len(labels)
         if overview is None
         else [
-            overview.organizations_in_review,
-            overview.cases_needing_action,
-            overview.disputes_due_soon,
-            overview.my_open_cases,
+            (
+                sum(count for _, count in overview.review_ages[1:]),
+                overview.organizations_in_review,
+            ),
+            (overview.appeals_waiting, overview.appeals_needing_action),
+            (overview.disputes_due_soon, overview.disputes_awaiting_response),
         ]
     )
-    with tag.div(
-        classes="grid grid-cols-2 lg:grid-cols-4 gap-px overflow-hidden rounded-xl border border-base-300 bg-base-300"
-    ):
-        for (label, url), count in zip(links, counts, strict=True):
+    urls = (_reviews_url(request), _appeals_url(request), _disputes_url(request))
+    with tag.div(classes="flex flex-wrap gap-x-8 gap-y-1"):
+        for label, figure, url in zip(labels, figures, urls, strict=True):
             with tag.a(
-                href=str(url),
-                classes="flex items-baseline gap-2 bg-background px-4 py-2.5 no-underline hover:bg-muted",
+                href=str(url), classes="group flex items-baseline gap-2 no-underline"
             ):
                 with tag.span(classes="font-semibold"):
-                    if count is None:
+                    if figure is None:
                         with tag.span(
                             classes="loading loading-spinner loading-xs", role="status"
                         ):
                             pass
                     else:
-                        text(f"{count:,}")
-                with tag.span(classes="text-sm text-base-content/60"):
-                    text(label)
+                        text(f"{figure[0]:,}")
+                with tag.span(
+                    classes="text-sm text-base-content/60 group-hover:underline"
+                ):
+                    text(label if figure is None else f"of {figure[1]:,} {label}")
 
 
 def _render_bar_chart(
@@ -243,47 +260,38 @@ def _render_overview(
         if overview is None or list_view is None:
             return
         _render_charts(request, overview)
-        cases_url = request.url_for("support_cases:list").include_query_params(
-            status="needs_action"
-        )
         with _section(
-            "Appeals needing action",
-            cases_url.include_query_params(type=SupportCaseType.review_appeal),
-        ):
-            if overview.appeals:
-                render_cases_table(
-                    request,
-                    overview.appeals,
-                    "recency",
-                    status="needs_action",
-                    type=SupportCaseType.review_appeal,
-                )
-            else:
-                _render_empty("No appeals need action.")
-        with _section(
-            "Disputes needing action",
-            cases_url.include_query_params(
-                type=SupportCaseType.dispute, sort="evidence_due"
-            ),
-        ):
-            if overview.disputes:
-                render_cases_table(
-                    request,
-                    overview.disputes,
-                    "evidence_due",
-                    status="needs_action",
-                    type=SupportCaseType.dispute,
-                )
-            else:
-                _render_empty("No disputes need action.")
-        with _section(
-            "Longest in review",
-            request.url_for("organizations:list").include_query_params(status="review"),
+            f"Reviews waiting {REVIEW_WAIT_DAYS}+ days", _reviews_url(request)
         ):
             if overview.organizations:
                 _render_organizations(request, list_view, overview.organizations)
             else:
-                _render_empty("No organizations are in review.")
+                _render_empty(
+                    f"No organization has been in review for {REVIEW_WAIT_DAYS} days."
+                )
+        with _section(
+            f"Appeals waiting {APPEAL_WAIT_DAYS}+ days", _appeals_url(request)
+        ):
+            if overview.appeals:
+                render_cases_table(
+                    request, overview.appeals, "oldest", **APPEAL_FILTERS
+                )
+            else:
+                _render_empty(
+                    f"No appeal has waited {APPEAL_WAIT_DAYS} days for a reply."
+                )
+        with _section(
+            f"Disputes due within {EVIDENCE_REVIEW_MARGIN.days} days",
+            _disputes_url(request),
+        ):
+            if overview.disputes:
+                render_cases_table(
+                    request, overview.disputes, "evidence_due", **DISPUTE_FILTERS
+                )
+            else:
+                _render_empty(
+                    f"No dispute is due within {EVIDENCE_REVIEW_MARGIN.days} days."
+                )
 
 
 GREETING_SCRIPT = (
@@ -346,36 +354,28 @@ async def overview(
     session: AsyncSession = Depends(get_db_read_session),
     user_session: BackofficeUserSession = Depends(get_admin),
 ) -> None:
-    def statement(
-        status: str,
-        due: str = "all",
-        assigned: str = "all",
-        case_type: str = "all",
-        sort: str = "recency",
-    ) -> Select[Row]:
+    def statement(status: str, sort: str = "recency", **filters: str) -> Select[Row]:
         return cases_statement(
             status=status,
-            due=due,
-            assigned=assigned,
-            assigned_user_id=user_session.user_id,
             viewer_user_id=user_session.user_id,
-            case_type=case_type,
+            case_type=filters.get("type", "all"),
+            dispute_status=filters.get("dispute_status", "all"),
+            due=filters.get("due", "all"),
+            waiting=filters.get("waiting", "all"),
             sort=sort,
         )
 
-    async def cases_needing_action(
-        case_type: SupportCaseType, sort: str
-    ) -> Sequence[Row]:
+    async def rows(status: str, sort: str, **filters: str) -> Sequence[Row]:
         result = await session.execute(
-            statement("needs_action", case_type=case_type, sort=sort).limit(LIST_LIMIT)
+            statement(status, sort, **filters).limit(LIST_LIMIT)
         )
         return result.all()  # type: ignore[return-value]
 
-    async def count_cases(status: str, due: str = "all", assigned: str = "all") -> int:
+    async def count_cases(status: str, **filters: str) -> int:
         return (
             await session.scalar(
                 select(func.count()).select_from(
-                    count_subquery(statement(status, due, assigned))
+                    count_subquery(statement(status, **filters))
                 )
             )
             or 0
@@ -396,21 +396,24 @@ async def overview(
             organizations_in_review=organization_counts.get(
                 OrganizationStatus.REVIEW, 0
             ),
-            cases_needing_action=await count_cases("needs_action"),
-            disputes_due_soon=await count_cases("open", due="soon"),
-            my_open_cases=await count_cases("open", assigned="me"),
+            appeals_needing_action=await count_cases(
+                "needs_action", type=SupportCaseType.review_appeal
+            ),
+            appeals_waiting=await count_cases(**APPEAL_FILTERS),
+            disputes_awaiting_response=await count_cases(
+                "open", dispute_status=DisputeStatus.needs_response
+            ),
+            disputes_due_soon=await count_cases("open", **DISPUTE_FILTERS),
             dispute_deadlines=[
                 (day, deadline_counts.get(day, 0))
                 for day in (today + timedelta(days=n) for n in range(DEADLINE_DAYS))
             ],
             review_ages=await list_view.get_review_age_counts(),
-            appeals=await cases_needing_action(
-                SupportCaseType.review_appeal, "recency"
+            appeals=await rows(sort="oldest", **APPEAL_FILTERS),
+            disputes=await rows("open", "evidence_due", **DISPUTE_FILTERS),
+            organizations=await list_view.get_longest_in_review(
+                REVIEW_WAIT_DAYS, LIST_LIMIT
             ),
-            disputes=await cases_needing_action(
-                SupportCaseType.dispute, "evidence_due"
-            ),
-            organizations=await list_view.get_longest_in_review(LIST_LIMIT),
         ),
         list_view,
     )

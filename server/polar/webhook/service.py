@@ -593,6 +593,8 @@ class WebhookService:
         target: Organization,
         event: Literal[WebhookEventType.customer_state_changed],
         data: CustomerState,
+        *,
+        state_version: datetime.datetime,
     ) -> list[WebhookEvent]: ...
 
     @overload

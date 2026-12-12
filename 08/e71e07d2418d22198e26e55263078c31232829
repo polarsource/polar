@@ -1,0 +1,31 @@
+clients/packages/cli/src/services/trigger.test.ts
+  ai_agent 5-10,154-156,171
+clients/packages/cli/src/commands/config/draft.test.ts
+  ai_agent 194
+clients/packages/cli/src/services/telemetry.test.ts
+  ai_agent 4-8,11-12,297-299,305-312,314-315,317,332-337
+clients/packages/cli/src/utils/errors.test.ts
+  ai_agent 3,14-15,50
+clients/packages/cli/src/services/agent-setup/plugins.test.ts
+  ai_agent 2,161-166,176
+clients/packages/cli/src/services/oauth.test.ts
+  ai_agent 4,173
+clients/packages/cli/src/utils/command.test.ts
+  ai_agent 2,4,37-41
+clients/packages/cli/src/services/github-releases.test.ts
+  ai_agent 3-7,96-98
+clients/packages/cli/src/commands/config/validate.test.ts
+  ai_agent 2,143
+clients/packages/cli/src/services/pull-request-comment.test.ts
+  ai_agent 6,9-12,188-190,197-200
+clients/packages/cli/src/api-runtime.test.ts
+  ai_agent 1-6,132-136
+clients/packages/cli/src/commands/docs.test.ts
+  ai_agent 2,4,76-83,110-117,125,133-140
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "08e71e07d2418d22198e26e55263078c31232829",
+  "prompts": {}
+}

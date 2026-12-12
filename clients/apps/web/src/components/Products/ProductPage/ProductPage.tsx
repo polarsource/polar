@@ -21,6 +21,7 @@ import {
 } from '@polar-sh/ui/components/ui/dropdown-menu'
 import { useRouter } from 'next/navigation'
 import { useCallback, useState } from 'react'
+import { useMountTime } from '@polar-sh/ui/hooks/useMountTime'
 import { DashboardBody } from '../../Layout/DashboardLayout'
 import { ProductMetricsView } from './ProductMetricsView'
 import { ProductOverview } from './ProductOverview'
@@ -75,10 +76,11 @@ export const ProductPage = ({ organization, product }: ProductPageProps) => {
           'cumulative_revenue',
         ],
   })
+  const today = useMountTime()
   const { data: todayMetrics } = useMetrics({
     organization_id: organization.id,
-    startDate: new Date(),
-    endDate: new Date(),
+    startDate: today,
+    endDate: today,
     interval: 'day',
     ...productFilter,
     metrics: ['revenue'],

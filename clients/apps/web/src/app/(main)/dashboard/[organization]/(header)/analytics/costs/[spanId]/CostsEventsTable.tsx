@@ -11,7 +11,7 @@ import { useEventHierarchyStats } from '@/hooks/queries/events'
 import { fromISODate, parseAsISODateString } from '@/utils/metrics'
 import { schemas } from '@polar-sh/client'
 import FormattedInterval from '@polar-sh/ui/components/atoms/FormattedInterval'
-import { endOfDay, subMonths } from 'date-fns'
+import { endOfDay } from 'date-fns'
 import { useQueryState } from 'nuqs'
 import { useEffect, useMemo, useRef } from 'react'
 import { getDefaultEndDate, getDefaultStartDate } from '../utils'
@@ -40,16 +40,13 @@ export default function CostsEventsTable({
     parseAsISODateString.withDefault(getDefaultEndDate()),
   )
 
-  const [startDate, endDate] = useMemo(() => {
-    const today = new Date()
-    const startDate = startDateISOString
-      ? fromISODate(startDateISOString)
-      : subMonths(today, 1)
-    const endDate = endDateISOString
-      ? endOfDay(fromISODate(endDateISOString))
-      : today
-    return [startDate, endDate]
-  }, [startDateISOString, endDateISOString])
+  const [startDate, endDate] = useMemo(
+    () => [
+      fromISODate(startDateISOString),
+      endOfDay(fromISODate(endDateISOString)),
+    ],
+    [startDateISOString, endDateISOString],
+  )
 
   const { data: hierarchyStats } = useEventHierarchyStats(
     organization.id,

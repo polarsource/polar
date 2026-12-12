@@ -199,7 +199,7 @@ const BaseCheckoutForm = ({
     },
     [checkout, clearErrors, country, resetField, update],
   )
-  const debouncedWatcher = useDebouncedCallback(watcher, 500, [watcher])
+  const debouncedWatcher = useDebouncedCallback(watcher, 500)
 
   const captureContact = useCallback(
     async (name: ContactField, value: string) => {

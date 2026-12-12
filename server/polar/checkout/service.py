@@ -1090,15 +1090,17 @@ class CheckoutService:
         checkout_update: CheckoutUpdate | CheckoutUpdatePublic,
         ip_geolocation_client: ip_geolocation.IPGeolocationClient | None = None,
     ) -> Checkout:
+        previous_tax_inputs = self._get_tax_inputs(checkout)
         checkout = await self._update_checkout(
             session, checkout, checkout_update, ip_geolocation_client
         )
         checkout = await self._disable_redeemed_trial(session, checkout)
-        try:
-            checkout = await self._update_checkout_tax(session, checkout)
-        # Swallow incomplete tax calculation error: require it only on confirm
-        except TaxCalculationLogicalError:
-            pass
+        if self._get_tax_inputs(checkout) != previous_tax_inputs:
+            try:
+                checkout = await self._update_checkout_tax(session, checkout)
+            # Swallow incomplete tax calculation error: require it only on confirm
+            except TaxCalculationLogicalError:
+                pass
 
         self._reset_payment_form_fields_if_needed(checkout)
 
@@ -2992,6 +2994,19 @@ class CheckoutService:
             custom_amount=custom_amount,
             seats=checkout.seats,
             units=checkout.units,
+        )
+
+    def _get_tax_inputs(self, checkout: Checkout) -> tuple[object, ...]:
+        billing_address = checkout.customer_billing_address
+        return (
+            checkout.is_payment_form_required,
+            checkout.currency,
+            checkout.amount,
+            checkout.discount_amount,
+            checkout.product_id,
+            checkout.product_price_id,
+            billing_address.model_dump() if billing_address is not None else None,
+            checkout.customer_tax_id,
         )
 
     async def _update_checkout_tax(

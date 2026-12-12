@@ -3715,7 +3715,9 @@ class TestUpdate:
             (
                 {
                     "customer_tax_id": ("FR61954506077", TaxIDFormat.eu_vat),
-                    "customer_billing_address": {"country": "FR"},
+                    "customer_billing_address": Address.model_validate(
+                        {"country": "FR"}
+                    ),
                 },
                 {"customer_billing_address": {"country": "US"}},
             ),
@@ -4201,6 +4203,39 @@ class TestUpdate:
         ]
         assert checkout.customer_billing_address is not None
         assert checkout.customer_billing_address.country == "FR"
+
+    @pytest.mark.parametrize(
+        "checkout_update",
+        [
+            CheckoutUpdate(customer_name="John Doe"),
+            CheckoutUpdate(
+                customer_billing_address=AddressInput.model_validate(
+                    {"country": "US", "state": "CO", "postal_code": "80220"}
+                )
+            ),
+        ],
+    )
+    async def test_skip_calculate_tax_when_tax_inputs_unchanged(
+        self,
+        checkout_update: CheckoutUpdate,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        calculate_tax_mock: AsyncMock,
+        product_one_time: Product,
+    ) -> None:
+        checkout = await create_checkout(
+            save_fixture,
+            products=[product_one_time],
+            customer_billing_address=Address.model_validate(
+                {"country": "US", "state": "US-CO", "postal_code": "80220"}
+            ),
+        )
+        checkout.tax_amount = 150
+
+        checkout = await checkout_service.update(session, checkout, checkout_update)
+
+        calculate_tax_mock.calculate.assert_not_called()
+        assert checkout.tax_amount == 150
 
     async def test_ignore_email_update_if_customer_set(
         self,

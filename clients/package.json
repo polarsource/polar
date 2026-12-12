@@ -20,13 +20,13 @@
   },
   "devDependencies": {
     "@changesets/cli": "^2.31.1",
-    "@effect/tsgo": "0.76.2",
+    "@effect/tsgo": "catalog:",
     "@manypkg/cli": "^0.25.1",
     "esbuild": "^0.28.2",
     "knip": "^6.49.0",
     "only-allow": "1.2.2",
     "oxfmt": "^0.81.0",
-    "oxlint": "^1.97.0",
+    "oxlint": "catalog:",
     "oxlint-tsgolint": "^7.0.2009",
     "turbo": "^2.11.13",
     "typescript": "catalog:"

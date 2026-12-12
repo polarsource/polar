@@ -134,33 +134,32 @@ export class AgentSetup extends Context.Service<
       detect: (clients) =>
         Effect.forEach(clients, detectClient, {
           concurrency: 'unbounded',
-        }).pipe(Effect.withSpan('AgentSetup.detect')),
+        }),
       settle: (status) => {
         const fiber = slow.get(status.client)
         return fiber ? Fiber.join(fiber) : Effect.succeed(status)
       },
-      setUp: Effect.fn('AgentSetup.setUp')(function* (status: ClientStatus) {
-        const plugin = plugins[status.client]
-        if (plugin) {
-          return yield* installPlugin(plugin, exec, status.installed).pipe(
+      setUp: (status: ClientStatus) =>
+        Effect.gen(function* () {
+          const plugin = plugins[status.client]
+          if (plugin) {
+            return yield* installPlugin(plugin, exec, status.installed).pipe(
+              withServices,
+            )
+          }
+          return yield* configureCursorMcp(paths.home).pipe(
+            Effect.andThen(installSkillsAt(cursorSkills)),
             withServices,
+            Effect.as(undefined),
           )
-        }
-        return yield* configureCursorMcp(paths.home).pipe(
-          Effect.andThen(installSkillsAt(cursorSkills)),
-          withServices,
-          Effect.as(undefined),
-        )
-      }),
+        }),
       skills: (scope) =>
         skillsAt(skillsDirectory(scope, paths)).pipe(
           Effect.map((status) => ({ scope, ...status })),
-          Effect.withSpan('AgentSetup.skills'),
         ),
       installSkills: (scope) =>
         installSkillsAt(skillsDirectory(scope, paths)).pipe(
           Effect.map((status) => ({ scope, ...status })),
-          Effect.withSpan('AgentSetup.installSkills'),
         ),
     })
   })

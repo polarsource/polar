@@ -32,6 +32,7 @@
     "polar-cli/test-colocation": "error",
     "polar-cli/utils-boundaries": "error",
     "effecttsgo/unstable-api-usage": "off",
+    "anti-slop-effect/require-operation-span": "off",
     "no-console": "error",
     "complexity": ["error", { "max": 15 }],
     "max-depth": ["error", { "max": 3 }]

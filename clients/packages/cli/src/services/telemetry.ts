@@ -266,8 +266,8 @@ export class Telemetry extends Context.Service<
         !!env[ENDPOINT_VARIABLE] ||
         enabled(env[FORCE_VARIABLE]))
     return Telemetry.of({
-      record: Effect.fn('Telemetry.record')(
-        function* (result: CommandOutcome) {
+      record: (result: CommandOutcome) =>
+        Effect.gen(function* () {
           if (!active) return
           const id = yield* installId(fs)
           yield* sender.dispatch({
@@ -299,9 +299,7 @@ export class Telemetry extends Context.Service<
               $process_person_profile: false,
             },
           })
-        },
-        (effect) => Effect.ignoreCause(effect),
-      ),
+        }).pipe((effect) => Effect.ignoreCause(effect)),
     })
   })
 

@@ -315,20 +315,13 @@ export class Updater extends Context.Service<
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
       )
     return Updater.of({
-      detect: detectMethod().pipe(
-        withServices,
-        Effect.withSpan('Updater.detect'),
-      ),
+      detect: detectMethod().pipe(withServices),
       binary: standaloneBinary(),
       latest: latestPackageVersion.pipe(
         Effect.provideService(HttpClient.HttpClient, http),
-        Effect.withSpan('Updater.latest'),
       ),
       upgrade: (method, version) =>
-        upgradeWithPackageManager(method, version).pipe(
-          withServices,
-          Effect.withSpan('Updater.upgrade'),
-        ),
+        upgradeWithPackageManager(method, version).pipe(withServices),
     })
   })
 

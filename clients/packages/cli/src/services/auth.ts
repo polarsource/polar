@@ -63,7 +63,6 @@ export class Auth extends Context.Service<
       }
       const override = tokenOverride.pipe(
         Effect.map((token) => token !== undefined),
-        Effect.withSpan('Auth.override'),
       )
       const overrideEnvironment = Effect.gen(function* () {
         const value = yield* environmentOverride
@@ -89,48 +88,49 @@ export class Auth extends Context.Service<
             })
           return session
         })
-      const resolve = Effect.fn('Auth.resolve')(function* (
+      const resolve = (
         environment: PolarEnvironment,
         rejectedToken?: Redacted.Redacted<string>,
-      ) {
-        const token = yield* tokenOverride
-        if (token !== undefined) {
-          if (!token.trim())
-            return yield* new AuthError({
-              message:
-                'POLAR_ACCESS_TOKEN is empty. Supply a valid token or unset it.',
-            })
-          if (rejectedToken)
-            return yield* new AuthError({
-              message:
-                'POLAR_ACCESS_TOKEN was rejected. Check its environment and permissions; no saved session was used.',
-            })
-          return {
-            source: 'override' as const,
-            accessToken: Redacted.make(token),
-          }
-        }
-        return yield* locks[environment].withPermit(
-          Effect.gen(function* () {
-            let session = yield* saved(environment)
-            const now = yield* DateTime.nowAsDate
-            if (
-              session.expiresAt <= now.getTime() + 30_000 ||
-              (rejectedToken &&
-                Redacted.value(rejectedToken) ===
-                  Redacted.value(session.accessToken))
-            ) {
-              session = yield* oauth.refresh(environment, session)
-              yield* store.write(environment, session)
-            }
+      ) =>
+        Effect.gen(function* () {
+          const token = yield* tokenOverride
+          if (token !== undefined) {
+            if (!token.trim())
+              return yield* new AuthError({
+                message:
+                  'POLAR_ACCESS_TOKEN is empty. Supply a valid token or unset it.',
+              })
+            if (rejectedToken)
+              return yield* new AuthError({
+                message:
+                  'POLAR_ACCESS_TOKEN was rejected. Check its environment and permissions; no saved session was used.',
+              })
             return {
-              source: 'keyring' as const,
-              accessToken: session.accessToken,
-              session,
+              source: 'override' as const,
+              accessToken: Redacted.make(token),
             }
-          }),
-        )
-      })
+          }
+          return yield* locks[environment].withPermit(
+            Effect.gen(function* () {
+              let session = yield* saved(environment)
+              const now = yield* DateTime.nowAsDate
+              if (
+                session.expiresAt <= now.getTime() + 30_000 ||
+                (rejectedToken &&
+                  Redacted.value(rejectedToken) ===
+                    Redacted.value(session.accessToken))
+              ) {
+                session = yield* oauth.refresh(environment, session)
+                yield* store.write(environment, session)
+              }
+              return {
+                source: 'keyring' as const,
+                accessToken: session.accessToken,
+                session,
+              }
+            }),
+          )
+        })
       return Auth.of({
         override,
         resolve,
@@ -141,66 +141,66 @@ export class Auth extends Context.Service<
             if (yield* store.read(environment)) available.push(environment)
           }
           return available
-        }).pipe(Effect.withSpan('Auth.environments')),
-        login: Effect.fn('Auth.login')(function* (
+        }),
+        login: (
           environment: PolarEnvironment,
           newSession: boolean,
           announce: AnnounceAuthorization,
-        ) {
-          yield* requireSavedMode
-          if (!newSession && (yield* store.read(environment))) {
-            yield* resolve(environment)
-            return false
-          }
-          const session = yield* oauth.login(environment, announce)
-          yield* locks[environment].withPermit(
-            Effect.gen(function* () {
-              yield* store.write(environment, session)
-              const selection = yield* config.getActiveOrganization
-              if (selection?.environment === environment) {
-                yield* config.setActiveOrganization(undefined)
-              }
-            }),
-          )
-          return true
-        }),
-        logout: Effect.fn('Auth.logout')(function* (
-          targets: ReadonlyArray<PolarEnvironment>,
-        ) {
-          const attempts = yield* Effect.forEach(targets, (environment) =>
-            locks[environment].withPermit(store.delete(environment)).pipe(
-              Effect.map((removed) => ({
-                environment,
-                removed,
-                message: '',
-              })),
-              Effect.catch(({ message }) =>
-                Effect.succeed({ environment, removed: false, message }),
+        ) =>
+          Effect.gen(function* () {
+            yield* requireSavedMode
+            if (!newSession && (yield* store.read(environment))) {
+              yield* resolve(environment)
+              return false
+            }
+            const session = yield* oauth.login(environment, announce)
+            yield* locks[environment].withPermit(
+              Effect.gen(function* () {
+                yield* store.write(environment, session)
+                const selection = yield* config.getActiveOrganization
+                if (selection?.environment === environment) {
+                  yield* config.setActiveOrganization(undefined)
+                }
+              }),
+            )
+            return true
+          }),
+        logout: (targets: ReadonlyArray<PolarEnvironment>) =>
+          Effect.gen(function* () {
+            const attempts = yield* Effect.forEach(targets, (environment) =>
+              locks[environment].withPermit(store.delete(environment)).pipe(
+                Effect.map((removed) => ({
+                  environment,
+                  removed,
+                  message: '',
+                })),
+                Effect.catch(({ message }) =>
+                  Effect.succeed({ environment, removed: false, message }),
+                ),
               ),
-            ),
-          )
-          const failed = attempts
-            .filter(({ message }) => message !== '')
-            .map(({ environment, message }) => ({ environment, message }))
-          const warning = yield* Effect.gen(function* () {
-            const selection = yield* config.getActiveOrganization
-            const signedOut =
-              selection !== undefined &&
-              targets.includes(selection.environment) &&
-              failed.every(
-                ({ environment }) => environment !== selection.environment,
-              )
-            if (signedOut) yield* config.setActiveOrganization(undefined)
-            return ''
-          }).pipe(Effect.catch(({ message }) => Effect.succeed(message)))
-          return {
-            deleted: attempts
-              .filter(({ removed }) => removed)
-              .map(({ environment }) => environment),
-            failed,
-            ...(warning === '' ? {} : { warning }),
-          }
-        }),
+            )
+            const failed = attempts
+              .filter(({ message }) => message !== '')
+              .map(({ environment, message }) => ({ environment, message }))
+            const warning = yield* Effect.gen(function* () {
+              const selection = yield* config.getActiveOrganization
+              const signedOut =
+                selection !== undefined &&
+                targets.includes(selection.environment) &&
+                failed.every(
+                  ({ environment }) => environment !== selection.environment,
+                )
+              if (signedOut) yield* config.setActiveOrganization(undefined)
+              return ''
+            }).pipe(Effect.catch(({ message }) => Effect.succeed(message)))
+            return {
+              deleted: attempts
+                .filter(({ removed }) => removed)
+                .map(({ environment }) => environment),
+              failed,
+              ...(warning === '' ? {} : { warning }),
+            }
+          }),
       })
     })
 

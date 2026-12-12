@@ -76,8 +76,8 @@ export class Trigger extends Context.Service<
       local: yield* authenticatedClient('local'),
     }
 
-    const listEvents = Effect.fn('Trigger.listEvents')(
-      function* ({ id, environment }: ActiveOrganization) {
+    const listEvents = ({ id, environment }: ActiveOrganization) =>
+      Effect.gen(function* () {
         const response = yield* clients[environment].execute(
           HttpClientRequest.get(yield* apiUrl(environment, '/cli/events')).pipe(
             withOrganization(id),
@@ -89,16 +89,16 @@ export class Trigger extends Context.Service<
         return yield* HttpClientResponse.schemaBodyJson(
           Schema.Array(TriggerEventSchema),
         )(response)
-      },
-      Effect.scoped,
-      Effect.catchTags({
-        HttpClientError: unreachable,
-        SchemaError: unexpectedResponse,
-      }),
-    )
+      }).pipe(
+        Effect.scoped,
+        Effect.catchTags({
+          HttpClientError: unreachable,
+          SchemaError: unexpectedResponse,
+        }),
+      )
 
-    const send = Effect.fn('Trigger.send')(
-      function* (organization: ActiveOrganization, request: TriggerRequest) {
+    const send = (organization: ActiveOrganization, request: TriggerRequest) =>
+      Effect.gen(function* () {
         const { environment } = organization
         const httpRequest = yield* HttpClientRequest.post(
           yield* apiUrl(environment, `/cli/trigger/${organization.id}`),
@@ -142,15 +142,15 @@ export class Trigger extends Context.Service<
           delivered: result.delivered,
           payload: result.payload,
         }
-      },
-      Effect.scoped,
-      Effect.catchTags({
-        HttpClientError: unreachable,
-        HttpBodyError: () =>
-          new TriggerError({ message: 'Could not encode the request' }),
-        SchemaError: unexpectedResponse,
-      }),
-    )
+      }).pipe(
+        Effect.scoped,
+        Effect.catchTags({
+          HttpClientError: unreachable,
+          HttpBodyError: () =>
+            new TriggerError({ message: 'Could not encode the request' }),
+          SchemaError: unexpectedResponse,
+        }),
+      )
 
     return Trigger.of({ listEvents, send })
   })

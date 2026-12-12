@@ -63,10 +63,9 @@ export class CLIConfig extends Context.Service<
     return CLIConfig.of({
       getActiveOrganization: read.pipe(
         Effect.map((config) => config?.activeOrganization),
-        Effect.withSpan('CLIConfig.getActiveOrganization'),
       ),
-      setActiveOrganization: Effect.fn('CLIConfig.setActiveOrganization')(
-        function* (selection: OrganizationSelection | undefined) {
+      setActiveOrganization: (selection: OrganizationSelection | undefined) =>
+        Effect.gen(function* () {
           const config = yield* read
           if (
             config?.activeOrganization !== undefined &&
@@ -79,15 +78,15 @@ export class CLIConfig extends Context.Service<
             file,
             `${JSON.stringify({ activeOrganization: selection }, null, 2)}\n`,
           )
-        },
-        Effect.mapError((error) =>
-          error instanceof AuthError
-            ? error
-            : new AuthError({
-                message: `Unable to write ${file}. Check its permissions.`,
-              }),
+        }).pipe(
+          Effect.mapError((error) =>
+            error instanceof AuthError
+              ? error
+              : new AuthError({
+                  message: `Unable to write ${file}. Check its permissions.`,
+                }),
+          ),
         ),
-      ),
     })
   })
 

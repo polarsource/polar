@@ -121,26 +121,23 @@ export class OAuth extends Context.Service<
       login: (environment, announce) =>
         login(environment, announce).pipe(
           Effect.provideService(HttpClient.HttpClient, client),
-          Effect.withSpan('OAuth.login'),
         ),
-      refresh: Effect.fn('OAuth.refresh')(function* (
-        environment: PolarEnvironment,
-        session: Session,
-      ) {
-        if (!session.refreshToken) {
-          return yield* new AuthError({
-            message: `Session cannot be refreshed. Run ${loginCommand(environment)} --new-session.`,
-          })
-        }
-        return yield* exchange(
-          environment,
-          new URLSearchParams({
-            grant_type: 'refresh_token',
-            refresh_token: Redacted.value(session.refreshToken),
-          }),
-          session,
-        ).pipe(Effect.provideService(HttpClient.HttpClient, client))
-      }),
+      refresh: (environment: PolarEnvironment, session: Session) =>
+        Effect.gen(function* () {
+          if (!session.refreshToken) {
+            return yield* new AuthError({
+              message: `Session cannot be refreshed. Run ${loginCommand(environment)} --new-session.`,
+            })
+          }
+          return yield* exchange(
+            environment,
+            new URLSearchParams({
+              grant_type: 'refresh_token',
+              refresh_token: Redacted.value(session.refreshToken),
+            }),
+            session,
+          ).pipe(Effect.provideService(HttpClient.HttpClient, client))
+        }),
     })
   })
 

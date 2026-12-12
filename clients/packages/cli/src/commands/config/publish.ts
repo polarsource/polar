@@ -1,4 +1,4 @@
-import { Effect, Option, Predicate } from 'effect'
+import { Effect, Option } from 'effect'
 import { Command, Flag, Prompt } from 'effect/cli'
 import type { ActiveOrganization } from '@/schemas/Auth'
 import {
@@ -235,15 +235,12 @@ export const publish = Command.make('publish', {
                         : `${config.file} has ${plural(entries.length, 'change')} not in the draft`,
                     ),
                   ),
-                  Effect.catchIf(
-                    (error) =>
-                      Predicate.isTagged(error, 'BillingConfigError') &&
-                      error.message === NO_CONFIG_FILE &&
-                      Option.isNone(file),
-                    () =>
-                      progress
-                        .finish('skipped, no config file found')
-                        .pipe(Effect.as(null)),
+                  Effect.catchTag('BillingConfigError', (error) =>
+                    error.message === NO_CONFIG_FILE && Option.isNone(file)
+                      ? progress
+                          .finish('skipped, no config file found')
+                          .pipe(Effect.as(null))
+                      : Effect.fail(error),
                   ),
                 )
               yield* progress.close

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { selectFields } from '@/utils/fields'
+import { Selection, selectFields } from '@/utils/fields'
 
 const product = {
   id: 'prod-1',
@@ -14,7 +14,8 @@ const product = {
 
 const selected = (result: unknown, fields: string) => {
   const selection = selectFields(result, fields)
-  if (selection._tag !== 'Selected') throw new Error('expected a selection')
+  if (!Selection.$is('Selected')(selection))
+    throw new Error('expected a selection')
   return selection.value
 }
 
@@ -87,30 +88,34 @@ describe('selectFields', () => {
   test('says which nested fields matched nothing, and still selects', () => {
     expect(
       selectFields(product, 'id,prices.price_amout,metadata.plan'),
-    ).toEqual({
-      _tag: 'Selected',
-      value: { id: 'prod-1', prices: [{}, {}], metadata: { plan: 'pro' } },
-      unmatched: [
-        {
-          field: 'prices.price_amout',
-          parent: 'prices',
-          available: ['id', 'price_amount', 'price_currency'],
-        },
-      ],
-    })
+    ).toEqual(
+      Selection.Selected({
+        value: { id: 'prod-1', prices: [{}, {}], metadata: { plan: 'pro' } },
+        unmatched: [
+          {
+            field: 'prices.price_amout',
+            parent: 'prices',
+            available: ['id', 'price_amount', 'price_currency'],
+          },
+        ],
+      }),
+    )
   })
 
   test('cannot check a nested field when there is nothing under its parent', () => {
     const selection = selectFields({ id: 'prod-1', prices: [] }, 'prices.any')
-    expect(selection).toMatchObject({ _tag: 'Selected', unmatched: [] })
+    expect(selection).toEqual(
+      Selection.Selected({ value: { prices: [] }, unmatched: [] }),
+    )
   })
 
   test('reports fields that do not exist, with the ones that do', () => {
-    expect(selectFields(product, 'id,nme,price')).toEqual({
-      _tag: 'UnknownFields',
-      unknown: ['nme', 'price'],
-      available: ['id', 'name', 'is_archived', 'metadata', 'prices'],
-    })
+    expect(selectFields(product, 'id,nme,price')).toEqual(
+      Selection.UnknownFields({
+        unknown: ['nme', 'price'],
+        available: ['id', 'name', 'is_archived', 'metadata', 'prices'],
+      }),
+    )
   })
 
   test('accepts any field when there is nothing to check it against', () => {

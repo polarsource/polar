@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { BunServices } from '@effect/platform-bun'
 import { Effect, FileSystem, Layer } from 'effect'
 import type { ActiveOrganization } from '@/schemas/Auth'
+import type { BillingConfigError } from '@/schemas/BillingConfig'
 import { CONFIG_SCHEMA_URL } from '@/services/api'
 import { Auth } from '@/services/auth'
 import { apply } from '@/services/billing-config/apply'
@@ -76,8 +77,7 @@ const failure = (promise: Promise<unknown>) =>
     () => {
       throw new Error('expected failure')
     },
-    (error: unknown) =>
-      error as { _tag: string; message: string; hint?: string },
+    (error: unknown) => error as BillingConfigError,
   )
 
 describe('apply', () => {

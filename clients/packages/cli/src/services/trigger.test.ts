@@ -5,6 +5,7 @@ import { Auth } from '@/services/auth'
 import {
   closestEvent,
   PayloadRejected,
+  type SendError,
   Trigger,
   UnknownEvent,
 } from '@/services/trigger'
@@ -54,8 +55,7 @@ const failure = (promise: Promise<unknown>) =>
     () => {
       throw new Error('expected failure')
     },
-    (error: unknown) =>
-      error as { _tag: string; message?: string; hint?: string },
+    (error: unknown) => error as SendError,
   )
 
 beforeEach(() => {

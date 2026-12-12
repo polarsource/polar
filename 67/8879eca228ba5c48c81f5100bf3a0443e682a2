@@ -1,0 +1,29 @@
+clients/packages/config/src/index.ts
+  s_4b3d3a21969229::t_c89d7f45e2dc93 65
+clients/packages/config/.oxlintrc.json
+  s_4b3d3a21969229::t_c89d7f45e2dc93 4-7
+clients/packages/config/src/generate.ts
+  s_4b3d3a21969229::t_c89d7f45e2dc93 1,591-594,617-619
+clients/pnpm-lock.yaml
+  ai_agent 1430-1432
+clients/packages/config/package.json
+  s_4b3d3a21969229::t_c89d7f45e2dc93 51,60
+clients/packages/config/src/schema/product.test.ts
+  s_4b3d3a21969229::t_c89d7f45e2dc93 59,157
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "678879eca228ba5c48c81f5100bf3a0443e682a2",
+  "prompts": {},
+  "sessions": {
+    "s_4b3d3a21969229": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94f4025d-3ac4-47e5-bb83-f77e781daa05",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Abris Simon <abris96@gmail.com>"
+    }
+  }
+}

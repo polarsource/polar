@@ -277,11 +277,15 @@ const CheckoutProductSwitcher = ({
   }, [allPrices, currency])
 
   const selectProduct = useCallback(
-    (value: string) => {
+    async (value: string) => {
       const [productId] = value.split(':')
       const product = products.find((product) => product.id === productId)
       if (product) {
-        update?.({ product_id: product.id })
+        try {
+          await update?.({ product_id: product.id })
+        } catch {
+          /* API errors handled by provider */
+        }
       }
     },
     [update, products],

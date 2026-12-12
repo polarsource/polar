@@ -75,7 +75,11 @@ export const CheckoutPWYWForm = ({
       if (newAmount === checkoutAmountRef.current) return
       const isValid = await trigger('amount')
       if (isValid) {
-        update?.({ amount: newAmount })
+        try {
+          await update?.({ amount: newAmount })
+        } catch {
+          /* API errors handled by provider */
+        }
       }
     },
     600,

@@ -1,0 +1,43 @@
+server/polar/payment_method/service.py
+  s_b6bce599b552c8::t_3ec76caa91464e 111-112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "00a516af33be3a33d4b4b2ab26c6c297e5e0e26c",
+  "prompts": {},
+  "sessions": {
+    "s_1dbc26693655db": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20874-6588-7a82-ab49-8b0d9773edeb",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_b13ca0ed847fc1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24b53-c9a4-70e2-aadc-7da973f0c704",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_b6bce599b552c8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25a47-f99d-7c53-9f13-46bdb8a0e998",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_cb805e3752e8d3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24f9f-6374-72e3-b038-bfde65e85dca",
+        "model": "unknown"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

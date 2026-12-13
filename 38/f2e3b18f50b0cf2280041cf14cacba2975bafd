@@ -8,47 +8,5 @@
     "h_868de2c7aaf22e": {
       "author": "François Voron <me@fvoron.com>"
     }
-  },
-  "sessions": {
-    "s_44cb160657539f": {
-      "agent_id": {
-        "tool": "codex",
-        "id": "01a2409a-2d73-7303-af39-eb1fed12568c",
-        "model": "gpt-6.2-sol"
-      },
-      "human_author": "François Voron <me@fvoron.com>"
-    },
-    "s_4ddb7a1c585641": {
-      "agent_id": {
-        "tool": "codex",
-        "id": "01a24097-db9b-7ce2-90ec-171ecdbb1b93",
-        "model": "gpt-6.2-sol"
-      },
-      "human_author": "François Voron <me@fvoron.com>"
-    },
-    "s_81b3ec81f1d768": {
-      "agent_id": {
-        "tool": "codex",
-        "id": "01a24035-f06f-7601-a66f-9bd007df2163",
-        "model": "gpt-6.2-sol"
-      },
-      "human_author": "François Voron <me@fvoron.com>"
-    },
-    "s_d64ab2b514e552": {
-      "agent_id": {
-        "tool": "codex",
-        "id": "01a231f1-39ed-7291-8c2e-b19aeb997b9d",
-        "model": "gpt-6.2-sol"
-      },
-      "human_author": "François Voron <me@fvoron.com>"
-    },
-    "s_d98cc639d5402e": {
-      "agent_id": {
-        "tool": "codex",
-        "id": "01a23109-f1d3-73d1-9d86-10913cc2816a",
-        "model": "gpt-6.2-sol"
-      },
-      "human_author": null
-    }
   }
 }

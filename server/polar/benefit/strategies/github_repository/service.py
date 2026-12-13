@@ -322,16 +322,25 @@ class BenefitGitHubRepositoryService(
                 ]
             ) from e
 
-        # Check the user has access to the app installed on this repository
-        all_user_installations = (
-            await github_repository_benefit_user_service.list_user_installations(oauth)
-        )
-        if installation.id not in {i.id for i in all_user_installations}:
+        client = github.get_client(access_token=await oauth.get_access_token())
+        try:
+            repository = await client.rest.repos.async_get(
+                owner=repository_owner, repo=repository_name
+            )
+            permissions = repository.parsed_data.permissions
+        except RateLimitExceeded:
+            raise
+        except RequestFailed as e:
+            if e.response.status_code not in {403, 404}:
+                raise
+            permissions = None
+
+        if not permissions or not permissions.admin:
             raise BenefitPropertiesValidationError(
                 [
                     {
                         "type": "no_repository_acccess",
-                        "msg": "You don't have access to this repository.",
+                        "msg": "You need admin access to this repository.",
                         "loc": ("repository_name",),
                         "input": repository_name,
                     }

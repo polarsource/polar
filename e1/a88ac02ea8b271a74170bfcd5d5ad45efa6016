@@ -1,12 +1,12 @@
 server/polar/models/__init__.py
   h_868de2c7aaf22e 140,290
 server/polar/models/task.py
-  h_868de2c7aaf22e 1-24
-  s_b13ca0ed847fc1::t_585f2b8eab8f95 25-59
+  h_868de2c7aaf22e 1-24,2-3,14,16-29,16-24,36-40
+  s_b13ca0ed847fc1::t_585f2b8eab8f95 25-59,25-29,36-40
 server/polar/kit/db/models/base.py
   h_868de2c7aaf22e 2,45-52,56
 server/migrations/versions/2026-12-04-1024_add_task.py
-  h_868de2c7aaf22e 1-71
+  h_868de2c7aaf22e 1-71,1-2,4,6-15,17-31,34-36,47-68,70-71
 ---
 {
   "schema_version": "authorship/3.0.0",

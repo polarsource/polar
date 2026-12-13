@@ -44,6 +44,7 @@ interface MetricChartBoxProps {
   exportable?: boolean
   simple?: boolean
   animated?: boolean
+  interactive?: boolean
   chartType?: 'line' | 'bar'
   /** Whose data this is, such as a customer's name. Shown before the metric title. */
   context?: string
@@ -79,6 +80,7 @@ const MetricChartBox = ({
   exportable = true,
   simple = false,
   animated,
+  interactive,
   chartType = 'line',
   context,
   hoveredPeriodIndex: hoveredPeriodIndexProp,
@@ -353,6 +355,7 @@ const MetricChartBox = ({
             onDataIndexHover={handleDataIndexHover}
             simple={simple}
             animated={animated}
+            interactive={interactive}
             chartType={chartType}
             activeCursorIndex={hoveredPeriodIndex}
           />

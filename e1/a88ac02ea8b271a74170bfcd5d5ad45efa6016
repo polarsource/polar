@@ -1,11 +1,10 @@
-server/polar/kit/db/models/base.py
-  h_868de2c7aaf22e 2,45-52,56
 server/polar/models/__init__.py
   h_868de2c7aaf22e 140,290
 server/polar/models/task.py
-  h_868de2c7aaf22e 2-3,5,7-20,27-31,33
-  s_81b3ec81f1d768::t_8c08861108526a 23-25
-  h_868de2c7aaf22e 1,4,6,21-22,26,32,34-59
+  h_868de2c7aaf22e 1-24
+  s_b13ca0ed847fc1::t_585f2b8eab8f95 25-59
+server/polar/kit/db/models/base.py
+  h_868de2c7aaf22e 2,45-52,56
 server/migrations/versions/2026-12-04-1024_add_task.py
   h_868de2c7aaf22e 1-71
 ---
@@ -20,11 +19,11 @@ server/migrations/versions/2026-12-04-1024_add_task.py
     }
   },
   "sessions": {
-    "s_81b3ec81f1d768": {
+    "s_b13ca0ed847fc1": {
       "agent_id": {
         "tool": "codex",
-        "id": "01a24035-f06f-7601-a66f-9bd007df2163",
-        "model": "gpt-6.2-sol"
+        "id": "01a24b53-c9a4-70e2-aadc-7da973f0c704",
+        "model": "gpt-6.2-astra"
       },
       "human_author": "François Voron <me@fvoron.com>"
     }

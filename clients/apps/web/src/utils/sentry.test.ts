@@ -1,6 +1,9 @@
 import type { ErrorEvent } from '@sentry/nextjs'
 import { describe, expect, it } from 'vitest'
-import { isInjectedScriptError } from './sentry'
+import {
+  isExtensionTokenExpiredRejection,
+  isInjectedScriptError,
+} from './sentry'
 
 const event = (
   filenames: (string | undefined)[],
@@ -80,5 +83,59 @@ describe('isInjectedScriptError', () => {
     expect(isInjectedScriptError(event(filenames, mechanismType))).toBe(
       expected,
     )
+  })
+})
+
+describe('isExtensionTokenExpiredRejection', () => {
+  const rejection = (
+    serialized: unknown,
+    value = 'Object captured as promise rejection with keys: code, message, status',
+  ): ErrorEvent => ({
+    type: undefined,
+    exception: { values: [{ type: 'UnhandledRejection', value }] },
+    extra: { __serialized__: serialized },
+  })
+
+  const tokenExpired = {
+    code: 400,
+    message: 'TOKEN_EXPIRED',
+    status: 'INVALID_ARGUMENT',
+  }
+
+  it.each([
+    ['extension token rejection', rejection(tokenExpired), true],
+    [
+      'extra keys',
+      rejection(
+        { ...tokenExpired, detail: 'x' },
+        'Object captured as promise rejection with keys: code, detail, message, status',
+      ),
+      false,
+    ],
+    [
+      'other message',
+      rejection({ ...tokenExpired, message: 'NOT_FOUND' }),
+      false,
+    ],
+    ['other code', rejection({ ...tokenExpired, code: 401 }), false],
+    ['Polar API error', rejection({ error: 'BadRequest', detail: 'x' }), false],
+    [
+      'handled error with same extra',
+      {
+        ...rejection(tokenExpired),
+        exception: { values: [{ type: 'Error', value: 'boom' }] },
+      },
+      false,
+    ],
+    [
+      'no extra',
+      {
+        type: undefined,
+        exception: { values: [{ type: 'UnhandledRejection', value: 'x' }] },
+      } as ErrorEvent,
+      false,
+    ],
+  ])('%s → %s', (_, event, expected) => {
+    expect(isExtensionTokenExpiredRejection(event)).toBe(expected)
   })
 })

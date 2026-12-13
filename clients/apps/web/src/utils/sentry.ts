@@ -47,3 +47,27 @@ export const isInjectedScriptError = (event: ErrorEvent): boolean => {
     )
   )
 }
+
+// Firebase/Google API error rejected by the Coupert browser extension's own
+// /token call; no Polar code produces this shape.
+export const isExtensionTokenExpiredRejection = (
+  event: ErrorEvent,
+): boolean => {
+  if (event.exception?.values?.[0]?.type !== 'UnhandledRejection') {
+    return false
+  }
+  const serialized = event.extra?.__serialized__
+  if (typeof serialized !== 'object' || serialized === null) {
+    return false
+  }
+  const { code, message, status, ...rest } = serialized as Record<
+    string,
+    unknown
+  >
+  return (
+    code === 400 &&
+    message === 'TOKEN_EXPIRED' &&
+    status === 'INVALID_ARGUMENT' &&
+    Object.keys(rest).length === 0
+  )
+}

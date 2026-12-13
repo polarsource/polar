@@ -91,6 +91,7 @@ interface GenericChartProps<T extends Record<string, unknown>> {
   onDataIndexHover?: (index: number | null) => void
   simple?: boolean
   animated?: boolean
+  interactive?: boolean
   ticks?: AxisTick[]
   activeCursorIndex?: number | null
 }
@@ -144,6 +145,7 @@ export const GenericChart = <T extends Record<string, unknown>>({
   onDataIndexHover,
   simple = false,
   animated = true,
+  interactive = true,
   ticks: customTicks,
   activeCursorIndex,
 }: GenericChartProps<T>) => {
@@ -299,7 +301,7 @@ export const GenericChart = <T extends Record<string, unknown>>({
   const chartBase = useMemo(() => {
     const axisColor = isDark ? '#2c2d33' : '#e5e7eb'
     const commonProps = {
-      accessibilityLayer: true,
+      accessibilityLayer: interactive,
       data: data,
       margin: {
         left: showYAxis ? 4 : 0,
@@ -307,9 +309,12 @@ export const GenericChart = <T extends Record<string, unknown>>({
         top: 24,
         bottom: showLegend ? 12 : undefined,
       },
-      onMouseMove: handleMouseMove,
-      onMouseLeave: handleMouseLeave,
+      ...(interactive && {
+        onMouseMove: handleMouseMove,
+        onMouseLeave: handleMouseLeave,
+      }),
     }
+    const isAnimationActive = animated && 'auto'
 
     // The baseline is a grid line rather than the axis line: Recharts draws
     // axes above the data, which would cover a line resting on zero.
@@ -358,7 +363,7 @@ export const GenericChart = <T extends Record<string, unknown>>({
       />
     ) : undefined
 
-    const tooltip = (
+    const tooltip = interactive && (
       <ChartTooltip
         cursor={false}
         content={({
@@ -439,7 +444,7 @@ export const GenericChart = <T extends Record<string, unknown>>({
                   activeSeries === null || activeSeries === s.key ? 1 : 0.3
                 }
                 shape={<MinHeightBar />}
-                isAnimationActive={animated}
+                isAnimationActive={isAnimationActive}
               />
             ))}
         </BarChart>
@@ -462,7 +467,7 @@ export const GenericChart = <T extends Record<string, unknown>>({
               type="linear"
               dot={false}
               strokeWidth={1.5}
-              isAnimationActive={animated}
+              isAnimationActive={isAnimationActive}
               strokeOpacity={
                 activeSeries === null || activeSeries === s.key ? 1 : 0.3
               }
@@ -524,7 +529,7 @@ export const GenericChart = <T extends Record<string, unknown>>({
           fill={`url(#areaGradient-${id})`}
           type="linear"
           strokeWidth={1.5}
-          isAnimationActive={animated}
+          isAnimationActive={isAnimationActive}
         />
       </AreaChart>
     )
@@ -532,6 +537,7 @@ export const GenericChart = <T extends Record<string, unknown>>({
     chartType,
     maxBarSize,
     animated,
+    interactive,
     data,
     isDark,
     ticks,

@@ -1,14 +1,9 @@
 server/polar/integrations/stripe/service.py
-  s_81040ff3834284::t_bfff2b3ca78642 608-610,619
-server/tests/organization/test_tasks.py
-  s_81040ff3834284::t_ec941453e7c512 233,235
-  s_81040ff3834284::t_360be2465c2e23 224-225
-  s_81040ff3834284::t_bfff2b3ca78642 3,5,8,216-217,227-229,234
-  s_81040ff3834284::t_497a6cd86cf63d 1,236-238
-server/polar/organization/tasks.py
-  s_81040ff3834284::t_bfff2b3ca78642 5,258-262
+  s_b13ca0ed847fc1::t_4d79bc8efc33c7 608-610,619
 server/polar/organization/service.py
-  s_81040ff3834284::t_bfff2b3ca78642 1982-1986,2007-2009
+  s_b13ca0ed847fc1::t_7089d0a9358a01 1982-1986,2007-2009
+server/polar/organization/tasks.py
+  s_b13ca0ed847fc1::t_52ca5348c57759 5,258-262
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -16,11 +11,11 @@ server/polar/organization/service.py
   "base_commit_sha": "adcd61baeff81d74cbc0b4fb8acc8e76f72a1396",
   "prompts": {},
   "sessions": {
-    "s_81040ff3834284": {
+    "s_b13ca0ed847fc1": {
       "agent_id": {
         "tool": "codex",
-        "id": "01a22b60-899a-7453-a72f-a2d79467e9f5",
-        "model": "gpt-6.2-sol"
+        "id": "01a24b53-c9a4-70e2-aadc-7da973f0c704",
+        "model": "gpt-6.2-astra"
       },
       "human_author": "François Voron <me@fvoron.com>"
     }

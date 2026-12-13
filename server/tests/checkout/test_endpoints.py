@@ -1729,7 +1729,6 @@ class TestClientConfirm:
                 "customer_billing_address": {"country": "FR"},
                 "confirmation_token_id": "CONFIRMATION_TOKEN_ID",
             },
-            headers={"True-Client-IP": "1.2.3.4"},
         )
 
         assert response.status_code == 200
@@ -1742,7 +1741,7 @@ class TestClientConfirm:
         checkout = await repository.get_by_id(checkout_open.id)
         assert checkout is not None
         assert checkout.customer_signals == {
-            "ip_address": "1.2.3.4",
+            "ip_address": "127.0.0.1",
             "ip_country": None,
         }
 

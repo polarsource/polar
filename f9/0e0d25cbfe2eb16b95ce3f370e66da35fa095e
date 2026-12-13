@@ -14,6 +14,11 @@ rust/crates/polar-postgres/Cargo.toml
   "git_ai_version": "1.7.5",
   "base_commit_sha": "f90e0d25cbfe2eb16b95ce3f370e66da35fa095e",
   "prompts": {},
+  "humans": {
+    "h_868de2c7aaf22e": {
+      "author": "François Voron <me@fvoron.com>"
+    }
+  },
   "sessions": {
     "s_287b977a8aa3e1": {
       "agent_id": {
@@ -27,6 +32,14 @@ rust/crates/polar-postgres/Cargo.toml
       "agent_id": {
         "tool": "codex",
         "id": "01a24531-022e-7d32-8332-bfe71aabd38f",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_b13ca0ed847fc1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24b53-c9a4-70e2-aadc-7da973f0c704",
         "model": "gpt-6.2-astra"
       },
       "human_author": "François Voron <me@fvoron.com>"

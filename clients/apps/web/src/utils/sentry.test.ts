@@ -30,12 +30,18 @@ describe('isInjectedScriptError', () => {
     ['wallet provider', ['app:///inpage.js', 'app:///inpage.js'], true],
     ['userscript', ['app:///userscript.html'], true],
     ['injected bundle', ['app:///out/mises_safe_injected.bundle.js'], true],
+    [
+      'automation script',
+      ['app:///scripts/injectedScript.js', 'app:///scripts/injectedScript.js'],
+      true,
+    ],
     ['our bundle', ['app:///_next/static/chunks/abc.js'], false],
     [
       'our bundle calling an injected script',
       ['app:///inpage.js', 'app:///_next/static/chunks/abc.js'],
       false,
     ],
+    ['other script under scripts/', ['app:///scripts/main.js'], false],
     ['Stripe.js', ['app:///clover/stripe.js'], false],
     ['inline script in our page', ['app:///checkout/polar_c_abc'], false],
     ['frame without a filename', [undefined], false],

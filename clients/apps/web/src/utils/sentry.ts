@@ -23,6 +23,7 @@ const INJECTED_SCRIPTS = [
   /^app:\/\/\/executors\//,
   /^app:\/\/\/inpage\.js/,
   /^app:\/\/\/userscript\.html/,
+  /^app:\/\/\/scripts\/injectedScript\.js/,
   /_injected[^/]*\.js/,
   /^pptr:/,
 ]

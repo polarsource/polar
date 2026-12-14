@@ -661,6 +661,48 @@ class TestClose:
 
 
 @pytest.mark.anyio
+class TestPastPurchases:
+    async def test_offers_it_on_a_lemon_squeezy_migration_with_its_key(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await _create_migration(save_fixture, organization)
+        response = await backoffice_client.get(f"/merchant-migrations/{migration.id}")
+        assert "Grant past purchases again" not in response.text
+
+        migration.source_platform = MerchantMigrationSourcePlatform.lemon_squeezy
+        migration.source_credentials = {"api_key_encrypted": "key", "store_id": "1"}
+        await save_fixture(migration)
+        response = await backoffice_client.get(f"/merchant-migrations/{migration.id}")
+        assert "Grant past purchases again" in response.text
+
+    async def test_queues_the_grants(
+        self,
+        mocker: MockerFixture,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        enqueue_job = mocker.patch("polar.merchant_migration.service.enqueue_job")
+        migration = await _create_migration(save_fixture, organization)
+        migration.source_platform = MerchantMigrationSourcePlatform.lemon_squeezy
+        migration.source_credentials = {"api_key_encrypted": "key", "store_id": "1"}
+        await save_fixture(migration)
+
+        await _post_action(
+            backoffice_client, f"/merchant-migrations/{migration.id}/past-purchases"
+        )
+
+        enqueue_job.assert_called_once_with(
+            "merchant_migration.grant_past_purchases",
+            merchant_migration_id=migration.id,
+            page=1,
+        )
+
+
+@pytest.mark.anyio
 class TestCompleteStep:
     async def test_completes_an_ops_owned_step(
         self,

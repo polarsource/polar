@@ -74,7 +74,10 @@ from polar.product.service import product as product_service
 from polar.redis import Redis
 from polar.worker import enqueue_job
 
-from .adapters.lemon_squeezy import LemonSqueezyAdapter
+from .adapters.lemon_squeezy import (
+    LemonSqueezyAdapter,
+    license_key_benefit_product_id,
+)
 from .canonical import (
     CanonicalBenefit,
     CanonicalBenefitFile,
@@ -244,20 +247,56 @@ class MigrationBenefits:
         on. Returns the page to go on from, None once done. A rerun is safe:
         an existing grant is skipped."""
         benefits_by_variant: dict[str, list[Benefit]] = {}
+        key_benefits_by_product: dict[str, list[Benefit]] = {}
         for proposal in await self.proposals():
             if proposal.created is None or proposal.source.source_id not in selected:
                 continue
             for variant_id in proposal.source.product_source_ids:
                 benefits_by_variant.setdefault(variant_id, []).append(proposal.created)
+            if proposal.source.kind == BenefitType.license_keys:
+                key_benefits_by_product.setdefault(
+                    license_key_benefit_product_id(proposal.source), []
+                ).append(proposal.created)
         for page in range(first_page, first_page + PURCHASE_PAGES_PER_RUN):
             purchases, has_more = await self.adapter.list_purchases(page)
             for purchase in purchases:
-                benefits = benefits_by_variant.get(purchase.product_source_id)
+                benefits = benefits_by_variant.get(
+                    purchase.product_source_id
+                ) or await self._deleted_variant_benefits(
+                    purchase, key_benefits_by_product
+                )
                 if benefits:
                     await self._grant_purchase(purchase, benefits)
             if not has_more:
                 return None
         return page + 1
+
+    async def _deleted_variant_benefits(
+        self,
+        purchase: CanonicalPurchase,
+        key_benefits_by_product: dict[str, list[Benefit]],
+    ) -> list[Benefit]:
+        """The license key benefit of the product a deleted variant belonged
+        to, so its buyers keep their key. Only a key moves: a deleted
+        variant's files and links can't be read anymore. None when the
+        product gives keys under several settings, as the variant's own are
+        unknown."""
+        if purchase.license_key is None or purchase.source_product_id is None:
+            return []
+        benefits = key_benefits_by_product.get(purchase.source_product_id, [])
+        if not benefits or await self.adapter.variant_exists(
+            purchase.product_source_id
+        ):
+            return []
+        if len(benefits) > 1:
+            log.warning(
+                "merchant_migration.deleted_variant_purchase_ambiguous",
+                organization_id=self.organization.id,
+                order_source_id=purchase.source_id,
+                variant_source_id=purchase.product_source_id,
+            )
+            return []
+        return benefits
 
     async def _create(
         self, source: CanonicalBenefit

@@ -157,6 +157,7 @@ IMPORT_SCOPE_STEPS = {MerchantMigrationStep.source_setup, *IMPORTABLE_STEPS}
 
 _IMPORT_TASK = "merchant_migration.import_catalog"
 _BENEFITS_TASK = "merchant_migration.set_up_benefits"
+_PAST_PURCHASES_TASK = "merchant_migration.grant_past_purchases"
 # The set-up actor's time limit: a run copies all of one benefit's files.
 BENEFITS_RUN_LIMIT = timedelta(hours=1)
 _BENEFITS_FAILURE = (
@@ -1371,6 +1372,61 @@ class MerchantMigrationService:
             raise BenefitsUnavailable()
         if not migration.source_credentials.get("api_key_encrypted"):
             raise SourceNotConnected()
+
+    async def queue_past_purchases(
+        self, session: AsyncReadSession, migration_id: UUID
+    ) -> None:
+        """Grant past one-time buyers the migration's benefits again, for ops,
+        like after a fix in how orders map to benefits. Buyers already granted
+        are skipped, and no buyer is emailed. Needs the source key, which a
+        finished migration no longer has."""
+        migration = await MerchantMigrationRepository.from_session(session).get_by_id(
+            migration_id
+        )
+        if migration is None:
+            raise MerchantMigrationNotFound()
+        self._assert_benefits_source(migration)
+        operation = migration.operation
+        if (
+            operation is not None
+            and operation.is_active
+            and operation.kind == MerchantMigrationOperationKind.benefits
+        ):
+            raise MigrationOperationInProgress()
+        enqueue_job(_PAST_PURCHASES_TASK, merchant_migration_id=migration.id, page=1)
+
+    async def execute_past_purchases(
+        self, session: AsyncSession, redis: Redis, migration_id: UUID, page: int
+    ) -> None:
+        """Grant one run of order pages from ``page`` on, with every benefit
+        the migration created, then queue the next run."""
+        migration = await self._load(session, migration_id)
+        if migration is None or not migration.source_credentials.get(
+            "api_key_encrypted"
+        ):
+            return
+        benefits = MigrationBenefits(
+            session,
+            redis,
+            migration,
+            await self._get_organization(session, migration),
+            await self._benefits_adapter(migration),
+        )
+        created = {
+            proposal.source.source_id
+            for proposal in await benefits.proposals()
+            if proposal.created is not None
+        }
+        next_page = await benefits.grant_purchases(created, page)
+        if next_page is not None:
+            enqueue_job(
+                _PAST_PURCHASES_TASK, merchant_migration_id=migration.id, page=next_page
+            )
+            return
+        log.info(
+            "merchant_migration.past_purchases_granted",
+            merchant_migration_id=migration.id,
+        )
 
     async def _benefits_adapter(
         self, migration: MerchantMigration

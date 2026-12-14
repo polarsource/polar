@@ -1,3 +1,4 @@
+import sentry_sdk
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
@@ -38,13 +39,32 @@ class CustomerOrganizationService(ResourceServiceReader[Organization]):
         result = await session.execute(
             statement.where(Organization.slug_history.contains([{"slug": slug}]))
         )
-        return next(
-            (
-                organization
-                for organization in result.unique().scalars()
-                if organization.reserves_slug(slug)
+        organizations = [
+            organization
+            for organization in result.unique().scalars()
+            if organization.reserves_slug(slug)
+        ]
+        if len(organizations) > 1:
+            sentry_sdk.set_context(
+                "slug_reservation",
+                {
+                    "slug": slug,
+                    "organization_ids": [str(o.id) for o in organizations],
+                },
+            )
+            sentry_sdk.capture_message(
+                "Several organizations reserve the same slug", level="warning"
+            )
+        return max(
+            organizations,
+            key=lambda organization: max(
+                entry["changed_at"]
+                for entry in organization.slug_history
+                if entry["slug"] == slug
+                and "changed_at" in entry
+                and "released_at" not in entry
             ),
-            None,
+            default=None,
         )
 
 

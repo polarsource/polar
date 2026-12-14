@@ -4,6 +4,7 @@ import dataclasses
 import datetime
 import functools
 import hashlib
+import itertools
 import json
 import math
 import time
@@ -44,6 +45,7 @@ from polar._redis import (
     take_lock,
 )
 from polar.base import PolarAsyncBase, PolarError
+from polar.benefit import GrantedBenefit
 from polar.logging import get_logger
 from polar.metering.errors import (
     DropReason,
@@ -704,8 +706,9 @@ return 1
 APPLY_GRANTS_SCRIPT = """
 -- Replaces a customer's grants with Polar's snapshot, in one command. KEYS are the grants and the
 -- missing marker; ARGV[1] is '1' for a pulled snapshot, ARGV[2] its version, ARGV[3] the pull's
--- reset count when Polar answered, '' for none, then the fields the grants hold. Returns 0 and
--- writes nothing for a pulled snapshot of grants Redis does not hold, or an older snapshot.
+-- reset count when Polar answered, '' for none, then each field the grants hold and the benefit it
+-- grants. Returns 0 and writes nothing for a pulled snapshot of grants Redis does not hold, or an
+-- older snapshot.
 if ARGV[1] == '1' and redis.call('EXISTS', KEYS[1]) == 0 then
     return 0
 end
@@ -718,13 +721,8 @@ redis.call('HSET', KEYS[1], 'version', ARGV[2])
 if ARGV[3] ~= '' then
     redis.call('HSET', KEYS[1], 'reset', ARGV[3])
 end
-for i = 4, #ARGV, 1000 do
-    local batch = {}
-    for j = i, math.min(i + 999, #ARGV) do
-        batch[#batch + 1] = ARGV[j]
-        batch[#batch + 1] = '1'
-    end
-    redis.call('HSET', KEYS[1], unpack(batch))
+for i = 4, #ARGV, 2000 do
+    redis.call('HSET', KEYS[1], unpack(ARGV, i, math.min(i + 1999, #ARGV)))
 end
 redis.call('EXPIRE', KEYS[1], 86400)
 return 1
@@ -734,12 +732,12 @@ APPLY_GRANTS_SHA = hashlib.sha1(APPLY_GRANTS_SCRIPT.encode()).hexdigest()
 READ_GRANTS_SCRIPT = """
 -- A customer's grants check in one command. KEYS are the grants, the missing marker and the pull;
 -- ARGV the fields any of which answers yes. Returns the marker's retry_at, the grants' version and
--- reset count, 1 when a field is held, then the pull's reset and fetch counts.
+-- reset count, the benefit of the first field held, then the pull's reset and fetch counts.
 redis.call('EXPIRE', KEYS[1], 86400)
-local held = 0
+local held = false
 for i = 1, #ARGV do
-    if redis.call('HEXISTS', KEYS[1], ARGV[i]) == 1 then
-        held = 1
+    held = redis.call('HGET', KEYS[1], ARGV[i])
+    if held then
         break
     end
 end
@@ -788,9 +786,17 @@ def _confirm_arguments(
 log = get_logger(__name__)
 
 
+class ConfigurationBenefit(typing.TypedDict):
+    id: str
+    external_id: str | None
+    metadata: dict[str, str | int | float | bool]
+
+
 class Configuration(typing.TypedDict):
     organization_id: str
     reducers: list[Reducer]
+    # Every version: a customer can hold an older one.
+    benefits: typing.NotRequired[list[ConfigurationBenefit]]
 
 
 class Snapshot(typing.TypedDict):
@@ -816,7 +822,7 @@ class Confirmed(typing.TypedDict):
     snapshot: Snapshot
 
 
-class GrantedBenefit(typing.TypedDict):
+class SnapshotBenefit(typing.TypedDict):
     id: str
     external_id: str | None
     # Both None for a grant to the customer, which counts for each of its members.
@@ -829,7 +835,7 @@ class GrantsSnapshot(typing.TypedDict):
     external_customer_id: str | None
     customer_exists: bool
     version: int
-    benefits: list[GrantedBenefit]
+    benefits: list[SnapshotBenefit]
 
 
 class Changes(typing.TypedDict):
@@ -889,6 +895,8 @@ class Outpost:
         self._tasks: anyio.abc.TaskGroup | None = None
         self._reducers: list[Reducer] = []
         self._matchers: list[ReducerMatcher] = []
+        # Every version of the organization's benefits, by ID.
+        self._benefits: dict[str, ConfigurationBenefit] = {}
         # The fetches in flight, by identity: each event is set once its fetch ends.
         self._requesting: dict[str, anyio.Event] = {}
         self._telemetry_buffer = TelemetryBuffer()
@@ -993,6 +1001,7 @@ class Outpost:
                 self._tasks = None
                 self._reducers = []
                 self._matchers = []
+                self._benefits = {}
                 self._apply_snapshot = None
                 self._confirm_script = None
                 self._commit_pull = None
@@ -1026,6 +1035,7 @@ class Outpost:
             self._tasks = None
             self._reducers = []
             self._matchers = []
+            self._benefits = {}
             self._requesting.clear()
             self._pulling = None
             self._apply_snapshot = None
@@ -1213,7 +1223,7 @@ class Outpost:
                 read.outcome = "ready"
 
     @_raise_redis_unavailable
-    async def check(
+    async def benefit(
         self,
         *,
         customer_id: str | None = None,
@@ -1222,10 +1232,10 @@ class Outpost:
         external_member_id: str | None = None,
         benefit_id: str | None = None,
         external_benefit_id: str | None = None,
-    ) -> bool:
-        """Whether the customer holds the benefit. With a member, a grant to that member
-        or to the customer counts."""
-        with self._measure_read("check") as read:
+    ) -> GrantedBenefit | None:
+        """The benefit the customer holds, with its metadata, or None. With a member, a
+        grant to that member or to the customer counts."""
+        with self._measure_read("benefit") as read:
             customer = self._customer_key(customer_id, external_customer_id)
             if (benefit_id is None) == (external_benefit_id is None):
                 raise ValueError(
@@ -1248,7 +1258,18 @@ class Outpost:
                 fields = [base]
             held = await self._read_grants(customer, fields)
             read.outcome = "unknown_customer" if held is None else "ready"
-            return held is True
+            if not held:
+                return None
+            # A benefit created since the configuration was read: its metadata comes
+            # with the next one.
+            benefit = self._benefits.get(
+                held, {"id": held, "external_id": external_benefit_id, "metadata": {}}
+            )
+            return GrantedBenefit(
+                id=benefit["id"],
+                external_id=benefit["external_id"],
+                metadata=benefit["metadata"],
+            )
 
     async def flush(self, *, timeout: float = 30.0) -> None:
         """Wait for in-flight snapshot and customer fetch work."""
@@ -1427,6 +1448,9 @@ class Outpost:
             reducer for reducer in configuration["reducers"] if is_reducible(reducer)
         ]
         self._matchers = with_matchers(self._reducers)
+        self._benefits = {
+            benefit["id"]: benefit for benefit in configuration.get("benefits", [])
+        }
         self._configured.set()
         return True
 
@@ -1562,9 +1586,12 @@ class Outpost:
         ]
         return states, fetched
 
-    async def _read_grants(self, customer: str, fields: list[str]) -> bool | None:
+    async def _read_grants(
+        self, customer: str, fields: list[str]
+    ) -> str | typing.Literal[False] | None:
         """Reads the customer's grants like its states: asked for once, then read again
-        each time the fleet ends a fetch. None when Polar does not know the customer."""
+        each time the fleet ends a fetch. The granted benefit's ID, False when none is
+        held, None when Polar does not know the customer."""
         deadline = anyio.current_time() + self._snapshot_timeout
         identity = f"{customer}:grants"
         keys = [
@@ -1593,7 +1620,7 @@ class Outpost:
                 asked = True
                 self._fetch(customer, "grants")
             if ready:
-                return held == 1
+                return False if held is None else _decode(held)
             if not self.connected or anyio.current_time() >= deadline:
                 raise NotReadyError("Customer snapshot is not ready")
             count = fetched
@@ -2103,22 +2130,23 @@ class Outpost:
                 return False
             await self._back_off(missing_key, int(2 * MAX_PULL_RETRY_DELAY * 1000))
             return False
-        fields: dict[str, None] = {}
+        # Each field holds the benefit it grants.
+        fields: dict[str, str] = {}
         for benefit in snapshot["benefits"]:
             bases = [f"id:{benefit['id']}"]
             if benefit["external_id"] is not None:
                 bases.append(f"external:{benefit['external_id']}")
             for base in bases:
-                fields[base] = None
+                fields[base] = benefit["id"]
                 if (
                     benefit["member_id"] is None
                     and benefit["external_member_id"] is None
                 ):
-                    fields[f"{base}:"] = None
+                    fields[f"{base}:"] = benefit["id"]
                 if benefit["member_id"] is not None:
-                    fields[f"{base}:m:{benefit['member_id']}"] = None
+                    fields[f"{base}:m:{benefit['member_id']}"] = benefit["id"]
                 if benefit["external_member_id"] is not None:
-                    fields[f"{base}:x:{benefit['external_member_id']}"] = None
+                    fields[f"{base}:x:{benefit['external_member_id']}"] = benefit["id"]
         applied = await _call_script(
             redis,
             APPLY_GRANTS_SHA,
@@ -2129,7 +2157,7 @@ class Outpost:
             "1" if pulled else "",
             int(snapshot["version"]),
             "" if resets is None else resets,
-            *fields,
+            *itertools.chain.from_iterable(fields.items()),
         )
         return applied == 1
 

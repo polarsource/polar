@@ -19,6 +19,7 @@ from polar.benefit.tasks import (  # type: ignore[attr-defined]
     benefit_grant_service,
     benefit_revoke,
     benefit_update,
+    enqueue_benefits_grants,
 )
 from polar.kit.utils import utc_now
 from polar.models import (
@@ -652,3 +653,50 @@ class TestBenefitEnqueueGrants:
         )
 
         enqueue_job_mock.assert_not_called()
+
+
+@pytest.mark.anyio
+class TestEnqueueBenefitsGrants:
+    async def test_soft_deleted_customer_grant(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        enqueue_benefits_grants_mock = mocker.patch.object(
+            benefit_grant_service,
+            "enqueue_benefits_grants",
+            spec=BenefitGrantService.enqueue_benefits_grants,
+        )
+        order = await create_order(save_fixture, customer=customer, product=product)
+        customer.set_deleted_at()
+        await save_fixture(customer)
+
+        await enqueue_benefits_grants(
+            "grant", customer.id, product.id, order_id=order.id
+        )
+
+        enqueue_benefits_grants_mock.assert_not_called()
+
+    async def test_soft_deleted_customer_revoke(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        enqueue_benefits_grants_mock = mocker.patch.object(
+            benefit_grant_service,
+            "enqueue_benefits_grants",
+            spec=BenefitGrantService.enqueue_benefits_grants,
+        )
+        order = await create_order(save_fixture, customer=customer, product=product)
+        customer.set_deleted_at()
+        await save_fixture(customer)
+
+        await enqueue_benefits_grants(
+            "revoke", customer.id, product.id, order_id=order.id
+        )
+
+        enqueue_benefits_grants_mock.assert_called_once()

@@ -24,7 +24,9 @@ export default function Onboarding() {
   const { from } = useLocalSearchParams<{ from?: string }>()
   const signOut = useLogout()
 
-  const form = useForm<schemas['OrganizationCreate'] & { terms: boolean }>({
+  const form = useForm<
+    schemas['OrganizationCreate'] & { slug: string; terms: boolean }
+  >({
     defaultValues: {
       name: '',
       slug: '',

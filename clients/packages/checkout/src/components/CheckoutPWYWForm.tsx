@@ -79,7 +79,6 @@ export const CheckoutPWYWForm = ({
       }
     },
     600,
-    [update, trigger],
   )
 
   const watchedAmount = useWatch({ control, name: 'amount' })

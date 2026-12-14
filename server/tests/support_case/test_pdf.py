@@ -78,6 +78,16 @@ class TestMergeAttachments:
         assert output.startswith(b"%PDF")
         assert _page_count(output) == 1
 
+    def test_camera_photo_stays_jpeg_encoded(self) -> None:
+        frame = Image.effect_noise((256, 256), 64).convert("RGB")
+        photo = BytesIO()
+        frame.save(photo, format="MPO", save_all=True, append_images=[frame])
+
+        merged = merge_attachments([("photo.jpg", "image/jpeg", photo.getvalue())])
+
+        assert b"DCTDecode" in merged
+        assert len(merged) < 256 * 256 * 3
+
     def test_non_latin_text_does_not_crash(self) -> None:
         output = merge_attachments(
             [("nöte.txt", "text/plain", "receipt — 100€ 領収書".encode())]

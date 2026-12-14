@@ -435,7 +435,7 @@ async def create(
 @version(starting_from=V2027_01)
 async def create_v2027_01(
     organization_create: OrganizationCreate,
-    auth_subject: auth.OrganizationsCreate,
+    auth_subject: auth.PlatformOrganizationsCreate,
     session: AsyncSession = Depends(get_db_session),
 ) -> Organization:
     """Create an organization."""
@@ -751,15 +751,13 @@ async def invite_member(
         OrganizationInviteEmail(
             props=OrganizationInviteProps(
                 email=email,
-                organization_name=organization.name,
+                organization_name=organization.display_name,
                 inviter_email=inviter_email or "",
-                invite_url=settings.generate_frontend_url(
-                    f"/dashboard/{organization.slug}"
-                ),
+                invite_url=organization.dashboard_url,
             )
         ),
         to_email_addr=email,
-        subject=f"You've been invited to {organization.name} on Polar",
+        subject=f"You've been invited to {organization.display_name} on Polar",
     )
 
     # Get the user organization relationship to return

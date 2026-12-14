@@ -48,7 +48,7 @@ export function ImportTaxPicker({
   )
   const listed =
     row.amount != null && row.currency
-      ? formatMoney(row.amount, row.currency)
+      ? formatMoney(row.discounted_amount ?? row.amount, row.currency)
       : null
   const locked = readOnly || row.cutover_status === 'moved' || !row.record_id
 

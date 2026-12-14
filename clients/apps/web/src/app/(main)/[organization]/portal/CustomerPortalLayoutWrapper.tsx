@@ -1,5 +1,6 @@
 'use client'
 
+import { requireOrganizationSlug } from '@/utils/organizationIdentity'
 import { CustomerPortalProvider } from '@/components/CustomerPortal/CustomerPortalProvider'
 import { schemas } from '@polar-sh/client'
 import { TooltipProvider } from '@polar-sh/orbit'
@@ -24,7 +25,7 @@ export function CustomerPortalLayoutWrapper({
     <CustomerPortalProvider
       token={token}
       organizationId={organization.id}
-      organizationSlug={organization.slug}
+      organizationSlug={requireOrganizationSlug(organization.slug)}
       baseUrl={process.env.NEXT_PUBLIC_API_URL}
     >
       <TooltipProvider>{children}</TooltipProvider>

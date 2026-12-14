@@ -1,3 +1,4 @@
+import { isDashboardOrganization } from '@/utils/organizationIdentity'
 import { SupportButton } from '@/components/Feedback/SupportButton'
 import { useHasPermission } from '@/hooks/permissions'
 import { useAuth, useLogout } from '@/hooks/auth'
@@ -53,7 +54,8 @@ export const DashboardSidebar = ({
   organization?: schemas['Organization']
 }) => {
   const router = useRouter()
-  const { currentUser, userOrganizations: organizations } = useAuth()
+  const { currentUser, userOrganizations } = useAuth()
+  const organizations = userOrganizations.filter(isDashboardOrganization)
   const memberOrganizations = currentUser?.member_organizations ?? []
   const logout = useLogout()
 
@@ -77,7 +79,8 @@ export const DashboardSidebar = ({
 
   const accessibleOrganizationIds = new Set(organizations.map((org) => org.id))
   const signInOrganizations = memberOrganizations.filter(
-    (org) => !accessibleOrganizationIds.has(org.id),
+    (org) =>
+      isDashboardOrganization(org) && !accessibleOrganizationIds.has(org.id),
   )
   const signInToOrganization = (org: schemas['MemberOrganization']) => {
     if (org.requires_sso) {
@@ -213,12 +216,12 @@ export const DashboardSidebar = ({
                 <DropdownMenuTrigger asChild>
                   <SidebarMenuButton>
                     <Avatar
-                      name={organization.name}
+                      name={organization.display_name}
                       avatar_url={organization.avatar_url}
                       className="h-6 w-6"
                     />
                     <span className="min-w-0 truncate">
-                      {organization.name}
+                      {organization.display_name}
                     </span>
                     <KeyboardArrowDown className="ml-auto" fontSize="small" />
                   </SidebarMenuButton>
@@ -237,11 +240,13 @@ export const DashboardSidebar = ({
                         onClick={() => navigateToOrganization(org)}
                       >
                         <Avatar
-                          name={org.name}
+                          name={org.display_name}
                           avatar_url={org.avatar_url}
                           className="h-6 w-6"
                         />
-                        <span className="min-w-0 truncate">{org.name}</span>
+                        <span className="min-w-0 truncate">
+                          {org.display_name}
+                        </span>
                       </DropdownMenuItem>
                     ))}
                     {signInOrganizations.map((org) => (
@@ -251,11 +256,13 @@ export const DashboardSidebar = ({
                         onClick={() => signInToOrganization(org)}
                       >
                         <Avatar
-                          name={org.name}
+                          name={org.display_name}
                           avatar_url={org.avatar_url}
                           className="h-6 w-6"
                         />
-                        <span className="min-w-0 truncate">{org.name}</span>
+                        <span className="min-w-0 truncate">
+                          {org.display_name}
+                        </span>
                         <span className="dark:bg-polar-700 ml-auto flex shrink-0 items-center gap-x-1 rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-500 dark:text-gray-400">
                           {org.requires_sso ? (
                             <>

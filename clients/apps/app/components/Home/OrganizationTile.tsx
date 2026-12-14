@@ -26,7 +26,7 @@ export const OrganizationTile = ({
     <Tile onPress={onPress}>
       <Box flex={1} flexDirection="column" justifyContent="space-between">
         <Avatar
-          name={organization.name}
+          name={organization.display_name}
           image={organization.avatar_url}
           backgroundColor={
             organization.avatar_url ? undefined : theme.colors.primary
@@ -40,7 +40,7 @@ export const OrganizationTile = ({
             placeholderText="Organization"
             placeholderNumberOfLines={2}
           >
-            {organization.name}
+            {organization.display_name}
           </Text>
           <Text
             variant="body"

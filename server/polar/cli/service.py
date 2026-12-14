@@ -24,7 +24,7 @@ class NoActiveListener(PolarError):
     def __init__(self, organization: Organization) -> None:
         self.organization = organization
         super().__init__(
-            f"No CLI is listening for {organization.slug}. "
+            f"No CLI is listening for {organization.slug or organization.id}. "
             "Run `polar webhook listen <url>` in another terminal first.",
             status_code=409,
         )

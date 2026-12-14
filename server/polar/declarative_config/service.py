@@ -35,6 +35,7 @@ from polar.models import (
     CustomField,
     Meter,
     Organization,
+    Platform,
     Product,
     ProductCustomField,
     User,
@@ -111,7 +112,7 @@ _CUSTOM_FIELD_SLUG_INDEX = "custom_fields_slug_organization_id_active_key"
 
 
 def _assert_scopes(
-    auth_subject: AuthSubject[User | Organization | Agent],
+    auth_subject: AuthSubject[Platform | User | Organization | Agent],
     sections: Iterable[str],
     *,
     write: bool,
@@ -124,7 +125,7 @@ def _assert_scopes(
 
 
 def _assert_section_scopes(
-    auth_subject: AuthSubject[User | Organization | Agent],
+    auth_subject: AuthSubject[Platform | User | Organization | Agent],
     config: Config,
     *,
     write: bool,
@@ -138,7 +139,7 @@ def _assert_section_scopes(
 
 async def _assert_custom_fields_permission(
     session: AsyncReadSession,
-    auth_subject: AuthSubject[User | Organization | Agent],
+    auth_subject: AuthSubject[Platform | User | Organization | Agent],
     config: Config,
     organization: Organization,
     permission: OrganizationPermission,
@@ -305,7 +306,7 @@ class DeclarativeConfigService:
     async def init(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         config_init: ConfigInit,
     ) -> None:
         organization = await get_payload_organization(
@@ -360,7 +361,7 @@ class DeclarativeConfigService:
     async def disable(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         config_disable: ConfigDisable,
     ) -> None:
         organization = await self._get_organization(
@@ -460,7 +461,7 @@ class DeclarativeConfigService:
         self,
         session: AsyncSession,
         redis: Redis,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         config: Config,
         *,
         publish: bool = True,
@@ -685,7 +686,7 @@ class DeclarativeConfigService:
     async def plan(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         config: Config,
         catalog_id: UUID | None = None,
     ) -> ConfigPlan:
@@ -798,7 +799,7 @@ class DeclarativeConfigService:
     async def prune(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         config: Config,
     ) -> ConfigPrune:
         _assert_section_scopes(auth_subject, config, write=False)
@@ -911,7 +912,7 @@ class DeclarativeConfigService:
     async def export(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         organization_id: UUID | None,
         catalog_id: UUID | None = None,
     ) -> ConfigExport:
@@ -957,7 +958,7 @@ class DeclarativeConfigService:
     async def _get_organization(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         target: OrganizationIDModel,
         permission: OrganizationPermission,
         *,
@@ -1015,7 +1016,7 @@ class DeclarativeConfigService:
     async def _apply_meters(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         organization: Organization,
         changes: Sequence[MeterChange],
         draft_meters: Mapping[str, Meter],
@@ -1147,7 +1148,7 @@ class DeclarativeConfigService:
         self,
         session: AsyncSession,
         redis: Redis,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         organization: Organization,
         changes: Sequence[BenefitChange],
         meter_ids: dict[str, UUID],
@@ -1239,7 +1240,7 @@ class DeclarativeConfigService:
     async def _apply_products(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         organization: Organization,
         changes: Sequence[ProductChange],
         meter_ids: dict[str, UUID],

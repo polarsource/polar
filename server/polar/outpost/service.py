@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.orm import joinedload, selectinload
 
 from polar.benefit.grant.repository import BenefitGrantRepository
+from polar.benefit.repository import BenefitRepository
 from polar.config import settings
 from polar.customer.repository import CustomerRepository
 from polar.exceptions import BadRequest, NotPermitted, ResourceNotFound
@@ -277,6 +278,9 @@ class OutpostService:
                     if not isinstance(reducer.aggregation, UniqueAggregation)
                     or organization.is_reducer_unique_meters_enabled
                 ],
+                "benefits": await BenefitRepository.from_session(
+                    session
+                ).list_by_organization(organization.id),
             }
         )
 

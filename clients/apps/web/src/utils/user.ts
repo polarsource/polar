@@ -1,3 +1,4 @@
+import { isDashboardOrganization } from '@/utils/organizationIdentity'
 import { schemas } from '@polar-sh/client'
 import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
@@ -52,9 +53,7 @@ export const requireAuthenticatedUser = async (): Promise<
   return user
 }
 
-export const getUserOrganizations = async (): Promise<
-  schemas['OrganizationWithRole'][]
-> => {
+export const getUserOrganizations = async () => {
   const user = await getAuthenticatedUser()
-  return user?.organizations ?? []
+  return user?.organizations?.filter(isDashboardOrganization) ?? []
 }

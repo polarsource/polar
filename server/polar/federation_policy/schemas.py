@@ -1,0 +1,49 @@
+from typing import Annotated
+
+from pydantic import MISSING, UUID4, Field, StringConstraints
+
+from polar.auth.scope import Scope
+from polar.kit.schemas import IDSchema, Schema, TimestampedSchema
+from polar.kit.versioning import Omissible
+from polar.organization_access_token.schemas import AvailableScope
+
+# Compared as is with the `iss` claim: no URL normalization.
+Issuer = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, pattern=r"^https://\S+$", max_length=2083),
+]
+Claim = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1024)
+]
+Scopes = Annotated[list[AvailableScope], Field(min_length=1)]  # pyright: ignore
+
+ISSUER_DESCRIPTION = "Issuer of the trusted ID tokens: their `iss` claim."
+AUDIENCE_DESCRIPTION = "Audience the ID tokens must be issued for: their `aud` claim."
+SUBJECT_DESCRIPTION = "Workload the ID tokens must identify: their `sub` claim."
+SCOPES_DESCRIPTION = "Maximal set of scopes of the access tokens issued by the policy."
+
+
+class FederationPolicy(IDSchema, TimestampedSchema):
+    organization_id: UUID4 = Field(
+        description="ID of the organization the policy belongs to."
+    )
+    issuer: str = Field(description=ISSUER_DESCRIPTION)
+    audience: str = Field(description=AUDIENCE_DESCRIPTION)
+    subject: str = Field(description=SUBJECT_DESCRIPTION)
+    scopes: list[Scope] = Field(description=SCOPES_DESCRIPTION)
+
+
+class FederationPolicyCreate(Schema):
+    issuer: Issuer = Field(description=ISSUER_DESCRIPTION)
+    audience: Claim = Field(description=AUDIENCE_DESCRIPTION)
+    subject: Claim = Field(description=SUBJECT_DESCRIPTION)
+    scopes: Scopes = Field(description=SCOPES_DESCRIPTION)
+
+
+class FederationPolicyUpdate(Schema):
+    issuer: Omissible[Issuer] = Field(default=MISSING, description=ISSUER_DESCRIPTION)
+    audience: Omissible[Claim] = Field(
+        default=MISSING, description=AUDIENCE_DESCRIPTION
+    )
+    subject: Omissible[Claim] = Field(default=MISSING, description=SUBJECT_DESCRIPTION)
+    scopes: Omissible[Scopes] = Field(default=MISSING, description=SCOPES_DESCRIPTION)

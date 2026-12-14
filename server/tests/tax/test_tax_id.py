@@ -56,6 +56,9 @@ from polar.tax.tax_id import (
         ("213 123 432 1", "CO", ("2131234321", TaxIDFormat.co_nit)),
         ("2131234321", "CO", ("2131234321", TaxIDFormat.co_nit)),
         ("800.197.268-4", "CO", ("8001972684", TaxIDFormat.co_nit)),
+        # CN TIN: Unified Social Credit Code
+        ("91110000600037341L", "CN", ("91110000600037341L", TaxIDFormat.cn_tin)),
+        ("9111 0000 6000 3734 1L", "CN", ("91110000600037341L", TaxIDFormat.cn_tin)),
         ("4540536920", "TR", ("4540536920", TaxIDFormat.tr_tin)),
         ("27AAPFU0939F1ZV", "IN", ("27AAPFU0939F1ZV", TaxIDFormat.in_gst)),
         ("0100233488", "VN", ("0100233488", TaxIDFormat.vn_tin)),
@@ -104,9 +107,16 @@ from polar.tax.tax_id import (
         # ZA VAT: 10 digits starting with 4
         ("4123456789", "ZA", ("4123456789", TaxIDFormat.za_vat)),
         ("412 345 6789", "ZA", ("4123456789", TaxIDFormat.za_vat)),
-        # CN TIN: Unified Social Credit Code
-        ("91110000600037341L", "CN", ("91110000600037341L", TaxIDFormat.cn_tin)),
-        ("9111 0000 6000 3734 1L", "CN", ("91110000600037341L", TaxIDFormat.cn_tin)),
+        # PH TIN: 9-digit TIN plus 3-digit branch code
+        ("123456789012", "PH", ("123456789012", TaxIDFormat.ph_tin)),
+        ("123-456-789-012", "PH", ("123456789012", TaxIDFormat.ph_tin)),
+        ("123 456 789 012", "PH", ("123456789012", TaxIDFormat.ph_tin)),
+        ("123456789", "PH", ("123456789000", TaxIDFormat.ph_tin)),
+        ("123-456-789", "PH", ("123456789000", TaxIDFormat.ph_tin)),
+        # JP TRN: T followed by the 13-digit corporate number
+        ("T9234567890123", "JP", ("T9234567890123", TaxIDFormat.jp_trn)),
+        ("t9234567890123", "JP", ("T9234567890123", TaxIDFormat.jp_trn)),
+        ("T9-2345-6789-0123", "JP", ("T9234567890123", TaxIDFormat.jp_trn)),
     ],
 )
 def test_validate_tax_id_valid(number: str, country: str, expected: TaxID) -> None:
@@ -129,6 +139,7 @@ def test_validate_tax_id_valid(number: str, country: str, expected: TaxID) -> No
         ("123456789", "IL"),
         ("516179150", "IL"),
         ("2131234325", "CO"),  # Wrong check digit
+        ("91110000600037341M", "CN"),  # Wrong check character
         ("1714307104001", "EC"),  # natural-person RUC (3rd digit 1), bad checksum
         ("1763154690001", "EC"),  # public RUC (3rd digit 6), bad checksum
         ("1793213150002", "EC"),  # 3rd digit 9 but branch establishment (not 001)
@@ -149,7 +160,8 @@ def test_validate_tax_id_valid(number: str, country: str, expected: TaxID) -> No
         ("1234567", "NZ"),  # Too short (7 digits)
         ("3123456789", "ZA"),  # Does not start with 4
         ("4١٢٣٤٥٦٧٨٩", "ZA"),  # Non-ASCII digits
-        ("91110000600037341M", "CN"),  # Wrong check character
+        ("1234567890", "PH"),  # Between supported lengths (10)
+        ("T0234567890123", "JP"),  # Wrong check digit
     ],
 )
 def test_validate_tax_id_invalid(number: str, country: str) -> None:

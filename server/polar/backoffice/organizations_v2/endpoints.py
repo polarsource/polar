@@ -45,6 +45,7 @@ from polar.kit.pagination import count_subquery
 from polar.kit.sorting import Sorting
 from polar.models import (
     AccountCredit,
+    BackofficeNote,
     BackofficeUser,
     Organization,
     OrganizationReviewFeedback,
@@ -125,6 +126,7 @@ from polar.worker import enqueue_job
 from ..components import button, input, modal
 from ..dependencies import get_admin
 from ..layout import layout
+from ..notes.repository import BackofficeNoteRepository
 from ..responses import HXRedirectResponse
 from ..search import organization_ilike
 from ..support_cases.queries import cases_statement, open_case_organization_ids
@@ -136,13 +138,13 @@ from .analytics import (
     PaymentAnalyticsService,
 )
 from .forms import (
+    AddOrganizationInternalNoteForm,
     AddPaymentMethodDomainForm,
     OrganizationOrdersImportForm,
     UpdateAccountSettingsForm,
     UpdateCatalogLimitsForm,
     UpdateOrganizationBasicForm,
     UpdateOrganizationDetailsForm,
-    UpdateOrganizationInternalNotesForm,
     UpdateRateLimitGroupForm,
 )
 from .orders_import import orders_import_sse
@@ -1118,6 +1120,9 @@ async def get_organization_detail(
         has_open_case=has_open_case,
         has_risk_signals=has_risk_signals,
         has_flagged_names=bool(flagged_names),
+        notes=await BackofficeNoteRepository.from_session(session).list_by_organization(
+            organization_id
+        ),
     )
 
     parsed_agent_report = None
@@ -4266,11 +4271,11 @@ async def add_note(
     request: Request,
     organization_id: UUID4,
     session: AsyncSession = Depends(get_db_session),
+    user_session: BackofficeUserSession = Depends(get_admin),
 ) -> HXRedirectResponse | None:
     """Add internal notes to an organization."""
     repository = OrganizationRepository(session)
 
-    # Fetch organization
     organization = await repository.get_by_id(organization_id, include_blocked=True)
     if not organization:
         raise HTTPException(status_code=404, detail="Organization not found")
@@ -4280,9 +4285,13 @@ async def add_note(
     if request.method == "POST":
         try:
             data = await request.form()
-            form = UpdateOrganizationInternalNotesForm.model_validate_form(data)
-            organization = await repository.update(
-                organization, update_dict=form.model_dump(exclude_none=True)
+            form = AddOrganizationInternalNoteForm.model_validate_form(data)
+            await BackofficeNoteRepository.from_session(session).create(
+                BackofficeNote(
+                    organization=organization,
+                    author=user_session.user,
+                    body=form.note,
+                )
             )
             return HXRedirectResponse(
                 request,
@@ -4297,12 +4306,11 @@ async def add_note(
         except ValidationError as e:
             validation_error = e
 
-    with modal("Add Internal Notes", open=True):
+    with modal("Add Internal Note", open=True):
         with tag.p(classes="text-sm text-base-content/60 mb-4"):
-            text("Add internal notes about this organization (admin only)")
+            text("Add an internal note about this organization (admin only)")
 
-        with UpdateOrganizationInternalNotesForm.render(
-            data=organization,
+        with AddOrganizationInternalNoteForm.render(
             validation_error=validation_error,
             hx_post=str(
                 request.url_for(
@@ -4321,77 +4329,7 @@ async def add_note(
                     type="submit",
                     variant="primary",
                 ):
-                    text("Save Notes")
-
-    return None
-
-
-@router.api_route(
-    "/{organization_id}/edit-note",
-    name="organizations:edit_note",
-    methods=["GET", "POST"],
-    response_model=None,
-)
-async def edit_note(
-    request: Request,
-    organization_id: UUID4,
-    session: AsyncSession = Depends(get_db_session),
-) -> HXRedirectResponse | None:
-    """Edit internal notes for an organization."""
-    repository = OrganizationRepository(session)
-
-    # Fetch organization
-    organization = await repository.get_by_id(organization_id, include_blocked=True)
-    if not organization:
-        raise HTTPException(status_code=404, detail="Organization not found")
-
-    validation_error = None
-
-    if request.method == "POST":
-        try:
-            data = await request.form()
-            form = UpdateOrganizationInternalNotesForm.model_validate_form(data)
-            organization = await repository.update(
-                organization, update_dict=form.model_dump(exclude_none=True)
-            )
-            return HXRedirectResponse(
-                request,
-                str(
-                    request.url_for(
-                        "organizations:detail", organization_id=organization_id
-                    )
-                ),
-                303,
-            )
-
-        except ValidationError as e:
-            validation_error = e
-
-    with modal("Edit Internal Notes", open=True):
-        with tag.p(classes="text-sm text-base-content/60 mb-4"):
-            text("Update internal notes about this organization (admin only)")
-
-        with UpdateOrganizationInternalNotesForm.render(
-            data=organization,
-            validation_error=validation_error,
-            hx_post=str(
-                request.url_for(
-                    "organizations:edit_note", organization_id=organization_id
-                )
-            ),
-            hx_target="#modal",
-            classes="space-y-4",
-        ):
-            # Action buttons
-            with tag.div(classes="modal-action pt-6 border-t border-base-200"):
-                with tag.form(method="dialog"):
-                    with button(ghost=True):
-                        text("Cancel")
-                with button(
-                    type="submit",
-                    variant="primary",
-                ):
-                    text("Save Notes")
+                    text("Add Note")
 
     return None
 

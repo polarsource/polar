@@ -178,6 +178,18 @@ class CustomerStateBenefitGrant(TimestampedSchema, IDSchema):
             AliasPath("benefit", "external_id"),
         ),
     )
+    member_id: Annotated[UUID4 | None, Version(starting_from=V2027_01)] = Field(
+        description=(
+            "The ID of the member holding this grant, "
+            "or `None` for a grant to the whole customer."
+        ),
+    )
+    external_member_id: Annotated[str | None, Version(starting_from=V2027_01)] = Field(
+        description=(
+            "The external ID of the member holding this grant, if any. "
+            "`None` for a grant to the whole customer."
+        ),
+    )
     benefit_type: BenefitType = Field(
         description="The type of the benefit concerned by this grant.",
         validation_alias=AliasChoices(

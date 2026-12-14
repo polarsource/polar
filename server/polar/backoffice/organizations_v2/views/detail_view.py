@@ -2,7 +2,7 @@
 
 import contextlib
 import urllib.parse
-from collections.abc import Generator
+from collections.abc import Generator, Sequence
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -10,7 +10,7 @@ from fastapi import Request
 from tagflow import classes, tag, text
 
 from polar.config import settings
-from polar.models import Organization, User
+from polar.models import BackofficeNote, Organization, User
 from polar.models.organization import OrganizationStatus, SnoozeType
 from polar.organization_review.schemas import ReviewVerdict
 from polar.startup_program.service import StartupProgramStatus
@@ -19,12 +19,12 @@ from ...components import (
     Tab,
     button,
     card,
-    modal,
     status_badge,
     tab_nav,
 )
 from ...components._clipboard_button import clipboard_button
 from ...components._icon import icon
+from ...notes.views import render_notes
 
 
 def _get_logfire_url(organization_id: UUID) -> str:
@@ -50,6 +50,7 @@ class OrganizationDetailView:
         has_open_case: bool = False,
         has_risk_signals: bool = False,
         has_flagged_names: bool = False,
+        notes: Sequence[BackofficeNote] = (),
     ):
         self.org = organization
         self.ai_verdict = ai_verdict
@@ -58,6 +59,7 @@ class OrganizationDetailView:
         self.has_open_case = has_open_case
         self.has_risk_signals = has_risk_signals
         self.has_flagged_names = has_flagged_names
+        self.notes = notes
         # Startup Program status string is derived via the Polar API and
         # populated by the endpoint; ``None`` means "feature disabled" OR
         # "not invited". The card collapses both into the same rendering.
@@ -795,53 +797,15 @@ class OrganizationDetailView:
                                     pass
 
             # Internal Notes
-            if self.org.internal_notes:
-                with card(bordered=True, classes="mb-4"):
-                    with tag.h3(classes="font-bold text-sm mb-3"):
-                        text("Internal Note")
-                    with tag.button(
-                        type="button",
-                        classes="w-full text-left text-sm whitespace-pre-wrap wrap-anywhere text-base-content/90 leading-relaxed line-clamp-4 hover:text-base-content",
-                        title="Show full note",
-                        _="on click call (next <dialog/>).showModal()",
-                    ):
-                        text(self.org.internal_notes)
-                    with modal("Internal Note"):
-                        with tag.div(
-                            classes="text-sm whitespace-pre-wrap wrap-anywhere leading-relaxed"
-                        ):
-                            text(self.org.internal_notes)
-                    with tag.div(
-                        classes="mt-3 pt-3 border-t border-base-300 flex flex-wrap gap-2"
-                    ):
-                        with button(
-                            variant="secondary",
-                            size="sm",
-                            outline=True,
-                            type="button",
-                            _="on click call (previous <dialog/>).showModal()",
-                        ):
-                            icon("maximize-2")
-                            text("Show full note")
-                        with button(
-                            variant="secondary",
-                            size="sm",
-                            ghost=True,
-                            hx_get=str(
-                                request.url_for(
-                                    "organizations:edit_note",
-                                    organization_id=self.org.id,
-                                )
-                            ),
-                            hx_target="#modal",
-                        ):
-                            text("Edit Note")
-            else:
-                with card(bordered=True, classes="mb-4"):
-                    with tag.h3(classes="font-bold text-sm mb-3"):
-                        text("Internal Note")
-                    with tag.div(classes="text-sm text-base-content/60 mb-3"):
-                        text("No internal notes")
+            with card(bordered=True, classes="mb-4"):
+                with tag.h3(classes="font-bold text-sm mb-3"):
+                    text("Internal Notes")
+                render_notes(
+                    self.notes,
+                    self.org.internal_notes,
+                    earlier_label="Earlier notes and system log",
+                )
+                with tag.div(classes="mt-3 pt-3 border-t border-base-300"):
                     with button(
                         variant="secondary",
                         size="sm",

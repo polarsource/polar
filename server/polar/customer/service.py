@@ -1007,7 +1007,7 @@ class CustomerService:
     ) -> CustomerState:
         # 👋 Whenever you change the state schema,
         # please also update the cache key with a version number.
-        cache_key = f"polar:customer_state:v10:{customer.id}"
+        cache_key = f"polar:customer_state:v11:{customer.id}"
 
         if cache:
             raw_state = await redis.get(cache_key)
@@ -1025,8 +1025,12 @@ class CustomerService:
 
         benefit_grant_repository = BenefitGrantRepository.from_session(session)
         customer.granted_benefits = (
-            await benefit_grant_repository.list_granted_by_customers(
-                [customer.id], options=(joinedload(BenefitGrant.benefit),)
+            await benefit_grant_repository.list_granted_and_unsuppressed_by_customers(
+                [customer.id],
+                options=(
+                    joinedload(BenefitGrant.benefit),
+                    joinedload(BenefitGrant.member),
+                ),
             )
         )
 

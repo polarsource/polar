@@ -1,4 +1,5 @@
 TOKEN "events_ingest" APPEND
+TOKEN "events_ingest_alternative" APPEND
 
 SCHEMA >
     `id` UUID `json:$.id`,

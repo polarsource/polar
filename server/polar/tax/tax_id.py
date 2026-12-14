@@ -191,7 +191,7 @@ COUNTRY_TAX_ID_MAP: dict[str, Sequence[TaxIDFormat]] = {
     "MK": (TaxIDFormat.mk_vat,),
     "MU": (TaxIDFormat.mu_tan,),
     "MX": (TaxIDFormat.mx_rfc,),
-    "MY": (TaxIDFormat.my_frp, TaxIDFormat.my_itn, TaxIDFormat.my_sst),
+    "MY": (TaxIDFormat.my_sst,),
     "NG": (TaxIDFormat.ng_tin,),
     "NL": (TaxIDFormat.eu_vat,),
     "NO": (TaxIDFormat.no_vat, TaxIDFormat.no_voec),
@@ -499,6 +499,15 @@ class MUTANValidator(ValidatorProtocol):
         return number
 
 
+class MYSSTValidator(ValidatorProtocol):
+    def validate(self, number: str, country: str) -> str:
+        number = re.sub(r"[\s.-]", "", number).upper()
+        match = re.fullmatch(r"([A-Z][0-9]{2})([0-9]{4})([0-9]{8})", number)
+        if match is None:
+            raise InvalidTaxID(number, country)
+        return "-".join(match.groups())
+
+
 class ZAVATValidator(ValidatorProtocol):
     def validate(self, number: str, country: str) -> str:
         number = number.replace(" ", "").replace("-", "").replace(".", "").strip()
@@ -528,6 +537,14 @@ class JPTRNValidator(ValidatorProtocol):
             return f"T{stdnum.jp.cn.validate(number)}"
         except stdnum.exceptions.ValidationError as e:
             raise InvalidTaxID(number, country) from e
+
+
+class SAVATValidator(ValidatorProtocol):
+    def validate(self, number: str, country: str) -> str:
+        number = re.sub(r"[\s.-]", "", number)
+        if re.fullmatch(r"3[0-9]{13}3", number) is None:
+            raise InvalidTaxID(number, country)
+        return number
 
 
 def _get_validator(tax_id_type: TaxIDFormat) -> ValidatorProtocol:
@@ -570,10 +587,14 @@ def _get_validator(tax_id_type: TaxIDFormat) -> ValidatorProtocol:
             return VNTINValidator()
         case TaxIDFormat.za_vat:
             return ZAVATValidator()
+        case TaxIDFormat.my_sst:
+            return MYSSTValidator()
         case TaxIDFormat.mu_tan:
             return MUTANValidator()
         case TaxIDFormat.jp_trn:
             return JPTRNValidator()
+        case TaxIDFormat.sa_vat:
+            return SAVATValidator()
         case TaxIDFormat.eu_vat:
             return EUVATValidator()
         case _:

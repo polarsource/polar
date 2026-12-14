@@ -8,6 +8,7 @@ from pytest_mock import MockerFixture
 from sqlalchemy import update
 
 from polar.auth.models import AuthSubject
+from polar.backoffice.notes.repository import BackofficeNoteRepository
 from polar.config import settings
 from polar.declarative_config.guard import DeclarativeConfigManaged
 from polar.dispute.dispute_case import dispute_case as dispute_case_service
@@ -116,6 +117,14 @@ from tests.fixtures.random_objects import (
     create_webhook_endpoint,
     set_product_benefits,
 )
+
+
+async def _notes(session: AsyncSession, organization: Organization) -> str:
+    await session.flush()
+    notes = await BackofficeNoteRepository.from_session(session).list_by_organization(
+        organization.id
+    )
+    return "\n".join(note.body for note in notes)
 
 
 @pytest.mark.anyio
@@ -1978,12 +1987,9 @@ class TestResetOnboardingForReview:
         assert result.snooze_type is None
         assert result.onboarding_resubmission_requested_at is not None
         assert review.deleted_at is not None
-        assert result.internal_notes is not None
-        assert (
-            f"reset from {status.get_display_name()} to Created"
-            in result.internal_notes
-        )
-        assert "admin@example.com" in result.internal_notes
+        notes = await _notes(session, result)
+        assert f"reset from {status.get_display_name()} to Created" in notes
+        assert "admin@example.com" in notes
         enqueue_job_mock.assert_called_once_with(
             "payout.cancel_held_payouts",
             account_id=organization.account_id,
@@ -4124,9 +4130,9 @@ class TestApproveAppeal:
         result = await organization_service.approve_appeal(session, organization)
 
         assert organization.status == OrganizationStatus.CREATED
-        assert organization.internal_notes is not None
-        assert "Appeal approved" in organization.internal_notes
-        assert "pending Stripe Identity" in organization.internal_notes
+        notes = await _notes(session, organization)
+        assert "Appeal approved" in notes
+        assert "pending Stripe Identity" in notes
         assert result.appeal_decision == OrganizationReview.AppealDecision.APPROVED
         assert result.appeal_reviewed_at is not None
 
@@ -5199,8 +5205,8 @@ class TestSetOrganizationOffboarding:
         )
 
         assert result.status == OrganizationStatus.OFFBOARDING
-        assert result.internal_notes is not None
-        assert "Requested by merchant" in result.internal_notes
+        notes = await _notes(session, result)
+        assert "Requested by merchant" in notes
 
     async def test_enqueues_cancel_pending_payouts(
         self,
@@ -5236,8 +5242,8 @@ class TestSetOrganizationOffboarded:
 
         assert result.status == OrganizationStatus.OFFBOARDED
         assert result.status_updated_at is not None
-        assert result.internal_notes is not None
-        assert "Manually offboarded" in result.internal_notes
+        notes = await _notes(session, result)
+        assert "Manually offboarded" in notes
         enqueue_job_mock.assert_called_once_with(
             "organization.offboarded", organization_id=organization.id
         )
@@ -5361,9 +5367,9 @@ class TestSnoozeOrganization:
             reason="Merchant not responding",
         )
 
-        assert result.internal_notes is not None
-        assert "Merchant not responding" in result.internal_notes
-        assert "snoozed (#1)" in result.internal_notes
+        notes = await _notes(session, result)
+        assert "Merchant not responding" in notes
+        assert "snoozed (#1)" in notes
 
     async def test_appends_to_existing_notes(
         self,
@@ -5378,9 +5384,9 @@ class TestSnoozeOrganization:
             session, organization, days=7, snooze_type=SnoozeType.NEXT_SALE
         )
 
-        assert result.internal_notes is not None
-        assert "Previous note" in result.internal_notes
-        assert "snoozed (#1)" in result.internal_notes
+        notes = await _notes(session, result)
+        assert result.internal_notes == "Previous note"
+        assert "snoozed (#1)" in notes
 
 
 @pytest.mark.anyio
@@ -6131,10 +6137,10 @@ class TestStatusTransitions:
         )
 
         assert result.status == OrganizationStatus.CREATED
-        assert result.internal_notes is not None
-        assert expected_note_fragment in result.internal_notes
-        assert "Merchant provided additional docs" in result.internal_notes
-        assert "pending Stripe Identity" in result.internal_notes
+        notes = await _notes(session, result)
+        assert expected_note_fragment in notes
+        assert "Merchant provided additional docs" in notes
+        assert "pending Stripe Identity" in notes
 
     async def test_internal_note_overrides_default_note_and_omits_reason(
         self,
@@ -6155,11 +6161,11 @@ class TestStatusTransitions:
             staff_user=backoffice_user,
         )
 
-        assert result.internal_notes is not None
-        assert "Appeal approved — see support case." in result.internal_notes
+        notes = await _notes(session, result)
+        assert "Appeal approved — see support case." in notes
         # The default reactivation wording and the reason are both dropped.
-        assert "reactivated from denied" not in result.internal_notes
-        assert "Lives on the support case" not in result.internal_notes
+        assert "reactivated from denied" not in notes
+        assert "Lives on the support case" not in notes
 
     @pytest.mark.parametrize(
         "current",
@@ -6413,12 +6419,9 @@ class TestSetCapability:
             admin_email="ops@polar.sh",
         )
 
-        assert organization.internal_notes is not None
-        assert (
-            "Capability 'payouts' disabled by ops@polar.sh"
-            in organization.internal_notes
-        )
-        assert "Reason: Manual ops hold" in organization.internal_notes
+        notes = await _notes(session, organization)
+        assert "Capability 'payouts' disabled by ops@polar.sh" in notes
+        assert "Reason: Manual ops hold" in notes
 
     async def test_noop_when_unchanged(
         self,
@@ -6438,7 +6441,7 @@ class TestSetCapability:
         )
 
         assert organization.capabilities == initial
-        assert organization.internal_notes is None
+        assert await _notes(session, organization) == ""
 
     async def test_status_transition_resets_override(
         self,

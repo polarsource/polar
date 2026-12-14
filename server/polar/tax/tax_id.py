@@ -8,6 +8,7 @@ import stdnum.cl.rut
 import stdnum.co.nit
 import stdnum.cr.cpj
 import stdnum.ec.ruc
+import stdnum.eg.tn
 import stdnum.exceptions
 import stdnum.il.idnr
 import stdnum.in_.gstin
@@ -496,6 +497,15 @@ class ZAVATValidator(ValidatorProtocol):
         return number
 
 
+class EGTINValidator(ValidatorProtocol):
+    def validate(self, number: str, country: str) -> str:
+        number = stdnum.eg.tn.compact(number)
+        try:
+            return stdnum.eg.tn.validate(number)
+        except stdnum.exceptions.ValidationError as e:
+            raise InvalidTaxID(number, country) from e
+
+
 def _get_validator(tax_id_type: TaxIDFormat) -> ValidatorProtocol:
     match tax_id_type:
         case TaxIDFormat.ae_trn:
@@ -534,6 +544,8 @@ def _get_validator(tax_id_type: TaxIDFormat) -> ValidatorProtocol:
             return ZAVATValidator()
         case TaxIDFormat.mu_tan:
             return MUTANValidator()
+        case TaxIDFormat.eg_tin:
+            return EGTINValidator()
         case TaxIDFormat.eu_vat:
             return EUVATValidator()
         case _:

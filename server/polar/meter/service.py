@@ -49,7 +49,6 @@ from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
 from polar.kit.time_queries import TimeInterval, get_timestamp_series_cte
 from polar.meter.aggregation import AggregationFunction
-from polar.meter.exceptions import MeterInUse
 from polar.models import (
     Benefit,
     BillingEntry,
@@ -475,11 +474,29 @@ class MeterService:
         )
 
         if active_prices and active_prices > 0:
-            raise MeterInUse("products")
+            raise PolarRequestValidationError(
+                [
+                    {
+                        "type": "value_error",
+                        "loc": ("body", "is_archived"),
+                        "msg": "Cannot archive meter that is still attached to active products",
+                        "input": True,
+                    }
+                ]
+            )
 
         repository = MeterRepository.from_session(session)
         if await repository.has_billable_subscriptions(meter.id):
-            raise MeterInUse("subscriptions")
+            raise PolarRequestValidationError(
+                [
+                    {
+                        "type": "value_error",
+                        "loc": ("body", "is_archived"),
+                        "msg": "Cannot archive meter that is still used by active subscriptions",
+                        "input": True,
+                    }
+                ]
+            )
 
         # Check if meter is referenced by any active Benefits with meter_credit type
         active_benefits = await session.scalar(
@@ -491,7 +508,16 @@ class MeterService:
         )
 
         if active_benefits and active_benefits > 0:
-            raise MeterInUse("benefits")
+            raise PolarRequestValidationError(
+                [
+                    {
+                        "type": "value_error",
+                        "loc": ("body", "is_archived"),
+                        "msg": "Cannot archive meter that is still referenced by active benefits",
+                        "input": True,
+                    }
+                ]
+            )
 
         return await repository.update(
             meter, update_dict={"archived_at": datetime.now(UTC)}

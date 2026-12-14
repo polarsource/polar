@@ -13,8 +13,8 @@ from polar.benefit.strategies.meter_credit.properties import (
     BenefitMeterCreditProperties,
 )
 from polar.custom_field.repository import CustomFieldRepository
+from polar.exceptions import PolarRequestValidationError
 from polar.kit.utils import utc_now
-from polar.meter.exceptions import MeterInUse
 from polar.meter.repository import MeterRepository
 from polar.models import (
     Benefit,
@@ -917,7 +917,16 @@ class CatalogMembersService:
                 isinstance(price, MeteredPrice) and price.meter_id == meter.id
                 for price in version.prices
             ):
-                raise MeterInUse("products")
+                raise PolarRequestValidationError(
+                    [
+                        {
+                            "type": "value_error",
+                            "loc": ("body", "is_archived"),
+                            "msg": "Cannot archive meter that is still attached to active products",
+                            "input": True,
+                        }
+                    ]
+                )
         for benefit in await BenefitRepository.from_session(
             session
         ).get_current_meter_credits_by_meters(organization.id, [meter.id]):
@@ -930,7 +939,16 @@ class CatalogMembersService:
             if benefit_version is None or cast(
                 BenefitMeterCreditProperties, benefit_version.properties
             )["meter_id"] == str(meter.id):
-                raise MeterInUse("benefits")
+                raise PolarRequestValidationError(
+                    [
+                        {
+                            "type": "value_error",
+                            "loc": ("body", "is_archived"),
+                            "msg": "Cannot archive meter that is still referenced by active benefits",
+                            "input": True,
+                        }
+                    ]
+                )
 
     async def _repoint(
         self,

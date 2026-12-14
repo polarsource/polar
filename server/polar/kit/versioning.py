@@ -31,7 +31,7 @@ from pydantic import (
     model_validator,
 )
 from pydantic.fields import FieldInfo
-from pydantic.json_schema import GenerateJsonSchema, JsonSchemaValue
+from pydantic.json_schema import GenerateJsonSchema, JsonSchemaMode, JsonSchemaValue
 from pydantic_core import CoreSchema, PydanticOmit, core_schema
 from sqlalchemy import CHAR, Dialect, TypeDecorator
 from starlette.datastructures import Headers, MutableHeaders
@@ -148,7 +148,6 @@ def all_api_versions() -> Generator[None]:
 class _VersionRange:
     starting_from: APIVersion | None = None
     up_to: APIVersion | None = None
-    required_in_response: bool = False
 
     def __post_init__(self) -> None:
         if self.starting_from is None and self.up_to is None:
@@ -191,10 +190,7 @@ def _versioned_field_is_required(
     | core_schema.TypedDictField,
     total: bool,
 ) -> bool:
-    version_range = field.get("serialization_exclude_if")
-    if isinstance(version_range, _VersionRange):
-        if version_range.required_in_response and self.mode == "serialization":
-            return True
+    if isinstance(field.get("serialization_exclude_if"), _VersionRange):
         field = field.copy()
         field.pop("serialization_exclude_if")
     return _original_field_is_required(self, field, total)
@@ -227,18 +223,8 @@ def Version(
     *,
     starting_from: APIVersion | None = None,
     up_to: APIVersion | None = None,
-    required_in_response: bool = False,
 ) -> FieldInfo:
-    """Limit a field to a range of API versions.
-
-    `required_in_response` marks an optional input field as always present in
-    responses, so the response schema lists it as required.
-    """
-    version_range = _VersionRange(
-        starting_from=starting_from,
-        up_to=up_to,
-        required_in_response=required_in_response,
-    )
+    version_range = _VersionRange(starting_from=starting_from, up_to=up_to)
 
     field_info = Field(exclude_if=version_range)
     field_info.metadata.append(version_range)
@@ -246,24 +232,46 @@ def Version(
 
 
 class VersionedJsonSchema:
+    """Override a JSON schema within a range of API versions.
+
+    `mode` limits the override to the request (`validation`) or response
+    (`serialization`) schema. With `apply_to_definition`, the override edits
+    the definition a `$ref` points to, which every reference in that mode shares.
+    """
+
     def __init__(
         self,
         override: Callable[[JsonSchemaValue], JsonSchemaValue],
         *,
         starting_from: APIVersion | None = None,
         up_to: APIVersion | None = None,
+        mode: JsonSchemaMode | None = None,
+        apply_to_definition: bool = False,
     ) -> None:
         self.override = override
         self.version_range = _VersionRange(starting_from=starting_from, up_to=up_to)
+        self.mode = mode
+        self.apply_to_definition = apply_to_definition
 
     def __get_pydantic_json_schema__(
         self, core_schema: CoreSchema, handler: GetJsonSchemaHandler
     ) -> JsonSchemaValue:
         schema = handler(core_schema)
+        if not self._applies() or (self.mode is not None and handler.mode != self.mode):
+            return schema
+        if self.apply_to_definition:
+            definition = handler.resolve_ref_schema(schema)
+            overridden = self.override(definition)
+            definition.clear()
+            definition.update(overridden)
+            return schema
+        return self.override(schema)
+
+    def _applies(self) -> bool:
         version = _ACTIVE_API_VERSION.get()
-        if version is not None and self.version_range.includes(version):
-            return self.override(schema)
-        return schema
+        if version is None:
+            return self.version_range.up_to is None
+        return self.version_range.includes(version)
 
 
 class IntegerUpTo:

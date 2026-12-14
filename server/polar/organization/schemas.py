@@ -1,4 +1,5 @@
 import re
+from collections.abc import Callable
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Any, Literal, Self
@@ -16,7 +17,7 @@ from pydantic import (
     computed_field,
     model_validator,
 )
-from pydantic.json_schema import SkipJsonSchema
+from pydantic.json_schema import JsonSchemaValue, SkipJsonSchema
 from pydantic.networks import HttpUrl
 
 from polar.auth.permission import ROLE_PERMISSIONS, OrganizationPermission
@@ -481,6 +482,17 @@ def _serialize_organization_identifier(value: str | None) -> str | None:
     return value
 
 
+def _require(*names: str) -> Callable[[JsonSchemaValue], JsonSchemaValue]:
+    def override(schema: JsonSchemaValue) -> JsonSchemaValue:
+        required = {*schema.get("required", []), *names}
+        return {
+            **schema,
+            "required": [n for n in schema["properties"] if n in required],
+        }
+
+    return override
+
+
 OrganizationIdentifier = Annotated[
     str | None,
     PlainSerializer(_serialize_organization_identifier),
@@ -650,7 +662,15 @@ class Organization(OrganizationBase):
     feature_settings: OrganizationFeatureSettings | None = Field(
         description="Organization feature settings",
     )
-    subscription_settings: OrganizationSubscriptionSettings = Field(
+    subscription_settings: Annotated[
+        OrganizationSubscriptionSettings,
+        VersionedJsonSchema(
+            _require("trial_ended_reactivation_period"),
+            starting_from=V2027_01,
+            mode="serialization",
+            apply_to_definition=True,
+        ),
+    ] = Field(
         description="Settings related to subscriptions management",
     )
     customer_email_settings: CustomerEmailSettings = Field(

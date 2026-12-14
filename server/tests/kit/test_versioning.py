@@ -250,33 +250,6 @@ def test_versioned_fields_are_included_in_versioned_openapi_schema() -> None:
 
 
 @pytest.mark.parametrize("api_version", [CURRENT_VERSION, NEXT_VERSION])
-def test_versioned_field_required_in_response(api_version: APIVersion) -> None:
-    class Settings(TypedDict):
-        name: str
-        period: Annotated[
-            NotRequired[int],
-            Version(starting_from=NEXT_VERSION, required_in_response=True),
-        ]
-
-    class Model(BaseModel):
-        settings: Settings
-
-    with api_version_context(api_version):
-        validation = Model.model_json_schema(mode="validation")["$defs"]["Settings"]
-        serialization = Model.model_json_schema(mode="serialization")["$defs"][
-            "Settings"
-        ]
-
-    assert validation["required"] == ["name"]
-    if api_version == NEXT_VERSION:
-        assert "period" in validation["properties"]
-        assert serialization["required"] == ["name", "period"]
-    else:
-        assert "period" not in validation["properties"]
-        assert serialization == validation
-
-
-@pytest.mark.parametrize("api_version", [CURRENT_VERSION, NEXT_VERSION])
 def test_versioned_computed_fields_are_required(api_version: APIVersion) -> None:
     next_version = Version(starting_from=NEXT_VERSION)
 
@@ -481,6 +454,49 @@ def test_versioned_json_schema(
         assert schema["required"] == ["value"]
         assert schema["properties"]["value"] == {**expected, "title": "Value"}
         assert Resource(value="present").model_dump() == {"value": "present"}
+
+
+def _require_period(schema: dict[str, Any]) -> dict[str, Any]:
+    required = schema.get("required", [])
+    return {**schema, "required": [*required, "period"]}
+
+
+class _Settings(TypedDict):
+    name: str
+    period: NotRequired[int]
+
+
+class _SettingsHolder(BaseModel):
+    settings: Annotated[
+        _Settings,
+        VersionedJsonSchema(
+            _require_period,
+            starting_from=NEXT_VERSION,
+            mode="serialization",
+            apply_to_definition=True,
+        ),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("api_version", "response_required"),
+    [
+        (CURRENT_VERSION, ["name"]),
+        (NEXT_VERSION, ["name", "period"]),
+        (None, ["name", "period"]),
+    ],
+)
+def test_versioned_json_schema_on_definition_for_mode(
+    api_version: APIVersion | None, response_required: list[str]
+) -> None:
+    def defs(mode: Literal["validation", "serialization"]) -> dict[str, Any]:
+        if api_version is None:
+            return _SettingsHolder.model_json_schema(mode=mode)["$defs"]
+        with api_version_context(api_version):
+            return _SettingsHolder.model_json_schema(mode=mode)["$defs"]
+
+    assert defs("validation")["_Settings"]["required"] == ["name"]
+    assert defs("serialization")["_Settings"]["required"] == response_required
 
 
 class Credits(BaseModel):

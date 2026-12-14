@@ -1445,6 +1445,32 @@ it("settles a hot bucket's events on Polar's receipt", async () => {
   expect((await outpost.meter(meter))?.consumed_units).toBe(20);
 });
 
+it("counts an event replayed into a sealed bucket once Polar acknowledges it again", async () => {
+  const outpost = await warm();
+  const event = usage("replayed", 10);
+  await outpost.track(event);
+  await outpost.onAck([event]);
+  ingested = new Set([event.external_id]);
+  snapshot = {
+    ...customer,
+    customer_id: null,
+    reducer_id: "tokens",
+    cold_until: bucket + BUCKET_SIZE,
+    version: 1791807000000001,
+    count: 1,
+    sum: 10,
+    min: 10,
+    max: 10,
+  };
+  await outpost["receiveSnapshot"]({ ...snapshot, customer_exists: true } as never, false, null);
+  await outpost.track(event);
+  expect((await outpost.meter(meter))?.consumed_units).toBe(20);
+  snapshot = { ...snapshot, version: 1791807000000002 };
+  await outpost.onAck([event]);
+  await outpost.flush();
+  expect((await outpost.meter(meter))?.consumed_units).toBe(10);
+});
+
 it.each([false, true])("rejection wins over local reduction (before apply: %s)", async (early) => {
   const outpost = await warm();
   const accepted = usage("accepted", 3);

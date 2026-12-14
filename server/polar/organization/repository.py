@@ -593,10 +593,11 @@ class OrganizationRepository(
         statement = select(Organization.id).where(
             Organization.id.in_(organization_ids),
             or_(
+                false(),
                 *(
                     Organization.feature_settings[feature].as_boolean().is_(True)
                     for feature in features
-                )
+                ),
             ),
         )
         result = await self.session.execute(statement)

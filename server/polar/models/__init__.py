@@ -5,6 +5,7 @@ from .account_credit import AccountCredit
 from .agent import Agent
 from .authentication_session import AuthenticationSession
 from .backoffice_authentication_session import BackofficeAuthenticationSession
+from .backoffice_note import BackofficeNote
 from .backoffice_user import BackofficeUser
 from .backoffice_user_session import BackofficeUserSession
 from .backup_codes_enrollment import BackupCodesEnrollment
@@ -161,6 +162,7 @@ __all__ = [
     "Agent",
     "AuthenticationSession",
     "BackofficeAuthenticationSession",
+    "BackofficeNote",
     "BackofficeUser",
     "BackofficeUserSession",
     "BackupCodesEnrollment",

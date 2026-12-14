@@ -229,13 +229,23 @@ class OrganizationRepository(
         )
         return await self.get_one_or_none(statement)
 
-    async def slug_exists(self, slug: str) -> bool:
+    async def slug_exists(self, slug: str, *, platform_id: UUID | None = None) -> bool:
         """Check if slug exists, including soft-deleted organizations.
 
         Soft-deleted organizations are included to prevent slug reuse,
         ensuring backoffice links continue to work.
         """
-        return await self.get_by_slug(slug, include_deleted=True) is not None
+        return (
+            await self.get_by_slug(slug, include_deleted=True, platform_id=platform_id)
+            is not None
+        )
+
+    async def external_id_exists(self, platform_id: UUID, external_id: str) -> bool:
+        statement = self.get_base_statement(include_deleted=True).where(
+            Organization.platform_id == platform_id,
+            Organization.external_id == external_id,
+        )
+        return await self.get_one_or_none(statement) is not None
 
     async def get_by_customer(self, customer_id: UUID) -> Organization:
         statement = (

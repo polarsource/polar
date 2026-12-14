@@ -102,6 +102,8 @@ const run = <A, E>(
 
 const generateText = LanguageModel.generateText({ prompt })
 
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+
 afterEach(() => {
   vi.restoreAllMocks()
 })
@@ -152,15 +154,152 @@ describe('PolarMetering', () => {
     expect(polar.track).toHaveBeenCalledExactlyOnceWith(event())
   })
 
-  it('should warn once and not meter a call without a customer', async () => {
+  it('should skip a call without a customer without warning', async () => {
     const polar = tracker()
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const warn = vi.spyOn(console, 'warn')
 
-    await run(Effect.andThen(generateText, generateText), { polar })
-    await Promise.resolve()
+    await run(generateText, { polar })
+    await settle()
 
     expect(polar.track).not.toHaveBeenCalled()
-    expect(warn).toHaveBeenCalledOnce()
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('should send the event withEvent names', async () => {
+    const polar = tracker()
+
+    await run(
+      generateText.pipe(
+        PolarMetering.withEvent('ai_summary'),
+        PolarMetering.withCustomer(customer),
+      ),
+      { polar },
+    )
+
+    await vi.waitFor(() => expect(polar.track).toHaveBeenCalled())
+    expect(polar.track).toHaveBeenCalledExactlyOnceWith({
+      ...event(),
+      name: 'ai_summary',
+    })
+  })
+
+  it('should send a different event per kind of call', async () => {
+    const polar = tracker()
+
+    await run(
+      Effect.all([
+        generateText.pipe(PolarMetering.withEvent('ai_summary')),
+        LanguageModel.streamText({ prompt }).pipe(
+          PolarMetering.withEvent('ai_chat'),
+          Stream.runDrain,
+        ),
+        generateText,
+      ]).pipe(PolarMetering.withCustomer(customer)),
+      { polar },
+    )
+
+    await vi.waitFor(() => expect(polar.track).toHaveBeenCalledTimes(3))
+    expect(polar.track.mock.calls.map(([tracked]) => tracked.name)).toEqual([
+      'ai_summary',
+      'ai_chat',
+      eventName,
+    ])
+  })
+
+  it('should use the innermost event', async () => {
+    const polar = tracker()
+
+    await run(
+      generateText.pipe(
+        PolarMetering.withEvent('inner'),
+        PolarMetering.withEvent('outer'),
+        PolarMetering.withCustomer(customer),
+      ),
+      { polar },
+    )
+
+    await vi.waitFor(() => expect(polar.track).toHaveBeenCalled())
+    expect(polar.track).toHaveBeenCalledExactlyOnceWith({
+      ...event(),
+      name: 'inner',
+    })
+  })
+
+  it('should only meter calls inside withEvent without a default event', async () => {
+    const polar = tracker()
+
+    await run(
+      Effect.all([
+        generateText,
+        generateText.pipe(PolarMetering.withEvent('ai_summary')),
+      ]).pipe(PolarMetering.withCustomer(customer)),
+      { polar, eventName: undefined },
+    )
+
+    await vi.waitFor(() => expect(polar.track).toHaveBeenCalled())
+    await settle()
+    expect(polar.track).toHaveBeenCalledExactlyOnceWith({
+      ...event(),
+      name: 'ai_summary',
+    })
+  })
+
+  it('should use the cost and metadata of withEvent over the layer', async () => {
+    const polar = tracker()
+
+    await run(
+      Effect.all([
+        generateText.pipe(
+          PolarMetering.withEvent('ai_chat', {
+            cost: () => ({ amount: 2, currency: 'usd' }),
+            metadata: () => ({ feature: 'chat' }),
+          }),
+        ),
+        generateText.pipe(PolarMetering.withEvent('ai_summary')),
+      ]).pipe(PolarMetering.withCustomer(customer)),
+      {
+        polar,
+        cost: () => ({ amount: 1, currency: 'usd' }),
+        metadata: () => ({ feature: 'default' }),
+      },
+    )
+
+    await vi.waitFor(() => expect(polar.track).toHaveBeenCalledTimes(2))
+    expect(polar.track.mock.calls.map(([tracked]) => tracked)).toEqual([
+      {
+        ...customer,
+        name: 'ai_chat',
+        metadata: { feature: 'chat', _cost: { amount: 2, currency: 'usd' } },
+      },
+      {
+        ...customer,
+        name: 'ai_summary',
+        metadata: { feature: 'default', _cost: { amount: 1, currency: 'usd' } },
+      },
+    ])
+  })
+
+  it('should not meter an unmetered call inside a customer scope', async () => {
+    const polar = tracker()
+
+    await run(
+      Effect.all([
+        generateText.pipe(PolarMetering.unmetered),
+        LanguageModel.streamText({ prompt }).pipe(
+          PolarMetering.unmetered,
+          Stream.runDrain,
+        ),
+        generateText.pipe(PolarMetering.withEvent('ai_summary')),
+      ]).pipe(PolarMetering.withCustomer(customer)),
+      { polar },
+    )
+
+    await vi.waitFor(() => expect(polar.track).toHaveBeenCalled())
+    await settle()
+    expect(polar.track).toHaveBeenCalledExactlyOnceWith({
+      ...event(),
+      name: 'ai_summary',
+    })
   })
 
   it('should not meter a stream interrupted before its finish part', async () => {

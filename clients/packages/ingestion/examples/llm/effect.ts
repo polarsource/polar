@@ -12,11 +12,11 @@ const OpenAi = OpenAiClient.layerConfig({
   apiKey: Config.Redacted('OPENAI_API_KEY'),
 }).pipe(Layer.provide(FetchHttpClient.layer))
 
-// Every LanguageModel call made with this runtime is ingested
+// No layer eventName: only calls inside withEvent are ingested
 const runtime = ManagedRuntime.make(
   Layer.mergeAll(
     OpenAiLanguageModel.model('gpt-5'),
-    PolarMetering.layer({ polar, eventName: 'ai_usage' }),
+    PolarMetering.layer({ polar }),
   ).pipe(Layer.provide(OpenAi)),
 )
 
@@ -25,6 +25,7 @@ export async function POST(req: Request) {
 
   const response = await runtime.runPromise(
     LanguageModel.generateText({ prompt }).pipe(
+      PolarMetering.withEvent('ai_chat'),
       PolarMetering.withCustomer({ external_customer_id: 'user_123' }),
     ),
   )

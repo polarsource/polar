@@ -15,14 +15,22 @@ import { reportedCost } from '../strategies/LLM/cost'
 import type { Identity, Usage } from '../strategies/LLM/usage'
 import type { EventInput } from '@polar-sh/sdk/metering'
 
+type MetadataResolver = (
+  ctx: LLMStrategyContext,
+) => Record<string, string | number | boolean>
+
+export type PolarMeteringEventOptions = {
+  cost?: CostResolver
+  metadata?: MetadataResolver
+}
+
 export type PolarMeteringConfig = {
   // A client with track(), such as createPolar() from @polar-sh/sdk
   polar: { track(event: EventInput): Promise<void>; flush?(): Promise<void> }
-  eventName: string
+  // The event for calls outside withEvent(). Without it, only calls inside withEvent() are ingested.
+  eventName?: string
   cost?: CostResolver
-  metadata?: (
-    ctx: LLMStrategyContext,
-  ) => Record<string, string | number | boolean>
+  metadata?: MetadataResolver
   // Overrides the provider Effect AI reports, e.g. for an OpenAI-compatible host
   vendor?: string
 }
@@ -32,18 +40,36 @@ export const Customer = Context.Reference<IngestionCustomer | undefined>(
   { defaultValue: () => undefined },
 )
 
-export const withCustomer =
-  (customer: IngestionCustomer) =>
-  <
-    Self extends
-      | Effect.Effect<unknown, unknown, unknown>
-      | Stream.Stream<unknown, unknown, unknown>,
-  >(
-    self: Self,
-  ): Self =>
+export const Event = Context.Reference<
+  (PolarMeteringEventOptions & { name: string }) | undefined
+>('@polar-sh/ingestion/effect/Event', { defaultValue: () => undefined })
+
+const Unmetered = Context.Reference<boolean>(
+  '@polar-sh/ingestion/effect/Unmetered',
+  { defaultValue: () => false },
+)
+
+type Scoped =
+  | Effect.Effect<unknown, unknown, unknown>
+  | Stream.Stream<unknown, unknown, unknown>
+
+const provide =
+  <I, S>(reference: Context.Key<I, S>, value: S) =>
+  <Self extends Scoped>(self: Self): Self =>
     (Stream.isStream(self)
-      ? Stream.provideService(self, Customer, customer)
-      : Effect.provideService(self, Customer, customer)) as Self
+      ? Stream.provideService(self, reference, value)
+      : Effect.provideService(self, reference, value)) as Self
+
+export const withCustomer = (customer: IngestionCustomer) =>
+  provide(Customer, customer)
+
+export const withEvent = (
+  name: string,
+  options: PolarMeteringEventOptions = {},
+) => provide(Event, { ...options, name })
+
+export const unmetered = <Self extends Scoped>(self: Self): Self =>
+  provide(Unmetered, true)(self)
 
 type Meter = (identity: Identity, usage: Usage) => Promise<void>
 
@@ -117,20 +143,12 @@ export const layer = (
         Telemetry.CurrentSpanTransformer,
       )
 
-      const strategy = Ingestion(config.polar).strategy(new EffectAIStrategy())
-      if (config.cost) {
-        strategy.cost(config.cost)
-      }
-      strategy.ingest(config.eventName, config.metadata)
-
       if (config.polar.flush) {
         const flush = config.polar.flush.bind(config.polar)
         yield* Effect.addFinalizer(() =>
           Effect.promise(() => flush().catch(() => undefined)),
         )
       }
-
-      let warned = false
 
       const meter: Telemetry.SpanTransformer = (options) => {
         const parts: Parts = options.response
@@ -143,14 +161,11 @@ export const layer = (
           return
         }
 
-        const customer = Fiber.getCurrent()?.getRef(Customer)
-        if (!customer) {
-          if (!warned) {
-            warned = true
-            console.warn(
-              '[@polar-sh/ingestion] Skipped metering a LanguageModel call without a customer. Wrap it in PolarMetering.withCustomer().',
-            )
-          }
+        const fiber = Fiber.getCurrent()
+        const customer = fiber?.getRef(Customer)
+        const event = fiber?.getRef(Event)
+        const eventName = event?.name ?? config.eventName
+        if (!customer || !eventName || fiber?.getRef(Unmetered)) {
           return
         }
 
@@ -173,6 +188,15 @@ export const layer = (
             'unknown',
         }
 
+        const strategy = Ingestion(config.polar).strategy(
+          new EffectAIStrategy(),
+        )
+        const cost = event?.cost ?? config.cost
+        if (cost) {
+          strategy.cost(cost)
+        }
+        strategy.ingest(eventName, event?.metadata ?? config.metadata)
+
         void strategy.client(customer)(identity, usage)
       }
 
@@ -186,4 +210,11 @@ export const layer = (
     }),
   )
 
-export const PolarMetering = { layer, withCustomer, Customer }
+export const PolarMetering = {
+  layer,
+  withCustomer,
+  withEvent,
+  unmetered,
+  Customer,
+  Event,
+}

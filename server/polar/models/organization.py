@@ -619,6 +619,12 @@ class Organization(RateLimitGroupMixin, RecordModel):
             postgresql_using="gin",
             postgresql_ops={"email": "gin_trgm_ops"},
         ),
+        Index(
+            "ix_organizations_slug_history",
+            "slug_history",
+            postgresql_using="gin",
+            postgresql_ops={"slug_history": "jsonb_path_ops"},
+        ),
     )
 
     name: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
@@ -817,6 +823,10 @@ class Organization(RateLimitGroupMixin, RecordModel):
     @property
     def is_reducer_billing_enabled(self) -> bool:
         return self.feature_settings.get("reducer_billing_enabled", False)
+
+    @property
+    def usage_routing_metadata_key(self) -> str | None:
+        return self.feature_settings.get("usage_routing_metadata_key")
 
     @property
     def is_reducer_unique_meters_enabled(self) -> bool:

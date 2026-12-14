@@ -3,10 +3,11 @@ from pydantic import MISSING, Field
 from polar.kit.versioning import Omissible
 
 from . import schemas
-from .schemas import EmbedHostsInput, OrganizationDetails
+from .schemas import EmbedHostsInput, OrganizationDetails, SlugInput
 
 
 class OrganizationCreate(schemas.OrganizationCreate):
+    slug: SlugInput
     details: OrganizationDetails | None = Field(
         None,
         description="Additional, private, business details Polar needs about active organizations for compliance (KYC).",

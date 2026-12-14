@@ -952,6 +952,11 @@ export interface components {
       /** Rollover */
       rollover: boolean
       /**
+       * Prorate
+       * @default false
+       */
+      prorate: boolean
+      /**
        * Meter Id
        * Format: uuid4
        */
@@ -2355,6 +2360,16 @@ export interface components {
             | 'ZW'
           )
         | null
+      /**
+       * Platform Id
+       * @description ID of the platform that manages the organization.
+       */
+      platform_id: string | null
+      /**
+       * External Id
+       * @description ID of the organization in its platform's system.
+       */
+      external_id: string | null
       /**
        * Account Id
        * @description ID of the transactions account.

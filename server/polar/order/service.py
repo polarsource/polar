@@ -83,6 +83,7 @@ from polar.models import (
     Organization,
     Payment,
     PaymentMethod,
+    Platform,
     Product,
     ProductPrice,
     Subscription,
@@ -421,7 +422,7 @@ class OrderService:
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: Sequence[uuid.UUID] | None = None,
         product_id: Sequence[uuid.UUID] | None = None,
@@ -533,7 +534,7 @@ class OrderService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         id: uuid.UUID,
     ) -> Order | None:
         repository = OrderRepository.from_session(session)

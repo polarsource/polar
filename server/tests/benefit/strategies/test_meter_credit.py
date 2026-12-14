@@ -9,6 +9,7 @@ from polar.benefit.strategies.base.service import BenefitPropertiesValidationErr
 from polar.benefit.strategies.meter_credit.service import BenefitMeterCreditService
 from polar.customer_meter.repository import CustomerMeterRepository
 from polar.customer_meter.service import customer_meter as customer_meter_service
+from polar.enums import SubscriptionProrationBehavior
 from polar.event.system import SystemEvent
 from polar.kit.utils import utc_now
 from polar.meter.aggregation import AggregationFunction, PropertyAggregation
@@ -19,6 +20,7 @@ from polar.models import (
     Organization,
     Product,
     Subscription,
+    SubscriptionUpdate,
     User,
     UserOrganization,
 )
@@ -545,6 +547,82 @@ class TestRevokeMeterCredit:
         result = await service.revoke(benefit, customer, grant_properties)
 
         assert result == grant_properties
+
+
+@pytest.mark.anyio
+class TestProrateMeterCredit:
+    @pytest.mark.parametrize(
+        ("prorate", "reset_cycle", "expected_credited_units"),
+        [
+            pytest.param(True, False, 100 - 50 + 500, id="prorated"),
+            pytest.param(False, False, 1000, id="not prorated"),
+            pytest.param(True, True, 1000, id="cycle reset"),
+        ],
+    )
+    async def test_plan_change(
+        self,
+        prorate: bool,
+        reset_cycle: bool,
+        expected_credited_units: int,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+        product_second: Product,
+    ) -> None:
+        now = utc_now()
+        subscription = await create_active_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            current_period_start=now - timedelta(days=15),
+            current_period_end=now + timedelta(days=15),
+        )
+        meter = await create_meter(save_fixture, organization=organization)
+        old_benefit, new_benefit = [
+            await create_benefit(
+                save_fixture,
+                organization=organization,
+                type=BenefitType.meter_credit,
+                properties={
+                    "meter_id": str(meter.id),
+                    "units": units,
+                    "rollover": False,
+                    "prorate": prorate,
+                },
+            )
+            for units in (100, 1000)
+        ]
+        await benefit_grant_service.grant_benefit(
+            session, redis, customer, old_benefit, subscription=subscription
+        )
+
+        await save_fixture(
+            SubscriptionUpdate(
+                subscription=subscription,
+                product=product_second,
+                applies_at=now,
+                applied_at=now,
+                new_cycle_start=(
+                    now if reset_cycle else subscription.current_period_start
+                ),
+                proration_behavior=SubscriptionProrationBehavior.prorate,
+            )
+        )
+        await benefit_grant_service.revoke_benefit(
+            session, redis, customer, old_benefit, subscription=subscription
+        )
+        await benefit_grant_service.grant_benefit(
+            session, redis, customer, new_benefit, subscription=subscription
+        )
+
+        customer_meter = await CustomerMeterRepository.from_session(
+            session
+        ).get_by_customer_and_meter(customer.id, meter.id)
+        assert customer_meter is not None
+        assert customer_meter.credited_units == expected_credited_units
 
 
 @pytest.mark.anyio

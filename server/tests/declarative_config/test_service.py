@@ -1373,6 +1373,7 @@ class TestApply:
             "meter_id": str(meter.id),
             "units": 1000,
             "rollover": False,
+            "prorate": False,
         }
         assert benefits["beta"].type == BenefitType.feature_flag
         assert benefits["tool-call-credits"].visibility == Visibility.public
@@ -3448,8 +3449,18 @@ class TestPlan:
         ] == [
             (
                 "properties",
-                {"meter": "sdk-tool-calls", "units": 10, "rollover": False},
-                {"meter": "sdk-tool-calls", "units": 1000, "rollover": False},
+                {
+                    "meter": "sdk-tool-calls",
+                    "units": 10,
+                    "rollover": False,
+                    "prorate": False,
+                },
+                {
+                    "meter": "sdk-tool-calls",
+                    "units": 1000,
+                    "rollover": False,
+                    "prorate": False,
+                },
             )
         ]
 
@@ -6172,7 +6183,12 @@ ROUND_TRIP_CONFIG: dict[str, Any] = {
     "benefits": [
         {
             **CREDITS_BENEFIT,
-            "properties": {"meter": "sdk-tool-calls", "units": 1000, "rollover": True},
+            "properties": {
+                "meter": "sdk-tool-calls",
+                "units": 1000,
+                "rollover": True,
+                "prorate": True,
+            },
         },
         {**BETA_BENEFIT, "visibility": "private", "metadata": {"tier": 1}},
         CUSTOM_SUPPORT_BENEFIT,

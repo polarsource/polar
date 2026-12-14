@@ -1,8 +1,11 @@
+from datetime import timedelta
+
 import pytest
+import time_machine
 from httpx2 import ASGITransport, AsyncClient
 from pytest_mock import MockerFixture
 from starlette.responses import Response
-from starlette.types import Receive, Scope, Send
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from polar.app import create_app
 from polar.auth.middlewares import AuthSubjectMiddleware
@@ -32,6 +35,12 @@ _AUTHENTICATION_PATHS = [
 ]
 
 
+def _client(app: ASGIApp, ip: str) -> AsyncClient:
+    return AsyncClient(
+        transport=ASGITransport(app=app, client=(ip, 1234)), base_url="http://test"
+    )
+
+
 @pytest.mark.anyio
 class TestAuthenticate:
     @pytest.mark.auth(
@@ -56,7 +65,7 @@ class TestAuthenticate:
         ("headers", "client", "expected"),
         [
             ([], ("8.8.8.8", 1234), "8.8.8.8"),
-            ([(b"true-client-ip", b"1.1.1.1")], ("8.8.8.8", 1234), "1.1.1.1"),
+            ([(b"true-client-ip", b"1.1.1.1")], ("8.8.8.8", 1234), "8.8.8.8"),
             ([], None, "anonymous"),
         ],
     )
@@ -105,9 +114,7 @@ class TestAuthenticationMiddleware:
             scope["state"] = {"auth_subject": auth_subject}
             await ip_limiter(scope, receive, send)
 
-        async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://test"
-        ) as client:
+        async with _client(app, "1.1.1.1") as client:
             statuses = []
             for index in range(7):
                 group = list(RateLimitGroup)[index % len(RateLimitGroup)]
@@ -116,8 +123,9 @@ class TestAuthenticationMiddleware:
                 )
                 response = await client.post(path)
                 statuses.append(response.status_code)
-            other_ip = await client.post(path, headers={"true-client-ip": "2.2.2.2"})
             api = await client.get("/v1/products/")
+        async with _client(app, "2.2.2.2") as other_client:
+            other_ip = await other_client.post(path)
 
         assert statuses == [204] * 6 + [429]
         assert response.headers["retry-after"] == "900"
@@ -136,12 +144,10 @@ class TestAuthenticationMiddleware:
         limiter = get_authentication_middleware(
             TransactionalMiddleware(AuthSubjectMiddleware(endpoint)), redis
         )
-        async with AsyncClient(
-            transport=ASGITransport(app=limiter), base_url="http://test"
-        ) as client:
+        async with _client(limiter, "1.1.1.1") as client:
             response = await client.post(
                 "/v1/auth/email-otp/verify",
-                headers={"true-client-ip": "1.1.1.1"},
+                headers={"true-client-ip": "2.2.2.2"},
             )
 
         assert response.status_code == 429
@@ -189,7 +195,16 @@ class TestMiddleware:
             ):
                 response = await client.post(path)
                 statuses.append(response.status_code)
+            with time_machine.travel(timedelta(minutes=2)):
+                invite = await client.post("/v1/organizations/org-1/members/invite")
+                seats = await client.get("/v1/customer-seats")
+                products = await client.get("/v1/products/")
+
         assert statuses == [204] * 6 + [429]
+        assert response.headers["retry-after"] == "900"
+        assert invite.status_code == 429
+        assert seats.status_code == 204
+        assert products.status_code == 204
 
     def test_app_middleware_order(self, mocker: MockerFixture, redis: Redis) -> None:
         mocker.patch("polar.app.settings.is_testing", return_value=False)
@@ -240,12 +255,8 @@ class TestIPMiddleware:
         for key in rule.ruleset("ip", "ip:1.1.1.1"):
             await redis.set(key, 0, ex=60)
 
-        async with AsyncClient(
-            transport=ASGITransport(app=limiter), base_url="http://test"
-        ) as client:
-            response = await client.get(
-                "/v1/products/", headers={**headers, "true-client-ip": "1.1.1.1"}
-            )
+        async with _client(limiter, "1.1.1.1") as client:
+            response = await client.get("/v1/products/", headers=headers)
         assert response.status_code == 429
         assert response.headers["retry-after"] == "1"
 
@@ -262,19 +273,12 @@ class TestIPMiddleware:
         for key in rule.ruleset("ip", "ip:1.1.1.1"):
             await redis.set(key, 1, ex=60)
 
-        async with AsyncClient(
-            transport=ASGITransport(app=limiter), base_url="http://test"
-        ) as client:
-            first = await client.get(
-                "/v1/products/", headers={"true-client-ip": "1.1.1.1"}
-            )
-            blocked = await client.get(
-                "/v1/orders/", headers={"true-client-ip": "1.1.1.1"}
-            )
-            other_ip = await client.get(
-                "/v1/products/", headers={"true-client-ip": "2.2.2.2"}
-            )
-            health = await client.get("/healthz", headers={"true-client-ip": "1.1.1.1"})
+        async with _client(limiter, "1.1.1.1") as client:
+            first = await client.get("/v1/products/")
+            blocked = await client.get("/v1/orders/")
+            health = await client.get("/healthz")
+        async with _client(limiter, "2.2.2.2") as other_client:
+            other_ip = await other_client.get("/v1/products/")
         assert first.status_code == 204
         assert blocked.status_code == 429
         assert other_ip.status_code == 204
@@ -292,11 +296,8 @@ class TestIPMiddleware:
             await Response(status_code=204)(scope, receive, send)
 
         limiter = get_ip_middleware(endpoint, redis)
-        headers = {"true-client-ip": "1.1.1.1"}
 
-        async with AsyncClient(
-            transport=ASGITransport(app=limiter), base_url="http://test"
-        ) as client:
+        async with _client(limiter, "1.1.1.1") as client:
             statuses = []
             for index in range(31):
                 path = (
@@ -304,13 +305,12 @@ class TestIPMiddleware:
                     if index % 2
                     else f"/v1/checkout-links/polar_cl_{index}/redirect"
                 )
-                response = await client.get(path, headers=headers)
+                response = await client.get(path)
                 statuses.append(response.status_code)
-            other_ip = await client.get(
-                "/polar_cl_0", headers={"true-client-ip": "2.2.2.2"}
-            )
-            api = await client.get("/v1/products/", headers=headers)
-            robots = await client.get("/robots.txt", headers=headers)
+            api = await client.get("/v1/products/")
+            robots = await client.get("/robots.txt")
+        async with _client(limiter, "2.2.2.2") as other_client:
+            other_ip = await other_client.get("/polar_cl_0")
 
         assert statuses == [204] * 30 + [429]
         assert other_ip.status_code == 204

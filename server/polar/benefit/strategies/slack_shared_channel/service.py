@@ -15,6 +15,7 @@ from polar.models import (
     Customer,
     Member,
     Organization,
+    Platform,
     SlackApp,
     User,
 )
@@ -219,6 +220,7 @@ class BenefitSlackSharedChannelService(
         *,
         attempt: int = 1,
         member: Member | None = None,
+        **scope: Unpack[BenefitGrantScopeArgs],
     ) -> BenefitGrantSlackSharedChannelProperties:
         bound_logger = log.bind(
             benefit_id=str(benefit.id), customer_id=str(customer.id)
@@ -301,7 +303,7 @@ class BenefitSlackSharedChannelService(
 
     async def validate_properties(
         self,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         organization: Organization,
         properties: dict[str, Any],
     ) -> BenefitSlackSharedChannelProperties:

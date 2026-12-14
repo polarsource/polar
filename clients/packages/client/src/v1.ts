@@ -13757,6 +13757,11 @@ export interface components {
       /** Rollover */
       rollover: boolean
       /**
+       * Prorate
+       * @default false
+       */
+      prorate: boolean
+      /**
        * Meter Id
        * Format: uuid4
        */
@@ -13771,6 +13776,11 @@ export interface components {
       units: number
       /** Rollover */
       rollover: boolean
+      /**
+       * Prorate
+       * @default false
+       */
+      prorate: boolean
       /**
        * Meter Id
        * Format: uuid4
@@ -13911,6 +13921,11 @@ export interface components {
       units: number
       /** Rollover */
       rollover: boolean
+      /**
+       * Prorate
+       * @default false
+       */
+      prorate: boolean
       /**
        * Meter Id
        * Format: uuid4
@@ -18115,6 +18130,12 @@ export interface components {
        * @default false
        */
       rollover: boolean
+      /**
+       * Prorate
+       * @description Whether a plan change in the middle of a cycle credits and claws back units in proportion to the time left in the cycle.
+       * @default false
+       */
+      prorate: boolean
     }
     /** ConfigBenefitMeterCreditPropertiesRead */
     ConfigBenefitMeterCreditPropertiesRead: {
@@ -18124,6 +18145,8 @@ export interface components {
       units: number
       /** Rollover */
       rollover: boolean
+      /** Prorate */
+      prorate: boolean
     }
     /** ConfigBenefitMeterCreditRead */
     ConfigBenefitMeterCreditRead: {
@@ -33658,6 +33681,16 @@ export interface components {
           )
         | null
       /**
+       * Platform Id
+       * @description ID of the platform that manages the organization.
+       */
+      platform_id: string | null
+      /**
+       * External Id
+       * @description ID of the organization in its platform's system.
+       */
+      external_id: string | null
+      /**
        * Account Id
        * @description ID of the transactions account.
        */
@@ -33994,8 +34027,21 @@ export interface components {
     OrganizationCreate: {
       /** Name */
       name: string
-      /** Slug */
-      slug: string
+      /**
+       * Slug
+       * @description Required, except for an organization created by a platform.
+       */
+      slug?: string | null
+      /**
+       * External Id
+       * @description ID of the organization in the platform's system. Only a platform can set it.
+       */
+      external_id?: string | null
+      /**
+       * Customer Invoice Prefix
+       * @description Prefix of customer invoice numbers. Defaults to the slug, or to the start of the organization ID. Only a platform can set it.
+       */
+      customer_invoice_prefix?: string
       /** Avatar Url */
       avatar_url?: string | null
       /** Legal Entity */
@@ -35092,6 +35138,16 @@ export interface components {
             | 'ZW'
           )
         | null
+      /**
+       * Platform Id
+       * @description ID of the platform that manages the organization.
+       */
+      platform_id: string | null
+      /**
+       * External Id
+       * @description ID of the organization in its platform's system.
+       */
+      external_id: string | null
       /**
        * Account Id
        * @description ID of the transactions account.
@@ -36503,6 +36559,13 @@ export interface components {
             | 'ZW'
           )
         | null
+      /** Platform Id */
+      platform_id: string | null
+      /**
+       * External Id
+       * @description ID of the organization in its platform's system.
+       */
+      external_id: string | null
       /**
        * Account Id
        * @description ID of the transactions account.
@@ -36517,8 +36580,6 @@ export interface components {
       capabilities: components['schemas']['OrganizationCapabilities']
       /** @description The user's role on this organization. */
       role: components['schemas']['OrganizationRole']
-      /** Platform Id */
-      platform_id: string | null
       /**
        * Permissions
        * @description The permissions the user's role grants on this organization.

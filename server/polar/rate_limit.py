@@ -1,3 +1,4 @@
+import json
 from collections.abc import Sequence
 
 from fastapi.requests import Request
@@ -10,6 +11,25 @@ from polar.config import Environment, settings
 from polar.enums import RateLimitGroup
 from polar.kit.http import get_ip_address
 from polar.redis import Redis
+
+
+class _ZoneRedisBackend(RedisBackend):
+    async def retry_after(self, path: str, user: str, rule: Rule) -> int:
+        # asgi-ratelimit passes the matched zone as path but normally blocks by user alone.
+        block_key = f"{path}:{user}"
+        if rule.block_time:
+            remaining = await self.is_blocking(block_key)
+            if remaining > 0:
+                return remaining
+
+        ruleset = rule.ruleset(path, user)
+        retry_after = int(
+            await self.lua_script(keys=list(ruleset), args=[json.dumps(ruleset)])
+        )
+        if retry_after and rule.block_time:
+            await self.set_block_time(block_key, rule.block_time)
+            return rule.block_time
+        return retry_after
 
 
 async def _authenticate_ip(scope: Scope) -> tuple[str, RateLimitGroup]:
@@ -88,7 +108,7 @@ _BASE_RULES: dict[str, Sequence[Rule]] = {
         Rule(minute=6, hour=12, block_time=900, zone="customer-email-update"),
     ],
     "^/v1/customer-portal/license-keys/(validate|activate|deactivate)": [
-        Rule(second=3, block_time=60, zone="customer-license-key"),
+        Rule(second=20, minute=300, block_time=60, zone="customer-license-key"),
     ],
     "^/v1/customer-seats/claim/.+/stream": [
         Rule(minute=10, block_time=300, zone="seat-claim-stream"),
@@ -98,7 +118,6 @@ _BASE_RULES: dict[str, Sequence[Rule]] = {
     ],
     # Caps refund creation well below the catch-all. Elevated is omitted so it
     # falls through to `^/v1`. POST-only so GET listing is unaffected.
-    # No `block_time`: the library blocks the user on every path, not just this one.
     "^/v1/refunds": [
         Rule(method="POST", hour=10, zone="refunds"),
         Rule(group=RateLimitGroup.web, method="POST", hour=10, zone="refunds"),
@@ -201,7 +220,7 @@ def get_middleware(app: ASGIApp, redis: Redis) -> RateLimitMiddleware:
             rules = _SANDBOX_RULES
         case _:
             rules = {}
-    return RateLimitMiddleware(app, _authenticate, RedisBackend(redis), rules)
+    return RateLimitMiddleware(app, _authenticate, _ZoneRedisBackend(redis), rules)
 
 
 def get_ip_middleware(app: ASGIApp, redis: Redis) -> RateLimitMiddleware:

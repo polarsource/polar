@@ -885,6 +885,7 @@ interface CheckoutFormProps {
   beforeSubmit?: React.ReactNode
   embed?: boolean
   webMCP?: boolean
+  loadStripe?: (publishableKey: string) => Promise<Stripe | null>
 }
 
 const StripeCheckoutForm = (props: CheckoutFormProps) => {
@@ -895,16 +896,19 @@ const StripeCheckoutForm = (props: CheckoutFormProps) => {
     update,
     themePreset: themePresetProps,
     locale,
+    loadStripe: loadStripeOverride,
   } = props
   const {
     payment_processor_metadata: { publishable_key },
   } = checkout
   const stripePromise = useMemo(
     () =>
-      loadStripe(publishable_key, {
-        developerTools: { assistant: { enabled: false } },
-      }),
-    [publishable_key],
+      loadStripeOverride
+        ? loadStripeOverride(publishable_key)
+        : loadStripe(publishable_key, {
+            developerTools: { assistant: { enabled: false } },
+          }),
+    [publishable_key, loadStripeOverride],
   )
 
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<

@@ -13,6 +13,7 @@ from polar.models import (
     Organization,
     OrganizationAccessToken,
     PersonalAccessToken,
+    Platform,
     User,
     UserSession,
 )
@@ -25,9 +26,10 @@ ORGANIZATION_HEADER = "Polar-Organization"
 class Anonymous: ...
 
 
-Subject = User | Organization | Customer | Member | Agent | Anonymous
+Subject = Platform | User | Organization | Customer | Member | Agent | Anonymous
 SubjectType = (
-    type[User]
+    type[Platform]
+    | type[User]
     | type[Organization]
     | type[Customer]
     | type[Member]
@@ -69,6 +71,12 @@ class AuthSubject(Generic[S]):  # noqa: UP046 # Don't use the new syntax as it a
         self.session = session
         self.organization_ids = organization_ids
 
+    @property
+    def scoped_organization_id(self) -> UUID | None:
+        if self.organization_ids is not None and len(self.organization_ids) == 1:
+            return next(iter(self.organization_ids))
+        return None
+
     @cached_property
     def rate_limit_key(self) -> tuple[str, RateLimitGroup]:
         return self.rate_limit_user, self.rate_limit_group
@@ -79,6 +87,8 @@ class AuthSubject(Generic[S]):  # noqa: UP046 # Don't use the new syntax as it a
             return f"oauth2_client:{self.session.client_id}"
 
         match self.subject:
+            case Platform():
+                return f"platform:{self.subject.id}"
             case User():
                 return f"user:{self.subject.id}"
             case Organization():
@@ -112,13 +122,21 @@ class AuthSubject(Generic[S]):  # noqa: UP046 # Don't use the new syntax as it a
             "rate_limit_group": self.rate_limit_group.value,
             "rate_limit_user": self.rate_limit_user,
         }
-        if isinstance(self.subject, User | Organization | Customer | Member | Agent):
+        if isinstance(
+            self.subject, Platform | User | Organization | Customer | Member | Agent
+        ):
             baggage["subject_id"] = str(self.subject.id)
 
         if self.session:
             baggage["session_type"] = self.session.__class__.__name__
 
         return baggage
+
+
+def is_platform[S: Subject](
+    auth_subject: AuthSubject[S],
+) -> TypeGuard[AuthSubject[Platform]]:
+    return isinstance(auth_subject.subject, Platform)
 
 
 def is_anonymous[S: Subject](
@@ -182,6 +200,7 @@ __all__ = [
     "Customer",
     "Member",
     "Organization",
+    "Platform",
     "Subject",
     "SubjectType",
     "User",
@@ -190,6 +209,7 @@ __all__ = [
     "is_customer",
     "is_member",
     "is_organization",
+    "is_platform",
     "is_single_organization_credential",
     "is_user",
     "is_web_session",

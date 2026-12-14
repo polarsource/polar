@@ -304,8 +304,8 @@ catalogs:
       specifier: ^4.4.0
       version: 4.4.0
     effect:
-      specifier: 4.2.1
-      version: 4.2.1
+      specifier: 4.2.0
+      version: 4.2.0
     event-source-plus:
       specifier: ^0.1.15
       version: 0.1.15
@@ -424,8 +424,8 @@ importers:
   adapters/adapter-utils:
     dependencies:
       '@polar-sh/sdk':
-        specifier: 1.5.0
-        version: 1.5.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))
+        specifier: 1.6.0
+        version: 1.6.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -456,8 +456,8 @@ importers:
         version: link:../../packages/checkout
     devDependencies:
       '@polar-sh/sdk':
-        specifier: 1.5.0
-        version: 1.5.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))
+        specifier: 1.6.0
+        version: 1.6.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))
       '@polar-sh/typescript-config':
         specifier: workspace:*
         version: link:../../packages/typescript-config
@@ -489,8 +489,8 @@ importers:
         specifier: workspace:*
         version: link:../adapter-utils
       '@polar-sh/sdk':
-        specifier: 1.5.0
-        version: 1.5.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))
+        specifier: 1.6.0
+        version: 1.6.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))
     devDependencies:
       '@polar-sh/typescript-config':
         specifier: workspace:*
@@ -520,8 +520,8 @@ importers:
         specifier: workspace:*
         version: link:../adapter-utils
       '@polar-sh/sdk':
-        specifier: 1.5.0
-        version: 1.5.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))
+        specifier: 1.6.0
+        version: 1.6.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))
     devDependencies:
       '@nuxt/devtools':
         specifier: ^4.3.0
@@ -560,8 +560,8 @@ importers:
         specifier: workspace:*
         version: link:../adapter-utils
       '@polar-sh/sdk':
-        specifier: 1.5.0
-        version: 1.5.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))
+        specifier: 1.6.0
+        version: 1.6.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))
     devDependencies:
       '@polar-sh/typescript-config':
         specifier: workspace:*
@@ -837,7 +837,7 @@ importers:
         version: 2.4.0
       effect:
         specifier: 'catalog:'
-        version: 4.2.1
+        version: 4.2.0
     devDependencies:
       '@cloudflare/vite-plugin':
         specifier: 2.0.0-rc.9
@@ -1314,23 +1314,23 @@ importers:
   packages/cli:
     dependencies:
       '@effect/platform-bun':
-        specifier: 4.2.1
-        version: 4.2.1(effect@4.2.1)
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)
       '@napi-rs/keyring':
         specifier: 2.1.2
         version: 2.1.2
       '@polar-sh/cli-commands':
         specifier: file:../../../sdk/cli-commands
-        version: file:../sdk/cli-commands(@polar-sh/sdk@1.5.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1)))(effect@4.2.1)
+        version: file:../sdk/cli-commands(@polar-sh/sdk@1.6.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1)))(effect@4.2.0)
       '@polar-sh/config':
         specifier: workspace:*
         version: link:../config
       '@polar-sh/sdk':
-        specifier: 1.5.0
-        version: 1.5.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))
+        specifier: 1.6.0
+        version: 1.6.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))
       effect:
         specifier: 'catalog:'
-        version: 4.2.1
+        version: 4.2.0
       jsonc-parser:
         specifier: ^3.3.1
         version: 3.3.1
@@ -1421,7 +1421,7 @@ importers:
         specifier: ^1.1.0
         version: 1.1.0
       effect:
-        specifier: ^4.2.1
+        specifier: ^4.2.0
         version: 4.2.1
     devDependencies:
       '@effect/tsgo':
@@ -1504,7 +1504,7 @@ importers:
     dependencies:
       effect:
         specifier: 'catalog:'
-        version: 4.2.1
+        version: 4.2.0
     devDependencies:
       '@anthropic-ai/sdk':
         specifier: 'catalog:'
@@ -2927,16 +2927,16 @@ packages:
   '@dxup/unimport@0.1.2':
     resolution: {integrity: sha512-/B8YJGPzaYq1NbsQmwgP8EZqg40NpTw4ZB3suuI0TplbxKHeK94jeaawLmVhCv+YwUnOpiWEz9U6SeThku/8JQ==}
 
-  '@effect/platform-bun@4.2.1':
-    resolution: {integrity: sha512-Qlb5gRX487De7gpTTcBkpBhkLqbX2LLF9PXkXDXu1Ayz6FQ7pmWc6396aa/6tGbf1rcOl5ETlprzsGQXMOflMw==}
+  '@effect/platform-bun@4.2.0':
+    resolution: {integrity: sha512-cfkZD1TAMFbLqujyMjTrMKiawBS3I6Yaf8piaGXdZvGSyMXYjnGoQaqxi0RB8BG53MWnGnEgprWgQUm/8Rzd9w==}
     peerDependencies:
-      effect: ^4.2.1
+      effect: ^4.2.0
 
-  '@effect/platform-node-shared@4.2.1':
-    resolution: {integrity: sha512-c2dtjIuXQZ9O5NfizsFnV5ecIDGx/AekcS8dMXT1WVAf+hreBypVyYnpWYjkKqCxaJUqBfFkByJWsm8yruzsMQ==}
+  '@effect/platform-node-shared@4.2.0':
+    resolution: {integrity: sha512-jDUwIMXXv+K0cGVg/3P/rFeDNbmPZw1gMwLBXIl8YWo4tExNtE2BI6fSpiFG2ivF8vQ80ee9IZZ0D2YMoTXIEg==}
     engines: {node: '>=22.19.0'}
     peerDependencies:
-      effect: ^4.2.1
+      effect: ^4.2.0
 
   '@effect/tsgo-darwin-arm64@0.76.2':
     resolution: {integrity: sha512-VBuxqd6cdvO5cyvFCom8BXaT2sFzevTndkwVCzthTw3zbEqN9hiZ6cBvARspx8rNbEPuywyogeF1l9T9ihqCXg==}
@@ -5729,6 +5729,30 @@ packages:
 
   '@polar-sh/sdk@1.5.0':
     resolution: {integrity: sha512-RYmxkSdVw8jau2ySlHufJ5inX37oRo+PnBFeEk7Ig5nsguAKSjI3rLDSEnr9TYxFF6lDcjythq538saRZ25x2w==}
+    engines: {node: '>=24'}
+    peerDependencies:
+      '@opentelemetry/api': ^1.9.1
+      '@opentelemetry/otlp-transformer': ^0.223.0
+      '@opentelemetry/resources': ^2.12.0
+      '@opentelemetry/sdk-metrics': ^2.12.0
+      '@opentelemetry/sdk-trace': ^2.12.0
+      ioredis: ^5.11.0
+    peerDependenciesMeta:
+      '@opentelemetry/api':
+        optional: true
+      '@opentelemetry/otlp-transformer':
+        optional: true
+      '@opentelemetry/resources':
+        optional: true
+      '@opentelemetry/sdk-metrics':
+        optional: true
+      '@opentelemetry/sdk-trace':
+        optional: true
+      ioredis:
+        optional: true
+
+  '@polar-sh/sdk@1.6.0':
+    resolution: {integrity: sha512-JVwhBzBYYiqxYzsaC4qx1wF6DwV8UnYm5H0NGFdGKJXY2Lf+R9RLtsFhalVmBYz3tLS2Pzj2kG5NG/h4a1pN0g==}
     engines: {node: '>=24'}
     peerDependencies:
       '@opentelemetry/api': ^1.9.1
@@ -9859,6 +9883,9 @@ packages:
 
   ee-first@1.1.1:
     resolution: {integrity: sha512-WMwm9LhRUo+WUaRN+vRuETqG89IgZphVSNkdFgeb6sS/E4OrDIN7t48CAewSHXc6C8lefD8KKfr5vY61brQlow==}
+
+  effect@4.2.0:
+    resolution: {integrity: sha512-F5lnrhVrAME4UWzeguo4Wi7PEKzWB9hLWa23FU1ZN5j3mY0EgJkLw0Oi+7Xu06IS+ek6Lyhop1lT3mN0+f6yvQ==}
 
   effect@4.2.1:
     resolution: {integrity: sha512-8iAVVp7ERkoZ/UnvdLryTMv84qJZTdcBHDJgKuPWsfZNrIvcE+otuWtFeEXvobvCmJqoJ++V18Va7ZjNbF2+xw==}
@@ -16989,18 +17016,18 @@ snapshots:
 
   '@dxup/unimport@0.1.2': {}
 
-  '@effect/platform-bun@4.2.1(effect@4.2.1)':
+  '@effect/platform-bun@4.2.0(effect@4.2.0)':
     dependencies:
-      '@effect/platform-node-shared': 4.2.1(effect@4.2.1)
-      effect: 4.2.1
+      '@effect/platform-node-shared': 4.2.0(effect@4.2.0)
+      effect: 4.2.0
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@effect/platform-node-shared@4.2.1(effect@4.2.1)':
+  '@effect/platform-node-shared@4.2.0(effect@4.2.0)':
     dependencies:
       '@types/ws': 8.18.2
-      effect: 4.2.1
+      effect: 4.2.0
       ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
@@ -19916,12 +19943,20 @@ snapshots:
       '@pnpm/network.ca-file': 1.0.2
       config-chain: 1.1.13
 
-  '@polar-sh/cli-commands@file:../sdk/cli-commands(@polar-sh/sdk@1.5.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1)))(effect@4.2.1)':
+  '@polar-sh/cli-commands@file:../sdk/cli-commands(@polar-sh/sdk@1.6.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1)))(effect@4.2.0)':
     dependencies:
-      '@polar-sh/sdk': 1.5.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))
-      effect: 4.2.1
+      '@polar-sh/sdk': 1.6.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))
+      effect: 4.2.0
 
   '@polar-sh/sdk@1.5.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))':
+    optionalDependencies:
+      '@opentelemetry/api': 1.9.1
+      '@opentelemetry/otlp-transformer': 0.223.2(@opentelemetry/api@1.9.1)
+      '@opentelemetry/resources': 2.12.1(@opentelemetry/api@1.9.1)
+      '@opentelemetry/sdk-metrics': 2.12.1(@opentelemetry/api@1.9.1)
+      '@opentelemetry/sdk-trace': 2.12.1(@opentelemetry/api@1.9.1)
+
+  '@polar-sh/sdk@1.6.0(@opentelemetry/api@1.9.1)(@opentelemetry/otlp-transformer@0.223.2(@opentelemetry/api@1.9.1))(@opentelemetry/resources@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace@2.12.1(@opentelemetry/api@1.9.1))':
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
       '@opentelemetry/otlp-transformer': 0.223.2(@opentelemetry/api@1.9.1)
@@ -24620,6 +24655,8 @@ snapshots:
   duplexer@0.1.2: {}
 
   ee-first@1.1.1: {}
+
+  effect@4.2.0: {}
 
   effect@4.2.1: {}
 

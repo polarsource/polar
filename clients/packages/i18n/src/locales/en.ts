@@ -350,6 +350,7 @@ export default {
       },
       licenseKey: {
         copy: 'Copy',
+        copyFailed: 'Copy failed',
         copiedToClipboard: 'Copied To Clipboard',
         copiedToClipboardDescription: 'License Key was copied to clipboard',
         loading: 'Loading...',

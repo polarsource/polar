@@ -57,7 +57,7 @@ describe('CopyToClipboardInput', () => {
     expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull()
   })
 
-  it('does not report copied when the browser denies clipboard access', async () => {
+  it('shows copy failed when the browser denies clipboard access', async () => {
     const copied = mockWriteText(() =>
       Promise.reject(
         new DOMException(
@@ -75,6 +75,31 @@ describe('CopyToClipboardInput', () => {
     expect(copied).toEqual(['secret-key'])
     expect(unhandledRejections).toEqual([])
     expect(onCopy).not.toHaveBeenCalled()
-    expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Copy failed' }),
+    ).toBeInTheDocument()
+  })
+
+  it('resets the copy failed label after a delay', async () => {
+    vi.useFakeTimers()
+    try {
+      mockWriteText(() =>
+        Promise.reject(new DOMException('Denied', 'NotAllowedError')),
+      )
+
+      render(
+        <CopyToClipboardInput value="secret-key" copyFailedLabel="Échec" />,
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+      await act(() => vi.advanceTimersByTimeAsync(0))
+
+      expect(screen.getByRole('button', { name: 'Échec' })).toBeInTheDocument()
+
+      await act(() => vi.advanceTimersByTimeAsync(2000))
+
+      expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

@@ -45,6 +45,7 @@ class BenefitFeatureFlagService(
         *,
         attempt: int = 1,
         member: Member | None = None,
+        **scope: Unpack[BenefitGrantScopeArgs],
     ) -> BenefitGrantFeatureFlagProperties:
         return {}
 

@@ -43,6 +43,7 @@ class BenefitCustomService(
         *,
         attempt: int = 1,
         member: Member | None = None,
+        **scope: Unpack[BenefitGrantScopeArgs],
     ) -> BenefitGrantCustomProperties:
         return {}
 

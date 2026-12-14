@@ -4013,6 +4013,16 @@
               }
             }
           },
+          "403": {
+            "description": "The organization can't renew subscriptions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentNotReady"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -4269,6 +4279,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PaymentError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The organization can't accept this payment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentNotReady"
                 }
               }
             }
@@ -6956,7 +6976,9 @@
       "post": {
         "tags": [
           "checkouts",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Create Checkout Session",
         "description": "Create a checkout session.\n\n**Scopes**: `checkouts:write`",
@@ -7010,6 +7032,9 @@
             }
           }
         },
+        "x-tool-name": "checkouts_create",
+        "x-tool-title": "Create Checkout Session",
+        "x-tool-description": "Create a checkout session.",
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
@@ -7132,7 +7157,9 @@
       "patch": {
         "tags": [
           "checkouts",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Update Checkout Session",
         "description": "Update a checkout session.\n\n**Scopes**: `checkouts:write`",
@@ -7220,6 +7247,9 @@
             }
           }
         },
+        "x-tool-name": "checkouts_update",
+        "x-tool-title": "Update Checkout Session",
+        "x-tool-description": "Update a checkout session.",
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
@@ -8058,7 +8088,9 @@
       "post": {
         "tags": [
           "subscriptions",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Create Subscription",
         "description": "Create a subscription programmatically.\n\nSupports free products and paid products with a trial that does not require\nupfront payment setup. Paid subscriptions start with the product's configured\ntrial period. For other paid products, use the checkout flow.\n\nReference the customer by Polar ID or external ID. Reference the product by\nPolar ID, or by external ID together with an external customer ID.\n\nNo initial order will be created and no confirmation email will be sent.\n\n**Scopes**: `subscriptions:write`",
@@ -8141,11 +8173,18 @@
             }
           }
         },
+        "x-tool-name": "subscriptions_create",
+        "x-tool-title": "Create Subscription",
+        "x-tool-description": "Create a subscription programmatically.\n\nSupports free products and paid products with a trial that does not require\nupfront payment setup. Paid subscriptions start with the product's configured\ntrial period. For other paid products, use the checkout flow.\n\nReference the customer by Polar ID or external ID. Reference the product by\nPolar ID, or by external ID together with an external customer ID.\n\nNo initial order will be created and no confirmation email will be sent.",
+        "x-tool-annotations": [
+          "open_world"
+        ],
         "x-polar-allowed-subjects": [
           "Organization",
           "Platform",
           "User"
         ],
+        "x-polar-cli-api-version": "2027-01",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -10964,7 +11003,9 @@
       "post": {
         "tags": [
           "orders",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Create Order",
         "description": "Create a draft order for an off-session charge against a saved payment\nmethod. The order is created with `status=draft` and no invoice number;\ncall `POST /v1/orders/{id}/finalize` to attempt the charge.\n\nReference the customer by `customer_id` or `external_customer_id`, and the\nproduct by `product_id` or `external_product_id`.\n\nThe organization must have the `off_session_charges_enabled` feature flag.\n\n**Scopes**: `orders:write`",
@@ -11042,11 +11083,15 @@
             }
           }
         },
+        "x-tool-name": "orders_create",
+        "x-tool-title": "Create Order",
+        "x-tool-description": "Create a draft order for an off-session charge against a saved payment\nmethod. The order is created with `status=draft` and no invoice number;\ncall `POST /v1/orders/{id}/finalize` to attempt the charge.\n\nReference the customer by `customer_id` or `external_customer_id`, and the\nproduct by `product_id` or `external_product_id`.\n\nThe organization must have the `off_session_charges_enabled` feature flag.",
         "x-polar-allowed-subjects": [
           "Organization",
           "Platform",
           "User"
         ],
+        "x-polar-cli-api-version": "2027-01",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -11520,7 +11565,9 @@
       "post": {
         "tags": [
           "orders",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Finalize Order",
         "description": "Finalize a draft order and synchronously attempt an off-session charge.\n\nOn success, the order transitions to `paid` and benefit grants fire\nbefore the response returns. On failure (decline, missing payment method,\nSCA challenge), the order stays in `draft` and a 4xx error is returned.\n\nIf the charge requires customer authentication (`PaymentActionRequired`),\nsend the customer to `https://polar.sh/<org-slug>/portal/orders/<order-id>/pay`\n(`https://sandbox.polar.sh/...` in the sandbox) to authenticate and pay it in\nthe customer portal.\n\nThe request fails with 412 if the order is not in `draft` status.\n\n**Scopes**: `orders:write`",
@@ -11644,6 +11691,13 @@
             }
           }
         },
+        "x-tool-name": "orders_finalize",
+        "x-tool-title": "Finalize Order",
+        "x-tool-description": "Finalize a draft order and synchronously attempt an off-session charge.\n\nOn success, the order transitions to `paid` and benefit grants fire\nbefore the response returns. On failure (decline, missing payment method,\nSCA challenge), the order stays in `draft` and a 4xx error is returned.\n\nIf the charge requires customer authentication (`PaymentActionRequired`),\nsend the customer to `https://polar.sh/<org-slug>/portal/orders/<order-id>/pay`\n(`https://sandbox.polar.sh/...` in the sandbox) to authenticate and pay it in\nthe customer portal.\n\nThe request fails with 412 if the order is not in `draft` status.",
+        "x-tool-annotations": [
+          "destructive",
+          "open_world"
+        ],
         "x-polar-allowed-subjects": [
           "Organization",
           "Platform",
@@ -21623,7 +21677,9 @@
       "post": {
         "tags": [
           "customer-sessions",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Create Customer Session",
         "description": "Create a customer session.\n\nFor organizations with `member_model_enabled`, this will automatically\ncreate a member session for the owner member of the customer.\n\n**Scopes**: `customer_sessions:write`",
@@ -21705,6 +21761,9 @@
             ]
           }
         ],
+        "x-tool-name": "customer_sessions_create",
+        "x-tool-title": "Create Customer Session",
+        "x-tool-description": "Create a customer session.\n\nFor organizations with `member_model_enabled`, this will automatically\ncreate a member session for the owner member of the customer.",
         "x-polar-allowed-subjects": [
           "Organization",
           "Platform",
@@ -36795,6 +36854,11 @@
             "type": "boolean",
             "title": "Rollover"
           },
+          "prorate": {
+            "type": "boolean",
+            "title": "Prorate",
+            "default": false
+          },
           "meter_id": {
             "type": "string",
             "format": "uuid4",
@@ -36819,6 +36883,11 @@
           "rollover": {
             "type": "boolean",
             "title": "Rollover"
+          },
+          "prorate": {
+            "type": "boolean",
+            "title": "Prorate",
+            "default": false
           },
           "meter_id": {
             "type": "string",
@@ -37035,6 +37104,11 @@
           "rollover": {
             "type": "boolean",
             "title": "Rollover"
+          },
+          "prorate": {
+            "type": "boolean",
+            "title": "Prorate",
+            "default": false
           },
           "meter_id": {
             "type": "string",

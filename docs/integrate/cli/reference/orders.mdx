@@ -12,12 +12,64 @@ polar orders <subcommand> [flags]
 
 **Subcommands**
 
+- [`polar orders create`](#polar-orders-create) Create a draft order for an off-session charge against a saved payment
+- [`polar orders finalize`](#polar-orders-finalize) Finalize a draft order and synchronously attempt an off-session charge.
 - [`polar orders generate_invoice`](#polar-orders-generate_invoice) Trigger generation of an order's invoice.
 - [`polar orders get`](#polar-orders-get) Get an order by ID.
 - [`polar orders invoice`](#polar-orders-invoice) Get an order's invoice data.
 - [`polar orders list`](#polar-orders-list) List orders.
 - [`polar orders receipt`](#polar-orders-receipt) Get a presigned URL to download an order's receipt PDF.
 - [`polar orders update`](#polar-orders-update) Update an order.
+
+## polar orders create
+
+Create a draft order for an off-session charge against a saved payment
+
+```bash
+polar orders create [flags]
+```
+
+**Flags**
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `--fields` | `string` | Only print these fields, comma-separated; use dots for nested ones, e.g. id,name,prices.price_amount |
+| `--data`, `-d` | `string` | JSON object; explicitly supplied flags override its top-level keys |
+| `--custom-field-data` | `string` | Key-value object storing custom field values. JSON: &#123;"&lt;key&gt;": string \| integer \| boolean \| null&#125; |
+| `--metadata` | `string` | Key-value object allowing you to store additional information. JSON: &#123;"&lt;key&gt;": string \| integer \| number \| boolean&#125; |
+| `--organization-id`, `--org` | `string` | The ID of the organization the order belongs to. The customer and product must belong to this organization. Defaults to the active organization. |
+| `--currency` | `string` | The currency to charge in (ISO 4217, lowercase, e.g. `usd`). Defaults to the organization's default currency; specify it to force a different one, or when the product isn't priced in the organization's default currency. |
+| `--amount` | `integer` | A custom amount to charge, in the smallest currency unit. Overrides the product's price; defaults to the product's configured price (0 for free products). A positive amount must be at least the currency's minimum. Can't be combined with `units`. |
+| `--units` | `integer` | The number of units to charge for. Required when the product has unit-based pricing, and rejected otherwise. The amount comes from the price's tiers. Can't be combined with `amount`. |
+| `--description` | `string` | A custom description for the order's line item, shown on the invoice and receipt (e.g. `5,000 tokens`). Defaults to the product name. |
+| `--customer-id` | `string` | The ID of the customer the order is for. Must belong to the order's organization. |
+| `--product-id` | `string` | The ID of the one-time product to charge for. Must belong to the order's organization. Only fixed-price, free and unit-based products are supported. |
+| `--external-customer-id` | `string` | The ID of the customer in your system the order is for. Must belong to the order's organization. |
+| `--external-product-id` | `string` | The ID of the one-time product in your system to charge for. Resolves to the current version of the product. Must belong to the order's organization. Only fixed-price, free and unit-based products are supported. |
+
+## polar orders finalize
+
+Finalize a draft order and synchronously attempt an off-session charge.
+
+```bash
+polar orders finalize [flags] <id>
+```
+
+**Arguments**
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `id` | `string` |  |
+
+**Flags**
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `--confirm`, `-c` | `boolean` | Skip the confirmation prompt for destructive requests |
+| `--fields` | `string` | Only print these fields, comma-separated; use dots for nested ones, e.g. id,name,prices.price_amount |
+| `--org` | `string` | Organization ID or slug for this invocation only |
+| `--data`, `-d` | `string` | JSON object; explicitly supplied flags override its top-level keys |
+| `--payment-method-id` | `string` | ID of the payment method to charge. Must belong to the order's customer. Falls back to the customer's default payment method when unset. |
 
 ## polar orders generate_invoice
 

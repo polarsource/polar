@@ -175,6 +175,7 @@ async def get(
     status_code=201,
     summary="Create Checkout Session",
     responses={201: {"description": "Checkout session created."}},
+    tags=[APITag.mcp, APITag.cli],
 )
 async def create(
     checkout_create: legacy_schemas.CheckoutCreate,
@@ -195,6 +196,7 @@ async def create(
     status_code=201,
     summary="Create Checkout Session",
     responses={201: {"description": "Checkout session created."}},
+    tags=[APITag.mcp, APITag.cli],
 )
 @version(starting_from=V2027_01)
 async def create_v2027_01(
@@ -218,6 +220,7 @@ async def create_v2027_01(
         404: CheckoutNotFound,
         403: CheckoutForbiddenError,
     },
+    tags=[APITag.mcp, APITag.cli],
 )
 async def update(
     id: CheckoutID,
@@ -253,6 +256,7 @@ async def update(
         404: CheckoutNotFound,
         403: CheckoutForbiddenError,
     },
+    tags=[APITag.mcp, APITag.cli],
 )
 @version(starting_from=V2027_01)
 async def update_v2027_01(

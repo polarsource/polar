@@ -118,6 +118,7 @@
                       "integrate/cli/reference/custom_fields",
                       "integrate/cli/reference/customer_meters",
                       "integrate/cli/reference/customer_seats",
+                      "integrate/cli/reference/customer_sessions",
                       "integrate/cli/reference/customers",
                       "integrate/cli/reference/discounts",
                       "integrate/cli/reference/event_types",

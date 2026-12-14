@@ -6,6 +6,7 @@ import { command as checkouts } from './checkouts'
 import { command as customFields } from './custom_fields'
 import { command as customerMeters } from './customer_meters'
 import { command as customerSeats } from './customer_seats'
+import { command as customerSessions } from './customer_sessions'
 import { command as customers } from './customers'
 import { command as discounts } from './discounts'
 import { command as eventTypes } from './event_types'
@@ -31,6 +32,7 @@ export {
   customFields,
   customerMeters,
   customerSeats,
+  customerSessions,
   customers,
   discounts,
   eventTypes,
@@ -56,6 +58,7 @@ export const commands = [
   customFields,
   customerMeters,
   customerSeats,
+  customerSessions,
   customers,
   discounts,
   eventTypes,

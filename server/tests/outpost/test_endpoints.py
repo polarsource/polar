@@ -17,6 +17,7 @@ from opentelemetry.proto.common.v1.common_pb2 import AnyValue
 from pytest_mock import MockerFixture
 from sqlalchemy import event as sqlalchemy_event
 
+from polar.auth.models import AuthSubject, Platform
 from polar.auth.scope import Scope
 from polar.enums import SubscriptionRecurringInterval
 from polar.event.system import SystemEvent
@@ -863,6 +864,27 @@ async def reducer_billing(
 
 @pytest.mark.anyio
 class TestRequests:
+    @pytest.mark.auth(AuthSubjectFixture(subject="platform"))
+    async def test_platform_configuration(
+        self,
+        client: httpx2.AsyncClient,
+        auth_subject: AuthSubject[Platform],
+        reducer_billing: Organization,
+        organization_second: Organization,
+    ) -> None:
+        endpoint = "/v1/outpost/configuration"
+        assert (await client.get(endpoint)).status_code == 403
+        auth_subject.organization_ids = frozenset(
+            {reducer_billing.id, organization_second.id}
+        )
+        assert (await client.get(endpoint)).status_code == 403
+        auth_subject.organization_ids = frozenset({organization_second.id})
+        assert (await client.get(endpoint)).status_code == 403
+        auth_subject.organization_ids = frozenset({reducer_billing.id})
+        response = await client.get(endpoint)
+        assert response.status_code == 200
+        assert response.json()["organization_id"] == str(reducer_billing.id)
+
     @pytest.mark.auth(
         AuthSubjectFixture(subject="anonymous"),
         AuthSubjectFixture(subject="user"),

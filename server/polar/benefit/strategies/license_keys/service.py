@@ -6,7 +6,7 @@ import structlog
 from polar.auth.models import Agent, AuthSubject
 from polar.license_key.service import license_key as license_key_service
 from polar.logging import Logger
-from polar.models import Benefit, Customer, Member, Organization, User
+from polar.models import Benefit, Customer, Member, Organization, Platform, User
 from polar.models.benefit_grant import BenefitGrantScopeArgs
 
 from ..base.service import BenefitServiceProtocol
@@ -117,7 +117,7 @@ class BenefitLicenseKeysService(
 
     async def validate_properties(
         self,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         organization: Organization,
         properties: dict[str, Any],
     ) -> BenefitLicenseKeysProperties:

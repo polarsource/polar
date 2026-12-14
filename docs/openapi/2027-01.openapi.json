@@ -411,6 +411,7 @@
         },
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -668,6 +669,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -774,6 +776,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -859,6 +862,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -5371,6 +5375,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -5454,6 +5459,7 @@
         "x-tool-description": "Create a customer.\n\nSet `external_id` to the customer's ID in your system to look it up by that ID.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -5554,6 +5560,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -5678,6 +5685,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -5778,6 +5786,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -5877,6 +5886,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -6000,6 +6010,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -6099,6 +6110,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -6199,6 +6211,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -6298,6 +6311,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -6424,6 +6438,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -6555,6 +6570,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -6916,6 +6932,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -6996,6 +7013,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -7097,6 +7115,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -7204,6 +7223,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -8014,6 +8034,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -8122,6 +8143,7 @@
         },
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -8222,6 +8244,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -8400,6 +8423,7 @@
         "x-tool-description": "Update a subscription.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -8519,6 +8543,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -8923,6 +8948,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -9021,6 +9047,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -9121,6 +9148,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -9252,6 +9280,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -9360,6 +9389,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -9477,6 +9507,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -9687,6 +9718,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -9801,6 +9833,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -9936,6 +9969,7 @@
         "x-tool-description": "Update a license key.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-tool-annotations": [
@@ -10053,6 +10087,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -10171,6 +10206,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -10265,6 +10301,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -10359,6 +10396,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -10436,6 +10474,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -10901,6 +10940,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -11004,6 +11044,7 @@
         },
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -11260,6 +11301,7 @@
         },
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -11357,6 +11399,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -11458,6 +11501,7 @@
         "x-tool-description": "Update an order.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -11602,6 +11646,7 @@
         },
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -11703,6 +11748,7 @@
         "x-tool-description": "Trigger generation of an order's invoice.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-mint": {
@@ -11801,6 +11847,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-mint": {
@@ -11904,6 +11951,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -12051,6 +12099,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -12237,6 +12286,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -12372,6 +12422,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -12475,6 +12526,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -12579,6 +12631,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -12688,6 +12741,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -12957,6 +13011,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -13061,6 +13116,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -13179,6 +13235,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -13295,6 +13352,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -14182,6 +14240,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -14246,6 +14305,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -14427,6 +14487,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -14512,6 +14573,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -14614,6 +14676,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -14741,6 +14804,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -14830,6 +14894,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -15617,6 +15682,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -15702,6 +15768,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -15811,6 +15878,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -15928,6 +15996,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -16046,6 +16115,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -16878,6 +16948,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -17223,6 +17294,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -17319,6 +17391,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -17421,6 +17494,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -17568,6 +17642,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -17667,6 +17742,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -17793,6 +17869,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -17996,6 +18073,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -18313,6 +18391,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -18416,6 +18495,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -18621,6 +18701,7 @@
         },
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -18718,6 +18799,7 @@
         },
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -18816,6 +18898,7 @@
         },
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -19134,6 +19217,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -19237,6 +19321,7 @@
         "x-tool-description": "Create a refund.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-tool-annotations": [
@@ -19402,6 +19487,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -19488,6 +19574,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -19588,6 +19675,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -19713,6 +19801,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -19801,6 +19890,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -19897,6 +19987,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -20149,6 +20240,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -20249,6 +20341,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -20349,6 +20442,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -20691,6 +20785,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -20822,6 +20917,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -20916,6 +21012,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -21107,6 +21204,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -21191,6 +21289,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-mint": {
@@ -21295,6 +21394,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -21413,6 +21513,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -21502,6 +21603,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -21604,6 +21706,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -21769,6 +21872,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -21848,6 +21952,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -21957,6 +22062,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -22066,6 +22172,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -22163,6 +22270,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -22257,6 +22365,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -22373,6 +22482,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -22467,6 +22577,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -22563,6 +22674,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -22835,6 +22947,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -22964,6 +23077,7 @@
         "x-tool-description": "Add a domain to an organization, pending verification.\n\nAdd a DNS TXT record with the returned `verification_record_name` and\n`verification_record_value`, then verify the domain.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -23087,6 +23201,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -23225,6 +23340,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -23480,6 +23596,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -23565,6 +23682,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -23667,6 +23785,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -23790,6 +23909,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -23879,6 +23999,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -24160,6 +24281,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -24262,6 +24384,7 @@
         "x-tool-description": "Update an event type's label.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -24433,6 +24556,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -24551,6 +24675,7 @@
         "x-tool-description": "Create a new member for a customer.\n\nOnly B2B customers with the member management feature enabled can add members.\nThe authenticated user or organization must have access to the customer's organization.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -24729,6 +24854,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -24856,6 +24982,7 @@
         "x-tool-description": "Create a new member for a customer identified by its external ID.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -24967,6 +25094,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -25106,6 +25234,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -25205,6 +25334,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -25326,6 +25456,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -25475,6 +25606,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -25584,6 +25716,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [

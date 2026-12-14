@@ -10,7 +10,7 @@ from polar.event.service import event as event_service
 from polar.event.system import SystemEvent, build_system_event
 from polar.kit.utils import utc_now
 from polar.meter.repository import MeterRepository
-from polar.models import Benefit, Customer, Member, Organization, User
+from polar.models import Benefit, Customer, Member, Organization, Platform, User
 from polar.models.benefit_grant import BenefitGrantScopeArgs
 
 from ..base.service import BenefitPropertiesValidationError, BenefitServiceProtocol
@@ -111,7 +111,7 @@ class BenefitMeterCreditService(
 
     async def validate_properties(
         self,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         organization: Organization,
         properties: dict[str, Any],
     ) -> BenefitMeterCreditProperties:

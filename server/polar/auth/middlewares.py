@@ -31,6 +31,7 @@ from polar.models import (
     Organization,
     OrganizationAccessToken,
     PersonalAccessToken,
+    Platform,
     User,
     UserSession,
 )
@@ -153,7 +154,7 @@ async def get_member_session(session: AsyncSession, value: str) -> MemberSession
 async def get_auth_subject(
     connection: HTTPConnection, session: AsyncSession
 ) -> AuthSubject[Subject]:
-    subject: User | Organization | Agent
+    subject: Platform | User | Organization | Agent
     credential: (
         UserSession | OAuth2Token | PersonalAccessToken | OrganizationAccessToken
     )
@@ -241,7 +242,7 @@ async def get_auth_subject(
     ):
         raise RequestedOrganizationNotAccessible()
 
-    if organization_id is not None and isinstance(subject, User):
+    if organization_id is not None and isinstance(subject, (Platform, User)):
         credential_auth_subject = AuthSubject(
             subject, scopes, credential, organization_ids
         )

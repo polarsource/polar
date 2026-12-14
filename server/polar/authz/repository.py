@@ -6,9 +6,11 @@ from sqlalchemy import Select, false, select
 from polar.auth.models import (
     Agent,
     AuthSubject,
+    Platform,
     User,
     is_agent,
     is_organization,
+    is_platform,
     is_user,
 )
 from polar.auth.permission import (
@@ -73,7 +75,7 @@ def _select_agent_org_ids(
 
 
 def select_accessible_org_ids(
-    auth_subject: AuthSubject[User | Agent],
+    auth_subject: AuthSubject[Platform | User | Agent],
     *,
     permission: OrganizationPermission | None = None,
 ) -> Select[UUID]:
@@ -94,7 +96,16 @@ def select_accessible_org_ids(
     Personal access tokens remain exempt from SSO enforcement.
 
     An agent resolves to its one organization (``_select_agent_org_ids``).
+    A platform resolves to its own organizations within the requested scope.
     """
+    if is_platform(auth_subject):
+        stmt = select(Organization.id).where(
+            Organization.platform_id == auth_subject.subject.id,
+            ~Organization.is_deleted,
+        )
+        if auth_subject.organization_ids is not None:
+            stmt = stmt.where(Organization.id.in_(auth_subject.organization_ids))
+        return stmt
     if is_agent(auth_subject):
         return _select_agent_org_ids(auth_subject.subject, permission=permission)
 
@@ -121,7 +132,7 @@ class AuthzRepository:
 
     async def get_accessible_org_ids(
         self,
-        auth_subject: AuthSubject[User | Agent],
+        auth_subject: AuthSubject[Platform | User | Agent],
         *,
         permission: OrganizationPermission | None = None,
     ) -> set[UUID]:
@@ -138,25 +149,25 @@ class AuthzRepository:
 
     async def get_accessible_organization(
         self,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         organization_id: UUID,
     ) -> Organization | None:
         """Fetch an organization by ID, returning it only if the subject can access it.
 
-        Returns ``None`` if the organization does not exist, is blocked/deleted,
-        lacks the ``api_access`` capability, or the subject is not a member.
+        Platform access follows ownership. Other subjects require an organization
+        that can authenticate.
         """
-        stmt = select(Organization).where(
-            Organization.id == organization_id,
-            Organization.can_authenticate,
-        )
+        stmt = select(Organization).where(Organization.id == organization_id)
 
-        if is_user(auth_subject) or is_agent(auth_subject):
+        if is_platform(auth_subject) or is_user(auth_subject) or is_agent(auth_subject):
             stmt = stmt.where(
                 Organization.id.in_(select_accessible_org_ids(auth_subject))
             )
         elif is_organization(auth_subject):
-            stmt = stmt.where(Organization.id == auth_subject.subject.id)
+            stmt = stmt.where(
+                Organization.id == auth_subject.subject.id,
+                Organization.can_authenticate,
+            )
         else:
             return None
 

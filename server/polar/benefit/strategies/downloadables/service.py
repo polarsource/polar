@@ -12,7 +12,7 @@ from polar.exceptions import ValidationError
 from polar.file.repository import FileRepository
 from polar.kit.pagination import PaginationParams
 from polar.logging import Logger
-from polar.models import Benefit, Customer, File, Member, Organization, User
+from polar.models import Benefit, Customer, File, Member, Organization, Platform, User
 from polar.models.benefit_grant import BenefitGrantScopeArgs
 from polar.postgres import AsyncReadSession
 
@@ -148,7 +148,7 @@ class BenefitDownloadablesService(
 
     async def validate_properties(
         self,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         organization: Organization,
         properties: dict[str, Any],
     ) -> BenefitDownloadablesProperties:

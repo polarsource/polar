@@ -22,7 +22,7 @@ from polar.kit.metadata import MetadataQuery, apply_metadata_clause
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
 from polar.kit.visibility import Visibility
-from polar.models import Benefit, Organization, ProductBenefit, User
+from polar.models import Benefit, Organization, Platform, ProductBenefit, User
 from polar.models.benefit import BenefitType
 from polar.models.catalog import CatalogStatus
 from polar.models.webhook_endpoint import WebhookEventType
@@ -43,7 +43,7 @@ class BenefitService:
     async def list(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         type: Sequence[BenefitType] | None = None,
         organization_id: Sequence[uuid.UUID] | None = None,
@@ -123,7 +123,7 @@ class BenefitService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         id: uuid.UUID,
     ) -> Benefit | None:
         repository = BenefitRepository.from_session(session)
@@ -142,7 +142,7 @@ class BenefitService:
         session: AsyncSession,
         redis: Redis,
         create_schema: BenefitCreate,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         notify: bool = True,
         declarative_config: bool = False,
@@ -267,7 +267,7 @@ class BenefitService:
         redis: Redis,
         benefit: Benefit,
         benefit_update: BenefitUpdate,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         declarative_config: bool = False,
     ) -> Benefit:
@@ -379,7 +379,7 @@ class BenefitService:
         self,
         session: AsyncSession,
         benefit: Benefit,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
     ) -> Benefit:
         await assert_resource_permission(
             session, auth_subject, benefit, OrganizationPermission.products_manage

@@ -5,9 +5,11 @@ from polar.auth.models import (
     Agent,
     AuthSubject,
     Organization,
+    Platform,
     User,
     is_agent,
     is_organization,
+    is_platform,
     is_user,
 )
 from polar.auth.permission import PERMISSION_DENIED_MESSAGE, OrganizationPermission
@@ -25,7 +27,7 @@ class _OrgScopedResource(Protocol):
 
 async def get_accessible_org_ids(
     session: AsyncReadSession,
-    auth_subject: AuthSubject[User | Organization | Agent],
+    auth_subject: AuthSubject[Platform | User | Organization | Agent],
     *,
     permission: OrganizationPermission | None = None,
 ) -> set[AccessibleOrganizationID]:
@@ -39,7 +41,7 @@ async def get_accessible_org_ids(
     """
     if is_organization(auth_subject):
         return {AccessibleOrganizationID(auth_subject.subject.id)}
-    if is_user(auth_subject) or is_agent(auth_subject):
+    if is_platform(auth_subject) or is_user(auth_subject) or is_agent(auth_subject):
         repository = AuthzRepository.from_session(session)
         raw_ids = await repository.get_accessible_org_ids(
             auth_subject, permission=permission
@@ -50,7 +52,7 @@ async def get_accessible_org_ids(
 
 async def get_accessible_organization(
     session: AsyncReadSession,
-    auth_subject: AuthSubject[User | Organization | Agent],
+    auth_subject: AuthSubject[Platform | User | Organization | Agent],
     organization_id: UUID,
 ) -> OrganizationModel | None:
     """Fetch an organization by ID, returning it only if the subject can access it."""
@@ -60,7 +62,7 @@ async def get_accessible_organization(
 
 async def assert_organization_permission(
     session: AsyncReadSession,
-    auth_subject: AuthSubject[User | Organization | Agent],
+    auth_subject: AuthSubject[Platform | User | Organization | Agent],
     organization_id: UUID,
     permission: OrganizationPermission,
 ) -> None:
@@ -85,7 +87,7 @@ async def assert_organization_permission(
 
 async def assert_resource_permission(
     session: AsyncReadSession,
-    auth_subject: AuthSubject[User | Organization | Agent],
+    auth_subject: AuthSubject[Platform | User | Organization | Agent],
     resource: _OrgScopedResource,
     permission: OrganizationPermission,
 ) -> None:

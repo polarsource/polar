@@ -2162,6 +2162,49 @@ async def test_counts_a_late_write_into_a_cold_bucket(
 
 
 @pytest.mark.anyio
+async def test_counts_an_event_replayed_into_a_sealed_bucket_once_polar_acknowledges_it_again(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    snapshots: dict[str, dict[str, typing.Any]],
+    changes: dict[str, typing.Any],
+    ingested: set[str],
+) -> None:
+    url, redis = redis_connection
+    await _seal(redis, BUCKET)
+    async with Outpost(url, client=polar_client) as outpost:
+        await outpost.actor(external_customer_id="alice")
+        event = _usage("replayed", 10)
+        await outpost.track(event)
+        await outpost.on_ack([event])
+        ingested.add("replayed")
+        sealing = _sealing(1, 10)
+        snapshots["external:alice:tokens"] = sealing
+        await _deliver(outpost, changes, sealing)
+        await outpost.track(event)
+        assert await _consumed(outpost) == 20
+        snapshots["external:alice:tokens"] = {**sealing, "version": sealing["version"] + 1}
+        await outpost.on_ack([event])
+        await outpost.flush()
+        assert await _consumed(outpost) == 10
+
+
+@pytest.mark.anyio
+async def test_counts_an_event_replayed_into_a_hot_bucket_once_polar_acknowledged_it(
+    redis_connection: tuple[str, Redis], polar_client: httpx2.AsyncClient
+) -> None:
+    url, redis = redis_connection
+    await _seal(redis, BUCKET)
+    async with Outpost(url, client=polar_client) as outpost:
+        await outpost.actor(external_customer_id="alice")
+        # Settled ids live until their bucket ends, on Redis's clock.
+        event = _usage("replayed", 10, datetime.datetime.now(datetime.UTC).isoformat())
+        await outpost.track(event)
+        await outpost.on_ack([event])
+        await outpost.track(event)
+        assert await _consumed(outpost) == 10
+
+
+@pytest.mark.anyio
 async def test_counts_an_event_from_before_1970(
     redis_connection: tuple[str, Redis], polar_client: httpx2.AsyncClient
 ) -> None:
@@ -2270,8 +2313,8 @@ async def test_rejection_wins_over_local_reduction(
         await outpost.on_rejected([refused], "permanent_error")
         await outpost.on_rejected([refused], "permanent_error")
         await outpost.track(refused)
-        rejected_key = f"outpost:v1:org-1:rejected:external:alice:tokens:{BUCKET}"
-        assert await redis.hexists(rejected_key, "refused")
+        settled_key = f"outpost:v1:org-1:settled:external:alice:tokens:{BUCKET}"
+        assert await redis.hexists(settled_key, "refused")
         assert await _consumed(outpost) == 8
         assert await redis.hmget(
             key, *(f"bucket:{BUCKET}:{stat}" for stat in ("count", "min", "max"))
@@ -2914,7 +2957,7 @@ async def test_cutoff_keeps_microsecond_precision(
     async def track(bucket_start: int, tokens: int, external_id: str) -> None:
         pending_key = f"outpost:v1:org-1:pending:{identity}:{bucket_start}"
         await write(
-            keys=[key, pending_key, f"outpost:v1:org-1:rejected:{identity}:{bucket_start}"],
+            keys=[key, pending_key, f"outpost:v1:org-1:settled:{identity}:{bucket_start}"],
             args=[bucket_start, tokens, external_id],
         )
 

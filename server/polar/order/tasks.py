@@ -17,6 +17,7 @@ from polar.models.payment import PaymentTrigger
 from polar.observability.task_logging import LoggableField
 from polar.payment.repository import PaymentRepository
 from polar.payment_method.repository import PaymentMethodRepository
+from polar.product.guard import is_metered_price
 from polar.product.repository import ProductRepository
 from polar.subscription.repository import SubscriptionRepository
 from polar.transaction.service.balance import PaymentTransactionForChargeDoesNotExist
@@ -161,13 +162,17 @@ async def create_subscription_order(
             if cutoff is not None
             else subscription.current_period_start
         )
-        if not force and _defer_until_grace_period_elapsed(
-            billing_cutoff,
-            "order.create_subscription_order",
-            subscription_id,
-            order_reason,
-            cutoff=billing_cutoff.isoformat(),
-            period_start=period_start,
+        if (
+            not force
+            and any(is_metered_price(price) for price in subscription.prices)
+            and _defer_until_grace_period_elapsed(
+                billing_cutoff,
+                "order.create_subscription_order",
+                subscription_id,
+                order_reason,
+                cutoff=billing_cutoff.isoformat(),
+                period_start=period_start,
+            )
         ):
             return
 

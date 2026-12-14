@@ -143,14 +143,14 @@ class TestCreateSubscriptionOrder:
         self,
         order_reason: OrderBillingReasonInternal,
         save_fixture: SaveFixture,
-        product: Product,
+        product_recurring_fixed_and_metered: Product,
         organization: Organization,
         mocker: MockerFixture,
     ) -> None:
         customer = await create_customer(save_fixture, organization=organization)
         subscription = await create_subscription(
             save_fixture,
-            product=product,
+            product=product_recurring_fixed_and_metered,
             customer=customer,
             status=SubscriptionStatus.active,
         )
@@ -176,6 +176,42 @@ class TestCreateSubscriptionOrder:
         delay = enqueue_job_mock.call_args.kwargs["delay"]
         expected = settings.SUBSCRIPTION_ORDER_GRACE_PERIOD - timedelta(minutes=5)
         assert 0 < delay <= expected.total_seconds() * 1000
+
+    @pytest.mark.parametrize(
+        "order_reason",
+        [
+            OrderBillingReasonInternal.subscription_cycle,
+            OrderBillingReasonInternal.subscription_cycle_after_trial,
+            OrderBillingReasonInternal.subscription_cancel,
+        ],
+    )
+    async def test_no_grace_period_without_metered_price(
+        self,
+        order_reason: OrderBillingReasonInternal,
+        save_fixture: SaveFixture,
+        product: Product,
+        organization: Organization,
+        mocker: MockerFixture,
+    ) -> None:
+        customer = await create_customer(save_fixture, organization=organization)
+        subscription = await create_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=SubscriptionStatus.active,
+        )
+        cutoff = utc_now()
+        create_order_mock = mocker.patch.object(
+            order_service, "create_subscription_order", new=AsyncMock()
+        )
+        enqueue_job_mock = mocker.patch("polar.order.tasks.enqueue_job")
+
+        await create_subscription_order(
+            subscription.id, order_reason, cutoff.isoformat()
+        )
+
+        enqueue_job_mock.assert_not_called()
+        create_order_mock.assert_awaited_once()
 
 
 @pytest.mark.anyio

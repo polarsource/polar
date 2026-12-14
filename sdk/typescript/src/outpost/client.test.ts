@@ -1445,6 +1445,42 @@ it("settles a hot bucket's events on Polar's receipt", async () => {
   expect((await outpost.meter(meter))?.consumed_units).toBe(20);
 });
 
+it("counts an event replayed into a sealed bucket once Polar acknowledges it again", async () => {
+  const outpost = await warm();
+  const event = usage("replayed", 10);
+  await outpost.track(event);
+  await outpost.onAck([event]);
+  ingested = new Set([event.external_id]);
+  snapshot = {
+    ...customer,
+    customer_id: null,
+    reducer_id: "tokens",
+    cold_until: bucket + BUCKET_SIZE,
+    version: 1791807000000001,
+    count: 1,
+    sum: 10,
+    min: 10,
+    max: 10,
+  };
+  await outpost["receiveSnapshot"]({ ...snapshot, customer_exists: true } as never, false, null);
+  await outpost.track(event);
+  expect((await outpost.meter(meter))?.consumed_units).toBe(20);
+  snapshot = { ...snapshot, version: 1791807000000002 };
+  await outpost.onAck([event]);
+  await outpost.flush();
+  expect((await outpost.meter(meter))?.consumed_units).toBe(10);
+});
+
+it("counts an event replayed into a hot bucket once Polar acknowledged it", async () => {
+  const outpost = await warm();
+  // Settled ids live until their bucket ends, on Redis's clock.
+  const event = { ...usage("replayed", 10), timestamp: new Date().toISOString() };
+  await outpost.track(event);
+  await outpost.onAck([event]);
+  await outpost.track(event);
+  expect((await outpost.meter(meter))?.consumed_units).toBe(10);
+});
+
 it.each([false, true])("rejection wins over local reduction (before apply: %s)", async (early) => {
   const outpost = await warm();
   const accepted = usage("accepted", 3);
@@ -1459,7 +1495,7 @@ it.each([false, true])("rejection wins over local reduction (before apply: %s)",
   await outpost.onRejected([refused], "permanent_error");
   await outpost.track(refused);
   expect(
-    await redis.hexists(`outpost:v1:org-1:rejected:external:alice:tokens:${bucket}`, "refused"),
+    await redis.hexists(`outpost:v1:org-1:settled:external:alice:tokens:${bucket}`, "refused"),
   ).toBe(1);
   expect((await outpost.meter(meter))?.consumed_units).toBe(8);
   expect(
@@ -2993,15 +3029,15 @@ describe("a unique reducer's state", () => {
   const identity = "external:alice:visitors";
   const key = `outpost:v1:org-1:state:${identity}`;
   const pending = `outpost:v1:org-1:pending:${identity}:${bucket}`;
-  const rejected = `outpost:v1:org-1:rejected:${identity}:${bucket}`;
+  const settled = `outpost:v1:org-1:settled:${identity}:${bucket}`;
   // What WRITE_BUCKET receives for a visitor: their unique value's hash.
   const visitor = (name: string) => `u:${hashUniqueValue(name)!.toString("hex")}`;
   const [alice, bob] = [visitor("alice"), visitor("bob")];
   const write = (value: string, externalId: string) =>
-    redis.eval(WRITE_BUCKET_SCRIPT, 3, key, pending, rejected, bucket, value, externalId);
+    redis.eval(WRITE_BUCKET_SCRIPT, 3, key, pending, settled, bucket, value, externalId);
   const confirm = (mode: "" | "reject", ...ids: string[]) =>
     mode === "reject"
-      ? redis.eval(CONFIRM_SCRIPT, 3, key, pending, rejected, mode, bucket, ids.length, ...ids)
+      ? redis.eval(CONFIRM_SCRIPT, 3, key, pending, settled, mode, bucket, ids.length, ...ids)
       : redis.eval(CONFIRM_SCRIPT, 2, key, pending, mode, bucket, ids.length, ...ids);
 
   it("counts each event under its unique value in its bucket", async () => {

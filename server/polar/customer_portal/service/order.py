@@ -12,7 +12,11 @@ from polar.customer.repository import CustomerRepository
 from polar.discount.service import DiscountNotRedeemableError
 from polar.discount.service import discount as discount_service
 from polar.enums import PaymentProcessor
-from polar.exceptions import PolarRequestValidationError, ValidationError
+from polar.exceptions import (
+    PaymentNotReady,
+    PolarRequestValidationError,
+    ValidationError,
+)
 from polar.invoice.service import invoice as invoice_service
 from polar.kit.db.postgres import AsyncSession
 from polar.kit.pagination import PaginationParams
@@ -157,6 +161,8 @@ class CustomerOrderService:
             subscription.id
         ):
             message = "A draft order already exists for this subscription."
+        elif not subscription.can_reactivate_ended_trial():
+            raise PaymentNotReady()
         else:
             return await order_service.create_subscription_reactivation_order(
                 session, subscription
@@ -183,6 +189,13 @@ class CustomerOrderService:
     ) -> Order:
         if not order.is_payable_by_customer:
             raise OrderNotEligibleForRetry(order)
+        if order.status == OrderStatus.draft:
+            if order.subscription is not None:
+                is_payable = order.subscription.can_reactivate_ended_trial()
+            else:
+                is_payable = order.organization.can_accept_payments
+            if not is_payable:
+                raise PaymentNotReady()
         original_status = order.status
 
         try:

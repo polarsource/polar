@@ -3,7 +3,7 @@ from typing import Annotated
 
 from fastapi import Depends, Query, Response
 
-from polar.exceptions import ResourceNotFound
+from polar.exceptions import PaymentNotReady, ResourceNotFound
 from polar.kit.db.postgres import AsyncSession
 from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.kit.sorting import Sorting, SortingGetter
@@ -105,6 +105,12 @@ async def list(
     status_code=201,
     summary="Create Order",
     response_model=CustomerOrder,
+    responses={
+        403: {
+            "description": "The organization can't renew subscriptions.",
+            "model": PaymentNotReady.schema(),
+        },
+    },
 )
 @version(starting_from=V2027_01)
 async def create(
@@ -166,6 +172,10 @@ async def update(
     response_model=CustomerOrder,
     responses={
         402: {"description": "Payment failed.", "model": PaymentError.schema()},
+        403: {
+            "description": "The organization can't accept this payment.",
+            "model": PaymentNotReady.schema(),
+        },
         404: OrderNotFound,
         409: {
             "description": "Order is not eligible for retry or payment is already in progress.",

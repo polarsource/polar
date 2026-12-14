@@ -87,7 +87,7 @@ llmIngestion.client(actor)
 
 Wrap any LLM model from the `@ai-sdk/*` library, a TanStack AI text adapter, or an OpenAI or Anthropic client, to ingest the tokens used by every model call.
 
-Works with AI SDK 5, 6 and 7, TanStack AI 1.x, the OpenAI SDK 7.x, and the Anthropic SDK 0.130 and later.
+Works with AI SDK 5, 6 and 7, TanStack AI 1.x, the OpenAI SDK 7.x, and the Anthropic SDK 0.130 and later. For Effect AI, see [Effect AI](#effect-ai).
 
 ```
 pnpm add @polar-sh/ingestion @polar-sh/sdk ai @ai-sdk/openai
@@ -322,6 +322,54 @@ export async function POST(req: Request) {
   return Response.json({ text })
 }
 ```
+
+#### Effect AI
+
+Provide `PolarMetering.layer()` next to your model, and every `LanguageModel` call is ingested: `generateText`, `generateObject`, `streamText` and `Chat`, from any provider package like `@effect/ai-openai`, `@effect/ai-anthropic`, `@effect/ai-openrouter` or `@effect/ai-amazon-bedrock`. You don't wrap the model. The layer reads each call's usage through Effect AI's `Telemetry.CurrentSpanTransformer`. Requires `effect` 4.2 or later.
+
+```
+pnpm add @polar-sh/ingestion @polar-sh/sdk effect @effect/ai-openai
+```
+
+```typescript
+import { OpenAiClient, OpenAiLanguageModel } from '@effect/ai-openai'
+import { PolarMetering } from '@polar-sh/ingestion/effect'
+import { Config, Effect, Layer } from 'effect'
+import { LanguageModel } from 'effect/ai'
+import { FetchHttpClient } from 'effect/http'
+import { polar } from './polar'
+
+const OpenAi = OpenAiClient.layerConfig({
+  apiKey: Config.Redacted('OPENAI_API_KEY'),
+}).pipe(Layer.provide(FetchHttpClient.layer))
+
+const AppLive = Layer.mergeAll(
+  OpenAiLanguageModel.model('gpt-5'),
+  PolarMetering.layer({
+    polar,
+    eventName: 'ai_usage',
+    // Optional: what the call cost you, in cents
+    cost: (ctx) => ({ amount: ctx._llm.totalTokens * 0.0005, currency: 'usd' }),
+  }),
+).pipe(Layer.provide(OpenAi))
+
+const program = LanguageModel.generateText({ prompt: 'Hello' }).pipe(
+  // Every model call inside this effect is ingested for this customer
+  PolarMetering.withCustomer({ external_customer_id: 'user_123' }),
+)
+
+await Effect.runPromise(program.pipe(Effect.provide(AppLive)))
+```
+
+- `withCustomer()` takes an effect or a stream. With `streamText`, wrap the stream itself: its usage arrives when it finishes, outside the effect that runs it. A stream that is interrupted or read only partly (`Stream.take`, a client disconnecting) isn't ingested, and neither is a `generateText` that fails after the response, such as when a tool handler fails. The provider still bills those tokens.
+- A call without a customer isn't ingested, and the layer logs a warning the first time.
+- `model` is the model that served the response (the fallback model, when Anthropic falls back). `vendor` is the provider name from Effect AI. `@effect/ai-openai-compat` reports `openai` for every host, so pass `vendor` to override it.
+- Anthropic's 1-hour cache writes and thinking tokens are reported, and so is the cost OpenRouter reports for `@effect/ai-openrouter`.
+- `cost` and `metadata` work like `cost()` and the second argument of `ingest()`.
+- The layer calls `polar.flush()` when its scope closes. With a `ManagedRuntime` that outlives the request, as in a serverless function, call `polar.flush()` after each request. See [`examples/llm/effect.ts`](./examples/llm/effect.ts).
+- If your app already has a `Telemetry.CurrentSpanTransformer`, provide it to `PolarMetering.layer()` with `Layer.provide` and both run. A transformer provided anywhere else replaces Polar's, and nothing is ingested.
+
+The events have the same shape as the LLM Strategy's.
 
 #### Ingestion Payload
 

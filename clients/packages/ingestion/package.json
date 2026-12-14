@@ -67,6 +67,16 @@
         "types": "./dist/opentelemetry/index.d.cts",
         "require": "./dist/opentelemetry/index.cjs"
       }
+    },
+    "./effect": {
+      "import": {
+        "types": "./dist/effect/index.d.ts",
+        "import": "./dist/effect/index.js"
+      },
+      "require": {
+        "types": "./dist/effect/index.d.cts",
+        "require": "./dist/effect/index.cjs"
+      }
     }
   },
   "scripts": {

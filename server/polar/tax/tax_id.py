@@ -11,6 +11,7 @@ import stdnum.ec.ruc
 import stdnum.exceptions
 import stdnum.il.idnr
 import stdnum.in_.gstin
+import stdnum.jp.cn
 import stdnum.mk.edb
 import stdnum.nz.ird
 import stdnum.tr.vkn
@@ -508,6 +509,17 @@ class PHTINValidator(ValidatorProtocol):
         return number
 
 
+class JPTRNValidator(ValidatorProtocol):
+    def validate(self, number: str, country: str) -> str:
+        number = stdnum.jp.cn.compact(number)
+        if number[:1] in ("T", "t"):
+            number = number[1:]
+        try:
+            return f"T{stdnum.jp.cn.validate(number)}"
+        except stdnum.exceptions.ValidationError as e:
+            raise InvalidTaxID(number, country) from e
+
+
 def _get_validator(tax_id_type: TaxIDFormat) -> ValidatorProtocol:
     match tax_id_type:
         case TaxIDFormat.ae_trn:
@@ -548,6 +560,8 @@ def _get_validator(tax_id_type: TaxIDFormat) -> ValidatorProtocol:
             return ZAVATValidator()
         case TaxIDFormat.mu_tan:
             return MUTANValidator()
+        case TaxIDFormat.jp_trn:
+            return JPTRNValidator()
         case TaxIDFormat.eu_vat:
             return EUVATValidator()
         case _:

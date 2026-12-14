@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import IO, Any, cast
 from unittest.mock import Mock
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import dramatiq
 import httpx2
@@ -32,6 +32,7 @@ from polar.kit import encryption
 from polar.kit.encryption import LocalKeyProvider
 from polar.kit.pagination import PaginationParams
 from polar.kit.utils import utc_now
+from polar.merchant_migration import card_mapping_import
 from polar.merchant_migration.adapters.base import ExtractionPage
 from polar.merchant_migration.adapters.lemon_squeezy import (
     LemonSqueezyAdapter,
@@ -60,6 +61,10 @@ from polar.merchant_migration.canonical import (
     PaymentMethodAssessment,
     deserialize,
     serialize,
+)
+from polar.merchant_migration.card_mapping_import import (
+    CardMappingImportFile,
+    CardMappingImportStatus,
 )
 from polar.merchant_migration.card_status import MerchantMigrationCardStatus
 from polar.merchant_migration.cards import (
@@ -158,6 +163,7 @@ from polar.product.service import product as product_service
 from polar.redis import Redis
 from polar.subscription.repository import SubscriptionRepository
 from polar.tax.tax_id import TaxIDFormat
+from polar.worker import SQLAlchemyMiddleware
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     create_benefit_grant,
@@ -7748,3 +7754,43 @@ class TestExecuteBenefits:
             await service.execute_benefits(
                 session, redis, migration.id, _run(migration)
             )
+
+
+@pytest.mark.anyio
+class TestRunCardMappingImport:
+    async def test_fails_a_file_whose_contents_expired(
+        self, session: AsyncSession, redis: Redis
+    ) -> None:
+        import_id = await card_mapping_import.create(
+            redis, [(CardMappingImportFile("mapping.csv", uuid4(), "Acme"), b"")]
+        )
+        await card_mapping_import.delete_contents(redis, import_id, 0)
+
+        await service.run_card_mapping_import(
+            redis, import_id, 0, transaction=SQLAlchemyMiddleware.transaction
+        )
+
+        file = await card_mapping_import.get_file(redis, import_id, 0)
+        assert file is not None
+        assert file.status == CardMappingImportStatus.failed
+        assert file.message is not None
+        assert "expired" in file.message
+
+    async def test_fails_the_file_on_an_unexpected_error(
+        self, mocker: MockerFixture, session: AsyncSession, redis: Redis
+    ) -> None:
+        mocker.patch.object(
+            service, "_import_card_mapping", side_effect=RuntimeError("boom")
+        )
+        import_id = await card_mapping_import.create(
+            redis, [(CardMappingImportFile("mapping.csv", uuid4(), "Acme"), b"x")]
+        )
+
+        with pytest.raises(RuntimeError):
+            await service.run_card_mapping_import(
+                redis, import_id, 0, transaction=SQLAlchemyMiddleware.transaction
+            )
+
+        file = await card_mapping_import.get_file(redis, import_id, 0)
+        assert file is not None
+        assert file.status == CardMappingImportStatus.failed

@@ -248,7 +248,6 @@ def render_progress(
     *,
     attempts: int,
 ) -> None:
-    """The status of each file, polling itself until every file is done."""
     done = sum(file.status.finished for file in files)
     timed_out = attempts >= PROGRESS_POLL_MAX_ATTEMPTS
     with tag.div(id=PROGRESS_REGION_ID, classes="flex flex-col gap-2"):

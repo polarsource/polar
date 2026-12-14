@@ -889,7 +889,6 @@ async def _import_in_background(
     backoffice_client: httpx2.AsyncClient,
     *files: tuple[str, bytes],
 ) -> httpx2.Response:
-    """Apply the files, run the import jobs, and read the progress they left."""
     enqueue_job = mocker.patch("polar.merchant_migration.service.enqueue_job")
     applied = await backoffice_client.post(
         "/merchant-migrations/card-mappings",

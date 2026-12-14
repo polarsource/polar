@@ -35,6 +35,7 @@ class CardMappingImportFile:
     filename: str
     migration_id: UUID
     organization_name: str
+    request_id: str | None = None
     status: CardMappingImportStatus = CardMappingImportStatus.queued
     message: str | None = None
     unknown_customers: int = 0

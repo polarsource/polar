@@ -500,6 +500,7 @@ async def upload_card_mappings(
                     upload.filename,
                     candidate.migration.id,
                     candidate.migration.organization.display_name,
+                    upload.match.request_id if upload.match is not None else None,
                 ),
                 upload.contents,
             )

@@ -1,0 +1,31 @@
+docs/features/usage-based-billing/ingestion-strategies/llm-strategy.mdx
+  s_6137ece87cb73a::t_16a989b118a100 265
+  s_6137ece87cb73a::t_ac1f5b11714d5c 213-245,536
+clients/.changeset/ingestion-effect-ai.md
+  s_6137ece87cb73a::t_f8f17d64978cc6 5
+clients/packages/ingestion/README.md
+  s_6137ece87cb73a::t_16a989b118a100 364-389,392
+clients/packages/ingestion/src/effect/index.test.ts
+  s_6137ece87cb73a::t_4225c131981818 105-106,157,159,161-162,165-302
+clients/packages/ingestion/examples/llm/effect.ts
+  s_6137ece87cb73a::t_f8f17d64978cc6 15,19,28
+clients/packages/ingestion/src/effect/index.ts
+  s_6137ece87cb73a::t_63e4cc1085e28a 18-26,30-31,33,43-58,60-72,164-168,191-193,195-197,199,213-220
+  s_6137ece87cb73a::t_23e274e4bbe5c7 194,198
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "ae3d7ed58bf645357b68b199daa5f63ef7095e42",
+  "prompts": {},
+  "sessions": {
+    "s_6137ece87cb73a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "85dff29f-1752-4440-94b7-494f740f7461",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Abris Simon <abris96@gmail.com>"
+    }
+  }
+}

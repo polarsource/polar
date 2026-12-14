@@ -4,7 +4,6 @@ import createOpenAPIFetchClient, {
   type ParseAsResponse,
 } from 'openapi-fetch'
 import type {
-  Readable,
   ResponseObjectMap,
   SuccessResponse,
 } from 'openapi-typescript-helpers'
@@ -75,10 +74,7 @@ export const unwrap = async <
     [status: number]: (response: Response) => never
   },
 ): Promise<
-  ParseAsResponse<
-    Readable<SuccessResponse<ResponseObjectMap<T>, Media>>,
-    Options
-  >
+  ParseAsResponse<SuccessResponse<ResponseObjectMap<T>, Media>, Options>
 > => {
   const { data, error, response } = await p
   if (handlers) {

@@ -542,4 +542,6 @@ async def revoke(
     async with SubscriptionUpdateContext(
         session, subscription, subscription_service
     ) as ctx:
-        return await subscription_service.revoke(session, ctx, subscription)
+        return await subscription_service.revoke(
+            session, ctx, subscription, bill_usage=True
+        )

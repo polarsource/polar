@@ -92,6 +92,9 @@ from polar.tax.tax_id import (
         ("211003420017", "UY", ("211003420017", TaxIDFormat.uy_ruc)),
         ("21-100342-001-7", "UY", ("211003420017", TaxIDFormat.uy_ruc)),
         ("UY 21 140634 001 1", "UY", ("211406340011", TaxIDFormat.uy_ruc)),
+        # UA VAT: 12-digit individual tax number (IPN)
+        ("123456789012", "UA", ("123456789012", TaxIDFormat.ua_vat)),
+        ("1234 5678 9012", "UA", ("123456789012", TaxIDFormat.ua_vat)),
         # HK BR: 8-digit Business Registration Number
         ("12345678", "HK", ("12345678", TaxIDFormat.hk_br)),
         ("98765432", "HK", ("98765432", TaxIDFormat.hk_br)),
@@ -104,9 +107,16 @@ from polar.tax.tax_id import (
         # ZA VAT: 10 digits starting with 4
         ("4123456789", "ZA", ("4123456789", TaxIDFormat.za_vat)),
         ("412 345 6789", "ZA", ("4123456789", TaxIDFormat.za_vat)),
-        # UA VAT: 12-digit individual tax number (IPN)
-        ("123456789012", "UA", ("123456789012", TaxIDFormat.ua_vat)),
-        ("1234 5678 9012", "UA", ("123456789012", TaxIDFormat.ua_vat)),
+        # PH TIN: 9-digit TIN plus 3-digit branch code
+        ("123456789012", "PH", ("123456789012", TaxIDFormat.ph_tin)),
+        ("123-456-789-012", "PH", ("123456789012", TaxIDFormat.ph_tin)),
+        ("123 456 789 012", "PH", ("123456789012", TaxIDFormat.ph_tin)),
+        ("123456789", "PH", ("123456789000", TaxIDFormat.ph_tin)),
+        ("123-456-789", "PH", ("123456789000", TaxIDFormat.ph_tin)),
+        # JP TRN: T followed by the 13-digit corporate number
+        ("T9234567890123", "JP", ("T9234567890123", TaxIDFormat.jp_trn)),
+        ("t9234567890123", "JP", ("T9234567890123", TaxIDFormat.jp_trn)),
+        ("T9-2345-6789-0123", "JP", ("T9234567890123", TaxIDFormat.jp_trn)),
     ],
 )
 def test_validate_tax_id_valid(number: str, country: str, expected: TaxID) -> None:
@@ -144,12 +154,14 @@ def test_validate_tax_id_valid(number: str, country: str, expected: TaxID) -> No
         ("9999999999", "CR"),  # Invalid CR TIN
         ("1-1000-0001", "CR"),  # cédula física (individual), not accepted
         ("210303670014", "UY"),  # Wrong check digit
+        ("12345678901", "UA"),  # Too short
         ("1234567", "HK"),  # Too short (7 digits)
         ("49098577", "NZ"),  # Wrong check digit
         ("1234567", "NZ"),  # Too short (7 digits)
         ("3123456789", "ZA"),  # Does not start with 4
         ("4١٢٣٤٥٦٧٨٩", "ZA"),  # Non-ASCII digits
-        ("12345678901", "UA"),  # Too short
+        ("1234567890", "PH"),  # Between supported lengths (10)
+        ("T0234567890123", "JP"),  # Wrong check digit
     ],
 )
 def test_validate_tax_id_invalid(number: str, country: str) -> None:

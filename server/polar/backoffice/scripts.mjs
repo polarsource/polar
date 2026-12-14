@@ -166,6 +166,21 @@ document.addEventListener("input", (event) => {
   }
 });
 
+document.addEventListener("mouseover", (event) => {
+  const time = event.target.closest("time[datetime]");
+  if (time) {
+    time.title = new Date(time.dateTime).toLocaleString(undefined, {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      hourCycle: "h23",
+      timeZoneName: "short",
+    });
+  }
+});
+
 document.addEventListener("htmx:historyRestore", () =>
   window.basecoat.initAll({ force: true }),
 );

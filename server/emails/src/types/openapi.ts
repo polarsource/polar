@@ -2027,10 +2027,7 @@ export interface components {
        * @description Organization name shown in checkout, customer portal, emails etc.
        */
       name: string | null
-      /**
-       * Slug
-       * @description Organization slug used in checkout, the customer portal and card statements.
-       */
+      /** Slug */
       slug: string | null
       /**
        * Avatar Url

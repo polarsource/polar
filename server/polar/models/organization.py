@@ -115,7 +115,9 @@ class OrganizationSubscriptionSettings(TypedDict):
     )
     benefit_revocation_grace_period: int
     trial_ended_reactivation_period: Annotated[
-        NotRequired[int], Field(ge=0), Version(starting_from=V2027_01)
+        NotRequired[int],
+        Field(ge=0),
+        Version(starting_from=V2027_01, required_in_response=True),
     ]
     prevent_trial_abuse: bool
     # Legacy - to be removed separately

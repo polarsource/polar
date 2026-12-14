@@ -1,6 +1,6 @@
 import { usePolarClient } from '@/providers/PolarClientProvider'
 import { queryClient } from '@/utils/query'
-import { schemas, unwrap } from '@polar-sh/client'
+import { schemas, UnauthorizedResponseError, unwrap } from '@polar-sh/client'
 import * as Sentry from '@sentry/react-native'
 import { useMutation, useQuery } from '@tanstack/react-query'
 
@@ -27,9 +27,11 @@ export const useOrganizations = (
           }),
         )
       } catch (error) {
-        Sentry.captureException(error, {
-          tags: { context: 'useOrganizations' },
-        })
+        if (!(error instanceof UnauthorizedResponseError)) {
+          Sentry.captureException(error, {
+            tags: { context: 'useOrganizations' },
+          })
+        }
         throw error
       }
     },

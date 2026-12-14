@@ -49,12 +49,12 @@ class FederationPolicy(RecordModel):
     def scopes(self) -> list[Scope]:
         return sorted(scope_to_set(self.scope))
 
-    organization_id: Mapped[UUID] = mapped_column(
+    organization_id: Mapped[UUID | None] = mapped_column(
         Uuid, ForeignKey("organizations.id"), nullable=True
     )
 
     @declared_attr
-    def organization(cls) -> Mapped["Organization"]:
+    def organization(cls) -> Mapped["Organization | None"]:
         return relationship(Organization, lazy="raise")
 
     platform_id: Mapped[UUID | None] = mapped_column(

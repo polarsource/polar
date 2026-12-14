@@ -1,7 +1,7 @@
 import asyncio
 import time
 import typing
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from typing import Any
 from uuid import UUID
 
@@ -16,9 +16,12 @@ from authlib.oauth2.rfc6749.grants import BaseGrant, TokenEndpointMixin
 from authlib.oauth2.rfc6749.hooks import hooked
 
 from polar.config import settings
-from polar.federation_policy.repository import get_matching_federation_policies
+from polar.federation_policy.repository import (
+    get_matching_organization_policies,
+    get_matching_platform_policies,
+)
 from polar.kit.http import TLS13_CONTEXT, SSRFBlockedError, SSRFSafeTransport
-from polar.models import FederationPolicy
+from polar.models import FederationPolicy, Organization, Platform
 from polar.oauth2.constants import (
     ACCESS_TOKEN_TYPE,
     ID_TOKEN_TYPE,
@@ -26,7 +29,7 @@ from polar.oauth2.constants import (
     TOKEN_EXCHANGE_GRANT_TYPE,
 )
 from polar.oauth2.repository import lock_unused_subject_token
-from polar.oauth2.sub_type import SubType
+from polar.oauth2.sub_type import SubType, SubTypeValue
 from polar.sso.schemas import DISCOVERY_PATH
 
 if typing.TYPE_CHECKING:
@@ -122,9 +125,9 @@ class TokenExchangeGrant(BaseGrant, TokenEndpointMixin):
             raise InvalidRequestError(
                 f"'requested_token_type' must be {ACCESS_TOKEN_TYPE}."
             )
-        organization_id = self._get_organization_id(form.get("resource"))
+        target = self._get_target(form.get("resource"))
 
-        policy = self._get_policy(organization_id, subject_token)
+        policy, sub = self._get_policy(target, subject_token)
         claims = self._verify_subject_token(subject_token, policy)
         self.jti = claims["jti"]
         self.subject_token_expires_at = claims["exp"] + SUBJECT_TOKEN_LEEWAY
@@ -133,7 +136,7 @@ class TokenExchangeGrant(BaseGrant, TokenEndpointMixin):
 
         self.scope = self._get_scope(policy)
         self.request.client = policy.oauth2_client
-        self.request.user = SubType.organization, policy.organization
+        self.request.user = sub
 
     @hooked
     def create_token_response(self) -> tuple[int, Any, Iterable[tuple[str, str]]]:
@@ -156,22 +159,30 @@ class TokenExchangeGrant(BaseGrant, TokenEndpointMixin):
             self.TOKEN_RESPONSE_HEADER,
         )
 
-    def _get_organization_id(self, resource: str | None) -> UUID:
+    def _get_target(self, resource: str | None) -> tuple[SubType, UUID]:
         if not resource:
             raise InvalidRequestError("Missing 'resource' in request.")
-        prefix = settings.generate_external_url("/v1/organizations/")
-        try:
-            if not resource.startswith(prefix):
-                raise ValueError()
-            return UUID(resource.removeprefix(prefix))
-        except ValueError as e:
-            raise InvalidTargetError(
-                description=f"'resource' must be {prefix}{{organization_id}}."
-            ) from e
+        organizations = settings.generate_external_url("/v1/organizations/")
+        platforms = settings.generate_external_url("/v1/platforms/")
+        for sub_type, prefix in (
+            (SubType.organization, organizations),
+            (SubType.platform, platforms),
+        ):
+            if resource.startswith(prefix):
+                try:
+                    return sub_type, UUID(resource.removeprefix(prefix))
+                except ValueError:
+                    break
+        raise InvalidTargetError(
+            description=(
+                f"'resource' must be {organizations}{{organization_id}} "
+                f"or {platforms}{{platform_id}}."
+            )
+        )
 
     def _get_policy(
-        self, organization_id: UUID, subject_token: str
-    ) -> FederationPolicy:
+        self, target: tuple[SubType, UUID], subject_token: str
+    ) -> tuple[FederationPolicy, SubTypeValue]:
         try:
             claims = jwt.decode(subject_token, options={"verify_signature": False})
         except jwt.InvalidTokenError as e:
@@ -180,21 +191,34 @@ class TokenExchangeGrant(BaseGrant, TokenEndpointMixin):
         issuer, subject, audience = (claims.get(c) for c in ("iss", "sub", "aud"))
         if not isinstance(issuer, str) or not isinstance(subject, str):
             raise InvalidRequestError("The subject token has no issuer or subject.")
-        audiences = audience if isinstance(audience, list) else [audience]
-        policies = get_matching_federation_policies(
-            self.server.session,
-            organization_id=organization_id,
-            issuer=issuer,
-            subject=subject,
-            audiences=[a for a in audiences if isinstance(a, str)],
-        )
+        claimed_audiences = audience if isinstance(audience, list) else [audience]
+        sub_type, target_id = target
+        audiences = [a for a in claimed_audiences if isinstance(a, str)]
+        policies: Sequence[tuple[FederationPolicy, Organization | Platform]]
+        if sub_type == SubType.platform:
+            policies = get_matching_platform_policies(
+                self.server.session,
+                platform_id=target_id,
+                issuer=issuer,
+                subject=subject,
+                audiences=audiences,
+            )
+        else:
+            policies = get_matching_organization_policies(
+                self.server.session,
+                organization_id=target_id,
+                issuer=issuer,
+                subject=subject,
+                audiences=audiences,
+            )
         # A token with several audiences can match several policies, each with
         # its own scope: refuse to pick one.
         if len(policies) != 1:
             raise InvalidRequestError(
-                "No federation policy of this organization matches the subject token."
+                "No federation policy for this resource matches the subject token."
             )
-        return policies[0]
+        policy, sub = policies[0]
+        return policy, (sub_type, sub)
 
     def _verify_subject_token(
         self, subject_token: str, policy: FederationPolicy

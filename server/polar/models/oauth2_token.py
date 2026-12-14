@@ -12,6 +12,7 @@ from polar.oauth2.sub_type import SubType, SubTypeModelMixin
 if TYPE_CHECKING:
     from .oauth2_client import OAuth2Client
     from .oauth2_token_organization import OAuth2TokenOrganization
+    from .platform import Platform
 
 
 class OAuth2Token(RecordModel, OAuth2TokenMixin, SubTypeModelMixin):
@@ -38,6 +39,10 @@ class OAuth2Token(RecordModel, OAuth2TokenMixin, SubTypeModelMixin):
     platform_id: Mapped[UUID | None] = mapped_column(
         Uuid, ForeignKey("platforms.id", ondelete="cascade"), nullable=True
     )
+
+    @declared_attr
+    def platform(cls) -> Mapped["Platform | None"]:
+        return relationship("Platform", lazy="joined")
 
     @declared_attr
     def client(cls) -> "Mapped[OAuth2Client]":

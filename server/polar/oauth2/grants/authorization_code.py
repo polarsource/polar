@@ -283,7 +283,7 @@ class ValidateSubAndPrompt:
                 requested_sub_type = SubType(sub_type)
             except ValueError as e:
                 raise InvalidRequestError("Invalid sub_type") from e
-            if requested_sub_type == SubType.agent:
+            if requested_sub_type in (SubType.agent, SubType.platform):
                 raise InvalidRequestError("Invalid sub_type")
         else:
             client: OAuth2Client = typing.cast(OAuth2Client, grant.client)

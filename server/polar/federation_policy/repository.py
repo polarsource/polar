@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import Select, select
+from sqlalchemy import ColumnElement, Select, select
 from sqlalchemy.orm import Session, contains_eager, joinedload
 
 from polar.kit.repository import (
@@ -9,7 +9,7 @@ from polar.kit.repository import (
     RepositorySoftDeletionIDMixin,
     RepositorySoftDeletionMixin,
 )
-from polar.models import FederationPolicy, OAuth2Client, Organization
+from polar.models import FederationPolicy, OAuth2Client, Organization, Platform
 
 
 class FederationPolicyRepository(
@@ -37,30 +37,62 @@ class FederationPolicyRepository(
         return await self.get_one_or_none(statement)
 
 
-def get_matching_federation_policies(
+def _matches_subject_token(
+    issuer: str, subject: str, audiences: Sequence[str]
+) -> list[ColumnElement[bool]]:
+    return [
+        ~FederationPolicy.is_deleted,
+        FederationPolicy.issuer == issuer,
+        FederationPolicy.subject == subject,
+        FederationPolicy.audience.in_(audiences),
+        ~OAuth2Client.is_deleted,
+    ]
+
+
+def get_matching_organization_policies(
     session: Session,
     *,
     organization_id: UUID,
     issuer: str,
     subject: str,
     audiences: Sequence[str],
-) -> Sequence[FederationPolicy]:
+) -> Sequence[tuple[FederationPolicy, Organization]]:
+    """Policies of the organization, or of the platform that owns it."""
     statement = (
-        select(FederationPolicy)
-        .join(FederationPolicy.organization)
+        select(FederationPolicy, Organization)
+        .join(
+            Organization,
+            (FederationPolicy.organization_id == Organization.id)
+            | (FederationPolicy.platform_id == Organization.platform_id),
+        )
         .join(FederationPolicy.oauth2_client)
         .where(
-            ~FederationPolicy.is_deleted,
-            FederationPolicy.organization_id == organization_id,
-            FederationPolicy.issuer == issuer,
-            FederationPolicy.subject == subject,
-            FederationPolicy.audience.in_(audiences),
+            Organization.id == organization_id,
             Organization.can_authenticate,
-            ~OAuth2Client.is_deleted,
+            *_matches_subject_token(issuer, subject, audiences),
         )
-        .options(
-            contains_eager(FederationPolicy.organization),
-            contains_eager(FederationPolicy.oauth2_client),
-        )
+        .options(contains_eager(FederationPolicy.oauth2_client))
     )
-    return session.execute(statement).unique().scalars().all()
+    return session.execute(statement).unique().tuples().all()
+
+
+def get_matching_platform_policies(
+    session: Session,
+    *,
+    platform_id: UUID,
+    issuer: str,
+    subject: str,
+    audiences: Sequence[str],
+) -> Sequence[tuple[FederationPolicy, Platform]]:
+    statement = (
+        select(FederationPolicy, Platform)
+        .join(Platform, FederationPolicy.platform_id == Platform.id)
+        .join(FederationPolicy.oauth2_client)
+        .where(
+            Platform.id == platform_id,
+            ~Platform.is_deleted,
+            *_matches_subject_token(issuer, subject, audiences),
+        )
+        .options(contains_eager(FederationPolicy.oauth2_client))
+    )
+    return session.execute(statement).unique().tuples().all()

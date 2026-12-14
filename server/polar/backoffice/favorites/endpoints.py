@@ -1,18 +1,25 @@
 import json
 from collections.abc import Sequence
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from fastapi import Depends, Form, HTTPException, Query, Request
 from tagflow import tag, text
 
 from polar.models import BackofficeUserItem, BackofficeUserSession
 from polar.models.backoffice_user_item import BackofficeUserItemKind
-from polar.postgres import AsyncSession, get_db_read_session, get_db_session
+from polar.postgres import (
+    AsyncReadSession,
+    AsyncSession,
+    get_db_read_session,
+    get_db_session,
+)
 
 from ..components._icon import icon
 from ..dependencies import get_admin
 from ..navigation import NAVIGATION
 from ..routing import BackofficeRouter
+from ..support_cases.queries import unread_case_ids
 from ..user_items.repository import BackofficeUserItemRepository
 
 router = BackofficeRouter(prefix="/favorites", tags=["favorites"])
@@ -63,7 +70,7 @@ def _render_star(
             viewBox="0 0 24 24",
             fill="currentColor" if favorited else "none",
             stroke="currentColor",
-            stroke_width="2",
+            stroke_width="2" if favorited else "2.5",
             stroke_linejoin="round",
             classes="size-3.5",
             aria_hidden="true",
@@ -97,9 +104,36 @@ def _icon_for(request: Request, path: str) -> str:
     return max(matches, key=lambda match: len(match[0]), default=("", "star"))[1]
 
 
-def render_favorites(
-    request: Request, favorites: Sequence[BackofficeUserItem], oob: bool = False
+async def _unread_paths(
+    request: Request,
+    session: AsyncReadSession,
+    user_id: UUID,
+    favorites: Sequence[BackofficeUserItem],
+) -> set[str]:
+    case_prefix = urlsplit(
+        str(request.url_for("support_cases:detail", case_id="x"))
+    ).path.removesuffix("x")
+    case_ids: dict[UUID, str] = {}
+    for favorite in favorites:
+        if favorite.key.startswith(case_prefix):
+            try:
+                case_ids[UUID(favorite.key.removeprefix(case_prefix))] = favorite.key
+            except ValueError:
+                continue
+    if not case_ids:
+        return set()
+    result = await session.execute(unread_case_ids(list(case_ids), user_id))
+    return {case_ids[case_id] for case_id in result.scalars()}
+
+
+async def render_favorites(
+    request: Request,
+    session: AsyncReadSession,
+    user_id: UUID,
+    favorites: Sequence[BackofficeUserItem],
+    oob: bool = False,
 ) -> None:
+    unread = await _unread_paths(request, session, user_id, favorites)
     with tag.ul(
         id="favorites",
         classes="group/favorites menu w-full -mb-4 pb-0" if favorites else "hidden",
@@ -122,16 +156,33 @@ def render_favorites(
                     "hidden text-xs group-[.collapsed]/favorites:inline-block",
                 )
         for favorite in favorites:
-            _render_favorite(request, favorite)
+            _render_favorite(request, favorite, favorite.key in unread)
 
 
-def _render_favorite(request: Request, favorite: BackofficeUserItem) -> None:
+def _render_favorite(
+    request: Request, favorite: BackofficeUserItem, unread: bool
+) -> None:
     title = favorite.data.get("title") or favorite.key
     with tag.li(classes="group relative group-[.collapsed]/favorites:hidden"):
-        with tag.a(href=favorite.key, classes="pr-7", title=title):
-            icon(_icon_for(request, favorite.key), "opacity-70")
+        with tag.a(
+            href=favorite.key,
+            classes="pr-7 group-hover:bg-base-content/10",
+            title=title,
+        ):
+            with tag.span(classes="relative flex shrink-0"):
+                icon(_icon_for(request, favorite.key), "opacity-70")
+                if unread:
+                    with tag.span(
+                        title="Unread",
+                        classes="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-info ring-2 ring-sidebar",
+                    ):
+                        pass
+            name, separator, category = title.partition(" · ")
             with tag.span(classes="truncate"):
-                text(title)
+                text(name)
+                if separator:
+                    with tag.span(classes="text-base-content/50"):
+                        text(f"{separator}{category}")
         with tag.button(
             type="button",
             title="Remove",
@@ -143,7 +194,7 @@ def _render_favorite(request: Request, favorite: BackofficeUserItem) -> None:
             ),
             hx_target="#favorites",
             hx_swap="outerHTML",
-            classes="absolute right-1.5 top-1/2 flex -translate-y-1/2 rounded p-0.5 text-base-content/40 opacity-0 hover:text-base-content group-hover:opacity-100 focus:opacity-100",
+            classes="absolute right-1.5 top-1/2 flex -translate-y-1/2 rounded p-0.5 text-base-content/40 opacity-0 hover:bg-transparent hover:text-base-content group-hover:opacity-100 focus:opacity-100",
         ):
             icon("x")
 
@@ -154,8 +205,10 @@ async def list_favorites(
     session: AsyncSession = Depends(get_db_read_session),
     user_session: BackofficeUserSession = Depends(get_admin),
 ) -> None:
-    render_favorites(
+    await render_favorites(
         request,
+        session,
+        user_session.user_id,
         await BackofficeUserItemRepository.from_session(session).list_by_kind(
             user_session.user_id, FAVORITE
         ),
@@ -193,8 +246,12 @@ async def toggle(
     else:
         await repository.remove(user_id, FAVORITE, key)
     _render_star(request, path, title, favorited)
-    render_favorites(
-        request, await repository.list_by_kind(user_id, FAVORITE), oob=True
+    await render_favorites(
+        request,
+        session,
+        user_id,
+        await repository.list_by_kind(user_id, FAVORITE),
+        oob=True,
     )
 
 
@@ -208,8 +265,11 @@ async def remove(
     repository = BackofficeUserItemRepository.from_session(session)
     favorite = await repository.get_by_key(user_session.user_id, FAVORITE, path)
     await repository.remove(user_session.user_id, FAVORITE, path)
-    render_favorites(
-        request, await repository.list_by_kind(user_session.user_id, FAVORITE)
+    await render_favorites(
+        request,
+        session,
+        user_session.user_id,
+        await repository.list_by_kind(user_session.user_id, FAVORITE),
     )
     if favorite is not None and _current_path(request) == path:
         _render_star(request, path, favorite.data.get("title", ""), False, oob=True)

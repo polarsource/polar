@@ -11,7 +11,7 @@ from datetime import date, datetime
 from typing import Any, cast
 from uuid import UUID
 
-from sqlalchemy import Select, and_, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, func, or_, select
 
 from polar.models import BackofficeUser, Dispute, Organization
 from polar.models.dispute import EVIDENCE_REVIEW_MARGIN, DisputeStatus
@@ -53,6 +53,43 @@ _TYPE_FILTERS = {SupportCaseType.review_appeal.value, SupportCaseType.dispute.va
 _DISPUTE_STATUS_FILTERS = {status.value for status in DisputeStatus}
 
 
+def unread_expression(viewer_user_id: UUID | None) -> ColumnElement[bool]:
+    latest_activity = (
+        select(func.max(SupportCaseMessage.created_at))
+        .where(
+            SupportCaseMessage.case_id == SupportCase.id,
+            SupportCaseMessage.type.notin_(
+                [
+                    SupportCaseMessageType.assigned,
+                    SupportCaseMessageType.released,
+                ]
+            ),
+        )
+        .scalar_subquery()
+    )
+    viewer_read_at = (
+        select(SupportCaseParticipant.last_read_at)
+        .where(
+            SupportCaseParticipant.case_id == SupportCase.id,
+            SupportCaseParticipant.kind == SupportCaseParticipantKind.platform,
+            SupportCaseParticipant.backoffice_platform_user_id.is_not(None),
+            SupportCaseParticipant.backoffice_platform_user_id == viewer_user_id,
+            SupportCaseParticipant.deleted_at.is_(None),
+        )
+        .scalar_subquery()
+    )
+    return and_(
+        latest_activity.isnot(None),
+        or_(viewer_read_at.is_(None), viewer_read_at < latest_activity),
+    )
+
+
+def unread_case_ids(case_ids: Sequence[UUID], viewer_user_id: UUID) -> Select[UUID]:
+    return select(SupportCase.id).where(
+        SupportCase.id.in_(case_ids), unread_expression(viewer_user_id)
+    )
+
+
 def cases_statement(
     *,
     organization_id: UUID | None = None,
@@ -87,34 +124,7 @@ def cases_statement(
         ),
     )
 
-    latest_activity = (
-        select(func.max(SupportCaseMessage.created_at))
-        .where(
-            SupportCaseMessage.case_id == SupportCase.id,
-            SupportCaseMessage.type.notin_(
-                [
-                    SupportCaseMessageType.assigned,
-                    SupportCaseMessageType.released,
-                ]
-            ),
-        )
-        .scalar_subquery()
-    )
-    viewer_read_at = (
-        select(SupportCaseParticipant.last_read_at)
-        .where(
-            SupportCaseParticipant.case_id == SupportCase.id,
-            SupportCaseParticipant.kind == SupportCaseParticipantKind.platform,
-            SupportCaseParticipant.backoffice_platform_user_id.is_not(None),
-            SupportCaseParticipant.backoffice_platform_user_id == viewer_user_id,
-            SupportCaseParticipant.deleted_at.is_(None),
-        )
-        .scalar_subquery()
-    )
-    unread = and_(
-        latest_activity.isnot(None),
-        or_(viewer_read_at.is_(None), viewer_read_at < latest_activity),
-    )
+    unread = unread_expression(viewer_user_id)
 
     statement = (
         select(

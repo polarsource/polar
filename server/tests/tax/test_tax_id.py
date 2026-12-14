@@ -56,6 +56,9 @@ from polar.tax.tax_id import (
         ("213 123 432 1", "CO", ("2131234321", TaxIDFormat.co_nit)),
         ("2131234321", "CO", ("2131234321", TaxIDFormat.co_nit)),
         ("800.197.268-4", "CO", ("8001972684", TaxIDFormat.co_nit)),
+        # CN TIN: Unified Social Credit Code
+        ("91110000600037341L", "CN", ("91110000600037341L", TaxIDFormat.cn_tin)),
+        ("9111 0000 6000 3734 1L", "CN", ("91110000600037341L", TaxIDFormat.cn_tin)),
         ("4540536920", "TR", ("4540536920", TaxIDFormat.tr_tin)),
         ("27AAPFU0939F1ZV", "IN", ("27AAPFU0939F1ZV", TaxIDFormat.in_gst)),
         ("0100233488", "VN", ("0100233488", TaxIDFormat.vn_tin)),
@@ -148,6 +151,7 @@ def test_validate_tax_id_valid(number: str, country: str, expected: TaxID) -> No
         ("123456789", "IL"),
         ("516179150", "IL"),
         ("2131234325", "CO"),  # Wrong check digit
+        ("91110000600037341M", "CN"),  # Wrong check character
         ("1714307104001", "EC"),  # natural-person RUC (3rd digit 1), bad checksum
         ("1763154690001", "EC"),  # public RUC (3rd digit 6), bad checksum
         ("1793213150002", "EC"),  # 3rd digit 9 but branch establishment (not 001)

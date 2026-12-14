@@ -230,15 +230,38 @@ class OrganizationRepository(
         return await self.get_one_or_none(statement)
 
     async def slug_exists(self, slug: str, *, platform_id: UUID | None = None) -> bool:
-        """Check if slug exists, including soft-deleted organizations.
+        """Check if slug is taken or reserved, including by soft-deleted organizations.
 
         Soft-deleted organizations are included to prevent slug reuse,
         ensuring backoffice links continue to work.
         """
-        return (
+        if (
             await self.get_by_slug(slug, include_deleted=True, platform_id=platform_id)
             is not None
+        ):
+            return True
+        return len(await self.get_all_reserving_slug(slug, platform_id=platform_id)) > 0
+
+    async def get_all_reserving_slug(
+        self, slug: str, *, platform_id: UUID | None = None
+    ) -> list[Organization]:
+        statement = self.get_base_statement(include_deleted=True).where(
+            Organization.platform_id == platform_id,
+            Organization.slug_history.contains([{"slug": slug}]),
         )
+        organizations = await self.get_all(statement)
+        return [
+            organization
+            for organization in organizations
+            if organization.reserves_slug(slug)
+        ]
+
+    async def has_orders(self, organization_id: UUID) -> bool:
+        statement = select(
+            select(Order.id).where(Order.organization_id == organization_id).exists()
+        )
+        result = await self.session.execute(statement)
+        return result.scalar_one()
 
     async def external_id_exists(self, platform_id: UUID, external_id: str) -> bool:
         statement = self.get_base_statement(include_deleted=True).where(

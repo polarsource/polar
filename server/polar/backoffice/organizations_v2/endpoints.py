@@ -39,7 +39,6 @@ from polar.integrations.plain.service import (
     plain_thread_url,
 )
 from polar.integrations.plain.service import plain as plain_service
-from polar.integrations.polar.service import polar_self as polar_self_service
 from polar.integrations.stripe.service import StripeAccountRejectReason
 from polar.integrations.stripe.service import stripe as stripe_service
 from polar.kit.pagination import count_subquery
@@ -3545,6 +3544,7 @@ async def edit_organization(
     request: Request,
     organization_id: UUID4,
     session: AsyncSession = Depends(get_db_session),
+    user_session: BackofficeUserSession = Depends(get_admin),
 ) -> HXRedirectResponse | None:
     """Edit organization details."""
     repository = OrganizationRepository(session)
@@ -3564,41 +3564,17 @@ async def edit_organization(
             form = UpdateOrganizationBasicForm.model_validate_form(
                 data, context={"current_slug": organization.slug}
             )
-            slug_changed = form.slug != organization.slug
-            if slug_changed:
-                existing_slug = await repository.get_by_slug(
-                    form.slug,
-                    include_deleted=True,
-                    platform_id=organization.platform_id,
-                )
-                if existing_slug is not None and existing_slug.id != organization.id:
-                    raise ValidationError.from_exception_data(
-                        title="SlugAlreadyExists",
-                        line_errors=[
-                            {
-                                "loc": ("slug",),
-                                "type": PydanticCustomError(
-                                    "SlugAlreadyExists",
-                                    "An organization with this slug already exists.",
-                                ),
-                                "input": form.slug,
-                            }
-                        ],
-                    )
-
-            # Update organization with basic fields only
-            form_dict = form.model_dump(exclude_none=True)
+            previous_invoice_prefix = organization.customer_invoice_prefix
+            organization = await organization_service.update_slug(
+                session, organization, form.slug, user=user_session.user
+            )
+            exclude = {"slug"}
+            if form.customer_invoice_prefix == previous_invoice_prefix:
+                exclude.add("customer_invoice_prefix")
             organization = await repository.update(
                 organization,
-                update_dict=form_dict,
+                update_dict=form.model_dump(exclude=exclude, exclude_none=True),
             )
-
-            # Keep the Polar-for-Polar billing customer's slug in sync with the
-            # organization slug (the org slug is the customer's slug).
-            if slug_changed:
-                polar_self_service.enqueue_update_customer_slug(
-                    organization_id=organization.id, slug=form.slug
-                )
 
             redirect_url = (
                 str(
@@ -3612,6 +3588,18 @@ async def edit_organization(
 
         except ValidationError as e:
             validation_error = e
+        except PolarRequestValidationError as e:
+            validation_error = ValidationError.from_exception_data(
+                title="UpdateOrganizationBasicForm",
+                line_errors=[
+                    {
+                        "loc": error["loc"][1:],
+                        "type": PydanticCustomError(error["type"], error["msg"]),
+                        "input": error["input"],
+                    }
+                    for error in e.errors()
+                ],
+            )
 
     # Prepare data for form rendering
     form_data = {

@@ -10,7 +10,7 @@ from sqlalchemy import delete, select
 from polar.checkout.repository import CheckoutRepository
 from polar.checkout.service import NotConfirmedCheckout
 from polar.checkout.tasks import checkout_success
-from polar.enums import PaymentProcessor
+from polar.enums import PaymentProcessor, SubscriptionRecurringInterval
 from polar.integrations.stripe.payment import (
     _resolve_trigger,
     handle_failure,
@@ -48,6 +48,7 @@ from tests.fixtures.database import SaveFixture, get_database_url, save_fixture_
 from tests.fixtures.random_objects import (
     create_account,
     create_checkout,
+    create_customer,
     create_order,
     create_organization,
     create_product,
@@ -641,6 +642,95 @@ class TestHandleSuccess:
             assert order.subscription.payment_method_id == method.id
         else:
             assert order.subscription is None
+
+    async def test_charge_waits_for_confirmation_creating_customer(
+        self,
+        mocker: MockerFixture,
+        worker_id: str,
+        initialize_test_database: None,
+    ) -> None:
+        engine = create_async_engine(
+            dsn=get_database_url(worker_id), pool_size=2, pool_recycle=3600
+        )
+        sessionmaker = create_async_sessionmaker(engine)
+        async with sessionmaker() as setup:
+            save = save_fixture_factory(setup)
+            user = await create_user(save)
+            account = await create_account(save, user)
+            organization = await create_organization(save, account)
+            product = await create_product(
+                save,
+                organization=organization,
+                recurring_interval=SubscriptionRecurringInterval.month,
+            )
+            checkout = await create_checkout(save, products=[product], tax_amount=0)
+            await setup.commit()
+
+        charge = build_stripe_charge(
+            amount=checkout.total_amount,
+            currency=checkout.currency,
+            metadata={
+                "organization_id": str(organization.id),
+                "checkout_id": str(checkout.id),
+            },
+            billing_details={"email": "customer@example.com"},
+            payment_method_details={"type": "card", "card": {"last4": "4242"}},
+        )
+        stripe_method = build_stripe_payment_method()
+        charge.payment_method = stripe_method.id
+        mocker.patch(
+            "polar.payment_method.service.stripe_service.get_payment_method",
+            return_value=stripe_method,
+        )
+        enqueue = mocker.patch("polar.integrations.stripe.payment.enqueue_job")
+
+        customer: Customer | None = None
+        try:
+            async with sessionmaker() as confirmation, sessionmaker() as success:
+                locked_checkout = await CheckoutRepository.from_session(
+                    confirmation
+                ).get_by_client_secret(checkout.client_secret, for_update=True)
+                assert locked_checkout is not None
+                customer = await create_customer(
+                    save_fixture_factory(confirmation), organization=organization
+                )
+                locked_checkout.customer = customer
+                locked_checkout.status = CheckoutStatus.confirmed
+                await confirmation.flush()
+
+                async with asyncio.TaskGroup() as tasks:
+                    success_task = tasks.create_task(handle_success(success, charge))
+                    done, _ = await asyncio.wait({success_task}, timeout=0.1)
+                    assert not done
+                    await confirmation.commit()
+
+                payment_method = await PaymentMethodRepository.from_session(
+                    success
+                ).get_by_customer_and_processor_id(
+                    customer.id, PaymentProcessor.stripe, stripe_method.id
+                )
+                assert payment_method is not None
+                assert enqueue.call_args.args == ("checkout.success",)
+                assert enqueue.call_args.kwargs["payment_method_id"] == (
+                    payment_method.id
+                )
+        finally:
+            async with sessionmaker() as cleanup:
+                await cleanup.execute(
+                    delete(Checkout).where(Checkout.id == checkout.id)
+                )
+                if customer is not None:
+                    await cleanup.execute(
+                        delete(Customer).where(Customer.id == customer.id)
+                    )
+                await cleanup.execute(delete(Product).where(Product.id == product.id))
+                await cleanup.execute(
+                    delete(Organization).where(Organization.id == organization.id)
+                )
+                await cleanup.execute(delete(Account).where(Account.id == account.id))
+                await cleanup.execute(delete(User).where(User.id == user.id))
+                await cleanup.commit()
+            await engine.dispose()
 
     async def test_setup_intent_trial(
         self,

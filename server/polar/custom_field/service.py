@@ -189,7 +189,7 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
         organization = await assert_catalog_editable(
             session, custom_field.organization_id
         )
-        custom_field, in_draft = await catalog_members_service.draft_row(
+        custom_field, in_draft = await catalog_members_service.draft_version(
             session, organization, custom_field
         )
         repository = CustomFieldRepository.from_session(session)

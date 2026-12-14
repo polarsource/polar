@@ -289,7 +289,7 @@ class BenefitService:
         in_draft = False
         if not declarative_config:
             await assert_catalog_editable(session, benefit.organization_id)
-            benefit, in_draft = await catalog_members_service.draft_row(
+            benefit, in_draft = await catalog_members_service.draft_version(
                 session, benefit.organization, benefit
             )
 

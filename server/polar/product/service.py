@@ -539,7 +539,7 @@ class ProductService:
                 )
             ):
                 return product
-            version, in_draft = await catalog_members_service.draft_row(
+            version, in_draft = await catalog_members_service.draft_version(
                 session, product.organization, product
             )
             if version is not product and update_schema.prices is not MISSING:
@@ -794,7 +794,7 @@ class ProductService:
         in_draft = False
         if not declarative_config:
             await assert_catalog_editable(session, product.organization_id)
-            product, in_draft = await catalog_members_service.draft_row(
+            product, in_draft = await catalog_members_service.draft_version(
                 session, product.organization, product
             )
 

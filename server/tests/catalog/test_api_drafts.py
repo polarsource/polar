@@ -51,7 +51,7 @@ async def _get_product(
 @pytest.mark.auth
 @pytest.mark.usefixtures("catalog_versioning_enabled")
 class TestMeter:
-    async def test_update_gives_benefits_and_products_a_draft_row(
+    async def test_update_gives_benefits_and_products_a_draft_version(
         self,
         mocker: MockerFixture,
         client: AsyncClient,
@@ -169,7 +169,7 @@ class TestMeter:
 @pytest.mark.auth
 @pytest.mark.usefixtures("catalog_versioning_enabled")
 class TestProduct:
-    async def test_updates_announce_the_draft_row_once_as_created(
+    async def test_updates_announce_the_draft_version_once_as_created(
         self,
         mocker: MockerFixture,
         client: AsyncClient,
@@ -206,7 +206,7 @@ class TestProduct:
 @pytest.mark.auth
 @pytest.mark.usefixtures("catalog_versioning_enabled")
 class TestCustomField:
-    async def test_delete_draft_row_discards_draft(
+    async def test_delete_draft_version_discards_draft(
         self,
         client: AsyncClient,
         session: AsyncSession,

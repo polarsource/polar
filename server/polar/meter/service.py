@@ -369,7 +369,7 @@ class MeterService:
                 )
             ):
                 return meter
-            meter, in_draft = await catalog_members_service.draft_row(
+            meter, in_draft = await catalog_members_service.draft_version(
                 session, organization, meter
             )
         repository = MeterRepository.from_session(session)

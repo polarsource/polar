@@ -14,7 +14,7 @@ from polar.models import (
     ProductMedia,
 )
 
-# Identity, catalog membership and billing state belong to the row itself.
+# Identity, catalog membership and billing state belong to the version itself.
 _NOT_COPIED = frozenset(
     {
         "id",
@@ -30,11 +30,11 @@ _NOT_COPIED = frozenset(
 )
 
 
-def copied_columns(row: RecordModel) -> dict[str, Any]:
-    """The loaded column values a copy of this catalog row starts from."""
-    state = inspect(row)
+def copied_columns(member: RecordModel) -> dict[str, Any]:
+    """The loaded column values a new version of this catalog member starts from."""
+    state = inspect(member)
     return {
-        attr.key: getattr(row, attr.key)
+        attr.key: getattr(member, attr.key)
         for attr in state.mapper.column_attrs
         if attr.key not in _NOT_COPIED
         and attr.key not in state.unloaded
@@ -42,11 +42,13 @@ def copied_columns(row: RecordModel) -> dict[str, Any]:
     }
 
 
-def copy_row[M: Benefit | Meter | CustomField](row: M, organization: Organization) -> M:
-    values = copied_columns(row)
-    if not isinstance(row, CustomField):
-        values["external_id"] = row.external_id
-    return type(row)(**values, is_current=False, organization=organization)
+def copy_member[M: Benefit | Meter | CustomField](
+    member: M, organization: Organization
+) -> M:
+    values = copied_columns(member)
+    if not isinstance(member, CustomField):
+        values["external_id"] = member.external_id
+    return type(member)(**values, is_current=False, organization=organization)
 
 
 def copy_product(product: Product) -> Product:

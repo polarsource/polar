@@ -48,6 +48,7 @@
     "build": "tsdown",
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
+    "lint": "effect-tsgo oxlint --type-aware --deny-warnings .",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.lint.json"
   },
@@ -56,6 +57,7 @@
     "effect": "^4.2.0"
   },
   "devDependencies": {
+    "@effect/tsgo": "catalog:",
     "@polar-sh/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "@typescript/native": "catalog:",

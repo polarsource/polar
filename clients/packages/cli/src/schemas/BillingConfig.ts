@@ -128,7 +128,7 @@ export const PlanResponse = Schema.Struct({
 export const PruneEntry = Schema.Struct({
   resource: ConfigResource,
   external_id: Schema.String,
-  customers_count: Schema.Number,
+  customers_count: Schema.Finite,
   referenced_by: Schema.Array(
     Schema.Struct({ resource: ConfigResource, external_id: Schema.String }),
   ),
@@ -292,7 +292,7 @@ export const SkippedResource = Schema.Struct({
   name: Schema.String,
   reason: Schema.String,
   recurring_interval: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  recurring_interval_count: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+  recurring_interval_count: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
 })
 export type SkippedResource = typeof SkippedResource.Type
 

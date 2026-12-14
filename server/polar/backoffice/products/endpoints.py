@@ -195,8 +195,8 @@ async def get(
     with layout(
         request,
         [
-            (f"{product.name}", str(request.url)),
             ("Products", str(request.url_for("products:list"))),
+            (f"{product.name}", str(request.url)),
         ],
         "products:get",
     ):

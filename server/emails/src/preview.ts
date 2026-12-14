@@ -8,6 +8,7 @@ type DeepPartial<T> = T extends object
 
 export const organization: Partial<schemas['Organization']> = {
   name: 'Acme Inc.',
+  display_name: 'Acme Inc.',
   slug: 'acme-inc',
   avatar_url:
     'https://polar-public-sandbox-files.s3.amazonaws.com/organization_avatar/b3281d01-7b90-4a5b-8225-e8e150f4009c/9e5f848b-8b1d-4592-9fe1-7cad2cfa53ee/unicorn-dev-logo.png',

@@ -14,7 +14,7 @@ export async function generateMetadata(props: {
   )
 
   return {
-    title: `Verify Email | ${organization.name}`,
+    title: `Verify Email | ${organization.display_name}`,
   }
 }
 

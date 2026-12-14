@@ -46,7 +46,9 @@ from polar.kit.pagination import count_subquery
 from polar.kit.sorting import Sorting
 from polar.models import (
     AccountCredit,
+    BackofficeUser,
     Organization,
+    OrganizationReviewFeedback,
     OrganizationRiskSignal,
     PayoutAccount,
     User,
@@ -142,7 +144,6 @@ from .forms import (
     UpdateOrganizationBasicForm,
     UpdateOrganizationDetailsForm,
     UpdateOrganizationInternalNotesForm,
-    UpdateOrganizationSocialsForm,
     UpdateRateLimitGroupForm,
 )
 from .orders_import import orders_import_sse
@@ -315,7 +316,7 @@ REVIEW_TICKET_TITLE_PREFIX = "Ongoing organization review"
 
 
 def _default_review_ticket_title(organization: Organization) -> str:
-    name = organization.name or organization.slug
+    name = organization.display_name
     return f"{REVIEW_TICKET_TITLE_PREFIX} - {name}"
 
 
@@ -450,6 +451,80 @@ async def _orgs_awaiting_reply(
         open_case_organization_ids(organization_ids=org_ids, awaiting_reply=True)
     )
     return set(result.scalars().all())
+
+
+def _current_snoozes() -> Select[uuid.UUID | None, uuid.UUID, str]:
+    return (
+        select(
+            OrganizationReviewFeedback.organization_id,
+            BackofficeUser.id,
+            BackofficeUser.email,
+        )
+        .join(
+            BackofficeUser,
+            BackofficeUser.id == OrganizationReviewFeedback.backoffice_reviewer_id,
+        )
+        .where(
+            OrganizationReviewFeedback.is_current.is_(True),
+            OrganizationReviewFeedback.deleted_at.is_(None),
+            OrganizationReviewFeedback.decision == DecisionType.SNOOZE,
+        )
+    )
+
+
+def _staff_name(email: str) -> str:
+    return email.split("@")[0]
+
+
+async def _snoozed_by_options(
+    session: AsyncSession, current_user_id: uuid.UUID, deleted: DeletedFilter
+) -> list[tuple[str, str]]:
+    result = await session.execute(
+        apply_deleted_filter(
+            _current_snoozes()
+            .join(
+                Organization,
+                Organization.id == OrganizationReviewFeedback.organization_id,
+            )
+            .where(Organization.status == OrganizationStatus.SNOOZED)
+            .with_only_columns(BackofficeUser.id, BackofficeUser.email)
+            .distinct(),
+            deleted,
+        )
+    )
+    colleagues = sorted(
+        (str(user_id), _staff_name(email))
+        for user_id, email in result
+        if user_id != current_user_id
+    )
+    return [("", "Anyone"), ("me", "Me"), *colleagues]
+
+
+async def _snoozed_by_org(
+    session: AsyncSession, organizations: Sequence[Organization]
+) -> dict[uuid.UUID, str]:
+    org_ids = [org.id for org in organizations]
+    if not org_ids:
+        return {}
+    result = await session.execute(
+        _current_snoozes().where(
+            OrganizationReviewFeedback.organization_id.in_(org_ids)
+        )
+    )
+    return {
+        org_id: _staff_name(email) for org_id, _, email in result if org_id is not None
+    }
+
+
+def _parse_snoozed_by(
+    snoozed_by: str | None, current_user_id: uuid.UUID
+) -> uuid.UUID | None:
+    if snoozed_by == "me":
+        return current_user_id
+    try:
+        return uuid.UUID(snoozed_by or "")
+    except ValueError:
+        return None
 
 
 async def _build_review_signals(
@@ -599,11 +674,13 @@ async def list_organizations(
     # Advanced filters
     country: str | None = Query(""),
     risk_level: str | None = Query(""),
-    days_in_status: str | None = Query(""),
+    days_in_status: str | None = Query("", pattern=r"^(\d+(-\d+)?)?$"),
     has_appeal: str | None = Query(""),
     first_reviews: str | None = Query(""),
     flagged_names: str | None = Query(""),
+    snoozed_by: str | None = Query(""),
     deleted: DeletedFilter | None = Query(None),
+    user_session: BackofficeUserSession = Depends(get_admin),
 ) -> None:
     """
     List organizations with enhanced filtering and smart grouping.
@@ -622,7 +699,7 @@ async def list_organizations(
     country = country if country else None
     risk_level = risk_level if risk_level else None
     has_appeal = has_appeal if has_appeal else None
-    days_in_status_int = int(days_in_status) if days_in_status else None
+    min_days_in_status, _, max_days_in_status = (days_in_status or "").partition("-")
     # When searching, include deleted so matches surface.
     deleted_filter: DeletedFilter = deleted or ("include" if q else "exclude")
 
@@ -705,8 +782,13 @@ async def list_organizations(
             )
 
     # Days in status filter
-    if days_in_status_int:
-        threshold_date = datetime.now(UTC) - timedelta(days=days_in_status_int)
+    if max_days_in_status:
+        stmt = stmt.where(
+            func.coalesce(Organization.status_updated_at, Organization.created_at)
+            > datetime.now(UTC) - timedelta(days=int(max_days_in_status) + 1)
+        )
+    if min_days_in_status and int(min_days_in_status):
+        threshold_date = datetime.now(UTC) - timedelta(days=int(min_days_in_status))
         # Organizations in status for more than X days:
         # - Either status_updated_at exists and is older than threshold
         # - Or status_updated_at is NULL (never changed) and created_at is older than threshold
@@ -745,6 +827,19 @@ async def list_organizations(
                     OrganizationRiskSignal.type.in_(FLAGGED_PRODUCT_NAME_TYPES),
                     OrganizationRiskSignal.deleted_at.is_(None),
                 )
+            )
+        )
+
+    is_snoozed_tab = status_filter == OrganizationStatus.SNOOZED
+    snoozed_by_id = (
+        _parse_snoozed_by(snoozed_by, user_session.user_id) if is_snoozed_tab else None
+    )
+    if snoozed_by_id is not None:
+        stmt = stmt.where(
+            Organization.id.in_(
+                _current_snoozes()
+                .where(BackofficeUser.id == snoozed_by_id)
+                .with_only_columns(OrganizationReviewFeedback.organization_id)
             )
         )
 
@@ -802,6 +897,9 @@ async def list_organizations(
 
     open_case_org_ids = await _orgs_with_open_cases(session, organizations)
     awaiting_reply_org_ids = await _orgs_awaiting_reply(session, organizations)
+    snoozed_by_org = (
+        await _snoozed_by_org(session, organizations) if is_snoozed_tab else None
+    )
 
     is_htmx_table_request = request.headers.get("HX-Target") == "org-list"
 
@@ -819,6 +917,7 @@ async def list_organizations(
             awaiting_reply_org_ids=awaiting_reply_org_ids,
             selected_open_cases=selected_open_cases,
             search_too_short=search_too_short,
+            snoozed_by_org=snoozed_by_org,
         ):
             pass
     else:
@@ -853,6 +952,15 @@ async def list_organizations(
                 selected_days_in_status=days_in_status,
                 selected_has_appeal=has_appeal,
                 selected_flagged_names=flagged_names,
+                selected_snoozed_by=snoozed_by or "",
+                snoozed_by_options=(
+                    await _snoozed_by_options(
+                        session, user_session.user_id, deleted_filter
+                    )
+                    if is_snoozed_tab
+                    else None
+                ),
+                snoozed_by_org=snoozed_by_org,
                 selected_deleted=deleted_filter,
                 signals_by_org=signals_by_org,
                 open_case_org_ids=open_case_org_ids,
@@ -1026,7 +1134,7 @@ async def get_organization_detail(
         request,
         [
             ("Organizations", str(request.url_for("organizations:list"))),
-            (organization.name, str(request.url)),
+            (organization.display_name, str(request.url)),
         ],
         "organizations:detail",
     ):
@@ -1041,7 +1149,12 @@ async def get_organization_detail(
                     has_open_appeal_case=appeal_case is not None and appeal_case_open,
                     risk_signals=risk_signals,
                 )
-                with overview.render(request):
+                with overview.render(
+                    request,
+                    below_review=lambda: detail_view.render_startup_program_card(
+                        request
+                    ),
+                ):
                     pass
             elif section == "team":
                 team_section = TeamSection(organization)
@@ -2735,8 +2848,9 @@ async def activate_dialog(
                         icon_color = (
                             "text-success" if requirement.ready else "text-error"
                         )
-                        with tag.span(classes=f"{icon_color} font-semibold"):
-                            text("✓" if requirement.ready else "✗")
+                        icon_name = "check" if requirement.ready else "x"
+                        with tag.span(classes=f"icon-{icon_name} {icon_color} mt-0.5"):
+                            pass
                         with tag.div():
                             with tag.p(classes="font-medium"):
                                 text(requirement.label)
@@ -3453,7 +3567,9 @@ async def edit_organization(
             slug_changed = form.slug != organization.slug
             if slug_changed:
                 existing_slug = await repository.get_by_slug(
-                    form.slug, include_deleted=True
+                    form.slug,
+                    include_deleted=True,
+                    platform_id=organization.platform_id,
                 )
                 if existing_slug is not None and existing_slug.id != organization.id:
                     raise ValidationError.from_exception_data(
@@ -3481,7 +3597,7 @@ async def edit_organization(
             # organization slug (the org slug is the customer's slug).
             if slug_changed:
                 polar_self_service.enqueue_update_customer_slug(
-                    organization_id=organization.id, slug=organization.slug
+                    organization_id=organization.id, slug=form.slug
                 )
 
             redirect_url = (
@@ -3834,167 +3950,6 @@ async def edit_catalog_limits(
                     with button(ghost=True):
                         text("Cancel")
                 with button(type="submit", variant="primary"):
-                    text("Save Changes")
-
-    return None
-
-
-@router.api_route(
-    "/{organization_id}/edit-socials",
-    name="organizations:edit_socials",
-    methods=["GET", "POST"],
-    response_model=None,
-)
-async def edit_socials(
-    request: Request,
-    organization_id: UUID4,
-    session: AsyncSession = Depends(get_db_session),
-) -> HXRedirectResponse | None:
-    """Edit organization social media links."""
-    # Platform name constants for consistency
-    PLATFORM_YOUTUBE = "youtube"
-    PLATFORM_INSTAGRAM = "instagram"
-    PLATFORM_LINKEDIN = "linkedin"
-    PLATFORM_X = "x"
-    PLATFORM_FACEBOOK = "facebook"
-    PLATFORM_THREADS = "threads"
-    PLATFORM_TIKTOK = "tiktok"
-    PLATFORM_GITHUB = "github"
-    PLATFORM_DISCORD = "discord"
-    PLATFORM_OTHER = "other"
-
-    repository = OrganizationRepository(session)
-
-    organization = await repository.get_by_id(organization_id, include_blocked=True)
-    if not organization:
-        raise HTTPException(status_code=404, detail="Organization not found")
-
-    validation_error = None
-
-    if request.method == "POST":
-        try:
-            data = await request.form()
-            form = UpdateOrganizationSocialsForm.model_validate_form(data)
-
-            # Build socials list from form data
-            socials: list[dict[str, str]] = []
-            if form.youtube_url:
-                socials.append(
-                    {"platform": PLATFORM_YOUTUBE, "url": str(form.youtube_url)}
-                )
-            if form.instagram_url:
-                socials.append(
-                    {"platform": PLATFORM_INSTAGRAM, "url": str(form.instagram_url)}
-                )
-            if form.linkedin_url:
-                socials.append(
-                    {"platform": PLATFORM_LINKEDIN, "url": str(form.linkedin_url)}
-                )
-            if form.x_url:
-                socials.append({"platform": PLATFORM_X, "url": str(form.x_url)})
-            if form.facebook_url:
-                socials.append(
-                    {"platform": PLATFORM_FACEBOOK, "url": str(form.facebook_url)}
-                )
-            if form.threads_url:
-                socials.append(
-                    {"platform": PLATFORM_THREADS, "url": str(form.threads_url)}
-                )
-            if form.tiktok_url:
-                socials.append(
-                    {"platform": PLATFORM_TIKTOK, "url": str(form.tiktok_url)}
-                )
-            if form.github_url:
-                socials.append(
-                    {"platform": PLATFORM_GITHUB, "url": str(form.github_url)}
-                )
-            if form.discord_url:
-                socials.append(
-                    {"platform": PLATFORM_DISCORD, "url": str(form.discord_url)}
-                )
-            if form.other_url:
-                socials.append({"platform": PLATFORM_OTHER, "url": str(form.other_url)})
-
-            # Update organization with new socials
-            organization = await repository.update(
-                organization,
-                update_dict={"socials": socials},
-            )
-            redirect_url = (
-                str(
-                    request.url_for(
-                        "organizations:detail", organization_id=organization_id
-                    )
-                )
-                + "?section=settings"
-            )
-            return HXRedirectResponse(request, redirect_url, 303)
-
-        except ValidationError as e:
-            validation_error = e
-
-    # Prepare data for form rendering - extract URLs from existing socials
-    existing_socials = organization.socials or []
-    form_data: dict[str, str | None] = {
-        "youtube_url": None,
-        "instagram_url": None,
-        "linkedin_url": None,
-        "x_url": None,
-        "facebook_url": None,
-        "threads_url": None,
-        "tiktok_url": None,
-        "github_url": None,
-        "discord_url": None,
-        "other_url": None,
-    }
-    for social in existing_socials:
-        platform = social.get("platform", "").lower()
-        url = social.get("url", "")
-        if platform == PLATFORM_YOUTUBE:
-            form_data["youtube_url"] = url
-        elif platform == PLATFORM_INSTAGRAM:
-            form_data["instagram_url"] = url
-        elif platform == PLATFORM_LINKEDIN:
-            form_data["linkedin_url"] = url
-        elif platform == PLATFORM_X:
-            form_data["x_url"] = url
-        elif platform == PLATFORM_FACEBOOK:
-            form_data["facebook_url"] = url
-        elif platform == PLATFORM_THREADS:
-            form_data["threads_url"] = url
-        elif platform == PLATFORM_TIKTOK:
-            form_data["tiktok_url"] = url
-        elif platform == PLATFORM_GITHUB:
-            form_data["github_url"] = url
-        elif platform == PLATFORM_DISCORD:
-            form_data["discord_url"] = url
-        elif platform == PLATFORM_OTHER:
-            form_data["other_url"] = url
-
-    with modal("Edit Social Media Links", open=True):
-        with tag.p(classes="text-sm text-base-content/60 mb-4"):
-            text("Update organization social media links for creator outreach")
-
-        with UpdateOrganizationSocialsForm.render(
-            data=form_data,
-            validation_error=validation_error,
-            hx_post=str(
-                request.url_for(
-                    "organizations:edit_socials", organization_id=organization_id
-                )
-            ),
-            hx_target="#modal",
-            classes="space-y-4",
-        ):
-            # Action buttons
-            with tag.div(classes="modal-action pt-6 border-t border-base-200"):
-                with tag.form(method="dialog"):
-                    with button(ghost=True):
-                        text("Cancel")
-                with button(
-                    type="submit",
-                    variant="primary",
-                ):
                     text("Save Changes")
 
     return None
@@ -4523,7 +4478,7 @@ async def delete_dialog(
             303,
         )
 
-    with modal(f"Delete Organization {organization.name}", open=True):
+    with modal(f"Delete Organization {organization.display_name}", open=True):
         with tag.div(classes="flex flex-col gap-4"):
             with tag.p(classes="font-semibold text-error"):
                 text("Are you sure you want to delete this organization?")
@@ -4611,7 +4566,7 @@ async def setup_account(
 
         await add_toast(
             request,
-            f"Manual payout account created for {organization.name}",
+            f"Manual payout account created for {organization.display_name}",
             "success",
         )
 

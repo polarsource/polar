@@ -91,8 +91,8 @@ In production, send events in batches. See [Send events](/features/usage-based-b
 
 | Field | Required | Description |
 | --- | --- | --- |
-| Yes | `amount` | The cost **in cents**, as a decimal. Up to 17 digits, 12 after the decimal point. |
-| Yes | `currency` | `usd`. No other currency is supported. |
+| `amount` | Yes | The cost **in cents**, as a decimal. Up to 17 digits, 12 after the decimal point. |
+| `currency` | Yes | `usd`. No other currency is supported. |
 
 The amount is in cents, not dollars: `150` is $1.50, and `0.0014` is $0.000014. Fractions of a cent are kept, so you can record the cost of a single API call.
 
@@ -100,18 +100,25 @@ The amount is in cents, not dollars: `150` is $1.50, and `0.0014` is $0.000014. 
 
 | Field | Required | Description |
 | --- | --- | --- |
-| Yes | `vendor` | The provider, such as `openai` |
-| Yes | `model` | The model, such as `gpt-4.1-nano` |
-| Yes | `input_tokens` | Input tokens |
-| Yes | `output_tokens` | Output tokens |
-| Yes | `total_tokens` | Total tokens |
-| No | `cached_input_tokens` | Input tokens served from cache |
-| No | `prompt` | The prompt |
-| No | `response` | The response |
+| `vendor` | Yes | The provider, such as `openai` |
+| `model` | Yes | The model, such as `gpt-4.1-nano` |
+| `input_tokens` | Yes | Input tokens |
+| `output_tokens` | Yes | Output tokens |
+| `total_tokens` | Yes | Total tokens |
+| `cached_input_tokens` | No | Deprecated. Input tokens served from cache. Use `cache_read_input_tokens` instead. |
+| `uncached_input_tokens` | No | Input tokens neither read from nor written to the prompt cache |
+| `cache_read_input_tokens` | No | Input tokens read from the prompt cache. Use this for new meters; omitted when unreported. |
+| `cache_write_input_tokens` | No | Input tokens written to the prompt cache (all retention tiers) |
+| `cache_write_1h_input_tokens` | No | Subset of `cache_write_input_tokens` written with 1-hour retention |
+| `reasoning_output_tokens` | No | Subset of `output_tokens` spent on reasoning |
+| `prompt` | No | The prompt |
+| `response` | No | The response |
+
+The breakdown fields (`uncached_input_tokens`, `cache_read_input_tokens`, `cache_write_input_tokens`, `cache_write_1h_input_tokens` and `reasoning_output_tokens`) are accepted from API version `2027-01`.
 
 These two are the only nested objects metadata accepts. A meter can read inside them with a dot path, like `_cost.amount` or `_llm.total_tokens`.
 
-The [LLM strategy](/features/usage-based-billing/ingestion-strategies/llm-strategy) adds `_llm` for you, and `_cost` when you give it a `.cost()` function. Other [ingestion strategies](/features/usage-based-billing/ingestion-strategies/ingestion-strategy) accept `.cost()` too.
+The [LLM strategy](/features/usage-based-billing/ingestion-strategies/llm-strategy) adds `_llm` for you, and `_cost` when a gateway reports the cost or you give it a `.cost()` function. Other [ingestion strategies](/features/usage-based-billing/ingestion-strategies/ingestion-strategy) accept `.cost()` too.
 
 ## Traces
 

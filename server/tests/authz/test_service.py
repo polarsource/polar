@@ -7,7 +7,14 @@ from polar.auth.models import AuthSubject
 from polar.auth.permission import OrganizationPermission
 from polar.authz.service import get_accessible_org_ids, get_accessible_organization
 from polar.kit.utils import utc_now
-from polar.models import Agent, OAuth2Token, Organization, PersonalAccessToken, User
+from polar.models import (
+    Agent,
+    OAuth2Token,
+    Organization,
+    PersonalAccessToken,
+    Platform,
+    User,
+)
 from polar.models.agent import AgentStatus
 from polar.models.organization import OrganizationStatus
 from polar.models.user_organization import UserOrganization
@@ -98,6 +105,47 @@ class TestGetAccessibleOrganization:
 
 @pytest.mark.anyio
 class TestGetAccessibleOrgIds:
+    @pytest.mark.auth(AuthSubjectFixture(subject="platform"))
+    async def test_platform_ownership_and_downscope(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[Platform],
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        organization_second.platform = Platform(name="Other platform")
+        await save_fixture(organization_second)
+        assert await get_accessible_org_ids(session, auth_subject) == {organization.id}
+        assert (
+            await get_accessible_organization(
+                session, auth_subject, organization_second.id
+            )
+            is None
+        )
+
+        organization_second.platform = auth_subject.subject
+        await save_fixture(organization_second)
+        assert await get_accessible_org_ids(session, auth_subject) == {
+            organization.id,
+            organization_second.id,
+        }
+        auth_subject.organization_ids = frozenset({organization_second.id})
+        assert await get_accessible_org_ids(session, auth_subject) == {
+            organization_second.id
+        }
+        organization_second.set_status(OrganizationStatus.BLOCKED)
+        await save_fixture(organization_second)
+        assert await get_accessible_org_ids(session, auth_subject) == {
+            organization_second.id
+        }
+        assert (
+            await get_accessible_organization(
+                session, auth_subject, organization_second.id
+            )
+            == organization_second
+        )
+
     @pytest.mark.auth
     async def test_user_with_no_orgs(
         self,

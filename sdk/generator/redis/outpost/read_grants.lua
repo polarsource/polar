@@ -1,11 +1,11 @@
 -- A customer's grants check in one command. KEYS are the grants, the missing marker and the pull;
 -- ARGV the fields any of which answers yes. Returns the marker's retry_at, the grants' version and
--- reset count, 1 when a field is held, then the pull's reset and fetch counts.
+-- reset count, the benefit of the first field held, then the pull's reset and fetch counts.
 redis.call('EXPIRE', KEYS[1], 86400)
-local held = 0
+local held = false
 for i = 1, #ARGV do
-    if redis.call('HEXISTS', KEYS[1], ARGV[i]) == 1 then
-        held = 1
+    held = redis.call('HGET', KEYS[1], ARGV[i])
+    if held then
         break
     end
 end

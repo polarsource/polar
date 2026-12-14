@@ -141,7 +141,7 @@ class CustomerSessionService:
             ),
             **organization.email_from_reply,
             to_email_addr=email,
-            subject=f"Access your {organization.name} purchases",
+            subject=f"Access your {organization.display_name} purchases",
             unsuppress=True,
         )
 

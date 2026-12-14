@@ -31,7 +31,6 @@ export interface OnboardingData {
   registeredBusinessName?: string
   ventureBacked?: boolean
   mainInvestor?: string
-  socials?: { platform: string; url: string }[]
   defaultCurrency?: string
   organizationId?: string
 

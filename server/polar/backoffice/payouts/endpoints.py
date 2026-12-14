@@ -307,8 +307,8 @@ async def get(
     with layout(
         request,
         [
-            (f"Payout {payout.id}", str(request.url)),
             ("Payouts", str(request.url_for("payouts:list"))),
+            (f"Payout {payout.id}", str(request.url)),
         ],
         "payouts:get",
     ):
@@ -755,7 +755,7 @@ async def cancel(
                 with tag.form(method="dialog"):
                     with button(
                         type="button",
-                        variant="primary",
+                        variant="error",
                         hx_post=str(request.url_for("payouts:cancel", id=payout.id)),
                         hx_target="#modal",
                     ):

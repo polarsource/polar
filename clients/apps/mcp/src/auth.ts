@@ -12,10 +12,10 @@ const VALIDATION_PATHS: ReadonlyArray<readonly [string, string]> = [
 const VALIDATION_TTL_MILLIS = 60_000
 const MAX_CACHED_TOKENS = 1_000
 
-export class AuthUnavailable extends Schema.TaggedError<AuthUnavailable>()(
-  'AuthUnavailable',
-  { cause: Schema.Defect() },
-) {}
+export class AuthUnavailable extends Schema.TaggedError<
+  AuthUnavailable,
+  { readonly brand: unique symbol }
+>()('AuthUnavailable', { cause: Schema.Defect() }) {}
 
 export interface Caller {
   readonly account: string | undefined

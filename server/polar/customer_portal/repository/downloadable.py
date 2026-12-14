@@ -1,7 +1,9 @@
+from collections.abc import Sequence
 from uuid import UUID
 
 from sqlalchemy import Select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.orm import joinedload
 
 from polar.auth.models import AuthSubject, Customer, Member, is_member
 from polar.kit.repository import RepositoryBase
@@ -47,6 +49,21 @@ class DownloadableRepository(RepositoryBase[Downloadable]):
         )
         result = await self.session.execute(statement)
         return result.scalars().one()
+
+    async def list_downloaded_by_customer_and_benefits(
+        self, customer_id: UUID, benefit_ids: Sequence[UUID]
+    ) -> Sequence[Downloadable]:
+        statement = (
+            self.get_base_statement()
+            .where(
+                Downloadable.customer_id == customer_id,
+                Downloadable.benefit_id.in_(benefit_ids),
+                Downloadable.downloaded > 0,
+            )
+            .options(joinedload(Downloadable.file))
+            .order_by(Downloadable.last_downloaded_at)
+        )
+        return await self.get_all(statement)
 
     def get_customer_statement(
         self, auth_subject: AuthSubject[Customer | Member]

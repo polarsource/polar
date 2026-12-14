@@ -56,7 +56,11 @@ export default async function Page(props: {
     redirect(checkout.url)
   }
 
-  if (checkout.status === 'succeeded' && customer_session_token) {
+  if (
+    checkout.status === 'succeeded' &&
+    customer_session_token &&
+    checkout.organization.has_hosted_portal
+  ) {
     const { response } = await createClient(
       getServerURL(),
       customer_session_token,

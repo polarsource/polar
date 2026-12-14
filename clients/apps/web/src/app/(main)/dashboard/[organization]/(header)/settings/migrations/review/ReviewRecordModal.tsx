@@ -13,7 +13,7 @@ import {
 import { isPaymentMethodReason, rowPaymentMethod } from './paymentMethod'
 import { PaymentMethodNotice } from './PaymentMethodNotice'
 import { ReviewStatusIndicator } from './ReviewStatusIndicator'
-import { ReviewRow } from './reviewRows'
+import { discountedPriceLabel, ReviewRow } from './reviewRows'
 import { reviewStatus } from './reviewStatus'
 
 export function ReviewRecordModal({
@@ -41,6 +41,7 @@ export function ReviewRecordModal({
       ? `${row.discount_name} (${row.discount_code})`
       : row.discount_name
     : null
+  const discountedPrice = discountedPriceLabel(row)
   const showCustomer = Boolean(
     facts.customerName || row.customer_email || facts.customerId,
   )
@@ -134,6 +135,12 @@ export function ReviewRecordModal({
               <DetailCell label="Status" value={facts.status} />
             ) : null}
             {discount ? <DetailCell label="Discount" value={discount} /> : null}
+            {discountedPrice ? (
+              <DetailCell
+                label="Price after discount"
+                value={discountedPrice}
+              />
+            ) : null}
             {paymentMethod ? (
               <DetailCell label="Payment method" value={paymentMethod.label} />
             ) : null}

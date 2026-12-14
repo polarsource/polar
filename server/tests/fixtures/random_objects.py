@@ -298,14 +298,15 @@ async def agent(save_fixture: SaveFixture, organization: Organization) -> Agent:
 async def create_federation_policy(
     save_fixture: SaveFixture,
     *,
-    organization: Organization,
+    organization: Organization | None = None,
     issuer: str = "https://token.actions.githubusercontent.com",
     audience: str = "polar",
     subject: str = "repo:acme/app:ref:refs/heads/main",
     scope: str = "products:read orders:read",
     **kwargs: Any,
 ) -> FederationPolicy:
-    oauth2_client = OAuth2Client(client_id=rstr("polar_ci_"))
+    id = FederationPolicy.generate_id()
+    oauth2_client = OAuth2Client(client_id=f"polar_ci_fpi_{id}")
     oauth2_client.set_client_metadata(
         {
             "client_name": "Test Federation Policy",
@@ -317,6 +318,7 @@ async def create_federation_policy(
         }
     )
     federation_policy = FederationPolicy(
+        id=id,
         issuer=issuer,
         audience=audience,
         subject=subject,

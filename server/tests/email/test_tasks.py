@@ -3,6 +3,7 @@ import json
 from collections.abc import AsyncIterator
 from datetime import timedelta
 
+import httpx2
 import pytest
 from pytest_mock import MockerFixture
 from sqlalchemy import select
@@ -11,7 +12,7 @@ from polar.config import Environment, settings
 from polar.email.react import serialize_email_props
 from polar.email.repository import EmailLogRepository
 from polar.email.schemas import SeatInvitationEmail, SeatInvitationProps
-from polar.email.sender import SendEmailError
+from polar.email.sender import ResendEmailSender, SendEmailError
 from polar.email.tasks import email_log_prune, email_send
 from polar.enums import EmailSender
 from polar.kit.utils import utc_now
@@ -464,6 +465,88 @@ class TestEmailSend:
         )
 
         remove_suppression.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("status_code", "body"),
+        [
+            pytest.param(
+                422,
+                {"statusCode": 422, "name": "validation_error", "message": "Invalid"},
+                id="422 validation_error",
+            ),
+            pytest.param(
+                400,
+                {"statusCode": 400, "name": "validation_error", "message": "Invalid"},
+                id="400 validation_error",
+            ),
+        ],
+    )
+    async def test_resend_rejection_is_logged_not_retried(
+        self,
+        status_code: int,
+        body: dict[str, object],
+        session: AsyncSession,
+        mocker: MockerFixture,
+    ) -> None:
+        mocker.patch(
+            "polar.email.tasks.email_sender",
+            _resend_sender(httpx2.Response(status_code, json=body)),
+        )
+
+        await email_send(
+            to_email_addr="test@example.com",
+            subject="Sign in to Polar",
+            html_content="<p>123456</p>",
+            from_name="Polar",
+            from_email_addr="noreply@polar.sh",
+            email_headers=None,
+            reply_to_name=None,
+            reply_to_email_addr=None,
+            template="login_code",
+        )
+
+        log = (await session.execute(select(EmailLog))).scalar_one()
+        assert log.status == EmailLogStatus.failed
+        assert log.error is not None
+        assert "validation_error" in log.error
+        assert "Invalid" not in log.error
+
+    @pytest.mark.parametrize("status_code", [429, 500, 503])
+    async def test_resend_transient_error_is_retried(
+        self,
+        status_code: int,
+        session: AsyncSession,
+        mocker: MockerFixture,
+    ) -> None:
+        mocker.patch(
+            "polar.email.tasks.email_sender",
+            _resend_sender(httpx2.Response(status_code, json={})),
+        )
+
+        with pytest.raises(SendEmailError):
+            await email_send(
+                to_email_addr="test@example.com",
+                subject="Sign in to Polar",
+                html_content="<p>123456</p>",
+                from_name="Polar",
+                from_email_addr="noreply@polar.sh",
+                email_headers=None,
+                reply_to_name=None,
+                reply_to_email_addr=None,
+                template="login_code",
+            )
+
+        log = (await session.execute(select(EmailLog))).scalar_one()
+        assert log.status == EmailLogStatus.failed
+
+
+def _resend_sender(response: httpx2.Response) -> ResendEmailSender:
+    sender = ResendEmailSender()
+    sender.client = httpx2.AsyncClient(
+        base_url="https://api.resend.com",
+        transport=httpx2.MockTransport(lambda request: response),
+    )
+    return sender
 
 
 @pytest.mark.anyio

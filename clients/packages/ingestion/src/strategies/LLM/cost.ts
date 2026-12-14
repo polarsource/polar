@@ -5,7 +5,7 @@ const MAX_COST_CENTS = 100_000
 
 // Polar rejects an event whose cost has more than 12 decimals or is too large
 export const cents = (usd: number | string | undefined) => {
-  const amount = Number((Number(usd) * 100).toFixed(10))
+  const amount = Number((Number(usd) * 100).toFixed(12))
 
   return amount > 0 && amount < MAX_COST_CENTS ? amount : undefined
 }

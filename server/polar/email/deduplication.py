@@ -41,6 +41,20 @@ def subscription_trial_conversion_reminder_key(
     )
 
 
+def dispute_response_reminder_key(dispute_id: UUID, reminder: str) -> str:
+    return f"{EmailTemplate.dispute_response_reminder}:{dispute_id}:{reminder}"
+
+
+def dispute_response_reminder_key_sql(
+    dispute_id: ColumnExpressionArgument[Any], reminder: str
+) -> ColumnElement[str]:
+    return func.concat(
+        f"{EmailTemplate.dispute_response_reminder}:",
+        cast(dispute_id, String),
+        f":{reminder}",
+    )
+
+
 def payment_method_expiration_reminder_key_sql(
     payment_method_id: ColumnExpressionArgument[Any],
     exp_year: ColumnExpressionArgument[Any],

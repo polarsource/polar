@@ -30,6 +30,7 @@ Attach a **Meter Credits** benefit to a product to include credits in it.
 | **Meter** | `meter_id` | The meter to credit |
 | **Number of credited units** | `units` | A whole number greater than 0 |
 | **Rollover unused credits** | `rollover` | Carry unused units into the next period. Off by default. |
+| **Prorate credits on plan changes** | `prorate` | Grant and remove units in proportion to the time left in the billing cycle when the customer changes plan. Off by default. API version `2027-01` and later. |
 
 <Tabs>
   <Tab title="Dashboard">
@@ -39,6 +40,7 @@ Attach a **Meter Credits** benefit to a product to include credits in it.
     - Enter a **Description**, such as "1M tokens per month"
     - Pick the **Meter** and set **Number of credited units**
     - Check **Rollover unused credits** if unused units should carry over
+    - Check **Prorate credits on plan changes** to match credits to the prorated charge
     - Save, then add the benefit to a product
   </Tab>
   <Tab title="CLI">
@@ -111,6 +113,12 @@ No credits are granted while a subscription is `past_due`. When the benefit is r
 ### Rollover
 
 With **Rollover unused credits** on, units left at the end of a period are added to the next one. Without it, they expire. Changing the setting only affects credits granted after the change.
+
+### Plan changes
+
+When a customer changes plan in the middle of a cycle, the old plan's credits are removed and the new plan's credits are granted in full.
+
+With **Prorate credits on plan changes** on, both follow the time left in the cycle. A customer who moves from 1,000 to 10,000 credits halfway through the cycle loses 500 and gains 5,000. A change that resets the billing cycle grants full credits.
 
 ## Grant credits manually
 

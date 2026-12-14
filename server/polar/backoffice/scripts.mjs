@@ -15,10 +15,12 @@ colorScheme.addEventListener("change", applyColorScheme);
 const SIDEBAR_WIDTH_KEY = "backofficeSidebarWidth";
 const setSidebarWidth = (width) =>
   document.documentElement.style.setProperty("--sidebar-width", `${width}px`);
-const savedSidebarWidth = localStorage.getItem(SIDEBAR_WIDTH_KEY);
-if (savedSidebarWidth) {
-  setSidebarWidth(savedSidebarWidth);
-}
+try {
+  const savedSidebarWidth = localStorage.getItem(SIDEBAR_WIDTH_KEY);
+  if (savedSidebarWidth) {
+    setSidebarWidth(savedSidebarWidth);
+  }
+} catch {}
 
 document.addEventListener("pointerdown", (event) => {
   const handle = event.target.closest("[data-sidebar-resize]");

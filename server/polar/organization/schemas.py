@@ -261,13 +261,29 @@ class OrganizationFeatureSettings(Schema):
         False,
         description="If this organization has single sign-on configuration enabled",
     )
-    dispute_auto_accept_enabled: bool = Field(
-        False,
-        description=(
-            "If this organization can set a threshold below which Polar concedes "
-            "disputes on its behalf. Requires `disputes_enabled`."
+    dispute_auto_accept_enabled: Annotated[
+        bool,
+        VersionedJsonSchema(
+            lambda schema: {
+                **schema,
+                "description": (
+                    "If this organization can set a threshold below which Polar "
+                    "concedes disputes on its behalf."
+                ),
+            },
+            starting_from=V2027_01,
         ),
-    )
+        VersionedJsonSchema(
+            lambda schema: {
+                **schema,
+                "description": (
+                    "If this organization can set a threshold below which Polar "
+                    "concedes disputes on its behalf. Requires `disputes_enabled`."
+                ),
+            },
+            up_to=V2026_10,
+        ),
+    ] = False
     compass_enabled: Annotated[
         bool,
         Version(up_to=V2026_10),

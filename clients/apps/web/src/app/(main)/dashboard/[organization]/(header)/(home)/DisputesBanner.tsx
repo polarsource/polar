@@ -29,7 +29,7 @@ export const DisputesBanner = ({ organization }: DisputesBannerProps) => {
 
   const count = data?.pagination.total_count ?? 0
 
-  if (count === 0) {
+  if (!canManageOrganization || count === 0) {
     return null
   }
 

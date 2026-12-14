@@ -173,7 +173,7 @@ interface OutpostRedis extends Redis {
     metricsKey: string,
     ...args: (string | number | Buffer)[]
   ): Promise<number>;
-  outpostConfirm(numberOfKeys: number, ...args: (string | number)[]): Promise<number>;
+  outpostConfirm(numberOfKeys: number, ...args: (string | number)[]): Promise<number[]>;
   outpostApplySnapshot(key: string, ...args: (string | number)[]): Promise<string[]>;
   outpostCommitPull(key: string, lockKey: string, ...args: (string | number)[]): Promise<number>;
   outpostApplyGrants(
@@ -187,7 +187,7 @@ interface OutpostPipeline extends ChainableCommander {
   outpostWriteBucket(
     key: string,
     pendingKey: string,
-    rejectedKey: string,
+    settledKey: string,
     ...args: (string | number)[]
   ): this;
   outpostConfirm(numberOfKeys: number, ...args: (string | number)[]): this;
@@ -206,11 +206,11 @@ const confirmArguments = (
   mode: "" | "ack" | "reject",
   settlements: Settlement[],
 ): [number, ...(string | number)[]] => [
-  settlements.length * (mode === "reject" ? 3 : 2),
+  settlements.length * (mode === "" ? 2 : 3),
   ...settlements.flatMap(({ identity, bucketStart }) => [
     `${prefix}:state:${identity}`,
     `${prefix}:pending:${identity}:${bucketStart}`,
-    ...(mode === "reject" ? [`${prefix}:rejected:${identity}:${bucketStart}`] : []),
+    ...(mode === "" ? [] : [`${prefix}:settled:${identity}:${bucketStart}`]),
   ]),
   mode,
   ...settlements.flatMap(({ bucketStart, ids }) => [bucketStart, ids.length, ...ids]),
@@ -567,7 +567,7 @@ export class Outpost {
         pipeline.outpostWriteBucket(
           `${this.prefix}:state:${identity}`,
           `${this.prefix}:pending:${identity}:${bucketStart}`,
-          `${this.prefix}:rejected:${identity}:${bucketStart}`,
+          `${this.prefix}:settled:${identity}:${bucketStart}`,
           bucketStart,
           match.value ?? "",
           event.external_id!,
@@ -704,8 +704,13 @@ export class Outpost {
 
   async onAck(events: EventInput[]): Promise<void> {
     const groups = this.settlements(events);
-    if (groups.length)
-      await this.requireRedis().outpostConfirm(...confirmArguments(this.prefix, "ack", groups));
+    if (!groups.length) return;
+    const waiting = await this.requireRedis().outpostConfirm(
+      ...confirmArguments(this.prefix, "ack", groups),
+    );
+    // Polar holds these events, but no snapshot counts them yet: ask for one now rather than at
+    // the customer's next change, which may never come.
+    for (const position of waiting) void this.fetch(groups[position - 1].identity);
   }
 
   async onRejected(events: EventInput[], reason: DropReason): Promise<void> {
@@ -878,7 +883,8 @@ export class Outpost {
     if (!this.connected) return reads;
     // A state confirmed before the last reset serves the read while Polar confirms it again.
     reducers.forEach((reducer, index) => {
-      if (!isReady(reads[index]) || this.isStale(reads[index])) void this.fetch(customer, reducer);
+      if (!isReady(reads[index]) || this.isStale(reads[index]))
+        void this.fetch(`${customer}:${reducer.id}`);
     });
     for (;;) {
       if (reads.every(isReady) || Date.now() >= deadline) return reads;
@@ -951,7 +957,7 @@ export class Outpost {
         (!ready || (reset === null ? null : Number(reset)) !== this.resets)
       ) {
         asked = true;
-        void this.fetch(customer, "grants");
+        void this.fetch(`${customer}:grants`);
       }
       if (ready) return held as string | null;
       if (!this.connected || Date.now() >= deadline)
@@ -988,8 +994,7 @@ export class Outpost {
 
   // Queues the identity once. The instance holding the cold lock asks Polar for the fleet's cold
   // customers together and applies their states and grants.
-  private fetch(customer: string, of: Reducer | "grants"): Promise<void> {
-    const identity = `${customer}:${of === "grants" ? of : of.id}`;
+  private fetch(identity: string): Promise<void> {
     let fetching = this.requesting.get(identity);
     if (!fetching) {
       fetching = new Promise<void>((done) => this.queued.push({ identity, done })).finally(() =>

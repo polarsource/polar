@@ -44,6 +44,9 @@ describe("CONFIRM", () => {
   for (const [mode, name, pending] of cases) {
     const stateKey = stateKeyOf(`${mode}${pending}`);
     const pendingKey = pendingKeyOf(`${mode}${pending}`);
+    // An ack also records its ids as settled.
+    const settledKey = `outpost:v1:settled:${identityOf(`${mode}${pending}`)}:${COLD_UNTIL}`;
+    const keys = mode ? [stateKey, pendingKey, settledKey] : [stateKey, pendingKey];
     const ids = pendingIds(pending);
     const fields = [...encodeState(1), ...encodePending(COLD_UNTIL, pending)];
     const entries = pendingEntries(ids);
@@ -56,7 +59,7 @@ describe("CONFIRM", () => {
           .multi()
           .hset(stateKey, ...fields)
           .hset(pendingKey, ...entries)
-          .evalsha(confirmSha, 2, stateKey, pendingKey, mode, COLD_UNTIL, ids.length, ...ids)
+          .evalsha(confirmSha, keys.length, ...keys, mode, COLD_UNTIL, ids.length, ...ids)
           .exec();
         for (const [error] of results ?? []) if (error) throw error;
       },

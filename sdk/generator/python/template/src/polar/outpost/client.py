@@ -296,8 +296,8 @@ def _confirm_arguments(
             f"{prefix}:state:{identity}",
             f"{prefix}:pending:{identity}:{bucket_start}",
         ]
-        if mode == "reject":
-            keys.append(f"{prefix}:rejected:{identity}:{bucket_start}")
+        if mode:
+            keys.append(f"{prefix}:settled:{identity}:{bucket_start}")
         args += [bucket_start, len(ids), *ids]
     return keys, args
 
@@ -603,7 +603,7 @@ class Outpost:
                 arguments: list[str | int | float] = [
                     f"{self._prefix}:state:{identity}",
                     f"{self._prefix}:pending:{identity}:{bucket_start}",
-                    f"{self._prefix}:rejected:{identity}:{bucket_start}",
+                    f"{self._prefix}:settled:{identity}:{bucket_start}",
                     bucket_start,
                     value if value is not None else "",
                     typing.cast(str, event["external_id"]),
@@ -800,8 +800,16 @@ class Outpost:
 
     async def on_ack(self, events: list[EventInput]) -> None:
         assert self._confirm_script is not None
-        if groups := self._settlements(events):
-            await self._confirm_script(*_confirm_arguments(self._prefix, "ack", groups))
+        if not (groups := self._settlements(events)):
+            return
+        waiting = await self._confirm_script(
+            *_confirm_arguments(self._prefix, "ack", groups)
+        )
+        # Polar holds these events, but no snapshot counts them yet: ask for one now
+        # rather than at the customer's next change, which may never come.
+        identities = [identity for identity, _ in groups]
+        for position in waiting:
+            self._fetch(identities[position - 1])
 
     async def on_rejected(self, events: list[EventInput], reason: DropReason) -> None:
         if reason != "permanent_error":
@@ -1039,7 +1047,7 @@ class Outpost:
         # it again.
         for reducer, state in zip(reducers, states, strict=True):
             if not _is_ready(state) or self._is_stale(state):
-                self._fetch(customer, reducer)
+                self._fetch(f"{customer}:{reducer['id']}")
         while not all(map(_is_ready, states)) and anyio.current_time() < deadline:
             count = fetched
             while count == fetched and anyio.current_time() < deadline:
@@ -1124,7 +1132,7 @@ class Outpost:
             stale = (None if reset is None else int(reset)) != self._resets
             if not asked and self.connected and (not ready or stale):
                 asked = True
-                self._fetch(customer, "grants")
+                self._fetch(f"{customer}:grants")
             if ready:
                 return False if held is None else _decode(held)
             if not self.connected or anyio.current_time() >= deadline:
@@ -1160,12 +1168,9 @@ class Outpost:
                     },
                 )
 
-    def _fetch(
-        self, customer: str, of: Reducer | typing.Literal["grants"]
-    ) -> anyio.Event:
+    def _fetch(self, identity: str) -> anyio.Event:
         """Queues the identity once. The instance holding the cold lock asks Polar for
         the fleet's cold customers together and applies their states and grants."""
-        identity = f"{customer}:{of if isinstance(of, str) else of['id']}"
         fetching = self._requesting.get(identity)
         if fetching is None:
             fetching = self._requesting[identity] = anyio.Event()

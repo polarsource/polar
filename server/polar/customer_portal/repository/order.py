@@ -48,7 +48,10 @@ class CustomerOrderRepository(
             joinedload(Order.customer),
             joinedload(Order.organization),
             joinedload(Order.discount),
-            joinedload(Order.subscription).joinedload(Subscription.customer),
+            joinedload(Order.subscription).options(
+                joinedload(Subscription.customer),
+                joinedload(Subscription.organization),
+            ),
             product_load.options(
                 selectinload(Product.product_medias),
                 joinedload(Product.organization),

@@ -110,6 +110,10 @@ from polar.tax.tax_id import (
         ("123 456 789 012", "PH", ("123456789012", TaxIDFormat.ph_tin)),
         ("123456789", "PH", ("123456789000", TaxIDFormat.ph_tin)),
         ("123-456-789", "PH", ("123456789000", TaxIDFormat.ph_tin)),
+        # JP TRN: T followed by the 13-digit corporate number
+        ("T9234567890123", "JP", ("T9234567890123", TaxIDFormat.jp_trn)),
+        ("t9234567890123", "JP", ("T9234567890123", TaxIDFormat.jp_trn)),
+        ("T9-2345-6789-0123", "JP", ("T9234567890123", TaxIDFormat.jp_trn)),
         # SA VAT: 15 digits, starting and ending with 3
         ("310122393500003", "SA", ("310122393500003", TaxIDFormat.sa_vat)),
         ("310-122-393-500-003", "SA", ("310122393500003", TaxIDFormat.sa_vat)),
@@ -156,6 +160,7 @@ def test_validate_tax_id_valid(number: str, country: str, expected: TaxID) -> No
         ("3123456789", "ZA"),  # Does not start with 4
         ("4١٢٣٤٥٦٧٨٩", "ZA"),  # Non-ASCII digits
         ("1234567890", "PH"),  # Between supported lengths (10)
+        ("T0234567890123", "JP"),  # Wrong check digit
         ("123456789012345", "SA"),  # Does not start and end with 3
     ],
 )

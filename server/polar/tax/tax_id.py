@@ -427,6 +427,14 @@ class AETRNValidator(ValidatorProtocol):
         return number
 
 
+class UAVATValidator(ValidatorProtocol):
+    def validate(self, number: str, country: str) -> str:
+        number = re.sub(r"[\s.-]", "", number)
+        if re.fullmatch(r"[0-9]{12}", number) is None:
+            raise InvalidTaxID(number, country)
+        return number
+
+
 class ILVATValidator(ValidatorProtocol):
     def validate(self, number: str, country: str) -> str:
         number = stdnum.il.idnr.compact(number)
@@ -563,6 +571,8 @@ def _get_validator(tax_id_type: TaxIDFormat) -> ValidatorProtocol:
             return NZGSTValidator()
         case TaxIDFormat.ph_tin:
             return PHTINValidator()
+        case TaxIDFormat.ua_vat:
+            return UAVATValidator()
         case TaxIDFormat.tr_tin:
             return TRTINValidator()
         case TaxIDFormat.tw_vat:

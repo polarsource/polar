@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, cast
 from uuid import UUID
 
@@ -28,6 +28,11 @@ class WebhookEventRepository(
     RepositoryBase[WebhookEvent],
 ):
     model = WebhookEvent
+
+    async def get_database_clock(self) -> datetime:
+        """The database's wall clock: it moves within a transaction."""
+        result = await self.session.execute(select(func.clock_timestamp()))
+        return result.scalar_one()
 
     async def count_undelivered(
         self, older_than: datetime | None = None, newer_than: datetime | None = None
@@ -98,7 +103,7 @@ class WebhookEventRepository(
         )
 
     async def count_earlier_pending(
-        self, event: WebhookEvent, *, age_limit: datetime
+        self, event: WebhookEvent, *, max_age: timedelta
     ) -> int:
         statement = (
             select(func.count(WebhookEvent.id))
@@ -114,7 +119,7 @@ class WebhookEventRepository(
                 WebhookEvent.id != event.id,
                 WebhookDelivery.id.is_(None),
                 WebhookEvent.created_at < event.created_at,
-                WebhookEvent.created_at >= age_limit,
+                WebhookEvent.created_at >= func.clock_timestamp() - max_age,
             )
         )
         res = await self.session.execute(statement)

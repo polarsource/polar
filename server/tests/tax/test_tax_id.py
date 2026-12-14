@@ -88,6 +88,9 @@ from polar.tax.tax_id import (
         ("62140097", "TW", ("62140097", TaxIDFormat.tw_vat)),
         ("6214-0097", "TW", ("62140097", TaxIDFormat.tw_vat)),
         ("90000075", "TW", ("90000075", TaxIDFormat.tw_vat)),  # 7th digit "7"
+        # EG TIN: 9-digit Tax Registration Number
+        ("100531385", "EG", ("100531385", TaxIDFormat.eg_tin)),
+        ("100-531-385", "EG", ("100531385", TaxIDFormat.eg_tin)),
         # CR TIN: cédula jurídica (business)
         ("3-101-356876", "CR", ("3101356876", TaxIDFormat.cr_tin)),
         ("3101356876", "CR", ("3101356876", TaxIDFormat.cr_tin)),
@@ -158,6 +161,7 @@ def test_validate_tax_id_valid(number: str, country: str, expected: TaxID) -> No
         ("12345678A", "GE"),  # Non-digit
         ("88392339", "MU"),  # Wrong leading digit
         ("62140098", "TW"),  # Wrong check digit under both rules
+        ("10053138", "EG"),  # Too short
         ("9999999999", "CR"),  # Invalid CR TIN
         ("1-1000-0001", "CR"),  # cédula física (individual), not accepted
         ("210303670014", "UY"),  # Wrong check digit

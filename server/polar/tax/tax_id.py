@@ -8,6 +8,7 @@ import stdnum.cl.rut
 import stdnum.co.nit
 import stdnum.cr.cpj
 import stdnum.ec.ruc
+import stdnum.eg.tn
 import stdnum.exceptions
 import stdnum.il.idnr
 import stdnum.in_.gstin
@@ -364,6 +365,15 @@ class ECRUCValidator(ValidatorProtocol):
             raise InvalidTaxID(number, country) from e
 
 
+class EGTINValidator(ValidatorProtocol):
+    def validate(self, number: str, country: str) -> str:
+        number = stdnum.eg.tn.compact(number)
+        try:
+            return stdnum.eg.tn.validate(number)
+        except stdnum.exceptions.ValidationError as e:
+            raise InvalidTaxID(number, country) from e
+
+
 class TRTINValidator(ValidatorProtocol):
     def validate(self, number: str, country: str) -> str:
         number = stdnum.tr.vkn.compact(number)
@@ -559,6 +569,8 @@ def _get_validator(tax_id_type: TaxIDFormat) -> ValidatorProtocol:
             return CRTINValidator()
         case TaxIDFormat.ec_ruc:
             return ECRUCValidator()
+        case TaxIDFormat.eg_tin:
+            return EGTINValidator()
         case TaxIDFormat.ge_vat:
             return GEVATValidator()
         case TaxIDFormat.hk_br:

@@ -16,6 +16,7 @@ from polar.kit.pagination import PaginationParams
 from polar.kit.utils import generate_uuid, utc_now
 from polar.kit.versioning import APIVersion
 from polar.license_key.repository import LicenseKeyRepository
+from polar.license_key.service import VALIDATION_RECORD_INTERVAL
 from polar.license_key.service import license_key as license_key_service
 from polar.models import (
     Customer,
@@ -979,7 +980,7 @@ class TestValidateLicenseKey:
         assert data["usage"] == 0
 
     @pytest.mark.auth
-    async def test_records_each_validation(
+    async def test_records_validation_once_per_interval(
         self,
         session: AsyncSession,
         redis: Redis,
@@ -1010,9 +1011,18 @@ class TestValidateLicenseKey:
         assert first.status_code == 200
         assert second.status_code == 200
         assert first.json()["validations"] == 1
-        assert second.json()["validations"] == 2
         assert first.json()["last_validated_at"] is not None
-        assert second.json()["last_validated_at"] >= first.json()["last_validated_at"]
+        assert second.json()["validations"] == 1
+        assert second.json()["last_validated_at"] == first.json()["last_validated_at"]
+
+        lk.last_validated_at = utc_now() - VALIDATION_RECORD_INTERVAL
+        await save_fixture(lk)
+
+        third = await client.post("/v1/license-keys/validate", json=payload)
+
+        assert third.status_code == 200
+        assert third.json()["validations"] == 2
+        assert third.json()["last_validated_at"] > first.json()["last_validated_at"]
 
     @pytest.mark.api_version(V2026_04, V2026_10)
     async def test_returns_seat_member(

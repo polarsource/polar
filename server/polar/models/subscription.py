@@ -611,6 +611,14 @@ class Subscription(CustomFieldDataMixin, MetadataMixin, RecordModel):
     def can_resume(self) -> bool:
         return self.status == SubscriptionStatus.paused
 
+    def can_reactivate_ended_trial(self) -> bool:
+        return (
+            self.status == SubscriptionStatus.trial_ended
+            and not self.customer.is_deleted
+            and not self.organization.is_deleted
+            and self.organization.can_renew_subscriptions
+        )
+
     def can_reinstate(self) -> bool:
         if (
             self.status != SubscriptionStatus.canceled

@@ -82,9 +82,10 @@ def test_confirm_ack_pending_events(
         pipeline.hset(pending_key, items=entries)
         pipeline.evalsha(
             sha,
-            2,
+            3,
             state_key,
             pending_key,
+            f"outpost:v1:settled:{identity}:{COLD_UNTIL}",
             "ack",
             COLD_UNTIL,
             len(ids),

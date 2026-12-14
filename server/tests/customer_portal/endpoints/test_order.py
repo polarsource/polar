@@ -120,6 +120,34 @@ class TestCreateOrder:
             == "This subscription's trial has not ended without converting."
         )
 
+    async def test_rejects_when_organization_cannot_renew_subscriptions(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        organization.capabilities = {
+            **organization.capabilities,
+            "subscription_renewals": False,
+        }
+        await save_fixture(organization)
+        subscription = await create_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=SubscriptionStatus.trial_ended,
+        )
+
+        response = await client.post(
+            "/v1/customer-portal/orders/",
+            json={"subscription_id": str(subscription.id)},
+        )
+
+        assert response.status_code == 403, response.text
+        assert response.json()["error"] == "PaymentNotReady"
+
     async def test_hides_other_customers_subscription(
         self,
         client: AsyncClient,
@@ -554,6 +582,55 @@ class TestPayOrder:
         assert response.status_code == 202, response.text
         assert response.json()["status"] == OrderStatus.pending
         assert response.json()["payment_processor_metadata"]["intent_id"] == "pi_test"
+
+    async def test_rejects_ended_trial_draft_when_organization_cannot_renew(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        product: Product,
+        customer: Customer,
+        stripe_service_mock: MagicMock,
+    ) -> None:
+        product.is_tax_applicable = False
+        await save_fixture(product)
+        customer.stripe_customer_id = "cus_test"
+        await save_fixture(customer)
+        subscription = await create_subscription(
+            save_fixture,
+            customer=customer,
+            product=product,
+            status=SubscriptionStatus.trial_ended,
+        )
+        draft = await client.post(
+            "/v1/customer-portal/orders/",
+            json={"subscription_id": str(subscription.id)},
+        )
+        assert draft.status_code == 201, draft.text
+        stored_organization = await session.get(Organization, organization.id)
+        assert stored_organization is not None
+        stored_organization.capabilities = {
+            **stored_organization.capabilities,
+            "subscription_renewals": False,
+        }
+        await session.flush()
+
+        response = await client.patch(
+            f"/v1/customer-portal/orders/{draft.json()['id']}/pay",
+            json={
+                "payment_processor": "stripe",
+                "confirmation_token_id": "ctoken_test",
+                "billing_address": {"country": "FR"},
+            },
+        )
+
+        assert response.status_code == 403, response.text
+        assert response.json()["error"] == "PaymentNotReady"
+        stripe_service_mock.create_payment_intent.assert_not_awaited()
+        stored_subscription = await session.get(Subscription, subscription.id)
+        assert stored_subscription is not None
+        assert stored_subscription.status == SubscriptionStatus.trial_ended
 
     async def test_shared_payment_token_grant_mismatch(
         self,

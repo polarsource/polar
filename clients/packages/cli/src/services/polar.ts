@@ -104,6 +104,7 @@ export class Polar extends Context.Service<Polar, PolarImpl>()('Polar') {
         const rejection = (error: ApiStatusError) =>
           new AuthError({
             statusCode: error.statusCode,
+            cause: error,
             message: Match.value(error.statusCode).pipe(
               Match.when(
                 401,
@@ -142,7 +143,10 @@ export class Polar extends Context.Service<Polar, PolarImpl>()('Polar') {
           ),
           Effect.catchTag(
             ['ApiTimeoutError', 'ApiUnreachableError', 'ApiUnexpectedError'],
-            (error) => Effect.fail(new AuthError({ message: error.message })),
+            (error) =>
+              Effect.fail(
+                new AuthError({ message: error.message, cause: error }),
+              ),
           ),
         )
       })

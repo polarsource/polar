@@ -21,7 +21,7 @@ let sequence = 0;
 const writeArgs = (identity: string, bucketStart: number) => [
   stateKey(identity),
   `outpost:v1:pending:${identity}:${bucketStart}`,
-  `outpost:v1:rejected:${identity}:${bucketStart}`,
+  `outpost:v1:settled:${identity}:${bucketStart}`,
   bucketStart,
   7,
   `event-${++sequence}`,

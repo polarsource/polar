@@ -131,10 +131,19 @@ def layout(
                     pass
 
                 with tag.div(
-                    classes="bg-sidebar text-sidebar-foreground border-e border-sidebar-border min-h-full w-60 p-3 flex flex-col gap-2",
+                    classes="relative bg-sidebar text-sidebar-foreground border-e border-sidebar-border min-h-full w-60 lg:w-(--sidebar-width,15rem) p-3 flex flex-col gap-2",
                     hx_boost="true",
                     hx_target="#content",
                 ):
+                    with tag.div(
+                        data_sidebar_resize=True,
+                        role="separator",
+                        aria_orientation="vertical",
+                        aria_label="Resize sidebar",
+                        title="Drag to resize, double-click to reset",
+                        classes="absolute inset-y-0 -right-1 z-10 hidden w-2 cursor-col-resize hover:bg-border lg:block",
+                    ):
+                        pass
                     with tag.a(
                         href=str(request.url_for("index")),
                         classes="flex h-9 items-center gap-2 px-5 text-sm font-semibold",

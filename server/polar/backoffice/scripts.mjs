@@ -12,6 +12,47 @@ const applyColorScheme = () =>
 applyColorScheme();
 colorScheme.addEventListener("change", applyColorScheme);
 
+const SIDEBAR_WIDTH_KEY = "backofficeSidebarWidth";
+const setSidebarWidth = (width) =>
+  document.documentElement.style.setProperty("--sidebar-width", `${width}px`);
+const savedSidebarWidth = localStorage.getItem(SIDEBAR_WIDTH_KEY);
+if (savedSidebarWidth) {
+  setSidebarWidth(savedSidebarWidth);
+}
+
+document.addEventListener("pointerdown", (event) => {
+  const handle = event.target.closest("[data-sidebar-resize]");
+  if (!handle) {
+    return;
+  }
+  event.preventDefault();
+  handle.setPointerCapture(event.pointerId);
+  const sidebar = handle.parentElement;
+  const left = sidebar.getBoundingClientRect().left;
+  sidebar.style.transition = "none";
+  let width = null;
+  const onMove = (moveEvent) => {
+    width = Math.round(Math.min(480, Math.max(200, moveEvent.clientX - left)));
+    setSidebarWidth(width);
+  };
+  const onUp = () => {
+    handle.removeEventListener("pointermove", onMove);
+    sidebar.style.removeProperty("transition");
+    if (width !== null) {
+      localStorage.setItem(SIDEBAR_WIDTH_KEY, width);
+    }
+  };
+  handle.addEventListener("pointermove", onMove);
+  handle.addEventListener("pointerup", onUp, { once: true });
+});
+
+document.addEventListener("dblclick", (event) => {
+  if (event.target.closest("[data-sidebar-resize]")) {
+    localStorage.removeItem(SIDEBAR_WIDTH_KEY);
+    document.documentElement.style.removeProperty("--sidebar-width");
+  }
+});
+
 // Full HTML swapped into #content nests the sidebar inside itself.
 const extractContentSwapPartial = (html) => {
   if (!/<html[\s>]/i.test(html)) {

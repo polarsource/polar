@@ -21,7 +21,7 @@ from polar.auth.models import ORGANIZATION_HEADER
 from polar.backoffice.app import app as backoffice_app
 from polar.checkout import ip_geolocation
 from polar.checkout_link.app import app as checkout_link_redirect_app
-from polar.config import settings
+from polar.config import Environment, settings
 from polar.exception_handlers import add_exception_handlers
 from polar.health.endpoints import router as health_router
 from polar.kit.cors import CORSConfig, CORSMatcherMiddleware, Scope
@@ -188,11 +188,11 @@ async def lifespan(
 
     log.info("Polar API started")
 
-    if settings.is_test() or settings.is_sandbox():
+    if settings.is_sandbox():
         gc.collect()
         gc.freeze()
 
-    if settings.is_sandbox():
+    if settings.is_environment({Environment.sandbox}):
         gc.set_threshold(2000, 10, 100)
 
     if start_gc_monitor():

@@ -69,6 +69,9 @@ from polar.tax.tax_id import (
         ("4030000375897", "MK", ("4030000375897", TaxIDFormat.mk_vat)),
         ("MK4057009501106", "MK", ("4057009501106", TaxIDFormat.mk_vat)),
         ("МК 4020990116747", "MK", ("4020990116747", TaxIDFormat.mk_vat)),
+        # MY SST: letter, 2 digits, 4 digits (year and month), 8 digits
+        ("W10-1808-32000001", "MY", ("W10-1808-32000001", TaxIDFormat.my_sst)),
+        ("W10180832000001", "MY", ("W10-1808-32000001", TaxIDFormat.my_sst)),
         ("123456789", "GE", ("123456789", TaxIDFormat.ge_vat)),
         ("GE123456789", "GE", ("123456789", TaxIDFormat.ge_vat)),
         ("ge123456789", "GE", ("123456789", TaxIDFormat.ge_vat)),
@@ -110,9 +113,10 @@ from polar.tax.tax_id import (
         ("123 456 789 012", "PH", ("123456789012", TaxIDFormat.ph_tin)),
         ("123456789", "PH", ("123456789000", TaxIDFormat.ph_tin)),
         ("123-456-789", "PH", ("123456789000", TaxIDFormat.ph_tin)),
-        # MY SST: letter, 2 digits, 4 digits (year and month), 8 digits
-        ("W10-1808-32000001", "MY", ("W10-1808-32000001", TaxIDFormat.my_sst)),
-        ("W10180832000001", "MY", ("W10-1808-32000001", TaxIDFormat.my_sst)),
+        # JP TRN: T followed by the 13-digit corporate number
+        ("T9234567890123", "JP", ("T9234567890123", TaxIDFormat.jp_trn)),
+        ("t9234567890123", "JP", ("T9234567890123", TaxIDFormat.jp_trn)),
+        ("T9-2345-6789-0123", "JP", ("T9234567890123", TaxIDFormat.jp_trn)),
     ],
 )
 def test_validate_tax_id_valid(number: str, country: str, expected: TaxID) -> None:
@@ -141,6 +145,7 @@ def test_validate_tax_id_valid(number: str, country: str, expected: TaxID) -> No
         ("179321315001", "EC"),  # too short
         ("2593213150001", "EC"),  # invalid province code (25)
         ("4030000375890", "MK"),  # Wrong check digit
+        ("W1018083200000", "MY"),  # SST number too short
         ("12345678", "GE"),  # Too short
         ("1234567890", "GE"),  # Between supported lengths (10)
         ("123456789012", "GE"),  # Too long
@@ -156,7 +161,7 @@ def test_validate_tax_id_valid(number: str, country: str, expected: TaxID) -> No
         ("3123456789", "ZA"),  # Does not start with 4
         ("4١٢٣٤٥٦٧٨٩", "ZA"),  # Non-ASCII digits
         ("1234567890", "PH"),  # Between supported lengths (10)
-        ("W1018083200000", "MY"),  # SST number too short
+        ("T0234567890123", "JP"),  # Wrong check digit
     ],
 )
 def test_validate_tax_id_invalid(number: str, country: str) -> None:

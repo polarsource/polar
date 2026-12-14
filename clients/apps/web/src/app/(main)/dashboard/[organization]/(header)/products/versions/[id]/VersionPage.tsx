@@ -2,7 +2,6 @@
 
 import { CatalogMigrationBanner } from '@/components/Products/CatalogMigrationBanner'
 import { PublishDraftButton } from '@/components/Products/PublishDraftButton'
-import { DEFAULT_TRIAL_ENDED_REACTIVATION_PERIOD } from '@/components/Settings/OrganizationSubscriptionSettings'
 import { useCatalog, useCatalogConfig } from '@/hooks/queries/catalogs'
 import { schemas } from '@polar-sh/client'
 import { Box } from '@polar-sh/orbit/Box'
@@ -51,11 +50,7 @@ export default function VersionPage({
             currency: organization.default_presentment_currency,
             tax: organization.default_tax_behavior,
           },
-          subscriptions: {
-            trial_ended_reactivation_period:
-              DEFAULT_TRIAL_ENDED_REACTIVATION_PERIOD,
-            ...organization.subscription_settings,
-          },
+          subscriptions: organization.subscription_settings,
           customer_portal: customerPortalSettings(
             organization.customer_portal_settings,
           ),

@@ -23922,6 +23922,16 @@ export interface components {
        */
       external_benefit_id: string | null
       /**
+       * Member Id
+       * @description The ID of the member holding this grant, or `None` for a grant to the whole customer.
+       */
+      member_id: string | null
+      /**
+       * External Member Id
+       * @description The external ID of the member holding this grant, if any. `None` for a grant to the whole customer.
+       */
+      external_member_id: string | null
+      /**
        * @description The type of the benefit concerned by this grant.
        * @example custom
        */

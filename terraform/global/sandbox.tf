@@ -592,30 +592,6 @@ resource "tfe_variable" "vercel_mcp_oauth2_client_secret_sandbox" {
   }
 }
 
-resource "tfe_variable" "vercel_sentry_auth_token_sandbox" {
-  key             = "sentry_auth_token"
-  category        = "terraform"
-  description     = "Sentry auth token for the Vercel sandbox frontend build"
-  sensitive       = true
-  variable_set_id = tfe_variable_set.sandbox.id
-
-  lifecycle {
-    ignore_changes = [value]
-  }
-}
-
-resource "tfe_variable" "vercel_next_public_sentry_dsn_sandbox" {
-  key             = "next_public_sentry_dsn"
-  category        = "terraform"
-  description     = "Sentry DSN for the Vercel sandbox frontend"
-  sensitive       = true
-  variable_set_id = tfe_variable_set.sandbox.id
-
-  lifecycle {
-    ignore_changes = [value]
-  }
-}
-
 resource "tfe_variable" "vercel_next_public_posthog_token_sandbox" {
   key             = "next_public_posthog_token"
   category        = "terraform"

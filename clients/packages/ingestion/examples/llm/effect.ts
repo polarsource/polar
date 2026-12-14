@@ -30,8 +30,8 @@ export async function POST(req: Request) {
     ),
   )
 
-  // The runtime outlives the request, so its scope never closes to flush the events
-  after(() => polar.flush())
+  // The runtime outlives the request, so flush its events once they're queued
+  after(() => runtime.runPromise(PolarMetering.flush))
 
   return Response.json({ text: response.text })
 }

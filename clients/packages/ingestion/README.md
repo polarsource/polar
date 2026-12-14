@@ -389,7 +389,7 @@ With `streamText`, wrap the `Stream` itself rather than the effect that runs it.
 
 `model` is the model that served the response (the fallback model when Anthropic falls back) and `vendor` is the provider name from Effect AI. Because `@effect/ai-openai-compat` reports `openai` for every host, pass `vendor` on the layer to override it. Anthropic's 1-hour cache writes and thinking tokens are included automatically, and `@effect/ai-openrouter` picks up the cost OpenRouter reports.
 
-The layer calls `polar.flush()` when its scope closes. With a `ManagedRuntime` that outlives each request (as in a serverless function), call `polar.flush()` after each request yourself. See [`examples/llm/effect.ts`](./examples/llm/effect.ts). If your app already has a `Telemetry.CurrentSpanTransformer`, provide it to `PolarMetering.layer()` with `Layer.provide` so yours runs first and then Polar's. Providing another transformer anywhere else replaces Polar's and nothing is ingested.
+The layer calls `polar.flush()` when its scope closes. With a `ManagedRuntime` that outlives each request (as in a serverless function), run `PolarMetering.flush` after each request, such as `after(() => runtime.runPromise(PolarMetering.flush))`. Unlike `polar.flush()`, it waits for the request's events to be queued first. See [`examples/llm/effect.ts`](./examples/llm/effect.ts). If your app already has a `Telemetry.CurrentSpanTransformer`, provide it to `PolarMetering.layer()` with `Layer.provide` so yours runs first and then Polar's. Providing another transformer anywhere else replaces Polar's and nothing is ingested.
 
 #### Ingestion Payload
 

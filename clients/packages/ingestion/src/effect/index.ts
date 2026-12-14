@@ -133,28 +133,48 @@ const fiberService = <I>(service: Context.Key<I, string>) => {
     : undefined
 }
 
+export class Metering extends Context.Service<
+  Metering,
+  { readonly flush: Effect.Effect<void> }
+>()('@polar-sh/ingestion/effect/Metering') {}
+
+// Waits for the events of finished calls to be queued, then flushes the client
+export const flush: Effect.Effect<void, never, Metering> = Effect.flatMap(
+  Metering,
+  (metering) => metering.flush,
+)
+
+// The transformer another Polar layer wraps, so a nested layer replaces it instead of metering twice
+const wrapped = Symbol.for('@polar-sh/ingestion/effect/wrapped')
+
+type PolarTransformer = Telemetry.SpanTransformer & {
+  [wrapped]?: Telemetry.SpanTransformer | undefined
+}
+
+const isPolarTransformer = (
+  transformer: Telemetry.SpanTransformer,
+): transformer is PolarTransformer => wrapped in transformer
+
 export const layer = (
   config: PolarMeteringConfig,
-): Layer.Layer<Telemetry.CurrentSpanTransformer> =>
-  Layer.effect(
-    Telemetry.CurrentSpanTransformer,
+): Layer.Layer<Telemetry.CurrentSpanTransformer | Metering> =>
+  Layer.effectContext(
     Effect.gen(function* () {
-      const existing = yield* Effect.serviceOption(
-        Telemetry.CurrentSpanTransformer,
-      )
+      const existing = Option.map(
+        yield* Effect.serviceOption(Telemetry.CurrentSpanTransformer),
+        (transformer) =>
+          isPolarTransformer(transformer) ? transformer[wrapped] : transformer,
+      ).pipe(Option.flatMap(Option.fromNullishOr))
 
       // track() queues the event asynchronously, so flushing waits for it first
       const pending = new Set<Promise<void>>()
+      const flushClient = config.polar.flush?.bind(config.polar)
+      const flushPending = Effect.promise(async () => {
+        await Promise.all(pending)
+        await flushClient?.().catch(() => undefined)
+      })
 
-      if (config.polar.flush) {
-        const flush = config.polar.flush.bind(config.polar)
-        yield* Effect.addFinalizer(() =>
-          Effect.promise(async () => {
-            await Promise.all(pending)
-            await flush().catch(() => undefined)
-          }),
-        )
-      }
+      yield* Effect.addFinalizer(() => flushPending)
 
       const meter: Telemetry.SpanTransformer = (options) => {
         const parts: Parts = options.response
@@ -208,18 +228,24 @@ export const layer = (
         void metered.finally(() => pending.delete(metered))
       }
 
-      return Option.match(existing, {
+      const transformer: PolarTransformer = Option.match(existing, {
         onNone: () => meter,
-        onSome: (transformer) => (options) => {
-          transformer(options)
+        onSome: (other) => (options) => {
+          other(options)
           meter(options)
         },
       })
+      transformer[wrapped] = Option.getOrUndefined(existing)
+
+      return Context.make(Telemetry.CurrentSpanTransformer, transformer).pipe(
+        Context.add(Metering, { flush: flushPending }),
+      )
     }),
   )
 
 export const PolarMetering = {
   layer,
+  flush,
   withCustomer,
   withEvent,
   unmetered,

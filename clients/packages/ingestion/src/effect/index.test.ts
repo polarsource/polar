@@ -1,6 +1,7 @@
 import type { EventInput } from '@polar-sh/sdk/metering'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
+import * as ManagedRuntime from 'effect/ManagedRuntime'
 import * as Schema from 'effect/Schema'
 import * as Stream from 'effect/Stream'
 import * as LanguageModel from 'effect/ai/LanguageModel'
@@ -445,6 +446,32 @@ describe('PolarMetering', () => {
     expect(polar.track).toHaveBeenCalledExactlyOnceWith(event())
   })
 
+  it('should meter once when one Polar layer is nested in another', async () => {
+    const polar = tracker()
+    const existing = vi.fn<Telemetry.SpanTransformer>()
+    const outer = PolarMetering.layer({ polar, eventName: 'outer' }).pipe(
+      Layer.provide(Layer.succeed(Telemetry.CurrentSpanTransformer, existing)),
+    )
+    const inner = PolarMetering.layer({ polar, eventName: 'inner' }).pipe(
+      Layer.provide(outer),
+    )
+
+    await Effect.runPromise(
+      generateText.pipe(
+        PolarMetering.withCustomer(customer),
+        Effect.provide(Layer.merge(FakeModel(), inner)),
+      ),
+    )
+
+    expect(existing).toHaveBeenCalledOnce()
+    await vi.waitFor(() => expect(polar.track).toHaveBeenCalled())
+    await settle()
+    expect(polar.track).toHaveBeenCalledExactlyOnceWith({
+      ...event(),
+      name: 'inner',
+    })
+  })
+
   it('should send the event to a customer actor', async () => {
     const polar = tracker()
     const actor = tracker()
@@ -484,6 +511,30 @@ describe('PolarMetering', () => {
     })
 
     expect(calls).toEqual(['queued', 'flushed'])
+  })
+
+  it('should flush after the pending events are queued while the runtime lives on', async () => {
+    const calls: string[] = []
+    const polar = {
+      track: vi.fn(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        calls.push('queued')
+      }),
+      flush: vi.fn(async () => {
+        calls.push('flushed')
+      }),
+    }
+    const runtime = ManagedRuntime.make(
+      Layer.merge(FakeModel(), PolarMetering.layer({ polar, eventName })),
+    )
+
+    await runtime.runPromise(
+      generateText.pipe(PolarMetering.withCustomer(customer)),
+    )
+    await runtime.runPromise(PolarMetering.flush)
+
+    expect(calls).toEqual(['queued', 'flushed'])
+    await runtime.dispose()
   })
 
   it('should fall back to the model name without response metadata', async () => {

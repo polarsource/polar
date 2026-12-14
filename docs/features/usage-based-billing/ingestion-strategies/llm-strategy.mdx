@@ -246,7 +246,7 @@ The event's `model` is the model that served the response, as reported by the pr
 
 With Anthropic, the [token breakdown](#the-event-it-sends) includes 1-hour cache writes and thinking tokens. With `@effect/ai-openrouter`, Polar picks up the cost OpenRouter reports, as described in [Let a gateway report it](#let-a-gateway-report-it). To compute `cost` or `metadata` yourself, pass them on the layer or `withEvent()`. They work like [`.cost()`](#set-it-yourself) and the second argument of `.ingest()`, and both receive `ctx._llm`.
 
-The layer flushes queued events with `polar.flush()` when its scope closes, such as at the end of `Effect.runPromise` or when you dispose a `ManagedRuntime`. If a runtime outlives each request, as in a serverless function, call `polar.flush()` after each request yourself.
+The layer flushes queued events with `polar.flush()` when its scope closes, such as at the end of `Effect.runPromise` or when you dispose a `ManagedRuntime`. If a runtime outlives each request, as in a serverless function, run `PolarMetering.flush` after each request instead, such as `after(() => runtime.runPromise(PolarMetering.flush))`. It waits for the request's events to be queued before flushing, which calling `polar.flush()` directly doesn't.
 
 Effect AI runs a single `Telemetry.CurrentSpanTransformer`. If your app already has one, pass it to the Polar layer with `Layer.provide` so Polar runs yours first and then its own. Providing another transformer anywhere else (like with `Effect.provideService` inside your program) replaces Polar's and nothing gets sent:
 

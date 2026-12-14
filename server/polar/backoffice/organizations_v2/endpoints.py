@@ -517,6 +517,25 @@ async def _snoozed_by_org(
     }
 
 
+def _snoozed_by_organization_ids(
+    snoozed_by_id: uuid.UUID,
+) -> Select[uuid.UUID | None]:
+    return (
+        _current_snoozes()
+        .where(BackofficeUser.id == snoozed_by_id)
+        .with_only_columns(OrganizationReviewFeedback.organization_id)
+    )
+
+
+async def _count_open_cases(session: AsyncSession) -> int:
+    return (
+        await session.scalar(
+            select(func.count()).select_from(open_case_organization_ids().subquery())
+        )
+        or 0
+    )
+
+
 def _parse_snoozed_by(
     snoozed_by: str | None, current_user_id: uuid.UUID
 ) -> uuid.UUID | None:
@@ -837,11 +856,7 @@ async def list_organizations(
     )
     if snoozed_by_id is not None:
         stmt = stmt.where(
-            Organization.id.in_(
-                _current_snoozes()
-                .where(BackofficeUser.id == snoozed_by_id)
-                .with_only_columns(OrganizationReviewFeedback.organization_id)
-            )
+            Organization.id.in_(_snoozed_by_organization_ids(snoozed_by_id))
         )
 
     stmt = apply_deleted_filter(stmt, deleted_filter)
@@ -903,8 +918,23 @@ async def list_organizations(
     )
 
     is_htmx_table_request = request.headers.get("HX-Target") == "org-list"
+    lazy_counts_url = str(
+        request.url_for("organizations:status_counts").include_query_params(
+            **{k: v for k, v in request.query_params.items() if v}
+        )
+    )
 
     if is_htmx_table_request:
+        if is_snoozed_tab:
+            list_view.render_status_tabs(
+                request,
+                status_filter,
+                None,
+                selected_open_cases,
+                await _count_open_cases(session),
+                lazy_counts_url=lazy_counts_url,
+                oob=True,
+            )
         with list_view.render_table_only(
             request,
             organizations,
@@ -923,14 +953,7 @@ async def list_organizations(
             pass
     else:
         countries = await list_view.get_distinct_countries()
-        open_cases_count = (
-            await session.scalar(
-                select(func.count()).select_from(
-                    open_case_organization_ids().subquery()
-                )
-            )
-            or 0
-        )
+        open_cases_count = await _count_open_cases(session)
         with layout(
             request,
             [("Organizations", str(request.url))],
@@ -969,11 +992,7 @@ async def list_organizations(
                 selected_open_cases=selected_open_cases,
                 open_cases_count=open_cases_count,
                 search_too_short=search_too_short,
-                lazy_counts_url=str(
-                    request.url_for("organizations:status_counts").include_query_params(
-                        **{k: v for k, v in request.query_params.items() if v}
-                    )
-                ),
+                lazy_counts_url=lazy_counts_url,
             ):
                 pass
 
@@ -985,6 +1004,8 @@ async def status_counts(
     status: str | None = Query(None),
     q: str | None = Query(None),
     deleted: DeletedFilter | None = Query(None),
+    snoozed_by: str | None = Query(None),
+    user_session: BackofficeUserSession = Depends(get_admin),
 ) -> None:
     list_view = OrganizationListView(session)
     # Same normalization as the list: `lazy_counts_url` forwards the raw query
@@ -992,16 +1013,33 @@ async def status_counts(
     # while the list treats it as no search at all.
     q = _normalize_search(q)
     deleted_filter: DeletedFilter = deleted or ("include" if q else "exclude")
-    open_cases_count = (
-        await session.scalar(
-            select(func.count()).select_from(open_case_organization_ids().subquery())
-        )
-        or 0
+    open_cases_count = await _count_open_cases(session)
+    status_filter = _parse_status_filter(status)
+    counts = await list_view.get_status_counts(deleted_filter)
+    snoozed_by_id = (
+        _parse_snoozed_by(snoozed_by, user_session.user_id)
+        if status_filter == OrganizationStatus.SNOOZED
+        else None
     )
+    if snoozed_by_id is not None:
+        counts[OrganizationStatus.SNOOZED] = (
+            await session.scalar(
+                apply_deleted_filter(
+                    select(func.count()).where(
+                        Organization.status == OrganizationStatus.SNOOZED,
+                        Organization.id.in_(
+                            _snoozed_by_organization_ids(snoozed_by_id)
+                        ),
+                    ),
+                    deleted_filter,
+                )
+            )
+            or 0
+        )
     list_view.render_status_tabs(
         request,
-        _parse_status_filter(status),
-        await list_view.get_status_counts(deleted_filter),
+        status_filter,
+        counts,
         status == "open_cases",
         open_cases_count,
     )

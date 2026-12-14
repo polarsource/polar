@@ -398,7 +398,8 @@ WRITE_BUCKET_SHA = hashlib.sha1(WRITE_BUCKET_SCRIPT.encode()).hexdigest()
 
 CONFIRM_SCRIPT = """
 -- KEYS holds a state and pending hash per group, plus a rejection hash in reject mode.
--- ARGV starts with the mode, then each group's bucket start, ID count and IDs.
+-- ARGV starts with the mode, then each group's bucket start, ID count and IDs. Returns the
+-- position, from 1, of each group whose ack waits in a cold bucket for a snapshot to count it.
 local BATCH = 1000
 local mode = ARGV[1]
 -- An entry is the event's value, or nothing when it only counts. A unique value's entry, 'u:'
@@ -435,7 +436,7 @@ local function settle(state, pending_key, start, ids, rejection_key)
     -- Polar received the events but no snapshot counts them yet: a cold bucket keeps them
     -- pending for the snapshot that will, a hot one counts them whole either way.
     if mode == 'ack' and not hot then
-        return 0
+        return redis.call('EXISTS', pending_key) == 1
     end
     if rejection_key then
         for offset = 1, #ids, BATCH do
@@ -478,7 +479,7 @@ local function settle(state, pending_key, start, ids, rejection_key)
         end
     end
     if removed == 0 then
-        return 0
+        return
     end
     for offset = 1, #gone, BATCH do
         redis.call('HDEL', pending_key, unpack(gone, offset, math.min(offset + BATCH - 1, #gone)))
@@ -556,19 +557,20 @@ local function settle(state, pending_key, start, ids, rejection_key)
         end
     end
     redis.call('EXPIRE', state, 86400)
-    return removed
 end
-local removed, cursor = 0, 2
+local waiting, cursor = {}, 2
 local stride = mode == 'reject' and 3 or 2
 for key = 1, #KEYS, stride do
     local start, count = ARGV[cursor], tonumber(ARGV[cursor + 1])
     local ids = {}
     for i = cursor + 2, cursor + 1 + count do table.insert(ids, ARGV[i]) end
     local rejected = stride == 3 and KEYS[key + 2] or nil
-    removed = removed + settle(KEYS[key], KEYS[key + 1], start, ids, rejected)
+    if settle(KEYS[key], KEYS[key + 1], start, ids, rejected) then
+        waiting[#waiting + 1] = (key - 1) / stride + 1
+    end
     cursor = cursor + 2 + count
 end
-return removed
+return waiting
 """
 
 APPLY_SNAPSHOT_SCRIPT = """
@@ -1286,8 +1288,16 @@ class Outpost:
 
     async def on_ack(self, events: list[EventInput]) -> None:
         assert self._confirm_script is not None
-        if groups := self._settlements(events):
-            await self._confirm_script(*_confirm_arguments(self._prefix, "ack", groups))
+        if not (groups := self._settlements(events)):
+            return
+        waiting = await self._confirm_script(
+            *_confirm_arguments(self._prefix, "ack", groups)
+        )
+        # Polar holds these events, but no snapshot counts them yet: ask for one now
+        # rather than at the customer's next change, which may never come.
+        identities = [identity for identity, _ in groups]
+        for position in waiting:
+            self._fetch(identities[position - 1])
 
     async def on_rejected(self, events: list[EventInput], reason: DropReason) -> None:
         if reason != "permanent_error":
@@ -1529,7 +1539,7 @@ class Outpost:
         # it again.
         for reducer, state in zip(reducers, states, strict=True):
             if not _is_ready(state) or self._is_stale(state):
-                self._fetch(customer, reducer)
+                self._fetch(f"{customer}:{reducer['id']}")
         while not all(map(_is_ready, states)) and anyio.current_time() < deadline:
             count = fetched
             while count == fetched and anyio.current_time() < deadline:
@@ -1618,7 +1628,7 @@ class Outpost:
             stale = (None if reset is None else int(reset)) != self._resets
             if not asked and self.connected and (not ready or stale):
                 asked = True
-                self._fetch(customer, "grants")
+                self._fetch(f"{customer}:grants")
             if ready:
                 return False if held is None else _decode(held)
             if not self.connected or anyio.current_time() >= deadline:
@@ -1654,12 +1664,9 @@ class Outpost:
                     },
                 )
 
-    def _fetch(
-        self, customer: str, of: Reducer | typing.Literal["grants"]
-    ) -> anyio.Event:
+    def _fetch(self, identity: str) -> anyio.Event:
         """Queues the identity once. The instance holding the cold lock asks Polar for
         the fleet's cold customers together and applies their states and grants."""
-        identity = f"{customer}:{of if isinstance(of, str) else of['id']}"
         fetching = self._requesting.get(identity)
         if fetching is None:
             fetching = self._requesting[identity] = anyio.Event()

@@ -140,8 +140,11 @@ def layout(
                         role="separator",
                         aria_orientation="vertical",
                         aria_label="Resize sidebar",
-                        title="Drag to resize, double-click to reset",
-                        classes="absolute inset-y-0 -right-1 z-10 hidden w-2 cursor-col-resize hover:bg-border lg:block",
+                        aria_valuemin="200",
+                        aria_valuemax="480",
+                        tabindex="0",
+                        title="Drag or use the arrow keys to resize, double-click to reset",
+                        classes="absolute inset-y-0 -right-1 z-10 hidden w-2 cursor-col-resize hover:bg-border focus-visible:bg-border focus-visible:outline-none lg:block",
                     ):
                         pass
                     with tag.a(

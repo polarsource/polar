@@ -1,0 +1,35 @@
+clients/adapters/adapter-utils/package.json
+  s_698512da0b4cff::t_c7c1a992d7d36f 41
+clients/adapters/better-auth/package.json
+  s_698512da0b4cff::t_89d32d5d2a3ae2 62
+clients/adapters/nextjs/package.json
+  s_698512da0b4cff::t_4f92344cc8de7c 42
+clients/adapters/nuxt/package.json
+  s_698512da0b4cff::t_85ec03c323afef 51
+clients/adapters/tanstack-start/package.json
+  s_698512da0b4cff::t_8900b3516e7d09 42
+clients/packages/cli/package.json
+  s_698512da0b4cff::t_20cd85adc09712 40,44
+clients/packages/config/package.json
+  s_698512da0b4cff::t_5968e8afa50fff 57
+clients/pnpm-lock.yaml
+  s_698512da0b4cff::t_6fc2c072d9d460 307-308,427-428,459-460,492-493,523-524,563-564,840,1317-1318,1324,1329-1330,1333,1424,1507,2930-2931,2933,2935-2936,2939,5754-5777,9887-9889,17019,17021-17022,17027,17030,19946,19948-19949,19959-19966,24659-24660
+clients/pnpm-workspace.yaml
+  s_698512da0b4cff::t_0939fc2ea28ccd 70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7f40d8c4281a688605e18c2f79790972688e1944",
+  "prompts": {},
+  "sessions": {
+    "s_698512da0b4cff": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26701-1fff-77a0-85c4-6f6d86e8711c",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

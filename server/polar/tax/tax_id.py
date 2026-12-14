@@ -496,6 +496,18 @@ class ZAVATValidator(ValidatorProtocol):
         return number
 
 
+class PHTINValidator(ValidatorProtocol):
+    # BIR TIN: 9 digits followed by a 3-digit branch code. A bare 9-digit TIN
+    # refers to the head office, whose branch code is 000.
+    def validate(self, number: str, country: str) -> str:
+        number = re.sub(r"[\s.-]", "", number)
+        if re.fullmatch(r"[0-9]{9}", number) is not None:
+            return f"{number}000"
+        if re.fullmatch(r"[0-9]{12}", number) is None:
+            raise InvalidTaxID(number, country)
+        return number
+
+
 def _get_validator(tax_id_type: TaxIDFormat) -> ValidatorProtocol:
     match tax_id_type:
         case TaxIDFormat.ae_trn:
@@ -520,6 +532,8 @@ def _get_validator(tax_id_type: TaxIDFormat) -> ValidatorProtocol:
             return MKVATValidator()
         case TaxIDFormat.nz_gst:
             return NZGSTValidator()
+        case TaxIDFormat.ph_tin:
+            return PHTINValidator()
         case TaxIDFormat.tr_tin:
             return TRTINValidator()
         case TaxIDFormat.tw_vat:

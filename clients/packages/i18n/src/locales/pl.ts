@@ -219,6 +219,7 @@ export default {
         activationDeleted: 'Usunięto aktywację klucza',
         activationDeletedDescription: 'Aktywacja została pomyślnie usunięta',
         activationDeactivationFailed: 'Dezaktywacja nie powiodła się',
+        copyFailed: 'Nie udało się skopiować',
       },
       slackSharedChannel: {
         connected: 'Połączono z Twoim obszarem roboczym Slack.',

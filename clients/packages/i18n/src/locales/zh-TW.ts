@@ -230,6 +230,7 @@ export default {
         activationDeleted: '已刪除授權金鑰啟用',
         activationDeletedDescription: '已成功刪除啟用',
         activationDeactivationFailed: '解除啟用失敗',
+        copyFailed: '複製失敗',
       },
     },
     confirmation: {

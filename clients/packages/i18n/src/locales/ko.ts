@@ -208,6 +208,7 @@ export default {
         activationDeleted: '라이선스 키 비활성화됨',
         activationDeletedDescription: '라이선스 키가 비활성화되었습니다',
         activationDeactivationFailed: '라이선스 키 비활성화 실패',
+        copyFailed: '복사 실패',
       },
       slackSharedChannel: {
         connected: 'Slack 워크스페이스에 연결되었습니다.',

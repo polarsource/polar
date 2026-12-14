@@ -211,6 +211,7 @@ export default {
         activationDeleted: 'Attivazione chiave di licenza eliminata',
         activationDeletedDescription: 'Attivazione eliminata con successo',
         activationDeactivationFailed: 'Disattivazione fallita',
+        copyFailed: 'Copia non riuscita',
       },
       slackSharedChannel: {
         connected: 'Connesso al tuo workspace Slack.',

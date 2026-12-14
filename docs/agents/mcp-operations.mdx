@@ -3,7 +3,7 @@ title: "MCP operations"
 description: "Look up the name of a Polar MCP operation, the API request behind it, and whether it needs API version 2027-01."
 ---
 
-The [Polar MCP server](/integrate/mcp) can call 120 Polar API operations. Your agent finds them with the `search` tool and calls them with `execute`. With `?codemode=false` on the server URL, each operation is its own tool instead.
+The [Polar MCP server](/integrate/mcp) can call 119 Polar API operations. Your agent finds them with the `search` tool and calls them with `execute`. With `?codemode=false` on the server URL, each operation is its own tool instead.
 
 Operations are named `{resource}_{action}`, like `customers_get_state_external`. The [Polar CLI](/integrate/cli/resources) uses the same names: `customers_get_state_external` is `polar customers get_state_external`, and `customers_members_list` is `polar customers members list`.
 
@@ -22,6 +22,7 @@ In [read-only mode](/integrate/mcp#read-only-mode) (`?readonly=true`), only `GET
 These have no MCP operation. Use the API, an SDK or the dashboard:
 
 - Ingesting or listing events.
+- Creating customer sessions (Customer Portal links).
 - Exporting subscriptions or orders.
 - Creating or updating organizations, including every setting except embed hosts.
 - Uploading files. Validating, activating or deactivating license keys.
@@ -159,12 +160,6 @@ These have no MCP operation. Use the API, an SDK or the dashboard:
 | `customer_seats_assign_seat` | `POST /v1/customer-seats` | Assign a seat for a subscription or order. |
 | `customer_seats_revoke_seat` | `DELETE /v1/customer-seats/{seat_id}` | Revoke a customer seat. |
 | `customer_seats_resend_invitation` | `POST /v1/customer-seats/{seat_id}/resend` | Resend an invitation for a pending customer seat. |
-
-## Customer sessions
-
-| Operation | Request | Description |
-| --- | --- | --- |
-| `customer_sessions_create` | `POST /v1/customer-sessions/` | Create a customer session. Returns a token and a Customer Portal link for the customer. |
 
 ## Subscriptions
 

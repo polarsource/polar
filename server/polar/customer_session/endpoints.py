@@ -35,7 +35,6 @@ AmbiguousExternalCustomer = {
         201: {"description": "Customer session created."},
         409: AmbiguousExternalCustomer,
     },
-    tags=[APITag.mcp, APITag.cli],
 )
 async def create(
     customer_session_create: CustomerSessionCreate,
@@ -67,7 +66,6 @@ async def create(
         },
         409: AmbiguousExternalCustomer,
     },
-    tags=[APITag.mcp, APITag.cli],
 )
 @version(starting_from=V2027_01)
 async def create_v2027_01(

@@ -21677,9 +21677,7 @@
       "post": {
         "tags": [
           "customer-sessions",
-          "public",
-          "mcp",
-          "cli"
+          "public"
         ],
         "summary": "Create Customer Session",
         "description": "Create a customer session.\n\nFor organizations with `member_model_enabled`, this will automatically\ncreate a member session for the owner member of the customer.\n\n**Scopes**: `customer_sessions:write`",
@@ -21761,9 +21759,6 @@
             ]
           }
         ],
-        "x-tool-name": "customer_sessions_create",
-        "x-tool-title": "Create Customer Session",
-        "x-tool-description": "Create a customer session.\n\nFor organizations with `member_model_enabled`, this will automatically\ncreate a member session for the owner member of the customer.",
         "x-polar-allowed-subjects": [
           "Organization",
           "Platform",

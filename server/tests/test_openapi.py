@@ -125,7 +125,6 @@ NON_DESTRUCTIVE_TOOL_OPERATIONS = {
     "customer-seats:assign_seat",
     "customer-seats:claim_seat",
     "customer-seats:resend_invitation",
-    "customer-sessions:create",
     "customers:create",
     "customers:members:create",
     "customers:members:create_external",

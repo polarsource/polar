@@ -3293,7 +3293,7 @@ class TestCreateWalletOrder:
             billing_address=Address(country=CountryAlpha2("FR")),
         )
         wallet = await create_wallet(
-            save_fixture, customer=customer, type=WalletType.usage
+            save_fixture, customer=customer, type=WalletType.billing
         )
         wallet_transaction = await create_wallet_transaction(
             save_fixture,

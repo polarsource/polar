@@ -934,7 +934,7 @@ class TestHandleSuccess:
         customer: Customer,
     ) -> None:
         wallet = await create_wallet(
-            save_fixture, customer=customer, type=WalletType.usage
+            save_fixture, customer=customer, type=WalletType.billing
         )
         transaction = await create_wallet_transaction(
             save_fixture, wallet=wallet, amount=1000

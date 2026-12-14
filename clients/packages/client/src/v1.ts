@@ -45293,7 +45293,7 @@ export interface components {
      * WalletType
      * @enum {string}
      */
-    WalletType: 'usage' | 'billing'
+    WalletType: 'billing'
     /**
      * WebhookBenefitCreatedPayload
      * @description Sent when a new benefit is created.
@@ -81699,7 +81699,7 @@ export const walletSortPropertyValues: ReadonlyArray<
 > = ['created_at', '-created_at', 'balance', '-balance']
 export const walletTypeValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['WalletType']
-> = ['usage', 'billing']
+> = ['billing']
 export const webhookEndpointCreateApi_versionValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['WebhookEndpointCreate']['api_version']
 > = ['2026-04', '2026-10', '2027-01']

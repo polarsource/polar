@@ -155,7 +155,7 @@ class TestUpsertFromStripeCharge:
         organization: Organization,
     ) -> None:
         wallet = await create_wallet(
-            save_fixture, type=WalletType.usage, customer=customer
+            save_fixture, type=WalletType.billing, customer=customer
         )
 
         # Create a charge with wallet_id in metadata

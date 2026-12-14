@@ -120,6 +120,26 @@ class TestMeter:
 
         assert response.status_code == 200
 
+    @pytest.mark.parametrize("external_id", ["tokens-v2", None])
+    async def test_update_external_id_rejected(
+        self,
+        external_id: str | None,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture, organization=organization, external_id="tokens"
+        )
+
+        response = await client.patch(
+            f"/v1/meters/{meter.id}", json={"external_id": external_id}
+        )
+
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"] == ["body", "external_id"]
+
     async def test_archive_leaves_draft_catalog(
         self,
         client: AsyncClient,

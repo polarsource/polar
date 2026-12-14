@@ -354,8 +354,10 @@ class MeterService:
             session, auth_subject, meter, OrganizationPermission.products_manage
         )
         draft_organization: Organization | None = None
+        versioning_enabled = False
         if not declarative_config:
             organization = await assert_catalog_editable(session, meter.organization_id)
+            versioning_enabled = organization.is_catalog_versioning_enabled
             if (
                 meter_update.is_archived is True
                 and await catalog_members_service.remove_from_draft(
@@ -370,8 +372,25 @@ class MeterService:
                 draft_organization = organization
         repository = MeterRepository.from_session(session)
 
-        if draft_organization is not None and meter_update.external_id is None:
-            require_external_id(meter_update.external_id)
+        if (
+            versioning_enabled
+            and meter.external_id is not None
+            and meter_update.external_id is not MISSING
+            and meter_update.external_id != meter.external_id
+        ):
+            raise PolarRequestValidationError(
+                [
+                    {
+                        "type": "value_error",
+                        "loc": ("body", "external_id"),
+                        "msg": (
+                            "Meter external ID cannot be updated "
+                            "when catalog versioning is enabled."
+                        ),
+                        "input": meter_update.external_id,
+                    }
+                ]
+            )
 
         errors: list[ValidationError] = []
         if meter.last_billed_event is not None or await reducer_service.has_usage(

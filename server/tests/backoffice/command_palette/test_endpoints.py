@@ -10,7 +10,11 @@ from polar.models import BackofficeUserSession, Organization, Product, User
 from polar.models.organization import OrganizationStatus
 from polar.postgres import AsyncSession, get_db_read_session
 from tests.fixtures.database import SaveFixture
-from tests.fixtures.random_objects import create_customer, create_order
+from tests.fixtures.random_objects import (
+    create_customer,
+    create_order,
+    create_payout_account,
+)
 
 
 @pytest.fixture
@@ -82,6 +86,35 @@ class TestSearch:
             "/command-palette/search", params={"q": organization.slug}
         )
         assert f"/organizations/{organization.id}" in response.text
+
+    async def test_finds_payout_accounts_by_id_stripe_id_and_email(
+        self,
+        save_fixture: SaveFixture,
+        backoffice_client: httpx2.AsyncClient,
+        organization: Organization,
+        user: User,
+    ) -> None:
+        payout_account = await create_payout_account(
+            save_fixture, organization, user, stripe_id="acct_1AbCdEfGhIjK"
+        )
+        payout_account.email = "payouts@acme.example"
+        await save_fixture(payout_account)
+        link = f'href="http://test/payout-accounts/{payout_account.id}"'
+
+        for query in (str(payout_account.id), "acct_1abcdef", "payouts@acme"):
+            response = await backoffice_client.get(
+                "/command-palette/search", params={"q": query}
+            )
+            assert link in response.text, query
+            assert organization.display_name in response.text, query
+            assert ">Ready<" in response.text, query
+
+        payout_account.is_payouts_enabled = False
+        await save_fixture(payout_account)
+        response = await backoffice_client.get(
+            "/command-palette/search", params={"q": "acct_1abcdef"}
+        )
+        assert ">Under review<" in response.text
 
     async def test_no_match(self, backoffice_client: httpx2.AsyncClient) -> None:
         for query in (str(uuid.uuid4()), "zz", "nothing-is-called-this"):

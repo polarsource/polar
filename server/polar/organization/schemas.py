@@ -202,9 +202,11 @@ class OrganizationFeatureSettings(Schema):
     issue_funding_enabled: bool = Field(
         False, description="If this organization has issue funding enabled"
     )
-    wallets_enabled: bool = Field(
-        False, description="If this organization has Wallets enabled"
-    )
+    wallets_enabled: Annotated[
+        bool,
+        Version(up_to=V2026_10),
+        Field(False, description="If this organization has Wallets enabled"),
+    ] = False
     member_model_enabled: Annotated[
         bool,
         Version(up_to=V2026_10),

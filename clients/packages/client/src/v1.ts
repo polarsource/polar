@@ -1284,46 +1284,6 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/v1/customer-portal/wallets/': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    /**
-     * List Wallets
-     * @description List wallets of the authenticated customer.
-     */
-    get: operations['customer_portal:wallets:list']
-    put?: never
-    post?: never
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  '/v1/customer-portal/wallets/{id}': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    /**
-     * Get Wallet
-     * @description Get a wallet by ID for the authenticated customer.
-     */
-    get: operations['customer_portal:wallets:get']
-    put?: never
-    post?: never
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
   '/v1/customers/': {
     parameters: {
       query?: never
@@ -25339,60 +25299,6 @@ export interface components {
       customer_external_id: string | null
       updated_fields: components['schemas']['CustomerUpdatedFields']
     }
-    /**
-     * CustomerWallet
-     * @description A wallet represents your balance with an organization.
-     *
-     *     You can top-up your wallet and use the balance to pay for usage.
-     */
-    CustomerWallet: {
-      /**
-       * Id
-       * Format: uuid4
-       * @description The ID of the object.
-       */
-      id: string
-      /**
-       * Created At
-       * Format: date-time
-       * @description Creation timestamp of the object.
-       * @example 2026-01-01T00:00:00.000000Z
-       */
-      created_at: string
-      /**
-       * Modified At
-       * @description Last modification timestamp of the object.
-       */
-      modified_at: string | null
-      /**
-       * Customer Id
-       * Format: uuid4
-       * @description The ID of the customer that owns the wallet.
-       * @example 992fae2a-2a17-4b7a-8d9e-e287cf90131b
-       */
-      customer_id: string
-      /**
-       * Balance
-       * @description The current balance of the wallet, in cents.
-       * @example 5000
-       */
-      balance: number
-      /**
-       * Currency
-       * @description The currency of the wallet.
-       * @example usd
-       */
-      currency: string
-    }
-    /**
-     * CustomerWalletSortProperty
-     * @enum {string}
-     */
-    CustomerWalletSortProperty:
-      | 'created_at'
-      | '-created_at'
-      | 'balance'
-      | '-balance'
     /** CutoverNotStarted */
     CutoverNotStarted: {
       /**
@@ -28976,12 +28882,6 @@ export interface components {
     ListResource_CustomerSubscription_: {
       /** Items */
       items: components['schemas']['CustomerSubscription'][]
-      pagination: components['schemas']['Pagination']
-    }
-    /** ListResource[CustomerWallet] */
-    ListResource_CustomerWallet_: {
-      /** Items */
-      items: components['schemas']['CustomerWallet'][]
       pagination: components['schemas']['Pagination']
     }
     /** ListResource[Customer] */
@@ -34693,12 +34593,6 @@ export interface components {
        * @default false
        */
       issue_funding_enabled: boolean
-      /**
-       * Wallets Enabled
-       * @description If this organization has Wallets enabled
-       * @default false
-       */
-      wallets_enabled: boolean
       /**
        * Checkout Localization Enabled
        * @description If this organization has checkout localization enabled
@@ -45399,7 +45293,7 @@ export interface components {
      * WalletType
      * @enum {string}
      */
-    WalletType: 'usage' | 'billing'
+    WalletType: 'billing'
     /**
      * WebhookBenefitCreatedPayload
      * @description Sent when a new benefit is created.
@@ -52698,83 +52592,6 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['RevokeNotAllowed']
-        }
-      }
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['HTTPValidationError']
-        }
-      }
-    }
-  }
-  'customer_portal:wallets:list': {
-    parameters: {
-      query?: {
-        /** @description Page number, defaults to 1. */
-        page?: number
-        /** @description Size of a page, defaults to 10. Maximum is 100. */
-        limit?: number
-        /** @description Sorting criterion. Several criteria can be used simultaneously and will be applied in order. Add a minus sign `-` before the criteria name to sort by descending order. */
-        sorting?: components['schemas']['CustomerWalletSortProperty'][] | null
-      }
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ListResource_CustomerWallet_']
-        }
-      }
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['HTTPValidationError']
-        }
-      }
-    }
-  }
-  'customer_portal:wallets:get': {
-    parameters: {
-      query?: never
-      header?: never
-      path: {
-        /** @description The wallet ID. */
-        id: string
-      }
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['CustomerWallet']
-        }
-      }
-      /** @description Wallet not found. */
-      404: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ResourceNotFound']
         }
       }
       /** @description Validation Error */
@@ -78978,9 +78795,6 @@ export const customerTypeValues: ReadonlyArray<
 export const customerUpdatedEventNameValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['CustomerUpdatedEvent']['name']
 > = ['customer.updated']
-export const customerWalletSortPropertyValues: ReadonlyArray<
-  FlattenedDeepRequired<components>['schemas']['CustomerWalletSortProperty']
-> = ['created_at', '-created_at', 'balance', '-balance']
 export const discountDurationValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['DiscountDuration']
 > = ['once', 'forever', 'repeating']
@@ -81903,7 +81717,7 @@ export const walletSortPropertyValues: ReadonlyArray<
 > = ['created_at', '-created_at', 'balance', '-balance']
 export const walletTypeValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['WalletType']
-> = ['usage', 'billing']
+> = ['billing']
 export const webhookEndpointCreateApi_versionValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['WebhookEndpointCreate']['api_version']
 > = ['2026-04', '2026-10', '2027-01']

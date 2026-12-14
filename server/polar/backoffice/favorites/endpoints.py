@@ -1,4 +1,5 @@
 import json
+import re
 from collections.abc import Sequence
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -35,7 +36,8 @@ STAR_PATH = (
 
 
 def _validate_path(path: str) -> str:
-    if not path.startswith("/") or path.startswith("//"):
+    as_browser_reads_it = re.sub(r"[\t\n\r]", "", path).replace("\\", "/")
+    if not as_browser_reads_it.startswith("/") or as_browser_reads_it.startswith("//"):
         raise HTTPException(status_code=400, detail="Invalid path")
     return path
 

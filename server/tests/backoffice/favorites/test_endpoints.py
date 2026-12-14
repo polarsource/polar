@@ -118,7 +118,14 @@ class TestFavorites:
         assert "icon-star" in items["Somewhere"]
 
     @pytest.mark.parametrize(
-        "path", ["https://evil.example", "//evil.example", "javascript:alert(1)"]
+        "path",
+        [
+            "https://evil.example",
+            "//evil.example",
+            "javascript:alert(1)",
+            "/\\evil.example",
+            "/\t/evil.example",
+        ],
     )
     async def test_rejects_paths_outside_the_backoffice(
         self, backoffice_client: httpx2.AsyncClient, path: str

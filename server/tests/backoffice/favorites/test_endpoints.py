@@ -136,15 +136,20 @@ class TestFavorites:
 
         assert response.status_code == 400
 
+    @pytest.mark.parametrize("query", ["", "?return_to=/backoffice/organizations/"])
     async def test_marks_cases_with_unread_activity(
         self,
         backoffice_client: httpx2.AsyncClient,
         save_fixture: SaveFixture,
         organization: Organization,
         backoffice_user: BackofficeUser,
+        query: str,
     ) -> None:
         case = await create_appeal_case(save_fixture, organization)
-        path = backoffice_app.url_path_for("support_cases:detail", case_id=str(case.id))
+        path = (
+            backoffice_app.url_path_for("support_cases:detail", case_id=str(case.id))
+            + query
+        )
         await backoffice_client.post(
             "/favorites/toggle", data={"path": path, "title": "Acme Inc. · Cases"}
         )

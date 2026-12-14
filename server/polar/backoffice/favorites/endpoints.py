@@ -1,5 +1,6 @@
 import json
 import re
+from collections import defaultdict
 from collections.abc import Sequence
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -115,17 +116,18 @@ async def _unread_paths(
     case_prefix = urlsplit(
         str(request.url_for("support_cases:detail", case_id="x"))
     ).path.removesuffix("x")
-    case_ids: dict[UUID, str] = {}
+    case_keys: defaultdict[UUID, list[str]] = defaultdict(list)
     for favorite in favorites:
-        if favorite.key.startswith(case_prefix):
+        path = urlsplit(favorite.key).path
+        if path.startswith(case_prefix):
             try:
-                case_ids[UUID(favorite.key.removeprefix(case_prefix))] = favorite.key
+                case_keys[UUID(path.removeprefix(case_prefix))].append(favorite.key)
             except ValueError:
                 continue
-    if not case_ids:
+    if not case_keys:
         return set()
-    result = await session.execute(unread_case_ids(list(case_ids), user_id))
-    return {case_ids[case_id] for case_id in result.scalars()}
+    result = await session.execute(unread_case_ids(list(case_keys), user_id))
+    return {key for case_id in result.scalars() for key in case_keys[case_id]}
 
 
 async def render_favorites(

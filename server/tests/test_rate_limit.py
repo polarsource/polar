@@ -1,4 +1,7 @@
+from datetime import timedelta
+
 import pytest
+import time_machine
 from httpx2 import ASGITransport, AsyncClient
 from pytest_mock import MockerFixture
 from starlette.responses import Response
@@ -192,7 +195,16 @@ class TestMiddleware:
             ):
                 response = await client.post(path)
                 statuses.append(response.status_code)
+            with time_machine.travel(timedelta(minutes=2)):
+                invite = await client.post("/v1/organizations/org-1/members/invite")
+                seats = await client.get("/v1/customer-seats")
+                products = await client.get("/v1/products/")
+
         assert statuses == [204] * 6 + [429]
+        assert response.headers["retry-after"] == "900"
+        assert invite.status_code == 429
+        assert seats.status_code == 204
+        assert products.status_code == 204
 
     def test_app_middleware_order(self, mocker: MockerFixture, redis: Redis) -> None:
         mocker.patch("polar.app.settings.is_testing", return_value=False)

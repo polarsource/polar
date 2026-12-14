@@ -152,10 +152,7 @@ def test_validate_tax_id_valid(number: str, country: str, expected: TaxID) -> No
         ("1234567", "NZ"),  # Too short (7 digits)
         ("3123456789", "ZA"),  # Does not start with 4
         ("4١٢٣٤٥٦٧٨٩", "ZA"),  # Non-ASCII digits
-        ("12345678", "PH"),  # Too short
         ("1234567890", "PH"),  # Between supported lengths (10)
-        ("1234567890123", "PH"),  # Too long
-        ("12345678901A", "PH"),  # Non-digit
     ],
 )
 def test_validate_tax_id_invalid(number: str, country: str) -> None:

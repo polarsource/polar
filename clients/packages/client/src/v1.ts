@@ -51783,6 +51783,15 @@ export interface operations {
           'application/json': components['schemas']['CustomerOrder']
         }
       }
+      /** @description The organization can't renew subscriptions. */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PaymentNotReady']
+        }
+      }
       /** @description Validation Error */
       422: {
         headers: {
@@ -51912,6 +51921,15 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['PaymentError']
+        }
+      }
+      /** @description The organization can't accept this payment. */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PaymentNotReady']
         }
       }
       /** @description Order not found. */

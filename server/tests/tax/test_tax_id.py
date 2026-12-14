@@ -104,6 +104,9 @@ from polar.tax.tax_id import (
         # ZA VAT: 10 digits starting with 4
         ("4123456789", "ZA", ("4123456789", TaxIDFormat.za_vat)),
         ("412 345 6789", "ZA", ("4123456789", TaxIDFormat.za_vat)),
+        # UA VAT: 12-digit individual tax number (IPN)
+        ("123456789012", "UA", ("123456789012", TaxIDFormat.ua_vat)),
+        ("1234 5678 9012", "UA", ("123456789012", TaxIDFormat.ua_vat)),
     ],
 )
 def test_validate_tax_id_valid(number: str, country: str, expected: TaxID) -> None:
@@ -146,6 +149,7 @@ def test_validate_tax_id_valid(number: str, country: str, expected: TaxID) -> No
         ("1234567", "NZ"),  # Too short (7 digits)
         ("3123456789", "ZA"),  # Does not start with 4
         ("4١٢٣٤٥٦٧٨٩", "ZA"),  # Non-ASCII digits
+        ("12345678901", "UA"),  # Too short
     ],
 )
 def test_validate_tax_id_invalid(number: str, country: str) -> None:

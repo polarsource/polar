@@ -107,6 +107,14 @@ class TestSearch:
             )
             assert link in response.text, query
             assert organization.display_name in response.text, query
+            assert ">Ready<" in response.text, query
+
+        payout_account.is_payouts_enabled = False
+        await save_fixture(payout_account)
+        response = await backoffice_client.get(
+            "/command-palette/search", params={"q": "acct_1abcdef"}
+        )
+        assert ">Under review<" in response.text
 
     async def test_no_match(self, backoffice_client: httpx2.AsyncClient) -> None:
         for query in (str(uuid.uuid4()), "zz", "nothing-is-called-this"):

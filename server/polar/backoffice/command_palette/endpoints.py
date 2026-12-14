@@ -163,9 +163,7 @@ def _render_payout_accounts(
             str(request.url_for("payout_accounts:get", id=payout_account.id)),
             "landmark",
             payout_account.email or payout_account.stripe_id or str(payout_account.id),
-            "Payouts enabled"
-            if payout_account.is_payout_ready
-            else "Payouts not enabled",
+            _humanize(payout_account.status),
             details=(
                 payout_account.stripe_id if payout_account.email else None,
                 payout_account.country,

@@ -3,6 +3,7 @@ import uuid
 import pytest
 from httpx2 import AsyncClient
 
+from polar.kit.versioning import APIVersion
 from polar.models import (
     Customer,
     Member,
@@ -15,6 +16,7 @@ from polar.models.customer import CustomerType
 from polar.models.member import MemberRole
 from polar.models.member_session import MEMBER_SESSION_TOKEN_PREFIX
 from polar.models.user_organization import OrganizationRole
+from polar.version import V2026_10, V2027_01
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
@@ -405,6 +407,7 @@ class TestCreate:
         assert json["token"].startswith(MEMBER_SESSION_TOKEN_PREFIX)
         assert json["customer_id"] == str(customer.id)
 
+    @pytest.mark.api_version(V2026_10, V2027_01)
     @pytest.mark.auth(
         AuthSubjectFixture(subject="user"),
         AuthSubjectFixture(subject="organization"),
@@ -445,6 +448,60 @@ class TestCreate:
         json = response.json()
         assert json["token"].startswith(MEMBER_SESSION_TOKEN_PREFIX)
         assert json["customer_id"] == str(customer.id)
+
+    @pytest.mark.api_version(V2026_10, V2027_01)
+    @pytest.mark.auth
+    @pytest.mark.parametrize(
+        ("fields", "conflict"),
+        [
+            (
+                {"customer_id", "external_customer_id"},
+                "customer_id and external_customer_id",
+            ),
+            (
+                {"customer_id", "member_id", "external_member_id"},
+                "member_id and external_member_id",
+            ),
+        ],
+    )
+    async def test_polar_and_external_id_of_same_entity(
+        self,
+        fields: set[str],
+        conflict: str,
+        api_version: APIVersion,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        organization: Organization,
+        customer_external_id: Customer,
+    ) -> None:
+        organization.feature_settings = {"member_model_enabled": True}
+        await save_fixture(organization)
+        member = Member(
+            customer_id=customer_external_id.id,
+            organization_id=organization.id,
+            email="member@example.com",
+            role=MemberRole.member,
+            external_id="ext_member_123",
+        )
+        await save_fixture(member)
+        body = {
+            "customer_id": str(customer_external_id.id),
+            "external_customer_id": customer_external_id.external_id,
+            "member_id": str(member.id),
+            "external_member_id": member.external_id,
+        }
+
+        response = await client.post(
+            "/v1/customer-sessions/",
+            json={key: value for key, value in body.items() if key in fields},
+        )
+
+        if api_version == V2027_01:
+            assert response.status_code == 422
+            assert conflict in response.json()["detail"][0]["msg"]
+        else:
+            assert response.status_code == 201
 
     @pytest.mark.auth(
         AuthSubjectFixture(subject="user"),

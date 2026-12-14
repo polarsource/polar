@@ -659,6 +659,33 @@ class TestCreateSubscription:
 
         assert response.status_code == 422
 
+    @pytest.mark.api_version(V2026_10, V2027_01)
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_customer_id_and_external_customer_id(
+        self,
+        client: AsyncClient,
+        api_version: APIVersion,
+        product_recurring_free_price: Product,
+        customer_external_id: Customer,
+    ) -> None:
+        response = await client.post(
+            "/v1/subscriptions/",
+            json={
+                "product_id": str(product_recurring_free_price.id),
+                "customer_id": str(customer_external_id.id),
+                "external_customer_id": customer_external_id.external_id,
+            },
+        )
+
+        if api_version == V2027_01:
+            assert response.status_code == 422
+            assert (
+                "customer_id and external_customer_id"
+                in response.json()["detail"][0]["msg"]
+            )
+        else:
+            assert response.status_code == 201
+
     @pytest.mark.api_version(V2026_10)
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_external_product_id_before_2027_01(

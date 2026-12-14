@@ -16702,7 +16702,7 @@ export interface components {
       allow_trial: boolean
       /**
        * Customer Id
-       * @description ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer.
+       * @description ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer. Can't be combined with `external_customer_id`.
        */
       customer_id?: string | null
       /**
@@ -16713,7 +16713,7 @@ export interface components {
       is_business_customer: boolean
       /**
        * External Customer Id
-       * @description ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set.
+       * @description ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set. Can't be combined with `customer_id`.
        */
       external_customer_id?: string | null
       /** Customer Name */
@@ -16885,7 +16885,7 @@ export interface components {
       allow_trial: boolean
       /**
        * Customer Id
-       * @description ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer.
+       * @description ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer. Can't be combined with `external_customer_id`.
        */
       customer_id?: string | null
       /**
@@ -16896,7 +16896,7 @@ export interface components {
       is_business_customer: boolean
       /**
        * External Customer Id
-       * @description ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set.
+       * @description ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set. Can't be combined with `customer_id`.
        */
       external_customer_id?: string | null
       /** Customer Name */
@@ -23751,12 +23751,12 @@ export interface components {
     CustomerSessionCustomerExternalIDCreate: {
       /**
        * Member Id
-       * @description ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers.
+       * @description ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers. Can't be combined with `external_member_id`.
        */
       member_id?: string | null
       /**
        * External Member Id
-       * @description External ID of the member to create a session for. Alternative to `member_id`.
+       * @description External ID of the member to create a session for. Alternative to `member_id`. Can't be combined with it. Works with either `customer_id` or `external_customer_id`: the member must belong to that customer.
        */
       external_member_id?: string | null
       /**
@@ -23767,7 +23767,7 @@ export interface components {
       return_url?: string | null
       /**
        * External Customer Id
-       * @description External ID of the customer to create a session for.
+       * @description External ID of the customer to create a session for. Can't be combined with `customer_id`.
        */
       external_customer_id: string
     }
@@ -23778,12 +23778,12 @@ export interface components {
     CustomerSessionCustomerIDCreate: {
       /**
        * Member Id
-       * @description ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers.
+       * @description ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers. Can't be combined with `external_member_id`.
        */
       member_id?: string | null
       /**
        * External Member Id
-       * @description External ID of the member to create a session for. Alternative to `member_id`.
+       * @description External ID of the member to create a session for. Alternative to `member_id`. Can't be combined with it. Works with either `customer_id` or `external_customer_id`: the member must belong to that customer.
        */
       external_member_id?: string | null
       /**
@@ -23795,7 +23795,7 @@ export interface components {
       /**
        * Customer Id
        * Format: uuid4
-       * @description ID of the customer to create a session for.
+       * @description ID of the customer to create a session for. Can't be combined with `external_customer_id`.
        */
       customer_id: string
     }
@@ -26895,12 +26895,12 @@ export interface components {
       /**
        * Customer Id
        * Format: uuid4
-       * @description ID of the customer in your Polar organization associated with the event.
+       * @description ID of the customer in your Polar organization associated with the event. Can't be combined with `external_customer_id` or `external_member_id`.
        */
       customer_id: string
       /**
        * Member Id
-       * @description ID of the member within the customer's organization who performed the action. Used for member-level attribution in B2B.
+       * @description ID of the member within the customer's organization who performed the action. Used for member-level attribution in B2B. Can't be combined with `external_customer_id` or `external_member_id`.
        */
       member_id?: string | null
     }
@@ -26949,12 +26949,12 @@ export interface components {
       metadata?: components['schemas']['EventMetadataInput']
       /**
        * External Customer Id
-       * @description ID of the customer in your system associated with the event.
+       * @description ID of the customer in your system associated with the event. Can't be combined with `customer_id` or `member_id`.
        */
       external_customer_id: string
       /**
        * External Member Id
-       * @description ID of the member in your system within the customer's organization who performed the action. Used for member-level attribution in B2B.
+       * @description ID of the member in your system within the customer's organization who performed the action. Used for member-level attribution in B2B. Can't be combined with `customer_id` or `member_id`.
        */
       external_member_id?: string | null
     }
@@ -41619,7 +41619,7 @@ export interface components {
       /**
        * Customer Id
        * Format: uuid4
-       * @description The ID of the customer to create the subscription for.
+       * @description The ID of the customer to create the subscription for. Can't be combined with `external_customer_id`.
        * @example 992fae2a-2a17-4b7a-8d9e-e287cf90131b
        */
       customer_id: string
@@ -41699,7 +41699,7 @@ export interface components {
       currency?: components['schemas']['PresentmentCurrency']
       /**
        * External Customer Id
-       * @description The ID of the customer in your system to create the subscription for. It must already exist in Polar.
+       * @description The ID of the customer in your system to create the subscription for. It must already exist in Polar. Can't be combined with `customer_id`.
        */
       external_customer_id: string
     }

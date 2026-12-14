@@ -69,6 +69,9 @@ from polar.tax.tax_id import (
         ("4030000375897", "MK", ("4030000375897", TaxIDFormat.mk_vat)),
         ("MK4057009501106", "MK", ("4057009501106", TaxIDFormat.mk_vat)),
         ("МК 4020990116747", "MK", ("4020990116747", TaxIDFormat.mk_vat)),
+        # MY SST: letter, 2 digits, 4 digits (year and month), 8 digits
+        ("W10-1808-32000001", "MY", ("W10-1808-32000001", TaxIDFormat.my_sst)),
+        ("W10180832000001", "MY", ("W10-1808-32000001", TaxIDFormat.my_sst)),
         ("123456789", "GE", ("123456789", TaxIDFormat.ge_vat)),
         ("GE123456789", "GE", ("123456789", TaxIDFormat.ge_vat)),
         ("ge123456789", "GE", ("123456789", TaxIDFormat.ge_vat)),
@@ -142,6 +145,7 @@ def test_validate_tax_id_valid(number: str, country: str, expected: TaxID) -> No
         ("179321315001", "EC"),  # too short
         ("2593213150001", "EC"),  # invalid province code (25)
         ("4030000375890", "MK"),  # Wrong check digit
+        ("W1018083200000", "MY"),  # SST number too short
         ("12345678", "GE"),  # Too short
         ("1234567890", "GE"),  # Between supported lengths (10)
         ("123456789012", "GE"),  # Too long

@@ -207,6 +207,18 @@ async def create_subscription_order(
         ):
             return
 
+    if subscription.revoked and order_reason in {
+        OrderBillingReasonInternal.subscription_cycle,
+        OrderBillingReasonInternal.subscription_cycle_after_trial,
+    }:
+        log.info(
+            "Skipping renewal order for revoked subscription",
+            subscription_id=subscription.id,
+            status=subscription.status,
+            order_reason=order_reason,
+        )
+        return
+
     # Only differs on cancel orders, for legacy's created_at filter: remove with legacy billing.
     reducer_cutoff = billing_cutoff
 

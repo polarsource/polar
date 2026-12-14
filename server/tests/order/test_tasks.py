@@ -177,6 +177,44 @@ class TestCreateSubscriptionOrder:
         expected = settings.SUBSCRIPTION_ORDER_GRACE_PERIOD - timedelta(minutes=5)
         assert 0 < delay <= expected.total_seconds() * 1000
 
+    @pytest.mark.parametrize("force", [False, True])
+    @pytest.mark.parametrize(
+        "order_reason",
+        [
+            OrderBillingReasonInternal.subscription_cycle,
+            OrderBillingReasonInternal.subscription_cycle_after_trial,
+        ],
+    )
+    @pytest.mark.parametrize(
+        "status", [SubscriptionStatus.canceled, SubscriptionStatus.unpaid]
+    )
+    async def test_skips_renewal_of_subscription_revoked_during_grace_period(
+        self,
+        order_reason: OrderBillingReasonInternal,
+        status: SubscriptionStatus,
+        force: bool,
+        save_fixture: SaveFixture,
+        product: Product,
+        organization: Organization,
+        mocker: MockerFixture,
+    ) -> None:
+        customer = await create_customer(save_fixture, organization=organization)
+        subscription = await create_subscription(
+            save_fixture, product=product, customer=customer, status=status
+        )
+        cutoff = (
+            utc_now() - settings.SUBSCRIPTION_ORDER_GRACE_PERIOD - timedelta(minutes=1)
+        )
+        create_order_mock = mocker.patch.object(
+            order_service, "create_subscription_order", new=AsyncMock()
+        )
+
+        await create_subscription_order(
+            subscription.id, order_reason, cutoff.isoformat(), force=force
+        )
+
+        create_order_mock.assert_not_awaited()
+
 
 @pytest.mark.anyio
 class TestCreateMeterCycleOrder:

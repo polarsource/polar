@@ -1,3 +1,4 @@
+import { hasCatalogVersioning } from '@/utils/catalog'
 import { useGrantsForBenefit } from '@/hooks/queries/benefits'
 import { useCatalog, useLiveCatalog } from '@/hooks/queries/catalogs'
 import { DraftVersionBanner } from '@/components/Products/DraftVersionBanner'
@@ -37,18 +38,15 @@ export const BenefitVersionBanner = ({
   organization: schemas['Organization']
   benefit: schemas['Benefit']
 }) => {
-  const managedAsCode =
-    organization.feature_settings?.config_as_code_enabled ?? false
-  const { data: liveCatalog } = useLiveCatalog(organization.id, managedAsCode)
+  const versioned = hasCatalogVersioning(organization)
+  const { data: liveCatalog } = useLiveCatalog(organization.id, versioned)
   const { data: liveVersion } = useCatalog(liveCatalog?.id)
-  const { data: catalog } = useCatalog(
-    managedAsCode ? benefit.catalog_id : null,
-  )
+  const { data: catalog } = useCatalog(versioned ? benefit.catalog_id : null)
   const current = liveVersion?.benefits.find(
     ({ external_id }) => external_id === benefit.external_id,
   )
 
-  if (managedAsCode && catalog?.status === 'draft' && !benefit.is_current) {
+  if (versioned && catalog?.status === 'draft' && !benefit.is_current) {
     return (
       <DraftVersionBanner
         organization={organization}
@@ -63,7 +61,7 @@ export const BenefitVersionBanner = ({
     )
   }
 
-  if (managedAsCode && liveVersion && !current && benefit.external_id) {
+  if (versioned && liveVersion && !current && benefit.external_id) {
     return (
       <RemovedItemBanner
         organization={organization}
@@ -73,7 +71,7 @@ export const BenefitVersionBanner = ({
     )
   }
 
-  if (!managedAsCode || !current || current.benefit_id === benefit.id) {
+  if (!versioned || !current || current.benefit_id === benefit.id) {
     return null
   }
 

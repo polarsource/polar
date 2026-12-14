@@ -17,6 +17,8 @@ from polar.authz.service import (
 )
 from polar.authz.types import AccessibleOrganizationID
 from polar.benefit.service import benefit as benefit_service
+from polar.catalog.copy import copied_columns
+from polar.catalog.members import catalog_members as catalog_members_service
 from polar.catalog.repository import CatalogRepository
 from polar.checkout_link.repository import CheckoutLinkRepository
 from polar.custom_field.service import custom_field as custom_field_service
@@ -104,6 +106,20 @@ class ProductNotDeletable(ProductError):
 class _SavepointRollback(Exception):
     """Sentinel used to trigger a nested savepoint rollback while accumulating
     validation errors, without changing the observable control flow."""
+
+
+def _price_copies(product: Product, version: Product) -> dict[uuid.UUID, uuid.UUID]:
+    """The price of `version` that still equals each price of `product`."""
+    remaining = list(version.prices)
+    copies: dict[uuid.UUID, uuid.UUID] = {}
+    for price in product.prices:
+        columns = copied_columns(price)
+        for candidate in remaining:
+            if type(candidate) is type(price) and copied_columns(candidate) == columns:
+                copies[price.id] = candidate.id
+                remaining.remove(candidate)
+                break
+    return copies
 
 
 class ProductService:
@@ -375,6 +391,11 @@ class ProductService:
         )
         if not declarative_config and organization.is_config_as_code_enabled:
             raise DeclarativeConfigManaged()
+        in_draft = (
+            not declarative_config
+            and organization.is_catalog_versioning_enabled
+            and isinstance(create_schema.external_id, str)
+        )
 
         await CatalogRepository.from_session(session).lock(organization.id)
         if (
@@ -422,6 +443,7 @@ class ProductService:
                 product_benefits=[],
                 product_medias=[],
                 attached_custom_fields=[],
+                is_current=not in_draft,
                 **create_schema.model_dump(
                     exclude={
                         "organization_id",
@@ -484,7 +506,10 @@ class ProductService:
 
         await session.flush()
 
-        if notify:
+        if in_draft:
+            await catalog_members_service.add_to_draft(session, organization, product)
+            self._enqueue_organization_review(product)
+        elif notify:
             await self.notify_created(session, product)
 
         return product
@@ -498,11 +523,39 @@ class ProductService:
         *,
         declarative_config: bool = False,
     ) -> Product:
+        """In a versioned catalog the change goes to the product's row in the
+        draft, which is returned. Archiving takes the product out of the
+        draft's catalog instead."""
         await assert_resource_permission(
             session, auth_subject, product, OrganizationPermission.products_manage
         )
+        in_draft = False
         if not declarative_config:
             await assert_catalog_editable(session, product.organization_id)
+            if (
+                update_schema.is_archived is True
+                and await catalog_members_service.remove_from_draft(
+                    session, product.organization, product
+                )
+            ):
+                return product
+            version, in_draft = await catalog_members_service.draft_row(
+                session, product.organization, product
+            )
+            if version is not product and update_schema.prices is not MISSING:
+                # The update names the prices it keeps by their ID on `product`.
+                price_ids = _price_copies(product, version)
+                update_schema = update_schema.model_copy(
+                    update={
+                        "prices": [
+                            ExistingProductPrice(id=price_ids.get(price.id, price.id))
+                            if isinstance(price, ExistingProductPrice)
+                            else price
+                            for price in update_schema.prices
+                        ]
+                    }
+                )
+            product = version
 
         errors: list[ValidationError] = []
 
@@ -710,7 +763,12 @@ class ProductService:
 
         await session.refresh(product, {"prices", "all_prices"})
 
-        await self.notify_updated(session, product)
+        if in_draft:
+            await catalog_members_service.add_to_draft(
+                session, product.organization, product
+            )
+        else:
+            await self.notify_updated(session, product)
         self._enqueue_organization_review(product)
 
         return product
@@ -726,12 +784,19 @@ class ProductService:
         declarative_config: bool = False,
     ) -> tuple[Product, set[Benefit], set[Benefit]]:
         """``notify=False`` skips the ``product.updated`` webhook, for a product
-        whose ``product.created`` is still to be sent."""
+        whose ``product.created`` is still to be sent.
+
+        In a versioned catalog the change goes to the product's row in the
+        draft, which is returned."""
         await assert_resource_permission(
             session, auth_subject, product, OrganizationPermission.products_manage
         )
+        in_draft = False
         if not declarative_config:
             await assert_catalog_editable(session, product.organization_id)
+            product, in_draft = await catalog_members_service.draft_row(
+                session, product.organization, product
+            )
 
         previous_benefits = set(product.benefits)
         new_benefits: set[Benefit] = set()
@@ -814,7 +879,11 @@ class ProductService:
             # risk profile, so it does not warrant a review.
             self._enqueue_organization_review(product)
 
-        if notify:
+        if in_draft:
+            await catalog_members_service.add_to_draft(
+                session, product.organization, product
+            )
+        elif notify:
             await self.notify_updated(session, product)
 
         return product, added_benefits, deleted_benefits

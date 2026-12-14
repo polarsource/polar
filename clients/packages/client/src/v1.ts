@@ -6787,7 +6787,7 @@ export interface paths {
     }
     /**
      * List Catalogs
-     * @description List the catalogs of organizations using config as code, newest first.
+     * @description List the catalogs of organizations with versioned catalogs, newest first.
      *
      *     **Scopes**: `catalogs:read` `catalogs:write`
      */
@@ -34696,6 +34696,12 @@ export interface components {
        * @default false
        */
       config_as_code_enabled: boolean
+      /**
+       * Catalog Versioning Enabled
+       * @description If changes to this organization's products, benefits and meters create new versions, published as catalogs. Config as code implies it.
+       * @default false
+       */
+      catalog_versioning_enabled: boolean
       /**
        * Reducer Billing Enabled
        * @description If this organization's metered usage is billed from the reducer instead of the legacy billing entries.
@@ -68922,7 +68928,7 @@ export interface operations {
             | components['schemas']['CatalogMigrationPreview']
         }
       }
-      /** @description You can't move this organization's subscriptions, or it doesn't use config as code. */
+      /** @description You can't move this organization's subscriptions, or it doesn't version its catalog. */
       403: {
         headers: {
           [name: string]: unknown
@@ -69091,7 +69097,7 @@ export interface operations {
           'application/json': components['schemas']['CatalogOutdatedSummary']
         }
       }
-      /** @description You can't read this organization's subscriptions, or it doesn't use config as code. */
+      /** @description You can't read this organization's subscriptions, or it doesn't version its catalog. */
       403: {
         headers: {
           [name: string]: unknown

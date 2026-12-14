@@ -1,10 +1,8 @@
 'use client'
 
 import { DetailCell, DetailGrid } from '@/components/Orders/OrderSection'
-import {
-  ProductVersionLink,
-  showsProductVersion,
-} from '@/components/Products/ProductVersion'
+import { ProductVersionLink } from '@/components/Products/ProductVersion'
+import { hasCatalogVersioning } from '@/utils/catalog'
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
 import { Text } from '@polar-sh/orbit'
@@ -155,7 +153,7 @@ export const SubscriptionDetailsGrid = ({
               </Link>
             }
           />
-          {showsProductVersion(organization) && (
+          {hasCatalogVersioning(organization) && (
             <DetailCell
               label="Version"
               value={

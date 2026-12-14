@@ -1,5 +1,6 @@
 'use client'
 
+import { hasCatalogVersioning } from '@/utils/catalog'
 import { ArrowBack } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import {
@@ -47,7 +48,7 @@ export const OrganizationNavigation = ({
     return <SettingsNavigation organization={organization} />
   }
 
-  if (organization.feature_settings?.config_as_code_enabled) {
+  if (hasCatalogVersioning(organization)) {
     return <CatalogNavigation organization={organization} />
   }
 

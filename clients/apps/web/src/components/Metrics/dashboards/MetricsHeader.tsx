@@ -1,5 +1,6 @@
 'use client'
 
+import { hasCatalogVersioning } from '@/utils/catalog'
 import DateRangePicker from '@/components/Metrics/DateRangePicker'
 import IntervalPicker, {
   getNextValidInterval,
@@ -58,8 +59,7 @@ export function MetricsHeader({
     [interval, setStartDate, setEndDate, setInterval],
   )
 
-  const filterByExternalId =
-    !!organization.feature_settings?.config_as_code_enabled && !productId
+  const filterByExternalId = hasCatalogVersioning(organization) && !productId
 
   const onProductSelect = (value: string[]) => {
     const selected = value.length > 0 ? value : null

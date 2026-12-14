@@ -1,3 +1,4 @@
+import { hasCatalogVersioning } from '@/utils/catalog'
 import { getQueryClient } from '@/utils/api/query'
 import { api } from '@/utils/client'
 import { schemas, unwrap } from '@polar-sh/client'
@@ -56,7 +57,7 @@ export const useCatalogVersionLabels = (
       )
     },
     retry: defaultRetry,
-    enabled: !!organization.feature_settings?.config_as_code_enabled,
+    enabled: hasCatalogVersioning(organization),
   })
 
 export const useCatalog = (id: string | null | undefined) =>

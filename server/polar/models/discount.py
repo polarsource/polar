@@ -115,7 +115,7 @@ class Discount(MetadataMixin, RecordModel):
     def applies_to_product(self, product: "Product") -> bool:
         if len(self.products) == 0 or product in self.products:
             return True
-        if not self.organization.is_config_as_code_enabled:
+        if not self.organization.is_catalog_versioning_enabled:
             return False
         # Restricting a product also covers its other catalog versions
         return product.external_id is not None and product.external_id in {

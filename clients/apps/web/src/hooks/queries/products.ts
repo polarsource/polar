@@ -1,3 +1,4 @@
+import { hasCatalogVersioning } from '@/utils/catalog'
 import { getQueryClient } from '@/utils/api/query'
 import { runBulk } from '@/utils/bulk'
 import { api } from '@/utils/client'
@@ -275,7 +276,7 @@ export const useCurrentProductIds = (
   organization: schemas['Organization'],
   productIds: string[],
 ) => {
-  const enabled = !!organization.feature_settings?.config_as_code_enabled
+  const enabled = hasCatalogVersioning(organization)
   const savedQuery = useSelectedProducts(
     { id: enabled ? productIds : [] },
     { includeArchived: true },

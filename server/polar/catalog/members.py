@@ -3,11 +3,18 @@ import json
 import uuid
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, cast
+
+from sqlalchemy.orm import undefer
+from sqlalchemy.orm.attributes import set_committed_value
 
 from polar.benefit.repository import BenefitRepository
+from polar.benefit.strategies.meter_credit.properties import (
+    BenefitMeterCreditProperties,
+)
 from polar.custom_field.repository import CustomFieldRepository
 from polar.kit.utils import utc_now
+from polar.meter.exceptions import MeterInUse
 from polar.meter.repository import MeterRepository
 from polar.models import (
     Benefit,
@@ -21,10 +28,15 @@ from polar.models import (
     Organization,
     Product,
 )
+from polar.models.benefit import BenefitType
 from polar.models.catalog import CatalogStatus
+from polar.models.product_price import MeteredPrice
+from polar.models.webhook_endpoint import WebhookEventType
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.product.repository import ProductRepository
+from polar.webhook.service import webhook as webhook_service
 
+from .copy import copy_product, copy_row
 from .repository import (
     CatalogBenefitRepository,
     CatalogCustomFieldRepository,
@@ -125,6 +137,37 @@ class CatalogMembers:
     benefits: dict[str, Benefit] = field(default_factory=dict)
     meters: dict[str, Meter] = field(default_factory=dict)
     custom_fields: dict[str, CustomField] = field(default_factory=dict)
+
+
+type CatalogRow = Product | Benefit | Meter | CustomField
+
+
+def _key(row: CatalogRow) -> str | None:
+    return row.slug if isinstance(row, CustomField) else row.external_id
+
+
+def _members(row: CatalogRow) -> CatalogMembers:
+    key = _key(row)
+    assert key is not None
+    if isinstance(row, Product):
+        return CatalogMembers(products={key: row})
+    if isinstance(row, Benefit):
+        return CatalogMembers(benefits={key: row})
+    if isinstance(row, Meter):
+        return CatalogMembers(meters={key: row})
+    return CatalogMembers(custom_fields={key: row})
+
+
+def _removals(row: CatalogRow) -> CatalogRemovals:
+    key = _key(row)
+    assert key is not None
+    if isinstance(row, Product):
+        return CatalogRemovals(products=[key])
+    if isinstance(row, Benefit):
+        return CatalogRemovals(benefits=[key])
+    if isinstance(row, Meter):
+        return CatalogRemovals(meters=[key])
+    return CatalogRemovals(custom_fields=[key])
 
 
 class CatalogMembersService:
@@ -599,6 +642,403 @@ class CatalogMembersService:
                     catalog=catalog, custom_field=custom_field, slug=slug
                 )
             )
+
+    async def draft_row[M: CatalogRow](
+        self, session: AsyncSession, organization: Organization, row: M
+    ) -> tuple[M, bool]:
+        """The row an API change to `row` is applied to, and whether `add_to_draft`
+        must follow it. A change to the row a key uses now goes to the row the
+        draft made for that key, or else to a new copy of the row."""
+        if not self._is_versioned(organization, row):
+            return row, await self._is_draft_row(session, organization, row)
+        repository = CatalogRepository.from_session(session)
+        await repository.lock(organization.id)
+        draft = await repository.get_draft(organization.id)
+        if draft is not None:
+            existing = await self._get_draft_row(session, organization, draft, row)
+            if existing is not None:
+                return existing, True
+        return await self._copy(session, organization, row), True
+
+    async def add_to_draft(
+        self, session: AsyncSession, organization: Organization, row: CatalogRow
+    ) -> None:
+        """Make the organization's draft list this row for its key, and make
+        the draft's rows reference each other."""
+        await self._update_draft(
+            session, organization, _members(row), CatalogRemovals()
+        )
+
+    async def remove_from_draft(
+        self, session: AsyncSession, organization: Organization, row: CatalogRow
+    ) -> bool:
+        """Take this row's key out of the catalog the organization's draft
+        publishes. False when the catalog doesn't version the row, which the
+        caller then removes itself."""
+        if not self._is_versioned(organization, row) and not await self._is_draft_row(
+            session, organization, row
+        ):
+            return False
+        await self._update_draft(
+            session, organization, CatalogMembers(), _removals(row)
+        )
+        return True
+
+    def _is_versioned(self, organization: Organization, row: CatalogRow) -> bool:
+        """Whether an API change to this row goes to its version in the draft:
+        the row is the one its key uses now."""
+        return (
+            organization.is_catalog_versioning_enabled
+            and _key(row) is not None
+            and row.is_current
+        )
+
+    async def _is_draft_row(
+        self, session: AsyncReadSession, organization: Organization, row: CatalogRow
+    ) -> bool:
+        if (
+            not organization.is_catalog_versioning_enabled
+            or row.is_current
+            or row.catalog_id is None
+            or _key(row) is None
+        ):
+            return False
+        draft = await CatalogRepository.from_session(session).get_draft(organization.id)
+        return draft is not None and draft.id == row.catalog_id
+
+    async def _get_draft_row[M: CatalogRow](
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        draft: Catalog,
+        row: M,
+    ) -> M | None:
+        key = _key(row)
+        assert key is not None
+        existing: CatalogRow | None
+        if isinstance(row, Product):
+            products = await CatalogProductRepository.from_session(
+                session
+            ).get_products_by_external_ids(
+                draft.id,
+                [key],
+                options=(
+                    undefer(Product.is_deletable),
+                    *ProductRepository.from_session(session).get_eager_options(),
+                ),
+            )
+            existing = products[0] if products else None
+        else:
+            members = await self.get_members(session, organization, draft)
+            existing = (
+                members.benefits
+                if isinstance(row, Benefit)
+                else members.meters
+                if isinstance(row, Meter)
+                else members.custom_fields
+            ).get(key)
+            if existing is not None:
+                set_committed_value(existing, "organization", organization)
+        if existing is None or existing.catalog_id != draft.id:
+            return None
+        return cast(M, existing)
+
+    async def _copy[M: CatalogRow](
+        self, session: AsyncSession, organization: Organization, row: M
+    ) -> M:
+        copy: CatalogRow = (
+            copy_product(row)
+            if isinstance(row, Product)
+            else copy_row(row, organization)
+        )
+        session.add(copy)
+        await session.flush()
+        return cast(M, copy)
+
+    async def _update_draft(
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        new: CatalogMembers,
+        removed: CatalogRemovals,
+    ) -> None:
+        """Add these new rows and removals to the organization's draft, on top
+        of what it already changes. A draft left without changes is discarded."""
+        live = await self.get_or_create_live(session, organization)
+        draft = await CatalogRepository.from_session(session).get_draft(organization.id)
+        live_members = await self.get_members(session, organization, live)
+        draft_members = (
+            CatalogMembers()
+            if draft is None
+            else await self.get_members(session, organization, draft)
+        )
+        settings = {} if draft is None else (draft.settings or {})
+
+        def merge[M: Product | Benefit | Meter | CustomField](
+            live_rows: Mapping[str, M],
+            draft_rows: Mapping[str, M],
+            new_rows: Mapping[str, M],
+            dropped: Collection[str],
+        ) -> tuple[dict[str, M], set[str]]:
+            rows = {
+                key: row
+                for key, row in draft_rows.items()
+                if draft is not None
+                and row.catalog_id == draft.id
+                and key not in dropped
+            } | dict(new_rows)
+            gone = set(live_rows) - set(draft_rows) if draft is not None else set()
+            gone |= {key for key in dropped if key in live_rows}
+            return rows, gone - set(rows)
+
+        products, removed_products = merge(
+            live_members.products,
+            draft_members.products,
+            new.products,
+            removed.products,
+        )
+        benefits, removed_benefits = merge(
+            live_members.benefits,
+            draft_members.benefits,
+            new.benefits,
+            removed.benefits,
+        )
+        meters, removed_meters = merge(
+            live_members.meters, draft_members.meters, new.meters, removed.meters
+        )
+        custom_fields, removed_custom_fields = merge(
+            live_members.custom_fields,
+            draft_members.custom_fields,
+            new.custom_fields,
+            removed.custom_fields,
+        )
+        members = CatalogMembers(
+            products=products,
+            benefits=benefits,
+            meters=meters,
+            custom_fields=custom_fields,
+        )
+        removals = CatalogRemovals(
+            products=removed_products,
+            benefits=removed_benefits,
+            meters=removed_meters,
+            custom_fields=removed_custom_fields,
+        )
+        for key in removed.meters:
+            if key in live_members.meters:
+                await self._assert_meter_unused(
+                    session, organization, live_members.meters[key], members, removals
+                )
+        await self._repoint(session, organization, live_members, members, removals)
+        entries = CatalogEntries(
+            products={key: str(row.id) for key, row in products.items()},
+            benefits={key: str(row.id) for key, row in benefits.items()},
+            meters={key: str(row.id) for key, row in meters.items()},
+            custom_fields={key: str(row.id) for key, row in custom_fields.items()},
+        )
+        if not entries and not removals and not settings:
+            if draft is not None:
+                await self.discard_draft(session, draft)
+            return
+        _, version_hash = await self.get_next_version_hash(
+            session, organization, live, entries, removals, settings
+        )
+        assert version_hash is not None
+        await self.save_draft(
+            session, organization, live, members, version_hash, removals, settings
+        )
+        await self._send_draft_webhooks(
+            session, organization, draft_members, members, new
+        )
+
+    async def _send_draft_webhooks(
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        before: CatalogMembers,
+        after: CatalogMembers,
+        changed: CatalogMembers,
+    ) -> None:
+        """Send the webhooks config as code sends for a draft: `created` once
+        for each row the draft gained, `updated` for a row it already had and
+        that changed."""
+        for key, product in after.products.items():
+            previous = before.products.get(key)
+            if previous is None or previous.id != product.id:
+                await webhook_service.send(
+                    session, organization, WebhookEventType.product_created, product
+                )
+            elif key in changed.products:
+                await webhook_service.send(
+                    session, organization, WebhookEventType.product_updated, product
+                )
+        for key, benefit in after.benefits.items():
+            previous_benefit = before.benefits.get(key)
+            if previous_benefit is None or previous_benefit.id != benefit.id:
+                await webhook_service.send(
+                    session, organization, WebhookEventType.benefit_created, benefit
+                )
+            elif key in changed.benefits:
+                await webhook_service.send(
+                    session, organization, WebhookEventType.benefit_updated, benefit
+                )
+
+    async def _assert_meter_unused(
+        self,
+        session: AsyncReadSession,
+        organization: Organization,
+        meter: Meter,
+        rows: CatalogMembers,
+        removals: CatalogRemovals,
+    ) -> None:
+        """Reject removing a live meter that the draft's catalog would still
+        bill or credit."""
+        for product, _ in await ProductRepository.from_session(
+            session
+        ).get_current_by_meters(organization.id, [meter.id]):
+            key = product.external_id
+            if key in removals.products:
+                continue
+            version = rows.products.get(key) if key is not None else None
+            if version is None or any(
+                isinstance(price, MeteredPrice) and price.meter_id == meter.id
+                for price in version.prices
+            ):
+                raise MeterInUse("products")
+        for benefit in await BenefitRepository.from_session(
+            session
+        ).get_current_meter_credits_by_meters(organization.id, [meter.id]):
+            key = benefit.external_id
+            if key in removals.benefits:
+                continue
+            benefit_version = rows.benefits.get(key) if key is not None else None
+            if benefit_version is None or cast(
+                BenefitMeterCreditProperties, benefit_version.properties
+            )["meter_id"] == str(meter.id):
+                raise MeterInUse("benefits")
+
+    async def _repoint(
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        live_members: CatalogMembers,
+        rows: CatalogMembers,
+        removals: CatalogRemovals,
+    ) -> None:
+        """Make the draft's rows reference each other. A live row the draft
+        replaces gives a draft row to each benefit and product that references
+        it, added to `rows`, and those reference the draft's row instead."""
+
+        def replaced[M: Benefit | Meter | CustomField](
+            live_rows: Mapping[str, M], draft_rows: Mapping[str, M]
+        ) -> dict[uuid.UUID, M]:
+            return {
+                live_rows[key].id: row
+                for key, row in draft_rows.items()
+                if key in live_rows and live_rows[key].id != row.id
+            }
+
+        meters = replaced(live_members.meters, rows.meters)
+        if meters:
+            for benefit in await BenefitRepository.from_session(
+                session
+            ).get_current_meter_credits_by_meters(organization.id, list(meters)):
+                key = benefit.external_id
+                if (
+                    key is not None
+                    and key not in rows.benefits
+                    and key not in removals.benefits
+                ):
+                    rows.benefits[key] = await self._copy(
+                        session, organization, benefit
+                    )
+            for benefit in rows.benefits.values():
+                if benefit.type != BenefitType.meter_credit:
+                    continue
+                properties = cast(BenefitMeterCreditProperties, benefit.properties)
+                meter = meters.get(uuid.UUID(properties["meter_id"]))
+                if meter is not None:
+                    benefit.properties = {**properties, "meter_id": str(meter.id)}
+
+        benefits = replaced(live_members.benefits, rows.benefits)
+        custom_fields = replaced(live_members.custom_fields, rows.custom_fields)
+        gone_benefits = {
+            live_members.benefits[key].id
+            for key in removals.benefits
+            if key in live_members.benefits
+        }
+        gone_custom_fields = {
+            live_members.custom_fields[key].id
+            for key in removals.custom_fields
+            if key in live_members.custom_fields
+        }
+        if not (
+            meters or benefits or custom_fields or gone_benefits or gone_custom_fields
+        ):
+            return
+
+        repository = ProductRepository.from_session(session)
+        own = {product.id for product in rows.products.values()}
+        ids = set(own)
+        if benefits or gone_benefits:
+            ids |= {
+                product.id
+                for product in await repository.get_current_by_benefits(
+                    organization.id, [*benefits, *gone_benefits]
+                )
+            }
+        if meters:
+            ids |= {
+                product.id
+                for product, _ in await repository.get_current_by_meters(
+                    organization.id, list(meters)
+                )
+            }
+        if custom_fields or gone_custom_fields:
+            ids |= {
+                product.id
+                for product in await repository.get_current_by_custom_fields(
+                    organization.id, [*custom_fields, *gone_custom_fields]
+                )
+            }
+        for product in await repository.get_all(
+            repository.get_base_statement()
+            .where(Product.id.in_(ids))
+            .options(
+                undefer(Product.is_deletable),
+                *repository.get_eager_options(),
+            )
+        ):
+            if product.id not in own:
+                key = product.external_id
+                if key is None or key in rows.products or key in removals.products:
+                    continue
+                product = await self._copy(session, organization, product)
+                rows.products[key] = product
+            product.product_benefits = [
+                product_benefit
+                for product_benefit in product.product_benefits
+                if product_benefit.benefit_id not in gone_benefits
+            ]
+            product.attached_custom_fields = [
+                attached
+                for attached in product.attached_custom_fields
+                if attached.custom_field_id not in gone_custom_fields
+            ]
+            for product_benefit in product.product_benefits:
+                benefit_version = benefits.get(product_benefit.benefit_id)
+                if benefit_version is not None:
+                    product_benefit.benefit = benefit_version
+            for price in product.prices:
+                if isinstance(price, MeteredPrice):
+                    meter_version = meters.get(price.meter_id)
+                    if meter_version is not None:
+                        price.meter = meter_version
+            for attached in product.attached_custom_fields:
+                custom_field_version = custom_fields.get(attached.custom_field_id)
+                if custom_field_version is not None:
+                    attached.custom_field = custom_field_version
+        await session.flush()
 
 
 catalog_members = CatalogMembersService()

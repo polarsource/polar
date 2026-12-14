@@ -1,3 +1,4 @@
+import { hasCatalogVersioning } from '@/utils/catalog'
 import { getOrganizationBySlugOrNotFound } from '@/utils/organization'
 import { Metadata } from 'next'
 import { notFound } from 'next/navigation'
@@ -16,7 +17,7 @@ export default async function Page(props: {
   const organization = await getOrganizationBySlugOrNotFound(
     params.organization,
   )
-  if (!organization.feature_settings?.config_as_code_enabled) {
+  if (!hasCatalogVersioning(organization)) {
     notFound()
   }
 

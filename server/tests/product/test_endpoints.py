@@ -4,6 +4,7 @@ from typing import Any
 import pytest
 from httpx2 import AsyncClient
 
+from polar.catalog.repository import CatalogProductRepository, CatalogRepository
 from polar.enums import SubscriptionRecurringInterval
 from polar.kit.utils import utc_now
 from polar.models import (
@@ -21,6 +22,7 @@ from polar.models.custom_field import CustomFieldType
 from polar.models.file import FileServiceTypes, ProductMediaFile
 from polar.organization_review.repository import OrganizationRiskSignalRepository
 from polar.postgres import AsyncSession
+from polar.product.repository import ProductRepository
 from polar.version import V2026_04, V2026_10, V2027_01
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
@@ -1427,3 +1429,107 @@ class TestReportFlaggedName:
 
         repository = OrganizationRiskSignalRepository.from_session(session)
         assert await repository.list_by_organization(organization.id) == []
+
+
+@pytest.mark.anyio
+@pytest.mark.api_version(V2027_01)
+@pytest.mark.auth
+@pytest.mark.usefixtures("catalog_versioning_enabled")
+class TestCatalogVersioning:
+    async def test_update_goes_to_draft(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        product: Product,
+        user_organization: UserOrganization,
+    ) -> None:
+        product.external_id = "pro"
+        await save_fixture(product)
+        price = product.prices[0]
+
+        response = await client.patch(
+            f"/v1/products/{product.id}",
+            json={"name": "Renamed", "prices": [{"id": str(price.id)}]},
+        )
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["id"] != str(product.id)
+        assert json["name"] == "Renamed"
+        assert json["external_id"] == "pro"
+        assert json["is_current"] is False
+        assert len(json["prices"]) == 1
+        assert json["prices"][0]["id"] != str(price.id)
+
+        live_product = await ProductRepository.from_session(session).get_by_id(
+            product.id
+        )
+        assert live_product is not None
+        assert live_product.is_current is True
+        assert live_product.name != "Renamed"
+
+        repository = CatalogRepository.from_session(session)
+        draft = await repository.get_draft(organization.id)
+        assert draft is not None
+        assert json["catalog_id"] == str(draft.id)
+        live = await repository.get_live(organization.id)
+        assert live is not None
+        assert draft.parent_id == live.id
+        catalog_product_repository = CatalogProductRepository.from_session(session)
+        assert [
+            member.product_id
+            for member in await catalog_product_repository.get_all_by_catalog(live.id)
+        ] == [product.id]
+        assert [
+            str(member.product_id)
+            for member in await catalog_product_repository.get_all_by_catalog(draft.id)
+        ] == [json["id"]]
+
+        response = await client.patch(
+            f"/v1/products/{product.id}",
+            json={"description": "Described", "prices": [{"id": str(price.id)}]},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["id"] == json["id"]
+        assert response.json()["name"] == "Renamed"
+        assert response.json()["description"] == "Described"
+
+        response = await client.patch(
+            f"/v1/products/{json['id']}", json={"name": "Renamed again"}
+        )
+
+        assert response.status_code == 200
+        assert response.json()["id"] == json["id"]
+        assert response.json()["name"] == "Renamed again"
+
+        response = await client.post(f"/v1/catalogs/{draft.id}/publish")
+
+        assert response.status_code == 200
+        assert response.json()["status"] == "live"
+        response = await client.get(f"/v1/products/{json['id']}")
+        assert response.json()["is_current"] is True
+        response = await client.get(f"/v1/products/{product.id}")
+        assert response.json()["is_current"] is False
+
+    async def test_update_without_external_id_in_place(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        organization: Organization,
+        product: Product,
+        user_organization: UserOrganization,
+    ) -> None:
+        response = await client.patch(
+            f"/v1/products/{product.id}", json={"name": "Renamed"}
+        )
+
+        assert response.status_code == 200
+        assert response.json()["id"] == str(product.id)
+        assert response.json()["name"] == "Renamed"
+        assert (
+            await CatalogRepository.from_session(session).get_draft(organization.id)
+            is None
+        )

@@ -1,3 +1,4 @@
+import { hasCatalogVersioning } from '@/utils/catalog'
 import { useBenefits } from '@/hooks/queries/benefits'
 import { schemas } from '@polar-sh/client'
 import { CatalogVersionSelect } from '../Products/CatalogVersionSelect'
@@ -9,10 +10,9 @@ export const BenefitVersionSelect = ({
   organization: schemas['Organization']
   benefit: schemas['Benefit']
 }) => {
-  const managedAsCode =
-    organization.feature_settings?.config_as_code_enabled ?? false
+  const versioned = hasCatalogVersioning(organization)
   const { data: versions } = useBenefits(
-    managedAsCode && benefit.external_id ? organization.id : undefined,
+    versioned && benefit.external_id ? organization.id : undefined,
     {
       external_id: benefit.external_id ?? undefined,
       catalog_status: ['live', 'archived', 'draft'],

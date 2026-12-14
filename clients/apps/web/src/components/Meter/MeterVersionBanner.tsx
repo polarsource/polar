@@ -1,3 +1,4 @@
+import { hasCatalogVersioning } from '@/utils/catalog'
 import { DraftVersionBanner } from '@/components/Products/DraftVersionBanner'
 import {
   formatPublishedAt,
@@ -17,9 +18,8 @@ export const MeterVersionBanner = ({
   organization: schemas['Organization']
   meter: schemas['Meter']
 }) => {
-  const managedAsCode =
-    organization.feature_settings?.config_as_code_enabled ?? false
-  const { data: catalog } = useCatalog(managedAsCode ? meter.catalog_id : null)
+  const versioned = hasCatalogVersioning(organization)
+  const { data: catalog } = useCatalog(versioned ? meter.catalog_id : null)
 
   if (
     !catalog ||

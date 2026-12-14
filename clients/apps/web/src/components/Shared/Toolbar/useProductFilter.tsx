@@ -1,3 +1,4 @@
+import { hasCatalogVersioning } from '@/utils/catalog'
 import { type Filter } from '@/components/Shared/FilterPopover'
 import { type ProductFilter } from '@/components/Products/ProductSelect'
 import {
@@ -24,8 +25,7 @@ export const useProductFilter = (
   const [query, setQuery] = useState('')
   // A product_id link keeps filtering by ID until the selection is cleared
   const filterByExternalId =
-    !!organization.feature_settings?.config_as_code_enabled &&
-    !product.product_id
+    hasCatalogVersioning(organization) && !product.product_id
   const selectedValues =
     (filterByExternalId ? product.external_product_id : product.product_id) ??
     []

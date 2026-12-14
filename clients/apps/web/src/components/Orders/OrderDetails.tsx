@@ -1,9 +1,7 @@
 'use client'
 
-import {
-  ProductVersionLink,
-  showsProductVersion,
-} from '@/components/Products/ProductVersion'
+import { ProductVersionLink } from '@/components/Products/ProductVersion'
+import { hasCatalogVersioning } from '@/utils/catalog'
 import { schemas } from '@polar-sh/client'
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
@@ -55,7 +53,7 @@ export const OrderDetails = ({
           ) : undefined
         }
       />
-      {showsProductVersion(organization) && (
+      {hasCatalogVersioning(organization) && (
         <DetailCell
           label="Version"
           value={

@@ -1,3 +1,4 @@
+import { hasCatalogVersioning } from '@/utils/catalog'
 import {
   useCatalog,
   useLiveCatalog,
@@ -42,11 +43,8 @@ export const ProductVersionBanner = ({
   organization: schemas['Organization']
   product: schemas['Product']
 }) => {
-  const managedAsCode =
-    organization.feature_settings?.config_as_code_enabled ?? false
-  const { data: catalog } = useCatalog(
-    managedAsCode ? product.catalog_id : null,
-  )
+  const versioned = hasCatalogVersioning(organization)
+  const { data: catalog } = useCatalog(versioned ? product.catalog_id : null)
 
   if (!product.external_id) {
     return null

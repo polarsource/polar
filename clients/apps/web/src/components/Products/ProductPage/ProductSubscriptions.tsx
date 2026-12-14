@@ -1,3 +1,4 @@
+import { hasCatalogVersioning } from '@/utils/catalog'
 import { SubscriptionStatus as SubscriptionStatusComponent } from '@/components/Subscriptions/SubscriptionStatus'
 import { useCatalog } from '@/hooks/queries/catalogs'
 import { useSubscriptions } from '@/hooks/queries/subscriptions'
@@ -18,9 +19,7 @@ export const ProductSubscriptions = ({
   product,
 }: ProductSubscriptionsProps) => {
   const { data: catalog } = useCatalog(
-    organization.feature_settings?.config_as_code_enabled
-      ? product.catalog_id
-      : null,
+    hasCatalogVersioning(organization) ? product.catalog_id : null,
   )
   const versionName = catalog ? (catalog.name ?? 'Untitled') : null
   const { data: subscriptions, isLoading: subscriptionsIsLoading } =
@@ -54,8 +53,7 @@ export const ProductSubscriptions = ({
         </div>
         <Link
           href={
-            organization.feature_settings?.config_as_code_enabled &&
-            product.external_id
+            hasCatalogVersioning(organization) && product.external_id
               ? `/dashboard/${organization.slug}/sales/subscriptions?external_product_id=${encodeURIComponent(product.external_id)}`
               : `/dashboard/${organization.slug}/sales/subscriptions?product_id=${product.id}`
           }

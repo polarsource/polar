@@ -24,6 +24,7 @@ from polar.authz.service import (
     assert_organization_permission,
     assert_resource_permission,
 )
+from polar.catalog.members import catalog_members as catalog_members_service
 from polar.custom_field.sorting import CustomFieldSortProperty
 from polar.declarative_config.guard import assert_catalog_editable
 from polar.exceptions import PolarError, PolarRequestValidationError
@@ -123,6 +124,8 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
         custom_field_create: CustomFieldCreate,
         auth_subject: AuthSubject[User | Organization | Agent],
     ) -> CustomField:
+        """In a versioned catalog the custom field joins the draft, and isn't
+        current until that is published."""
         organization = await get_payload_organization(
             session, auth_subject, custom_field_create
         )
@@ -133,6 +136,7 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
             OrganizationPermission.custom_fields_manage,
         )
         await assert_catalog_editable(session, organization.id)
+        in_draft = organization.is_catalog_versioning_enabled
 
         repository = CustomFieldRepository.from_session(session)
         existing_field = await repository.get_by_organization_and_slug(
@@ -155,8 +159,14 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
                 exclude={"organization_id"}, by_alias=True
             ),
             organization=organization,
+            is_current=not in_draft,
         )
         session.add(custom_field)
+        if in_draft:
+            await session.flush()
+            await catalog_members_service.add_to_draft(
+                session, organization, custom_field
+            )
 
         return custom_field
 
@@ -167,15 +177,23 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
         custom_field_update: CustomFieldUpdate,
         auth_subject: AuthSubject[User | Organization | Agent],
     ) -> CustomField:
+        """In a versioned catalog the change goes to the custom field's row in
+        the draft, which is returned, with a draft row for each product asking
+        for it."""
         await assert_resource_permission(
             session,
             auth_subject,
             custom_field,
             OrganizationPermission.custom_fields_manage,
         )
-        await assert_catalog_editable(session, custom_field.organization_id)
+        organization = await assert_catalog_editable(
+            session, custom_field.organization_id
+        )
+        custom_field, in_draft = await catalog_members_service.draft_row(
+            session, organization, custom_field
+        )
         repository = CustomFieldRepository.from_session(session)
-        if not custom_field.is_current or (
+        if (not custom_field.is_current and not in_draft) or (
             custom_field_update.slug is not MISSING
             and custom_field.slug != custom_field_update.slug
             and await repository.has_versions(custom_field)
@@ -242,6 +260,10 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
                 await session.execute(update_statement)
 
         session.add(custom_field)
+        if in_draft:
+            await catalog_members_service.add_to_draft(
+                session, organization, custom_field
+            )
         return custom_field
 
     async def delete(
@@ -250,14 +272,26 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
         custom_field: CustomField,
         auth_subject: AuthSubject[User | Organization | Agent],
     ) -> CustomField:
+        """In a versioned catalog the custom field leaves the draft's catalog
+        instead, with a draft row without it for each product asking for it."""
         await assert_resource_permission(
             session,
             auth_subject,
             custom_field,
             OrganizationPermission.custom_fields_manage,
         )
-        await assert_catalog_editable(session, custom_field.organization_id)
-        if not custom_field.is_current:
+        organization = await assert_catalog_editable(
+            session, custom_field.organization_id
+        )
+        removed = await catalog_members_service.remove_from_draft(
+            session, organization, custom_field
+        )
+        # The row a slug uses now stays until the draft is published. A row
+        # the draft made is deleted below.
+        if custom_field.is_current:
+            if removed:
+                return custom_field
+        elif not removed:
             raise CustomFieldVersionLocked()
         custom_field.set_deleted_at()
         session.add(custom_field)

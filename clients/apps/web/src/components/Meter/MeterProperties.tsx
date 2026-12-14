@@ -4,10 +4,8 @@ import { CopyButton } from '@/components/Events/CopyButton'
 import { Field } from '@/components/Events/EventDetailField'
 import { EventEntityLink } from '@/components/Events/EventEntityLink'
 import { EventTimestamp } from '@/components/Events/EventTimestamp'
-import {
-  showsProductVersion,
-  ProductVersionEntityLink,
-} from '@/components/Products/ProductVersion'
+import { ProductVersionEntityLink } from '@/components/Products/ProductVersion'
+import { hasCatalogVersioning } from '@/utils/catalog'
 import { usePopupSide } from '@/components/Shared/PopupSide'
 import { type MeterLastEvent } from '@/hooks/queries/meters'
 import { schemas } from '@polar-sh/client'
@@ -129,7 +127,7 @@ export const MeterProperties = ({
             />
           </Field>
         )}
-        {showsProductVersion(organization) && (
+        {hasCatalogVersioning(organization) && (
           <Field label="Version">
             <ProductVersionEntityLink
               organization={organization}

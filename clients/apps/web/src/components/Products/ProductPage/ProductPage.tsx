@@ -1,3 +1,4 @@
+import { hasCatalogVersioning } from '@/utils/catalog'
 import { ConfirmModal } from '@/components/Modal/ConfirmModal'
 import { useModal } from '@/components/Modal/useModal'
 import ProductPriceLabel from '@/components/Products/ProductPriceLabel'
@@ -35,7 +36,9 @@ export interface ProductPageProps {
 export const ProductPage = ({ organization, product }: ProductPageProps) => {
   const managedAsCode =
     organization.feature_settings?.config_as_code_enabled ?? false
-  const externalId = managedAsCode ? product.external_id : null
+  const externalId = hasCatalogVersioning(organization)
+    ? product.external_id
+    : null
   const productFilter = externalId
     ? { external_product_id: [externalId] }
     : { product_id: [product.id] }

@@ -60,6 +60,14 @@ async def get_accessible_organization(
     return await repository.get_accessible_organization(auth_subject, organization_id)
 
 
+async def get_platform_organization_id(
+    session: AsyncReadSession, platform_id: UUID, external_id: str
+) -> UUID | None:
+    """Resolve a platform's own external ID to the organization's ID."""
+    repository = AuthzRepository.from_session(session)
+    return await repository.get_platform_organization_id(platform_id, external_id)
+
+
 async def assert_organization_permission(
     session: AsyncReadSession,
     auth_subject: AuthSubject[Platform | User | Organization | Agent],

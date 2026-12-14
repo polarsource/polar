@@ -1217,6 +1217,99 @@ class TestOAuth2Authorize:
         assert set(json["scopes"]) == {"openid", "profile", "email"}
 
     @pytest.mark.auth
+    @pytest.mark.parametrize("granted_organization_count", [0, 2])
+    async def test_granted_without_single_organization_requires_consent(
+        self,
+        granted_organization_count: int,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user: User,
+        organization: Organization,
+        organization_second: Organization,
+        oauth2_client: OAuth2Client,
+    ) -> None:
+        organizations = [organization, organization_second]
+        for org in organizations:
+            await save_fixture(
+                UserOrganization(
+                    user=user, organization=org, role=OrganizationRole.member
+                )
+            )
+        await create_oauth2_grant(
+            save_fixture,
+            client=oauth2_client,
+            user=user,
+            scopes=["openid", "profile", "email"],
+            organizations=organizations[:granted_organization_count],
+        )
+        params = {
+            "client_id": oauth2_client.client_id,
+            "response_type": "code",
+            "redirect_uri": "http://127.0.0.1:8000/docs/oauth2-redirect",
+            "scope": "openid profile email",
+            "sub_type": "organization",
+        }
+
+        response = await client.get("/v1/oauth2/authorize", params=params)
+        assert response.status_code == 200
+        json = response.json()
+        assert json["client"]["client_id"] == oauth2_client.client_id
+        assert json["requires_single_organization"] is True
+
+        response = await client.get(
+            "/v1/oauth2/authorize", params={**params, "prompt": "none"}
+        )
+        assert response.status_code == 302
+        assert "error=consent_required" in response.headers["location"]
+
+    @pytest.mark.auth
+    async def test_granted_single_organization_skips_consent(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user: User,
+        organization: Organization,
+        oauth2_client: OAuth2Client,
+        sync_session: Session,
+    ) -> None:
+        await save_fixture(
+            UserOrganization(
+                user=user, organization=organization, role=OrganizationRole.member
+            )
+        )
+        await create_oauth2_grant(
+            save_fixture,
+            client=oauth2_client,
+            user=user,
+            scopes=["openid", "profile", "email"],
+            organizations=[organization],
+        )
+        response = await client.get(
+            "/v1/oauth2/authorize",
+            params={
+                "client_id": oauth2_client.client_id,
+                "response_type": "code",
+                "redirect_uri": "http://127.0.0.1:8000/docs/oauth2-redirect",
+                "scope": "openid profile email",
+                "sub_type": "organization",
+            },
+        )
+        assert response.status_code == 302
+        code = parse_qs(urlparse(response.headers["location"]).query)["code"][0]
+        authorization_code = (
+            sync_session.scalars(
+                select(OAuth2AuthorizationCode).where(
+                    OAuth2AuthorizationCode.code == get_token_hash(code)
+                )
+            )
+            .unique()
+            .one()
+        )
+        assert {
+            scope.organization_id for scope in authorization_code.organization_scopes
+        } == {organization.id}
+
+    @pytest.mark.auth
     @pytest.mark.parametrize("granted_scope", [None, ["openid", "profile"]])
     async def test_not_granted_prompt_none(
         self,

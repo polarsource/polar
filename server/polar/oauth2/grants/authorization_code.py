@@ -335,6 +335,7 @@ class ValidateSubAndPrompt:
                 sub_id=grant.sub.id,
                 client_id=grant.client.client_id,
                 scope=grant.request.scope,
+                requires_single_organization=grant.requires_single_organization,
             )
 
         # If the prompt is "none", the sub must be authenticated and have granted the requested scope

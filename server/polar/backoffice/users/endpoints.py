@@ -18,17 +18,29 @@ from polar.backoffice.routing import BackofficeRouter
 from polar.integrations.stripe.service import stripe as stripe_service
 from polar.kit.pagination import PaginationParamsQuery
 from polar.kit.schemas import empty_str_to_none
-from polar.models import User, UserOrganization
-from polar.models.user import IdentityVerificationStatus, OAuthAccount
+from polar.models import OrganizationSSOConnection, User, UserOrganization
+from polar.models.user import IdentityVerificationStatus, OAuthAccount, OAuthPlatform
 from polar.organization.sorting import OrganizationSortProperty
 from polar.postgres import AsyncSession, get_db_read_session, get_db_session
+from polar.sso.repository import OrganizationSSOConnectionRepository
 from polar.user import sorting
 from polar.user.repository import UserRepository
 from polar.user.schemas import UserDeletionBlockedReason
 from polar.user.service import user as user_service
 from polar.user.sorting import UserSortProperty
 
-from ..components import button, datatable, description_list, input, modal
+from .. import formatters
+from ..components import (
+    alert,
+    button,
+    datatable,
+    description_list,
+    input,
+    modal,
+    section,
+    status_badge,
+)
+from ..components._clipboard_button import clipboard_button
 from ..layout import layout
 from ..toast import add_toast
 from .views.modals import DeleteIdentityVerificationModal
@@ -195,22 +207,95 @@ def _render_match_row(
                 text(score_text)
 
 
-class OAuthPlatformColumn(
-    datatable.DatatableAttrColumn[OAuthAccount, UserSortProperty]
-):
-    def get_value(self, item: OAuthAccount) -> str | None:
-        return str(item.platform)
+_SIGN_IN_PLATFORMS = {OAuthPlatform.github, OAuthPlatform.google, OAuthPlatform.apple}
 
 
-class OAuthExpiresAtColumn(
-    datatable.DatatableAttrColumn[OAuthAccount, UserSortProperty]
-):
-    def get_value(self, item: OAuthAccount) -> str | None:
-        if item.expires_at is None:
-            return None
-        return datetime.fromtimestamp(item.expires_at, tz=UTC).strftime(
-            "%Y-%m-%d %H:%M:%S"
-        )
+def _platform_label(account: OAuthAccount) -> str:
+    return str(account.platform).replace("_", " ").title()
+
+
+def _render_oauth_account(account: OAuthAccount) -> None:
+    with tag.li(
+        classes="flex items-start justify-between gap-4 "
+        "border-b border-base-200 py-3 last:border-b-0"
+    ):
+        with tag.div(classes="flex flex-col gap-0.5 min-w-0"):
+            with tag.div(classes="flex items-center gap-2 font-medium"):
+                text(_platform_label(account))
+                if account.deleted_at is not None:
+                    with tag.div(classes="badge badge-sm badge-neutral"):
+                        text("Removed")
+            with tag.div(classes="text-sm text-base-content/60 break-all"):
+                text(
+                    " · ".join(
+                        value
+                        for value in (account.account_email, account.account_username)
+                        if value
+                    )
+                )
+            with tag.div(
+                classes="flex items-center gap-1 font-mono text-xs text-base-content/60"
+            ):
+                text(account.account_id)
+                with clipboard_button(account.account_id):
+                    pass
+        with tag.div(classes="shrink-0 text-right text-xs text-base-content/60"):
+            with tag.div():
+                text(f"Connected {account.created_at.strftime('%Y-%m-%d')}")
+            if account.deleted_at is not None:
+                with tag.div():
+                    text(f"Removed {account.deleted_at.strftime('%Y-%m-%d')}")
+            elif account.expires_at is not None:
+                with tag.div():
+                    text(
+                        "Token expires "
+                        f"{datetime.fromtimestamp(account.expires_at, tz=UTC).strftime('%Y-%m-%d')}"
+                    )
+
+
+class OrganizationColumn(datatable.DatatableColumn[UserOrganization]):
+    def render(
+        self, request: Request, item: UserOrganization
+    ) -> Generator[None] | None:
+        organization = item.organization
+        with tag.div(classes="flex flex-col"):
+            with tag.div(classes="flex items-center gap-2"):
+                with tag.a(
+                    href=str(
+                        request.url_for(
+                            "organizations:detail", organization_id=organization.id
+                        )
+                    ),
+                    classes="link font-medium",
+                ):
+                    text(organization.name or organization.slug or str(organization.id))
+                if organization.is_deleted:
+                    with tag.div(classes="badge badge-sm badge-neutral"):
+                        text("Deleted")
+            if organization.slug:
+                with tag.span(classes="font-mono text-xs text-base-content/60"):
+                    text(organization.slug)
+        return None
+
+
+class OrganizationStatusColumn(datatable.DatatableColumn[UserOrganization]):
+    def render(
+        self, request: Request, item: UserOrganization
+    ) -> Generator[None] | None:
+        with status_badge(item.organization.status):
+            pass
+        return None
+
+
+class RoleColumn(datatable.DatatableColumn[UserOrganization]):
+    def render(
+        self, request: Request, item: UserOrganization
+    ) -> Generator[None] | None:
+        text(item.role.capitalize())
+        if item.deleted_at is not None:
+            with tag.div(classes="text-xs text-base-content/60"):
+                text(f"Removed {item.deleted_at.strftime('%Y-%m-%d')}")
+        return None
 
 
 @router.get("/", name="users:list")
@@ -348,6 +433,63 @@ async def get(
         except stripe_lib.StripeError:
             pass
 
+    user_orgs_result = await session.execute(
+        select(UserOrganization)
+        .options(selectinload(UserOrganization.organization))
+        .where(UserOrganization.user_id == user.id)
+    )
+    user_orgs = user_orgs_result.scalars().all()
+
+    active_oauth_result = await session.execute(
+        select(OAuthAccount).where(
+            OAuthAccount.user_id == user.id,
+            ~OAuthAccount.is_deleted,
+        )
+    )
+    active_oauth_accounts = active_oauth_result.scalars().all()
+
+    deleted_oauth_result = await session.execute(
+        select(OAuthAccount).where(
+            OAuthAccount.user_id == user.id,
+            OAuthAccount.is_deleted,
+        )
+    )
+    deleted_oauth_accounts = deleted_oauth_result.scalars().all()
+
+    sso_repository = OrganizationSSOConnectionRepository.from_session(session)
+    has_sso = bool(
+        await sso_repository.get_all(
+            sso_repository.get_base_statement()
+            .where(
+                OrganizationSSOConnection.enabled,
+                OrganizationSSOConnection.organization_id.in_(
+                    [m.organization_id for m in user_orgs if m.deleted_at is None]
+                ),
+            )
+            .limit(1)
+        )
+    )
+    sign_in_methods = [
+        "Email code",
+        *(
+            _platform_label(account)
+            for account in active_oauth_accounts
+            if account.platform in _SIGN_IN_PLATFORMS
+        ),
+        *(["Organization SSO"] if has_sso else []),
+    ]
+
+    memberships = sorted(
+        user_orgs,
+        key=lambda m: (
+            m.deleted_at is not None or m.organization.is_deleted,
+            -m.organization.created_at.timestamp(),
+        ),
+    )
+    has_verified_details = any(
+        (verified_first_name, verified_last_name, verified_country, verified_dob)
+    )
+
     with layout(
         request,
         [
@@ -356,280 +498,238 @@ async def get(
         ],
         "users:get",
     ):
-        #################
-        ### User info ###
-        #################
-        with tag.div(classes="flex flex-col gap-4"):
-            with tag.div(classes="flex items-center justify-between"):
-                with tag.h1(classes="text-4xl"):
-                    text(user.full_name or user.email)
-
-                # Actions dropdown menu
-                with tag.div(classes="dropdown dropdown-end"):
-                    with tag.button(
-                        classes="btn btn-circle btn-ghost",
-                        tabindex="0",
-                        **{"aria-label": "More options"},
+        with tag.div(classes="flex flex-col gap-8"):
+            with tag.header(classes="flex flex-wrap items-start justify-between gap-6"):
+                with tag.div(classes="flex flex-col gap-2 min-w-0"):
+                    with tag.div(
+                        classes="flex items-center gap-1 text-sm text-base-content/60"
                     ):
-                        with tag.span(classes="icon-ellipsis-vertical"):
+                        with tag.span(classes="font-mono break-all"):
+                            text(str(user.id))
+                        with clipboard_button(str(user.id)):
                             pass
-                    with tag.ul(
-                        classes="dropdown-content menu shadow bg-base-100 rounded-box w-56 z-10",
-                        tabindex="0",
-                    ):
-                        # Show Delete Identity Verification only if user has identity verification
-                        if user.identity_verification_id is not None:
-                            with tag.li():
-                                with tag.a(
-                                    hx_get=str(
-                                        request.url_for(
-                                            "users:delete-identity-verification",
-                                            id=user.id,
-                                        )
-                                    ),
-                                    hx_target="#modal",
-                                    classes="text-error",
-                                ):
-                                    text("Delete Identity Verification")
-
-                        # Always show Delete User action
-                        with tag.li():
-                            with tag.a(
-                                hx_get=str(
-                                    request.url_for(
-                                        "users:delete",
-                                        id=user.id,
-                                    )
-                                ),
-                                hx_target="#modal",
-                                classes="text-error",
-                            ):
-                                text("Delete User")
-            with description_list.DescriptionList[User](
-                description_list.DescriptionListAttrItem("id", "ID", clipboard=True),
-                description_list.DescriptionListAttrItem(
-                    "email", "Email", clipboard=True
-                ),
-                description_list.DescriptionListDateTimeItem(
-                    "created_at", "Created At"
-                ),
-                description_list.DescriptionListDateTimeItem(
-                    "blocked_at", "Blocked At"
-                ),
-            ).render(request, user):
-                pass
-
-        ################
-        ### Identity ###
-        ################
-        with tag.div(classes="flex flex-col gap-4 pt-8"):
-            with tag.div(classes="flex items-center gap-2"):
-                with tag.h2(classes="text-2xl"):
-                    text("Identity")
-                status = user.identity_verification_status
-                if user.identity_verification_id is not None:
-                    with tag.a(
-                        href=f"https://dashboard.stripe.com/identity/verification-sessions/{user.identity_verification_id}",
-                        classes="link",
-                        target="_blank",
-                        rel="noopener noreferrer",
-                    ):
-                        with identity_verification_status_badge(status):
-                            pass
-                else:
-                    with identity_verification_status_badge(status):
-                        pass
-                if identity_match is not None:
-                    overall_pct = int(identity_match.overall_score * 100)
-                    if overall_pct >= 80:
-                        badge_class = "badge-success"
-                    elif overall_pct >= 50:
-                        badge_class = "badge-warning"
-                    else:
-                        badge_class = "badge-error"
-                    with tag.div(classes=f"badge {badge_class}"):
-                        text(f"{overall_pct}% match")
-
-            with tag.div(
-                classes="overflow-x-auto rounded-box bg-base-100 border-1 border-base-200",
-            ):
-                with tag.table(classes="table"):
-                    with tag.thead():
-                        with tag.tr():
-                            with tag.th():
+                    with tag.div(classes="flex flex-wrap items-center gap-3"):
+                        with tag.h1(classes="text-3xl font-semibold break-all"):
+                            text(user.full_name or user.email)
+                        if not user.full_name:
+                            with clipboard_button(user.email):
                                 pass
-                            with tag.th():
-                                text("User")
-                            with tag.th():
-                                text("Verified")
+                        status = user.identity_verification_status
+                        if user.identity_verification_id is not None:
+                            with tag.a(
+                                href=f"https://dashboard.stripe.com/identity/verification-sessions/{user.identity_verification_id}",
+                                target="_blank",
+                                rel="noopener noreferrer",
+                            ):
+                                with identity_verification_status_badge(status):
+                                    pass
+                        else:
+                            with identity_verification_status_badge(status):
+                                pass
+                        if user.blocked_at is not None:
+                            with tag.div(classes="badge badge-error"):
+                                text("Blocked")
+                    if user.full_name:
+                        with tag.div(
+                            classes="flex items-center gap-1 text-sm text-base-content/60"
+                        ):
+                            with tag.span(classes="break-all"):
+                                text(user.email)
+                            with clipboard_button(user.email):
+                                pass
+                with tag.div(classes="flex flex-wrap gap-2"):
+                    if user.identity_verification_id is not None:
+                        with button(
+                            outline=True,
+                            hx_get=str(
+                                request.url_for(
+                                    "users:delete-identity-verification", id=user.id
+                                )
+                            ),
+                            hx_target="#modal",
+                        ):
+                            text("Delete Identity Verification")
+                    with button(
+                        variant="error",
+                        outline=True,
+                        hx_get=str(request.url_for("users:delete", id=user.id)),
+                        hx_target="#modal",
+                    ):
+                        text("Delete User")
+
+            if user.blocked_at is not None:
+                with alert("error", soft=True):
+                    text(f"Blocked since {formatters.datetime(user.blocked_at)} UTC")
+
+            with tag.div(classes="border-y border-base-200 py-5"):
+                with description_list.DescriptionGrid[User](
+                    description_list.DescriptionListDateTimeItem(
+                        "created_at", "Joined"
+                    ),
+                    columns="grid-cols-1 sm:grid-cols-3",
+                ).render(request, user):
+                    with description_list.grid_item("Can sign in with"):
+                        text(", ".join(sign_in_methods))
+                    with description_list.grid_item("Terms accepted"):
+                        text(
+                            formatters.datetime(user.accepted_terms_of_service_at)
+                            if user.accepted_terms_of_service_at is not None
+                            else "Not accepted"
+                        )
+
+            with tag.div(classes="grid grid-cols-1 xl:grid-cols-5 gap-x-12 gap-y-8"):
+                with tag.div(classes="xl:col-span-3 min-w-0"):
+                    with section("Organizations"):
+                        if memberships:
+                            with datatable.Datatable[
+                                UserOrganization, OrganizationSortProperty
+                            ](
+                                OrganizationColumn("Organization"),
+                                OrganizationStatusColumn("Status"),
+                                datatable.DatatableDateTimeColumn(
+                                    "organization.created_at", "Created"
+                                ),
+                                RoleColumn("Role"),
+                                datatable.DatatableActionsColumn(
+                                    "",
+                                    datatable.DatatableActionHTMX[UserOrganization](
+                                        "Delete Organization",
+                                        lambda r, i: str(
+                                            r.url_for(
+                                                "organizations:delete_dialog",
+                                                organization_id=i.organization_id,
+                                            )
+                                        ),
+                                        target="#modal",
+                                        hidden=lambda _, i: i.organization.is_deleted,
+                                    ),
+                                ),
+                            ).render(request, memberships):
+                                pass
+                        else:
+                            with tag.p(classes="text-sm text-base-content/60"):
+                                text("Not a member of any organization")
+
+                with tag.div(classes="xl:col-span-2 flex flex-col gap-8 min-w-0"):
+                    with section("Identity"):
+                        if has_verified_details:
                             if identity_match is not None:
-                                with tag.th():
-                                    text("Score")
-                    with tag.tbody():
-                        _render_match_row(
-                            "First Name",
-                            user.first_name,
-                            verified_first_name,
-                            score=identity_match.first_name_score
-                            if identity_match
-                            else None,
-                            score_text=f"{int(identity_match.first_name_score * 100)}%"
-                            if identity_match
-                            else None,
-                        )
-                        _render_match_row(
-                            "Last Name",
-                            user.last_name,
-                            verified_last_name,
-                            score=identity_match.last_name_score
-                            if identity_match
-                            else None,
-                            score_text=f"{int(identity_match.last_name_score * 100)}%"
-                            if identity_match
-                            else None,
-                        )
-                        _render_match_row(
-                            "Country",
-                            user.country,
-                            verified_country,
-                            score=1.0
-                            if identity_match and identity_match.country_match
-                            else 0.0
-                            if identity_match
-                            and identity_match.country_match is not None
-                            else None,
-                            score_text="Match"
-                            if identity_match and identity_match.country_match
-                            else "Mismatch"
-                            if identity_match
-                            and identity_match.country_match is not None
-                            else None,
-                        )
-                        _render_match_row(
-                            "Date of Birth",
-                            user.date_of_birth.isoformat()
-                            if user.date_of_birth
-                            else None,
-                            verified_dob,
-                            score=1.0
-                            if identity_match and identity_match.dob_match
-                            else 0.0
-                            if identity_match and identity_match.dob_match is not None
-                            else None,
-                            score_text="Match"
-                            if identity_match and identity_match.dob_match
-                            else "Mismatch"
-                            if identity_match and identity_match.dob_match is not None
-                            else None,
-                        )
+                                overall_pct = int(identity_match.overall_score * 100)
+                                with tag.div(classes="badge self-start"):
+                                    if overall_pct >= 80:
+                                        classes("badge-success")
+                                    elif overall_pct >= 50:
+                                        classes("badge-warning")
+                                    else:
+                                        classes("badge-error")
+                                    text(f"{overall_pct}% match with Stripe")
+                            with tag.div(classes="overflow-x-auto"):
+                                with tag.table(classes="table table-sm"):
+                                    with tag.thead():
+                                        with tag.tr():
+                                            with tag.th():
+                                                pass
+                                            with tag.th():
+                                                text("User")
+                                            with tag.th():
+                                                text("Verified")
+                                            if identity_match is not None:
+                                                with tag.th():
+                                                    text("Score")
+                                    with tag.tbody():
+                                        _render_match_row(
+                                            "First Name",
+                                            user.first_name,
+                                            verified_first_name,
+                                            score=identity_match.first_name_score
+                                            if identity_match
+                                            else None,
+                                            score_text=f"{int(identity_match.first_name_score * 100)}%"
+                                            if identity_match
+                                            else None,
+                                        )
+                                        _render_match_row(
+                                            "Last Name",
+                                            user.last_name,
+                                            verified_last_name,
+                                            score=identity_match.last_name_score
+                                            if identity_match
+                                            else None,
+                                            score_text=f"{int(identity_match.last_name_score * 100)}%"
+                                            if identity_match
+                                            else None,
+                                        )
+                                        _render_match_row(
+                                            "Country",
+                                            user.country,
+                                            verified_country,
+                                            score=1.0
+                                            if identity_match
+                                            and identity_match.country_match
+                                            else 0.0
+                                            if identity_match
+                                            and identity_match.country_match is not None
+                                            else None,
+                                            score_text="Match"
+                                            if identity_match
+                                            and identity_match.country_match
+                                            else "Mismatch"
+                                            if identity_match
+                                            and identity_match.country_match is not None
+                                            else None,
+                                        )
+                                        _render_match_row(
+                                            "Date of Birth",
+                                            user.date_of_birth.isoformat()
+                                            if user.date_of_birth
+                                            else None,
+                                            verified_dob,
+                                            score=1.0
+                                            if identity_match
+                                            and identity_match.dob_match
+                                            else 0.0
+                                            if identity_match
+                                            and identity_match.dob_match is not None
+                                            else None,
+                                            score_text="Match"
+                                            if identity_match
+                                            and identity_match.dob_match
+                                            else "Mismatch"
+                                            if identity_match
+                                            and identity_match.dob_match is not None
+                                            else None,
+                                        )
+                        else:
+                            with description_list.DescriptionGrid[User](
+                                description_list.DescriptionListAttrItem(
+                                    "first_name", "First Name"
+                                ),
+                                description_list.DescriptionListAttrItem(
+                                    "last_name", "Last Name"
+                                ),
+                                description_list.DescriptionListAttrItem(
+                                    "country", "Country"
+                                ),
+                                description_list.DescriptionListAttrItem(
+                                    "date_of_birth", "Date of Birth"
+                                ),
+                                inline=True,
+                            ).render(request, user):
+                                pass
+                            with tag.p(classes="text-sm text-base-content/60"):
+                                text("No verified details from Stripe to compare with.")
 
-        #####################
-        ### Organizations ###
-        #####################
-        user_orgs_result = await session.execute(
-            select(UserOrganization)
-            .options(selectinload(UserOrganization.organization))
-            .where(UserOrganization.user_id == user.id)
-        )
-        user_orgs = user_orgs_result.scalars().all()
-
-        with tag.div(classes="flex flex-col gap-4 pt-16"):
-            with tag.h2(classes="text-2xl"):
-                text("Organizations")
-            with datatable.Datatable[UserOrganization, OrganizationSortProperty](
-                datatable.DatatableAttrColumn(
-                    "organization.id",
-                    "ID",
-                    external_href=lambda r, i: str(
-                        r.url_for(
-                            "organizations:detail", organization_id=i.organization_id
-                        )
-                    ),
-                    clipboard=True,
-                ),
-                datatable.DatatableDateTimeColumn(
-                    "organization.created_at", "Created At"
-                ),
-                datatable.DatatableDateTimeColumn(
-                    "organization.deleted_at", "Organization Deleted At"
-                ),
-                datatable.DatatableDateTimeColumn(
-                    "deleted_at", "Membership Deleted At"
-                ),
-                datatable.DatatableAttrColumn(
-                    "organization.status",
-                    "Status",
-                ),
-                datatable.DatatableAttrColumn(
-                    "organization.slug",
-                    "Slug",
-                    clipboard=True,
-                ),
-                datatable.DatatableActionsColumn(
-                    "",
-                    datatable.DatatableActionHTMX[UserOrganization](
-                        "Delete Organization",
-                        lambda r, i: str(
-                            r.url_for(
-                                "organizations:delete_dialog",
-                                organization_id=i.organization_id,
-                            )
-                        ),
-                        target="#modal",
-                        hidden=lambda _, i: i.organization.is_deleted,
-                    ),
-                ),
-            ).render(request, user_orgs):
-                pass
-
-        ########################
-        ### OAuth Accounts  ###
-        ########################
-        active_oauth_result = await session.execute(
-            select(OAuthAccount).where(
-                OAuthAccount.user_id == user.id,
-                ~OAuthAccount.is_deleted,
-            )
-        )
-        active_oauth_accounts = active_oauth_result.scalars().all()
-
-        deleted_oauth_result = await session.execute(
-            select(OAuthAccount).where(
-                OAuthAccount.user_id == user.id,
-                OAuthAccount.is_deleted,
-            )
-        )
-        deleted_oauth_accounts = deleted_oauth_result.scalars().all()
-
-        with tag.div(classes="flex flex-col gap-4 pt-16"):
-            with tag.h2(classes="text-2xl"):
-                text("OAuth Accounts")
-            with datatable.Datatable[OAuthAccount, UserSortProperty](
-                datatable.DatatableAttrColumn("id", "ID", clipboard=True),
-                OAuthPlatformColumn("platform", "Platform"),
-                datatable.DatatableAttrColumn("account_id", "Account ID"),
-                datatable.DatatableAttrColumn("account_email", "Email"),
-                datatable.DatatableAttrColumn("account_username", "Username"),
-                datatable.DatatableDateTimeColumn("created_at", "Created At"),
-                OAuthExpiresAtColumn("expires_at", "Expires At"),
-                empty_message="No active OAuth accounts",
-            ).render(request, active_oauth_accounts):
-                pass
-
-        if deleted_oauth_accounts:
-            with tag.div(classes="flex flex-col gap-4 pt-8"):
-                with tag.h2(classes="text-2xl text-base-content/60"):
-                    text("Deleted OAuth Accounts")
-                with datatable.Datatable[OAuthAccount, UserSortProperty](
-                    datatable.DatatableAttrColumn("id", "ID", clipboard=True),
-                    OAuthPlatformColumn("platform", "Platform"),
-                    datatable.DatatableAttrColumn("account_id", "Account ID"),
-                    datatable.DatatableAttrColumn("account_email", "Email"),
-                    datatable.DatatableAttrColumn("account_username", "Username"),
-                    datatable.DatatableDateTimeColumn("created_at", "Created At"),
-                    datatable.DatatableDateTimeColumn("deleted_at", "Deleted At"),
-                ).render(request, deleted_oauth_accounts):
-                    pass
+                    with section("Connected accounts"):
+                        if active_oauth_accounts or deleted_oauth_accounts:
+                            with tag.ul():
+                                for account in (
+                                    *active_oauth_accounts,
+                                    *deleted_oauth_accounts,
+                                ):
+                                    _render_oauth_account(account)
+                        else:
+                            with tag.p(classes="text-sm text-base-content/60"):
+                                text("No connected accounts")
 
 
 @router.api_route(

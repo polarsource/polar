@@ -529,6 +529,14 @@ class JPTRNValidator(ValidatorProtocol):
             raise InvalidTaxID(number, country) from e
 
 
+class SAVATValidator(ValidatorProtocol):
+    def validate(self, number: str, country: str) -> str:
+        number = re.sub(r"[\s.-]", "", number)
+        if re.fullmatch(r"3[0-9]{13}3", number) is None:
+            raise InvalidTaxID(number, country)
+        return number
+
+
 def _get_validator(tax_id_type: TaxIDFormat) -> ValidatorProtocol:
     match tax_id_type:
         case TaxIDFormat.ae_trn:
@@ -573,6 +581,8 @@ def _get_validator(tax_id_type: TaxIDFormat) -> ValidatorProtocol:
             return MUTANValidator()
         case TaxIDFormat.jp_trn:
             return JPTRNValidator()
+        case TaxIDFormat.sa_vat:
+            return SAVATValidator()
         case TaxIDFormat.eu_vat:
             return EUVATValidator()
         case _:

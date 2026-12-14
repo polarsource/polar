@@ -556,9 +556,11 @@ class OrganizationService:
             create_data["status_updated_at"] = datetime.now(UTC)
 
         organization_id = Organization.generate_id()
-        customer_invoice_prefix = create_schema.customer_invoice_prefix or (
-            slug.upper() if slug is not None else str(organization_id)[:8].upper()
-        )
+        customer_invoice_prefix = create_schema.customer_invoice_prefix
+        if customer_invoice_prefix is MISSING:
+            customer_invoice_prefix = (
+                slug.upper() if slug is not None else str(organization_id)[:8].upper()
+            )
         try:
             async with session.begin_nested():
                 organization = await repository.create(
@@ -614,9 +616,12 @@ class OrganizationService:
                     "input": None,
                 }
             )
-        for field in ("external_id", "customer_invoice_prefix"):
-            value = getattr(create_schema, field)
-            if value is not None:
+        platform_fields = {
+            "external_id": create_schema.external_id,
+            "customer_invoice_prefix": create_schema.customer_invoice_prefix,
+        }
+        for field, value in platform_fields.items():
+            if value is not None and value is not MISSING:
                 errors.append(
                     {
                         "loc": ("body", field),

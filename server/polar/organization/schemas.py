@@ -799,9 +799,9 @@ class OrganizationCreate(Schema):
         ),
     )
     customer_invoice_prefix: Annotated[
-        CustomerInvoicePrefix | None, Version(starting_from=V2027_01)
+        Omissible[CustomerInvoicePrefix], Version(starting_from=V2027_01)
     ] = Field(
-        None,
+        MISSING,
         description=(
             "Prefix of customer invoice numbers. Defaults to the slug, "
             "or to the start of the organization ID. Only a platform can set it."

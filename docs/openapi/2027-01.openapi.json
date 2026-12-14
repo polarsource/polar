@@ -70042,16 +70042,9 @@
             "description": "ID of the organization in the platform's system. Only a platform can set it."
           },
           "customer_invoice_prefix": {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 3,
-                "pattern": "^[a-zA-Z0-9\\-]+[a-zA-Z0-9]$"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
+            "minLength": 3,
+            "pattern": "^[a-zA-Z0-9\\-]+[a-zA-Z0-9]$",
             "title": "Customer Invoice Prefix",
             "description": "Prefix of customer invoice numbers. Defaults to the slug, or to the start of the organization ID. Only a platform can set it."
           },

@@ -34018,7 +34018,7 @@ export interface components {
        * Customer Invoice Prefix
        * @description Prefix of customer invoice numbers. Defaults to the slug, or to the start of the organization ID. Only a platform can set it.
        */
-      customer_invoice_prefix?: string | null
+      customer_invoice_prefix?: string
       /** Avatar Url */
       avatar_url?: string | null
       /** Legal Entity */

@@ -7,11 +7,13 @@ import structlog
 from dramatiq import Retry
 from sqlalchemy.orm import joinedload, selectinload
 
+from polar.billing_entry.repository import BillingEntryRepository
 from polar.config import settings
 from polar.exceptions import PolarTaskError
+from polar.kit.db.postgres import AsyncSession
 from polar.kit.utils import utc_now
 from polar.logging import Logger
-from polar.models import Order, Product
+from polar.models import Order, Product, Subscription
 from polar.models.order import OrderBillingReasonInternal
 from polar.models.payment import PaymentTrigger
 from polar.observability.task_logging import LoggableField
@@ -73,6 +75,15 @@ class PaymentDoesNotExist(OrderTaskError):
         self.payment_id = payment_id
         message = f"The payment with id {payment_id} does not exist."
         super().__init__(message)
+
+
+async def _bills_usage(session: AsyncSession, subscription: Subscription) -> bool:
+    # A scheduled switch off a metered product is applied before the order of the
+    # period it ends, so its usage is only visible as pending metered entries.
+    if any(is_metered_price(price) for price in subscription.prices):
+        return True
+    repository = BillingEntryRepository.from_session(session)
+    return await repository.has_pending_metered_by_subscription(subscription.id)
 
 
 def _defer_until_grace_period_elapsed(
@@ -164,7 +175,7 @@ async def create_subscription_order(
         )
         if (
             not force
-            and any(is_metered_price(price) for price in subscription.prices)
+            and await _bills_usage(session, subscription)
             and _defer_until_grace_period_elapsed(
                 billing_cutoff,
                 "order.create_subscription_order",

@@ -153,6 +153,19 @@ class BillingEntryRepository(
         finally:
             await results.close()
 
+    async def has_pending_metered_by_subscription(self, subscription_id: UUID) -> bool:
+        statement = select(
+            select(BillingEntry.id)
+            .where(
+                BillingEntry.subscription_id == subscription_id,
+                BillingEntry.deleted_at.is_(None),
+                BillingEntry.order_item_id.is_(None),
+                BillingEntry.type == BillingEntryType.metered,
+            )
+            .exists()
+        )
+        return bool(await self.session.scalar(statement))
+
     async def get_pending_metered_price_ids(
         self, subscription_id: UUID, meter_id: UUID, *, before: datetime
     ) -> Sequence[UUID]:

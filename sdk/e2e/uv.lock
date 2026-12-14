@@ -10,9 +10,6 @@ resolution-markers = [
 exclude-newer = "0001-01-01T00:00:00Z" # This has no effect and is included for backwards compatibility when using relative exclude-newer values.
 exclude-newer-span = "P1W"
 
-[options.exclude-newer-package]
-certifi = false
-
 [[package]]
 name = "adaptix"
 version = "3.0.0b12"
@@ -373,6 +370,7 @@ dev = [
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "pytest" },
     { name = "pytest-codspeed", specifier = ">=5.0.3" },
+    { name = "redis", specifier = "<8.2" },
     { name = "ruff" },
     { name = "standardwebhooks", specifier = ">=1.0.0,<2.0.0" },
     { name = "ty" },

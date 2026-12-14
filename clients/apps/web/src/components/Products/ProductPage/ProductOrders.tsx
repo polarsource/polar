@@ -1,4 +1,3 @@
-import { hasCatalogVersioning } from '@/utils/catalog'
 import { OrderStatus } from '@/components/Orders/OrderStatus'
 import { useCatalog } from '@/hooks/queries/catalogs'
 import { useOrders } from '@/hooks/queries/orders'
@@ -20,7 +19,9 @@ export const ProductOrders = ({
   product,
 }: ProductOrdersProps) => {
   const { data: catalog } = useCatalog(
-    hasCatalogVersioning(organization) ? product.catalog_id : null,
+    organization.feature_settings?.config_as_code_enabled
+      ? product.catalog_id
+      : null,
   )
   const versionName = catalog ? (catalog.name ?? 'Untitled') : null
   const { data: productOrders, isLoading: productOrdersIsLoading } = useOrders(
@@ -55,7 +56,8 @@ export const ProductOrders = ({
         </div>
         <Link
           href={
-            hasCatalogVersioning(organization) && product.external_id
+            organization.feature_settings?.config_as_code_enabled &&
+            product.external_id
               ? `/dashboard/${organization.slug}/sales?external_product_id=${encodeURIComponent(product.external_id)}`
               : `/dashboard/${organization.slug}/sales?product_id=${product.id}`
           }

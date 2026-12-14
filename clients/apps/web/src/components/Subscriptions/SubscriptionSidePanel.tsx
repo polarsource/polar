@@ -17,8 +17,10 @@ import { Box } from '@polar-sh/orbit/Box'
 import { ChevronDown, ChevronUp, X } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
 import { useState } from 'react'
-import { ProductVersionEntityLink } from '@/components/Products/ProductVersion'
-import { hasCatalogVersioning } from '@/utils/catalog'
+import {
+  ProductVersionEntityLink,
+  showsProductVersion,
+} from '@/components/Products/ProductVersion'
 import { SubscriptionActivityList } from './SubscriptionActivityList'
 import {
   formatRecurringSchedule,
@@ -137,7 +139,7 @@ export const SubscriptionSidePanel = ({
             product={subscription.product}
           />
         </Field>
-        {hasCatalogVersioning(organization) && (
+        {showsProductVersion(organization) && (
           <Field label="Version">
             <ProductVersionEntityLink
               organization={organization}

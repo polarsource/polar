@@ -1,6 +1,5 @@
 'use client'
 
-import { hasCatalogVersioning } from '@/utils/catalog'
 import { ManagedAsCodeHint } from '@/components/Dashboard/ManagedAsCodeBadge'
 import { BulkActionBar } from '@/components/BulkActions/BulkActionBar'
 import {
@@ -48,13 +47,13 @@ import { type MouseEvent, useCallback, useMemo, useState } from 'react'
 const showValues = ['all', 'active', 'archived', 'removed'] as const
 type ShowValue = (typeof showValues)[number]
 
-const showOptions: Record<'classic' | 'versioned', [ShowValue, string][]> = {
+const showOptions: Record<'classic' | 'asCode', [ShowValue, string][]> = {
   classic: [
     ['all', 'All'],
     ['active', 'Active'],
     ['archived', 'Archived'],
   ],
-  versioned: [
+  asCode: [
     ['active', 'Current'],
     ['removed', 'Removed'],
   ],
@@ -80,8 +79,7 @@ export default function ClientPage({
 
   const searchParams = useSearchParams()
   const managedAsCode = org.feature_settings?.config_as_code_enabled ?? false
-  const options =
-    showOptions[hasCatalogVersioning(org) ? 'versioned' : 'classic']
+  const options = showOptions[managedAsCode ? 'asCode' : 'classic']
   const show = options.some(([value]) => value === requestedShow)
     ? requestedShow
     : 'active'

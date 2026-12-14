@@ -1,4 +1,3 @@
-import { hasCatalogVersioning } from '@/utils/catalog'
 import { useCatalogVersionLabels } from '@/hooks/queries/catalogs'
 import { schemas } from '@polar-sh/client'
 import { Pill } from '@polar-sh/orbit'
@@ -19,7 +18,7 @@ export const CatalogVersionLabel = ({
   const catalog = version.catalog_id && labels?.get(version.catalog_id)
   if (
     version.is_current ||
-    !hasCatalogVersioning(organization) ||
+    !organization.feature_settings?.config_as_code_enabled ||
     !catalog ||
     catalog.status !== 'archived' ||
     !catalog.name

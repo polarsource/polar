@@ -1,4 +1,3 @@
-import { hasCatalogVersioning } from '@/utils/catalog'
 import { MasterDetailLayout } from '@/components/Layout/MasterDetailLayout'
 import { getOrganizationBySlugOrNotFound } from '@/utils/organization'
 import { notFound } from 'next/navigation'
@@ -16,7 +15,7 @@ export default async function Layout(
   const organization = await getOrganizationBySlugOrNotFound(
     params.organization,
   )
-  if (!hasCatalogVersioning(organization)) {
+  if (!organization.feature_settings?.config_as_code_enabled) {
     notFound()
   }
 

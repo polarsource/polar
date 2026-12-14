@@ -1,6 +1,5 @@
 'use client'
 
-import { hasCatalogVersioning } from '@/utils/catalog'
 import { Pagination } from '@/components/Products/Benefits/components/Pagination'
 import { EmptyState } from '@/components/Shared/EmptyState'
 import { LoadingBox } from '@/components/Shared/LoadingBox'
@@ -42,12 +41,13 @@ export const ProductDiscounts = ({
     organization.id,
     { limit: 100 },
   )
-  const versioned = hasCatalogVersioning(organization)
+  const managedAsCode =
+    organization.feature_settings?.config_as_code_enabled ?? false
   const { data: versions } = useSelectedProducts(
     {
       organization_id: organization.id,
       external_id:
-        versioned && product.external_id ? [product.external_id] : [],
+        managedAsCode && product.external_id ? [product.external_id] : [],
     },
     { includeArchived: true, includeAllVersions: true },
   )

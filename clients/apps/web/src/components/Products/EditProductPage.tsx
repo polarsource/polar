@@ -158,21 +158,19 @@ export const EditProductPage = ({
           return
         }
 
-        // In a versioned catalog the update returns the product's new version.
-        let currentId = updatedProduct.id
         if (hasBenefitsChanged) {
-          const { data } = await updateBenefits.mutateAsync({
-            id: currentId,
+          await updateBenefits.mutateAsync({
+            id: product.id,
             body: {
               benefits: enabledBenefitIds,
             },
           })
-          currentId = data?.id ?? currentId
         }
 
         pushRouteWithoutCache(
           getStatusRedirect(
-            returnTo ?? `/dashboard/${organization.slug}/products/${currentId}`,
+            returnTo ??
+              `/dashboard/${organization.slug}/products/${product.id}`,
             'Product Updated',
             `Product ${updatedProduct.name} was updated successfully`,
           ),

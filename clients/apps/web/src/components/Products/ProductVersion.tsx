@@ -39,6 +39,9 @@ export const useProductVersion = (
   }
 }
 
+export const showsProductVersion = (organization: schemas['Organization']) =>
+  !!organization.feature_settings?.config_as_code_enabled
+
 // A product's version as a link to its version page, for a details grid.
 export const ProductVersionLink = ({
   organization,

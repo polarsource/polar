@@ -534,9 +534,10 @@ class WebhookService:
     async def count_earlier_pending_events(
         self, session: AsyncSession, event: WebhookEvent
     ) -> int:
-        age_limit = utc_now() - settings.WEBHOOK_FIFO_GUARD_MAX_AGE
         repository = WebhookEventRepository.from_session(session)
-        return await repository.count_earlier_pending(event, age_limit=age_limit)
+        return await repository.count_earlier_pending(
+            event, max_age=settings.WEBHOOK_FIFO_GUARD_MAX_AGE
+        )
 
     @overload
     async def send(

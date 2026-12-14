@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Annotated, Any, Protocol
 
 import stdnum.ca.bn
 import stdnum.cl.rut
+import stdnum.cn.uscc
 import stdnum.co.nit
 import stdnum.cr.cpj
 import stdnum.ec.ruc
@@ -496,6 +497,15 @@ class ZAVATValidator(ValidatorProtocol):
         return number
 
 
+class CNTINValidator(ValidatorProtocol):
+    def validate(self, number: str, country: str) -> str:
+        number = stdnum.cn.uscc.compact(number)
+        try:
+            return stdnum.cn.uscc.validate(number)
+        except stdnum.exceptions.ValidationError as e:
+            raise InvalidTaxID(number, country) from e
+
+
 def _get_validator(tax_id_type: TaxIDFormat) -> ValidatorProtocol:
     match tax_id_type:
         case TaxIDFormat.ae_trn:
@@ -534,6 +544,8 @@ def _get_validator(tax_id_type: TaxIDFormat) -> ValidatorProtocol:
             return ZAVATValidator()
         case TaxIDFormat.mu_tan:
             return MUTANValidator()
+        case TaxIDFormat.cn_tin:
+            return CNTINValidator()
         case TaxIDFormat.eu_vat:
             return EUVATValidator()
         case _:

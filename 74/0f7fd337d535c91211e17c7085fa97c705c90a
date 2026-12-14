@@ -1,0 +1,50 @@
+clients/packages/ingestion/package.json
+  s_6137ece87cb73a::t_e8821590d3f935 70-79
+clients/packages/ingestion/tsdown.config.ts
+  s_6137ece87cb73a::t_e8821590d3f935 8
+clients/packages/ingestion/examples/llm/effect.ts
+  s_6137ece87cb73a::t_1af179afa2aa8d 1-31,33-36
+clients/packages/ingestion/src/strategies/LLM/context.ts
+  s_6137ece87cb73a::t_cfb36c4fc2fde0 2-3,8-44
+  s_6137ece87cb73a::t_4a1664f2154c44 4-7
+  s_6137ece87cb73a::t_3987f81b6d7a39 1
+clients/packages/ingestion/src/effect/index.ts
+  s_6137ece87cb73a::t_a70597992e6b63 58,102
+  s_6137ece87cb73a::t_93664983afa0c7 35-44,46
+  s_6137ece87cb73a::t_48710af7c310bb 1-9,11-22,26-34,45,47-57,59-67,70-101,103-189
+  s_6137ece87cb73a::t_4a1664f2154c44 10,23-25
+  s_6137ece87cb73a::t_5e396f3d88853a 68-69
+clients/packages/ingestion/src/effect/index.test.ts
+  s_6137ece87cb73a::t_8e4956ac0f0326 183-197,205-209
+  s_6137ece87cb73a::t_b7ad6d1f7f05f1 316-317
+  ai_agent 198-204
+  s_6137ece87cb73a::t_9e7bb561a58939 171,179
+  s_6137ece87cb73a::t_fa995b81497a92 1-37,39,41-76,80-170,172-178,180-182,210-228,236-238,240-315,318-369
+  s_6137ece87cb73a::t_9a357fd6ea692f 38,40,77-79,229-235,239
+clients/packages/ingestion/src/strategies/LLM/index.ts
+  s_6137ece87cb73a::t_cfb36c4fc2fde0 17
+docs/features/usage-based-billing/ingestion-strategies/llm-strategy.mdx
+  s_6137ece87cb73a::t_3e86c3eeda46af 20,179-222,224,226-236,238-242,265,294,344,504
+  s_6137ece87cb73a::t_5e396f3d88853a 223,225,237
+clients/packages/ingestion/examples/README.md
+  s_6137ece87cb73a::t_1af179afa2aa8d 69-75
+clients/packages/ingestion/README.md
+  s_6137ece87cb73a::t_1af179afa2aa8d 90,326-363,365,367-369,371-372
+  s_6137ece87cb73a::t_5e396f3d88853a 364,366,370
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "740f7fd337d535c91211e17c7085fa97c705c90a",
+  "prompts": {},
+  "sessions": {
+    "s_6137ece87cb73a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "85dff29f-1752-4440-94b7-494f740f7461",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Abris Simon <abris96@gmail.com>"
+    }
+  }
+}

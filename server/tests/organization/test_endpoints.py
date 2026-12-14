@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 import pytest
 from httpx2 import AsyncClient
 from pytest_mock import MockerFixture
+from sqlalchemy import select
 
 from polar.agent.repository import AgentRepository
 from polar.auth.models import AuthSubject
@@ -18,12 +19,14 @@ from polar.models import (
     OAuth2Token,
     OrganizationDomain,
     OrganizationSSOConnection,
+    Platform,
     Product,
     User,
 )
 from polar.models.account import Account
 from polar.models.organization import (
     Organization,
+    OrganizationSocials,
     OrganizationStatus,
 )
 from polar.models.organization_sso_connection import (
@@ -62,6 +65,48 @@ from tests.fixtures.random_objects import (
 
 @pytest.mark.anyio
 class TestListOrganizations:
+    @pytest.mark.auth(AuthSubjectFixture(subject="platform"))
+    async def test_platform_can_list_and_get_owned_blocked_organization(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        organization.set_status(OrganizationStatus.BLOCKED)
+        await save_fixture(organization)
+
+        response = await client.get("/v1/organizations/")
+        assert response.status_code == 200
+        assert [item["id"] for item in response.json()["items"]] == [
+            str(organization.id)
+        ]
+
+        response = await client.get(f"/v1/organizations/{organization.id}")
+        assert response.status_code == 200
+        response = await client.get(f"/v1/organizations/{organization_second.id}")
+        assert response.status_code == 404
+
+    @pytest.mark.auth
+    async def test_slug_filter_excludes_platform_organizations(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        organization.platform = Platform(name="Partner")
+        await save_fixture(organization)
+
+        response = await client.get(
+            "/v1/organizations/", params={"slug": organization.slug}
+        )
+        assert response.status_code == 200
+        assert response.json()["items"] == []
+
+        response = await client.get(f"/v1/organizations/{organization.id}")
+        assert response.status_code == 200
+
     async def test_anonymous(self, client: AsyncClient) -> None:
         response = await client.get("/v1/organizations/")
 
@@ -140,6 +185,33 @@ class TestListRoles:
 
 @pytest.mark.anyio
 class TestGetOrganization:
+    @pytest.mark.api_version(V2026_10, V2027_01)
+    @pytest.mark.auth
+    async def test_nullable_identity(
+        self,
+        api_version: APIVersion,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        organization.platform = Platform(name="Platform")
+        organization.name = None
+        organization.slug = None
+        await save_fixture(organization)
+
+        response = await client.get(f"/v1/organizations/{organization.id}")
+
+        assert response.status_code == 200
+        data = response.json()
+        if api_version == V2026_10:
+            assert "display_name" not in data
+            assert data["name"] == data["slug"] == ""
+        else:
+            assert data["display_name"] == str(organization.id)
+            assert data["name"] is None
+            assert data["slug"] is None
+
     async def test_anonymous(
         self, client: AsyncClient, organization: Organization
     ) -> None:
@@ -242,6 +314,156 @@ class TestCreateOrganization:
         assert response.json()["error"] == "CannotCreateOrganizationError"
         repository = OrganizationRepository.from_session(session)
         assert await repository.slug_exists("second-organization") is False
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth(AuthSubjectFixture(subject="platform"))
+    async def test_platform_without_slug(
+        self,
+        session: AsyncSession,
+        client: AsyncClient,
+        platform: Platform,
+    ) -> None:
+        response = await client.post(
+            "/v1/organizations/", json={"name": "Platform Organization"}
+        )
+
+        assert response.status_code == 201
+        repository = OrganizationRepository.from_session(session)
+        organization = await repository.get_by_id(uuid.UUID(response.json()["id"]))
+        assert organization is not None
+        assert organization.platform_id == platform.id
+        assert organization.slug is None
+        assert organization.customer_invoice_prefix == str(organization.id)[:8].upper()
+        members = await session.scalars(
+            select(UserOrganization).where(
+                UserOrganization.organization_id == organization.id
+            )
+        )
+        assert members.all() == []
+
+    @pytest.mark.api_version(V2026_10)
+    @pytest.mark.auth(AuthSubjectFixture(subject="platform"))
+    async def test_platform_frozen_version(self, client: AsyncClient) -> None:
+        response = await client.post(
+            "/v1/organizations/",
+            json={"name": "Platform Organization", "slug": "platform-organization"},
+        )
+
+        assert response.status_code == 401
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth(AuthSubjectFixture(subject="platform"))
+    async def test_platform_external_id_and_invoice_prefix(
+        self,
+        client: AsyncClient,
+        platform: Platform,
+    ) -> None:
+        response = await client.post(
+            "/v1/organizations/",
+            json={
+                "name": "Platform Organization",
+                "external_id": "acme",
+                "customer_invoice_prefix": "acme",
+            },
+        )
+
+        assert response.status_code == 201
+        json = response.json()
+        assert json["platform_id"] == str(platform.id)
+        assert json["external_id"] == "acme"
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth(AuthSubjectFixture(subject="platform"))
+    async def test_platform_null_invoice_prefix(self, client: AsyncClient) -> None:
+        response = await client.post(
+            "/v1/organizations/",
+            json={"name": "Platform Organization", "customer_invoice_prefix": None},
+        )
+
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"] == [
+            "body",
+            "customer_invoice_prefix",
+        ]
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth(AuthSubjectFixture(subject="platform"))
+    async def test_platform_slug_taken_outside_platform(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        organization_second: Organization,
+        platform: Platform,
+    ) -> None:
+        response = await client.post(
+            "/v1/organizations/",
+            json={"name": "Platform Organization", "slug": organization_second.slug},
+        )
+
+        assert response.status_code == 201
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth(AuthSubjectFixture(subject="platform"))
+    async def test_platform_slug_taken_in_platform(
+        self,
+        client: AsyncClient,
+        organization: Organization,
+        platform: Platform,
+    ) -> None:
+        response = await client.post(
+            "/v1/organizations/",
+            json={"name": "Platform Organization", "slug": organization.slug},
+        )
+
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"] == ["body", "slug"]
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth(AuthSubjectFixture(subject="platform"))
+    async def test_platform_external_id_taken(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        organization: Organization,
+        platform: Platform,
+    ) -> None:
+        organization.external_id = "acme"
+        await save_fixture(organization)
+
+        response = await client.post(
+            "/v1/organizations/",
+            json={"name": "Platform Organization", "external_id": "acme"},
+        )
+
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"] == ["body", "external_id"]
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            pytest.param({"name": "User Organization"}, id="no slug"),
+            pytest.param(
+                {"name": "User Organization", "slug": "user-org", "external_id": "a"},
+                id="external_id",
+            ),
+            pytest.param(
+                {
+                    "name": "User Organization",
+                    "slug": "user-org",
+                    "customer_invoice_prefix": "USER",
+                },
+                id="customer_invoice_prefix",
+            ),
+        ],
+    )
+    async def test_user_platform_fields(
+        self, client: AsyncClient, payload: dict[str, str]
+    ) -> None:
+        response = await client.post("/v1/organizations/", json=payload)
+
+        assert response.status_code == 422
 
 
 @pytest.mark.anyio
@@ -363,6 +585,42 @@ class TestUpdateOrganization:
         details = response.json()["details"]
         assert ("about" in details) is (api_version == V2026_10)
         assert ("previous_annual_revenue" in details) is (api_version == V2026_10)
+
+    @pytest.mark.api_version(V2026_10, V2027_01)
+    @pytest.mark.auth
+    async def test_socials_are_ignored_and_removed_in_january(
+        self,
+        api_version: APIVersion,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+    ) -> None:
+        existing_socials: list[OrganizationSocials] = [
+            {"platform": "x", "url": "https://x.com/polar"}
+        ]
+        organization.socials = existing_socials
+        await save_fixture(organization)
+
+        response = await client.patch(
+            f"/v1/organizations/{organization.id}",
+            json={
+                "socials": [{"platform": "github", "url": "https://github.com/polar"}]
+            },
+        )
+
+        assert response.status_code == 200
+        json = response.json()
+        if api_version == V2026_10:
+            assert json["socials"] == existing_socials
+        else:
+            assert "socials" not in json
+
+        repository = OrganizationRepository.from_session(session)
+        updated_organization = await repository.get_by_id(organization.id)
+        assert updated_organization is not None
+        assert updated_organization.socials == existing_socials
 
     @pytest.mark.api_version(V2026_10, V2027_01)
     @pytest.mark.auth
@@ -821,7 +1079,6 @@ class TestUpdateOrganization:
         error_locations = {tuple(error["loc"]) for error in response.json()["detail"]}
         assert ("body", "website") in error_locations
         assert ("body", "email") in error_locations
-        assert ("body", "socials") not in error_locations
         assert ("body", "details", "product_description") in error_locations
 
     @pytest.mark.auth
@@ -836,7 +1093,6 @@ class TestUpdateOrganization:
             json={
                 "website": "https://example.com",
                 "email": "support@example.com",
-                "socials": [{"platform": "x", "url": "https://x.com/polar"}],
             },
         )
         assert update_response.status_code == 200
@@ -871,7 +1127,6 @@ class TestUpdateOrganization:
             json={
                 "website": "https://example.com",
                 "email": "support@example.com",
-                "socials": [{"platform": "x", "url": "https://x.com/polar"}],
                 "details": {
                     "product_description": "Subscription SaaS for software teams and agencies.",
                     "selling_categories": ["Software / SaaS"],
@@ -1989,7 +2244,6 @@ class TestGetReview:
             "product_description",
             "product_url",
             "identity.email",
-            "identity.social_links",
         ]
 
     @pytest.mark.auth
@@ -2018,6 +2272,14 @@ class TestGetReview:
 @pytest.mark.anyio
 class TestCheckSlugAvailability:
     async def test_anonymous(self, client: AsyncClient) -> None:
+        response = await client.post(
+            "/v1/organizations/check-slug", json={"slug": "available-slug"}
+        )
+
+        assert response.status_code == 401
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="platform"))
+    async def test_platform(self, client: AsyncClient) -> None:
         response = await client.post(
             "/v1/organizations/check-slug", json={"slug": "available-slug"}
         )

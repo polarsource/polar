@@ -60,6 +60,8 @@ def _content_page(name: str, mime_type: str, content: bytes) -> bytes:
     pdf.cell(0, 6, _latin1(name))
     pdf.ln(10)
     if mime_type.startswith("image/"):
+        if mime_type == "image/jpeg":
+            pdf.set_image_filter("DCTDecode")
         pdf.image(
             BytesIO(content),
             w=pdf.epw,

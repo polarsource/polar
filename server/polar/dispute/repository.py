@@ -7,6 +7,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import contains_eager, joinedload
 
 from polar.authz.types import AccessibleOrganizationID
+from polar.email.deduplication import dispute_response_reminder_key_sql
 from polar.enums import PaymentProcessor
 from polar.kit.repository import (
     Options,
@@ -16,11 +17,16 @@ from polar.kit.repository import (
     RepositorySortingMixin,
     SortingClause,
 )
-from polar.models import Dispute, Order, Organization, Payment
-from polar.models.dispute import DisputeAlertProcessor, DisputeStatus
+from polar.models import Dispute, EmailLog, Order, Organization, Payment
+from polar.models.dispute import (
+    EVIDENCE_REVIEW_MARGIN,
+    DisputeAlertProcessor,
+    DisputeStatus,
+)
 from polar.models.support_case import (
     DisputeSupportCase,
     SupportCaseMessage,
+    SupportCaseMessageAuthorKind,
     SupportCaseMessageType,
 )
 
@@ -178,6 +184,56 @@ class DisputeRepository(
             )
             .order_by(Dispute.created_at.asc())
         )
+        async for dispute in self.stream(statement):
+            yield dispute
+
+    async def stream_response_reminder_candidates(
+        self,
+        reminder: str,
+        *,
+        opened_before: datetime,
+        merchant_due_after: datetime,
+        merchant_due_before: datetime | None = None,
+    ) -> AsyncGenerator[Dispute]:
+        """Unanswered disputes on an organization working disputes, whose case
+        opened before `opened_before` and whose merchant deadline is in the
+        given window, that haven't been sent this reminder yet."""
+        replied = (
+            select(SupportCaseMessage.id)
+            .where(
+                SupportCaseMessage.case_id == DisputeSupportCase.id,
+                SupportCaseMessage.author_kind == SupportCaseMessageAuthorKind.merchant,
+            )
+            .exists()
+        )
+        reminded = (
+            select(EmailLog.id)
+            .where(
+                EmailLog.deduplication_key
+                == dispute_response_reminder_key_sql(Dispute.id, reminder)
+            )
+            .exists()
+        )
+        statement = (
+            self.get_base_statement()
+            .join(Order, Dispute.order_id == Order.id)
+            .join(Organization, Order.organization_id == Organization.id)
+            .join(DisputeSupportCase, DisputeSupportCase.dispute_id == Dispute.id)
+            .where(
+                Dispute.status == DisputeStatus.needs_response,
+                Organization.feature_settings["disputes_enabled"].as_boolean(),
+                DisputeSupportCase.deleted_at.is_(None),
+                DisputeSupportCase.created_at <= opened_before,
+                Dispute.evidence_due_by > merchant_due_after + EVIDENCE_REVIEW_MARGIN,
+                ~replied,
+                ~reminded,
+            )
+            .order_by(Dispute.created_at.asc())
+        )
+        if merchant_due_before is not None:
+            statement = statement.where(
+                Dispute.evidence_due_by <= merchant_due_before + EVIDENCE_REVIEW_MARGIN
+            )
         async for dispute in self.stream(statement):
             yield dispute
 

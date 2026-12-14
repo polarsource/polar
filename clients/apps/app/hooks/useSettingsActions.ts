@@ -48,7 +48,7 @@ export const useSettingsActions = ({
         const { data, error } = await deleteOrganization.mutateAsync(org.id)
 
         if (error || data?.requires_support) {
-          nonDeletableOrgs.push(org.name)
+          nonDeletableOrgs.push(org.display_name)
         } else if (data?.deleted) {
           deletedOrgIds.push(org.id)
         }

@@ -12,7 +12,7 @@ from polar.exceptions import PolarError
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
 from polar.kit.utils import generate_uuid
-from polar.models import Checkout, Order, Payment, Wallet
+from polar.models import Checkout, Order, Payment, Platform, Wallet
 from polar.models.payment import PaymentStatus, PaymentTrigger
 from polar.postgres import AsyncReadSession, AsyncSession
 
@@ -37,7 +37,7 @@ class PaymentService:
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: Sequence[uuid.UUID] | None = None,
         checkout_id: Sequence[uuid.UUID] | None = None,
@@ -98,7 +98,7 @@ class PaymentService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         id: uuid.UUID,
     ) -> Payment | None:
         repository = PaymentRepository.from_session(session)

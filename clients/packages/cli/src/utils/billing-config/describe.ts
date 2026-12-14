@@ -300,7 +300,7 @@ const prices = (items: unknown[]) =>
     .join('\n')
 
 const credit = (input: Record<string, unknown>) =>
-  `${count(input['units'])} ${name(input['meter'])} credits${input['rollover'] === true ? ', unused credits roll over' : ''}`
+  `${count(input['units'])} ${name(input['meter'])} credits${input['rollover'] === true ? ', unused credits roll over' : ''}${input['prorate'] === true ? ', prorated on plan changes' : ''}`
 
 const scalars = (items: unknown[]) =>
   items.every((item) => typeof item === 'string' || typeof item === 'number')

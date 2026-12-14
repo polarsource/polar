@@ -8,7 +8,7 @@ export type LLMStrategyAnthropic = FetchClient & { readonly messages: object }
 export const isAnthropic = (model: object): model is LLMStrategyAnthropic =>
   'messages' in model && 'withOptions' in model
 
-const Tokens = Schema.optional(Schema.NullOr(Schema.Number))
+const Tokens = Schema.optional(Schema.NullOr(Schema.Finite))
 
 const CacheCreation = Schema.optional(
   Schema.NullOr(Schema.Struct({ ephemeral_1h_input_tokens: Tokens })),
@@ -21,8 +21,8 @@ const OutputTokensDetails = Schema.optional(
 const Message = Schema.Struct({
   model: Schema.String,
   usage: Schema.Struct({
-    input_tokens: Schema.Number,
-    output_tokens: Schema.Number,
+    input_tokens: Schema.Finite,
+    output_tokens: Schema.Finite,
     cache_read_input_tokens: Tokens,
     cache_creation_input_tokens: Tokens,
     cache_creation: CacheCreation,

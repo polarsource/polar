@@ -23,7 +23,7 @@ export const CustomerPortalWallet = ({
     <>
       <PortalPageHeader
         title="Wallet"
-        description={`Credit available for purchases from ${organization.name}`}
+        description={`Credit available for purchases from ${organization.display_name}`}
       />
       <PortalCard rowGap="2xl">
         <Box flexDirection="column" rowGap="xs">

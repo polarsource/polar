@@ -169,7 +169,7 @@ class PolarSelfClient:
         *,
         external_id: str,
         name: str,
-        slug: str,
+        slug: str | None,
         owner_external_id: str,
         owner_email: str,
         owner_name: str,
@@ -191,7 +191,7 @@ class PolarSelfClient:
                     type="team",
                     name=name,
                     external_id=external_id,
-                    metadata={"slug": slug},
+                    metadata={"slug": slug} if slug else {},
                     owner={
                         "email": owner_email,
                         "name": owner_name,

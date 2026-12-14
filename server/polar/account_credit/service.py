@@ -65,7 +65,7 @@ class AccountCreditService(ResourceServiceReader[AccountCredit]):
                 notif=PartialNotification(
                     type=NotificationType.maintainer_account_credits_granted,
                     payload=MaintainerAccountCreditsGrantedNotificationPayload(
-                        organization_name=organization.name,
+                        organization_name=organization.display_name,
                         amount=amount,
                     ),
                 ),

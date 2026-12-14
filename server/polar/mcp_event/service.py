@@ -16,7 +16,7 @@ from polar.exceptions import PolarError, ResourceNotFound
 from polar.kit.db.postgres import AsyncSession
 from polar.kit.http import SSRFBlockedError, SSRFSafeTransport
 from polar.kit.utils import generate_uuid, utc_now
-from polar.models import Organization, User, WebhookEndpoint
+from polar.models import Organization, Platform, User, WebhookEndpoint
 from polar.models.webhook_endpoint import WebhookEventType, WebhookFormat
 from polar.organization.resolver import get_payload_organization
 from polar.webhook.repository import WebhookEndpointRepository
@@ -46,7 +46,7 @@ class MCPEventService:
     async def subscribe(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         subscribe: MCPEventSubscribe,
     ) -> WebhookEndpoint:
         event = _get_event_type(subscribe.name)
@@ -93,7 +93,7 @@ class MCPEventService:
     async def unsubscribe(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         unsubscribe: MCPEventUnsubscribe,
     ) -> None:
         event = _get_event_type(unsubscribe.name)
@@ -116,7 +116,7 @@ def _get_event_type(name: str) -> WebhookEventType:
 
 async def _get_organization(
     session: AsyncSession,
-    auth_subject: AuthSubject[User | Organization],
+    auth_subject: AuthSubject[Platform | User | Organization],
     arguments: MCPEventArguments,
 ) -> Organization:
     organization = await get_payload_organization(session, auth_subject, arguments)

@@ -193,7 +193,8 @@ and `failures` describe unconfirmed events, reasons, and original causes. Lifecy
 reject with `MeteringTimeoutError`; a flush waiting on pending events can instead report a
 `MeteringDeliveryError` with reason `flush_timeout`. Unexpected worker errors also reject. The memory queue logs delivery hook failures and continues delivering events.
 
-The buffer retries network and server errors with exponential backoff and jitter. Rate limits
+The buffer retries network errors, server errors, and `401`, `403` and `408` responses with
+exponential backoff and jitter. Rate limits
 honor `Retry-After`, up to five minutes per batch; caller deadlines can expire sooner. Other
 Polar API errors drop the batch without retrying. Successful delivery means API acceptance,
 not immediate visibility in meter reads. Buffers and failure records are in memory: forced
@@ -213,11 +214,31 @@ const actorMeter = await actor.meter({ meter_id: "meter_uuid" });
 if (meter !== null) console.log(meter.consumed_units, meter.credited_units, meter.balance);
 ```
 
-### Local reduction with Outpost
+### Check benefits
 
-Pass `outpost()` from `@polar-sh/sdk/outpost` to `createPolar` to enable Redis-backed local meter reads.
-The client opens Outpost on first use and shares its authenticated HTTP transport.
-Outpost requires the optional `ioredis` and `@opentelemetry/*` peer dependencies.
+`benefit()` returns the benefit a customer holds, with its metadata, or `null`. Name the benefit
+by `benefit_id` or `external_benefit_id`:
+
+```typescript
+import { createPolar } from "@polar-sh/sdk/{{ ir.versions[-1].version }}";
+
+const polar = createPolar({ accessToken: "polar_oat_xxx" });
+
+const benefit = await polar
+  .actor({ external_customer_id: "customer_123" })
+  .benefit({ external_benefit_id: "reduced_fees" });
+if (benefit !== null) console.log(benefit.id, benefit.external_id, benefit.metadata);
+```
+
+With `member_id` or `external_member_id`, a grant to that member or to the whole customer
+counts. Without one, any grant of the benefit counts.
+
+### Local reads with Outpost
+
+Pass `outpost()` from `@polar-sh/sdk/outpost` to `createPolar` to enable Redis-backed local meter
+reads and benefit checks. The client opens Outpost on first use and shares its authenticated HTTP
+transport. Outpost requires the optional `ioredis` peer dependency, and the `@opentelemetry/*`
+ones unless telemetry is off.
 
 ```typescript
 import { outpost } from "@polar-sh/sdk/outpost";
@@ -228,8 +249,8 @@ const polar = createPolar({
 });
 ```
 
-Outpost applies events locally after enqueue succeeds. If Outpost cannot answer a meter read,
-the client queries the Polar API. `snapshotTimeout` controls the wait for an initial snapshot.
+Outpost applies events locally after enqueue succeeds. If Outpost cannot answer a meter read or
+a benefit check, the client queries the Polar API. `snapshotTimeout` controls the wait for an initial snapshot.
 If the client cannot connect to Redis when opening Outpost or a Redis queue, the
 operation rejects. The next operation on that client retries startup.
 
@@ -251,7 +272,8 @@ const polar = createPolar({
 ```
 
 `RedisEventQueue` from `@polar-sh/sdk/metering/queue/redis` uses a Redis stream for persistent
-delivery. Either queue can be used with Outpost.
+delivery. Use it with Outpost: an event Outpost counted must survive until Polar has it, which
+the memory queue does not guarantee.
 
 ```typescript
 import { RedisEventQueue } from "@polar-sh/sdk/metering/queue/redis";

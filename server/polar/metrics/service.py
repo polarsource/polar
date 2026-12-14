@@ -23,6 +23,7 @@ from polar.models import (
     Customer,
     MetricDashboard,
     Organization,
+    Platform,
     Product,
     User,
 )
@@ -112,7 +113,7 @@ class MetricsService:
     async def list_dashboards(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: Sequence[uuid.UUID] | None = None,
     ) -> Sequence[MetricDashboard]:
@@ -130,7 +131,7 @@ class MetricsService:
     async def get_dashboard(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         id: uuid.UUID,
     ) -> MetricDashboard | None:
         repository = MetricDashboardRepository.from_session(session)
@@ -145,7 +146,7 @@ class MetricsService:
     async def create_dashboard(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         create_schema: MetricDashboardCreate,
     ) -> MetricDashboard:
         organization = await get_payload_organization(
@@ -171,7 +172,7 @@ class MetricsService:
         session: AsyncSession,
         dashboard: MetricDashboard,
         update_schema: MetricDashboardUpdate,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
     ) -> MetricDashboard:
         await assert_resource_permission(
             session, auth_subject, dashboard, OrganizationPermission.analytics_manage
@@ -184,7 +185,7 @@ class MetricsService:
         self,
         session: AsyncSession,
         dashboard: MetricDashboard,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
     ) -> None:
         await assert_resource_permission(
             session, auth_subject, dashboard, OrganizationPermission.analytics_manage
@@ -195,7 +196,7 @@ class MetricsService:
     async def get_metrics(
         self,
         session: AsyncSession | AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         start_date: date,
         end_date: date,
@@ -392,7 +393,7 @@ class MetricsService:
     async def _get_metrics_from_pg(
         self,
         session: AsyncSession | AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         start_timestamp: datetime,
         end_timestamp: datetime,
@@ -472,7 +473,7 @@ class MetricsService:
     async def _get_org_ids_for_subject(
         self,
         session: AsyncSession | AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: Sequence[uuid.UUID] | None = None,
     ) -> list[AccessibleOrganizationID]:
@@ -491,7 +492,7 @@ class MetricsService:
     async def _resolve_external_product_ids(
         self,
         session: AsyncSession | AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: Sequence[uuid.UUID] | None,
         product_id: Sequence[uuid.UUID] | None,
@@ -511,7 +512,7 @@ class MetricsService:
     async def _resolve_tinybird_filters(
         self,
         session: AsyncSession | AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: Sequence[uuid.UUID] | None = None,
         product_id: Sequence[uuid.UUID] | None = None,

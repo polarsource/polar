@@ -105,6 +105,11 @@ class TypeScriptEmitter(EmitterBase):
             self.get_context(),
         )
         self.render_file(
+            "src/benefit.ts",
+            src_dir / "benefit.ts",
+            self.get_context(),
+        )
+        self.render_file(
             "src/base.test.ts",
             src_dir / "base.test.ts",
             self.get_context(),

@@ -104,7 +104,7 @@ async def load_repository_access(
             )
         )
 
-    return organization.slug, repository_access
+    return organization.slug or organization.display_name, repository_access
 
 
 async def fetch_collaborators(owner: str, name: str) -> list[GitHubCollaborator]:
@@ -170,11 +170,11 @@ async def audit_repositories(
 
 
 def print_report(
-    organization_slug: str,
+    organization_label: str,
     organization_id: UUID,
     audits: Sequence[RepositoryAudit],
 ) -> None:
-    typer.echo(f"Organization: {organization_slug} ({organization_id})")
+    typer.echo(f"Organization: {organization_label} ({organization_id})")
     typer.echo(f"Repositories: {len(audits)}")
 
     for audit in audits:
@@ -227,9 +227,9 @@ async def audit(
             typer.echo(f"Organization {organization_id} not found", err=True)
             raise typer.Exit(1)
 
-        organization_slug, repository_access = loaded
+        organization_label, repository_access = loaded
         audits = await audit_repositories(repository_access)
-        print_report(organization_slug, organization_id, audits)
+        print_report(organization_label, organization_id, audits)
     finally:
         await engine.dispose()
 

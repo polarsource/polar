@@ -5,7 +5,8 @@ import { ReviewStatusIndicator } from './ReviewStatusIndicator'
 import { SelectCheckbox } from '../SelectCheckbox'
 import { HeaderCheckState } from '../selection'
 import { renewsLabel } from '../recordFormat'
-import { isImported, isSelectable, ReviewRow, rowAmount } from './reviewRows'
+import { AmountCell } from './AmountCell'
+import { isImported, isSelectable, ReviewRow } from './reviewRows'
 
 interface ColumnContext {
   isSelected: (id: string) => boolean
@@ -67,7 +68,7 @@ export function buildReviewColumns({
     },
     {
       id: 'amount',
-      size: 140,
+      size: 190,
       header: () => (
         <Box width="100%" justifyContent="end">
           <Text variant="caption" color="muted">
@@ -109,25 +110,6 @@ function RenewsCell({ row }: { row: ReviewRow }) {
     return <Text color="muted">—</Text>
   }
   return <Text color="muted">{label}</Text>
-}
-
-function AmountCell({ row }: { row: ReviewRow }) {
-  const amount = rowAmount(row)
-  if (!amount) {
-    return <Box />
-  }
-  return (
-    <Box width="100%" justifyContent="end" alignItems="baseline" columnGap="xs">
-      <Text monospace tabularNums align="right">
-        {amount.money}
-      </Text>
-      {amount.interval && (
-        <Text variant="caption" monospace color="muted">
-          {amount.interval}
-        </Text>
-      )}
-    </Box>
-  )
 }
 
 function SelectCell({

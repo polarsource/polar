@@ -44,8 +44,8 @@ def _migration_payload(
         {
             "type": "mrkdwn",
             "text": (
-                f"*Organization*\n{html.escape(organization.name, quote=False)}"
-                f" ({organization.slug})"
+                f"*Organization*\n{html.escape(organization.display_name, quote=False)}"
+                f" ({organization.slug or organization.id})"
             ),
         },
         {"type": "mrkdwn", "text": f"*Source*\n{migration.source_platform.label}"},
@@ -59,7 +59,7 @@ def _migration_payload(
     )
     return get_branded_slack_payload(
         {
-            "text": f"{title}: {organization.slug}",
+            "text": f"{title}: {organization.slug or organization.id}",
             "blocks": [
                 {
                     "type": "header",

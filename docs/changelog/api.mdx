@@ -30,7 +30,7 @@ as `2026-10`, and apply to API requests, responses, webhook payloads, and SDK ty
 
 - Products, benefits, and meters accept `external_id` on create and update and can be filtered by it. Fetch a meter directly with `GET /v1/meters/external/{external_id}`. Customer state includes `external_product_id` on active subscriptions, `external_benefit_id` on granted benefits, and `external_meter_id` on meters.
 - Create a Checkout Session with `external_products`, or switch an existing checkout or subscription to an `external_product_id`. When creating a subscription, you can pair `external_product_id` with `external_customer_id`. For organizations with access to off-session charges, draft orders accept either a Polar ID or an external ID independently for the customer and product.
-- Filter checkouts, subscriptions, orders, order exports, and metrics by `external_product_id`. Filter products by `meter_id`, customer meters by `external_meter_id`, and benefit grants by `external_benefit_id`, `member_id`, or `external_member_id`.
+- Filter checkouts, subscriptions, orders, order exports, and metrics by `external_product_id`. Filter products by `meter_id`, customer meters by `external_meter_id`, and benefit grants by `benefit_id`, `external_benefit_id`, `member_id`, or `external_member_id`.
 - Search orders and subscriptions with `query` using a customer name, email, or external ID. Order search also accepts an invoice number. Filter Checkout Sessions by `created_after` and `created_before`, and Customer Portal orders by `status`.
 
 ### Benefits, metering, and webhooks
@@ -60,6 +60,7 @@ Removed the following obsolete fields, including fields that were already hidden
 - Checkout links: `product_id`, `product_price_id`, `product`, and `product_price`. Use `products` instead.
 - Checkouts: `customer_external_id` (use `external_customer_id`), `customer_billing_address_fields` (use `billing_address_fields`), and `subtotal_amount` (use `net_amount`).
 - Organizations: `bio`, `company`, `blog`, `location`, `twitter_username`, `pledge_minimum_amount`, `pledge_badge_show_amount`, `default_upfront_split_to_contributors`, and `notification_settings`.
+- Organization social links: removed `socials` from organization responses and from create and update requests. Polar no longer collects social links, so every API version now ignores `socials` in requests. Earlier versions still return previously saved links.
 - Organizations embedded in other resources: `email`, `website`, `socials`, `status`, `details_submitted_at`, `feature_settings`, `subscription_settings`, and `customer_email_settings`.
 - Custom and Slack shared channel benefits: `is_tax_applicable`.
 - Discord benefit properties: `guild_token`. Use `guild_id` instead.

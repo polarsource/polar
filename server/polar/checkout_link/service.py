@@ -28,6 +28,7 @@ from polar.models import (
     CheckoutLinkProduct,
     Discount,
     Organization,
+    Platform,
     Product,
     ProductPrice,
     User,
@@ -52,7 +53,7 @@ class CheckoutLinkService(ResourceServiceReader[CheckoutLink]):
     async def list(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         organization_id: Sequence[uuid.UUID] | None = None,
         product_id: Sequence[uuid.UUID] | None = None,
@@ -110,7 +111,7 @@ class CheckoutLinkService(ResourceServiceReader[CheckoutLink]):
     async def get_by_id(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         id: uuid.UUID,
     ) -> CheckoutLink | None:
         repository = CheckoutLinkRepository.from_session(session)
@@ -130,7 +131,7 @@ class CheckoutLinkService(ResourceServiceReader[CheckoutLink]):
         checkout_link_create: CheckoutLinkCreateProducts
         | CheckoutLinkCreateProduct
         | CheckoutLinkCreateProductPrice,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
     ) -> CheckoutLink:
         if isinstance(checkout_link_create, CheckoutLinkCreateProducts):
             products = await self._get_validated_products(
@@ -193,7 +194,7 @@ class CheckoutLinkService(ResourceServiceReader[CheckoutLink]):
         session: AsyncSession,
         checkout_link: CheckoutLink,
         checkout_link_update: CheckoutLinkUpdate,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
     ) -> CheckoutLink:
         await assert_resource_permission(
             session, auth_subject, checkout_link, OrganizationPermission.products_manage
@@ -295,7 +296,7 @@ class CheckoutLinkService(ResourceServiceReader[CheckoutLink]):
         self,
         session: AsyncSession,
         checkout_link: CheckoutLink,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
     ) -> CheckoutLink:
         await assert_resource_permission(
             session, auth_subject, checkout_link, OrganizationPermission.products_manage
@@ -307,7 +308,7 @@ class CheckoutLinkService(ResourceServiceReader[CheckoutLink]):
         self,
         session: AsyncSession,
         product_ids: Sequence[uuid.UUID],
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
     ) -> Sequence[Product]:
         products: list[Product] = []
         errors: list[ValidationError] = []
@@ -381,7 +382,7 @@ class CheckoutLinkService(ResourceServiceReader[CheckoutLink]):
         self,
         session: AsyncSession,
         price_id: uuid.UUID,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
     ) -> tuple[Product, ProductPrice]:
         product_price_repository = ProductPriceRepository.from_session(session)
         org_ids = await get_accessible_org_ids(

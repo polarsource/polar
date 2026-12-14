@@ -82,6 +82,7 @@ class TestGetOrgFactors:
         save_fixture: SaveFixture,
         organization: Organization,
     ) -> None:
+        assert organization.slug is not None
         await enable_sso(save_fixture, organization)
         enabled = await create_sso_connection(save_fixture, organization, enabled=True)
         await create_sso_connection(save_fixture, organization, enabled=False)
@@ -101,6 +102,7 @@ class TestGetOrgFactors:
         save_fixture: SaveFixture,
         organization: Organization,
     ) -> None:
+        assert organization.slug is not None
         await enable_sso(save_fixture, organization)
         connection = await create_sso_connection(
             save_fixture, organization, enabled=True
@@ -127,6 +129,7 @@ class TestGetOrgFactors:
         save_fixture: SaveFixture,
         organization: Organization,
     ) -> None:
+        assert organization.slug is not None
         await enable_sso(save_fixture, organization)
         connection = await create_sso_connection(
             save_fixture, organization, enabled=True
@@ -151,6 +154,7 @@ class TestGetOrgFactors:
         save_fixture: SaveFixture,
         organization: Organization,
     ) -> None:
+        assert organization.slug is not None
         await create_sso_connection(save_fixture, organization, enabled=True)
         base_factor = MagicMock()
 

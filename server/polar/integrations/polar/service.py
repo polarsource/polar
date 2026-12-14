@@ -118,7 +118,7 @@ class PolarSelfService:
         *,
         organization_id: uuid.UUID,
         name: str,
-        slug: str,
+        slug: str | None,
         owner_external_id: str,
         owner_email: str,
         owner_name: str,

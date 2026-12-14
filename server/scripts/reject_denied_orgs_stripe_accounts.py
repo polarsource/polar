@@ -108,7 +108,7 @@ def _render_to_reject(rows: list[tuple[Organization, uuid.UUID, str]]) -> None:
     table.add_column("Org ID", style="dim")
     table.add_column("Stripe account", style="cyan")
     for org, _, stripe_id in rows:
-        table.add_row(org.slug, org.status.value, str(org.id), stripe_id)
+        table.add_row(org.slug or "—", org.status.value, str(org.id), stripe_id)
     console.print(table)
 
 
@@ -122,7 +122,7 @@ def _render_shared(shared: list[tuple[str, list[Organization]]]) -> None:
     table.add_column("Stripe account", style="cyan")
     table.add_column("Linked orgs")
     for stripe_id, orgs in shared:
-        linked = "\n".join(f"{o.slug} ({o.status.value})" for o in orgs)
+        linked = "\n".join(f"{o.slug or o.id} ({o.status.value})" for o in orgs)
         table.add_row(stripe_id, linked)
     console.print(table)
 
@@ -194,9 +194,13 @@ async def reject(
             for org, account_id, stripe_id in to_reject:
                 if not await stripe_service.account_exists(stripe_id):
                     skipped += 1
-                    log.info("reject.skipped", org=org.slug, stripe_id=stripe_id)
+                    log.info(
+                        "reject.skipped",
+                        organization_id=str(org.id),
+                        stripe_id=stripe_id,
+                    )
                     console.print(
-                        f"[dim]Skipped {org.slug} ({stripe_id}): "
+                        f"[dim]Skipped {org.slug or org.id} ({stripe_id}): "
                         "Stripe account no longer exists."
                     )
                     continue
@@ -207,17 +211,17 @@ async def reject(
                 except stripe_lib.StripeError as e:
                     log.error(
                         "reject.failed",
-                        org=org.slug,
+                        organization_id=str(org.id),
                         stripe_id=stripe_id,
                         error=e.user_message or str(e),
                     )
                     console.print(
-                        f"[red]Failed {org.slug} ({stripe_id}): {e.user_message or e}"
+                        f"[red]Failed {org.slug or org.id} ({stripe_id}): {e.user_message or e}"
                     )
                     continue
                 rejected += 1
-                log.info("reject.ok", org=org.slug, stripe_id=stripe_id)
-                console.print(f"[green]Rejected {org.slug} ({stripe_id})")
+                log.info("reject.ok", organization_id=str(org.id), stripe_id=stripe_id)
+                console.print(f"[green]Rejected {org.slug or org.id} ({stripe_id})")
 
             console.print(
                 f"\n[green]Rejected {rejected}/{len(to_reject)} Stripe account(s)."

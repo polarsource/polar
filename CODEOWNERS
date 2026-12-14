@@ -32,6 +32,7 @@ server/polar/declarative_config/**
 server/polar/catalog/**
 server/polar/catalog_migration/**
 server/polar/merchant_migration/**
+server/polar/backoffice/**
 
 # Authentication
 server/polar/auth/** @frankie567

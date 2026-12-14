@@ -1017,6 +1017,59 @@ class TestIngest:
         create_meter_events.assert_not_called()
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    @pytest.mark.parametrize("workspace", ["workspace", "unknown"])
+    async def test_usage_routing_metadata_key(
+        self,
+        workspace: str,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        organization.feature_settings = {
+            **organization.feature_settings,
+            "usage_routing_metadata_key": "workspace_id",
+        }
+        await save_fixture(organization)
+        owner = await create_customer(
+            save_fixture, organization=organization, external_id="owner"
+        )
+        await create_customer(
+            save_fixture,
+            organization=organization,
+            external_id="workspace",
+            email="workspace@example.com",
+        )
+        metadata = {"workspace_id": workspace}
+        ingest = EventsIngest(
+            events=[
+                EventCreateCustomer.model_validate(
+                    {"name": "test", "customer_id": owner.id, "metadata": metadata}
+                ),
+                EventCreateExternalCustomer.model_validate(
+                    {
+                        "name": "test",
+                        "external_customer_id": "owner",
+                        "metadata": metadata,
+                    }
+                ),
+            ]
+        )
+
+        await event_service.ingest(session, auth_subject, ingest)
+        await event_service.move_staged_events(session, 1000)
+
+        events = await get_all_by_organization(session, organization.id)
+        assert len(events) == 2
+        assert {
+            (event.customer_id, event.external_customer_id) for event in events
+        } == (
+            {(None, "workspace")}
+            if workspace == "workspace"
+            else {(owner.id, None), (None, "owner")}
+        )
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_rollup_reducer_buckets(
         self,
         mocker: MockerFixture,

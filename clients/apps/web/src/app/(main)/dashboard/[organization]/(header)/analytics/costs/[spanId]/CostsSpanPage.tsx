@@ -21,7 +21,7 @@ import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
 import { Button, Grid } from '@polar-sh/orbit'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@polar-sh/orbit'
-import { endOfDay, format, subMonths } from 'date-fns'
+import { endOfDay, format } from 'date-fns'
 import {
   parseAsArrayOf,
   parseAsString,
@@ -55,16 +55,13 @@ export default function SpanDetailPage({
     parseAsISODateString.withDefault(getDefaultEndDate()),
   )
 
-  const [startDate, endDate] = useMemo(() => {
-    const today = new Date()
-    const startDate = startDateISOString
-      ? fromISODate(startDateISOString)
-      : subMonths(today, 1)
-    const endDate = endDateISOString
-      ? endOfDay(fromISODate(endDateISOString))
-      : today
-    return [startDate, endDate]
-  }, [startDateISOString, endDateISOString])
+  const [startDate, endDate] = useMemo(
+    () => [
+      fromISODate(startDateISOString),
+      endOfDay(fromISODate(endDateISOString)),
+    ],
+    [startDateISOString, endDateISOString],
+  )
 
   const [interval] = useQueryState(
     'interval',

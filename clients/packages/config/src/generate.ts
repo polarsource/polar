@@ -1,4 +1,4 @@
-import { Effect } from 'effect'
+import { Data, Effect } from 'effect'
 import { type PolarConfig, validateConfig } from './schema/config'
 import type { BenefitConfig } from './schema/benefit'
 import type { CustomFieldConfig } from './schema/customField'
@@ -588,6 +588,10 @@ const renderEntries = <Resource extends { readonly external_id: string }>(
   return [`  ${property}: ${parameters} => ({`, ...lines, `  }),`]
 }
 
+class DuplicateKeyError extends Data.TaggedError('DuplicateKeyError')<{
+  readonly message: string
+}> {}
+
 const duplicateKey = (config: PolarConfig) =>
   [
     ['meters', config.meters.map(({ external_id }) => external_id)] as const,
@@ -610,11 +614,9 @@ export const generateConfig = Effect.fnUntraced(function* (input: unknown) {
   const config = yield* validateConfig(input)
   const duplicate = duplicateKey(config)
   if (duplicate !== undefined) {
-    return yield* Effect.fail(
-      new Error(
-        `Cannot write ${duplicate.section} with the duplicate key "${duplicate.name}".`,
-      ),
-    )
+    return yield* new DuplicateKeyError({
+      message: `Cannot write ${duplicate.section} with the duplicate key "${duplicate.name}".`,
+    })
   }
   const imports = new Set(['defineConfig'])
   const meters = renderEntries('meters', config.meters, (meter, helpers) => {

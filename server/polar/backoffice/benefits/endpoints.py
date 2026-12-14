@@ -211,8 +211,8 @@ async def get(
     with layout(
         request,
         [
-            (f"Benefit {benefit.description}", str(request.url)),
             ("Benefits", str(request.url_for("benefits:list"))),
+            (f"Benefit {benefit.description}", str(request.url)),
         ],
         "benefits:get",
     ):

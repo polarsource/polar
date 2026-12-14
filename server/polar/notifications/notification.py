@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Annotated, Literal
 
 import pycountry
 from polar_currency import format_currency
-from pydantic import UUID4, BaseModel, Discriminator, computed_field
+from pydantic import UUID4, BaseModel, Discriminator, computed_field, model_validator
 
 from polar.config import settings
 from polar.kit.schemas import Schema
@@ -62,7 +62,7 @@ class MaintainerNewPaidSubscriptionNotificationPayload(NotificationPayloadBase):
     tier_price_amount: int | None
     tier_price_recurring_interval: str
     tier_price_recurring_interval_count: int = 1
-    tier_organization_name: str
+    tier_organization_name: str | None
     tier_organization_slug: str | None = None
     subscription_id: str | None = None
     currency: str = "usd"
@@ -104,7 +104,7 @@ class MaintainerNewTrialNotificationPayload(NotificationPayloadBase):
     subscriber_name: str
     subscriber_email: str | None
     product_name: str
-    organization_name: str
+    organization_name: str | None
     organization_slug: str | None
     subscription_id: str | None
     trial_end: datetime | None
@@ -126,7 +126,7 @@ class MaintainerSubscriptionCancellationNotificationPayload(NotificationPayloadB
     subscriber_name: str
     subscriber_email: str | None
     product_name: str
-    organization_name: str
+    organization_name: str | None
     organization_slug: str | None
     subscription_id: str | None
     cancellation_reason: CustomerCancellationReason | None
@@ -163,7 +163,7 @@ class MaintainerNewProductSaleNotificationPayload(NotificationPayloadBase):
     product_name: str
     product_price_amount: int
     customer_name: str = ""
-    organization_name: str = ""
+    organization_name: str | None
 
     customer_email: str | None = None
     billing_address_country: str | None = None
@@ -175,6 +175,13 @@ class MaintainerNewProductSaleNotificationPayload(NotificationPayloadBase):
     organization_slug: str | None = None
     billing_reason: OrderBillingReasonInternal | None = None
     currency: str = "usd"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _read_legacy_payload(cls, data: object) -> object:
+        if isinstance(data, dict) and "organization_name" not in data:
+            return {**data, "organization_name": ""}
+        return data
 
     @computed_field
     def formatted_price_amount(self) -> str:
@@ -262,7 +269,7 @@ class MaintainerSubscriptionRenewalNotification(NotificationBase):
 
 
 class MaintainerAccountCreditsGrantedNotificationPayload(NotificationPayloadBase):
-    organization_name: str
+    organization_name: str | None
     amount: int
     currency: str = "usd"
 
@@ -271,7 +278,7 @@ class MaintainerAccountCreditsGrantedNotificationPayload(NotificationPayloadBase
         return format_currency(self.amount, self.currency)
 
     def subject(self) -> str:
-        return f"{self.organization_name} has received {self.formatted_amount} in fee credits!"
+        return f"{self.organization_name or 'Your organization'} has received {self.formatted_amount} in fee credits!"
 
     @classmethod
     def template_name(cls) -> str:
@@ -285,7 +292,7 @@ class MaintainerAccountCreditsGrantedNotification(NotificationBase):
 
 class MaintainerFileFlaggedMaliciousNotificationPayload(NotificationPayloadBase):
     file_name: str
-    organization_name: str
+    organization_name: str | None
     organization_slug: str | None = None
     threat_names: list[str] = []
 

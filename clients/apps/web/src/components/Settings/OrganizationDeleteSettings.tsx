@@ -99,7 +99,7 @@ export default function OrganizationDeleteSettings({
         isShown={showDeleteModal}
         hide={() => setShowDeleteModal(false)}
         title="Delete Organization"
-        description={`Are you sure you want to delete "${organization.name}"? This action cannot be undone.`}
+        description={`Are you sure you want to delete "${organization.display_name}"? This action cannot be undone.`}
         body={
           <div className="dark:text-polar-400 text-sm text-gray-600">
             <p className="mb-2">When you delete an organization:</p>
@@ -121,7 +121,7 @@ export default function OrganizationDeleteSettings({
         onConfirm={handleDelete}
         destructive
         destructiveText="Delete"
-        confirmPrompt={organization.slug}
+        confirmPrompt={organization.slug ?? organization.id}
       />
     </>
   )

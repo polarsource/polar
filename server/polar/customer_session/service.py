@@ -18,8 +18,9 @@ from polar.logging import Logger
 from polar.member.repository import MemberRepository
 from polar.member.service import member_service
 from polar.member_session.service import member_session as member_session_service
-from polar.models import Customer, CustomerSession, Member, MemberSession
+from polar.models import Customer, CustomerSession, Member, MemberSession, Platform
 from polar.models.customer import CustomerType
+from polar.models.organization import HostedPortalUnavailable
 from polar.postgres import AsyncSession
 
 from .repository import CustomerSessionRepository
@@ -45,10 +46,12 @@ class CustomerSessionService(ResourceServiceReader[CustomerSession]):
     async def create(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         customer_create: CustomerSessionCreate,
     ) -> CustomerSession | MemberSession:
         customer = await self._get_customer(session, auth_subject, customer_create)
+        if not customer.organization.has_hosted_portal:
+            raise HostedPortalUnavailable()
 
         member = await self._resolve_member(session, customer, customer_create)
         token, member_session = await member_session_service.create_member_session(
@@ -60,7 +63,7 @@ class CustomerSessionService(ResourceServiceReader[CustomerSession]):
     async def _get_customer(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         customer_create: CustomerSessionCreate,
     ) -> Customer:
         repository = CustomerRepository.from_session(session)

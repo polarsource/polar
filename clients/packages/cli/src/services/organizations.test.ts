@@ -31,7 +31,11 @@ const second = {
 }
 let auth: ReturnType<typeof fakeAuth>
 let config: ReturnType<typeof fakeConfig>
-let pages: Partial<Record<PolarEnvironment, ActiveOrganization[][]>>
+type OrganizationResponse = Omit<ActiveOrganization, 'name'> & {
+  name: string | null
+  display_name?: string
+}
+let pages: Partial<Record<PolarEnvironment, OrganizationResponse[][]>>
 let requests: Array<{
   page?: number
   id?: string
@@ -93,6 +97,15 @@ beforeEach(() => {
   requests = []
   denied = false
   polar.state.requests.length = 0
+})
+
+test('uses the ID as the label when an organization has no name or slug', async () => {
+  pages = {
+    sandbox: [[{ ...first, name: null, slug: null, display_name: first.id }]],
+  }
+  const organizations = await service()
+  const items = await Effect.runPromise(organizations.list('sandbox'))
+  expect(items).toEqual([{ ...first, name: first.id, slug: null }])
 })
 
 test('selection stores the organization with its environment', async () => {

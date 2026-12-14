@@ -277,7 +277,6 @@ async def run_review_agent(
             "name": organization.name,
             "website": organization.website,
             "details": organization.details,
-            "socials": organization.socials,
         }
         if existing is not None:
             existing.verdict = mapped_verdict

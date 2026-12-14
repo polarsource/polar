@@ -619,6 +619,12 @@ class Organization(RateLimitGroupMixin, RecordModel):
             postgresql_using="gin",
             postgresql_ops={"email": "gin_trgm_ops"},
         ),
+        Index(
+            "ix_organizations_slug_history",
+            "slug_history",
+            postgresql_using="gin",
+            postgresql_ops={"slug_history": "jsonb_path_ops"},
+        ),
     )
 
     name: Mapped[str | None] = mapped_column(String, nullable=True, index=True)

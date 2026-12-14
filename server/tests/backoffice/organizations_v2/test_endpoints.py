@@ -1113,6 +1113,31 @@ class TestListDaysInStatus:
 
 
 @pytest.mark.anyio
+class TestSnoozeDialog:
+    async def test_note_is_attributed_to_the_staff_member(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        backoffice_user: BackofficeUser,
+    ) -> None:
+        organization.status = OrganizationStatus.REVIEW
+        await save_fixture(organization)
+
+        response = await backoffice_client.post(
+            f"/organizations/{organization.id}/snooze-dialog",
+            data={"snooze_type": "time_based", "days": "3"},
+        )
+
+        assert response.status_code == 303
+        notes = await BackofficeNoteRepository.from_session(
+            session
+        ).list_by_organization(organization.id)
+        assert [note.author_id for note in notes] == [backoffice_user.id]
+
+
+@pytest.mark.anyio
 class TestListSnoozedBy:
     async def _snooze(
         self,

@@ -374,6 +374,20 @@ class TestCreateOrganization:
 
     @pytest.mark.api_version(V2027_01)
     @pytest.mark.auth(AuthSubjectFixture(subject="platform"))
+    async def test_platform_null_invoice_prefix(self, client: AsyncClient) -> None:
+        response = await client.post(
+            "/v1/organizations/",
+            json={"name": "Platform Organization", "customer_invoice_prefix": None},
+        )
+
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"] == [
+            "body",
+            "customer_invoice_prefix",
+        ]
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth(AuthSubjectFixture(subject="platform"))
     async def test_platform_slug_taken_outside_platform(
         self,
         save_fixture: SaveFixture,

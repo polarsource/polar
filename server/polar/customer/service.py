@@ -1096,12 +1096,14 @@ class CustomerService:
         customer: Customer,
     ) -> None:
         if event_type == WebhookEventType.customer_state_changed:
+            timestamp = await webhook_service.get_database_clock(session)
             data = await self.get_state(session, redis, customer, cache=False)
             await webhook_service.send(
                 session,
                 customer.organization,
                 WebhookEventType.customer_state_changed,
                 data,
+                timestamp=timestamp,
             )
         else:
             await webhook_service.send(

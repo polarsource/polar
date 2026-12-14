@@ -526,6 +526,11 @@ class WebhookService:
                         subject=f"Webhook endpoint disabled for {organization.display_name}",
                     )
 
+    async def get_database_clock(self, session: AsyncSession) -> datetime.datetime:
+        """Webhook timestamps share the database clock, which orders the events of
+        one transaction and compares with what other requests read."""
+        return await WebhookEventRepository.from_session(session).get_database_clock()
+
     async def count_earlier_pending_events(
         self, session: AsyncSession, event: WebhookEvent
     ) -> int:
@@ -594,6 +599,8 @@ class WebhookService:
         target: Organization,
         event: Literal[WebhookEventType.customer_state_changed],
         data: CustomerState,
+        *,
+        timestamp: datetime.datetime,
     ) -> list[WebhookEvent]: ...
 
     @overload
@@ -940,13 +947,16 @@ class WebhookService:
         target: Organization,
         event: WebhookEventType,
         data: object,
+        *,
+        timestamp: datetime.datetime | None = None,
         **payload_fields: object,
     ) -> list[WebhookEvent]:
-        now = utc_now()
+        if timestamp is None:
+            timestamp = await self.get_database_clock(session)
         payload = WebhookPayloadTypeAdapter.validate_python(
             {
                 "type": event,
-                "timestamp": now,
+                "timestamp": timestamp,
                 "data": data,
                 # Set arbitrary version to build a base payload,
                 # each endpoint will make a copy and set their own version.

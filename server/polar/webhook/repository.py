@@ -29,6 +29,11 @@ class WebhookEventRepository(
 ):
     model = WebhookEvent
 
+    async def get_database_clock(self) -> datetime:
+        """The database's wall clock: it moves within a transaction."""
+        result = await self.session.execute(select(func.clock_timestamp()))
+        return result.scalar_one()
+
     async def count_undelivered(
         self, older_than: datetime | None = None, newer_than: datetime | None = None
     ) -> int:

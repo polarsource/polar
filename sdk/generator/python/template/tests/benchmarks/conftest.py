@@ -72,6 +72,7 @@ def polar_server(
     reducers: list[Reducer],
     snapshot: dict[str, typing.Any] | None,
     grants: dict[str, typing.Any] | None,
+    benefits: list[dict[str, typing.Any]] | None,
 ) -> typing.Any:
     cursor = 0
 
@@ -80,6 +81,8 @@ def polar_server(
         body = (await receive()).get("body", b"")
         if scope["path"] == "/v1/outpost/configuration":
             response: typing.Any = {"organization_id": "org", "reducers": reducers}
+            if benefits is not None:
+                response["benefits"] = benefits
         elif scope["path"] == "/v1/outpost/meter-usage":
             response = (
                 [
@@ -132,6 +135,11 @@ def grants() -> dict[str, typing.Any] | None:
     return None
 
 
+@pytest.fixture(scope="module")
+def benefits() -> list[dict[str, typing.Any]] | None:
+    return None
+
+
 # One task holds the Outpost open, since a task group must close in the task that opened it;
 # the benchmarks drive it from their own tasks on the same loop.
 @pytest.fixture(scope="module")
@@ -141,13 +149,14 @@ def outpost(
     reducers: list[Reducer],
     snapshot: dict[str, typing.Any] | None,
     grants: dict[str, typing.Any] | None,
+    benefits: list[dict[str, typing.Any]] | None,
 ) -> collections.abc.Iterator[Outpost]:
     # Each module configures its own reducers on the session's Redis: a token of its own
     # keeps another module's stored configuration out.
     client = httpx2.AsyncClient(
         base_url="http://polar.test",
         headers={"Authorization": f"Bearer {uuid.uuid4()}"},
-        transport=httpx2.ASGITransport(polar_server(reducers, snapshot, grants)),
+        transport=httpx2.ASGITransport(polar_server(reducers, snapshot, grants, benefits)),
     )
     outpost = Outpost(f"unix://{redis_socket}", client=client)
     stop = asyncio.Event()

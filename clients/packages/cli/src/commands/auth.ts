@@ -27,13 +27,13 @@ const isSelected = (
   selection.environment === organization.environment
 
 const describe = (organization: ActiveOrganization) =>
-  `${ui.bold(organization.name)} ${ui.dim(organization.slug)} ${ui.dim(organization.environment)}`
+  `${ui.bold(organization.name)} ${ui.dim(organization.slug ?? organization.id)} ${ui.dim(organization.environment)}`
 
 const organizationRows = (
   organization: ActiveOrganization,
 ): Array<readonly [string, string]> => [
   ['Organization', ui.bold(organization.name)],
-  ['Slug', organization.slug],
+  ['Slug', organization.slug ?? '—'],
   ['Environment', organization.environment],
   ['ID', ui.dim(organization.id)],
 ]
@@ -178,7 +178,7 @@ const selectOrganization = Effect.gen(function* () {
     choices: items.map((organization) => ({
       value: organization,
       title: `${organization.name} ${ui.dim(organization.environment)}${isSelected(organization, selection) ? ` ${ui.dim('(active)')}` : ''}`,
-      description: organization.slug,
+      description: organization.slug ?? organization.id,
     })),
   })
   return yield* activate(organization)
@@ -380,7 +380,7 @@ const list = Command.make('list', {}).pipe(
               : []),
             ...rows.map(
               (org) =>
-                `  ${org.active ? ui.green('●') : ui.dim('○')} ${org.name.padEnd(width)}  ${ui.dim(org.slug)}  ${ui.dim(org.id)}`,
+                `  ${org.active ? ui.green('●') : ui.dim('○')} ${org.name.padEnd(width)}  ${ui.dim(org.slug ?? '—')}  ${ui.dim(org.id)}`,
             ),
             ui.blank,
           ]

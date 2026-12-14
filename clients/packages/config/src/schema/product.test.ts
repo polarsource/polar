@@ -56,7 +56,7 @@ test('meterCycle accepts a cadence or an interval count', () => {
 
 test('the meter cycle must evenly divide the billing cycle', () => {
   const decode = (definition: ProductDefinition) =>
-    Schema.decodeUnknownSync(ProductConfig)({
+    Schema.decodeSync(ProductConfig)({
       external_id: 'pro',
       name: 'Pro',
       ...definition.billing,
@@ -154,7 +154,7 @@ const decodeProduct = (
   price: PriceDefinition,
   ...rest: ReadonlyArray<PriceDefinition>
 ) =>
-  Schema.decodeUnknownSync(ProductConfig)({
+  Schema.decodeSync(ProductConfig)({
     external_id: 'pro',
     name: 'Pro',
     recurring_interval: 'month',

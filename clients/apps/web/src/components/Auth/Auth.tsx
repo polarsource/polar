@@ -3,7 +3,7 @@
 import { type EventName } from '@/hooks/posthog'
 import { schemas } from '@polar-sh/client'
 import { type LoginMethod } from '@/utils/auth'
-import { Fragment } from 'react'
+import { Fragment, useState } from 'react'
 import GoogleLoginButton from './GoogleLoginButton'
 import EmailOTPForm from './EmailOTPForm'
 import AppleLoginButton from './AppleLoginButton'
@@ -36,6 +36,7 @@ const Auth = ({
 }) => {
   const pathname = usePathname()
   const searchParams = useSearchParams()
+  const [hasSubmittedEmail, setHasSubmittedEmail] = useState(false)
 
   const eventName: EventName = signup
     ? 'global:user:signup:view'
@@ -115,12 +116,15 @@ const Auth = ({
           <div className="text-sm text-gray-500">or</div>
           <div className="dark:border-polar-700 grow border-t border-gray-200" />
         </div>
-        <LastUsedWrapper show={lastLoginMethod === 'email_otp'}>
+        <LastUsedWrapper
+          show={lastLoginMethod === 'email_otp' && !hasSubmittedEmail}
+        >
           <EmailOTPForm
             authenticationSession={authenticationSession}
             returnTo={returnTo}
             signup={signup}
             onCodeSent={onCodeSent}
+            onSubmitted={() => setHasSubmittedEmail(true)}
           />
         </LastUsedWrapper>
       </div>

@@ -17,6 +17,7 @@ from opentelemetry.proto.common.v1.common_pb2 import AnyValue
 from pytest_mock import MockerFixture
 from sqlalchemy import event as sqlalchemy_event
 
+from polar.auth.models import AuthSubject, Platform
 from polar.auth.scope import Scope
 from polar.enums import SubscriptionRecurringInterval
 from polar.event.system import SystemEvent
@@ -863,6 +864,27 @@ async def reducer_billing(
 
 @pytest.mark.anyio
 class TestRequests:
+    @pytest.mark.auth(AuthSubjectFixture(subject="platform"))
+    async def test_platform_configuration(
+        self,
+        client: httpx2.AsyncClient,
+        auth_subject: AuthSubject[Platform],
+        reducer_billing: Organization,
+        organization_second: Organization,
+    ) -> None:
+        endpoint = "/v1/outpost/configuration"
+        assert (await client.get(endpoint)).status_code == 403
+        auth_subject.organization_ids = frozenset(
+            {reducer_billing.id, organization_second.id}
+        )
+        assert (await client.get(endpoint)).status_code == 403
+        auth_subject.organization_ids = frozenset({organization_second.id})
+        assert (await client.get(endpoint)).status_code == 403
+        auth_subject.organization_ids = frozenset({reducer_billing.id})
+        response = await client.get(endpoint)
+        assert response.status_code == 200
+        assert response.json()["organization_id"] == str(reducer_billing.id)
+
     @pytest.mark.auth(
         AuthSubjectFixture(subject="anonymous"),
         AuthSubjectFixture(subject="user"),
@@ -944,6 +966,49 @@ class TestRequests:
                 reducers, versions, (False, True), strict=True
             )
         }
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_configuration_benefits(
+        self,
+        save_fixture: SaveFixture,
+        client: httpx2.AsyncClient,
+        reducer_billing: Organization,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        older, current = [
+            await create_benefit(
+                save_fixture,
+                organization=organization,
+                external_id="reduced_fees",
+                is_current=is_current,
+            )
+            for is_current in (False, True)
+        ]
+        older.user_metadata = {"fees_percent": 5}
+        current.user_metadata = {"fees_percent": 3}
+        await save_fixture(older)
+        await save_fixture(current)
+        deleted = await create_benefit(save_fixture, organization=organization)
+        deleted.set_deleted_at()
+        await save_fixture(deleted)
+        await create_benefit(save_fixture, organization=organization_second)
+
+        response = await client.get("/v1/outpost/configuration")
+
+        assert response.status_code == 200
+        assert response.json()["benefits"] == [
+            {
+                "id": str(older.id),
+                "external_id": "reduced_fees",
+                "metadata": {"fees_percent": 5},
+            },
+            {
+                "id": str(current.id),
+                "external_id": "reduced_fees",
+                "metadata": {"fees_percent": 3},
+            },
+        ]
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_configuration_includes_unique_when_enabled(

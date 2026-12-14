@@ -6,11 +6,7 @@ import {
   randomBytes,
 } from 'node:crypto'
 import { Context, Effect, Layer, Redacted } from 'effect'
-import type {
-  ActiveOrganization,
-  AuthError,
-  PolarEnvironment,
-} from '@/schemas/Auth'
+import type { AuthError, PolarEnvironment } from '@/schemas/Auth'
 import { apiOrigin, dashboardOrigin } from '@/services/api'
 import { tokenCopy } from '@/utils/callback-page'
 import { awaitCallback, type CallbackResult } from '@/utils/loopback'
@@ -36,7 +32,7 @@ export const sdkHint = (environment: PolarEnvironment) =>
   })
 
 export interface TokenRequest {
-  organization: Pick<ActiveOrganization, 'slug' | 'environment'>
+  organization: { slug: string; environment: PolarEnvironment }
   name: string
   scopes: ReadonlyArray<string>
 }

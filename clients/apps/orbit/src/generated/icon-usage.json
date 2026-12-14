@@ -8,6 +8,7 @@
     "source": "lucide",
     "original": "ArrowDown",
     "files": [
+      "apps/web/src/components/Landing/resources/ResourceLayout.tsx",
       "apps/web/src/components/Layout/Public/PolarLogotype.tsx",
       "apps/web/src/components/Meter/MeterListSidebar.tsx"
     ]
@@ -31,7 +32,10 @@
   "ArrowLeft": {
     "source": "lucide",
     "original": "ArrowLeft",
-    "files": ["apps/web/src/components/Checkout/Checkout.tsx"]
+    "files": [
+      "apps/web/src/components/Checkout/Checkout.tsx",
+      "apps/web/src/components/Layout/Dashboard/DashboardNavigation.tsx"
+    ]
   },
   "ArrowRight": {
     "source": "lucide",
@@ -45,9 +49,12 @@
       "apps/web/src/components/Finance/Steps/IdentityStep.tsx",
       "apps/web/src/components/Finance/Steps/PayoutAccountStep.tsx",
       "apps/web/src/components/Identity/IdentityVerificationStatusContent.tsx",
-      "apps/web/src/components/Landing/CustomerStory.tsx",
+      "apps/web/src/components/Landing/AnnouncementBanner.tsx",
       "apps/web/src/components/Landing/FeatureCards.tsx",
-      "apps/web/src/components/Landing/chapters/Platform.tsx",
+      "apps/web/src/components/Landing/FeatureCarousel.tsx",
+      "apps/web/src/components/Landing/home/Plate.tsx",
+      "apps/web/src/components/Landing/home/Trusted.tsx",
+      "apps/web/src/components/Landing/home/kit.tsx",
       "apps/web/src/components/Landing/integrate/DocsLink.tsx",
       "apps/web/src/components/Landing/integrate/Quickstart.tsx",
       "apps/web/src/components/Meter/MeterSectionHeader.tsx",
@@ -78,7 +85,9 @@
       "apps/web/src/components/Meter/MetersEmptyState.tsx",
       "apps/web/src/components/Metrics/MetricChartBox.tsx",
       "apps/web/src/components/Orders/OrderDetails.tsx",
+      "apps/web/src/components/Products/DraftChangesNotice.tsx",
       "apps/web/src/components/Products/ManageWithAgent.tsx",
+      "apps/web/src/components/Products/ProductVersion.tsx",
       "apps/web/src/components/Shared/EntityLinkMenu.tsx",
       "apps/web/src/components/Subscriptions/ScheduledUpdateSection.tsx",
       "apps/web/src/components/Subscriptions/SubscriptionDetailsGrid.tsx"
@@ -88,6 +97,11 @@
     "source": "lucide",
     "original": "ArrowUpToLine",
     "files": ["apps/web/src/components/Meter/meterDefinition.ts"]
+  },
+  "AtSign": {
+    "source": "lucide",
+    "original": "AtSign",
+    "files": ["apps/web/src/components/Settings/AuthenticationSettings.tsx"]
   },
   "BadgeCheck": {
     "source": "lucide",
@@ -170,10 +184,10 @@
       "apps/web/src/components/Identity/IdentityVerificationStatusContent.tsx",
       "apps/web/src/components/Landing/MeterStream.tsx",
       "apps/web/src/components/Landing/Pipeline.tsx",
-      "apps/web/src/components/Landing/chapters/PlatformVignettes.tsx",
       "apps/web/src/components/Landing/integrate/McpSession.tsx",
       "apps/web/src/components/Landing/story/AgentsFigure.tsx",
       "apps/web/src/components/Landing/story/ChargeFigure.tsx",
+      "apps/web/src/components/Landing/versioning/AgentSession.tsx",
       "apps/web/src/components/Layout/OnboardingStepper.tsx",
       "apps/web/src/components/Meter/MeterListSidebar.tsx",
       "apps/web/src/components/Onboarding/LaunchSequence.tsx",
@@ -195,14 +209,13 @@
     "source": "lucide",
     "original": "ChevronDown",
     "files": [
-      "apps/web/src/app/(main)/dashboard/[organization]/(header)/products/versions/[id]/VersionDiff.tsx",
       "apps/web/src/components/Checkout/CheckoutCollapsibleOrderSummary.tsx",
       "apps/web/src/components/Events/EventDetailPanel.tsx",
       "apps/web/src/components/Export/ExportModal.tsx",
-      "apps/web/src/components/Landing/versioning/DiffFigure.tsx",
       "apps/web/src/components/Products/CatalogVersionSelect.tsx",
       "apps/web/src/components/Settings/Webhook/WebhookEventTypeSelect.tsx",
       "apps/web/src/components/Shared/CondensedTable/CondensedTable.tsx",
+      "apps/web/src/components/Shared/Expandable.tsx",
       "apps/web/src/components/Shared/Toolbar/ToolbarFilterMenu.tsx",
       "apps/web/src/components/Subscriptions/SubscriptionSidePanel.tsx",
       "packages/orbit/src/components/ui/select.tsx",
@@ -237,7 +250,6 @@
       "apps/web/src/components/CustomerPortal/Pagination.tsx",
       "apps/web/src/components/Events/EventDetailPanel.tsx",
       "apps/web/src/components/Landing/FeatureCarousel.tsx",
-      "apps/web/src/components/Landing/versioning/DiffFigure.tsx",
       "apps/web/src/components/Meter/MeterEditor.tsx",
       "apps/web/src/components/Products/Benefits/components/Pagination.tsx",
       "apps/web/src/components/Products/ProductPage/ProductBenefits.tsx",
@@ -336,11 +348,6 @@
       "apps/web/src/components/Finance/Account/StatusIcon.tsx",
       "apps/web/src/components/Subscriptions/SubscriptionActivityList.tsx"
     ]
-  },
-  "CircleGauge": {
-    "source": "lucide",
-    "original": "CircleGauge",
-    "files": []
   },
   "CircleQuestionMark": {
     "source": "lucide",
@@ -573,10 +580,13 @@
     "source": "lucide",
     "original": "History",
     "files": [
+      "apps/web/src/app/(main)/dashboard/[organization]/(header)/products/versions/VersionsListSidebar.tsx",
       "apps/web/src/components/Customer/CustomerMeter/CustomerMeterCredits.tsx",
       "apps/web/src/components/Layout/Dashboard/CatalogHoverCard.tsx",
       "apps/web/src/components/Products/CatalogVersionLabel.tsx",
-      "apps/web/src/components/Products/ProductPreview.tsx"
+      "apps/web/src/components/Products/CatalogVersionSelect.tsx",
+      "apps/web/src/components/Products/ProductPreview.tsx",
+      "apps/web/src/components/Shared/EntityLink.tsx"
     ]
   },
   "Info": {
@@ -627,7 +637,6 @@
       "apps/web/src/components/Finance/Account/sections/ProductDescriptionSection.tsx",
       "apps/web/src/components/Landing/MeterStream.tsx",
       "apps/web/src/components/Landing/Pipeline.tsx",
-      "apps/web/src/components/Landing/chapters/PlatformVignettes.tsx",
       "apps/web/src/components/Landing/integrate/McpSession.tsx",
       "apps/web/src/components/Landing/story/AgentsFigure.tsx",
       "apps/web/src/components/Landing/story/ChargeFigure.tsx",
@@ -756,6 +765,7 @@
     "original": "Plus",
     "files": [
       "apps/orbit/src/app/components/button/page.tsx",
+      "apps/web/src/app/(main)/dashboard/[organization]/(header)/settings/members/MembersPage.tsx",
       "apps/web/src/app/(main)/oauth2/authorize/components/SharedLayout.tsx",
       "apps/web/src/components/Benefit/MeterCredit/BenefitForm.tsx",
       "apps/web/src/components/Checkout/CheckoutSeatInvitations.tsx",
@@ -775,11 +785,6 @@
       "apps/web/src/components/Shared/Toolbar/ToolbarFilterMenu.tsx",
       "apps/web/src/components/Subscriptions/SubscriptionActivityList.tsx"
     ]
-  },
-  "Radio": {
-    "source": "lucide",
-    "original": "Radio",
-    "files": []
   },
   "RefreshCw": {
     "source": "lucide",
@@ -992,16 +997,6 @@
       "apps/web/src/components/PaymentMethodDisplay.tsx"
     ]
   },
-  "WalletCards": {
-    "source": "lucide",
-    "original": "WalletCards",
-    "files": []
-  },
-  "WandSparkles": {
-    "source": "lucide",
-    "original": "WandSparkles",
-    "files": []
-  },
   "X": {
     "source": "lucide",
     "original": "X",
@@ -1046,13 +1041,6 @@
     "original": "ZoomOut",
     "files": ["apps/web/src/components/Events/EventsHistogramControls.tsx"]
   },
-  "Add": {
-    "source": "material",
-    "original": "Add",
-    "files": [
-      "apps/web/src/app/(main)/dashboard/[organization]/(header)/settings/members/MembersPage.tsx"
-    ]
-  },
   "AddOutlined": {
     "source": "material",
     "original": "AddOutlined",
@@ -1062,11 +1050,9 @@
       "apps/web/src/components/Benefit/BenefitListSidebar.tsx",
       "apps/web/src/components/CheckoutLinks/CheckoutLinkListSidebar.tsx",
       "apps/web/src/components/Customer/CustomerListSidebar.tsx",
-      "apps/web/src/components/Finance/Account/sections/SocialLinksField.tsx",
       "apps/web/src/components/Landing/resources/WhyPolarPage.tsx",
       "apps/web/src/components/Metrics/dashboards/DashboardViewHeader.tsx",
-      "apps/web/src/components/Settings/OAuth/OAuthForm.tsx",
-      "apps/web/src/components/Settings/OrganizationProfileSettings.tsx"
+      "apps/web/src/components/Settings/OAuth/OAuthForm.tsx"
     ]
   },
   "AddPhotoAlternateOutlined": {
@@ -1086,22 +1072,10 @@
       "apps/web/src/components/Timeline/renderers.tsx"
     ]
   },
-  "AlternateEmailOutlined": {
-    "source": "material",
-    "original": "AlternateEmailOutlined",
-    "files": ["apps/web/src/components/Settings/AuthenticationSettings.tsx"]
-  },
   "Apple": {
     "source": "material",
     "original": "Apple",
     "files": ["apps/web/src/components/Auth/AppleLoginButton.tsx"]
-  },
-  "ArrowBack": {
-    "source": "material",
-    "original": "ArrowBack",
-    "files": [
-      "apps/web/src/components/Layout/Dashboard/DashboardNavigation.tsx"
-    ]
   },
   "ArrowBackOutlined": {
     "source": "material",
@@ -1124,11 +1098,6 @@
       "apps/web/src/components/CheckoutLinks/CheckoutLinkListSidebar.tsx",
       "apps/web/src/components/Customer/CustomerListSidebar.tsx"
     ]
-  },
-  "ArrowDownwardOutlined": {
-    "source": "material",
-    "original": "ArrowDownwardOutlined",
-    "files": ["apps/web/src/components/Landing/resources/ResourceLayout.tsx"]
   },
   "ArrowForward": {
     "source": "material",
@@ -1290,7 +1259,6 @@
       "apps/web/src/components/BulkActions/BulkSelectionMenu.tsx",
       "apps/web/src/components/CustomFields/CustomFieldValue.tsx",
       "apps/web/src/components/DashboardOverview/MetricSelectorModal.tsx",
-      "apps/web/src/components/Finance/Account/sections/SocialLinksField.tsx",
       "apps/web/src/components/Landing/comparison/PolarLemonSqueezyPage.tsx",
       "apps/web/src/components/Landing/comparison/PolarPaddlePage.tsx",
       "apps/web/src/components/Landing/comparison/PolarStripePage.tsx",
@@ -1300,7 +1268,6 @@
       "apps/web/src/components/Products/ProductForm/Pricing/ProductPriceItem.tsx",
       "apps/web/src/components/Products/ProductForm/Pricing/UnitTierCard.tsx",
       "apps/web/src/components/Products/ProductSelect.tsx",
-      "apps/web/src/components/Settings/OrganizationProfileSettings.tsx",
       "apps/web/src/components/Upsell/PlanUpsell.tsx"
     ]
   },
@@ -1368,13 +1335,6 @@
       "apps/web/src/components/Settings/GeneralSettings.tsx"
     ]
   },
-  "Facebook": {
-    "source": "material",
-    "original": "Facebook",
-    "files": [
-      "apps/web/src/components/Settings/OrganizationProfileSettings.tsx"
-    ]
-  },
   "FileDownloadOutlined": {
     "source": "material",
     "original": "FileDownloadOutlined",
@@ -1418,8 +1378,7 @@
     "original": "GitHub",
     "files": [
       "apps/web/src/components/Auth/GitHubLoginButton.tsx",
-      "apps/web/src/components/Settings/AuthenticationSettings.tsx",
-      "apps/web/src/components/Settings/OrganizationProfileSettings.tsx"
+      "apps/web/src/components/Settings/AuthenticationSettings.tsx"
     ]
   },
   "Google": {
@@ -1471,13 +1430,6 @@
     "files": [
       "apps/web/src/components/Benefit/Downloadables/FileList/FileListItem.tsx",
       "apps/web/src/components/Notifications/NotificationRow.tsx"
-    ]
-  },
-  "Instagram": {
-    "source": "material",
-    "original": "Instagram",
-    "files": [
-      "apps/web/src/components/Settings/OrganizationProfileSettings.tsx"
     ]
   },
   "KeyFilled": {
@@ -1532,13 +1484,6 @@
       "apps/web/src/components/CheckoutLinks/CheckoutLinkListSidebar.tsx",
       "apps/web/src/components/Dashboard/navigation.tsx",
       "apps/web/src/components/Dashboard/navigationProducts.tsx"
-    ]
-  },
-  "LinkedIn": {
-    "source": "material",
-    "original": "LinkedIn",
-    "files": [
-      "apps/web/src/components/Settings/OrganizationProfileSettings.tsx"
     ]
   },
   "List": {
@@ -1619,13 +1564,6 @@
     "source": "material",
     "original": "PersonRemoveOutlined",
     "files": ["apps/web/src/components/Notifications/NotificationRow.tsx"]
-  },
-  "Public": {
-    "source": "material",
-    "original": "Public",
-    "files": [
-      "apps/web/src/components/Settings/OrganizationProfileSettings.tsx"
-    ]
   },
   "RefreshOutlined": {
     "source": "material",
@@ -1726,19 +1664,5 @@
     "source": "material",
     "original": "VolumeUp",
     "files": ["apps/web/src/components/Shared/StreamVideo.tsx"]
-  },
-  "XLogo": {
-    "source": "material",
-    "original": "X",
-    "files": [
-      "apps/web/src/components/Settings/OrganizationProfileSettings.tsx"
-    ]
-  },
-  "YouTube": {
-    "source": "material",
-    "original": "YouTube",
-    "files": [
-      "apps/web/src/components/Settings/OrganizationProfileSettings.tsx"
-    ]
   }
 }

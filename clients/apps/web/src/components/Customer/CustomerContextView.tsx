@@ -9,6 +9,7 @@ import { Avatar } from '@polar-sh/orbit'
 import { Button } from '@polar-sh/orbit'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
 import { Pill } from '@polar-sh/orbit'
+import { useMountTime } from '@polar-sh/ui/hooks/useMountTime'
 import Link from 'next/link'
 import { copyable } from '../Shared/ClickToCopy'
 import { ContextCard } from '../Shared/ContextCard'
@@ -34,9 +35,10 @@ export const CustomerContextView = ({
   organization,
   customer,
 }: CustomerContextViewProps) => {
+  const now = useMountTime()
   const metrics = useMetrics({
     startDate: new Date(customer.created_at),
-    endDate: new Date(),
+    endDate: now,
     organization_id: organization.id,
     interval: 'month',
     customer_id: [customer.id],

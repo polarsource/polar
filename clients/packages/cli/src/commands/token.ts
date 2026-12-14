@@ -1,6 +1,6 @@
 import { Effect, Option, Path, Redacted } from 'effect'
 import { Command, Flag } from 'effect/cli'
-import type { ActiveOrganization } from '@/schemas/Auth'
+import { AuthError, type ActiveOrganization } from '@/schemas/Auth'
 import { Organizations } from '@/services/organizations'
 import { sdkHint, TokenHandoff } from '@/services/token-handoff'
 import { textOnly } from '@/utils/command'
@@ -66,6 +66,12 @@ export const token = Command.make('token', { scope, org }).pipe(
         const { slug, environment } = yield* (yield* Organizations).resolve(
           Option.getOrUndefined(flags.org),
         )
+        if (!slug) {
+          return yield* new AuthError({
+            message:
+              'A dashboard slug is required to create a token in the browser.',
+          })
+        }
         const organization = { slug, environment }
         const created = yield* (yield* TokenHandoff).receive(
           {

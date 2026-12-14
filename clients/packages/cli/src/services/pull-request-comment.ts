@@ -64,12 +64,12 @@ const PullRequestEvent = Schema.fromJsonString(
 
 const headCommit = (event: string | undefined) =>
   event === undefined
-    ? Effect.succeed(undefined)
+    ? Effect.undefined
     : Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
-        const { pull_request } = yield* Schema.decodeUnknownEffect(
-          PullRequestEvent,
-        )(yield* fs.readFileString(event))
+        const { pull_request } = yield* Schema.decodeEffect(PullRequestEvent)(
+          yield* fs.readFileString(event),
+        )
         return pull_request.head.sha
       }).pipe(Effect.orElseSucceed(() => undefined))
 
@@ -86,7 +86,7 @@ const footer = (commit: string | undefined, run: string | undefined) =>
   ].join('\n')
 
 const Comment = Schema.Struct({
-  id: Schema.Number,
+  id: Schema.Finite,
   body: Schema.optional(Schema.NullOr(Schema.String)),
   html_url: Schema.String,
 })

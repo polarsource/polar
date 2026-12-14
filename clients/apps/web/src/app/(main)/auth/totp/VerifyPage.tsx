@@ -1,6 +1,8 @@
 'use client'
 
 import Link from 'next/link'
+import { RateLimitAlert } from '@/components/Auth/RateLimitAlert'
+import { useRateLimitCooldown } from '@/components/Auth/useRateLimitCooldown'
 import { useTOTPVerify } from '@/hooks'
 import { setValidationErrors } from '@/utils/api/errors'
 import { CONFIG } from '@/utils/config'
@@ -27,13 +29,19 @@ const VerifyPage = () => {
   const totpVerify = useTOTPVerify()
 
   const [loading, setLoading] = useState(false)
+  const cooldown = useRateLimitCooldown()
   const submittingRef = useRef(false)
   const onSubmit: SubmitHandler<{ code: string }> = async ({ code }) => {
+    if (cooldown.isRateLimited) return
     if (submittingRef.current) return
     submittingRef.current = true
     setLoading(true)
     try {
-      const { error } = await totpVerify.mutateAsync(code)
+      const { error, response } = await totpVerify.mutateAsync(code)
+      if (response.status === 429) {
+        cooldown.start(response)
+        return
+      }
       if (error) {
         if (isValidationError(error.detail)) {
           setValidationErrors(error.detail, setError)
@@ -59,6 +67,9 @@ const VerifyPage = () => {
         className="flex w-full flex-col items-center gap-y-6"
         onSubmit={handleSubmit(onSubmit)}
       >
+        {cooldown.isRateLimited && (
+          <RateLimitAlert secondsLeft={cooldown.secondsLeft} />
+        )}
         <FormField
           control={control}
           name="code"
@@ -92,7 +103,13 @@ const VerifyPage = () => {
             )
           }}
         />
-        <Button type="submit" size="lg" className="w-full" loading={loading}>
+        <Button
+          type="submit"
+          size="lg"
+          className="w-full"
+          loading={loading}
+          disabled={cooldown.isRateLimited}
+        >
           Sign in
           {CONFIG.IS_SANDBOX && ' to Sandbox'}
         </Button>

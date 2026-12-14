@@ -1,6 +1,8 @@
+import json
 import uuid
 from unittest.mock import AsyncMock, MagicMock
 
+import dramatiq
 import pytest
 from pytest_mock import MockerFixture
 
@@ -29,6 +31,7 @@ from polar.benefit.strategies.feature_flag.schemas import BenefitFeatureFlagUpda
 from polar.benefit.strategies.github_repository.schemas import (
     BenefitGitHubRepositoryUpdate,
 )
+from polar.benefit.strategies.meter_credit.schemas import BenefitMeterCreditUpdate
 from polar.benefit.strategies.slack_shared_channel.schemas import (
     BenefitSlackSharedChannelCreate,
     BenefitSlackSharedChannelCreateProperties,
@@ -52,9 +55,10 @@ from polar.models.benefit import BenefitType
 from polar.models.catalog import CatalogStatus
 from polar.postgres import AsyncSession
 from polar.redis import Redis
+from polar.worker import JobQueueManager
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
-from tests.fixtures.random_objects import create_benefit
+from tests.fixtures.random_objects import create_benefit, create_meter
 
 
 async def create_slack_integration(
@@ -898,6 +902,52 @@ class TestUpdate:
             "files": [str(uploaded_logo_jpg.id)],
         }
 
+    @pytest.mark.auth
+    async def test_meter_credit_update_without_prorate_keeps_prorate(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        auth_subject: AuthSubject[User],
+        user_organization: UserOrganization,
+    ) -> None:
+        mocker.patch.object(
+            benefit_grant_service,
+            "enqueue_benefit_grant_updates",
+            spec=BenefitGrantService.enqueue_benefit_grant_updates,
+        )
+        meter = await create_meter(save_fixture, organization=organization)
+        benefit = await create_benefit(
+            save_fixture,
+            type=BenefitType.meter_credit,
+            organization=organization,
+            properties={
+                "meter_id": str(meter.id),
+                "units": 100,
+                "rollover": False,
+                "prorate": True,
+            },
+        )
+
+        update_schema = BenefitMeterCreditUpdate.model_validate(
+            {
+                "type": BenefitType.meter_credit,
+                "properties": {
+                    "meter_id": str(meter.id),
+                    "units": 200,
+                    "rollover": False,
+                },
+            }
+        )
+
+        updated_benefit = await benefit_service.update(
+            session, redis, benefit, update_schema, auth_subject
+        )
+
+        assert dict(updated_benefit.properties)["prorate"] is True
+
     @pytest.mark.parametrize(
         "update_schema",
         [
@@ -1082,3 +1132,57 @@ class TestDelete:
         enqueue_job_mock.assert_called_once_with(
             "benefit.delete", benefit_id=benefit_organization.id
         )
+
+
+@pytest.mark.anyio
+class TestOutpostChanges:
+    @pytest.mark.auth
+    @pytest.mark.parametrize("action", ["create", "update", "delete"])
+    async def test_logs_configuration_change(
+        self,
+        action: str,
+        mocker: MockerFixture,
+        enqueue_job_mock: AsyncMock,
+        session: AsyncSession,
+        redis: Redis,
+        set_job_queue_manager_context: JobQueueManager,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+        benefit_organization: Benefit,
+    ) -> None:
+        mocker.patch.object(
+            benefit_grant_service,
+            "enqueue_benefit_grant_updates",
+            spec=BenefitGrantService.enqueue_benefit_grant_updates,
+        )
+        if action == "create":
+            await benefit_service.user_create(
+                session,
+                redis,
+                BenefitCustomCreate(
+                    type=BenefitType.custom,
+                    description="Benefit",
+                    properties=BenefitCustomCreateProperties(note=None),
+                    organization_id=organization.id,
+                ),
+                auth_subject,
+                notify=False,
+            )
+        elif action == "update":
+            await benefit_service.update(
+                session,
+                redis,
+                benefit_organization,
+                BenefitCustomUpdate(type=BenefitType.custom, metadata={"tier": "pro"}),
+                auth_subject,
+            )
+        else:
+            await benefit_service.delete(session, benefit_organization, auth_subject)
+        await set_job_queue_manager_context.flush(dramatiq.get_broker(), redis, None)
+
+        entries = await redis.xrange(f"outpost:changes:{organization.id}") or []
+
+        assert [json.loads((fields or {})[b"event"]) for _, fields in entries] == [
+            {"type": "configuration"}
+        ]

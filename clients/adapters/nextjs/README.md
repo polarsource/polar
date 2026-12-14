@@ -67,6 +67,8 @@ export const GET = CustomerPortal({
 
 If you identify customers by your own user ID, pass `getExternalCustomerId` instead of `getCustomerId`.
 
+A team customer's portal opens for one of its members. Pass `getMemberId`, or `getExternalMemberId` if you identify members by your own user ID. Both take the request and may resolve to nothing, for a customer that is not a team.
+
 ## Webhooks
 
 A simple utility which resolves incoming webhook payloads by verifying their signature with your webhook secret.

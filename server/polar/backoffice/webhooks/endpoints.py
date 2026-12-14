@@ -86,7 +86,7 @@ async def list(
                 datatable.DatatableDateTimeColumn("created_at", "Created At"),
                 datatable.DatatableAttrColumn("url", "URL"),
                 datatable.DatatableAttrColumn("format", "Format"),
-                datatable.DatatableAttrColumn("enabled", "Enabled"),
+                datatable.DatatableBooleanColumn("enabled", "Enabled"),
                 datatable.DatatableAttrColumn(
                     "organization.name",
                     "Organization",
@@ -123,8 +123,8 @@ async def get(
     with layout(
         request,
         [
-            (f"{webhook.url}", str(request.url)),
             ("Webhooks", str(request.url_for("webhooks:list"))),
+            (f"{webhook.url}", str(request.url)),
         ],
         "webhooks:get",
     ):

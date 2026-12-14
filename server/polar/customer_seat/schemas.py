@@ -9,6 +9,7 @@ from polar.kit.schemas import Schema, TimestampedSchema
 from polar.kit.versioning import QuerySchema
 from polar.member.schemas import Member
 from polar.models.customer_seat import SeatStatus
+from polar.organization.schemas import OrganizationIdentifier
 
 
 class SeatAssign(Schema):
@@ -168,8 +169,12 @@ class SeatClaimInfo(Schema):
 
     product_name: str = Field(..., description="Name of the product")
     product_id: UUID = Field(..., description="ID of the product")
-    organization_name: str = Field(..., description="Name of the organization")
-    organization_slug: str = Field(..., description="Slug of the organization")
+    organization_name: OrganizationIdentifier = Field(
+        ..., description="Name of the organization"
+    )
+    organization_slug: OrganizationIdentifier = Field(
+        ..., description="Slug of the organization"
+    )
     customer_email: str = Field(
         ..., description="Email of the customer assigned to this seat"
     )

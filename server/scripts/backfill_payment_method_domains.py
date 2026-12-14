@@ -53,7 +53,9 @@ async def backfill_payment_method_domains(
                             session, organization
                         )
                     )
-                    typer.echo(f"{organization.slug}: {', '.join(domains) or '-'}")
+                    typer.echo(
+                        f"{organization.slug or organization.id}: {', '.join(domains) or '-'}"
+                    )
                     if not dry_run:
                         await (
                             organization_domain_service.register_payment_method_domains(

@@ -5,6 +5,7 @@ import type { UpdateError } from '@/services/update'
 import type { AgentSetupError } from '@/schemas/AgentSetup'
 import type { AuthError } from '@/schemas/Auth'
 import type { BillingConfigError } from '@/schemas/BillingConfig'
+import type { DocsError } from '@/schemas/Docs'
 import type { GitHubReleaseError } from '@/services/github-releases'
 import type { UpdaterError } from '@/services/updater'
 import type { JsonUnsupportedError } from '@/utils/command'
@@ -16,6 +17,7 @@ type CommandError =
   | ApiCommandError
   | AuthError
   | BillingConfigError
+  | DocsError
   | ListenError
   | TriggerError
   | UpdateError
@@ -54,6 +56,7 @@ const isCommandError = (error: unknown): error is CommandError =>
     'ApiCommandError',
     'AuthError',
     'BillingConfigError',
+    'DocsError',
     'ListenError',
     'TriggerError',
     'UpdateError',
@@ -108,6 +111,7 @@ export const describeError = (error: unknown): ErrorDescription => {
     case 'BillingConfigError':
     case 'AgentSetupError':
     case 'ApiCommandError':
+    case 'DocsError':
     case 'TriggerError':
     case 'PullRequestCommentError':
       return withHint(error.message, error.hint)

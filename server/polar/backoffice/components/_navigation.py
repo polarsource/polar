@@ -3,7 +3,9 @@ from collections.abc import Generator
 from typing import overload
 
 from fastapi import Request
-from tagflow import attr, classes, tag, text
+from tagflow import classes, tag, text
+
+from ._icon import icon
 
 
 class NavigationItem:
@@ -21,6 +23,7 @@ class NavigationItem:
     """
 
     label: str
+    icon: str | None
     route_name: str | None
     active_route_name_prefix: str | None
     children: list["NavigationItem"]
@@ -32,6 +35,7 @@ class NavigationItem:
         route_name_or_children: str,
         *,
         active_route_name_prefix: str | None = None,
+        icon: str | None = None,
     ) -> None: ...
 
     @overload
@@ -41,6 +45,7 @@ class NavigationItem:
         route_name_or_children: list["NavigationItem"],
         *,
         active_route_name_prefix: str | None = None,
+        icon: str | None = None,
     ) -> None: ...
 
     def __init__(
@@ -49,6 +54,7 @@ class NavigationItem:
         route_name_or_children: str | list["NavigationItem"],
         *,
         active_route_name_prefix: str | None = None,
+        icon: str | None = None,
     ) -> None:
         """Initialize a navigation item.
 
@@ -68,6 +74,7 @@ class NavigationItem:
             self.route_name = None
             self.children = route_name_or_children
         self.active_route_name_prefix = active_route_name_prefix
+        self.icon = icon
 
     @contextlib.contextmanager
     def render(self, request: Request, active_route_name: str) -> Generator[None]:
@@ -86,23 +93,20 @@ class NavigationItem:
         Yields:
             None: Context manager yields control for the navigation item.
         """
-        is_active = self._is_active(active_route_name)
-        with tag.li():
-            if self.route_name is not None:
+        if self.route_name is not None:
+            with tag.li():
                 with tag.a(href=str(request.url_for(self.route_name))):
-                    if is_active:
+                    if self._is_active(active_route_name):
                         classes("menu-active")
+                    if self.icon is not None:
+                        icon(self.icon, "opacity-70")
                     text(self.label)
-            elif self.children:
-                with tag.details():
-                    if is_active:
-                        attr("open", True)
-                    with tag.summary():
-                        text(self.label)
-                    with tag.ul():
-                        for child in self.children:
-                            with child.render(request, active_route_name):
-                                pass
+        elif self.children:
+            with tag.li(classes="menu-title"):
+                text(self.label)
+            for child in self.children:
+                with child.render(request, active_route_name):
+                    pass
         yield
 
     def _is_active(self, active_route_name: str) -> bool:

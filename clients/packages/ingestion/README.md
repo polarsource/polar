@@ -140,6 +140,31 @@ The cost is what the gateway charged for the call, including the tools it ran fo
 
 The gateway charges nothing for a call made with your own provider key, so those events have no cost unless you set `cost()`.
 
+#### Router
+
+[Router](https://docs.router.com/) reports what each call to its Responses API cost, so you don't need `cost()`. Point an OpenAI client or an `@ai-sdk/openai` model at it, and the strategy adds the cost to the event.
+
+```typescript
+import { createOpenAI } from '@ai-sdk/openai'
+import { Ingestion } from '@polar-sh/ingestion'
+import { LLMStrategy } from '@polar-sh/ingestion/strategies/LLM'
+import { polar } from './polar'
+
+const router = createOpenAI({
+  name: 'router',
+  baseURL: 'https://api.router.com/v1',
+  apiKey: process.env.ROUTER_API_KEY,
+})
+
+const llmIngestion = Ingestion(polar)
+  .strategy(new LLMStrategy(router('gpt-5-mini')))
+  .ingest('ai_usage')
+```
+
+With an OpenAI client, pass `new OpenAI({ baseURL: 'https://api.router.com/v1', apiKey: process.env.ROUTER_API_KEY })` and call `responses.create()`. With an AI SDK model, the cost needs AI SDK 6 or later.
+
+The cost is the provider's list price, including prompt caching, even when the call used your own provider key. Router doesn't report a cost for Chat Completions or Anthropic Messages, so set `cost()` if you call those.
+
 #### TanStack AI
 
 Pass a TanStack AI text adapter instead of a model. `client()` returns the adapter, ready for `chat()`. Every model call in a tool loop, and structured output, is ingested as its own event.
@@ -172,6 +197,8 @@ export async function POST(req: Request) {
   return Response.json({ text })
 }
 ```
+
+With an adapter that reports what each call cost, like `openRouterText()` from `@tanstack/ai-openrouter`, you don't need `cost()`. The strategy adds the reported cost to the event, as it does for the Vercel AI Gateway. With your own provider key (BYOK), the event has a cost only when OpenRouter also reports what the provider charged. `cost()` still takes precedence if you set it.
 
 #### OpenAI SDK
 
@@ -321,7 +348,7 @@ export async function POST(req: Request) {
 }
 ```
 
-`_cost` is only sent when you set `cost()` or the Vercel AI Gateway reports a cost.
+`_cost` is only sent when you set `cost()` or the Vercel AI Gateway, OpenRouter, Router or a TanStack AI adapter reports a cost.
 
 ### S3 Strategy
 

@@ -22,6 +22,7 @@ from adaptix.provider import CannotProvide, Mediator
 from polar import _httpx_compat
 from polar._errors import PolarError
 from polar.actor import validate_actor
+from polar.benefit import GrantedBenefit
 from polar.logging import get_logger
 from polar.metering.errors import (
     DropReason,
@@ -484,7 +485,7 @@ class PolarAsyncBase:
         result: CustomerMeterList = parse_response_json(response, CustomerMeterList)
         return result.items[0] if result.items else None
 
-    async def _check(
+    async def _benefit(
         self,
         *,
         customer_id: str | None = None,
@@ -493,7 +494,7 @@ class PolarAsyncBase:
         external_member_id: str | None = None,
         benefit_id: str | None = None,
         external_benefit_id: str | None = None,
-    ) -> bool:
+    ) -> GrantedBenefit | None:
         validate_actor(customer_id, member_id, external_customer_id, external_member_id)
         if (benefit_id is None) == (external_benefit_id is None):
             raise ValueError("Provide exactly one benefit_id or external_benefit_id")
@@ -501,7 +502,7 @@ class PolarAsyncBase:
             from polar.outpost.errors import PolarOutpostError
 
             try:
-                return await self.outpost.check(
+                return await self.outpost.benefit(
                     customer_id=customer_id,
                     external_customer_id=external_customer_id,
                     member_id=member_id,
@@ -511,9 +512,8 @@ class PolarAsyncBase:
                 )
             except PolarOutpostError:
                 pass
-        # The API filters grants by customer and external benefit ID only: the benefit ID
-        # and the member are matched here, so that a grant to the customer counts for each
-        # member.
+        # The API filters grants by customer and benefit: the member is matched here, so
+        # that a grant to the customer counts for each member.
         page = 1
         while True:
             request = self._client.build_request(
@@ -522,6 +522,7 @@ class PolarAsyncBase:
                 query_params={
                     "customer_id": customer_id,
                     "external_customer_id": external_customer_id,
+                    "benefit_id": benefit_id,
                     "external_benefit_id": external_benefit_id,
                     "is_granted": "true",
                     "limit": _GRANTS_PAGE_SIZE,
@@ -531,28 +532,25 @@ class PolarAsyncBase:
             response = await self._client.send_request(request)
             result = parse_response_json(response)
             for grant in result["items"]:
-                if (
-                    grant["manually_revoked_at"] is None
-                    and (
-                        grant["benefit_id"] == benefit_id
-                        if benefit_id is not None
-                        else grant["benefit"].get("external_id") == external_benefit_id
-                    )
-                    and (
-                        grant["member_id"] is None
-                        or (
-                            grant["member_id"] == member_id
-                            if member_id is not None
-                            else (grant["member"] or {}).get("external_id")
-                            == external_member_id
-                            if external_member_id is not None
-                            else True
-                        )
+                if grant["manually_revoked_at"] is None and (
+                    grant["member_id"] is None
+                    or (
+                        grant["member_id"] == member_id
+                        if member_id is not None
+                        else (grant["member"] or {}).get("external_id")
+                        == external_member_id
+                        if external_member_id is not None
+                        else True
                     )
                 ):
-                    return True
+                    benefit = grant["benefit"]
+                    return GrantedBenefit(
+                        id=benefit["id"],
+                        external_id=benefit["external_id"],
+                        metadata=benefit["metadata"],
+                    )
             if page >= result["pagination"]["max_page"]:
-                return False
+                return None
             page += 1
 
     def _require_event_queue(self) -> EventQueue:

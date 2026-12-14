@@ -51,12 +51,11 @@ export const OrderRow = ({
                   loading={loading}
                   placeholderText="12/12/2025"
                 >
-                  {new Date(order?.created_at || new Date()).toLocaleDateString(
-                    'en-US',
-                    {
-                      dateStyle: 'medium',
-                    },
-                  )}
+                  {order
+                    ? new Date(order.created_at).toLocaleDateString('en-US', {
+                        dateStyle: 'medium',
+                      })
+                    : null}
                 </Text>
                 {loading ? null : <Text color="subtext">•</Text>}
               </>

@@ -1,3 +1,4 @@
+import type { GrantedBenefit } from "../benefit";
 import type { NoConfig, References } from "../references";
 import type { EventCustomerInput, EventExternalCustomerInput, TrackedEvent } from "./event";
 import type { CustomerMeter } from "./meter";
@@ -46,8 +47,9 @@ export interface Actor<MeterSelector, R extends References = NoConfig> {
    * the customer counts.
    *
    * @param input Benefit identifier.
+   * @returns The granted benefit with its metadata, or null if the customer does not hold it.
    */
-  check(input: BenefitSelector): Promise<boolean>;
+  benefit(input: BenefitSelector): Promise<GrantedBenefit | null>;
 }
 
 export const validateActor = (input: {

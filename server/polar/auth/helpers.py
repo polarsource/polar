@@ -62,7 +62,7 @@ async def get_sso_redirect_url(
     domain = validate_email_syntax(email).domain
     organization_repository = OrganizationRepository.from_session(session)
     organization = await organization_repository.get_sso_enforced_by_domain(domain)
-    if organization is None:
+    if organization is None or not organization.slug:
         return None
     path = f"/auth/sso/{organization.slug}"
     return_to = context.get("return_to")

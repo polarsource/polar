@@ -200,8 +200,8 @@ async def get(
     with layout(
         request,
         [
-            (file.name, str(request.url)),
             ("Files", str(request.url_for("files:list"))),
+            (file.name, str(request.url)),
         ],
         "files:get",
     ):

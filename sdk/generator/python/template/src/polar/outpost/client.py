@@ -296,8 +296,8 @@ def _confirm_arguments(
             f"{prefix}:state:{identity}",
             f"{prefix}:pending:{identity}:{bucket_start}",
         ]
-        if mode == "reject":
-            keys.append(f"{prefix}:rejected:{identity}:{bucket_start}")
+        if mode:
+            keys.append(f"{prefix}:settled:{identity}:{bucket_start}")
         args += [bucket_start, len(ids), *ids]
     return keys, args
 
@@ -603,7 +603,7 @@ class Outpost:
                 arguments: list[str | int | float] = [
                     f"{self._prefix}:state:{identity}",
                     f"{self._prefix}:pending:{identity}:{bucket_start}",
-                    f"{self._prefix}:rejected:{identity}:{bucket_start}",
+                    f"{self._prefix}:settled:{identity}:{bucket_start}",
                     bucket_start,
                     value if value is not None else "",
                     typing.cast(str, event["external_id"]),

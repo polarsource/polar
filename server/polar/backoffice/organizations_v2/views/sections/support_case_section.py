@@ -42,6 +42,7 @@ from ....components import (
     card,
     dispute_status_badge,
     evidence_due_label,
+    waiting_on,
     waiting_on_label,
 )
 from ....components._evidence_due_label import time_left
@@ -433,16 +434,22 @@ class SupportCaseSection:
                     text(self._case_title())
                 with tag.div(classes="flex flex-wrap items-center gap-2"):
                     if self.dispute is not None:
-                        dispute_status_badge(self.dispute.status)
-                        if not is_open:
-                            with tag.div(classes="badge badge-ghost badge-sm"):
-                                text("Closed")
-                        waiting_on_label(
+                        party = waiting_on(
                             is_open,
                             self._awaiting_platform(messages),
                             self.dispute.status,
-                            prefix="Waiting on ",
                         )
+                        dispute_status_badge(self.dispute.status, waiting_on=party)
+                        if not is_open:
+                            with tag.div(classes="badge badge-ghost badge-sm"):
+                                text("Closed")
+                        if self.dispute.status != DisputeStatus.needs_response:
+                            waiting_on_label(
+                                is_open,
+                                self._awaiting_platform(messages),
+                                self.dispute.status,
+                                prefix="Waiting on ",
+                            )
                     else:
                         status = "badge-success" if is_open else "badge-neutral"
                         with tag.div(classes=f"badge {status} badge-sm"):

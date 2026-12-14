@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID
 
 from authlib.integrations.sqla_oauth2 import OAuth2TokenMixin
-from sqlalchemy import BigInteger, Index, String, text
+from sqlalchemy import BigInteger, ForeignKey, Index, String, Uuid, text
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
 
 from polar.auth.scope import Scope, scope_to_set
@@ -34,6 +34,9 @@ class OAuth2Token(RecordModel, OAuth2TokenMixin, SubTypeModelMixin):
     nonce: Mapped[str | None] = mapped_column(String, index=True, nullable=True)
     subject_token_expires_at: Mapped[int | None] = mapped_column(
         BigInteger, nullable=True, default=None
+    )
+    platform_id: Mapped[UUID | None] = mapped_column(
+        Uuid, ForeignKey("platforms.id", ondelete="cascade"), nullable=True
     )
 
     @declared_attr

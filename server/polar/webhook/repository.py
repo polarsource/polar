@@ -105,6 +105,10 @@ class WebhookEventRepository(
     async def count_earlier_pending(
         self, event: WebhookEvent, *, max_age: timedelta
     ) -> int:
+        # Read the database clock first and bind the result as a parameter:
+        # `clock_timestamp()` is volatile, so inlining it in the query keeps
+        # Postgres from using the condition as an index bound.
+        age_limit = await self.get_database_clock() - max_age
         statement = (
             select(func.count(WebhookEvent.id))
             .join(
@@ -119,7 +123,7 @@ class WebhookEventRepository(
                 WebhookEvent.id != event.id,
                 WebhookDelivery.id.is_(None),
                 WebhookEvent.created_at < event.created_at,
-                WebhookEvent.created_at >= func.clock_timestamp() - max_age,
+                WebhookEvent.created_at >= age_limit,
             )
         )
         res = await self.session.execute(statement)

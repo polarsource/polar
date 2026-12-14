@@ -108,8 +108,13 @@ class _SavepointRollback(Exception):
     validation errors, without changing the observable control flow."""
 
 
-def _price_copies(product: Product, version: Product) -> dict[uuid.UUID, uuid.UUID]:
-    """The price of `version` that still equals each price of `product`."""
+def _retarget_prices(
+    update_schema: ProductUpdate, product: Product, version: Product
+) -> ProductUpdate:
+    """The update names the prices it keeps by their ID on `product`. Point
+    each at the price of `version` that still equals it."""
+    if version is product or update_schema.prices is MISSING:
+        return update_schema
     remaining = list(version.prices)
     copies: dict[uuid.UUID, uuid.UUID] = {}
     for price in product.prices:
@@ -119,7 +124,16 @@ def _price_copies(product: Product, version: Product) -> dict[uuid.UUID, uuid.UU
                 copies[price.id] = candidate.id
                 remaining.remove(candidate)
                 break
-    return copies
+    return update_schema.model_copy(
+        update={
+            "prices": [
+                ExistingProductPrice(id=copies.get(price.id, price.id))
+                if isinstance(price, ExistingProductPrice)
+                else price
+                for price in update_schema.prices
+            ]
+        }
+    )
 
 
 class ProductService:
@@ -523,9 +537,6 @@ class ProductService:
         *,
         declarative_config: bool = False,
     ) -> Product:
-        """In a versioned catalog the change goes to the product's row in the
-        draft, which is returned. Archiving takes the product out of the
-        draft's catalog instead."""
         await assert_resource_permission(
             session, auth_subject, product, OrganizationPermission.products_manage
         )
@@ -542,19 +553,7 @@ class ProductService:
             version, in_draft = await catalog_members_service.draft_version(
                 session, product.organization, product
             )
-            if version is not product and update_schema.prices is not MISSING:
-                # The update names the prices it keeps by their ID on `product`.
-                price_ids = _price_copies(product, version)
-                update_schema = update_schema.model_copy(
-                    update={
-                        "prices": [
-                            ExistingProductPrice(id=price_ids.get(price.id, price.id))
-                            if isinstance(price, ExistingProductPrice)
-                            else price
-                            for price in update_schema.prices
-                        ]
-                    }
-                )
+            update_schema = _retarget_prices(update_schema, product, version)
             product = version
 
         errors: list[ValidationError] = []
@@ -784,10 +783,7 @@ class ProductService:
         declarative_config: bool = False,
     ) -> tuple[Product, set[Benefit], set[Benefit]]:
         """``notify=False`` skips the ``product.updated`` webhook, for a product
-        whose ``product.created`` is still to be sent.
-
-        In a versioned catalog the change goes to the product's row in the
-        draft, which is returned."""
+        whose ``product.created`` is still to be sent."""
         await assert_resource_permission(
             session, auth_subject, product, OrganizationPermission.products_manage
         )

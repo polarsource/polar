@@ -239,8 +239,6 @@ class MeterService:
         meter_create: MeterCreate,
         auth_subject: AuthSubject[User | Organization | Agent],
     ) -> Meter:
-        """In a versioned catalog, a meter with an `external_id` joins the
-        draft, and matches events once that is published."""
         organization = await get_payload_organization(
             session, auth_subject, meter_create
         )
@@ -352,14 +350,10 @@ class MeterService:
         *,
         declarative_config: bool = False,
     ) -> Meter:
-        """In a versioned catalog the change goes to the meter's row in the
-        draft, which is returned, with a draft row for each benefit crediting
-        it and each product billing it. Archiving takes the meter out of the
-        draft's catalog instead."""
         await assert_resource_permission(
             session, auth_subject, meter, OrganizationPermission.products_manage
         )
-        in_draft = False
+        draft_organization: Organization | None = None
         if not declarative_config:
             organization = await assert_catalog_editable(session, meter.organization_id)
             if (
@@ -372,6 +366,8 @@ class MeterService:
             meter, in_draft = await catalog_members_service.draft_version(
                 session, organization, meter
             )
+            if in_draft:
+                draft_organization = organization
         repository = MeterRepository.from_session(session)
 
         errors: list[ValidationError] = []
@@ -455,8 +451,10 @@ class MeterService:
         meter = await repository.update(meter, update_dict=update_dict)
         await reducer_service.sync_meter(session, meter)
         enqueue_job("reducer.invalidate_cache", meter.organization_id)
-        if in_draft:
-            await catalog_members_service.add_to_draft(session, organization, meter)
+        if draft_organization is not None:
+            await catalog_members_service.add_to_draft(
+                session, draft_organization, meter
+            )
         return meter
 
     async def archive(self, session: AsyncSession, meter: Meter) -> Meter:

@@ -280,9 +280,6 @@ class BenefitService:
         *,
         declarative_config: bool = False,
     ) -> Benefit:
-        """In a versioned catalog the change goes to the benefit's row in the
-        draft, which is returned, with a draft row for each product granting
-        it."""
         await assert_resource_permission(
             session, auth_subject, benefit, OrganizationPermission.products_manage
         )
@@ -410,8 +407,7 @@ class BenefitService:
         if not benefit.deletable:
             raise NotPermitted()
 
-        # The row a key uses now stays, and customers keep it until the draft
-        # is published. A row the draft made is deleted below.
+        # The live version stays until the draft is published.
         if (
             await catalog_members_service.remove_from_draft(
                 session, benefit.organization, benefit

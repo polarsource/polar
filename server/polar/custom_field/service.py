@@ -124,8 +124,6 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
         custom_field_create: CustomFieldCreate,
         auth_subject: AuthSubject[User | Organization | Agent],
     ) -> CustomField:
-        """In a versioned catalog the custom field joins the draft, and isn't
-        current until that is published."""
         organization = await get_payload_organization(
             session, auth_subject, custom_field_create
         )
@@ -177,9 +175,6 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
         custom_field_update: CustomFieldUpdate,
         auth_subject: AuthSubject[User | Organization | Agent],
     ) -> CustomField:
-        """In a versioned catalog the change goes to the custom field's row in
-        the draft, which is returned, with a draft row for each product asking
-        for it."""
         await assert_resource_permission(
             session,
             auth_subject,
@@ -272,8 +267,6 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
         custom_field: CustomField,
         auth_subject: AuthSubject[User | Organization | Agent],
     ) -> CustomField:
-        """In a versioned catalog the custom field leaves the draft's catalog
-        instead, with a draft row without it for each product asking for it."""
         await assert_resource_permission(
             session,
             auth_subject,
@@ -286,8 +279,7 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
         removed = await catalog_members_service.remove_from_draft(
             session, organization, custom_field
         )
-        # The row a slug uses now stays until the draft is published. A row
-        # the draft made is deleted below.
+        # The live version stays until the draft is published.
         if custom_field.is_current:
             if removed:
                 return custom_field

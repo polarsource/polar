@@ -42,6 +42,29 @@ describe('CustomerPortal', () => {
     )
   })
 
+  it.each([
+    ['getMemberId', 'member_id'],
+    ['getExternalMemberId', 'external_member_id'],
+  ] as const)('should name the member from %s', async (option, field) => {
+    mockCustomerSessionCreate.mockResolvedValue({
+      customer_portal_url: 'https://polar.sh/portal/session_123',
+    })
+
+    const portal = CustomerPortal({
+      accessToken: 'test-token',
+      getCustomerId: vi.fn().mockResolvedValue('cust_123'),
+      [option]: vi.fn().mockResolvedValue('member_123'),
+    })
+
+    await portal({ request: new Request('https://example.com/portal') })
+
+    expect(mockCustomerSessionCreate).toHaveBeenCalledWith({
+      customer_id: 'cust_123',
+      [field]: 'member_123',
+      return_url: undefined,
+    })
+  })
+
   it('should return a valid HTTP 500 with a JSON body when customer session creation fails', async () => {
     const getCustomerId = vi.fn().mockResolvedValue('cust_123')
     mockCustomerSessionCreate.mockRejectedValue(new Error('API Error'))

@@ -63,7 +63,7 @@
     "@polar-sh/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "@typescript/native": "catalog:",
-    "better-auth": "^1.7.29",
+    "better-auth": "^1.7.30",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",

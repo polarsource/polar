@@ -819,6 +819,10 @@ class Organization(RateLimitGroupMixin, RecordModel):
         return self.feature_settings.get("reducer_billing_enabled", False)
 
     @property
+    def usage_routing_metadata_key(self) -> str | None:
+        return self.feature_settings.get("usage_routing_metadata_key")
+
+    @property
     def is_reducer_unique_meters_enabled(self) -> bool:
         return self.feature_settings.get("reducer_unique_meters_enabled", False)
 

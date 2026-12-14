@@ -35,6 +35,7 @@ from polar.models import (
     Organization,
     OrganizationAccessToken,
     PersonalAccessToken,
+    Platform,
     User,
     UserOrganization,
 )
@@ -91,6 +92,7 @@ async def _create_oauth2_token(
     user: User | None = None,
     organization: Organization | None = None,
     agent: Agent | None = None,
+    platform: Platform | None = None,
 ) -> OAuth2Token:
     if agent is None:
         client = OAuth2Client(client_id="polar_ci_test")
@@ -115,6 +117,9 @@ async def _create_oauth2_token(
         token.agent_id = agent.id
         token.sub_type = SubType.agent
         token.scope = " ".join(sorted(UNCLAIMED_AGENT_SCOPES))
+    if platform is not None:
+        token.platform_id = platform.id
+        token.sub_type = SubType.platform
     await save_fixture(token)
     return token
 
@@ -599,6 +604,88 @@ class TestGetAuthSubjectRequestedOrganization:
         with pytest.raises(InvalidRequestedOrganization):
             await get_auth_subject(
                 _request_with_bearer_token(access_token, requested_organization="acme"),
+                session,
+            )
+
+    async def test_platform_token_external_id(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        platform: Platform,
+    ) -> None:
+        organization.external_id = "acme"
+        await save_fixture(organization)
+        access_token = f"{ACCESS_TOKEN_PREFIX[SubType.platform]}test"
+        await _create_oauth2_token(save_fixture, access_token, platform=platform)
+
+        auth_subject = await get_auth_subject(
+            _request_with_bearer_token(
+                access_token, requested_organization="external/acme"
+            ),
+            session,
+        )
+
+        assert auth_subject.organization_ids == frozenset({organization.id})
+
+    async def test_platform_token_external_id_of_other_platform(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        platform: Platform,
+    ) -> None:
+        organization.external_id = "acme"
+        await save_fixture(organization)
+        other_platform = Platform(name="Other Platform")
+        await save_fixture(other_platform)
+        access_token = f"{ACCESS_TOKEN_PREFIX[SubType.platform]}test"
+        await _create_oauth2_token(save_fixture, access_token, platform=other_platform)
+
+        with pytest.raises(RequestedOrganizationNotAccessible):
+            await get_auth_subject(
+                _request_with_bearer_token(
+                    access_token, requested_organization="external/acme"
+                ),
+                session,
+            )
+
+    async def test_platform_token_empty_external_id(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        platform: Platform,
+    ) -> None:
+        access_token = f"{ACCESS_TOKEN_PREFIX[SubType.platform]}test"
+        await _create_oauth2_token(save_fixture, access_token, platform=platform)
+
+        with pytest.raises(InvalidRequestedOrganization):
+            await get_auth_subject(
+                _request_with_bearer_token(
+                    access_token, requested_organization="external/"
+                ),
+                session,
+            )
+
+    async def test_user_token_external_id(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        user: User,
+        organization: Organization,
+        user_organization: UserOrganization,
+        platform: Platform,
+    ) -> None:
+        organization.external_id = "acme"
+        await save_fixture(organization)
+        access_token = f"{ACCESS_TOKEN_PREFIX[SubType.user]}test"
+        await _create_oauth2_token(save_fixture, access_token, user=user)
+
+        with pytest.raises(InvalidRequestedOrganization):
+            await get_auth_subject(
+                _request_with_bearer_token(
+                    access_token, requested_organization="external/acme"
+                ),
                 session,
             )
 

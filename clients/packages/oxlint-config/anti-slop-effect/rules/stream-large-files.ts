@@ -73,6 +73,12 @@ function looksUnbounded(path: ESTree.Node, text: string): boolean {
   if (node.type === 'MemberExpression') {
     return node.computed || propertyName(node) === 'path'
   }
+  if (node.type === 'TemplateLiteral') {
+    const lastSeparator = node.quasis.findLastIndex((quasi) =>
+      quasi.value.raw.includes('/'),
+    )
+    return node.expressions.length > Math.max(lastSeparator, 0)
+  }
   if (node.type !== 'CallExpression') {
     return false
   }

@@ -73,6 +73,7 @@ export const FeedbackModal = ({
           onEscalate={handleEscalate}
           onCancel={handleHide}
           isEscalating={submitFeedback.isPending}
+          escalationFailed={submitFeedback.data?.error !== undefined}
         />
       )
     }

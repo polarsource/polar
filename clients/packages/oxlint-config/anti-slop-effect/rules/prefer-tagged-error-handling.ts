@@ -1,6 +1,7 @@
 import { defineRule, type ESTree } from '@oxlint/plugins'
 
-import { isInsideBroadEffectHandler } from '../shared/tagged-values.ts'
+import { collectEffectModuleNames } from '../shared/effect-modules.ts'
+import { enclosingBroadEffectHandler } from '../shared/tagged-values.ts'
 
 const isPredicateIsTagged = (node: ESTree.Node): boolean =>
   node.type === 'MemberExpression' &&
@@ -27,11 +28,17 @@ const taggedSubject = (
   return undefined
 }
 
-const isReasonMember = (node: ESTree.Node): boolean =>
+const unwrapChain = (node: ESTree.Node): ESTree.Node =>
+  node.type === 'ChainExpression' ? node.expression : node
+
+const isReasonMember = (node: ESTree.Node): node is ESTree.MemberExpression =>
   node.type === 'MemberExpression' &&
   !node.computed &&
   node.property.type === 'Identifier' &&
   node.property.name === 'reason'
+
+const isIdentifierNamed = (node: ESTree.Node, name: string): boolean =>
+  node.type === 'Identifier' && node.name === name
 
 export const preferTaggedErrorHandlingRule = defineRule({
   meta: {
@@ -47,17 +54,28 @@ export const preferTaggedErrorHandlingRule = defineRule({
         'Use Effect.catchReason or Effect.catchReasons instead of checking the error `reason` with `Predicate.isTagged` in a broad Effect catch handler.',
     },
   },
-  createOnce(context) {
+  create(context) {
+    const names = collectEffectModuleNames(context.sourceCode.ast)
     return {
       CallExpression(node) {
-        const subject = taggedSubject(node)
-        if (subject === undefined || !isInsideBroadEffectHandler(node)) {
+        const tagged = taggedSubject(node)
+        if (tagged === undefined) {
           return
         }
-        context.report({
-          node,
-          messageId: isReasonMember(subject) ? 'taggedReason' : 'taggedError',
-        })
+        const [parameter] =
+          enclosingBroadEffectHandler(node, names)?.params ?? []
+        if (parameter?.type !== 'Identifier') {
+          return
+        }
+        const subject = unwrapChain(tagged)
+        if (isIdentifierNamed(subject, parameter.name)) {
+          context.report({ node, messageId: 'taggedError' })
+        } else if (
+          isReasonMember(subject) &&
+          isIdentifierNamed(unwrapChain(subject.object), parameter.name)
+        ) {
+          context.report({ node, messageId: 'taggedReason' })
+        }
       },
     }
   },

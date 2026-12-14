@@ -23,6 +23,7 @@ tester.run('anti-slop-effect/stream-large-files', streamLargeFilesRule, {
     "fs.readFileString(path.join(directory, 'package.json'))",
     "fs.readFileString(path.resolve(root, '.git', 'config'))",
     "fs.readFileString(root + '/README.md')",
+    'fs.readFileString(`${root}/README.md`)',
     // Sync reads and other receivers are not whole-file reads through a FileSystem service.
     'fs.readFileSync(logPath)',
     'buffer.readFile(logPath)',
@@ -46,6 +47,7 @@ tester.run('anti-slop-effect/stream-large-files', streamLargeFilesRule, {
       errors: streamLargeFile,
     },
     { code: "fs.readFileString(dir + '/' + name)", errors: streamLargeFile },
+    { code: 'fs.readFileString(`${dir}/${name}`)', errors: streamLargeFile },
     {
       code: "fs.readFileString(path.join(root, 'exports', name))",
       errors: streamLargeFile,

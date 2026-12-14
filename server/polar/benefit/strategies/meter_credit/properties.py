@@ -1,3 +1,5 @@
+from typing import NotRequired
+
 from ..base.properties import BenefitGrantProperties, BenefitProperties
 
 
@@ -5,6 +7,7 @@ class BenefitMeterCreditProperties(BenefitProperties):
     meter_id: str
     units: int
     rollover: bool
+    prorate: NotRequired[bool]
 
 
 class BenefitGrantMeterCreditProperties(BenefitGrantProperties, total=False):

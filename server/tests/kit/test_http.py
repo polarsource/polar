@@ -513,3 +513,8 @@ class TestRetryAfterSeconds:
     def test_malformed(self) -> None:
         response = httpx2.Response(429, headers={"Retry-After": "soon"})
         assert retry_after_seconds(response) is None
+
+    @pytest.mark.parametrize("value", ["nan", "inf", "-inf"])
+    def test_non_finite(self, value: str) -> None:
+        response = httpx2.Response(429, headers={"Retry-After": value})
+        assert retry_after_seconds(response) is None

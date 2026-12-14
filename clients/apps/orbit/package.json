@@ -37,7 +37,7 @@
     "@typescript/native": "catalog:",
     "babel-plugin-react-compiler": "1.0.0",
     "tailwindcss": "catalog:",
-    "ts-morph": "^25.0.1",
+    "ts-morph": "^28.0.0",
     "typescript": "catalog:"
   }
 }

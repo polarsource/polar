@@ -106,8 +106,14 @@ async def resolve_checkout(
         return None
 
     repository = CheckoutRepository.from_session(session)
+    checkout_uuid = uuid.UUID(checkout_id)
+    # Lock before eager loading: after waiting on the lock, Postgres returns the
+    # joined rows from the snapshot taken before the wait, so a customer created by
+    # the concurrent confirmation would be missing.
+    if await repository.get_by_id(checkout_uuid, for_update=True) is None:
+        return None
     return await repository.get_by_id(
-        uuid.UUID(checkout_id), options=repository.get_eager_options(), for_update=True
+        checkout_uuid, options=repository.get_eager_options()
     )
 
 

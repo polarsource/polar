@@ -1,5 +1,7 @@
 import type { ESTree } from '@oxlint/plugins'
 
+import { moduleCallName, type EffectModuleNames } from './effect-modules.ts'
+
 const equalityOperators = new Set(['==', '===', '!=', '!=='])
 const broadEffectCatchMethods = new Set(['catch', 'catchAll', 'catchIf'])
 
@@ -8,7 +10,19 @@ export const isStringLiteral = (
 ): node is ESTree.StringLiteral =>
   node?.type === 'Literal' && typeof node.value === 'string'
 
-export const isTagMember = (
+const unwrapChain = (
+  node: ESTree.Node | null | undefined,
+): ESTree.Node | null | undefined =>
+  node?.type === 'ChainExpression' ? node.expression : node
+
+export const tagMember = (
+  node: ESTree.Node | null | undefined,
+): ESTree.MemberExpression | undefined => {
+  const member = unwrapChain(node)
+  return isTagMember(member) ? member : undefined
+}
+
+const isTagMember = (
   node: ESTree.Node | null | undefined,
 ): node is ESTree.MemberExpression =>
   node?.type === 'MemberExpression' &&
@@ -25,41 +39,63 @@ export const tagMemberFromComparison = (
   if (!equalityOperators.has(node.operator)) {
     return undefined
   }
-  if (isTagMember(node.left) && isStringLiteral(node.right)) {
-    return node.left
+  if (isStringLiteral(node.right)) {
+    return tagMember(node.left)
   }
-  if (isTagMember(node.right) && isStringLiteral(node.left)) {
-    return node.right
+  if (isStringLiteral(node.left)) {
+    return tagMember(node.right)
   }
   return undefined
 }
 
 const isBroadEffectCatchCall = (
   node: ESTree.Node | null | undefined,
+  names: EffectModuleNames,
 ): node is ESTree.CallExpression =>
-  node?.type === 'CallExpression' &&
-  node.callee.type === 'MemberExpression' &&
-  node.callee.object.type === 'Identifier' &&
-  node.callee.object.name === 'Effect' &&
-  !node.callee.computed &&
-  node.callee.property.type === 'Identifier' &&
-  broadEffectCatchMethods.has(node.callee.property.name)
+  broadEffectCatchMethods.has(moduleCallName(node, names, 'Effect') ?? '')
 
-export const isInsideBroadEffectHandler = (node: ESTree.Node): boolean => {
+type Handler = ESTree.ArrowFunctionExpression | ESTree.Function
+
+/** The broad Effect catch handler that `node` runs in directly, if any. */
+export const enclosingBroadEffectHandler = (
+  node: ESTree.Node,
+  names: EffectModuleNames,
+): Handler | undefined => {
   let current: ESTree.Node | null | undefined = node.parent
   while (current !== null && current !== undefined) {
     if (
       current.type === 'ArrowFunctionExpression' ||
       current.type === 'FunctionExpression'
     ) {
-      return (
-        isBroadEffectCatchCall(current.parent) &&
+      return isBroadEffectCatchCall(current.parent, names) &&
         current.parent.arguments.includes(current)
-      )
+        ? current
+        : undefined
     }
     current = current.parent
   }
-  return false
+  return undefined
+}
+
+export const isInsideBroadEffectHandler = (
+  node: ESTree.Node,
+  names: EffectModuleNames,
+): boolean => enclosingBroadEffectHandler(node, names) !== undefined
+
+/** Whether `member` reads `_tag` from the handler's error parameter or its `reason`. */
+export const readsHandlerError = (
+  member: ESTree.MemberExpression,
+  handler: Handler,
+): boolean => {
+  const [parameter] = handler.params
+  if (parameter?.type !== 'Identifier') {
+    return false
+  }
+  let subject = unwrapChain(member.object)
+  if (isReasonTagMember(member) && subject?.type === 'MemberExpression') {
+    subject = unwrapChain(subject.object)
+  }
+  return subject?.type === 'Identifier' && subject.name === parameter.name
 }
 
 export const isReasonTagMember = (node: ESTree.MemberExpression): boolean =>
@@ -84,4 +120,14 @@ export const propertyName = (
     return property.key.value
   }
   return undefined
+}
+
+/** Whether `member` discriminates the error of the broad Effect catch handler that `node` runs in. */
+export const isHandlerErrorTag = (
+  member: ESTree.MemberExpression,
+  node: ESTree.Node,
+  names: EffectModuleNames,
+): boolean => {
+  const handler = enclosingBroadEffectHandler(node, names)
+  return handler !== undefined && readsHandlerError(member, handler)
 }

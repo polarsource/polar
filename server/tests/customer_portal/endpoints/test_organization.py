@@ -1,6 +1,10 @@
+from datetime import timedelta
+
 import pytest
 from httpx2 import AsyncClient
+from pytest_mock import MockerFixture
 
+from polar.kit.utils import utc_now
 from polar.kit.visibility import Visibility
 from polar.models import Organization, Platform, Product
 from tests.fixtures.database import SaveFixture
@@ -27,6 +31,63 @@ class TestGetOrganization:
         response = await client.get(f"{path}/{organization.slug}")
         assert response.status_code == 200
         assert response.json()["organization"]["id"] == str(organization.id)
+
+    async def test_resolves_a_reserved_old_slug(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        organization.slug_history = [
+            {"slug": "old-slug", "changed_at": utc_now().isoformat()}
+        ]
+        await save_fixture(organization)
+
+        response = await client.get("/v1/customer-portal/organizations/old-slug")
+
+        assert response.status_code == 200
+        assert response.json()["organization"]["slug"] == organization.slug
+
+    async def test_ignores_a_released_old_slug(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        now = utc_now().isoformat()
+        organization.slug_history = [
+            {"slug": "old-slug", "changed_at": now, "released_at": now}
+        ]
+        await save_fixture(organization)
+
+        response = await client.get("/v1/customer-portal/organizations/old-slug")
+
+        assert response.status_code == 404
+
+    async def test_resolves_the_most_recent_reservation(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        mocker: MockerFixture,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        capture_message = mocker.patch("sentry_sdk.capture_message")
+        now = utc_now()
+        organization.slug_history = [
+            {"slug": "old-slug", "changed_at": (now - timedelta(days=1)).isoformat()}
+        ]
+        organization_second.slug_history = [
+            {"slug": "old-slug", "changed_at": now.isoformat()}
+        ]
+        await save_fixture(organization)
+        await save_fixture(organization_second)
+
+        response = await client.get("/v1/customer-portal/organizations/old-slug")
+
+        assert response.status_code == 200
+        assert response.json()["organization"]["id"] == str(organization_second.id)
+        capture_message.assert_called_once()
 
     async def test_excludes_non_public_benefits(
         self,

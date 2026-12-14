@@ -2,9 +2,11 @@ from polar.auth.models import (
     Agent,
     AuthSubject,
     Organization,
+    Platform,
     User,
     is_agent,
     is_organization,
+    is_platform,
     is_user,
 )
 from polar.auth.permission import (
@@ -23,21 +25,22 @@ from polar.user_organization.service import (
 
 async def _require_permission(
     session: AsyncReadSession,
-    auth_subject: AuthSubject[User | Organization | Agent],
+    auth_subject: AuthSubject[Platform | User | Organization | Agent],
     organization: OrganizationModel,
     *,
     permission: OrganizationPermission,
 ) -> PolicyResult:
     """Check that the subject's role on the organization grants ``permission``.
 
-    Organization-token subjects are always permitted (the token *is* the org).
+    Platform and organization subjects have every role permission on accessible
+    organizations.
     User subjects are permitted iff their ``UserOrganization.role`` grants the
     permission per ``ROLE_PERMISSIONS``. An unclaimed agent is permitted on its
     own organization iff ``AGENT_PERMISSIONS`` grants the permission. On denial,
     returns the canonical message for ``permission`` from
     ``PERMISSION_DENIED_MESSAGE``.
     """
-    if is_organization(auth_subject):
+    if is_platform(auth_subject) or is_organization(auth_subject):
         return True
     if is_agent(auth_subject):
         agent = auth_subject.subject

@@ -1,6 +1,6 @@
 {
   "name": "@polar-sh/tanstack-start",
-  "version": "1.1.2",
+  "version": "1.2.0",
   "repository": {
     "type": "git",
     "url": "https://github.com/polarsource/polar.git",
@@ -43,7 +43,7 @@
   },
   "devDependencies": {
     "@polar-sh/typescript-config": "workspace:*",
-    "@tanstack/react-start": "^1.170.0",
+    "@tanstack/react-start": "^1.170.1",
     "@typescript/native": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",

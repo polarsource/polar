@@ -9,6 +9,7 @@ import {
   keyName,
   moduleCallName,
   moduleMemberName,
+  pipeReceiver,
   precedingSteps,
   returnedExpressions,
   unwrapNode,
@@ -170,6 +171,15 @@ function isTapStep(node: ESTree.Node, names: EffectModuleNames): boolean {
   return member !== null && tapOperators.has(member)
 }
 
+/** The steps of `source.pipe(...)`, or none when `source` is not a pipe call. */
+function pipedSteps(source: ESTree.Node): readonly ESTree.Node[] {
+  const expression = unwrapNode(source)
+  return expression.type === 'CallExpression' &&
+    pipeReceiver(expression) !== null
+    ? expression.arguments
+    : []
+}
+
 /** Require narrowing handlers that replace an error to keep the original as `cause`. */
 export const requireCauseWhenNarrowingRule = defineRule({
   meta: {
@@ -210,12 +220,13 @@ export const requireCauseWhenNarrowingRule = defineRule({
         const earlier =
           dataFirstSource === undefined
             ? precedingSteps(node)
-            : [dataFirstSource]
+            : [dataFirstSource, ...pipedSteps(dataFirstSource)]
         if (earlier.some((step) => isTapStep(step, names))) {
           return
         }
         const callee = unwrapNode(constructed.callee)
         const errorName =
+          constructed.type === 'CallExpression' &&
           callee.type === 'MemberExpression'
             ? context.sourceCode.getText(callee.object)
             : context.sourceCode.getText(callee)

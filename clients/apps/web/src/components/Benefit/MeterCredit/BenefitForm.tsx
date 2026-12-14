@@ -152,6 +152,28 @@ export const MeterCreditBenefitForm = ({
               </FormItem>
             )}
           />
+          <FormField
+            control={control}
+            name="properties.prorate"
+            defaultValue={false}
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Prorate credits on plan changes</FormLabel>
+                <div className="flex flex-row items-center gap-x-2">
+                  <FormControl>
+                    <Checkbox
+                      defaultChecked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
+                  </FormControl>
+                  <p className="text-sm">
+                    Credit units for the time left in the billing cycle
+                  </p>
+                </div>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
         </>
       )}
       <InlineModal

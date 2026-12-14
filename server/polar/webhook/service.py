@@ -43,6 +43,7 @@ from polar.models import (
     Member,
     Order,
     Organization,
+    Platform,
     Product,
     Refund,
     Subscription,
@@ -121,7 +122,7 @@ class WebhookService:
     async def list_endpoints(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: Sequence[UUID] | None,
         format: Sequence[WebhookFormat] | None,
@@ -150,7 +151,7 @@ class WebhookService:
     async def get_endpoint(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         id: UUID,
     ) -> WebhookEndpoint | None:
         repository = WebhookEndpointRepository.from_session(session)
@@ -165,7 +166,7 @@ class WebhookService:
     async def create_endpoint(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         create_schema: WebhookEndpointCreate,
     ) -> WebhookEndpoint:
         repository = WebhookEndpointRepository.from_session(session)
@@ -208,7 +209,7 @@ class WebhookService:
     async def update_endpoint(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         endpoint: WebhookEndpoint,
         update_schema: WebhookEndpointUpdate,
@@ -251,7 +252,7 @@ class WebhookService:
     async def reset_endpoint_secret(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         endpoint: WebhookEndpoint,
     ) -> WebhookEndpoint:
@@ -275,7 +276,7 @@ class WebhookService:
     async def delete_endpoint(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         endpoint: WebhookEndpoint,
     ) -> WebhookEndpoint:
@@ -288,7 +289,7 @@ class WebhookService:
     async def list_deliveries(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         endpoint_id: Sequence[UUID] | None = None,
         start_timestamp: datetime.datetime | None = None,
@@ -375,7 +376,7 @@ class WebhookService:
     async def redeliver_event(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         id: UUID,
     ) -> None:
         repository = WebhookEventRepository.from_session(session)

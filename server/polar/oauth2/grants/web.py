@@ -69,7 +69,7 @@ class WebGrant(BaseGrant, TokenEndpointMixin):
             sub_type = SubType(sub_type) if sub_type else SubType.user
         except ValueError as e:
             raise InvalidRequestError("Invalid sub_type") from e
-        if sub_type == SubType.agent:
+        if sub_type in (SubType.agent, SubType.platform):
             raise InvalidRequestError("Invalid sub_type")
 
         sub: str | None = data.get("sub")

@@ -1,3 +1,4 @@
+import sentry_sdk
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
@@ -16,7 +17,6 @@ class CustomerOrganizationService(ResourceServiceReader[Organization]):
             .where(
                 Organization.can_authenticate,
                 Organization.platform_id.is_(None),
-                Organization.slug == slug,
             )
             .options(
                 selectinload(
@@ -31,8 +31,41 @@ class CustomerOrganizationService(ResourceServiceReader[Organization]):
                 )
             )
         )
-        result = await session.execute(statement)
-        return result.unique().scalar_one_or_none()
+        result = await session.execute(statement.where(Organization.slug == slug))
+        organization = result.unique().scalar_one_or_none()
+        if organization is not None:
+            return organization
+
+        result = await session.execute(
+            statement.where(Organization.slug_history.contains([{"slug": slug}]))
+        )
+        organizations = [
+            organization
+            for organization in result.unique().scalars()
+            if organization.reserves_slug(slug)
+        ]
+        if len(organizations) > 1:
+            sentry_sdk.set_context(
+                "slug_reservation",
+                {
+                    "slug": slug,
+                    "organization_ids": [str(o.id) for o in organizations],
+                },
+            )
+            sentry_sdk.capture_message(
+                "Several organizations reserve the same slug", level="warning"
+            )
+        return max(
+            organizations,
+            key=lambda organization: max(
+                entry["changed_at"]
+                for entry in organization.slug_history
+                if entry["slug"] == slug
+                and "changed_at" in entry
+                and "released_at" not in entry
+            ),
+            default=None,
+        )
 
 
 customer_organization = CustomerOrganizationService(Organization)

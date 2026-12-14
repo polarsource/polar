@@ -18,6 +18,14 @@ tester.run(
   noStaticEffectServiceForwardersRule,
   {
     valid: [
+      // The callback does more than forward.
+      `${imports}
+		class Users extends Context.Service<Users, UsersShape>()("app/Users") {
+			static readonly find = (id: string) => Users.use((users) => {
+				audit(id);
+				return users.find(id);
+			});
+		}`,
       // Layers and constructors are the statics a service is for.
       `${imports}
 		class Users extends Context.Service<Users, UsersShape>()("app/Users") {
@@ -47,6 +55,15 @@ tester.run(
 		class Users extends Context.Service<Users, UsersShape>()("app/Users") {
 			static readonly find = (id: string) =>
 				Effect.flatMap(Users, (users) => users.find(id).pipe(Effect.withSpan("Users.find")));
+		}`,
+      // A rest parameter passed as one array, or an array parameter spread, adapts the arguments.
+      `${imports}
+		class Users extends Context.Service<Users, UsersShape>()("app/Users") {
+			static readonly remove = (...ids: string[]) => Users.use((users) => users.remove(ids));
+		}`,
+      `${imports}
+		class Users extends Context.Service<Users, UsersShape>()("app/Users") {
+			static readonly remove = (ids: string[]) => Users.use((users) => users.remove(...ids));
 		}`,
       // It forwards to another service, not its own.
       `${imports}
@@ -117,6 +134,13 @@ tester.run(
         code: `${imports}
 			class Users extends Context.Service<Users, UsersShape>()("app/Users") {
 				static readonly remove = (...ids: string[]) => Users.pipe(Effect.flatMap((users) => users.remove(...ids)));
+			}`,
+        errors: [forwarder('remove', 'remove')],
+      },
+      {
+        code: `${imports}
+			class Users extends Context.Service<Users, UsersShape>()("app/Users") {
+				static readonly remove = (...ids: string[]) => Users.use((users) => users.remove(...ids));
 			}`,
         errors: [forwarder('remove', 'remove')],
       },

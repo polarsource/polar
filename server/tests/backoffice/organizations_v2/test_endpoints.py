@@ -23,6 +23,7 @@ from polar.models.backoffice_user_session import BackofficeUserSession
 from polar.models.organization import Organization, OrganizationStatus
 from polar.models.organization_risk_signal import OrganizationRiskSignal
 from polar.models.user import User
+from polar.organization.repository import OrganizationRepository
 from polar.organization_review.repository import OrganizationReviewRepository
 from polar.organization_review.schemas import AUPSection, DecisionType
 from polar.payout_account.repository import PayoutAccountRepository
@@ -703,8 +704,7 @@ class TestEditOrganization:
         await save_fixture(organization)
 
         enqueue_update_customer_slug_mock = mocker.patch(
-            "polar.backoffice.organizations_v2.endpoints"
-            ".polar_self_service.enqueue_update_customer_slug"
+            "polar.organization.service.polar_self_service.enqueue_update_customer_slug"
         )
 
         response = await backoffice_client.post(
@@ -733,8 +733,7 @@ class TestEditOrganization:
         await save_fixture(organization)
 
         enqueue_update_customer_slug_mock = mocker.patch(
-            "polar.backoffice.organizations_v2.endpoints"
-            ".polar_self_service.enqueue_update_customer_slug"
+            "polar.organization.service.polar_self_service.enqueue_update_customer_slug"
         )
 
         response = await backoffice_client.post(
@@ -770,6 +769,94 @@ class TestEditOrganization:
 
         assert response.status_code == 303
         assert organization.name == "A New Organization Name"
+
+    async def test_invoice_prefix_follows_the_slug(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        organization.slug = "old-slug"
+        organization.customer_invoice_prefix = "OLD-SLUG"
+        await save_fixture(organization)
+
+        response = await backoffice_client.post(
+            f"/organizations/{organization.id}/edit",
+            data={
+                "name": organization.name,
+                "slug": "new-slug",
+                "customer_invoice_prefix": "OLD-SLUG",
+            },
+        )
+
+        assert response.status_code == 303
+        assert organization.customer_invoice_prefix == "NEW-SLUG"
+
+    async def test_rejects_a_slug_another_organization_has(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        response = await backoffice_client.post(
+            f"/organizations/{organization.id}/edit",
+            data={
+                "name": organization.name,
+                "slug": organization_second.slug,
+                "customer_invoice_prefix": organization.customer_invoice_prefix,
+            },
+        )
+
+        assert response.status_code == 200
+        assert "An organization with this slug already exists." in response.text
+        assert organization.slug != organization_second.slug
+
+
+@pytest.mark.anyio
+class TestReleaseSlug:
+    async def test_releases_a_reserved_slug(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+    ) -> None:
+        organization.slug_history = [
+            {"slug": "old-slug", "changed_at": utc_now().isoformat()}
+        ]
+        await save_fixture(organization)
+
+        response = await backoffice_client.post(
+            f"/organizations/{organization.id}/release-slug",
+            data={"slug": "old-slug"},
+        )
+
+        assert response.status_code == 303
+        [entry] = organization.slug_history
+        assert "released_at" in entry
+        repository = OrganizationRepository.from_session(session)
+        assert await repository.slug_exists("old-slug") is False
+
+    async def test_releases_a_slug_a_deleted_organization_reserves(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        organization.slug_history = [
+            {"slug": "old-slug", "changed_at": utc_now().isoformat()}
+        ]
+        organization.deleted_at = utc_now()
+        await save_fixture(organization)
+
+        response = await backoffice_client.post(
+            f"/organizations/{organization.id}/release-slug",
+            data={"slug": "old-slug"},
+        )
+
+        assert response.status_code == 303
+        [entry] = organization.slug_history
+        assert "released_at" in entry
 
 
 @pytest.mark.anyio

@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import Depends
 
 from polar.auth.dependencies import Authenticator
-from polar.auth.models import AuthSubject, Organization, User
+from polar.auth.models import AuthSubject, Organization, Platform, User
 from polar.auth.scope import Scope
 
 _SubscriptionsRead = Authenticator(
@@ -11,10 +11,10 @@ _SubscriptionsRead = Authenticator(
         Scope.subscriptions_read,
         Scope.subscriptions_write,
     },
-    allowed_subjects={User, Organization},
+    allowed_subjects={Platform, User, Organization},
 )
 SubscriptionsRead = Annotated[
-    AuthSubject[User | Organization], Depends(_SubscriptionsRead)
+    AuthSubject[Platform | User | Organization], Depends(_SubscriptionsRead)
 ]
 
 
@@ -22,8 +22,8 @@ _SubscriptionsWrite = Authenticator(
     required_scopes={
         Scope.subscriptions_write,
     },
-    allowed_subjects={User, Organization},
+    allowed_subjects={Platform, User, Organization},
 )
 SubscriptionsWrite = Annotated[
-    AuthSubject[User | Organization], Depends(_SubscriptionsWrite)
+    AuthSubject[Platform | User | Organization], Depends(_SubscriptionsWrite)
 ]

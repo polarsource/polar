@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowBack } from '@polar-sh/orbit/icons'
+import { ArrowLeft } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import {
   SidebarMenu,
@@ -90,7 +90,7 @@ const BackLink = ({
           }}
         >
           <span className="flex flex-col items-center justify-center overflow-visible rounded-full bg-transparent text-[15px]">
-            <ArrowBack fontSize="inherit" />
+            <ArrowLeft size="1em" />
           </span>
           <span>{title}</span>
         </Link>

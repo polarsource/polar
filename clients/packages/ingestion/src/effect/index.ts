@@ -143,10 +143,16 @@ export const layer = (
         Telemetry.CurrentSpanTransformer,
       )
 
+      // track() queues the event asynchronously, so flushing waits for it first
+      const pending = new Set<Promise<void>>()
+
       if (config.polar.flush) {
         const flush = config.polar.flush.bind(config.polar)
         yield* Effect.addFinalizer(() =>
-          Effect.promise(() => flush().catch(() => undefined)),
+          Effect.promise(async () => {
+            await Promise.all(pending)
+            await flush().catch(() => undefined)
+          }),
         )
       }
 
@@ -197,7 +203,9 @@ export const layer = (
         }
         strategy.ingest(eventName, event?.metadata ?? config.metadata)
 
-        void strategy.client(customer)(identity, usage)
+        const metered = strategy.client(customer)(identity, usage)
+        pending.add(metered)
+        void metered.finally(() => pending.delete(metered))
       }
 
       return Option.match(existing, {

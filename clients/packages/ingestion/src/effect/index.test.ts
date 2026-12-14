@@ -467,6 +467,25 @@ describe('PolarMetering', () => {
     expect(polar.flush).toHaveBeenCalledOnce()
   })
 
+  it('should flush only after the pending events are queued', async () => {
+    const calls: string[] = []
+    const polar = {
+      track: vi.fn(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        calls.push('queued')
+      }),
+      flush: vi.fn(async () => {
+        calls.push('flushed')
+      }),
+    }
+
+    await run(generateText.pipe(PolarMetering.withCustomer(customer)), {
+      polar,
+    })
+
+    expect(calls).toEqual(['queued', 'flushed'])
+  })
+
   it('should fall back to the model name without response metadata', async () => {
     const polar = tracker()
     const parts: Response.PartEncoded[] = [

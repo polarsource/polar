@@ -373,7 +373,7 @@ const llm = Ingestion(polar)
 ```
 </CodeGroup>
 
-No `.cost()` needed. Call `.client()` and use the result as in the examples above. With Effect AI, leave out the `cost` option.
+No `.cost()` needed. Call `.client()` and use the result as in the examples above. With `@effect/ai-openrouter`, leave out the `cost` option.
 
 The gateways differ when you use your own provider key. The Vercel AI Gateway charges nothing for the call, so the event has no cost. OpenRouter charges only its fee, and reports what the provider charged next to it. The strategy adds the two together. If OpenRouter doesn't report the provider's charge, the event gets no `_cost`. The fee alone would make the call look cheaper than it was. Router reports the provider's list price, so the event has a cost either way.
 

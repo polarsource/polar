@@ -116,7 +116,9 @@ def assign_owner(
                 )
             )
 
-            typer.echo(f"Organization : {organization.slug} ({organization.id})")
+            typer.echo(
+                f"Organization : {organization.display_name} ({organization.id})"
+            )
             typer.echo(
                 "Current owner: "
                 + (
@@ -201,7 +203,7 @@ def assign_owner(
             await session.commit()
             typer.echo(
                 f"Assigned {target_user.email} as owner of "
-                f"{organization.slug} "
+                f"{organization.slug or organization.id} "
                 f"(previous owner: {previous_owner_user_id})."
             )
 

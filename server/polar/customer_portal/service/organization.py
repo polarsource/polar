@@ -15,6 +15,7 @@ class CustomerOrganizationService(ResourceServiceReader[Organization]):
             select(Organization)
             .where(
                 Organization.can_authenticate,
+                Organization.platform_id.is_(None),
                 Organization.slug == slug,
             )
             .options(

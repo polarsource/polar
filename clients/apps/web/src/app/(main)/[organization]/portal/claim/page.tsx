@@ -14,7 +14,7 @@ export async function generateMetadata(props: {
   )
 
   return {
-    title: `Claim Your Seat | ${organization.name}`,
+    title: `Claim Your Seat | ${organization.display_name}`,
   }
 }
 

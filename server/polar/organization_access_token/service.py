@@ -12,7 +12,7 @@ from sqlalchemy.sql.elements import OrderByList
 
 from polar.auth.models import AuthSubject, Organization
 from polar.auth.permission import OrganizationPermission
-from polar.auth.scope import Scope
+from polar.auth.scope import validate_scopes_within_caller
 from polar.authz.service import (
     assert_organization_permission,
     assert_resource_permission,
@@ -25,7 +25,6 @@ from polar.email.schemas import (
 )
 from polar.email.sender import enqueue_email_template
 from polar.enums import TokenType
-from polar.exceptions import PolarRequestValidationError
 from polar.kit.crypto import generate_token_hash_pair, get_token_hash
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
@@ -155,7 +154,7 @@ class OrganizationAccessTokenService:
             organization.id,
             OrganizationPermission.organization_manage,
         )
-        self._validate_scopes_within_caller(auth_subject, create_schema.scopes)
+        validate_scopes_within_caller(auth_subject.scopes, create_schema.scopes)
         token, token_hash = generate_token_hash_pair(prefix=TOKEN_PREFIX)
         organization_access_token = OrganizationAccessToken(
             **create_schema.model_dump(
@@ -192,32 +191,12 @@ class OrganizationAccessTokenService:
 
         update_dict = update_schema.model_dump(exclude={"scopes"}, exclude_unset=True)
         if update_schema.scopes is not MISSING:
-            self._validate_scopes_within_caller(auth_subject, update_schema.scopes)
+            validate_scopes_within_caller(auth_subject.scopes, update_schema.scopes)
             update_dict["scope"] = " ".join(update_schema.scopes)
 
         return await repository.update(
             organization_access_token, update_dict=update_dict
         )
-
-    def _validate_scopes_within_caller(
-        self,
-        auth_subject: AuthSubject[User | Organization],
-        requested_scopes: Sequence[str],
-    ) -> None:
-        caller_scopes = auth_subject.scopes
-        requested = {Scope(s) for s in requested_scopes}
-        excess = requested - caller_scopes
-        if excess:
-            raise PolarRequestValidationError(
-                [
-                    {
-                        "type": "value_error",
-                        "loc": ("body", "scopes"),
-                        "msg": ("Requested scopes exceed the caller's own scopes."),
-                        "input": sorted(s.value for s in excess),
-                    }
-                ]
-            )
 
     async def delete(
         self,

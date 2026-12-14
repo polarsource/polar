@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BunServices } from '@effect/platform-bun'
 import { afterAll, afterEach, describe, expect, test } from 'vitest'
-import { Effect, Exit } from 'effect'
+import { Effect, Exit, Layer } from 'effect'
 import { FetchHttpClient } from 'effect/http'
 import { Environment } from '@/services/api'
 import { commentOnPullRequest } from '@/services/pull-request-comment'
@@ -66,8 +66,7 @@ const post = (env: Record<string, string>, body: string | undefined) =>
   Effect.runPromiseExit(
     commentOnPullRequest('config plan org-1', body).pipe(
       Effect.provideService(Environment, env),
-      Effect.provide(FetchHttpClient.layer),
-      Effect.provide(BunServices.layer),
+      Effect.provide(Layer.mergeAll(FetchHttpClient.layer, BunServices.layer)),
     ),
   )
 

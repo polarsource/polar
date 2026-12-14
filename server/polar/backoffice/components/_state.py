@@ -20,14 +20,14 @@ def empty_state(
     Args:
         title: The main heading for the empty state.
         description: Optional description text.
-        icon: Optional emoji or icon to display above title.
+        icon: Optional Lucide icon name to display above title.
         **kwargs: Additional HTML attributes.
 
     Yields:
         None: Context manager yields control for action buttons or additional content.
 
     Example:
-        >>> with empty_state("No Organizations", "Create your first organization", icon="📁"):
+        >>> with empty_state("No Organizations", "Create your first organization", icon="folder"):
         ...     with button(variant="primary"):
         ...         text("Create Organization")
     """
@@ -36,8 +36,8 @@ def empty_state(
         **kwargs,
     ):
         if icon:
-            with tag.div(classes="text-6xl mb-4 opacity-50"):
-                text(icon)
+            with tag.div(classes=f"icon-{icon} text-4xl mb-4 opacity-50"):
+                pass
 
         with tag.h3(classes="text-xl font-bold mb-2"):
             text(title)

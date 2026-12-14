@@ -371,7 +371,8 @@ async def get(
                         tabindex="0",
                         **{"aria-label": "More options"},
                     ):
-                        text("⋮")
+                        with tag.span(classes="icon-ellipsis-vertical"):
+                            pass
                     with tag.ul(
                         classes="dropdown-content menu shadow bg-base-100 rounded-box w-56 z-10",
                         tabindex="0",
@@ -703,7 +704,9 @@ async def delete_user(
                                     with tag.ul(classes="list-disc pl-4 mt-1"):
                                         for org in check_result.blocking_organizations:
                                             with tag.li():
-                                                text(f"{org.name} ({org.slug})")
+                                                text(
+                                                    f"{org.name or org.slug or org.id} ({org.id})"
+                                                )
 
             with tag.div(classes="modal-action"):
                 with tag.form(method="dialog"):

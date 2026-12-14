@@ -103,6 +103,7 @@
                       "integrate/cli/reference/auth",
                       "integrate/cli/reference/agent",
                       "integrate/cli/reference/config",
+                      "integrate/cli/reference/docs",
                       "integrate/cli/reference/webhook",
                       "integrate/cli/reference/update"
                     ]
@@ -257,7 +258,8 @@
                 ]
               },
               "features/refunds",
-              "features/disputes"
+              "features/disputes",
+              "features/respond-to-disputes"
             ]
           },
           {
@@ -3668,6 +3670,58 @@
     {
       "source": "/docs/changelog/recent",
       "destination": "/changelog/recent"
+    },
+    {
+      "source": "/merchant-of-record/account-reviews/checklist",
+      "destination": "/merchant-of-record/review-checklist"
+    },
+    {
+      "source": "/merchant-of-record/account-review",
+      "destination": "/merchant-of-record/account-reviews"
+    },
+    {
+      "source": "/features/finance/payout-accounts",
+      "destination": "/features/finance/accounts"
+    },
+    {
+      "source": "/finance/payout-accounts",
+      "destination": "/features/finance/accounts"
+    },
+    {
+      "source": "/features/finance/fees",
+      "destination": "/merchant-of-record/fees"
+    },
+    {
+      "source": "/merchant-of-record/balance-and-payouts",
+      "destination": "/features/finance/payouts"
+    },
+    {
+      "source": "/merchant-of-record/acceptable-use-policy",
+      "destination": "/merchant-of-record/acceptable-use/introduction"
+    },
+    {
+      "source": "/merchant-of-record/taxes",
+      "destination": "/merchant-of-record/introduction"
+    },
+    {
+      "source": "/merchant-of-record/money-flow",
+      "destination": "/concepts/money-flow"
+    },
+    {
+      "source": "/supported-countries",
+      "destination": "/merchant-of-record/supported-countries"
+    },
+    {
+      "source": "/api-reference/customer-sessions/create-customer-session",
+      "destination": "/api-reference/current/customer-sessions/create-customer-session"
+    },
+    {
+      "source": "/api-reference/customer-sessions/create",
+      "destination": "/api-reference/current/customer-sessions/create-customer-session"
+    },
+    {
+      "source": "/api-reference/2026-10/checkouts/create-session",
+      "destination": "/api-reference/2026-10/checkouts/create-checkout-session"
     }
   ]
 }

@@ -23,7 +23,6 @@ def test_reset_proration_behavior_accepted_in_schema() -> None:
         slug="test-org",
         email=None,
         website=None,
-        socials=None,
         details=None,
         country=None,
         subscription_settings=OrganizationSubscriptionSettings(

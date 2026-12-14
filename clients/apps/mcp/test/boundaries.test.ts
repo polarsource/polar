@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { Effect } from 'effect'
+import { Effect, Layer } from 'effect'
 import { FetchHttpClient } from 'effect/http'
 import { Docs } from '../src/docs'
 import { RequestLog, type RequestLogEntry } from '../src/log'
@@ -228,8 +228,9 @@ test('docs search fails with a configuration error without a search key', async 
       return yield* docs.search('checkout')
     }).pipe(
       Effect.flip,
-      Effect.provide(Docs.layer(undefined)),
-      Effect.provide(FetchHttpClient.layer),
+      Effect.provide(
+        Docs.layer(undefined).pipe(Layer.provide(FetchHttpClient.layer)),
+      ),
     ),
   )
   expect(error.message).toBe(

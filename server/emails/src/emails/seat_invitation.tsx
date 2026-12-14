@@ -18,7 +18,7 @@ export function SeatInvitation({
   return (
     <WrapperOrganization
       organization={organization}
-      preview={`You're invited to ${product_name} from ${organization.name}`}
+      preview={`You're invited to ${product_name} from ${organization.display_name}`}
     >
       <Intro headline={`You're invited to join ${product_name}`}>
         {billing_manager_email} has invited you to{' '}

@@ -124,7 +124,7 @@ class Receipt(Invoice):
             date=order.created_at,
             paid_at=paid_at,
             seller_name=settings.INVOICES_NAME,
-            organization_name=order.organization.name,
+            organization_name=order.organization.display_name,
             statement_descriptor=f"POLAR*{order.statement_descriptor_suffix}",
             seller_address=settings.INVOICES_ADDRESS,
             seller_additional_info=get_polar_additional_info(order.billing_address),

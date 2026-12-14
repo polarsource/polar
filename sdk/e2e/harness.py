@@ -23,9 +23,16 @@ from redis.exceptions import ConnectionError as RedisConnectionError
 ROOT = pathlib.Path(__file__).resolve().parent
 
 
+class GrantedBenefit(typing.TypedDict):
+    id: str
+    external_id: str | None
+    metadata: dict[str, str | int | float | bool]
+
+
 # Polar's configuration as a scenario writes it: the fake Polar adds its organization.
 class ScenarioConfiguration(typing.TypedDict):
     reducers: list[Reducer]
+    benefits: typing.NotRequired[list[GrantedBenefit]]
 
 
 RETRYABLE_READ_ERRORS = ("Customer snapshot is not ready", "Redis is unavailable")
@@ -47,7 +54,7 @@ class ExternalCustomerMeterRequest(ExternalCustomerID):
     meter_id: str
 
 
-class BenefitCheckRequest(typing.TypedDict, total=False):
+class BenefitRequest(typing.TypedDict, total=False):
     customer_id: str
     external_customer_id: str
     member_id: str
@@ -105,12 +112,12 @@ class ReadStep(TimelineStep):
 
 
 @dataclasses.dataclass(frozen=True)
-class CheckStep(TimelineStep):
+class BenefitStep(TimelineStep):
     client: str
-    arguments: BenefitCheckRequest
-    expected: bool
+    arguments: BenefitRequest
+    expected: GrantedBenefit | None
     within: float = 0
-    operation: typing.ClassVar[typing.Literal["check"]] = "check"
+    operation: typing.ClassVar[typing.Literal["benefit"]] = "benefit"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -167,7 +174,7 @@ class IngestedStep(TimelineStep):
 Step: typing.TypeAlias = (
     IngestStep
     | ReadStep
-    | CheckStep
+    | BenefitStep
     | ActorStep
     | RestartStep
     | DisconnectStep
@@ -461,10 +468,12 @@ async def run(
                 raise AssertionError(
                     f"{scenario.name}/{step.client}: expected {failure}, got {result}"
                 )
-            read = isinstance(step, ReadStep | CheckStep)
-            expected = step.expected if isinstance(step, ReadStep | CheckStep) else None
+            read = isinstance(step, ReadStep | BenefitStep)
+            expected = (
+                step.expected if isinstance(step, ReadStep | BenefitStep) else None
+            )
             deadline = anyio.current_time() + (
-                step.within if isinstance(step, ReadStep | CheckStep) else 0
+                step.within if isinstance(step, ReadStep | BenefitStep) else 0
             )
             while True:
                 try:
@@ -489,13 +498,13 @@ async def run(
                 )
                 if not read:
                     return
-                if isinstance(expected, bool):
-                    if result is expected:
-                        return
-                elif expected is None and result is None:
+                if expected is None and result is None:
+                    return
+                if isinstance(step, BenefitStep) and result == expected:
                     return
                 if (
-                    isinstance(expected, dict)
+                    isinstance(step, ReadStep)
+                    and isinstance(expected, dict)
                     and isinstance(result, dict)
                     and all(
                         # Redis adds in long double: a fractional sum can differ in its last bit.

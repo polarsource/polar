@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { getAuthenticatedUser, requireAuthenticatedUser } from './user'
+import {
+  getAuthenticatedUser,
+  getUserOrganizations,
+  requireAuthenticatedUser,
+} from './user'
 
 const { cookieStore, requestHeaders, get, redirect } = vi.hoisted(() => ({
   cookieStore: { has: vi.fn() },
@@ -52,6 +56,18 @@ describe('getAuthenticatedUser', () => {
     respondWith(401)
 
     expect(await getAuthenticatedUser()).toBeUndefined()
+  })
+
+  it('only lists organizations reachable by dashboard slug', async () => {
+    const native = { platform_id: null, slug: 'acme', name: null }
+    respondWith(200, {
+      organizations: [
+        native,
+        { platform_id: 'platform', slug: 'acme' },
+        { platform_id: null, slug: null },
+      ],
+    })
+    expect(await getUserOrganizations()).toEqual([native])
   })
 
   it('returns nothing when resolving the session is rate-limited', async () => {

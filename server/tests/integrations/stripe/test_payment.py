@@ -37,13 +37,11 @@ from polar.models.checkout import CheckoutStatus
 from polar.models.order import OrderStatus
 from polar.models.payment import PaymentTrigger
 from polar.models.subscription import SubscriptionStatus
-from polar.models.wallet import WalletType
 from polar.order.repository import OrderRepository
-from polar.order.tasks import order_paid, wallet_order
+from polar.order.tasks import order_paid
 from polar.payment.repository import PaymentRepository
 from polar.payment_method.repository import PaymentMethodRepository
 from polar.subscription.repository import SubscriptionRepository
-from polar.wallet.repository import WalletTransactionRepository
 from tests.fixtures.database import SaveFixture, get_database_url, save_fixture_factory
 from tests.fixtures.random_objects import (
     create_account,
@@ -54,8 +52,6 @@ from tests.fixtures.random_objects import (
     create_product,
     create_subscription,
     create_user,
-    create_wallet,
-    create_wallet_transaction,
 )
 from tests.fixtures.stripe import (
     build_stripe_charge,
@@ -925,55 +921,3 @@ class TestHandleSuccess:
         enqueue.assert_called_once_with(
             "order.paid", order_id=order.id, payment_id=None
         )
-
-    async def test_wallet_order(
-        self,
-        mocker: MockerFixture,
-        session: AsyncSession,
-        save_fixture: SaveFixture,
-        customer: Customer,
-    ) -> None:
-        wallet = await create_wallet(
-            save_fixture, customer=customer, type=WalletType.billing
-        )
-        transaction = await create_wallet_transaction(
-            save_fixture, wallet=wallet, amount=1000
-        )
-        charge = build_stripe_charge(
-            metadata={
-                "organization_id": str(customer.organization_id),
-                "wallet_transaction_id": str(transaction.id),
-            },
-            billing_details={"email": customer.email},
-            payment_method_details={"type": "card", "card": {"last4": "4242"}},
-        )
-        enqueue = mocker.patch("polar.integrations.stripe.payment.enqueue_job")
-        await handle_success(session, charge)
-        payment = await PaymentRepository.from_session(session).get_by_processor_id(
-            PaymentProcessor.stripe, charge.id
-        )
-        assert payment is not None
-        assert transaction.order_id is None
-        enqueue.assert_called_once_with(
-            "order.wallet_order",
-            wallet_transaction_id=transaction.id,
-            payment_id=payment.id,
-        )
-        session.expunge_all()
-
-        await wallet_order(**enqueue.call_args.kwargs)
-        paid_transaction = await WalletTransactionRepository.from_session(
-            session
-        ).get_by_id(transaction.id)
-        assert paid_transaction is not None
-        order_id = paid_transaction.order_id
-        assert order_id is not None
-        await wallet_order(**enqueue.call_args.kwargs)
-        paid_transaction = await WalletTransactionRepository.from_session(
-            session
-        ).get_by_id(transaction.id)
-        assert paid_transaction is not None
-        assert paid_transaction.order_id == order_id
-        payment = await PaymentRepository.from_session(session).get_by_id(payment.id)
-        assert payment is not None
-        assert payment.order_id == order_id

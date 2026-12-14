@@ -235,7 +235,7 @@ async def charge_pending(event_id: Annotated[uuid.UUID, LoggableField]) -> None:
             else:
                 raise
         await payment_service.upsert_from_stripe_charge(
-            session, charge, organization, checkout, None, order
+            session, charge, organization, checkout, order
         )
 
 

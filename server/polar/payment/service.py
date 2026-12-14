@@ -12,7 +12,7 @@ from polar.exceptions import PolarError
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
 from polar.kit.utils import generate_uuid
-from polar.models import Checkout, Order, Payment, Platform, Wallet
+from polar.models import Checkout, Order, Payment, Platform
 from polar.models.payment import PaymentStatus, PaymentTrigger
 from polar.postgres import AsyncReadSession, AsyncSession
 
@@ -114,7 +114,6 @@ class PaymentService:
         charge: stripe_lib.Charge,
         organization: Organization,
         checkout: Checkout | None,
-        wallet: Wallet | None,
         order: Order | None,
         trigger: PaymentTrigger | None = None,
     ) -> Payment:
@@ -156,7 +155,6 @@ class PaymentService:
         payment.trigger = trigger
         payment.checkout = checkout
         payment.order = order
-        payment.wallet = wallet
         payment.organization = organization
 
         return await repository.update(payment)

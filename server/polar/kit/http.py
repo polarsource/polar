@@ -1,4 +1,5 @@
 import ipaddress
+import math
 import socket
 import ssl
 import unicodedata
@@ -30,9 +31,13 @@ def retry_after_seconds(response: httpx2.Response) -> float | None:
     if not value:
         return None
     try:
-        return max(float(value), 0.0)
+        seconds = float(value)
     except ValueError:
         pass
+    else:
+        if not math.isfinite(seconds):
+            return None
+        return max(seconds, 0.0)
     try:
         retry_at = parsedate_to_datetime(value)
     except TypeError, ValueError:

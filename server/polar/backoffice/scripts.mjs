@@ -12,6 +12,89 @@ const applyColorScheme = () =>
 applyColorScheme();
 colorScheme.addEventListener("change", applyColorScheme);
 
+const SIDEBAR_WIDTH_KEY = "backofficeSidebarWidth";
+const SIDEBAR_MIN_WIDTH = 200;
+const SIDEBAR_MAX_WIDTH = 480;
+const setSidebarWidth = (width) =>
+  document.documentElement.style.setProperty("--sidebar-width", `${width}px`);
+try {
+  const savedSidebarWidth = localStorage.getItem(SIDEBAR_WIDTH_KEY);
+  if (savedSidebarWidth) {
+    setSidebarWidth(savedSidebarWidth);
+  }
+} catch {}
+
+const sidebarWidth = (handle) =>
+  Number.parseFloat(
+    document.documentElement.style.getPropertyValue("--sidebar-width"),
+  ) || Math.round(handle.parentElement.getBoundingClientRect().width);
+const resizeSidebar = (handle, width) => {
+  const clamped = Math.round(
+    Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, width)),
+  );
+  setSidebarWidth(clamped);
+  handle.setAttribute("aria-valuenow", clamped);
+  return clamped;
+};
+const saveSidebarWidth = (width) => {
+  try {
+    localStorage.setItem(SIDEBAR_WIDTH_KEY, width);
+  } catch {}
+};
+
+document.addEventListener("pointerdown", (event) => {
+  const handle = event.target.closest("[data-sidebar-resize]");
+  if (!handle) {
+    return;
+  }
+  event.preventDefault();
+  handle.setPointerCapture(event.pointerId);
+  const sidebar = handle.parentElement;
+  const left = sidebar.getBoundingClientRect().left;
+  sidebar.style.transition = "none";
+  let width = null;
+  const onMove = (moveEvent) => {
+    width = resizeSidebar(handle, moveEvent.clientX - left);
+  };
+  const onUp = () => {
+    handle.removeEventListener("pointermove", onMove);
+    sidebar.style.removeProperty("transition");
+    if (width !== null) {
+      saveSidebarWidth(width);
+    }
+  };
+  handle.addEventListener("pointermove", onMove);
+  handle.addEventListener("lostpointercapture", onUp, { once: true });
+});
+
+document.addEventListener("focusin", (event) => {
+  const handle = event.target.closest("[data-sidebar-resize]");
+  if (handle) {
+    handle.setAttribute("aria-valuenow", sidebarWidth(handle));
+  }
+});
+
+document.addEventListener("keydown", (event) => {
+  const handle = event.target.closest("[data-sidebar-resize]");
+  const step = { ArrowLeft: -16, ArrowRight: 16 }[event.key];
+  if (!handle || step === undefined) {
+    return;
+  }
+  event.preventDefault();
+  saveSidebarWidth(resizeSidebar(handle, sidebarWidth(handle) + step));
+});
+
+document.addEventListener("dblclick", (event) => {
+  const handle = event.target.closest("[data-sidebar-resize]");
+  if (handle) {
+    try {
+      localStorage.removeItem(SIDEBAR_WIDTH_KEY);
+    } catch {}
+    document.documentElement.style.removeProperty("--sidebar-width");
+    handle.setAttribute("aria-valuenow", sidebarWidth(handle));
+  }
+});
+
 // Full HTML swapped into #content nests the sidebar inside itself.
 const extractContentSwapPartial = (html) => {
   if (!/<html[\s>]/i.test(html)) {

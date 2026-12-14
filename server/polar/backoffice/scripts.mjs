@@ -64,7 +64,7 @@ document.addEventListener("pointerdown", (event) => {
     }
   };
   handle.addEventListener("pointermove", onMove);
-  handle.addEventListener("pointerup", onUp, { once: true });
+  handle.addEventListener("lostpointercapture", onUp, { once: true });
 });
 
 document.addEventListener("focusin", (event) => {

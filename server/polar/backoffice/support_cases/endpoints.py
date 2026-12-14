@@ -349,7 +349,6 @@ def render_cases_table(
                                 dispute_status_badge(
                                     dispute_status,
                                     waiting_on=waiting_on(
-                                        organization,
                                         is_open,
                                         awaiting_platform,
                                         dispute_status,

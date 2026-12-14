@@ -8,7 +8,7 @@ from pytest_mock import MockerFixture
 from polar.backoffice.app import app as backoffice_app
 from polar.backoffice.dependencies import get_admin
 from polar.kit.address import Address, CountryAlpha2
-from polar.models import Customer, Order, Product
+from polar.models import Customer, Order, Organization, Product
 from polar.models.backoffice_user_session import BackofficeUserSession
 from polar.models.dispute import DisputeStatus
 from polar.models.payment import PaymentStatus
@@ -18,6 +18,7 @@ from polar.tax.tax_id import TaxIDFormat
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     create_dispute,
+    create_dispute_case,
     create_order_and_payment,
     create_payment,
     create_refund,
@@ -290,6 +291,22 @@ class TestGet:
         assert response.status_code == 200
         assert "Disputes" in response.text
         assert "Disputed" not in response.text
+
+    async def test_dispute_waiting_on_the_merchant_says_so(
+        self,
+        save_fixture: SaveFixture,
+        backoffice_client: httpx2.AsyncClient,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        case = await create_dispute_case(save_fixture, organization, customer, product)
+
+        response = await backoffice_client.get(f"/orders/{case.dispute.order_id}")
+
+        assert response.status_code == 200
+        assert "Waiting on merchant" in response.text
+        assert "Needs response" not in response.text
 
 
 @pytest.mark.anyio

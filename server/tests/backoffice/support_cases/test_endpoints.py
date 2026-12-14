@@ -201,11 +201,6 @@ class TestCaseQueue:
         customer: Customer,
         product: Product,
     ) -> None:
-        organization.feature_settings = {
-            **organization.feature_settings,
-            "disputes_enabled": True,
-        }
-        await save_fixture(organization)
         case = await create_dispute_case(save_fixture, organization, customer, product)
 
         listing = await backoffice_client.get(

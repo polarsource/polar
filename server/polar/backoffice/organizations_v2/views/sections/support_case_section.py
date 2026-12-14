@@ -443,7 +443,7 @@ class SupportCaseSection:
                         if not is_open:
                             with tag.div(classes="badge badge-ghost badge-sm"):
                                 text("Closed")
-                        if self.dispute.status != DisputeStatus.needs_response:
+                        if party != "Merchant":
                             waiting_on_label(
                                 is_open,
                                 self._awaiting_platform(messages),

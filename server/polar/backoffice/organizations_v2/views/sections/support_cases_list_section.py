@@ -83,7 +83,6 @@ class SupportCasesListSection:
                                         dispute_status_badge(
                                             dispute_status,
                                             waiting_on=waiting_on(
-                                                self.org,
                                                 is_open,
                                                 awaiting_platform,
                                                 dispute_status,

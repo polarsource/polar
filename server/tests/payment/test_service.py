@@ -1,18 +1,122 @@
-import pytest
+import asyncio
+from collections.abc import AsyncIterator
 
+import pytest
+from sqlalchemy import delete, text
+
+from polar.config import settings
 from polar.enums import PaymentProcessor
-from polar.models import Customer, Organization, Product
+from polar.kit.db.postgres import (
+    AsyncSessionMaker,
+    create_async_engine,
+    create_async_sessionmaker,
+)
+from polar.models import Account, Customer, Organization, Payment, Product, User
 from polar.models.payment import PaymentStatus, PaymentTrigger
 from polar.models.wallet import WalletType
 from polar.payment.service import payment as payment_service
 from polar.postgres import AsyncSession
-from tests.fixtures.database import SaveFixture
-from tests.fixtures.random_objects import create_checkout, create_order, create_wallet
+from tests.fixtures.database import SaveFixture, get_database_url, save_fixture_factory
+from tests.fixtures.random_objects import (
+    create_account,
+    create_checkout,
+    create_order,
+    create_organization,
+    create_user,
+    create_wallet,
+)
 from tests.fixtures.stripe import build_stripe_charge, build_stripe_payment_intent
+
+
+@pytest.fixture
+async def sessionmaker(
+    worker_id: str, initialize_test_database: None
+) -> AsyncIterator[AsyncSessionMaker]:
+    engine = create_async_engine(
+        dsn=get_database_url(worker_id),
+        application_name=f"test_{worker_id}_payment_upsert_concurrency",
+        pool_size=3,
+        pool_recycle=settings.DATABASE_POOL_RECYCLE_SECONDS,
+    )
+    yield create_async_sessionmaker(engine)
+    await engine.dispose()
+
+
+@pytest.fixture
+async def committed_organization(
+    sessionmaker: AsyncSessionMaker,
+) -> AsyncIterator[Organization]:
+    async with sessionmaker() as session:
+        save_fixture = save_fixture_factory(session)
+        user = await create_user(save_fixture)
+        account = await create_account(save_fixture, user)
+        organization = await create_organization(save_fixture, account)
+        await session.commit()
+
+    yield organization
+
+    async with sessionmaker() as session:
+        await session.execute(
+            delete(Payment).where(Payment.organization_id == organization.id)
+        )
+        await session.execute(
+            delete(Organization).where(Organization.id == organization.id)
+        )
+        await session.execute(delete(Account).where(Account.id == account.id))
+        await session.execute(delete(User).where(User.id == user.id))
+        await session.commit()
+
+
+async def _wait_for_lock_waiter(sessionmaker: AsyncSessionMaker) -> None:
+    async with sessionmaker() as session:
+        for _ in range(500):
+            waiting = await session.scalar(
+                text(
+                    "SELECT count(*) FROM pg_locks "
+                    "WHERE locktype = 'transactionid' AND NOT granted"
+                )
+            )
+            if waiting:
+                return
+            await asyncio.sleep(0.01)
+    raise AssertionError("The second transaction never waited for the first one")
 
 
 @pytest.mark.anyio
 class TestUpsertFromStripeCharge:
+    async def test_concurrent_upsert(
+        self,
+        sessionmaker: AsyncSessionMaker,
+        committed_organization: Organization,
+    ) -> None:
+        charge = build_stripe_charge(
+            status="succeeded",
+            payment_method_details={"card": {"brand": "visa"}, "type": "card"},
+            billing_details={"email": "test@example.com"},
+        )
+
+        async def upsert(session: AsyncSession) -> Payment:
+            organization = await session.get_one(
+                Organization, committed_organization.id
+            )
+            payment = await payment_service.upsert_from_stripe_charge(
+                session, charge, organization, None, None, None
+            )
+            await session.flush()
+            return payment
+
+        async with sessionmaker() as first, sessionmaker() as second:
+            first_payment = await upsert(first)
+
+            second_upsert = asyncio.create_task(upsert(second))
+            await _wait_for_lock_waiter(sessionmaker)
+            await first.commit()
+
+            second_payment = await second_upsert
+            await second.commit()
+
+        assert second_payment.id == first_payment.id
+
     async def test_new_payment_with_checkout(
         self,
         session: AsyncSession,

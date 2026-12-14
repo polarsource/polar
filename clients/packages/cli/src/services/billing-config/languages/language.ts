@@ -92,13 +92,15 @@ export const findIn = (
 }
 
 export const readSource = (fs: FileSystem.FileSystem, file: string) =>
-  fs
-    .readFileString(file)
-    .pipe(
-      Effect.mapError(
-        () => new BillingConfigError({ message: `Could not read ${file}` }),
-      ),
-    )
+  fs.readFileString(file).pipe(
+    Effect.mapError(
+      (error) =>
+        new BillingConfigError({
+          message: `Could not read ${file}`,
+          cause: error,
+        }),
+    ),
+  )
 
 export const exists = (fs: FileSystem.FileSystem, path: string) =>
   fs.exists(path).pipe(Effect.orElseSucceed(() => false))

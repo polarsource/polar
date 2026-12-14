@@ -6,6 +6,11 @@ const ConfigFile = Schema.Struct({
   activeOrganization: Schema.optional(OrganizationSelection),
 })
 
+const sameSelection = (
+  a: OrganizationSelection | undefined,
+  b: OrganizationSelection | undefined,
+) => a?.id === b?.id && a?.environment === b?.environment
+
 export class CLIConfig extends Context.Service<
   CLIConfig,
   {
@@ -17,16 +22,8 @@ export class CLIConfig extends Context.Service<
       selection: OrganizationSelection | undefined,
     ) => Effect.Effect<void, AuthError>
   }
->()('CLIConfig') {}
-
-const sameSelection = (
-  a: OrganizationSelection | undefined,
-  b: OrganizationSelection | undefined,
-) => a?.id === b?.id && a?.environment === b?.environment
-
-export const layer = Layer.effect(
-  CLIConfig,
-  Effect.gen(function* () {
+>()('CLIConfig') {
+  static readonly make = Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const directory = path.join(
@@ -38,14 +35,16 @@ export const layer = Layer.effect(
     const file = path.join(directory, 'config.json')
     const read = Effect.gen(function* () {
       const content = yield* fs.readFileString(file).pipe(
-        Effect.catch((error) =>
-          error.reason._tag === 'NotFound'
-            ? Effect.void
-            : Effect.fail(
-                new AuthError({
-                  message: `Unable to read ${file}. Check its permissions.`,
-                }),
-              ),
+        Effect.catchReason(
+          'PlatformError',
+          'NotFound',
+          () => Effect.void,
+          () =>
+            Effect.fail(
+              new AuthError({
+                message: `Unable to read ${file}. Check its permissions.`,
+              }),
+            ),
         ),
       )
       if (content === undefined) return undefined
@@ -53,19 +52,19 @@ export const layer = Layer.effect(
         content,
       ).pipe(
         Effect.mapError(
-          () =>
+          (error) =>
             new AuthError({
               message: `Invalid config in ${file}. Fix or remove the file and select your organization again.`,
+              cause: error,
             }),
         ),
       )
     })
     return CLIConfig.of({
-      getActiveOrganization: Effect.map(
-        read,
-        (config) => config?.activeOrganization,
+      getActiveOrganization: read.pipe(
+        Effect.map((config) => config?.activeOrganization),
       ),
-      setActiveOrganization: (selection) =>
+      setActiveOrganization: (selection: OrganizationSelection | undefined) =>
         Effect.gen(function* () {
           const config = yield* read
           if (
@@ -89,5 +88,7 @@ export const layer = Layer.effect(
           ),
         ),
     })
-  }),
-)
+  })
+
+  static readonly layer = Layer.effect(this, this.make)
+}

@@ -1,5 +1,5 @@
 import { dirname, join, relative, resolve } from 'node:path'
-import { Effect, type FileSystem, Schema } from 'effect'
+import { Effect, type FileSystem, Option, Schema } from 'effect'
 import { HttpClientRequest, HttpClientResponse } from 'effect/http'
 import type { ActiveOrganization } from '@/schemas/Auth'
 import {
@@ -121,7 +121,7 @@ export const exportConfig = (
     )
     if (response.status === 409) {
       const unsupported = yield* unsupportedResources(response, organization)
-      if (unsupported._tag === 'Some') return yield* unsupported.value
+      if (Option.isSome(unsupported)) return yield* unsupported.value
     }
     if (response.status !== 200) {
       return yield* unexpected(response, organization)
@@ -187,7 +187,7 @@ const enableConfig = (
     }
     if (response.status === 409) {
       const unsupported = yield* unsupportedResources(response, organization)
-      if (unsupported._tag === 'Some') return yield* unsupported.value
+      if (Option.isSome(unsupported)) return yield* unsupported.value
     }
     if (response.status !== 204) {
       return yield* unexpected(response, organization)

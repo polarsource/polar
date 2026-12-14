@@ -1,14 +1,13 @@
 import { beforeEach, describe, expect, vi, test } from 'vitest'
 import { ChildProcess } from 'node:child_process'
 import * as http from 'node:http'
-import { Console, Effect, Layer, Redacted } from 'effect'
+import { Console, Effect, Layer, Redacted, Result } from 'effect'
 import * as browser from 'open'
 import type { PolarEnvironment } from '@/schemas/Auth'
 import { Environment } from '@/services/api'
 import {
   authorizationUrl,
   exchange,
-  layer,
   OAuth,
   validateCallback,
 } from '@/services/oauth'
@@ -94,7 +93,7 @@ test.each([true, false])(
           const oauth = yield* OAuth
           return yield* oauth.login('sandbox', () => Effect.void)
         }).pipe(
-          Effect.provide(layer.pipe(Layer.provide(api.layer))),
+          Effect.provide(OAuth.layer.pipe(Layer.provide(api.layer))),
           Effect.provideService(Console.Console, captureConsole().console),
           Effect.result,
         ),
@@ -170,7 +169,7 @@ test.each([400, 401, 500])(
       ),
     )
     expect(result._tag).toBe('Failure')
-    if (result._tag === 'Failure') {
+    if (Result.isFailure(result)) {
       expect(result.failure.message).not.toContain('secret-token')
       expect(result.failure.message).toContain(
         status === 500 ? 'unavailable' : 'rejected',

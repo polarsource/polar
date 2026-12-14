@@ -42,10 +42,11 @@ export const layer = Layer.sync(Credentials, () => {
           value,
         ).pipe(
           Effect.mapError(
-            () =>
+            (error) =>
               new AuthError({
                 message:
                   'Saved session is corrupt or unsupported. Run polar auth logout (with --production if needed), then log in again.',
+                cause: error,
               }),
           ),
         )
@@ -56,7 +57,11 @@ export const layer = Layer.sync(Credentials, () => {
           Schema.fromJsonString(Session),
         )(session).pipe(
           Effect.mapError(
-            () => new AuthError({ message: 'Unable to encode saved session.' }),
+            (error) =>
+              new AuthError({
+                message: 'Unable to encode saved session.',
+                cause: error,
+              }),
           ),
         )
         const credentialEntry = yield* entry(environment)

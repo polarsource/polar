@@ -191,7 +191,7 @@ const run = async (
   return {
     output: stripAnsi(cli.output()),
     terminal: stripAnsi(cli.terminal()),
-    failed: exit._tag === 'Failure',
+    failed: Exit.isFailure(exit),
     applied: applied.mock.calls.length,
     names: [...planned.mock.calls, ...applied.mock.calls].map(
       ([, , options]) => options?.name,

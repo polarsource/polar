@@ -6,7 +6,7 @@ import type { Polar as PolarSDK } from '@polar-sh/sdk/2026-10'
 import { AuthError, type PolarEnvironment } from '@/schemas/Auth'
 import { UsedEnvironments } from '@/services/api'
 import { Auth, type Credential } from '@/services/auth'
-import { make } from '@/services/polar'
+import { Polar } from '@/services/polar'
 import {
   fakeAuth,
   keyringCredential,
@@ -20,7 +20,7 @@ type Resolve = (
 
 const polarWith = (resolve: Resolve) =>
   Effect.runPromise(
-    make.pipe(
+    Polar.make.pipe(
       Effect.provideService(Auth, Auth.of({ ...fakeAuth().auth, resolve })),
     ),
   )

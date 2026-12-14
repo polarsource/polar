@@ -114,7 +114,35 @@ export class OAuth extends Context.Service<
       session: Session,
     ) => Effect.Effect<Session, AuthError>
   }
->()('OAuth') {}
+>()('OAuth') {
+  static readonly make = Effect.gen(function* () {
+    const client = yield* HttpClient.HttpClient
+    return OAuth.of({
+      login: (environment, announce) =>
+        login(environment, announce).pipe(
+          Effect.provideService(HttpClient.HttpClient, client),
+        ),
+      refresh: (environment: PolarEnvironment, session: Session) =>
+        Effect.gen(function* () {
+          if (!session.refreshToken) {
+            return yield* new AuthError({
+              message: `Session cannot be refreshed. Run ${loginCommand(environment)} --new-session.`,
+            })
+          }
+          return yield* exchange(
+            environment,
+            new URLSearchParams({
+              grant_type: 'refresh_token',
+              refresh_token: Redacted.value(session.refreshToken),
+            }),
+            session,
+          ).pipe(Effect.provideService(HttpClient.HttpClient, client))
+        }),
+    })
+  })
+
+  static readonly layer = Layer.effect(this, this.make)
+}
 
 const TokenResponse = Schema.Struct({
   access_token: Schema.NonEmptyString,
@@ -135,10 +163,11 @@ export const exchange = (
     ).pipe(HttpClientRequest.bodyUrlParams(params))
     const response = yield* client.execute(request).pipe(
       Effect.mapError(
-        () =>
+        (error) =>
           new AuthError({
             message:
               'OAuth network request failed. Try again; the saved session was not changed.',
+            cause: error,
           }),
       ),
     )
@@ -154,7 +183,8 @@ export const exchange = (
       response,
     ).pipe(
       Effect.mapError(
-        () => new AuthError({ message: 'Invalid OAuth response.' }),
+        (error) =>
+          new AuthError({ message: 'Invalid OAuth response.', cause: error }),
       ),
     )
     const now = yield* DateTime.nowAsDate
@@ -232,31 +262,3 @@ const login = (
       }),
     )
   })
-
-export const layer = Layer.effect(
-  OAuth,
-  Effect.gen(function* () {
-    const client = yield* HttpClient.HttpClient
-    return OAuth.of({
-      login: (environment, announce) =>
-        login(environment, announce).pipe(
-          Effect.provideService(HttpClient.HttpClient, client),
-        ),
-      refresh: (environment, session) =>
-        session.refreshToken
-          ? exchange(
-              environment,
-              new URLSearchParams({
-                grant_type: 'refresh_token',
-                refresh_token: Redacted.value(session.refreshToken),
-              }),
-              session,
-            ).pipe(Effect.provideService(HttpClient.HttpClient, client))
-          : Effect.fail(
-              new AuthError({
-                message: `Session cannot be refreshed. Run ${loginCommand(environment)} --new-session.`,
-              }),
-            ),
-    })
-  }),
-)

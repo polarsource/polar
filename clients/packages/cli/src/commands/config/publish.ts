@@ -235,15 +235,12 @@ export const publish = Command.make('publish', {
                         : `${config.file} has ${plural(entries.length, 'change')} not in the draft`,
                     ),
                   ),
-                  Effect.catchIf(
-                    (error) =>
-                      error._tag === 'BillingConfigError' &&
-                      error.message === NO_CONFIG_FILE &&
-                      Option.isNone(file),
-                    () =>
-                      progress
-                        .finish('skipped, no config file found')
-                        .pipe(Effect.as(null)),
+                  Effect.catchTag('BillingConfigError', (error) =>
+                    error.message === NO_CONFIG_FILE && Option.isNone(file)
+                      ? progress
+                          .finish('skipped, no config file found')
+                          .pipe(Effect.as(null))
+                      : Effect.fail(error),
                   ),
                 )
               yield* progress.close

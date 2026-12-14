@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, test } from 'vitest'
 import { Effect } from 'effect'
-import { getLatestRelease, isNewerVersion } from '@/services/github-releases'
+import {
+  getLatestRelease,
+  GitHubReleaseError,
+  isNewerVersion,
+} from '@/services/github-releases'
 import { fakeHttp } from '@/utils/test-utils/http'
 import { VERSION } from '@/version'
 import { version } from '../../package.json'
@@ -89,10 +93,9 @@ describe('getLatestRelease', () => {
     const error = await Effect.runPromise(
       getLatestRelease.pipe(Effect.provide(http.layer), Effect.flip),
     )
-    expect(error).toMatchObject({
-      _tag: 'GitHubReleaseError',
-      message: 'No stable CLI release found',
-    })
+    expect(error).toEqual(
+      new GitHubReleaseError({ message: 'No stable CLI release found' }),
+    )
   })
 })
 

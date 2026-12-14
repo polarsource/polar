@@ -1,4 +1,9 @@
-import { commands, CURRENT_API_VERSION, products } from '@polar-sh/cli-commands'
+import {
+  ApiCommandError,
+  commands,
+  CURRENT_API_VERSION,
+  products,
+} from '@polar-sh/cli-commands'
 import { Effect, Layer } from 'effect'
 import { Command, Prompt } from 'effect/cli'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -6,8 +11,8 @@ import * as ApiRuntime from '@/api-runtime'
 import type { ActiveOrganization } from '@/schemas/Auth'
 import { Auth } from '@/services/auth'
 import { CLIConfig } from '@/services/config'
-import * as OrganizationsService from '@/services/organizations'
-import * as Polar from '@/services/polar'
+import { Organizations } from '@/services/organizations'
+import { Polar } from '@/services/polar'
 import { type RunCliOptions, runCli } from '@/utils/test-utils/cli'
 import {
   fakeAuth,
@@ -51,7 +56,7 @@ describe('generated commands', () => {
     const runtime = ApiRuntime.layer.pipe(
       Layer.provide(
         Layer.succeed(
-          OrganizationsService.Organizations,
+          Organizations,
           fakeOrganizations({
             items: [organization],
             selected: organization,
@@ -124,9 +129,11 @@ describe('generated commands', () => {
         Response.json({ detail: 'Not found' }, { status: 404 }),
       )
     })
-    await expect(
-      run(['products', 'get', 'missing-id']).promise,
-    ).rejects.toMatchObject({ _tag: 'ApiCommandError', statusCode: 404 })
+    const error = await run(['products', 'get', 'missing-id']).promise.catch(
+      (error: unknown) => error,
+    )
+    expect(error).toBeInstanceOf(ApiCommandError)
+    expect(error).toMatchObject({ statusCode: 404 })
   })
 
   describe('--fields', () => {
@@ -512,7 +519,7 @@ describe('destructive flags', () => {
     const runtime = ApiRuntime.layer.pipe(
       Layer.provide(
         Layer.succeed(
-          OrganizationsService.Organizations,
+          Organizations,
           fakeOrganizations({
             items: [organization],
             selected: organization,
@@ -660,7 +667,7 @@ describe('organization resolution', () => {
       Layer.succeed(CLIConfig, config.config),
     )
     const polar = Polar.layer.pipe(Layer.provide(dependencies))
-    const organizations = OrganizationsService.layer.pipe(
+    const organizations = Organizations.layer.pipe(
       Layer.provide(Layer.mergeAll(polar, dependencies)),
     )
     const runtime = ApiRuntime.layer.pipe(

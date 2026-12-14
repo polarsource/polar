@@ -4,7 +4,7 @@ import { FetchHttpClient } from 'effect/http'
 import { AuthError } from '@/schemas/Auth'
 import { Auth } from '@/services/auth'
 import { Deliveries, type Delivery } from '@/services/deliveries'
-import { type ListenEvent, startListening } from '@/services/listen'
+import { ListenError, ListenEvent, startListening } from '@/services/listen'
 import { fakeAuth, overrideCredential } from '@/utils/test-utils/services'
 
 const fakeDeliveries = () => {
@@ -111,9 +111,9 @@ describe('startListening', () => {
 
   test.each([401, 500])('preserves terminal HTTP status %i', async (status) => {
     const fiber = run(async () => new Response(null, { status }))
-    expect(
-      await Effect.runPromise(Fiber.join(fiber).pipe(Effect.flip)),
-    ).toMatchObject({ _tag: 'ListenError', code: status })
+    const error = await Effect.runPromise(Fiber.join(fiber).pipe(Effect.flip))
+    expect(error).toBeInstanceOf(ListenError)
+    expect(error).toMatchObject({ code: status })
   })
 
   test('terminates on credential resolution failures without issuing a request', async () => {
@@ -124,9 +124,9 @@ describe('startListening', () => {
         failure: new AuthError({ message: 'Keyring unavailable' }),
       }).auth,
     )
-    expect(
-      await Effect.runPromise(Fiber.join(fiber).pipe(Effect.flip)),
-    ).toMatchObject({ _tag: 'ListenError', code: 0 })
+    const error = await Effect.runPromise(Fiber.join(fiber).pipe(Effect.flip))
+    expect(error).toBeInstanceOf(ListenError)
+    expect(error).toMatchObject({ code: 0 })
     expect(requests).toHaveLength(0)
   })
 
@@ -175,10 +175,11 @@ describe('startListening', () => {
       expect.objectContaining({ method: 'POST', body: rawPayload, headers }),
     )
     expect(events).toContainEqual(
-      expect.objectContaining({
-        _tag: 'Forwarded',
+      ListenEvent.Forwarded({
         eventType: 'order.created',
         status: 200,
+        statusText: expect.any(String),
+        durationMs: expect.any(Number),
       }),
     )
   })
@@ -259,9 +260,10 @@ describe('startListening', () => {
       expect.objectContaining({ status: 200 }),
     ])
     expect(events).toContainEqual(
-      expect.objectContaining({
-        _tag: 'ForwardFailed',
+      ListenEvent.ForwardFailed({
+        eventType: expect.any(String),
         reason: 'no response after 10 seconds',
+        durationMs: expect.any(Number),
       }),
     )
     expect(hung?.aborted).toBe(true)
@@ -322,9 +324,10 @@ describe('startListening', () => {
     emitWebhook({ 'x-polar-triggered': 'true' })
     await tick()
     expect(events).toContainEqual(
-      expect.objectContaining({
-        _tag: 'ForwardFailed',
+      ListenEvent.ForwardFailed({
+        eventType: expect.any(String),
         reason: 'host not found, check the forward URL',
+        durationMs: expect.any(Number),
       }),
     )
     expect(deliveries.state.recorded[0]?.delivery).toMatchObject({
@@ -346,9 +349,10 @@ describe('startListening', () => {
     emitWebhook({})
     await tick()
     expect(events).toContainEqual(
-      expect.objectContaining({
-        _tag: 'ForwardFailed',
+      ListenEvent.ForwardFailed({
+        eventType: expect.any(String),
         reason: 'connection refused, is your server running?',
+        durationMs: expect.any(Number),
       }),
     )
   })
@@ -369,7 +373,7 @@ describe('startListening', () => {
     expect(requests[1]!.get('Last-Event-ID')).toBe('evt_1')
     emit(ack, 1)
     await tick()
-    expect(events).toEqual([{ _tag: 'Connected', secret: 'whsec_test' }])
+    expect(events).toEqual([ListenEvent.Connected({ secret: 'whsec_test' })])
   })
 
   test('reports a refused connection to the local server', async () => {
@@ -389,10 +393,10 @@ describe('startListening', () => {
     })
     await tick()
     expect(events).toContainEqual(
-      expect.objectContaining({
-        _tag: 'ForwardFailed',
+      ListenEvent.ForwardFailed({
         eventType: 'order.paid',
         reason: 'connection refused, is your server running?',
+        durationMs: expect.any(Number),
       }),
     )
   })
@@ -405,7 +409,7 @@ describe('startListening', () => {
     )
     emit({ type: 'reconnect' })
     await tick()
-    expect(events).toEqual([{ _tag: 'Undecodable', key: undefined }])
+    expect(events).toEqual([ListenEvent.Undecodable({ key: undefined })])
     expect(connections).toHaveLength(2)
   })
 

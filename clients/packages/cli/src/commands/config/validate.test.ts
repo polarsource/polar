@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
-import { Effect } from 'effect'
+import { Effect, Exit } from 'effect'
 import { FetchHttpClient } from 'effect/http'
 import { validate } from '@/commands/config/validate'
 import {
@@ -140,7 +140,7 @@ const run = async (
   )
   return {
     output: stripAnsi(cli.output()),
-    failed: exit._tag === 'Failure',
+    failed: Exit.isFailure(exit),
     planned: planned.mock.calls.map(([, , options]) => options?.catalogId),
   }
 }

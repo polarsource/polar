@@ -128,33 +128,33 @@ export class BillingConfig extends Context.Service<
       options: GenerateOptions,
     ) => Effect.Effect<Generated, BillingConfigError>
   }
->()('BillingConfig') {}
-
-const make = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem
-  const clients = {
-    sandbox: yield* authenticatedClient('sandbox'),
-    production: yield* authenticatedClient('production'),
-    local: yield* authenticatedClient('local'),
-  }
-  const load = loader(fs)
-  return BillingConfig.of({
-    load,
-    plan: plan(clients),
-    apply: apply(clients),
-    init: init(fs, clients),
-    install: run,
-    deprecations: deprecations(clients),
-    prune: prune(fs, load),
-    catalogs: catalogs(clients),
-    publish: publish(clients),
-    previewMigration: previewMigration(clients),
-    migrate: migrate(clients),
-    migrations: migrations(clients),
-    disable: disable(clients),
-    reset: reset(fs, clients),
-    generate: write(fs),
+>()('BillingConfig') {
+  static readonly make = Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const clients = {
+      sandbox: yield* authenticatedClient('sandbox'),
+      production: yield* authenticatedClient('production'),
+      local: yield* authenticatedClient('local'),
+    }
+    const load = loader(fs)
+    return BillingConfig.of({
+      load,
+      plan: plan(clients),
+      apply: apply(clients),
+      init: init(fs, clients),
+      install: run,
+      deprecations: deprecations(clients),
+      prune: prune(fs, load),
+      catalogs: catalogs(clients),
+      publish: publish(clients),
+      previewMigration: previewMigration(clients),
+      migrate: migrate(clients),
+      migrations: migrations(clients),
+      disable: disable(clients),
+      reset: reset(fs, clients),
+      generate: write(fs),
+    })
   })
-})
 
-export const layer = Layer.effect(BillingConfig, make)
+  static readonly layer = Layer.effect(this, this.make)
+}

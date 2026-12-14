@@ -1,0 +1,25 @@
+server/polar/meter/repository.py
+  s_cc478cefba8aef::t_958635c64e34e7 185-186,297,303,312
+server/polar/subscription/repository.py
+  s_cc478cefba8aef::t_0f5be37d765e4b 1036,1045,1049
+server/tests/subscription/test_repository.py
+  s_cc478cefba8aef::t_4442f207db0279 99,135,217
+server/tests/meter/test_repository.py
+  s_cc478cefba8aef::t_4442f207db0279 149,158,181
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "af6a4770461b5999e6aa01a43c4852709d03bf76",
+  "prompts": {},
+  "sessions": {
+    "s_cc478cefba8aef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f159749f-db85-45ed-a3b2-a4d7524e9a20",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Petru Rares Sincraian <psincraian@outlook.com>"
+    }
+  }
+}

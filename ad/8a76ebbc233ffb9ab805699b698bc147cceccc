@@ -1,0 +1,27 @@
+server/polar/kit/aws_tls.py
+  s_ee91fbae1f7ec7::t_851766fedd509f 5,9,15
+  s_ee91fbae1f7ec7::t_a396ce3a6f1678 1-4,6-8,10-14
+server/polar/__init__.py
+  s_ee91fbae1f7ec7::t_d6b2c751ec2e7d 10
+server/tests/kit/test_aws_tls.py
+  s_ee91fbae1f7ec7::t_5b680d78b93fa2 9
+  s_ee91fbae1f7ec7::t_8c9cf44db951d9 2
+  s_ee91fbae1f7ec7::t_4ca502865de908 10
+  s_ee91fbae1f7ec7::t_7411bba8b17bb1 1,3-8,11-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ad8a76ebbc233ffb9ab805699b698bc147cceccc",
+  "prompts": {},
+  "sessions": {
+    "s_ee91fbae1f7ec7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bff58490-d2b7-4413-8be0-91366d0a4383",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

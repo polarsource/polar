@@ -1,0 +1,28 @@
+server/tests/billing_entry/test_service.py
+  s_724196a1d443ec::t_12d4993759de54 15,2772
+server/polar/billing_interval/types.py
+  s_724196a1d443ec::t_12d4993759de54 21-28,31-32,35
+  s_724196a1d443ec::t_9b35a0e1df3c93 20
+server/polar/billing_entry/service.py
+  s_724196a1d443ec::t_12d4993759de54 16,423,426-428,430-433,441-446,496,503-504,507-508,511,513-515,518
+server/tests/billing_interval/test_service_usage_windows.py
+  s_724196a1d443ec::t_12d4993759de54 19,267-270,292-295,335-338,383,435-436,438,490-493,542-545,571
+server/polar/billing_interval/service.py
+  s_724196a1d443ec::t_12d4993759de54 49,374,392-397,417,433-438,448,460,494,496,499,504,507,510,573,580-583,586-593,596,602-636,642,648
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e2ad261415a221225eec7b06dcae3be489eb3dbb",
+  "prompts": {},
+  "sessions": {
+    "s_724196a1d443ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3e70e18a-bf1b-42a7-b761-cfc12667ed43",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

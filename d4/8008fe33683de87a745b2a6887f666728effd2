@@ -1,0 +1,32 @@
+dev/setup-environment
+  s_24fae3b7934804::t_c9c0ebec74b552 18,287,289-290,298
+.env.template
+  s_24fae3b7934804::t_c9c0ebec74b552 28,37
+.agents/skills/local-environment/rules/service-architecture.md
+  s_24fae3b7934804::t_c9c0ebec74b552 60-63
+server/load_tests/README.md
+  s_24fae3b7934804::t_c9c0ebec74b552 38
+.agents/skills/local-environment/SKILL.md
+  s_24fae3b7934804::t_c9c0ebec74b552 68
+docker/compose.infra.yml
+  s_24fae3b7934804::t_c9c0ebec74b552 80,96,103,105-107
+  s_24fae3b7934804::t_a487ab4f38c6be 108-113
+.agents/skills/local-environment/rules/stop-environment.md
+  s_24fae3b7934804::t_26fa44597015a9 39-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d48008fe33683de87a745b2a6887f666728effd2",
+  "prompts": {},
+  "sessions": {
+    "s_24fae3b7934804": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a235cc-1e1c-7251-a35c-ccfdbdd61078",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

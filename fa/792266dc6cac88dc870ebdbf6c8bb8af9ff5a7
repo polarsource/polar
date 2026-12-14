@@ -1,0 +1,126 @@
+sdk/generator/python/template/tests/test_base.py
+  s_94e7ef7d9197c9::t_89f94cb1c5caa6 41,643-646,648-660
+  s_94e7ef7d9197c9::t_7dffb5b09459f1 39-40,642,647
+  s_94e7ef7d9197c9::t_0f459298531434 661
+sdk/generator/typescript/template/src/version/client.ts
+  s_94e7ef7d9197c9::t_8dfc96a1d3df86 6,43-44
+  s_94e7ef7d9197c9::t_aa63b067eab124 3,42,48,61-62,78
+  s_94e7ef7d9197c9::t_c3ec660556b6f6 4-5,7-8,45-47,49-58,63-67,79-82,86
+sdk/generator/python/emitter.py
+  s_94e7ef7d9197c9::t_18d6a5df42d5b4 13,399-404
+  s_94e7ef7d9197c9::t_8f462292b2e611 73,82,364
+  s_94e7ef7d9197c9::t_8c7c423311e99c 105-109,111-113
+  s_94e7ef7d9197c9::t_2ca48f674ced25 22
+  s_94e7ef7d9197c9::t_e684746dbd2bae 250,286,398,405,413,427
+  s_94e7ef7d9197c9::t_b2c8ddf5a7a790 77-81,247-249,407-410,414-426,428-433
+  s_94e7ef7d9197c9::t_489228e2c10062 220-223
+  s_94e7ef7d9197c9::t_27dfd12cdfeb86 74-76,83-84,103-104,110,246,251-252,265-269,285,396-397,406,411-412,434
+  s_94e7ef7d9197c9::t_dd5beff5cd641b 435
+sdk/generator/tests/test_metering.py
+  s_94e7ef7d9197c9::t_f7ef37828d071f 1-22,29-36,55-62,67-71,80-82,90-104,106
+  s_94e7ef7d9197c9::t_1759ec6e0a22ed 23-28,37-54,63-66,72-79,83-89
+  s_94e7ef7d9197c9::t_b049b266974039 105
+sdk/generator/typescript/template/src/version/index.ts
+  s_94e7ef7d9197c9::t_aa63b067eab124 3
+  s_94e7ef7d9197c9::t_822240963e481a 4-5,7
+sdk/generator/python/template/polar/base.py
+  s_94e7ef7d9197c9::t_59241b8dcb64fb 32,45,408,443,445,451,469,477,479,481,487,491,499,502-504,520
+sdk/generator/python/template/polar/version/client.py
+  s_94e7ef7d9197c9::t_cbce26a4b9129f 141,143,145-148,151-152,154,156-158
+  s_94e7ef7d9197c9::t_be92bb061e79d4 142,144,153
+  s_94e7ef7d9197c9::t_8d32a093ddbde0 3-5,8-9,12-13,15-16,20-21,54-59,61,64,67-71,74-79,109,111-113,115-129,133-134,136-140,149-150,155,159
+  s_94e7ef7d9197c9::t_8fdafe6b0b887a 17-19,108,110,114
+  s_94e7ef7d9197c9::t_b2c8ddf5a7a790 62,65,73,135
+  s_94e7ef7d9197c9::t_55dd63079b4717 7,60,72,130-132
+  s_94e7ef7d9197c9::t_7a6d1a8ea6787c 14,106-107
+  s_94e7ef7d9197c9::t_6af34f81d119f8 63
+  s_94e7ef7d9197c9::t_24bf1106b6cfeb 66
+  s_94e7ef7d9197c9::t_5cada210256729 160
+sdk/generator/python/template/polar/version/inputs.py
+  s_94e7ef7d9197c9::t_56e24c6b0dcab8 37
+  s_94e7ef7d9197c9::t_5a1c0c4c65c629 4,27,48-51
+  s_94e7ef7d9197c9::t_8432fd44cf75be 19
+  s_94e7ef7d9197c9::t_d7021bb93a68be 52-53
+sdk/generator/typescript/template/src/metering/actor.ts
+  s_94e7ef7d9197c9::t_67fa3395baf0ff 5-6,10,21,30,34,37
+sdk/generator/typescript/emitter.py
+  s_94e7ef7d9197c9::t_1eca631fc85091 177
+  s_94e7ef7d9197c9::t_e24aa1804815e7 48,111-113,119-121,175-176,178,182,187
+  s_94e7ef7d9197c9::t_98a3056f6be826 13,46-47,114-118
+sdk/generator/generator/metering.py
+  s_94e7ef7d9197c9::t_b2c8ddf5a7a790 67-76
+  s_94e7ef7d9197c9::t_894b4fc7bddeb1 1-17,20-22,24,34,36-52,57-59,61-63,78-82,86-103
+  s_94e7ef7d9197c9::t_c2765a53dfc22b 18-19,23,25-33,35,60,64-66,77
+  s_94e7ef7d9197c9::t_1759ec6e0a22ed 53-56,83-85
+sdk/generator/python/template/polar/actor.py
+  s_94e7ef7d9197c9::t_bf2b0c670487bd 56
+  s_94e7ef7d9197c9::t_c86c4226e51bba 66,71,77-84
+  s_94e7ef7d9197c9::t_c999765398c073 11-13
+  s_94e7ef7d9197c9::t_44fe398a665ae1 57-58,60-64
+sdk/generator/typescript/template/src/base.test.ts
+  s_94e7ef7d9197c9::t_f2456646ec17f5 446,448-449
+  s_94e7ef7d9197c9::t_79bf71f10c7b6d 7-9,433-445,447,450-456
+sdk/generator/python/template/tests/outpost/test_client.py
+  s_94e7ef7d9197c9::t_2bd42ddb7b3daf 2188,2271
+  s_94e7ef7d9197c9::t_b9e979b9dc4467 41,2067-2069
+sdk/generator/python/template/polar/metering/events.py
+  s_94e7ef7d9197c9::t_1d1a6e4de72b78 36
+sdk/generator/typescript/template/src/metering/client.ts
+  s_94e7ef7d9197c9::t_1938dca64ec350 11,29-30,62,107,132,135,137,139-144,147-153,160-161
+sdk/python/polar/actor.py
+  s_94e7ef7d9197c9::t_3b115b252a7f90 10-12,55-57,59-63,65,70,76-83
+sdk/python/polar/base.py
+  s_94e7ef7d9197c9::t_8a87bf6faeb008 32,46,417,451,453,459,475,483,485,487,493,497,505,508-510,526
+sdk/python/polar/metering/events.py
+  s_94e7ef7d9197c9::t_6b4633f4f63b7d 36
+sdk/python/polar/v2026_04/client.py
+  s_94e7ef7d9197c9::t_76e5919e9454ec 3,12,14-20,106-115,172-217
+sdk/python/polar/v2026_04/inputs.py
+  s_94e7ef7d9197c9::t_b490c95bb99e0a 2042,2078,3934-3965
+sdk/python/polar/v2026_10/client.py
+  s_94e7ef7d9197c9::t_b5cf73587f48e6 3,12,14-20,106-115,172-217
+sdk/python/polar/v2026_10/inputs.py
+  s_94e7ef7d9197c9::t_a321e02841389f 2042,2078,3938-3969
+sdk/python/polar/v2027_01/client.py
+  s_94e7ef7d9197c9::t_03fc2da3120feb 3,12,14-20,111-128,186-243
+sdk/python/polar/v2027_01/inputs.py
+  s_94e7ef7d9197c9::t_5d70b4bfb507c6 2353,2389,4415-4446
+sdk/python/tests/outpost/test_client.py
+  s_94e7ef7d9197c9::t_98d27aad77dd4c 41,2087-2089,2216,2299
+sdk/python/tests/test_base.py
+  s_94e7ef7d9197c9::t_1f5ea557e57747 39,675-698
+sdk/typescript/src/2026-04/client.ts
+  s_94e7ef7d9197c9::t_abdcd23ecbf80a 1-5,58-71,75-78,111-113
+sdk/typescript/src/2026-04/index.ts
+  s_94e7ef7d9197c9::t_6607817f5abbee 3
+sdk/typescript/src/2026-10/client.ts
+  s_94e7ef7d9197c9::t_d453bd762df68a 1-5,58-71,75-78,111-113
+sdk/typescript/src/2026-10/index.ts
+  s_94e7ef7d9197c9::t_c5c3c317ab69d7 3
+sdk/typescript/src/2027-01/client.ts
+  s_94e7ef7d9197c9::t_6c74de0d8fe37b 1-5,59-74,77-81,115-117
+sdk/typescript/src/2027-01/index.ts
+  s_94e7ef7d9197c9::t_48fc7b1bc3d57b 3
+sdk/typescript/src/base.test.ts
+  s_94e7ef7d9197c9::t_c842151d66f76a 8,410-432
+sdk/typescript/src/metering/actor.ts
+  s_94e7ef7d9197c9::t_481b9e3777f3cf 5-9,13-16,27,36,40,43
+sdk/typescript/src/metering/client.ts
+  s_94e7ef7d9197c9::t_986f1d8f055f5f 15,30-31,63,108,134,137,139,141-148,151-157,164-165
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fa792266dc6cac88dc870ebdbf6c8bb8af9ff5a7",
+  "prompts": {},
+  "sessions": {
+    "s_94e7ef7d9197c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23aee-f76f-79c0-97ed-f0c708d20f54",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

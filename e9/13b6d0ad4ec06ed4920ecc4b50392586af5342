@@ -1,0 +1,24 @@
+server/tests/billing_entry/test_service.py
+  s_724196a1d443ec::t_981b137a548935 2546
+  s_724196a1d443ec::t_a8a0303a5855cc 2544,2547-2630
+  s_724196a1d443ec::t_552cdddd685c68 2543,2545
+server/tests/billing_interval/test_service_usage_windows.py
+  s_724196a1d443ec::t_a8a0303a5855cc 300-331
+  s_724196a1d443ec::t_981b137a548935 299
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e913b6d0ad4ec06ed4920ecc4b50392586af5342",
+  "prompts": {},
+  "sessions": {
+    "s_724196a1d443ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3e70e18a-bf1b-42a7-b761-cfc12667ed43",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

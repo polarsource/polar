@@ -1,0 +1,23 @@
+server/polar/organization_review/policy.py
+  s_ee91fbae1f7ec7::t_4e5e9e9fbdc62a 4,10-11,58-60
+server/pyproject.toml
+  s_ee91fbae1f7ec7::t_4e5e9e9fbdc62a 74
+server/uv.lock
+  s_ee91fbae1f7ec7::t_4ece09e3a30a86 1493-1495,2968,3065
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "aab9ccf93878df7d98aadd3a3ecfebdea4e9c430",
+  "prompts": {},
+  "sessions": {
+    "s_ee91fbae1f7ec7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bff58490-d2b7-4413-8be0-91366d0a4383",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

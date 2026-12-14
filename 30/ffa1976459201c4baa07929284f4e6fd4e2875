@@ -1,0 +1,23 @@
+server/polar/integrations/payment_retry_alert/service.py
+  s_ccd3aa4d82f6aa::t_390c7e8a76f9c1 2-3,10,13,36-56,93-96,184-188,228,230-236,239-250
+server/polar/integrations/payment_retry_alert/types.py
+  s_ccd3aa4d82f6aa::t_9fc9aab89bf4ee 2
+server/tests/integrations/payment_retry_alert/test_service.py
+  s_ccd3aa4d82f6aa::t_bb47e76eed74da 15-16,60,126,129,205-209,213-214,219-222
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "30ffa1976459201c4baa07929284f4e6fd4e2875",
+  "prompts": {},
+  "sessions": {
+    "s_ccd3aa4d82f6aa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e6a1ad01-5edc-415c-8eba-ead55ae2a3e0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Petru Rares Sincraian <psincraian@outlook.com>"
+    }
+  }
+}

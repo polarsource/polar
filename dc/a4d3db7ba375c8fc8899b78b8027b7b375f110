@@ -1,0 +1,56 @@
+server/polar/api.py
+  s_4cee75b811a29e::t_e16838bb3f2cc3 209-210
+  s_4cee75b811a29e::t_182f2e529a0974 30
+server/polar/models/federation_policy.py
+  s_4cee75b811a29e::t_1ab4156d5ce510 7
+  s_4cee75b811a29e::t_6ec967b87c5953 34-36
+  s_4cee75b811a29e::t_7d716d26b75d79 37
+server/polar/oauth2/repository.py
+  s_4cee75b811a29e::t_bcf491bd0be655 254-268
+server/polar/federation_policy/schemas.py
+  s_4cee75b811a29e::t_6495db005b842a 1-49
+server/polar/federation_policy/service.py
+  s_4cee75b811a29e::t_383a511508ee68 120
+  s_4cee75b811a29e::t_cfd567e20dae25 55,62-64,84-86,99,101,103
+  s_4cee75b811a29e::t_f256a82ee62616 130
+  s_4cee75b811a29e::t_3cd3a6ebff1796 18
+  s_4cee75b811a29e::t_8712bdd953f26e 16-17
+  s_4cee75b811a29e::t_0bbd42fc32d74a 1-4,7,10-15,19-54,56,59-61,65-83,87-98,100,102,106-119,121-129,131-136
+  s_4cee75b811a29e::t_daa6a2172856f6 8-9,57-58,104-105
+  s_4cee75b811a29e::t_1109a6382c0583 5-6
+server/polar/federation_policy/repository.py
+  s_4cee75b811a29e::t_d4020e1c726fa1 1-46
+server/polar/federation_policy/endpoints.py
+  s_4cee75b811a29e::t_3d1aa07ee54940 51,75,99,120,146
+  s_4cee75b811a29e::t_3cd3a6ebff1796 25,27
+  s_4cee75b811a29e::t_cfd567e20dae25 100,106,122,133
+  s_4cee75b811a29e::t_16f919f7b453dd 15
+  s_4cee75b811a29e::t_daa6a2172856f6 11,49,70-73,94,115,141,143-144
+  s_4cee75b811a29e::t_a8c598adb93292 142,151
+  s_4cee75b811a29e::t_8712bdd953f26e 23-24,26
+  s_4cee75b811a29e::t_80cb02d48e91db 1-10,12-14,16-22,28-48,50,52-69,74,76-93,95-98,101-105,107-114,116-119,121,123-132,134-140,145,147-150,152-157
+server/tests/federation_policy/test_endpoints.py
+  s_4cee75b811a29e::t_e510b19366fe8b 33-35
+  s_4cee75b811a29e::t_a8c598adb93292 311-324
+  s_4cee75b811a29e::t_c17cd62d75e64f 300-305
+  s_4cee75b811a29e::t_1c79ef14ad7fb2 1-11,13-32,36-89,97-210,219-221,223-268,280-290,306-310,325-345,355-357
+  s_4cee75b811a29e::t_daa6a2172856f6 12,90-96,211-218,222,269-279,291-299,346-354
+clients/packages/client/src/v1.ts
+  s_4cee75b811a29e::t_ddc0e3374f5946 7343-7394,27329-27432,28905-28910,70207-70489
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "dca4d3db7ba375c8fc8899b78b8027b7b375f110",
+  "prompts": {},
+  "sessions": {
+    "s_4cee75b811a29e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "22632f9d-2769-498e-aae3-ef3650276962",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

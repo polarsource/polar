@@ -1,0 +1,19 @@
+server/migrations/versions/2026-12-09-0901_scope_organization_identifiers_to_platforms.py
+  s_84002954cd4742::t_789d5ca3155d34 4,16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dbab7b4e4e0cb60156723bd91b20186d66b57385",
+  "prompts": {},
+  "sessions": {
+    "s_84002954cd4742": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a255ea-9242-7fd0-9933-50c6520578f9",
+        "model": "unknown"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

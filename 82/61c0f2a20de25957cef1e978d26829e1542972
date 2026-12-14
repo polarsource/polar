@@ -1,0 +1,52 @@
+server/polar/integrations/polar/client.py
+  s_45e20ca4e4d72c::t_1b32e5487e2720 19,67,966-990
+  s_45e20ca4e4d72c::t_1c03753e8c333a 991
+clients/apps/web/src/components/Settings/Billing/BillingSubscriptionCard.tsx
+  s_45e20ca4e4d72c::t_98091a38c2bbc9 13,69-71,76-78,86,233-240
+server/polar/integrations/polar/service.py
+  s_45e20ca4e4d72c::t_1b32e5487e2720 64,415-420,429-436
+  s_45e20ca4e4d72c::t_600a85c01e9488 2,41,414,421-428
+  s_45e20ca4e4d72c::t_44a953e5d0b447 437
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/settings/billing/BillingPage.tsx
+  s_45e20ca4e4d72c::t_ac68e3fdc1b96a 151
+  s_45e20ca4e4d72c::t_98091a38c2bbc9 22,27,49,144-150,152-155
+clients/apps/web/src/components/Settings/Billing/BillingSubscriptionCard.test.tsx
+  s_45e20ca4e4d72c::t_2c4d285f58a4e3 1-37
+server/polar/organization/endpoints.py
+  s_45e20ca4e4d72c::t_600a85c01e9488 34,1266-1267,1269-1271,1279-1282,1284
+  s_45e20ca4e4d72c::t_1b32e5487e2720 32,38,1268,1274,1278,1283,1285-1289
+  s_45e20ca4e4d72c::t_30c1cc55df6c41 33,35,1272-1273,1275-1277
+  s_45e20ca4e4d72c::t_350194b41a601d 1290-1292
+clients/apps/web/src/hooks/queries/billing.ts
+  s_45e20ca4e4d72c::t_98091a38c2bbc9 8-13,133-134,139
+  s_45e20ca4e4d72c::t_1b32e5487e2720 144-147
+  s_45e20ca4e4d72c::t_ac68e3fdc1b96a 1,135-138,140-143
+  s_45e20ca4e4d72c::t_23dcdf9bec30f4 148-149
+server/polar/integrations/polar/exceptions.py
+  s_45e20ca4e4d72c::t_1b32e5487e2720 35-37
+  s_45e20ca4e4d72c::t_600a85c01e9488 38-39
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/settings/billing/change-plan/ChangePlanPage.tsx
+  s_45e20ca4e4d72c::t_98091a38c2bbc9 10
+server/tests/integrations/polar/test_service.py
+  s_45e20ca4e4d72c::t_1b32e5487e2720 38,1410,1416-1418,1424-1427,1438,1443,1445-1447,1450
+  s_45e20ca4e4d72c::t_56ba7cd86ba79d 8,1400-1409,1411-1415,1419-1423,1428-1437,1439-1442,1444,1448-1449
+  s_45e20ca4e4d72c::t_be3acb5653d501 1451-1452
+clients/packages/client/src/v1.ts
+  s_45e20ca4e4d72c::t_e5020bf56f9c2a 3156-3175,37294-37337,37360-37370,57112-57171
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8261c0f2a20de25957cef1e978d26829e1542972",
+  "prompts": {},
+  "sessions": {
+    "s_45e20ca4e4d72c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a255b8-7534-7142-b8eb-626beb5faa65",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

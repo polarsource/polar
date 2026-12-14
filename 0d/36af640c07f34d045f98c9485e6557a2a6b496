@@ -1,0 +1,23 @@
+server/polar/observability/remote_write.py
+  s_ee91fbae1f7ec7::t_f2c680dc3c6009 30
+  s_ee91fbae1f7ec7::t_028d29f1b05f51 237-239
+server/polar/observability/slo_report/client.py
+  s_ee91fbae1f7ec7::t_88685d1bff0eb1 46
+  s_ee91fbae1f7ec7::t_92ac8401240f82 15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0d36af640c07f34d045f98c9485e6557a2a6b496",
+  "prompts": {},
+  "sessions": {
+    "s_ee91fbae1f7ec7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bff58490-d2b7-4413-8be0-91366d0a4383",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

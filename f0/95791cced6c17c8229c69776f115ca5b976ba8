@@ -1,0 +1,186 @@
+server/packages/sdk/src/polar_sdk/v2026_04/outputs.py
+  s_fbcaa4a62da70e::t_95810a6f5fd2fa 178-179,263-264
+server/packages/sdk/src/polar_sdk/v2027_01/outputs.py
+  s_fbcaa4a62da70e::t_95810a6f5fd2fa 20,32,193-194,278-279,3413-3418,3670-3671,3852-3853,4795-4797,4822-4823,7504-7510,8280-8282,8307-8308,9081-9131,11388-11439
+  s_fbcaa4a62da70e::t_b5575882ee6dff 11440-11441
+clients/packages/cli/scripts/docs.ts
+  s_fbcaa4a62da70e::t_8c650fb9613d34 7,230,270,303,318,349-350
+clients/.changeset/cli-update-next-section.md
+  s_fbcaa4a62da70e::t_8c650fb9613d34 1-5
+clients/packages/cli/src/commands/update.ts
+  s_fbcaa4a62da70e::t_8c650fb9613d34 145-153
+sdk/CHANGELOG.md
+  s_fbcaa4a62da70e::t_8c650fb9613d34 13,17-21,29-33,37,43-44,49-53
+  s_fbcaa4a62da70e::t_13bef70cefae54 54
+.agents/skills/docs-writing/SKILL.md
+  s_fbcaa4a62da70e::t_8c650fb9613d34 181-182,194-195
+server/tests/auth/test_endpoints.py
+  s_fbcaa4a62da70e::t_8c650fb9613d34 112-141
+  s_fbcaa4a62da70e::t_8de8165a1fa0e3 111
+docs/docs.json
+  s_fbcaa4a62da70e::t_8c650fb9613d34 104,1934-1937
+docs/integrate/cli/reference/config.mdx
+  s_fbcaa4a62da70e::t_8c650fb9613d34 1-378
+server/packages/sdk/src/polar_sdk/v2026_04/inputs.py
+  s_fbcaa4a62da70e::t_95810a6f5fd2fa 20,2430-2432,2459-2461,2781
+  s_fbcaa4a62da70e::t_255f1219f62ea9 2782
+server/packages/sdk/src/polar_sdk/v2026_04/services/orders.py
+  s_fbcaa4a62da70e::t_95810a6f5fd2fa 412-416,959-962
+  s_fbcaa4a62da70e::t_210f48c53b5241 963
+server/packages/sdk/src/polar_sdk/v2027_01/services/organization_domains.py
+  s_fbcaa4a62da70e::t_95810a6f5fd2fa 1-545
+server/packages/sdk/src/polar_sdk/v2026_04/literals.py
+  s_fbcaa4a62da70e::t_95810a6f5fd2fa 772-775,931,1152-1153,1909-1910
+clients/.changeset/config-v1.md
+  s_fbcaa4a62da70e::t_8c650fb9613d34 1-5
+docs/integrate/cli/introduction.mdx
+  s_fbcaa4a62da70e::t_8c650fb9613d34 4,7,11
+server/packages/sdk/src/polar_sdk/v2026_04/webhooks.py
+  s_fbcaa4a62da70e::t_95810a6f5fd2fa 15,338-367,804-805,851-852,901-902,964-965
+docs/agents/skills-and-plugins.mdx
+  s_fbcaa4a62da70e::t_8c650fb9613d34 6,15-16
+server/packages/sdk/src/polar_sdk/v2027_01/errors.py
+  s_fbcaa4a62da70e::t_95810a6f5fd2fa 79-87,620,627-628,633,1108-1138
+  s_fbcaa4a62da70e::t_ed34feabc3e05e 1139-1140
+.github/workflows/sdk-release.yml
+  s_fbcaa4a62da70e::t_8c650fb9613d34 17-18,29-34,36-38,40,43-62,81-83,87-88
+server/packages/sdk/src/polar_sdk/v2027_01/webhooks.py
+  s_fbcaa4a62da70e::t_95810a6f5fd2fa 15,395-430,936-937,983-984,1033-1034,1096-1097
+clients/packages/cli/src/program.ts
+  s_fbcaa4a62da70e::t_8c650fb9613d34 14-20
+clients/packages/cli/src/commands/update.test.ts
+  s_fbcaa4a62da70e::t_8c650fb9613d34 136-137,161,203,205
+server/packages/sdk/src/polar_sdk/v2026_10/literals.py
+  s_fbcaa4a62da70e::t_95810a6f5fd2fa 774-777,933,1154-1155,1911-1912
+server/packages/sdk/src/polar_sdk/v2027_01/services/orders.py
+  s_fbcaa4a62da70e::t_95810a6f5fd2fa 472-476,1075-1078
+  s_fbcaa4a62da70e::t_5ca7252c8b0d6f 1079
+server/packages/sdk/src/polar_sdk/v2027_01/literals.py
+  s_fbcaa4a62da70e::t_95810a6f5fd2fa 723-725,780-783,862-864,942,1163-1164,1917-1918
+server/packages/sdk/src/polar_sdk/v2027_01/services/organizations.py
+  s_fbcaa4a62da70e::t_95810a6f5fd2fa 21,30,263-399,630-766
+clients/apps/web/src/app/(main)/agent/claim/ClaimAgentPage.tsx
+  s_fbcaa4a62da70e::t_8c650fb9613d34 64,66,210
+server/packages/sdk/src/polar_sdk/v2026_10/inputs.py
+  s_fbcaa4a62da70e::t_95810a6f5fd2fa 20,2430-2432,2459-2461,2781
+  s_fbcaa4a62da70e::t_e728244117dc9c 2782
+server/packages/sdk/src/polar_sdk/v2026_10/webhooks.py
+  s_fbcaa4a62da70e::t_95810a6f5fd2fa 15,338-367,804-805,851-852,901-902,964-965
+server/packages/sdk/src/polar_sdk/v2027_01/services/customer_portal/subscriptions.py
+  s_fbcaa4a62da70e::t_95810a6f5fd2fa 327,329,647,649
+server/packages/sdk/src/polar_sdk/v2026_10/services/orders.py
+  s_fbcaa4a62da70e::t_95810a6f5fd2fa 412-416,959-962
+  s_fbcaa4a62da70e::t_66ef7cb4dccf53 963
+clients/apps/web/src/hooks/auth.ts
+  s_fbcaa4a62da70e::t_8c650fb9613d34 50,55-59
+server/polar/auth/endpoints.py
+  s_fbcaa4a62da70e::t_8c650fb9613d34 37,98-100,103-105
+server/packages/sdk/src/polar_sdk/v2027_01/services/products.py
+  s_fbcaa4a62da70e::t_95810a6f5fd2fa 51,75,105,133,157,187,459,483,513,541,565,595
+server/scripts/backfill_usage_reducer_buckets.py
+  s_fbcaa4a62da70e::t_8c650fb9613d34 201,204,206-207,650-652
+server/packages/sdk/src/polar_sdk/v2026_10/outputs.py
+  s_fbcaa4a62da70e::t_95810a6f5fd2fa 178-179,263-264
+docs/integrate/cli/reference.mdx
+  s_fbcaa4a62da70e::t_8c650fb9613d34 19
+server/packages/sdk/src/polar_sdk/v2027_01/inputs.py
+  s_fbcaa4a62da70e::t_95810a6f5fd2fa 20,2754-2756,2783-2785,3139-3148
+server/packages/sdk/src/polar_sdk/v2027_01/client.py
+  s_fbcaa4a62da70e::t_95810a6f5fd2fa 53-56,115,173
+server/polar/auth/service.py
+  s_fbcaa4a62da70e::t_8c650fb9613d34 60-64,68
+clients/packages/client/src/v1.ts
+  s_fbcaa4a62da70e::t_350fddf53490d6 62717-62719,62735-62743
+sdk/python/src/polar/v2026_04/inputs.py
+  s_fbcaa4a62da70e::t_2f3b59bc73cc36 20,2430-2432,2459-2461,2781-2782
+sdk/python/src/polar/v2026_04/literals.py
+  s_fbcaa4a62da70e::t_7ee2096f198398 772-775,931,1152-1153,1909-1910
+sdk/python/src/polar/v2026_04/outputs.py
+  s_fbcaa4a62da70e::t_e292a24c564f50 178-179,263-264
+sdk/python/src/polar/v2026_04/services/orders.py
+  s_fbcaa4a62da70e::t_a74c4e69bc8de7 412-416,959-963
+sdk/python/src/polar/v2026_04/webhooks.py
+  s_fbcaa4a62da70e::t_5a1bbb32dcd7b3 15,338-367,804-805,851-852,901-902,964-965
+sdk/python/src/polar/v2026_10/inputs.py
+  s_fbcaa4a62da70e::t_78538a8250b6f7 20,2430-2432,2459-2461,2781-2782
+sdk/python/src/polar/v2026_10/literals.py
+  s_fbcaa4a62da70e::t_b190fc839f326b 774-777,933,1154-1155,1911-1912
+sdk/python/src/polar/v2026_10/outputs.py
+  s_fbcaa4a62da70e::t_81b66ba6f901e9 178-179,263-264
+sdk/python/src/polar/v2026_10/services/orders.py
+  s_fbcaa4a62da70e::t_9a61b06c1cc7db 412-416,959-963
+sdk/python/src/polar/v2026_10/webhooks.py
+  s_fbcaa4a62da70e::t_0baabb8a23f80d 15,338-367,804-805,851-852,901-902,964-965
+sdk/python/src/polar/v2027_01/client.py
+  s_fbcaa4a62da70e::t_29e264ff22ac93 41-44,97,155
+sdk/python/src/polar/v2027_01/errors.py
+  s_fbcaa4a62da70e::t_aa6b17e97ee0b9 79-87,620,627-628,633,1108-1140
+sdk/python/src/polar/v2027_01/inputs.py
+  s_fbcaa4a62da70e::t_dc6bddb399c7c4 20,2754-2756,2783-2785,3139-3148
+sdk/python/src/polar/v2027_01/literals.py
+  s_fbcaa4a62da70e::t_bf59eb8a1abfdc 723-725,780-783,862-864,942,1163-1164,1917-1918
+sdk/python/src/polar/v2027_01/outputs.py
+  s_fbcaa4a62da70e::t_e76b5c88080b0d 20,32,193-194,278-279,3413-3418,3670-3671,3852-3853,4795-4797,4822-4823,7504-7510,8280-8282,8307-8308,9081-9131,11388-11441
+sdk/python/src/polar/v2027_01/services/customer_portal/subscriptions.py
+  s_fbcaa4a62da70e::t_e433d4c592a242 327,329,647,649
+sdk/python/src/polar/v2027_01/services/orders.py
+  s_fbcaa4a62da70e::t_3a5be346bbc33c 472-476,1075-1079
+sdk/python/src/polar/v2027_01/services/organization_domains.py
+  s_fbcaa4a62da70e::t_d9110026cd35dc 1-545
+sdk/python/src/polar/v2027_01/services/organizations.py
+  s_fbcaa4a62da70e::t_4faae0b5e87b8c 21,30,263-399,630-766
+sdk/python/src/polar/v2027_01/services/products.py
+  s_fbcaa4a62da70e::t_4e0781f8bab288 51,75,105,133,157,187,459,483,513,541,565,595
+sdk/python/src/polar/v2027_01/webhooks.py
+  s_fbcaa4a62da70e::t_e98b12789589e8 15,395-430,936-937,983-984,1033-1034,1096-1097
+sdk/python/uv.lock
+  s_fbcaa4a62da70e::t_3ff3556fc74066 2,94,100,102,473,475,477,876-896
+sdk/typescript/pnpm-lock.yaml
+  s_fbcaa4a62da70e::t_eec529ef02c59f 174,192,201,213,422-423,428-429,434-435,440-441,446-447,452-453,458-459,464-465,471-472,478-479,485-486,492-493,499-500,506-507,513-514,520-521,526-527,532-533,538-539,666-667,669-670,1162-1163,1167,1257-1258,1442,1446-1447,1588,1591,1594,1597,1600,1603,1606,1609,1612,1615,1618,1621,1624,1627,1630,1633,1636,1639,1642,1719,1721,1734,1740,1920,2097,2099-2117,2198,2223,2250,2258,2261,2264,2278,2281,2285
+sdk/typescript/src/2026-04/models.ts
+  s_fbcaa4a62da70e::t_c9d53437e4010e 794-797,1176-1177,1941-1942,17089-17092,17143-17146,18925-18928
+sdk/typescript/src/2026-04/services/orders.ts
+  s_fbcaa4a62da70e::t_072f051439843c 285-289
+sdk/typescript/src/2026-04/webhooks.ts
+  s_fbcaa4a62da70e::t_40f8e182a33bb4 9,483-528,1151-1152,1197-1198
+sdk/typescript/src/2026-10/models.ts
+  s_fbcaa4a62da70e::t_a0345e2bc5f79f 794-797,1176-1177,1941-1942,17131-17134,17185-17188,18967-18970
+sdk/typescript/src/2026-10/services/orders.ts
+  s_fbcaa4a62da70e::t_f9d1106851fcf3 285-289
+sdk/typescript/src/2026-10/webhooks.ts
+  s_fbcaa4a62da70e::t_cef9c6c7aea890 9,483-528,1151-1152,1197-1198
+sdk/typescript/src/2027-01/client.ts
+  s_fbcaa4a62da70e::t_b4e210a10c931d 23,83
+sdk/typescript/src/2027-01/errors.ts
+  s_fbcaa4a62da70e::t_2d266a42fa2529 27-29,624,640,647,650,654,1235-1270
+sdk/typescript/src/2027-01/models.ts
+  s_fbcaa4a62da70e::t_7557105fd14a54 740-743,802-805,885-888,1188-1189,1949-1950,7984-7991,8680-8683,8936-8939,11319-11322,11359-11362,16629-16642,18060-18063,18114-18117,18244-18247,18284-18287,19854-19959,24886-24977
+sdk/typescript/src/2027-01/services/customer_portal/subscriptions.ts
+  s_fbcaa4a62da70e::t_0637de917fbdbd 187,189
+sdk/typescript/src/2027-01/services/orders.ts
+  s_fbcaa4a62da70e::t_86f495049cdb56 309-313
+sdk/typescript/src/2027-01/services/organization_domains.ts
+  s_fbcaa4a62da70e::t_7e2941f891a9f2 1-259
+sdk/typescript/src/2027-01/services/organizations.ts
+  s_fbcaa4a62da70e::t_d70068d15d76d8 6-7,215-334,342-344
+sdk/typescript/src/2027-01/services/products.ts
+  s_fbcaa4a62da70e::t_79cb7a4b58e334 47,67,106
+sdk/typescript/src/2027-01/webhooks.ts
+  s_fbcaa4a62da70e::t_085c479702b2aa 9,559-612,1327-1328,1373-1374
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f095791cced6c17c8229c69776f115ca5b976ba8",
+  "prompts": {},
+  "sessions": {
+    "s_fbcaa4a62da70e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23702-06d9-7f92-8662-c21219096b36",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+dev/cli/commands/db.py
+  s_fbcaa4a62da70e::t_6ec81360323b9d 9-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "62b2fdcdb5d62f6fc43e567d04056c35a9228711",
+  "prompts": {},
+  "sessions": {
+    "s_fbcaa4a62da70e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23702-06d9-7f92-8662-c21219096b36",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

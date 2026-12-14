@@ -1,0 +1,29 @@
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/products/ProductsPage.tsx
+  s_b6bce599b552c8::t_0fa3571faf2bda 20,46,49-60,76-77,81-84,133-134,215-219,222,224-225,231-240,244-259,278-280
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/products/versions/RemovedTab.tsx
+  s_b13ca0ed847fc1::t_2a5f1961e47db3 113-130,142,148,156,162-212
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "389d079607cbd4957a0ca6ef1d78ac964702916a",
+  "prompts": {},
+  "sessions": {
+    "s_b13ca0ed847fc1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24b53-c9a4-70e2-aadc-7da973f0c704",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_b6bce599b552c8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25a47-f99d-7c53-9f13-46bdb8a0e998",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

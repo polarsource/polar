@@ -1,0 +1,19 @@
+docs/docs.json
+  s_b6bce599b552c8::t_bca9e9e0e5d13e 1201-1202
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8239f8b01e5837eeaad0742988aaeda595ab81ea",
+  "prompts": {},
+  "sessions": {
+    "s_b6bce599b552c8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25a47-f99d-7c53-9f13-46bdb8a0e998",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

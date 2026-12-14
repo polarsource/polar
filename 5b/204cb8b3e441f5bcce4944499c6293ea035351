@@ -1,0 +1,23 @@
+server/scripts/enable_reducer_billing_flag.py
+  s_d471eca0e65c8d::t_ed03f7e648d257 2,30-37,54,57-59,68-70,75-77,90-96,102,111
+  s_d471eca0e65c8d::t_e4da9aa58fbe05 112-113
+  s_d471eca0e65c8d::t_a288c9dc6f20c1 78-80
+server/tests/scripts/test_enable_reducer_billing_flag.py
+  s_d471eca0e65c8d::t_506d6614694d9b 119-181
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5b204cb8b3e441f5bcce4944499c6293ea035351",
+  "prompts": {},
+  "sessions": {
+    "s_d471eca0e65c8d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1ab507fe-9841-48fe-9605-e56237008071",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

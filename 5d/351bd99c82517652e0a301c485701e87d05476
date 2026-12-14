@@ -1,0 +1,44 @@
+server/polar/merchant_migration/adapters/lemon_squeezy.py
+  s_55eafcaf61a561::t_8550e638ee0dd7 101,267-268,725,730,735,785,1111
+server/scripts/stage_merchant_migration_benefits.py
+  s_55eafcaf61a561::t_57fe8fb2cd5bf2 74-77
+  s_55eafcaf61a561::t_8550e638ee0dd7 1-3,5,7,9-15,17-31,34-57,62-66,102-107
+  s_55eafcaf61a561::t_942119c9f977ff 4,6,8,16,32-33,58-61,67-73,78-101
+server/polar/models/merchant_migration_record.py
+  s_55eafcaf61a561::t_8550e638ee0dd7 23-24
+server/polar/backoffice/merchant_migrations/status.py
+  s_55eafcaf61a561::t_8550e638ee0dd7 124,186-187
+server/tests/merchant_migration/test_lemon_squeezy_adapter.py
+  s_55eafcaf61a561::t_8550e638ee0dd7 17,201,323-332
+  s_55eafcaf61a561::t_7cbd839d301f15 333
+server/polar/merchant_migration/canonical.py
+  s_55eafcaf61a561::t_8550e638ee0dd7 372-374,377,386-387,429-433,770-782
+  s_55eafcaf61a561::t_345d38a240f947 783
+server/tests/merchant_migration/test_service.py
+  s_55eafcaf61a561::t_57fe8fb2cd5bf2 981-1011,6321-6322,6348-6350,6527,6728,6762,6773,6798,6811,6829-6838,6890,6905
+  s_55eafcaf61a561::t_9f7f0be344b673 980
+server/tests/merchant_migration/test_canonical.py
+  s_55eafcaf61a561::t_8550e638ee0dd7 10-12,16,192-224
+  s_55eafcaf61a561::t_3c936e0bb415b7 225
+server/polar/merchant_migration/benefits.py
+  s_55eafcaf61a561::t_90ab85ee82defc 69-72,278,310,321,358-374
+  s_55eafcaf61a561::t_9573db955f1b74 375
+server/polar/merchant_migration/service.py
+  s_55eafcaf61a561::t_90ab85ee82defc 1153
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5d351bd99c82517652e0a301c485701e87d05476",
+  "prompts": {},
+  "sessions": {
+    "s_55eafcaf61a561": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b16ba13a-c212-4ab0-a6a8-de9b9efe663e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Petru Rares Sincraian <psincraian@outlook.com>"
+    }
+  }
+}

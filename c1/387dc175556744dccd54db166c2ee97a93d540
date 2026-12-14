@@ -1,0 +1,25 @@
+docs/security.mdx
+  s_47b02a8950a1b1::t_8626090a0e9806 47-48
+  s_47b02a8950a1b1::t_601feb5e23fbec 49
+  s_47b02a8950a1b1::t_f8721b49180e58 20-25
+SECURITY.md
+  s_47b02a8950a1b1::t_f8721b49180e58 16-17
+  s_47b02a8950a1b1::t_8626090a0e9806 39-40
+  s_47b02a8950a1b1::t_601feb5e23fbec 41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c1387dc175556744dccd54db166c2ee97a93d540",
+  "prompts": {},
+  "sessions": {
+    "s_47b02a8950a1b1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22bde-2ff7-7813-8a53-2812b336bce4",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

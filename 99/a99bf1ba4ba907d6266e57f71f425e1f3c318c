@@ -1,0 +1,24 @@
+server/polar/models/oauth2_client.py
+  s_4cee75b811a29e::t_ef21355d9dfe77 65-72
+server/polar/models/federation_policy.py
+  s_4cee75b811a29e::t_ef21355d9dfe77 1,11-13,41-44
+server/migrations/versions/2026-12-08-1020_add_oauth2_clients_federation_policy_id.py
+  s_4cee75b811a29e::t_aafabac7f3074e 1-37,57-73
+  s_4cee75b811a29e::t_633a20f2c3581a 38-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "99a99bf1ba4ba907d6266e57f71f425e1f3c318c",
+  "prompts": {},
+  "sessions": {
+    "s_4cee75b811a29e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "22632f9d-2769-498e-aae3-ef3650276962",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

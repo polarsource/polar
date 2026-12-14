@@ -1,0 +1,43 @@
+server/tests/oauth2/service/test_oauth2_token.py
+  s_108aea82081d80::t_e9c4f3ca27ca7e 322,340-356
+server/polar/oauth2/authorization_server.py
+  s_108aea82081d80::t_52b50b6019aecb 425-427
+server/polar/oauth2/grants/refresh_token.py
+  s_108aea82081d80::t_52b50b6019aecb 11,27-37
+server/polar/models/oauth2_token.py
+  s_108aea82081d80::t_52b50b6019aecb 33
+server/tests/oauth2/endpoints/test_oauth2.py
+  s_108aea82081d80::t_347c27acb5ced4 1934,1951-1958,2010
+  s_108aea82081d80::t_a249d65ea5c62d 1937,1943,1984,1987-1991,1993-1995,1997-1999,2001-2009
+  s_108aea82081d80::t_95867bddbf456f 103,1941,1977-1983,1985-1986
+  s_108aea82081d80::t_f59d4bc19c6fb3 1992
+  s_108aea82081d80::t_24dff67e80f8fb 1996
+  s_108aea82081d80::t_720e8fa4690b56 2000
+  s_108aea82081d80::t_e6d11779e33564 2011
+server/polar/observability/invariants/rules/expired_records_not_deleted.py
+  s_108aea82081d80::t_f6e17896992b57 5,33,96
+server/polar/oauth2/repository.py
+  s_108aea82081d80::t_f563af157c4c82 67-76,78-94,207
+  s_108aea82081d80::t_f6e17896992b57 12
+  s_108aea82081d80::t_52b50b6019aecb 6,95-135
+  s_108aea82081d80::t_ee06606012c852 77
+server/migrations/versions/2026-11-30-1530_add_refresh_token_family.py
+  s_108aea82081d80::t_be270d7bbff9dd 15,17,19-24,26-31,33
+  s_108aea82081d80::t_74de50aa182245 1-14,16,18,25,32,34-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "24e694ec0810527d42692dd636e3ab38623b9f95",
+  "prompts": {},
+  "sessions": {
+    "s_108aea82081d80": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22cdb-b7fe-7e71-a94a-d7031ce7f14b",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

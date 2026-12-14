@@ -1,0 +1,21 @@
+.github/tinybird-test-image/pyproject.toml
+  s_b849640864e499::t_23cf8953c35a86 11
+.github/tinybird-test-image/uv.lock
+  s_b849640864e499::t_0751edfb84be27 7,312,317,319-363
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d6c5e45f20c6158ebe8e5b66d2561af7f2750d37",
+  "prompts": {},
+  "sessions": {
+    "s_b849640864e499": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a230b1-5a0c-76e3-a467-40e0c00a67bf",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

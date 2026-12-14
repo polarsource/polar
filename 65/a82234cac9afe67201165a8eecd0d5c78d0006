@@ -1,0 +1,23 @@
+server/tests/test_rate_limit.py
+  s_224db5ade023ee::t_80eaf8d3f0f0c4 5,35-40,65,114,124-125,144,147,246-247,264-269,288,296,298-301
+server/tests/checkout/test_endpoints.py
+  s_224db5ade023ee::t_80eaf8d3f0f0c4 1744
+server/polar/kit/http.py
+  s_224db5ade023ee::t_80eaf8d3f0f0c4 308
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "65a82234cac9afe67201165a8eecd0d5c78d0006",
+  "prompts": {},
+  "sessions": {
+    "s_224db5ade023ee": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26f7d-b305-7d21-8d02-d89c5043211e",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

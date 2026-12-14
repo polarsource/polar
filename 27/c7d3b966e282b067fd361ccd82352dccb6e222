@@ -1,0 +1,27 @@
+server/polar/kit/http.py
+  s_ee91fbae1f7ec7::t_73b30a913c38a9 15,26-45
+  s_ee91fbae1f7ec7::t_45a64be7c0705a 7
+  s_ee91fbae1f7ec7::t_93ae7a11085f76 46-47
+server/tests/test_posthog.py
+  s_ee91fbae1f7ec7::t_665559f2bdb3c3 19
+  s_ee91fbae1f7ec7::t_f35d9492ea7b5d 1-18
+server/polar/posthog.py
+  s_ee91fbae1f7ec7::t_73b30a913c38a9 4,7
+  s_ee91fbae1f7ec7::t_45a64be7c0705a 11-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "27c7d3b966e282b067fd361ccd82352dccb6e222",
+  "prompts": {},
+  "sessions": {
+    "s_ee91fbae1f7ec7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bff58490-d2b7-4413-8be0-91366d0a4383",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

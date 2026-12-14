@@ -1,0 +1,21 @@
+server/polar/merchant_migration/adapters/lemon_squeezy.py
+  s_1e3055ed3eabec::t_d4ac653ff0eef6 435
+server/polar/merchant_migration/service.py
+  s_1e3055ed3eabec::t_31f62e279a4aa2 172-182,853,1997
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "82addc9370ce6773484f7a8866e39c2e079513b7",
+  "prompts": {},
+  "sessions": {
+    "s_1e3055ed3eabec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4632196c-4622-403a-a79b-bca6e0b70ec9",
+        "model": "unknown"
+      },
+      "human_author": "Petru Rares Sincraian <psincraian@outlook.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+rust/services/tasks-outbox/src/tests/batch.rs
+  s_d6baea77be1b9f::t_a4f723574bc073 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "047f7e3648f8ff4d010390441dc558798626f880",
+  "prompts": {},
+  "sessions": {
+    "s_d6baea77be1b9f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a21c11-f5f8-7870-822a-7c526fef5f39",
+        "model": "unknown"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

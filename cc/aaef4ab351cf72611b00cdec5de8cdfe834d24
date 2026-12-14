@@ -1,0 +1,22 @@
+server/polar/models/federation_policy.py
+  s_4cee75b811a29e::t_ef21355d9dfe77 1,8,10-11,40-43
+  s_4cee75b811a29e::t_9ff0c5a8331daa 44-47
+server/migrations/versions/2026-12-08-1212_add_federation_policies_oauth2_client_id.py
+  s_4cee75b811a29e::t_383e7bf1fbcb16 1-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ccaaef4ab351cf72611b00cdec5de8cdfe834d24",
+  "prompts": {},
+  "sessions": {
+    "s_4cee75b811a29e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "22632f9d-2769-498e-aae3-ef3650276962",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": null
+    }
+  }
+}

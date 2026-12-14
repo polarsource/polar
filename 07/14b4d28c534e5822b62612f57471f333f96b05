@@ -1,0 +1,24 @@
+server/polar/kit/signer.py
+  s_e3d5c26231c95c::t_e0ffc438de8f31 184
+  s_e3d5c26231c95c::t_fd6e3d13f5eb5a 182-183,185-186,188
+server/tests/kit/test_signer.py
+  s_e3d5c26231c95c::t_47c16fbeffaf1b 111,113-116,121,136,139-141,184-185,192-194,198-199,203
+  s_e3d5c26231c95c::t_5c117a660c4e59 186-191,195-197,200-202,204-207
+  s_e3d5c26231c95c::t_e0ffc438de8f31 208-212
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0714b4d28c534e5822b62612f57471f333f96b05",
+  "prompts": {},
+  "sessions": {
+    "s_e3d5c26231c95c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22b6a-fb38-7f91-a378-055d3732a52e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

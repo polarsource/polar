@@ -1,0 +1,105 @@
+clients/packages/checkout/src/providers/CheckoutFormProvider.tsx
+  s_b6bce599b552c8::t_c5a97b828e45ed 98-102
+clients/packages/client/src/v1.ts
+  s_b6bce599b552c8::t_0caad03c832875 10196,10370,10392,10400,10564,10767,10789,10795,10939,11115,11137,11143,11235,11400,11422,11430,11518,11734,11756,11762,12915,13104,13126,13134,13377,13591,13613,13621,13789,14002,14024,14030,15117,15120-15125,15130,15135,15137,15144-15145,15163,15165,15186,15189-15194,15199,15204,15206,15213-15214,15232,15234,15239,15780,15787,15792,16936,16939-16944,16949,16954,16956,16963-16964,16993,17003,17008,17013,17032,17063,17066-17071,17076,17081,17083,17090-17091,17109,17111,19409-19418,19424,19448-19457,19463,19487-19496,19502,19526-19535,19541,19565-19574,19580,21412,21692-21693,21696-21700,21770,21772,21778,22975,23448,23452,23455,23465,23470,23493,23497,23500,23721,24158,24681,24699-24703,24729-24742,24745-24758,25524,25786,25788,26754,27835-27845,27850,28400,28692,28694,28706,28712-28714,28719,28817,28822,30733,31258,31260,31435-31436,32210,33109-33110,33115,33346,33363,33365,33615-33629,33631,33633,33638,35312,35390,36650,36675-36679,36689,36691,36696-36697,36699-36706,36711-36716,36721,40453,40457,40474,42208,43161-43167,43170,43176-43187,43189,43194,77585,77588
+server/polar/checkout/schemas.py
+  s_b13ca0ed847fc1::t_2496383c105dee 6,65,465-466,472-474,479-480,484-490,498-500,502-503,505-506,508-509,511-517,523-525,528-529,544-545
+server/polar/checkout/service.py
+  s_b6bce599b552c8::t_20c74409a49393 10,1194,1229-1231,1257,1407-1408,1421,2314,2318,2340,2376,2405,2459,2466,2479,2493,2507,2521-2522,2533,2539-2540,2552,2555,2563,2565,2569-2571,2574,2628-2629,2702,2728
+server/polar/custom_field/service.py
+  s_b13ca0ed847fc1::t_d927e746f8b19e 5,168,187
+server/polar/customer/service.py
+  s_b6bce599b552c8::t_1d9457d1af9f30 7,457,481,494-495,512,528,565,618,744
+server/polar/customer_portal/schemas/subscription.py
+  s_b13ca0ed847fc1::t_86a809047471be 5,23,156-157
+server/polar/customer_portal/service/customer.py
+  s_b13ca0ed847fc1::t_732f230b2d8476 6,73,76-77,80,99,135
+server/polar/discount/legacy_schemas.py
+  s_b13ca0ed847fc1::t_545fb5d679f008 3,6,33-34,37-38,44
+server/polar/discount/schemas.py
+  s_b13ca0ed847fc1::t_81fd1db884f66d 7,34,95,97-101,290-291,293-296,298-299,301-303,305
+server/polar/integrations/polar/schemas.py
+  s_b13ca0ed847fc1::t_317961c2c5ce84 6,11,454-455
+server/polar/license_key/schemas.py
+  s_b13ca0ed847fc1::t_0d297f19c9dd99 6,30,290-291
+server/polar/meter/schemas.py
+  s_b13ca0ed847fc1::t_fdabfa6a5947f9 5,9-13,20,94-96,98-100,104-105,112-117
+server/polar/meter/service.py
+  s_b13ca0ed847fc1::t_ee9e20671d4902 7,215,298-299,305,310,333,335,339
+server/polar/metrics/schemas.py
+  s_b13ca0ed847fc1::t_105d9b75e1afa1 4,10,148-149,151-152
+server/polar/order/schemas.py
+  s_b13ca0ed847fc1::t_ecd87c3ac3bc2e 6,37,393-394
+server/polar/order/service.py
+  s_b6bce599b552c8::t_6af7506fb6bb72 12,494
+server/polar/organization/endpoints.py
+  s_b6bce599b552c8::t_ef345a0d9aacf5 436
+server/polar/organization/legacy_schemas.py
+  s_b13ca0ed847fc1::t_4b48deacb60cbd 1-3,17-18
+server/polar/organization/schemas.py
+  s_b6bce599b552c8::t_79c419fccb46ae 8,35,303-304,731,738-739,741-742,749-756,758-759,761-762
+server/polar/organization/service.py
+  s_b13ca0ed847fc1::t_232b2ab6bee7aa 14,619,623,627,653,669,675,697
+server/polar/product/schemas.py
+  s_b13ca0ed847fc1::t_a46d6b89ffb65c 8,63,775,777-778,787-788,791-792,794-795,802,804,807
+server/polar/product/service.py
+  s_b13ca0ed847fc1::t_04d64cff171497 7,73,328,449,462-463,477,494-505,529,562,613,625,628
+server/polar/subscription/schemas.py
+  s_b13ca0ed847fc1::t_4f6e30e2bee186 7,39,381-382,386-387,393-394,401-402,417-419,429-430,445-446
+server/polar/subscription/service.py
+  s_b6bce599b552c8::t_3b2d14fce5853b 12,1821-1835,1846,1852,1858,1860,1873,1879-1882,1896,1905
+server/pyproject.toml
+  s_b13ca0ed847fc1::t_ff3897b64c5f74 21
+server/tests/customer/test_endpoints.py
+  s_b13ca0ed847fc1::t_60bd8a40baede9 1396,1400,1403,1407-1408
+server/tests/customer_portal/endpoints/test_customer.py
+  s_b13ca0ed847fc1::t_d5e129b8066d38 11,17,361-362,365,371
+server/tests/discount/test_service.py
+  s_b13ca0ed847fc1::t_f288b8e9d0aef1 6,434-436
+server/tests/meter/test_service.py
+  s_b13ca0ed847fc1::t_69f19086cb5ed2 10,332-333,348-355
+server/tests/openapi.2026-04.json
+  s_b13ca0ed847fc1::t_a8d48830613711 1
+server/tests/openapi.2026-10.json
+  s_b13ca0ed847fc1::t_a0b6049b7374f2 1
+server/tests/organization/test_schemas.py
+  s_b6bce599b552c8::t_b6707bcbdd86e0 11-15,98-99,172
+server/tests/product/test_service.py
+  s_b13ca0ed847fc1::t_b34b2b1f273f8a 51,2176,2200,2222,2233-2235,2237-2239,2268,2277
+server/uv.lock
+  s_b13ca0ed847fc1::t_00fbfcfa552db8 3095
+clients/apps/web/src/components/Settings/Webhook/WebhookContextView.tsx
+  s_2719051262cd49::t_2d40ea2722ebce 48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "37ad02cdda595dca2df998691dea75c64af78b1b",
+  "prompts": {},
+  "sessions": {
+    "s_2719051262cd49": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2075a-9e45-7011-8759-32825a1bc0e9",
+        "model": "unknown"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_b13ca0ed847fc1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24b53-c9a4-70e2-aadc-7da973f0c704",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_b6bce599b552c8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25a47-f99d-7c53-9f13-46bdb8a0e998",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

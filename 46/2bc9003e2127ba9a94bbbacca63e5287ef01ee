@@ -1,0 +1,21 @@
+.github/dependabot.yml
+  s_b13ca0ed847fc1::t_70f69a5f52faf6 41-52
+.github/workflows/test_server.yaml
+  s_b13ca0ed847fc1::t_fce2fd07298ab2 9-11,17-19,71,183-197,202,205-206,373-375,415,425-426,428-430,432-442,444-446,448,450,493,499-511,532-539,544-547,549,554-555,559-573,589,593-594,713-718
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "462bc9003e2127ba9a94bbbacca63e5287ef01ee",
+  "prompts": {},
+  "sessions": {
+    "s_b13ca0ed847fc1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24b53-c9a4-70e2-aadc-7da973f0c704",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

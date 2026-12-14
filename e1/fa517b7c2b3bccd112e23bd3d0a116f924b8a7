@@ -1,0 +1,36 @@
+server/polar/integrations/github/oauth.py
+  s_ee91fbae1f7ec7::t_863a188accc8fa 1-9
+server/polar/config.py
+  s_ee91fbae1f7ec7::t_71007e80ee57c9 4,12,21-26,63-75,995-997
+server/polar/auth/oauth2/factor.py
+  s_ee91fbae1f7ec7::t_4dd4da70f10dd5 4,9,27-29
+  s_ee91fbae1f7ec7::t_dc16b7c70b028b 30
+server/polar/integrations/github_repository_benefit/service.py
+  s_ee91fbae1f7ec7::t_ab31f7544aa319 31
+  s_ee91fbae1f7ec7::t_6196b99ff4b25a 12
+server/polar/backoffice/auth/factor.py
+  s_ee91fbae1f7ec7::t_4dd4da70f10dd5 3,6,14,36-39
+server/polar/integrations/github/client.py
+  s_ee91fbae1f7ec7::t_5d19fe1c4626f9 13
+  s_ee91fbae1f7ec7::t_4dd4da70f10dd5 66
+  s_ee91fbae1f7ec7::t_fde28b17da9d11 80,101
+server/polar/customer_portal/endpoints/oauth_accounts.py
+  s_ee91fbae1f7ec7::t_6196b99ff4b25a 20
+  s_ee91fbae1f7ec7::t_ab31f7544aa319 41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e1fa517b7c2b3bccd112e23bd3d0a116f924b8a7",
+  "prompts": {},
+  "sessions": {
+    "s_ee91fbae1f7ec7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bff58490-d2b7-4413-8be0-91366d0a4383",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

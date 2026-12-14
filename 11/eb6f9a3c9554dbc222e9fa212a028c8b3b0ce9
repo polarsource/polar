@@ -1,0 +1,37 @@
+clients/apps/mcp/src/events.ts
+  s_235f95c717ff14::t_3452da91a3c551 35,94,98-102,106,123,144,171
+  s_235f95c717ff14::t_5e070712e1ab23 103-104
+clients/pnpm-lock.yaml
+  ai_agent 848-850
+clients/apps/mcp/package.json
+  s_235f95c717ff14::t_5e070712e1ab23 11
+  s_235f95c717ff14::t_d0b833d2c482c4 24
+clients/apps/mcp/test/boundaries.test.ts
+  s_235f95c717ff14::t_5e070712e1ab23 2
+  s_235f95c717ff14::t_3452da91a3c551 231-233
+clients/apps/mcp/.oxlintrc.json
+  s_235f95c717ff14::t_a5c7d09cc15831 1-2,4-6,14
+  s_235f95c717ff14::t_b044ea2effa5d7 7-9,13
+  s_235f95c717ff14::t_5e070712e1ab23 3,10-12
+clients/apps/mcp/src/auth.ts
+  s_235f95c717ff14::t_3452da91a3c551 15-17
+  s_235f95c717ff14::t_5e070712e1ab23 18
+clients/apps/mcp/src/results.ts
+  s_235f95c717ff14::t_3452da91a3c551 13-16,19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "11eb6f9a3c9554dbc222e9fa212a028c8b3b0ce9",
+  "prompts": {},
+  "sessions": {
+    "s_235f95c717ff14": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9c7795cf-4153-4e9a-ace3-947f8e545548",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Abris Simon <abris96@gmail.com>"
+    }
+  }
+}

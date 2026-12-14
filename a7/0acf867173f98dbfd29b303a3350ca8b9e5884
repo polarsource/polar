@@ -1,0 +1,47 @@
+clients/apps/web/src/components/Customer/CustomerPage/CustomerBenefitGrantsTable.tsx
+  s_b13ca0ed847fc1::t_779cd3d791f125 3,126-128
+clients/packages/client/src/v1.ts
+  s_b6bce599b552c8::t_2536837973470d 4537,4541-4542,4549-4559,11779,11938,12036,12128,12226,12329,12425,12531,12633,12722-12730,19312,19379,19453,19520,19587,19661,19741,19808,58913-58974
+docs/docs.json
+  s_b6bce599b552c8::t_ed9ee3a2cfcda7 1359
+docs/openapi/2027-01.openapi.json
+  s_b6bce599b552c8::t_f2549af41920a7 21003-21126,21135,21200,33406,33768,34015,34246,34492,34750,34986,35248,35496,35694-35707,46340,46544,46782,46986,47190,47428,47655,47859
+server/polar/benefit/grant/endpoints.py
+  s_b6bce599b552c8::t_7f981dc7c951c0 7,18,54-82,96,100-101
+server/polar/benefit/grant/repository.py
+  s_b6bce599b552c8::t_4e65541c7d2542 5,21,23,26,30,102-137
+server/polar/benefit/grant/schemas.py
+  s_b13ca0ed847fc1::t_ce6b316da2f026 8-15
+server/polar/benefit/grant/service.py
+  s_b6bce599b552c8::t_3b4be0c20584e6 53,191,205-241,833-851
+server/polar/benefit/tasks.py
+  s_b13ca0ed847fc1::t_652716caa08a67 152-155,227-231
+server/tests/benefit/grant/test_service.py
+  s_b6bce599b552c8::t_cfe4022e8bcb2a 12-16,41,462-659
+server/tests/test_openapi.py
+  s_b6bce599b552c8::t_3b3f9259dbba4f 145
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a70acf867173f98dbfd29b303a3350ca8b9e5884",
+  "prompts": {},
+  "sessions": {
+    "s_b13ca0ed847fc1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24b53-c9a4-70e2-aadc-7da973f0c704",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_b6bce599b552c8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25a47-f99d-7c53-9f13-46bdb8a0e998",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+server/tests/observability/observability/test_http_middleware.py
+  s_5290a5a9b7842e::t_298855743ecde5 18,37,56,85,111,142,168,196
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a96a0ceeaba25a94e81d02c1145781ab973bea8c",
+  "prompts": {},
+  "sessions": {
+    "s_5290a5a9b7842e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23099-9d43-76b2-a78d-27e3e69274d3",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

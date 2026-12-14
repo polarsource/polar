@@ -1,0 +1,26 @@
+rust/.env.template
+  h_868de2c7aaf22e 1-6
+rust/Cargo.lock
+  h_868de2c7aaf22e 5-13,25-82,211,224,309-317,373-386,396-440,450-489,501-506,543-557,574-579,608-616,764,858-874,894-899,968-1003,1015-1023,1030-1039,1101-1106,1140-1148,1164,1166,1233-1277,1284,1308-1337,1373-1378,1505-1510
+rust/Cargo.toml
+  h_868de2c7aaf22e 2
+rust/crates/polar-postgres/Cargo.toml
+  h_868de2c7aaf22e 8,14
+rust/crates/polar-postgres/src/lib.rs
+  h_868de2c7aaf22e 3,65-67,69
+rust/services/healthcheck/Cargo.toml
+  h_868de2c7aaf22e 1-15
+rust/services/healthcheck/src/main.rs
+  h_868de2c7aaf22e 1-94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a05dedd47a709058c2c61a1b8d5fcc3f6db4e629",
+  "prompts": {},
+  "humans": {
+    "h_868de2c7aaf22e": {
+      "author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

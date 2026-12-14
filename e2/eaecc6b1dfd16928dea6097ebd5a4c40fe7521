@@ -1,0 +1,20 @@
+server/polar/integrations/tinybird/client.py
+  s_ee91fbae1f7ec7::t_b881eea139f6e7 3,9
+  s_ee91fbae1f7ec7::t_2e043f3d591625 153-155,164,166-169
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e2eaecc6b1dfd16928dea6097ebd5a4c40fe7521",
+  "prompts": {},
+  "sessions": {
+    "s_ee91fbae1f7ec7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bff58490-d2b7-4413-8be0-91366d0a4383",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

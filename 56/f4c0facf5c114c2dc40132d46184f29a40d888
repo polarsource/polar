@@ -1,0 +1,25 @@
+server/polar/config.py
+  s_96832c26e6ccff::t_e9edfa39949e72 246
+server/polar/postgres.py
+  s_96832c26e6ccff::t_e9edfa39949e72 36,58,75
+server/polar/middlewares.py
+  s_96832c26e6ccff::t_e8de18b6f459db 310-311
+server/tests/test_operational_errors.py
+  s_96832c26e6ccff::t_e8de18b6f459db 61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "56f4c0facf5c114c2dc40132d46184f29a40d888",
+  "prompts": {},
+  "sessions": {
+    "s_96832c26e6ccff": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22b72-8f78-7293-b4e3-936b2d4fb385",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

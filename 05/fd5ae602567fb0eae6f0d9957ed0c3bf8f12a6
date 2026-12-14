@@ -1,0 +1,40 @@
+clients/packages/cli/src/services/trigger.ts
+  s_ca7794c912fe7d::t_38af990ba43fe5 79-80,92-101,145-153
+clients/packages/cli/src/services/polar.ts
+  s_ca7794c912fe7d::t_38af990ba43fe5 37-44,47,54-67,69-99,101-102,104-123,125,127-148
+clients/packages/cli/src/services/auth.ts
+  s_ca7794c912fe7d::t_38af990ba43fe5 91,94-107,109-110,112-133,145,149-179,181-203
+  s_ca7794c912fe7d::t_f6f4a6e9d42fef 144
+clients/packages/cli/src/services/telemetry.ts
+  s_ca7794c912fe7d::t_38af990ba43fe5 269-270,302
+clients/packages/cli/.oxlintrc.json
+  s_ca7794c912fe7d::t_b809d0644e490c 35
+clients/packages/cli/src/services/agent-setup/service.ts
+  s_ca7794c912fe7d::t_f6f4a6e9d42fef 137
+  s_ca7794c912fe7d::t_38af990ba43fe5 142-151,153,155
+clients/packages/cli/src/services/config.ts
+  s_ca7794c912fe7d::t_38af990ba43fe5 67-68,81-88
+clients/packages/cli/src/services/organizations.ts
+  s_ca7794c912fe7d::t_38af990ba43fe5 33-51,120-130,163
+  s_ca7794c912fe7d::t_f6f4a6e9d42fef 58
+clients/packages/cli/src/services/oauth.ts
+  s_ca7794c912fe7d::t_38af990ba43fe5 125-140
+clients/packages/cli/src/services/updater.ts
+  s_ca7794c912fe7d::t_f6f4a6e9d42fef 318,324
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "05fd5ae602567fb0eae6f0d9957ed0c3bf8f12a6",
+  "prompts": {},
+  "sessions": {
+    "s_ca7794c912fe7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "af6df790-2fc3-4764-a093-fa1fe8017ac2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Abris Simon <abris96@gmail.com>"
+    }
+  }
+}

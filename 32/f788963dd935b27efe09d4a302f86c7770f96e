@@ -1,0 +1,29 @@
+server/polar/order/service.py
+  s_b6bce599b552c8::t_36277edce47942 3040
+server/tests/order/test_service.py
+  s_cb805e3752e8d3::t_1a74a9cd84f7f0 7364-7396
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "32f788963dd935b27efe09d4a302f86c7770f96e",
+  "prompts": {},
+  "sessions": {
+    "s_b6bce599b552c8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25a47-f99d-7c53-9f13-46bdb8a0e998",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_cb805e3752e8d3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24f9f-6374-72e3-b038-bfde65e85dca",
+        "model": "unknown"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

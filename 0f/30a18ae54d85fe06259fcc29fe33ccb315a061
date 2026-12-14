@@ -1,0 +1,38 @@
+sdk/generator/python/emitter.py
+  s_94e7ef7d9197c9::t_c6c28af554b690 3,11,74,83,251-253,261-264,284,379
+  s_94e7ef7d9197c9::t_209fcab0b450aa 254-260
+sdk/generator/python/template/polar/version/client.py
+  s_94e7ef7d9197c9::t_59131558cf78d7 1-10,70-72,74,77,79-81,83-86,141,143,146,154,160
+sdk/generator/python/template/tests/test_base.py
+  s_94e7ef7d9197c9::t_95b389f064bdd5 41,651-653
+sdk/python/polar/v2026_04/client.py
+  s_94e7ef7d9197c9::t_f8f01effcdbee2 18,112-120,203,208
+sdk/python/polar/v2026_04/inputs.py
+  s_94e7ef7d9197c9::t_d130810c0b1800 3946-3949
+sdk/python/polar/v2026_10/client.py
+  s_94e7ef7d9197c9::t_32bdf774733cd2 18,112-120,203,208
+sdk/python/polar/v2026_10/inputs.py
+  s_94e7ef7d9197c9::t_b833d654c7e418 3950-3953
+sdk/python/polar/v2027_01/client.py
+  s_94e7ef7d9197c9::t_cf050e9f1fb5d5 18-19,119-121,124-126,129-132,134-138,222,227,232,237
+sdk/python/polar/v2027_01/inputs.py
+  s_94e7ef7d9197c9::t_9999e9579de98a 4427-4434
+sdk/python/tests/test_base.py
+  s_94e7ef7d9197c9::t_7895b58eaf3c97 40,682-684
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0f30a18ae54d85fe06259fcc29fe33ccb315a061",
+  "prompts": {},
+  "sessions": {
+    "s_94e7ef7d9197c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23aee-f76f-79c0-97ed-f0c708d20f54",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

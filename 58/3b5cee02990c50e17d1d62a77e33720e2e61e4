@@ -1,0 +1,9 @@
+clients/.changeset/ingestion-effect-ai.md
+  ai_agent 12,16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "583b5cee02990c50e17d1d62a77e33720e2e61e4",
+  "prompts": {}
+}

@@ -6,6 +6,7 @@ local unique = string.sub(ARGV[2], 1, 2) == 'u:'
 local value = not unique and ARGV[2] ~= '' and tonumber(ARGV[2]) or nil
 assert(unique or ARGV[2] == '' or (value and value == value and math.abs(value) ~= math.huge),
     'Invalid value')
+-- An event Polar already settled, KEYS[3], counts nothing tracked again.
 if redis.call('HEXISTS', KEYS[3], ARGV[3]) == 1 then
     return 0
 end

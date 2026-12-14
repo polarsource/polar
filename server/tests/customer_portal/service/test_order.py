@@ -15,7 +15,7 @@ from polar.customer_portal.schemas.order import (
 from polar.customer_portal.service.order import CustomerOrderSortProperty
 from polar.customer_portal.service.order import customer_order as customer_order_service
 from polar.enums import PaymentProcessor
-from polar.exceptions import PolarRequestValidationError
+from polar.exceptions import PaymentNotReady, PolarRequestValidationError
 from polar.kit.address import AddressInput
 from polar.kit.db.postgres import AsyncSession
 from polar.kit.pagination import PaginationParams
@@ -129,6 +129,41 @@ class TestPay:
             payment_method_id=payment_method_id,
             intent_type="payment",
         )
+
+    async def test_rejects_draft_when_organization_cannot_accept_payments(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+        mocker: MockerFixture,
+    ) -> None:
+        organization.capabilities = {
+            **organization.capabilities,
+            "checkout_payments": False,
+        }
+        await save_fixture(organization)
+        order = await create_order(
+            save_fixture,
+            customer=customer,
+            product=product,
+            status=OrderStatus.draft,
+            invoice_number=None,
+        )
+        submit = mocker.patch(
+            "polar.order.service.OrderService.handle_on_session_payment",
+        )
+        order_pay = CustomerOrderPayPaymentMethod(
+            billing_address=AddressInput.model_validate({"country": "FR"}),
+            payment_method_id=uuid4(),
+        )
+
+        with pytest.raises(PaymentNotReady):
+            await customer_order_service.pay(session, order, order_pay)
+
+        submit.assert_not_awaited()
+        assert order.status == OrderStatus.draft
 
     async def test_updates_billing_and_submits_confirmation_token(
         self,

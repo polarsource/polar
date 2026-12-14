@@ -44,6 +44,7 @@ from polar.event.repository import EventRepository
 from polar.event.tinybird_repository import TinybirdEventRepository
 from polar.exceptions import PolarError, PolarRequestValidationError, ValidationError
 from polar.kit.concurrency import create_task_group
+from polar.kit.external_id import require_external_id
 from polar.kit.metadata import MetadataQuery, apply_metadata_clause, get_metadata_clause
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
@@ -249,6 +250,9 @@ class MeterService:
         )
         if organization.is_config_as_code_enabled:
             raise DeclarativeConfigManaged()
+        in_draft = organization.is_catalog_versioning_enabled
+        if in_draft:
+            require_external_id(meter_create.external_id)
 
         repository = MeterRepository.from_session(session)
         if (
@@ -268,9 +272,6 @@ class MeterService:
                 ]
             )
 
-        in_draft = organization.is_catalog_versioning_enabled and isinstance(
-            meter_create.external_id, str
-        )
         meter = await self.create_for_organization(
             session, organization, meter_create, draft=in_draft
         )
@@ -368,6 +369,9 @@ class MeterService:
             if in_draft:
                 draft_organization = organization
         repository = MeterRepository.from_session(session)
+
+        if draft_organization is not None and meter_update.external_id is None:
+            require_external_id(meter_update.external_id)
 
         errors: list[ValidationError] = []
         if meter.last_billed_event is not None or await reducer_service.has_usage(

@@ -36,6 +36,7 @@ from polar.exceptions import (
 )
 from polar.file.service import file as file_service
 from polar.kit.db.postgres import AsyncReadSession, AsyncSession
+from polar.kit.external_id import require_external_id
 from polar.kit.metadata import MetadataQuery, apply_metadata_clause
 from polar.kit.pagination import PaginationParams
 from polar.kit.repository import Options
@@ -405,11 +406,9 @@ class ProductService:
         )
         if not declarative_config and organization.is_config_as_code_enabled:
             raise DeclarativeConfigManaged()
-        in_draft = (
-            not declarative_config
-            and organization.is_catalog_versioning_enabled
-            and isinstance(create_schema.external_id, str)
-        )
+        in_draft = not declarative_config and organization.is_catalog_versioning_enabled
+        if in_draft:
+            require_external_id(create_schema.external_id)
 
         await CatalogRepository.from_session(session).lock(organization.id)
         if (

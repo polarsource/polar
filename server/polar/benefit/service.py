@@ -19,6 +19,7 @@ from polar.declarative_config.guard import (
 )
 from polar.exceptions import NotPermitted, PolarRequestValidationError
 from polar.kit.db.postgres import AsyncReadSession, AsyncSession
+from polar.kit.external_id import require_external_id
 from polar.kit.metadata import MetadataQuery, apply_metadata_clause
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
@@ -161,11 +162,9 @@ class BenefitService:
         )
         if not declarative_config and organization.is_config_as_code_enabled:
             raise DeclarativeConfigManaged()
-        in_draft = (
-            not declarative_config
-            and organization.is_catalog_versioning_enabled
-            and isinstance(create_schema.external_id, str)
-        )
+        in_draft = not declarative_config and organization.is_catalog_versioning_enabled
+        if in_draft:
+            require_external_id(create_schema.external_id)
 
         if (
             create_schema.type == BenefitType.slack_shared_channel

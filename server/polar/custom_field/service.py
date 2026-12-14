@@ -184,6 +184,24 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
         organization = await assert_catalog_editable(
             session, custom_field.organization_id
         )
+        if (
+            organization.is_catalog_versioning_enabled
+            and custom_field_update.slug is not MISSING
+            and custom_field.slug != custom_field_update.slug
+        ):
+            raise PolarRequestValidationError(
+                [
+                    {
+                        "type": "value_error",
+                        "loc": ("body", "slug"),
+                        "msg": (
+                            "Custom field slug cannot be updated "
+                            "when catalog versioning is enabled."
+                        ),
+                        "input": custom_field_update.slug,
+                    }
+                ]
+            )
         custom_field, in_draft = await catalog_members_service.draft_version(
             session, organization, custom_field
         )
@@ -211,20 +229,6 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
             custom_field_update.slug is not MISSING
             and custom_field.slug != custom_field_update.slug
         ):
-            if in_draft:
-                raise PolarRequestValidationError(
-                    [
-                        {
-                            "type": "value_error",
-                            "loc": ("body", "slug"),
-                            "msg": (
-                                "Custom field slug cannot be updated "
-                                "when catalog versioning is enabled."
-                            ),
-                            "input": custom_field_update.slug,
-                        }
-                    ]
-                )
             existing_field = await repository.get_by_organization_and_slug(
                 custom_field.organization_id, custom_field_update.slug
             )

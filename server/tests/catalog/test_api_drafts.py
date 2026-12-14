@@ -13,6 +13,7 @@ from polar.catalog.repository import (
 from polar.enums import SubscriptionRecurringInterval
 from polar.models import Catalog, Organization, Product, UserOrganization
 from polar.models.benefit import BenefitType
+from polar.models.custom_field import CustomFieldType
 from polar.models.webhook_endpoint import WebhookEventType
 from polar.postgres import AsyncSession
 from polar.product.repository import ProductRepository
@@ -21,6 +22,7 @@ from polar.webhook.service import webhook as webhook_service
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     create_benefit,
+    create_custom_field,
     create_meter,
     create_product,
     set_product_benefits,
@@ -226,6 +228,28 @@ class TestProduct:
 @pytest.mark.auth
 @pytest.mark.usefixtures("catalog_versioning_enabled")
 class TestCustomField:
+    async def test_update_slug_rejected(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        custom_field = await create_custom_field(
+            save_fixture,
+            type=CustomFieldType.text,
+            slug="company",
+            organization=organization,
+        )
+
+        response = await client.patch(
+            f"/v1/custom-fields/{custom_field.id}",
+            json={"type": "text", "slug": "employer"},
+        )
+
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"] == ["body", "slug"]
+
     async def test_delete_draft_version_discards_draft(
         self,
         client: AsyncClient,

@@ -2162,6 +2162,33 @@ async def test_counts_a_late_write_into_a_cold_bucket(
 
 
 @pytest.mark.anyio
+async def test_counts_an_event_replayed_into_a_sealed_bucket_once_polar_acknowledges_it_again(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    snapshots: dict[str, dict[str, typing.Any]],
+    changes: dict[str, typing.Any],
+    ingested: set[str],
+) -> None:
+    url, redis = redis_connection
+    await _seal(redis, BUCKET)
+    async with Outpost(url, client=polar_client) as outpost:
+        await outpost.actor(external_customer_id="alice")
+        event = _usage("replayed", 10)
+        await outpost.track(event)
+        await outpost.on_ack([event])
+        ingested.add("replayed")
+        sealing = _sealing(1, 10)
+        snapshots["external:alice:tokens"] = sealing
+        await _deliver(outpost, changes, sealing)
+        await outpost.track(event)
+        assert await _consumed(outpost) == 20
+        snapshots["external:alice:tokens"] = {**sealing, "version": sealing["version"] + 1}
+        await outpost.on_ack([event])
+        await outpost.flush()
+        assert await _consumed(outpost) == 10
+
+
+@pytest.mark.anyio
 async def test_counts_an_event_from_before_1970(
     redis_connection: tuple[str, Redis], polar_client: httpx2.AsyncClient
 ) -> None:

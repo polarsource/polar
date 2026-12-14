@@ -333,7 +333,8 @@ return replaced
 
 export const CONFIRM_SCRIPT = `
 -- KEYS holds a state and pending hash per group, plus a rejection hash in reject mode.
--- ARGV starts with the mode, then each group's bucket start, ID count and IDs.
+-- ARGV starts with the mode, then each group's bucket start, ID count and IDs. Returns the
+-- position, from 1, of each group whose ack waits in a cold bucket for a snapshot to count it.
 local BATCH = 1000
 local mode = ARGV[1]
 -- An entry is the event's value, or nothing when it only counts. A unique value's entry, 'u:'
@@ -370,7 +371,7 @@ local function settle(state, pending_key, start, ids, rejection_key)
     -- Polar received the events but no snapshot counts them yet: a cold bucket keeps them
     -- pending for the snapshot that will, a hot one counts them whole either way.
     if mode == 'ack' and not hot then
-        return 0
+        return redis.call('EXISTS', pending_key) == 1
     end
     if rejection_key then
         for offset = 1, #ids, BATCH do
@@ -413,7 +414,7 @@ local function settle(state, pending_key, start, ids, rejection_key)
         end
     end
     if removed == 0 then
-        return 0
+        return
     end
     for offset = 1, #gone, BATCH do
         redis.call('HDEL', pending_key, unpack(gone, offset, math.min(offset + BATCH - 1, #gone)))
@@ -491,17 +492,18 @@ local function settle(state, pending_key, start, ids, rejection_key)
         end
     end
     redis.call('EXPIRE', state, 86400)
-    return removed
 end
-local removed, cursor = 0, 2
+local waiting, cursor = {}, 2
 local stride = mode == 'reject' and 3 or 2
 for key = 1, #KEYS, stride do
     local start, count = ARGV[cursor], tonumber(ARGV[cursor + 1])
     local ids = {}
     for i = cursor + 2, cursor + 1 + count do table.insert(ids, ARGV[i]) end
     local rejected = stride == 3 and KEYS[key + 2] or nil
-    removed = removed + settle(KEYS[key], KEYS[key + 1], start, ids, rejected)
+    if settle(KEYS[key], KEYS[key + 1], start, ids, rejected) then
+        waiting[#waiting + 1] = (key - 1) / stride + 1
+    end
     cursor = cursor + 2 + count
 end
-return removed
+return waiting
 `;

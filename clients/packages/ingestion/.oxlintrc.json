@@ -3,6 +3,7 @@
   "ignorePatterns": ["node_modules/**", "dist/**"],
   "extends": [
     "../../packages/oxlint-config/oxlint-base.json",
-    "./node_modules/@effect/tsgo/oxlint-presets/recommended.json"
+    "./node_modules/@effect/tsgo/oxlint-presets/recommended.json",
+    "../../packages/oxlint-config/oxlint-effect.json"
   ]
 }

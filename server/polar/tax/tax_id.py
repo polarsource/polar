@@ -12,6 +12,7 @@ import stdnum.eg.tn
 import stdnum.exceptions
 import stdnum.il.idnr
 import stdnum.in_.gstin
+import stdnum.jp.cn
 import stdnum.mk.edb
 import stdnum.nz.ird
 import stdnum.tr.vkn
@@ -364,6 +365,15 @@ class ECRUCValidator(ValidatorProtocol):
             raise InvalidTaxID(number, country) from e
 
 
+class EGTINValidator(ValidatorProtocol):
+    def validate(self, number: str, country: str) -> str:
+        number = stdnum.eg.tn.compact(number)
+        try:
+            return stdnum.eg.tn.validate(number)
+        except stdnum.exceptions.ValidationError as e:
+            raise InvalidTaxID(number, country) from e
+
+
 class TRTINValidator(ValidatorProtocol):
     def validate(self, number: str, country: str) -> str:
         number = stdnum.tr.vkn.compact(number)
@@ -497,11 +507,25 @@ class ZAVATValidator(ValidatorProtocol):
         return number
 
 
-class EGTINValidator(ValidatorProtocol):
+class PHTINValidator(ValidatorProtocol):
+    # BIR TIN: 9 digits followed by a 3-digit branch code. A bare 9-digit TIN
+    # refers to the head office, whose branch code is 000.
     def validate(self, number: str, country: str) -> str:
-        number = stdnum.eg.tn.compact(number)
+        number = re.sub(r"[\s.-]", "", number)
+        if re.fullmatch(r"[0-9]{9}", number) is not None:
+            return f"{number}000"
+        if re.fullmatch(r"[0-9]{12}", number) is None:
+            raise InvalidTaxID(number, country)
+        return number
+
+
+class JPTRNValidator(ValidatorProtocol):
+    def validate(self, number: str, country: str) -> str:
+        number = stdnum.jp.cn.compact(number)
+        if number[:1] in ("T", "t"):
+            number = number[1:]
         try:
-            return stdnum.eg.tn.validate(number)
+            return f"T{stdnum.jp.cn.validate(number)}"
         except stdnum.exceptions.ValidationError as e:
             raise InvalidTaxID(number, country) from e
 
@@ -520,6 +544,8 @@ def _get_validator(tax_id_type: TaxIDFormat) -> ValidatorProtocol:
             return CRTINValidator()
         case TaxIDFormat.ec_ruc:
             return ECRUCValidator()
+        case TaxIDFormat.eg_tin:
+            return EGTINValidator()
         case TaxIDFormat.ge_vat:
             return GEVATValidator()
         case TaxIDFormat.hk_br:
@@ -530,6 +556,8 @@ def _get_validator(tax_id_type: TaxIDFormat) -> ValidatorProtocol:
             return MKVATValidator()
         case TaxIDFormat.nz_gst:
             return NZGSTValidator()
+        case TaxIDFormat.ph_tin:
+            return PHTINValidator()
         case TaxIDFormat.tr_tin:
             return TRTINValidator()
         case TaxIDFormat.tw_vat:
@@ -544,8 +572,8 @@ def _get_validator(tax_id_type: TaxIDFormat) -> ValidatorProtocol:
             return ZAVATValidator()
         case TaxIDFormat.mu_tan:
             return MUTANValidator()
-        case TaxIDFormat.eg_tin:
-            return EGTINValidator()
+        case TaxIDFormat.jp_trn:
+            return JPTRNValidator()
         case TaxIDFormat.eu_vat:
             return EUVATValidator()
         case _:

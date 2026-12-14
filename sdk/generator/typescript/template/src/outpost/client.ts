@@ -183,7 +183,7 @@ interface OutpostPipeline extends ChainableCommander {
   outpostWriteBucket(
     key: string,
     pendingKey: string,
-    rejectedKey: string,
+    settledKey: string,
     ...args: (string | number)[]
   ): this;
   outpostConfirm(numberOfKeys: number, ...args: (string | number)[]): this;
@@ -202,11 +202,11 @@ const confirmArguments = (
   mode: "" | "ack" | "reject",
   settlements: Settlement[],
 ): [number, ...(string | number)[]] => [
-  settlements.length * (mode === "reject" ? 3 : 2),
+  settlements.length * (mode === "" ? 2 : 3),
   ...settlements.flatMap(({ identity, bucketStart }) => [
     `${prefix}:state:${identity}`,
     `${prefix}:pending:${identity}:${bucketStart}`,
-    ...(mode === "reject" ? [`${prefix}:rejected:${identity}:${bucketStart}`] : []),
+    ...(mode === "" ? [] : [`${prefix}:settled:${identity}:${bucketStart}`]),
   ]),
   mode,
   ...settlements.flatMap(({ bucketStart, ids }) => [bucketStart, ids.length, ...ids]),
@@ -569,7 +569,7 @@ export class Outpost {
         pipeline.outpostWriteBucket(
           `${this.prefix}:state:${identity}`,
           `${this.prefix}:pending:${identity}:${bucketStart}`,
-          `${this.prefix}:rejected:${identity}:${bucketStart}`,
+          `${this.prefix}:settled:${identity}:${bucketStart}`,
           bucketStart,
           match.value ?? "",
           event.external_id!,

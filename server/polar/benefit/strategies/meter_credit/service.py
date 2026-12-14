@@ -17,7 +17,7 @@ from polar.subscription.repository import (
     SubscriptionRepository,
     SubscriptionUpdateRepository,
 )
-from polar.subscription.update import _calculate_time_proration
+from polar.subscription.update import calculate_time_proration
 
 from ..base.service import BenefitPropertiesValidationError, BenefitServiceProtocol
 from .properties import BenefitGrantMeterCreditProperties, BenefitMeterCreditProperties
@@ -214,7 +214,7 @@ class BenefitMeterCreditService(
         ):
             return None
 
-        return _calculate_time_proration(
+        return calculate_time_proration(
             subscription.current_period_start,
             subscription.current_period_end,
             plan_change.applies_at,

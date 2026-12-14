@@ -1,0 +1,21 @@
+server/polar/merchant_migration/pan_transfer.py
+  s_8ffe180a12a9c2::t_42a0326ff235c7 111-112,114-132,147-148,150-159
+server/tests/merchant_migration/test_pan_transfer.py
+  s_8ffe180a12a9c2::t_42a0326ff235c7 529-535
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d2ead5766b1a47a68ae6999cae41be1e7cfa1b61",
+  "prompts": {},
+  "sessions": {
+    "s_8ffe180a12a9c2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c0cf173-6318-4b34-b29e-db1ae4ecbf76",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Petru Rares Sincraian <psincraian@outlook.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+server/polar/models/checkout.py
+  s_68d843b3738bad::t_28056b9f3a168f 447
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "16023075ed34eb6daf46faca2b2279e68639927e",
+  "prompts": {},
+  "sessions": {
+    "s_68d843b3738bad": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2362f-81db-7861-8def-d1fabf185956",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

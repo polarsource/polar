@@ -1,0 +1,21 @@
+.claude/commands/local-environment.md
+  s_fbcaa4a62da70e::t_a4bed321d1e6c9 96-97,99
+dev/CLOUD_AGENTS.md
+  s_fbcaa4a62da70e::t_a4bed321d1e6c9 91-93
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7ea7cfd1ff190d66e4d4158909f6aab02dc5abbd",
+  "prompts": {},
+  "sessions": {
+    "s_fbcaa4a62da70e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23702-06d9-7f92-8662-c21219096b36",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

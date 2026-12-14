@@ -1,0 +1,79 @@
+server/polar/kit/signer.py
+  s_e3d5c26231c95c::t_5b4025c3b16872 18,180
+  s_e3d5c26231c95c::t_43348f0e222b0d 20,33-34
+  s_e3d5c26231c95c::t_e8bff8171fcc2d 58,179,181-191,195-197,205,214-219
+  s_e3d5c26231c95c::t_aeb43facf93b17 220-221
+terraform/production/environment.tf
+  s_e3d5c26231c95c::t_5b4025c3b16872 194
+server/polar/oauth2/grants/authorization_code.py
+  s_e3d5c26231c95c::t_e8bff8171fcc2d 220-222
+  s_e3d5c26231c95c::t_730a059d5b3d1a 31,219
+server/polar/oauth2/metadata.py
+  s_e3d5c26231c95c::t_e8bff8171fcc2d 8,124,145-147
+server/tests/oauth2/endpoints/list/test_list_oauth2_clients.py
+  s_e3d5c26231c95c::t_730a059d5b3d1a 50
+server/tests/kit/test_signer.py
+  s_e3d5c26231c95c::t_43348f0e222b0d 159-162
+  s_e3d5c26231c95c::t_d8f99e9754a6d7 156,163-165
+server/polar/oauth2/authorization_server.py
+  s_e3d5c26231c95c::t_e8bff8171fcc2d 9,86-99,407-413
+  s_e3d5c26231c95c::t_23577005f510fd 202
+  s_e3d5c26231c95c::t_9335f5f68218ea 18
+server/polar/oauth2/schemas.py
+  s_e3d5c26231c95c::t_749780e6d7bdd3 57-58,60
+  s_e3d5c26231c95c::t_4ca615ba43e8da 24,56,59
+  s_e3d5c26231c95c::t_730a059d5b3d1a 78-80
+server/polar/config.py
+  s_e3d5c26231c95c::t_e8bff8171fcc2d 456
+server/tests/oauth2/endpoints/test_oauth2.py
+  s_e3d5c26231c95c::t_318bad6f88ac57 85-96,100-113,273,282-286,288-294,298-311,315-318,1925,1932-1933,1935-1936,1941-1942,1967
+  s_e3d5c26231c95c::t_4ca615ba43e8da 278-281,287
+  s_e3d5c26231c95c::t_d8f99e9754a6d7 9-10,23
+  s_e3d5c26231c95c::t_6e40b6e55c0899 97-99
+  s_e3d5c26231c95c::t_a20b18ad6836ba 295-297,312-314,1937-1940,1968-1970
+  s_e3d5c26231c95c::t_a588563bc07f36 433
+  s_e3d5c26231c95c::t_f7f8d95fc94679 84
+  s_e3d5c26231c95c::t_9408997368bf0c 319
+terraform/modules/render_service/variables.tf
+  s_e3d5c26231c95c::t_5b4025c3b16872 203
+terraform/modules/jwks_signing_key/main.tf
+  s_e3d5c26231c95c::t_5b4025c3b16872 62-67,70-72,104-108
+terraform/test/environment.tf
+  s_e3d5c26231c95c::t_5b4025c3b16872 145
+terraform/modules/backend_environment/variables.tf
+  s_e3d5c26231c95c::t_5b4025c3b16872 120
+terraform/modules/backend_environment/main.tf
+  s_e3d5c26231c95c::t_5b4025c3b16872 134
+terraform/sandbox/environment.tf
+  s_e3d5c26231c95c::t_5b4025c3b16872 141
+server/tests/oauth2/endpoints/test_well_known.py
+  s_e3d5c26231c95c::t_a20b18ad6836ba 56-59
+  s_e3d5c26231c95c::t_d8f99e9754a6d7 45,48-51
+server/polar/models/oauth2_client.py
+  s_e3d5c26231c95c::t_730a059d5b3d1a 11,81-83
+  s_e3d5c26231c95c::t_39d4dfc6fdb639 84
+clients/packages/client/src/v1.ts
+  s_e3d5c26231c95c::t_66a45ab78d7455 30700-30705,30770-30775,30822-30827,77360-77362,77369-77371,77378-77380
+docs/openapi/2026-04.openapi.json
+  s_e3d5c26231c95c::t_012a184692da11 63385-63393,63515-63523
+docs/openapi/2026-10.openapi.json
+  s_e3d5c26231c95c::t_d42f24449bafc2 63497-63505,63627-63635
+docs/openapi/2027-01.openapi.json
+  s_e3d5c26231c95c::t_41b91e8f14d635 65936-65944,66066-66074
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a84e0e087ae1bd43138839796bc56e1817389d39",
+  "prompts": {},
+  "sessions": {
+    "s_e3d5c26231c95c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22b6a-fb38-7f91-a378-055d3732a52e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+server/polar/models/platform.py
+  s_c227a5ed0cb1f4::t_772add90b9efab 1-10
+server/polar/models/__init__.py
+  s_c227a5ed0cb1f4::t_772add90b9efab 108,263
+server/migrations/versions/2026-12-08-1041_add_platforms.py
+  s_c227a5ed0cb1f4::t_f7bc5cf185f8d8 1-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f4e685fe00919ccca97b1e7d4b1805ecfd52d315",
+  "prompts": {},
+  "sessions": {
+    "s_c227a5ed0cb1f4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25505-c195-7301-ab2e-709c70218063",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

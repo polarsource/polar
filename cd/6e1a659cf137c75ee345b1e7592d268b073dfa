@@ -1,0 +1,20 @@
+server/tests/billing_entry/test_service.py
+  s_2b4885a89165ba::t_ee7571c9f465c0 1723,1730,1732-1733,1741-1763,1847,1856,1902,1913,1917,1919,1936-1993,2027,2075,2111,2120,2169
+  s_2b4885a89165ba::t_4fe6b12b35953f 1892-1901,1903-1912,1914-1916,1918,1920-1935,1994
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cd6e1a659cf137c75ee345b1e7592d268b073dfa",
+  "prompts": {},
+  "sessions": {
+    "s_2b4885a89165ba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b119a6cc-0297-4a4c-bb3c-a3d11f705342",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

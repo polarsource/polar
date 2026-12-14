@@ -1,0 +1,19 @@
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/settings/migrations/review/ReviewTable.tsx
+  s_97bb0ed914c2e1::t_955330458b6ae8 194-195
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "94cf4ae3affd4cea5642c41b39bb68118a4460a7",
+  "prompts": {},
+  "sessions": {
+    "s_97bb0ed914c2e1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "54c5c93e-f4ff-4e50-a7e8-addd243e9b07",
+        "model": "unknown"
+      },
+      "human_author": "Petru Rares Sincraian <psincraian@outlook.com>"
+    }
+  }
+}

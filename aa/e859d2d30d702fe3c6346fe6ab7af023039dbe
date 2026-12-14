@@ -1,0 +1,25 @@
+server/tests/meter/test_archive.py
+  s_d56e1c1f33388d::t_056aaf1f457866 12-14,26,230-248
+  s_d56e1c1f33388d::t_33b616fcd3348d 249
+server/tests/meter/test_service.py
+  s_d56e1c1f33388d::t_492156a3f7d820 605-643
+server/polar/meter/service.py
+  s_d56e1c1f33388d::t_ebf272fc591b45 92
+  s_d56e1c1f33388d::t_056aaf1f457866 90-91,93-94,385-397,472-480
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "aae859d2d30d702fe3c6346fe6ab7af023039dbe",
+  "prompts": {},
+  "sessions": {
+    "s_d56e1c1f33388d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a320a4b5-9550-413b-a78a-221c5a21177a",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

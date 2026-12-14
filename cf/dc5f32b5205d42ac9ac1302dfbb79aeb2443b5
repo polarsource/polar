@@ -1,0 +1,28 @@
+server/tests/fixtures/random_objects.py
+  s_ccd3aa4d82f6aa::t_fafafab05242bf 2504,2509
+server/polar/integrations/payment_retry_alert/types.py
+  s_ccd3aa4d82f6aa::t_fafafab05242bf 21
+server/polar/integrations/payment_retry_alert/service.py
+  s_ccd3aa4d82f6aa::t_fafafab05242bf 3,65-66,68-80,263-264,266-267,275-280,287
+server/tests/integrations/payment_retry_alert/test_service.py
+  s_ccd3aa4d82f6aa::t_99d37572460a3b 291,293-294,299,306
+  s_ccd3aa4d82f6aa::t_6f5f839b6e7f59 60-62,71-72,134,137-138,240,243-244,269,272-273,290,292,295-296
+server/polar/payment/repository.py
+  s_ccd3aa4d82f6aa::t_99d37572460a3b 167-172
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cfdc5f32b5205d42ac9ac1302dfbb79aeb2443b5",
+  "prompts": {},
+  "sessions": {
+    "s_ccd3aa4d82f6aa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e6a1ad01-5edc-415c-8eba-ead55ae2a3e0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Petru Rares Sincraian <psincraian@outlook.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+terraform/production/aws.tf
+  s_e3d5c26231c95c::t_4383d91aa82c06 24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8f2fe5100cb7d6ff46d58945627609451d72a828",
+  "prompts": {},
+  "sessions": {
+    "s_e3d5c26231c95c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22b6a-fb38-7f91-a378-055d3732a52e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

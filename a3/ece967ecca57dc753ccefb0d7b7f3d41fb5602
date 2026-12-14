@@ -1,0 +1,43 @@
+sdk/generator/typescript/template/README.md
+  s_94e7ef7d9197c9::t_6fad4d7c5c368a 235-238
+sdk/generator/typescript/template/src/metering/client.ts
+  s_94e7ef7d9197c9::t_6fad4d7c5c368a 117-123
+sdk/generator/typescript/template/src/base.test.ts
+  s_94e7ef7d9197c9::t_6fad4d7c5c368a 11-12,379-396
+  s_94e7ef7d9197c9::t_95566fe3042525 397-401
+sdk/generator/python/template/polar/base.py
+  s_94e7ef7d9197c9::t_6fad4d7c5c368a 28,436-444
+sdk/generator/python/template/tests/test_base.py
+  s_94e7ef7d9197c9::t_6fad4d7c5c368a 32,620-636
+  s_94e7ef7d9197c9::t_a8f3e7dc6a43ea 637
+sdk/generator/python/template/README.md
+  s_94e7ef7d9197c9::t_6fad4d7c5c368a 188-189
+sdk/python/README.md
+  s_94e7ef7d9197c9::t_24fcc20ea3619c 186-187
+sdk/python/polar/base.py
+  s_94e7ef7d9197c9::t_96ce75d3fad1e4 28,444-452
+sdk/python/tests/test_base.py
+  s_94e7ef7d9197c9::t_11c30bee1ea21b 32,653-675
+sdk/typescript/README.md
+  s_94e7ef7d9197c9::t_ae09001dea6542 235-238
+sdk/typescript/src/base.test.ts
+  s_94e7ef7d9197c9::t_3e61e879abbad6 9,11,360-382
+sdk/typescript/src/metering/client.ts
+  s_94e7ef7d9197c9::t_36815fe1244afe 125-131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a3ece967ecca57dc753ccefb0d7b7f3d41fb5602",
+  "prompts": {},
+  "sessions": {
+    "s_94e7ef7d9197c9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23aee-f76f-79c0-97ed-f0c708d20f54",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

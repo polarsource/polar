@@ -1,0 +1,23 @@
+server/polar/integrations/stripe/service.py
+  s_b13ca0ed847fc1::t_4d79bc8efc33c7 608-610,619
+server/polar/organization/service.py
+  s_b13ca0ed847fc1::t_7089d0a9358a01 1982-1986,2007-2009
+server/polar/organization/tasks.py
+  s_b13ca0ed847fc1::t_52ca5348c57759 5,258-262
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "adcd61baeff81d74cbc0b4fb8acc8e76f72a1396",
+  "prompts": {},
+  "sessions": {
+    "s_b13ca0ed847fc1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24b53-c9a4-70e2-aadc-7da973f0c704",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

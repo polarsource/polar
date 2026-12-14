@@ -1,0 +1,26 @@
+rust/services/tasks-outbox/src/tests/tasks.sql
+  s_b13ca0ed847fc1::t_bda928641a77f1 6-9,12
+rust/services/tasks-outbox/src/main.rs
+  s_b13ca0ed847fc1::t_bda928641a77f1 42,52,86,88-89
+rust/services/tasks-outbox/src/redis.rs
+  s_b13ca0ed847fc1::t_bda928641a77f1 44
+rust/services/tasks-outbox/src/tests/batch.rs
+  s_b13ca0ed847fc1::t_5dca62afdc288d 52-53,55,59-62,64,67-73
+  s_b13ca0ed847fc1::t_160eb047d2dfd1 74-76,78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f30adc5b55ea0783c1d8b08f8876a9ad04e934fa",
+  "prompts": {},
+  "sessions": {
+    "s_b13ca0ed847fc1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24b53-c9a4-70e2-aadc-7da973f0c704",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

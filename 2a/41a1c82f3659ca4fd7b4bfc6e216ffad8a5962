@@ -1,0 +1,23 @@
+server/migrations/versions/2026-12-02-1200_add_payment_retry_alert_decisions.py
+  s_3d1152af053541::t_3531f551778a61 1-80
+server/polar/models/__init__.py
+  s_3d1152af053541::t_4ac23ff91ad14c 100,251
+server/polar/models/payment_retry_alert_decision.py
+  s_3d1152af053541::t_8c2f36b060aad4 1-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2a41a1c82f3659ca4fd7b4bfc6e216ffad8a5962",
+  "prompts": {},
+  "sessions": {
+    "s_3d1152af053541": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "212237ea-a645-40ae-9142-2c174b0ea60b",
+        "model": "unknown"
+      },
+      "human_author": "Petru Rares Sincraian <psincraian@outlook.com>"
+    }
+  }
+}

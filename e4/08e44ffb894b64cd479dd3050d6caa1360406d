@@ -1,0 +1,20 @@
+server/migrations/versions/2026-12-04-0958_add_task.py
+  h_868de2c7aaf22e 1-59
+server/polar/kit/db/models/base.py
+  h_868de2c7aaf22e 2,45-52,56
+server/polar/models/__init__.py
+  h_868de2c7aaf22e 140,290
+server/polar/models/task.py
+  h_868de2c7aaf22e 1-24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e408e44ffb894b64cd479dd3050d6caa1360406d",
+  "prompts": {},
+  "humans": {
+    "h_868de2c7aaf22e": {
+      "author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

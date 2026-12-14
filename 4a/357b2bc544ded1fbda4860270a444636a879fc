@@ -1,0 +1,23 @@
+dev/setup-environment
+  s_24fae3b7934804::t_35abd024a7e3e2 294
+.agents/skills/local-environment/rules/service-architecture.md
+  s_24fae3b7934804::t_35abd024a7e3e2 61
+docker/compose.infra.yml
+  s_24fae3b7934804::t_35abd024a7e3e2 103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4a357b2bc544ded1fbda4860270a444636a879fc",
+  "prompts": {},
+  "sessions": {
+    "s_24fae3b7934804": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a235cc-1e1c-7251-a35c-ccfdbdd61078",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

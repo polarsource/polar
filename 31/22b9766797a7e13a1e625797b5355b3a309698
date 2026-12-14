@@ -1,0 +1,23 @@
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/settings/migrations/benefits/BenefitsStep.tsx
+  s_059a07d8d5d4ce::t_5ddb8433a7176e 72
+server/polar/merchant_migration/service.py
+  s_059a07d8d5d4ce::t_64727b3a55ed28 1070,1317-1323,1327
+server/tests/merchant_migration/test_service.py
+  s_059a07d8d5d4ce::t_69dbf93db03a79 4-5,6159-6160
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3122b9766797a7e13a1e625797b5355b3a309698",
+  "prompts": {},
+  "sessions": {
+    "s_059a07d8d5d4ce": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eeb208e1-9bc6-4c92-8f4a-d781a7141a8e",
+        "model": "unknown"
+      },
+      "human_author": "Petru Rares Sincraian <psincraian@outlook.com>"
+    }
+  }
+}

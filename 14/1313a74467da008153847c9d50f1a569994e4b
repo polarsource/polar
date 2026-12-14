@@ -1,0 +1,19 @@
+server/migrations/env.py
+  s_cc478cefba8aef::t_ec77c43e3c6787 12-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "141313a74467da008153847c9d50f1a569994e4b",
+  "prompts": {},
+  "sessions": {
+    "s_cc478cefba8aef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f159749f-db85-45ed-a3b2-a4d7524e9a20",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Petru Rares Sincraian <psincraian@outlook.com>"
+    }
+  }
+}

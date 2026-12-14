@@ -1,0 +1,31 @@
+server/polar/models/oauth2_token.py
+  s_108aea82081d80::t_7d097f9d8b8011 33
+server/migrations/versions/2026-11-30-1530_add_refresh_token_family.py
+  s_108aea82081d80::t_7d097f9d8b8011 1-41
+  s_108aea82081d80::t_8dbcba00b91d2a 42-44
+  s_ff20b715e14d40::t_b85bdd1787357e 45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "03b960756cbbf08413329ead4cb3adc996c84ef5",
+  "prompts": {},
+  "sessions": {
+    "s_108aea82081d80": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22cdb-b7fe-7e71-a94a-d7031ce7f14b",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_ff20b715e14d40": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22cdc-24e8-7390-ad9f-8f409f4ce554",
+        "model": "unknown"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

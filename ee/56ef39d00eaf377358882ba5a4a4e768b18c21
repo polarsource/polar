@@ -1,0 +1,19 @@
+server/tests/kit/test_aws_tls.py
+  s_ee91fbae1f7ec7::t_4daa0bcbbf708f 2,7,9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ee56ef39d00eaf377358882ba5a4a4e768b18c21",
+  "prompts": {},
+  "sessions": {
+    "s_ee91fbae1f7ec7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bff58490-d2b7-4413-8be0-91366d0a4383",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

@@ -70876,12 +70876,6 @@
             "description": "If this organization has issue funding enabled",
             "default": false
           },
-          "wallets_enabled": {
-            "type": "boolean",
-            "title": "Wallets Enabled",
-            "description": "If this organization has Wallets enabled",
-            "default": false
-          },
           "checkout_localization_enabled": {
             "type": "boolean",
             "title": "Checkout Localization Enabled",

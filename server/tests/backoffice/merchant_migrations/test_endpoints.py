@@ -1031,6 +1031,35 @@ class TestUploadCardMappings:
         assert current is not None
         assert current.key == "stripe_copy"
 
+    async def test_reports_a_chosen_migration_that_no_longer_matches(
+        self,
+        mocker: MockerFixture,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await _create_migration(
+            save_fixture,
+            organization,
+            step=MerchantMigrationStep.copy_cards,
+            steps=_advance_to("stripe_copy"),
+        )
+        await imported_customer(
+            save_fixture, migration, organization, source_id="cus_1"
+        )
+        enqueue_job = mocker.patch("polar.merchant_migration.service.enqueue_job")
+
+        response = await backoffice_client.post(
+            "/merchant-migrations/card-mappings",
+            data={"apply": "1", "migration_0": str(uuid.uuid4())},
+            files=_mapping_files(("mapping.csv", b"cus_1,,cus_1,\n")),
+            headers={"HX-Request": "true"},
+        )
+
+        assert response.status_code == 200
+        assert "the chosen migration no longer matches: mapping.csv" in response.text
+        enqueue_job.assert_not_called()
+
     async def test_expired_progress(
         self, backoffice_client: httpx2.AsyncClient
     ) -> None:

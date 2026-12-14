@@ -484,15 +484,19 @@ async def upload_card_mappings(
 
     files: list[tuple[CardMappingImportFile, bytes]] = []
     skipped: list[str] = []
+    stale: list[str] = []
     proposals = bulk_mappings.proposals(uploads)
     for index, upload in enumerate(uploads):
         selected = form.get(bulk_mappings.selection_field(index), proposals[index])
+        if not selected:
+            skipped.append(upload.filename)
+            continue
         try:
-            candidate = upload.candidate(UUID(str(selected))) if selected else None
+            candidate = upload.candidate(UUID(str(selected)))
         except ValueError:
             candidate = None
         if candidate is None:
-            skipped.append(upload.filename)
+            stale.append(upload.filename)
             continue
         files.append(
             (
@@ -508,6 +512,12 @@ async def upload_card_mappings(
     if skipped:
         with alert("warning" if not files else None, soft=True):
             text(f"Not imported, no migration chosen: {', '.join(skipped)}")
+    if stale:
+        with alert("error", soft=True):
+            text(
+                "Not imported, the chosen migration no longer matches: "
+                f"{', '.join(stale)}"
+            )
     if not files:
         return
     import_id = await merchant_migration_service.start_card_mapping_import(redis, files)

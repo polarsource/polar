@@ -68,7 +68,7 @@ async def list_migrations(
         403: {
             "description": (
                 "You can't move this organization's subscriptions, or it "
-                "doesn't version its catalog."
+                "doesn't use config as code."
             ),
             "model": NotPermitted.schema(),
         },

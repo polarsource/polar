@@ -56,7 +56,7 @@ async def list(
     pagination: PaginationParamsQuery,
     session: AsyncReadSession = Depends(get_db_read_session),
 ) -> ListResource[CatalogSchema]:
-    """List the catalogs of organizations with versioned catalogs, newest first."""
+    """List the catalogs of organizations using config as code, newest first."""
     results, count = await catalog_service.list(
         session,
         auth_subject,
@@ -103,7 +103,7 @@ async def list_removed(
         403: {
             "description": (
                 "You can't read this organization's subscriptions, or it "
-                "doesn't version its catalog."
+                "doesn't use config as code."
             ),
             "model": NotPermitted.schema(),
         },

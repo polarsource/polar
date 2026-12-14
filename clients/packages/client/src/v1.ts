@@ -6787,7 +6787,7 @@ export interface paths {
     }
     /**
      * List Catalogs
-     * @description List the catalogs of organizations with versioned catalogs, newest first.
+     * @description List the catalogs of organizations using config as code, newest first.
      *
      *     **Scopes**: `catalogs:read` `catalogs:write`
      */
@@ -68928,7 +68928,7 @@ export interface operations {
             | components['schemas']['CatalogMigrationPreview']
         }
       }
-      /** @description You can't move this organization's subscriptions, or it doesn't version its catalog. */
+      /** @description You can't move this organization's subscriptions, or it doesn't use config as code. */
       403: {
         headers: {
           [name: string]: unknown
@@ -69097,7 +69097,7 @@ export interface operations {
           'application/json': components['schemas']['CatalogOutdatedSummary']
         }
       }
-      /** @description You can't read this organization's subscriptions, or it doesn't version its catalog. */
+      /** @description You can't read this organization's subscriptions, or it doesn't use config as code. */
       403: {
         headers: {
           [name: string]: unknown

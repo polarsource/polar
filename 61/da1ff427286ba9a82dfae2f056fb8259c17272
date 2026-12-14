@@ -1,0 +1,23 @@
+clients/packages/cli/package.json
+  s_104cd18e9d1e2a::t_e7295ba20fb4a3 53-55
+clients/packages/ingestion/package.json
+  s_104cd18e9d1e2a::t_9089842049cc9a 102-103
+clients/pnpm-lock.yaml
+  s_104cd18e9d1e2a::t_2aed98b0637d49 432,464,497,528,568,807,1328,1334,1355-1356,1358-1359,1361-1362,1523,1526-1527,1536,4771-4774,4813-4815,4817,4819-4820,4837-4839,4841,4849-4851,4853,18815-18818,18855-18875,18903,18905-18917,18927,18929-18938,19318,19320,19323,19326,19328,19331,19333,19336,19339,19341
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "61da1ff427286ba9a82dfae2f056fb8259c17272",
+  "prompts": {},
+  "sessions": {
+    "s_104cd18e9d1e2a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a273bb-4b0d-71e1-9076-8859e7aaccfd",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

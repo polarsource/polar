@@ -1,0 +1,24 @@
+AGENTS.md
+  s_b13ca0ed847fc1::t_e950755c62aa82 182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5257d42d49dca34df233bda853d84461205ff7a0",
+  "prompts": {},
+  "humans": {
+    "h_868de2c7aaf22e": {
+      "author": "François Voron <me@fvoron.com>"
+    }
+  },
+  "sessions": {
+    "s_b13ca0ed847fc1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24b53-c9a4-70e2-aadc-7da973f0c704",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

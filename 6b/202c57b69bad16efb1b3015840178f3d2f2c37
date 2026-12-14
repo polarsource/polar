@@ -1,0 +1,32 @@
+sdk/python/polar/v2026_04/client.py
+  h_868de2c7aaf22e 70,72,73,74,81,85,92,126,128,129,130,137,141,148
+sdk/python/polar/v2026_10/client.py
+  h_868de2c7aaf22e 70,72,73,74,81,85,92,126,128,129,130,137,141,148
+sdk/python/polar/v2027_01/client.py
+  h_868de2c7aaf22e 70,72,73,74,81,85,92,126,128,129,130,137,141,148
+sdk/python/polar/v2027_01/errors.py
+  h_868de2c7aaf22e 802,815,825-829,833-834
+sdk/typescript/src/2026-04/client.ts
+  h_868de2c7aaf22e 56,58,59,60,67,71,78
+sdk/typescript/src/2026-04/errors.ts
+  h_868de2c7aaf22e 885-887,889,893-894,896-897
+sdk/typescript/src/2026-10/client.ts
+  h_868de2c7aaf22e 56,58,59,60,67,71,78
+sdk/typescript/src/2026-10/errors.ts
+  h_868de2c7aaf22e 885-887,889,893-894,896-897
+sdk/typescript/src/2027-01/client.ts
+  h_868de2c7aaf22e 56,58,59,60,67,71,78
+sdk/typescript/src/2027-01/errors.ts
+  h_868de2c7aaf22e 600,611,614-615,617-619,621,648,653-655,657,659,662-663,665-667,669,671,674-675
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6b202c57b69bad16efb1b3015840178f3d2f2c37",
+  "prompts": {},
+  "humans": {
+    "h_868de2c7aaf22e": {
+      "author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

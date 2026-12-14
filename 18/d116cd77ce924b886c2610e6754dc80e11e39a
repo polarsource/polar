@@ -1,0 +1,25 @@
+server/tests/benefit/strategies/test_github_repository.py
+  s_9cdd9c8d3a38f7::t_efc21bbafae834 166-167,169,172
+  s_9cdd9c8d3a38f7::t_c5a98fc19f4829 161-163
+  s_9cdd9c8d3a38f7::t_254e3e59561c69 4,129-134,136-137,157-160,168,170-171
+  s_9cdd9c8d3a38f7::t_d954b863478904 5,7-11,18-22,126-128,135,138-156,164-165
+  s_9cdd9c8d3a38f7::t_2d535a293cfe4d 173-174
+server/polar/benefit/strategies/github_repository/service.py
+  s_9cdd9c8d3a38f7::t_ce2a2e79232bf3 325-338,343
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "18d116cd77ce924b886c2610e6754dc80e11e39a",
+  "prompts": {},
+  "sessions": {
+    "s_9cdd9c8d3a38f7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26f61-4aa9-77c0-b6f3-7c6bc0574088",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

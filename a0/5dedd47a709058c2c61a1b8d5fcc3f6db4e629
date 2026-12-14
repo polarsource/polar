@@ -1,18 +1,17 @@
-rust/services/healthcheck/src/main.rs
-  s_d64ab2b514e552::t_5b0266835af583 92-93
-  s_d98cc639d5402e::t_b61cd3b5d29272 13,17,21,26,31,56,63,94
-  s_d98cc639d5402e::t_5e20bc547e45a2 10-12
-  s_d98cc639d5402e::t_c00444e75e5a65 14-16
-  s_d98cc639d5402e::t_858f8a3a64e072 18-20
-  s_d98cc639d5402e::t_03f1b5ef84cd7b 22-25
-  s_d98cc639d5402e::t_4d34172f3d845e 27-30
-  s_d98cc639d5402e::t_7f6ce64490f412 32-34,53-55
-  s_d98cc639d5402e::t_24ef81d4acb520 57-62
+rust/.env.template
+  h_868de2c7aaf22e 1-6
+rust/Cargo.lock
+  h_868de2c7aaf22e 5-13,25-82,211,224,309-317,373-386,396-440,450-489,501-506,543-557,574-579,608-616,764,858-874,894-899,968-1003,1015-1023,1030-1039,1101-1106,1140-1148,1164,1166,1233-1277,1284,1308-1337,1373-1378,1505-1510
 rust/Cargo.toml
-  s_d98cc639d5402e::t_b61cd3b5d29272 2
+  h_868de2c7aaf22e 2
+rust/crates/polar-postgres/Cargo.toml
+  h_868de2c7aaf22e 8,14
+rust/crates/polar-postgres/src/lib.rs
+  h_868de2c7aaf22e 3,65-67,69
 rust/services/healthcheck/Cargo.toml
-  s_d98cc639d5402e::t_b61cd3b5d29272 1-8
-  s_d98cc639d5402e::t_ac2038b1a233d3 9-11
+  h_868de2c7aaf22e 1-15
+rust/services/healthcheck/src/main.rs
+  h_868de2c7aaf22e 1-94
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -22,48 +21,6 @@ rust/services/healthcheck/Cargo.toml
   "humans": {
     "h_868de2c7aaf22e": {
       "author": "François Voron <me@fvoron.com>"
-    }
-  },
-  "sessions": {
-    "s_44cb160657539f": {
-      "agent_id": {
-        "tool": "codex",
-        "id": "01a2409a-2d73-7303-af39-eb1fed12568c",
-        "model": "gpt-6.2-sol"
-      },
-      "human_author": "François Voron <me@fvoron.com>"
-    },
-    "s_4ddb7a1c585641": {
-      "agent_id": {
-        "tool": "codex",
-        "id": "01a24097-db9b-7ce2-90ec-171ecdbb1b93",
-        "model": "gpt-6.2-sol"
-      },
-      "human_author": "François Voron <me@fvoron.com>"
-    },
-    "s_81b3ec81f1d768": {
-      "agent_id": {
-        "tool": "codex",
-        "id": "01a24035-f06f-7601-a66f-9bd007df2163",
-        "model": "gpt-6.2-sol"
-      },
-      "human_author": "François Voron <me@fvoron.com>"
-    },
-    "s_d64ab2b514e552": {
-      "agent_id": {
-        "tool": "codex",
-        "id": "01a231f1-39ed-7291-8c2e-b19aeb997b9d",
-        "model": "gpt-6.2-sol"
-      },
-      "human_author": "François Voron <me@fvoron.com>"
-    },
-    "s_d98cc639d5402e": {
-      "agent_id": {
-        "tool": "codex",
-        "id": "01a23109-f1d3-73d1-9d86-10913cc2816a",
-        "model": "gpt-6.2-sol"
-      },
-      "human_author": null
     }
   }
 }

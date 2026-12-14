@@ -1,80 +1,143 @@
-server/scripts/reingest_missing_events.py
-  s_44cb160657539f::t_dcb623a449a9f2 237,246-249,252-255
-server/scripts/payment_transaction_recovery.py
-  s_44cb160657539f::t_3009d41ddb50f5 10
-  s_44cb160657539f::t_47326f80822a04 55,58,66
-server/tests/scripts/test_reset_organizations_for_review.py
-  s_44cb160657539f::t_9950087d680bf7 60,63,73,75-79,81-82,106,113
-server/scripts/backfill_generated_sepa.py
-  s_44cb160657539f::t_47326f80822a04 258,261-262,271
+server/scripts/backfill_resend_id.py
+  s_44cb160657539f::t_dcb623a449a9f2 78,81-82,84-88,90-94,96-97,101-105,107-112
+  s_b13ca0ed847fc1::t_9b2e963522cac8 78,81-82,84-88,90-94,96-97,101-105,107-112
 server/scripts/webhook_trigger.py
   s_44cb160657539f::t_47326f80822a04 56,59,88-89
+  s_b13ca0ed847fc1::t_0fc0e86c8f8722 56,59,88-89
 server/scripts/write_balance_credit_order_event.py
   s_44cb160657539f::t_47326f80822a04 45,53,101
+  s_b13ca0ed847fc1::t_db99e64bdc01ff 45,53,101
+server/scripts/loadtest_setup.py
+  s_44cb160657539f::t_dcb623a449a9f2 207-210,212-213,215
+  s_44cb160657539f::t_3009d41ddb50f5 149,211,214
+  s_b13ca0ed847fc1::t_858a990b6c97d3 149,207-215
+server/scripts/payment_transaction_recovery.py
+  s_44cb160657539f::t_47326f80822a04 55,58,66
+  s_44cb160657539f::t_3009d41ddb50f5 10
+  s_b13ca0ed847fc1::t_93ee899295bbb6 10,55,58,66
+server/tests/scripts/test_reset_organizations_for_review.py
+  s_44cb160657539f::t_9950087d680bf7 60,63,73-82,73,75-79,81-82,106,113
+  s_b13ca0ed847fc1::t_82eee036e0db19 60,63,73,75-79,81-82,106,113
+server/services/event-mover/src/event_mover/__init__.py
+  s_4ddb7a1c585641::t_444903c8fff642 96-97,105,107
+  s_b13ca0ed847fc1::t_c5873dc1f833d3 96-97,105,107
+server/scripts/order_balance_recovery.py
+  s_44cb160657539f::t_47326f80822a04 72,75,129,131
+  s_b13ca0ed847fc1::t_85c70cbb742908 72,75,129,131
+server/scripts/batch_orders_refund.py
+  s_44cb160657539f::t_47326f80822a04 62,65-66,110,112,118,120
+  s_b13ca0ed847fc1::t_dc72c689f167c4 62,65-66,110,112,118,120
+server/scripts/seeds_load.py
+  s_44cb160657539f::t_dcb623a449a9f2 2382-2386,2720-2722,2738-2745,2748-2757,2808,3062-3064,3066-3068,3070-3087,3090
+  s_44cb160657539f::t_0b702075c6ee80 3030
+  s_b6bce599b552c8::t_6c3632e905693f 2382-2386,2720-2722,2738-2745,2748-2757,2808,3030,3062-3064,3066-3068,3070-3087,3090
+server/scripts/revoke_benefits_regranted_after_refund.py
+  s_44cb160657539f::t_dcb623a449a9f2 128-132,143-144
+  s_b13ca0ed847fc1::t_9e63732757c670 128-132,143-144
+server/scripts/void_eligible_orders.py
+  s_44cb160657539f::t_3009d41ddb50f5 26
+  s_44cb160657539f::t_47326f80822a04 202-206,242,244
+  s_b13ca0ed847fc1::t_4fffbc6322696a 26,202-206,242,244
+server/polar/worker/_enqueue.py
+  s_44cb160657539f::t_ea292d61ac22e7 144-146
+  s_44cb160657539f::t_a832439b529590 19,21-22,27,106-108,106,108,110,115-143,115-140,143,152-160,152-157,159-160,260-266,351-353,351,353,357
+  s_44cb160657539f::t_93518654915052 150-151
+  s_44cb160657539f::t_4adeabf4fac529 14,147
+  s_44cb160657539f::t_fe1ef9e4e17915 24
+  s_b13ca0ed847fc1::t_44927a3e4ae536 148-149
+  s_b13ca0ed847fc1::t_dfa34da867893b 14,19,21-22,24,27,106,108,110,115-140,143-147,150-157,159-160,260-266,351,353,357
+server/polar/tasks_outbox/repository.py
+  s_44cb160657539f::t_1d469ea0f9f352 1-41,1-29,32-34,38-41
+  s_af009cbc705489::t_c2830ef283c536 1-29,32-34,38-41
+server/scripts/shell.py
+  s_44cb160657539f::t_47326f80822a04 105-106
+  s_b13ca0ed847fc1::t_1a96c43697ecc9 105-106
+server/scripts/e2e_setup.py
+  s_44cb160657539f::t_47326f80822a04 161-165,174
+  s_b13ca0ed847fc1::t_cdfe82996b0520 161-165,174
+server/scripts/enable_payments.py
+  s_44cb160657539f::t_47326f80822a04 28-32,91
+  s_b13ca0ed847fc1::t_bd13c0a7c5bb46 28-32,91
+server/scripts/backfill_payment_method_domains.py
+  s_44cb160657539f::t_47326f80822a04 30,47-48,63-65
+  s_b13ca0ed847fc1::t_2631c651236926 30,47-48,63-65
+server/scripts/backfill_generated_sepa.py
+  s_44cb160657539f::t_47326f80822a04 258,261-262,271
+  s_b13ca0ed847fc1::t_1fd2940c484a45 258,261-262,271
+server/scripts/review_grandfathered_orgs.py
+  s_44cb160657539f::t_47326f80822a04 32-34,263,298
+  s_b13ca0ed847fc1::t_e89cbd3130892f 32-34,263,298
+server/scripts/emit_meter_reset_events.py
+  s_44cb160657539f::t_47326f80822a04 84,89,158,160
+  s_b13ca0ed847fc1::t_6efd5e76da7df9 84,89,158,160
+server/scripts/reset_organizations_for_review.py
+  s_44cb160657539f::t_47326f80822a04 117,133,142
+  s_b13ca0ed847fc1::t_61859477a5b91d 117,133,142
+server/scripts/create_subscription.py
+  s_44cb160657539f::t_47326f80822a04 94,97-98,278-280
+  s_b13ca0ed847fc1::t_16a9dfb013c5d4 94,97-98,278-280
+server/scripts/refunds_recovery.py
+  s_44cb160657539f::t_47326f80822a04 62,65,101
+  s_44cb160657539f::t_3009d41ddb50f5 11
+  s_b13ca0ed847fc1::t_5cd1d180336223 11,62,65,101
+server/scripts/backfill_credit_reducer_buckets.py
+  s_44cb160657539f::t_dcb623a449a9f2 84-86,93-98
+  s_b13ca0ed847fc1::t_0719c80cfdafd2 84-86,93-98
+server/scripts/batch_subscriptions_cancel.py
+  s_44cb160657539f::t_47326f80822a04 61,64-65,117,119
+  s_b13ca0ed847fc1::t_2f22ad972242ca 61,64-65,117,119
+server/tests/tasks_outbox/test_repository.py
+  s_44cb160657539f::t_4590862228627d 1-72,1-13,15-16,18,21-62,64-72
+  s_b13ca0ed847fc1::t_c811e827dd81e8 73
+  s_b13ca0ed847fc1::t_f073a7c1562e1e 1-13,15-16,18,21-62,64-72
+server/tests/scripts/test_seeds_load.py
+  s_44cb160657539f::t_3009d41ddb50f5 42,98-101,98-103,435
+  s_b13ca0ed847fc1::t_db7ac840986376 102-103,356,395,448,451
+  s_44cb160657539f::t_dcb623a449a9f2 356,395,435,448,451
+  s_b13ca0ed847fc1::t_13f37157a904c5 42,98-103,356,395,435,448,451
 server/scripts/compensate_meter_credit_clawbacks.py
   s_44cb160657539f::t_dcb623a449a9f2 142-144,153
   s_44cb160657539f::t_5528a433282fa8 158
-server/scripts/enable_payments.py
-  s_44cb160657539f::t_47326f80822a04 28-32,91
-server/scripts/void_eligible_orders.py
-  s_44cb160657539f::t_47326f80822a04 202-206,242,244
-  s_44cb160657539f::t_3009d41ddb50f5 26
-server/polar/worker/_enqueue.py
-  s_44cb160657539f::t_fe1ef9e4e17915 24
-  s_44cb160657539f::t_a832439b529590 19,21-22,27,106,108,110,115-140,143,152-157,159-160,260-266,351,353,357
-  s_44cb160657539f::t_ea292d61ac22e7 144-146
-  s_44cb160657539f::t_4adeabf4fac529 14,147
-  s_44cb160657539f::t_93518654915052 150-151
-server/scripts/backfill_resend_id.py
-  s_44cb160657539f::t_dcb623a449a9f2 78,81-82,84-88,90-94,96-97,101-105,107-112
-server/scripts/backfill_payment_method_domains.py
-  s_44cb160657539f::t_47326f80822a04 30,47-48,63-65
-server/scripts/loadtest_setup.py
-  s_44cb160657539f::t_3009d41ddb50f5 149,211,214
-  s_44cb160657539f::t_dcb623a449a9f2 207-210,212-213,215
-server/scripts/refunds_recovery.py
-  s_44cb160657539f::t_3009d41ddb50f5 11
-  s_44cb160657539f::t_47326f80822a04 62,65,101
-server/scripts/shell.py
-  s_44cb160657539f::t_47326f80822a04 105-106
-server/tests/tasks_outbox/test_repository.py
-  s_44cb160657539f::t_4590862228627d 1-13,15-16,18,21-62,64-72
-server/scripts/order_balance_recovery.py
-  s_44cb160657539f::t_47326f80822a04 72,75,129,131
-server/scripts/review_grandfathered_orgs.py
-  s_44cb160657539f::t_47326f80822a04 32-34,263,298
-server/services/event-mover/src/event_mover/__init__.py
-  s_4ddb7a1c585641::t_444903c8fff642 96-97,105,107
-server/scripts/batch_orders_refund.py
-  s_44cb160657539f::t_47326f80822a04 62,65-66,110,112,118,120
-server/scripts/batch_subscriptions_cancel.py
-  s_44cb160657539f::t_47326f80822a04 61,64-65,117,119
-server/scripts/reset_organizations_for_review.py
-  s_44cb160657539f::t_47326f80822a04 117,133,142
-server/scripts/revoke_benefits_regranted_after_refund.py
-  s_44cb160657539f::t_dcb623a449a9f2 128-132,143-144
-server/scripts/create_subscription.py
-  s_44cb160657539f::t_47326f80822a04 94,97-98,278-280
-server/polar/tasks_outbox/repository.py
-  s_44cb160657539f::t_1d469ea0f9f352 1-29,32-34,38-41
-server/scripts/seeds_load.py
-  s_44cb160657539f::t_0b702075c6ee80 3030
-  s_44cb160657539f::t_dcb623a449a9f2 2382-2386,2720-2722,2738-2745,2748-2757,2808,3062-3064,3066-3068,3070-3087,3090
-server/scripts/backfill_credit_reducer_buckets.py
-  s_44cb160657539f::t_dcb623a449a9f2 84-86,93-98
-server/tests/scripts/test_seeds_load.py
-  s_44cb160657539f::t_3009d41ddb50f5 42,98-103
-  s_44cb160657539f::t_dcb623a449a9f2 356,395,435,448,451
-server/scripts/emit_meter_reset_events.py
-  s_44cb160657539f::t_47326f80822a04 84,89,158,160
-server/scripts/e2e_setup.py
-  s_44cb160657539f::t_47326f80822a04 161-165,174
+  s_b13ca0ed847fc1::t_cce4acaa07b725 142-144,153,158
+server/scripts/reingest_missing_events.py
+  s_44cb160657539f::t_dcb623a449a9f2 237,246-249,252-255
+  s_b13ca0ed847fc1::t_9c82484b0ec7ae 237,246-249,252-255
+server/polar/auth/middlewares.py
+  s_b13ca0ed847fc1::t_bbdc2ef3e8300c 294
+  s_b13ca0ed847fc1::t_6ced02a6fbec33 294
+server/polar/middlewares.py
+  s_b13ca0ed847fc1::t_623626d005ade4 136,138,160
+  s_b13ca0ed847fc1::t_f78d53037ce2c9 136,138,160
+server/polar/models/task.py
+  s_b13ca0ed847fc1::t_90990b6173266b 2,17-25,17-20,23-25,39
+  s_b13ca0ed847fc1::t_a8b4a9ec0288c6 2,17-20,23-25,39
+server/polar/worker/__init__.py
+  s_af009cbc705489::t_69396cf343f692 103-122,106-111,116-117,121-122
+  s_af009cbc705489::t_3adff733db872e 106-111,116-117,121-122
+server/polar/worker/_debounce.py
+  s_b13ca0ed847fc1::t_84c5a8170dd8b5 47,51,62-75
+  s_b13ca0ed847fc1::t_099b76fb180091 47,51,62-75
+server/tests/e2e/infra/task_drain.py
+  s_b13ca0ed847fc1::t_edbde0bf591661 135,145
+server/tests/outpost/test_stream.py
+  s_b13ca0ed847fc1::t_fa4693642e1b15 35,62,80
+server/tests/reducer/test_service.py
+  s_b13ca0ed847fc1::t_26021aabec2452 3515
+server/tests/worker/test_enqueue.py
+  s_b13ca0ed847fc1::t_4cfc575a03d413 26,43,50
+server/tests/worker/test_enqueue_gate.py
+  s_b13ca0ed847fc1::t_90bda538772a80 73,90,116,149,159,169,190
 ---
 {
   "schema_version": "authorship/3.0.0",
   "git_ai_version": "1.7.5",
   "base_commit_sha": "982ff17cb424b21af88762b4369fb9bad4e0cac2",
   "prompts": {},
+  "humans": {
+    "h_868de2c7aaf22e": {
+      "author": "François Voron <me@fvoron.com>"
+    }
+  },
   "sessions": {
     "s_44cb160657539f": {
       "agent_id": {
@@ -89,6 +152,30 @@ server/scripts/e2e_setup.py
         "tool": "codex",
         "id": "01a24097-db9b-7ce2-90ec-171ecdbb1b93",
         "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_af009cbc705489": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24f8f-3680-7ce2-94e2-14ee1230e650",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_b13ca0ed847fc1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24b53-c9a4-70e2-aadc-7da973f0c704",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_b6bce599b552c8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25a47-f99d-7c53-9f13-46bdb8a0e998",
+        "model": "gpt-6.2-astra"
       },
       "human_author": "François Voron <me@fvoron.com>"
     }

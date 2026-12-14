@@ -1,0 +1,36 @@
+sdk/generator/typescript/template/package.json
+  s_b13ca0ed847fc1::t_22e8c4006dd459 25-28,69,85,94
+sdk/typescript/package.json
+  s_b6bce599b552c8::t_fe614b6faba6de 59-68,239,254,273-275
+sdk/typescript/pnpm-lock.yaml
+  s_b6bce599b552c8::t_e843071a931a94 193-195,651-661,891-894,958-961,1007-1010,1038-1041,1050-1059,1141-1143,1152-1155,1168-1171,1176-1183,1210-1213,1270-1277,1281-1283,1304-1307,1464-1468,1474-1481,1491-1493,1754-1768,1923-1928,1972-1983,2027-2028,2054-2055,2070-2075,2131-2132,2139-2140,2147-2150,2153-2158,2205-2206,2266-2271,2274-2275,2291-2292,2383-2386,2392-2400,2439-2440
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8696de28ef2ca6803492404e08f86b83dc24228a",
+  "prompts": {},
+  "humans": {
+    "h_868de2c7aaf22e": {
+      "author": "François Voron <me@fvoron.com>"
+    }
+  },
+  "sessions": {
+    "s_b13ca0ed847fc1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24b53-c9a4-70e2-aadc-7da973f0c704",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_b6bce599b552c8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25a47-f99d-7c53-9f13-46bdb8a0e998",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

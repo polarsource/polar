@@ -7,8 +7,10 @@ server/polar/product/service.py
   s_a7be5626e771f2::t_1e49212e911b7b 625
   s_a7be5626e771f2::t_c78147f101109d 328,449,462-463
   s_a7be5626e771f2::t_da2c6580ced83f 477,529,562,628
+  s_b13ca0ed847fc1::t_04d64cff171497 7,73,328,449,462-463,477,494-505,529,562,613,625,628
 server/polar/customer_portal/service/customer.py
   s_a7be5626e771f2::t_23e3fc9e40bfd8 6,73,76-77,80,99,135
+  s_b13ca0ed847fc1::t_732f230b2d8476 6,73,76-77,80,99,135
 server/polar/checkout_link/schemas.py
   s_a7be5626e771f2::t_db2d7689394cef 166,178,181,184
   s_a7be5626e771f2::t_dac9e52487d500 182
@@ -17,13 +19,16 @@ server/polar/checkout_link/schemas.py
   s_a7be5626e771f2::t_d0df1f27566664 24
 server/tests/openapi.2026-10.json
   s_a7be5626e771f2::t_1e794719631da2 1
+  s_b13ca0ed847fc1::t_a0b6049b7374f2 1
 server/polar/checkout/schemas.py
   s_a7be5626e771f2::t_c83984e45aded1 6,503,506,513
   s_a7be5626e771f2::t_d0df1f27566664 65
   s_a7be5626e771f2::t_61a4c694902e00 514,545
   s_a7be5626e771f2::t_db49dcdb269dea 465-466,472-474,479-480,484-490,498-500,502,505,508-509,511-512,515-517,523-525,528-529,544
+  s_b13ca0ed847fc1::t_2496383c105dee 6,65,465-466,472-474,479-480,484-490,498-500,502-503,505-506,508-509,511-517,523-525,528-529,544-545
 server/tests/customer_portal/endpoints/test_customer.py
   s_a7be5626e771f2::t_5ea6c56d426415 11,17,361-362,365,371
+  s_b13ca0ed847fc1::t_d5e129b8066d38 11,17,361-362,365,371
 server/polar/member/schemas.py
   s_a7be5626e771f2::t_db49dcdb269dea 88-90
   s_a7be5626e771f2::t_db2d7689394cef 5,91
@@ -35,6 +40,7 @@ server/polar/product/legacy_schemas.py
   s_a7be5626e771f2::t_4f14418f1786af 8
 server/polar/organization/endpoints.py
   s_a7be5626e771f2::t_1e49212e911b7b 436
+  s_b6bce599b552c8::t_ef345a0d9aacf5 436
 server/polar/discount/service.py
   s_a7be5626e771f2::t_6785a1225fc294 7,271,300,317
   s_a7be5626e771f2::t_574076515499b3 285-288
@@ -46,20 +52,24 @@ server/tests/product/test_endpoints.py
 server/polar/custom_field/service.py
   s_a7be5626e771f2::t_b9bbfc3360ed22 5
   s_a7be5626e771f2::t_8d694ccb10abfa 168,187
+  s_b13ca0ed847fc1::t_d927e746f8b19e 5,168,187
 server/polar/license_key/schemas.py
   s_a7be5626e771f2::t_e3d3ada4c5ad13 6,291
   s_a7be5626e771f2::t_db49dcdb269dea 30,290
+  s_b13ca0ed847fc1::t_0d297f19c9dd99 6,30,290-291
 server/polar/organization/schemas.py
   s_a7be5626e771f2::t_0e486a632dac2e 35
   s_a7be5626e771f2::t_db2d7689394cef 742
   s_a7be5626e771f2::t_e51c53cca0b76c 304
   s_a7be5626e771f2::t_e3d3ada4c5ad13 8,739,756,759,762
   s_a7be5626e771f2::t_db49dcdb269dea 303,731,738,741,749-755,758,761
+  s_b6bce599b552c8::t_79c419fccb46ae 8,35,303-304,731,738-739,741-742,749-756,758-759,761-762
 server/tests/customer/test_service.py
   s_a7be5626e771f2::t_d5a9fa1d4918d8 4,577,599-602,611-613,618,663,673-675,755-757
 server/polar/order/schemas.py
   s_a7be5626e771f2::t_db49dcdb269dea 37,393
   s_a7be5626e771f2::t_e51c53cca0b76c 6,394
+  s_b13ca0ed847fc1::t_ecd87c3ac3bc2e 6,37,393-394
 server/polar/webhook/schemas.py
   s_a7be5626e771f2::t_3c1fe42807eb43 249
   s_a7be5626e771f2::t_db49dcdb269dea 227-228,232,236-238,247
@@ -76,6 +86,7 @@ server/polar/event_type/service.py
 server/polar/discount/legacy_schemas.py
   s_a7be5626e771f2::t_c78147f101109d 3,34,38,44
   s_a7be5626e771f2::t_db49dcdb269dea 6,33,37
+  s_b13ca0ed847fc1::t_545fb5d679f008 3,6,33-34,37-38,44
 server/polar/customer_portal/endpoints/member.py
   s_a7be5626e771f2::t_73d1e9eb485ae6 5
   s_a7be5626e771f2::t_90519dc62bdc4e 175
@@ -114,8 +125,10 @@ server/polar/benefit/strategies/github_repository/schemas.py
   s_a7be5626e771f2::t_db49dcdb269dea 83
 clients/packages/checkout/src/providers/CheckoutFormProvider.tsx
   s_a7be5626e771f2::t_66aee12f90abb0 98-102
+  s_b6bce599b552c8::t_c5a97b828e45ed 98-102
 server/tests/customer/test_endpoints.py
   s_a7be5626e771f2::t_137a39e333227a 1396,1400,1403,1407-1408
+  s_b13ca0ed847fc1::t_60bd8a40baede9 1396,1400,1403,1407-1408
 clients/apps/web/src/components/Products/EditProductPage.tsx
   s_a7be5626e771f2::t_2b841bd6ce501f 124-126,129-130
   s_a7be5626e771f2::t_e7fcf2a95eebb9 127-128
@@ -130,6 +143,7 @@ server/polar/checkout/service.py
   s_a7be5626e771f2::t_90519dc62bdc4e 2521-2522
   s_a7be5626e771f2::t_da2c6580ced83f 10,1194,1257,1407-1408,1421,2314,2318,2340,2376,2405,2459,2466,2479,2493,2507,2533,2539-2540,2552,2555,2563,2565,2569-2571,2574,2628-2629,2702,2728
   s_a7be5626e771f2::t_bdcbf29e1ff92b 1229-1231
+  s_b6bce599b552c8::t_20c74409a49393 10,1194,1229-1231,1257,1407-1408,1421,2314,2318,2340,2376,2405,2459,2466,2479,2493,2507,2521-2522,2533,2539-2540,2552,2555,2563,2565,2569-2571,2574,2628-2629,2702,2728
 server/polar/benefit/strategies/custom/schemas.py
   s_a7be5626e771f2::t_db49dcdb269dea 64
   s_a7be5626e771f2::t_d0df1f27566664 7
@@ -137,6 +151,7 @@ server/polar/benefit/strategies/custom/schemas.py
 server/polar/metrics/schemas.py
   s_a7be5626e771f2::t_db49dcdb269dea 10,148,151
   s_a7be5626e771f2::t_e3d3ada4c5ad13 4,149,152
+  s_b13ca0ed847fc1::t_105d9b75e1afa1 4,10,148-149,151-152
 server/polar/kit/external_id.py
   s_a7be5626e771f2::t_66a4240d63be76 40-41
   s_a7be5626e771f2::t_5588fbd6fdeed1 36,44
@@ -145,12 +160,15 @@ server/polar/kit/external_id.py
   s_a7be5626e771f2::t_db49dcdb269dea 8
 server/tests/openapi.2026-04.json
   s_a7be5626e771f2::t_1e794719631da2 1
+  s_b13ca0ed847fc1::t_a8d48830613711 1
 clients/apps/web/src/components/Customer/EditCustomerModal.tsx
   s_a7be5626e771f2::t_66aee12f90abb0 64-65
 server/tests/discount/test_service.py
   s_a7be5626e771f2::t_d5a9fa1d4918d8 6,434-436
+  s_b13ca0ed847fc1::t_f288b8e9d0aef1 6,434-436
 clients/packages/client/src/v1.ts
   s_a7be5626e771f2::t_3901b987b54b93 10196,10370,10392,10400,10564,10767,10789,10795,10939,11115,11137,11143,11235,11400,11422,11430,11518,11734,11756,11762,12915,13104,13126,13134,13377,13591,13613,13621,13789,14002,14024,14030,15117,15120-15125,15130,15135,15137,15144-15145,15163,15165,15186,15189-15194,15199,15204,15206,15213-15214,15232,15234,15239,15780,15787,15792,16936,16939-16944,16949,16954,16956,16963-16964,16993,17003,17008,17013,17032,17063,17066-17071,17076,17081,17083,17090-17091,17109,17111,19409-19418,19424,19448-19457,19463,19487-19496,19502,19526-19535,19541,19565-19574,19580,21412,21692-21693,21696-21700,21770,21772,21778,22975,23448,23452,23455,23465,23470,23493,23497,23500,23721,24158,24681,24699-24703,24729-24742,24745-24758,25524,25786,25788,26754,27835-27845,27850,28400,28692,28694,28706,28712-28714,28719,28817,28822,30733,31258,31260,31435-31436,32210,33109-33110,33115,33346,33363,33365,33615-33629,33631,33633,33638,35312,35390,36650,36675-36679,36689,36691,36696-36697,36699-36706,36711-36716,36721,40453,40457,40474,42208,43161-43167,43170,43176-43187,43189,43194,77585,77588
+  s_b6bce599b552c8::t_0caad03c832875 10196,10370,10392,10400,10564,10767,10789,10795,10939,11115,11137,11143,11235,11400,11422,11430,11518,11734,11756,11762,12915,13104,13126,13134,13377,13591,13613,13621,13789,14002,14024,14030,15117,15120-15125,15130,15135,15137,15144-15145,15163,15165,15186,15189-15194,15199,15204,15206,15213-15214,15232,15234,15239,15780,15787,15792,16936,16939-16944,16949,16954,16956,16963-16964,16993,17003,17008,17013,17032,17063,17066-17071,17076,17081,17083,17090-17091,17109,17111,19409-19418,19424,19448-19457,19463,19487-19496,19502,19526-19535,19541,19565-19574,19580,21412,21692-21693,21696-21700,21770,21772,21778,22975,23448,23452,23455,23465,23470,23493,23497,23500,23721,24158,24681,24699-24703,24729-24742,24745-24758,25524,25786,25788,26754,27835-27845,27850,28400,28692,28694,28706,28712-28714,28719,28817,28822,30733,31258,31260,31435-31436,32210,33109-33110,33115,33346,33363,33365,33615-33629,33631,33633,33638,35312,35390,36650,36675-36679,36689,36691,36696-36697,36699-36706,36711-36716,36721,40453,40457,40474,42208,43161-43167,43170,43176-43187,43189,43194,77585,77588
 server/polar/benefit/strategies/discord/schemas.py
   s_a7be5626e771f2::t_d0df1f27566664 7
   s_a7be5626e771f2::t_db49dcdb269dea 67
@@ -162,8 +180,10 @@ server/polar/meter/schemas.py
   s_a7be5626e771f2::t_db49dcdb269dea 95,98-99,104,112-113,116
   s_a7be5626e771f2::t_e51c53cca0b76c 100,105
   s_a7be5626e771f2::t_db2d7689394cef 114-115,117
+  s_b13ca0ed847fc1::t_fdabfa6a5947f9 5,9-13,20,94-96,98-100,104-105,112-117
 server/tests/meter/test_service.py
   s_a7be5626e771f2::t_297a726c1fe62e 10,332-333,348-355
+  s_b13ca0ed847fc1::t_69f19086cb5ed2 10,332-333,348-355
 server/polar/file/service.py
   s_a7be5626e771f2::t_1297bb91c0a736 8
   s_a7be5626e771f2::t_da2c6580ced83f 99,103
@@ -181,6 +201,7 @@ server/polar/benefit/strategies/meter_credit/schemas.py
   s_a7be5626e771f2::t_bf5b1d91cabfcd 4
 server/polar/order/service.py
   s_a7be5626e771f2::t_e51c53cca0b76c 12,494
+  s_b6bce599b552c8::t_6af7506fb6bb72 12,494
 clients/apps/web/src/components/Discounts/UpdateDiscountModalContent.tsx
   s_a7be5626e771f2::t_66aee12f90abb0 75,77
   s_a7be5626e771f2::t_3c1fe42807eb43 76
@@ -188,11 +209,13 @@ server/polar/integrations/polar/schemas.py
   s_a7be5626e771f2::t_db49dcdb269dea 454-455
   s_a7be5626e771f2::t_db2d7689394cef 6
   s_a7be5626e771f2::t_d0df1f27566664 11
+  s_b13ca0ed847fc1::t_317961c2c5ce84 6,11,454-455
 server/polar/product/schemas.py
   s_a7be5626e771f2::t_c83984e45aded1 8,778,788
   s_a7be5626e771f2::t_db49dcdb269dea 775,777,787,791,794,802,804
   s_a7be5626e771f2::t_db2d7689394cef 792,795,807
   s_a7be5626e771f2::t_0e486a632dac2e 63
+  s_b13ca0ed847fc1::t_a46d6b89ffb65c 8,63,775,777-778,787-788,791-792,794-795,802,804,807
 clients/apps/web/src/components/Settings/Billing/BillingAddressModal.tsx
   s_a7be5626e771f2::t_66aee12f90abb0 40-41,53-54
 server/polar/benefit/strategies/base/schemas.py
@@ -203,15 +226,18 @@ server/polar/subscription/schemas.py
   s_a7be5626e771f2::t_23e3fc9e40bfd8 417-419
   s_a7be5626e771f2::t_0e486a632dac2e 39
   s_a7be5626e771f2::t_db49dcdb269dea 381,386-387,393,401,429-430,445-446
+  s_b13ca0ed847fc1::t_4f6e30e2bee186 7,39,381-382,386-387,393-394,401-402,417-419,429-430,445-446
 server/polar/discount/schemas.py
   s_a7be5626e771f2::t_d0df1f27566664 34
   s_a7be5626e771f2::t_3f7993a49aab9d 95,97-101
   s_a7be5626e771f2::t_db49dcdb269dea 290-291,293-296,298-299,301-303,305
   s_a7be5626e771f2::t_c83984e45aded1 7
+  s_b13ca0ed847fc1::t_81fd1db884f66d 7,34,95,97-101,290-291,293-296,298-299,301-303,305
 server/polar/customer_portal/schemas/subscription.py
   s_a7be5626e771f2::t_db2d7689394cef 5,157
   s_a7be5626e771f2::t_d0df1f27566664 23
   s_a7be5626e771f2::t_db49dcdb269dea 156
+  s_b13ca0ed847fc1::t_86a809047471be 5,23,156-157
 server/polar/checkout_link/service.py
   s_a7be5626e771f2::t_da2c6580ced83f 6,204,238,253,260,269,276
 server/polar/benefit/service.py
@@ -227,11 +253,13 @@ server/polar/meter/service.py
   s_a7be5626e771f2::t_c78147f101109d 215,310
   s_a7be5626e771f2::t_da2c6580ced83f 7,333,335,339
   s_a7be5626e771f2::t_c016f38fc326a6 298-299,305
+  s_b13ca0ed847fc1::t_ee9e20671d4902 7,215,298-299,305,310,333,335,339
 server/tests/customer_portal/service/test_customer.py
   s_a7be5626e771f2::t_d5a9fa1d4918d8 5,364-366
 server/tests/organization/test_schemas.py
   s_a7be5626e771f2::t_d5a9fa1d4918d8 11-15,172
   s_a7be5626e771f2::t_1a51e4a7fbe68b 98-99
+  s_b6bce599b552c8::t_b6707bcbdd86e0 11-15,98-99,172
 clients/apps/web/src/components/Orders/DownloadInvoice.tsx
   s_a7be5626e771f2::t_9f233d1fe5a7bb 133,135
 server/polar/customer_portal/schemas/member.py
@@ -244,6 +272,7 @@ server/polar/benefit/strategies/feature_flag/schemas.py
   s_a7be5626e771f2::t_db49dcdb269dea 47
 server/uv.lock
   s_a7be5626e771f2::t_931b0533d44aa4 3095
+  s_b13ca0ed847fc1::t_00fbfcfa552db8 3095
 server/polar/organization_access_token/schemas.py
   s_a7be5626e771f2::t_0e486a632dac2e 8
   s_a7be5626e771f2::t_e3d3ada4c5ad13 4
@@ -254,6 +283,7 @@ server/polar/subscription/service.py
   s_a7be5626e771f2::t_23e3fc9e40bfd8 1821-1826,1828-1835,1846,1852,1858,1860,1873,1896,1905
   s_8a8c5cf4d82dc7::t_1013cf5db3eac7 12
   s_a7be5626e771f2::t_c016f38fc326a6 1880
+  s_b6bce599b552c8::t_3b2d14fce5853b 12,1821-1835,1846,1852,1858,1860,1873,1879-1882,1896,1905
 server/polar/sso/schemas.py
   s_a7be5626e771f2::t_db49dcdb269dea 159,163
   s_a7be5626e771f2::t_353f7b3e1c6a50 161
@@ -273,23 +303,29 @@ server/polar/sso/service.py
   s_a7be5626e771f2::t_d0930751fc5279 5,107
 clients/apps/web/src/components/Settings/Webhook/WebhookContextView.tsx
   s_a7be5626e771f2::t_9f233d1fe5a7bb 48
+  s_2719051262cd49::t_2d40ea2722ebce 48
 server/polar/organization/service.py
   s_a7be5626e771f2::t_e51c53cca0b76c 623
   s_a7be5626e771f2::t_da2c6580ced83f 619,627,653,669,697
   s_a7be5626e771f2::t_8d694ccb10abfa 14,675
+  s_b13ca0ed847fc1::t_232b2ab6bee7aa 14,619,623,627,653,669,675,697
 server/polar/customer/service.py
   s_a7be5626e771f2::t_8087ab4994aa38 494-495
   s_a7be5626e771f2::t_23e3fc9e40bfd8 7,457,481,512,528,565,618,744
+  s_b6bce599b552c8::t_1d9457d1af9f30 7,457,481,494-495,512,528,565,618,744
 server/pyproject.toml
   s_a7be5626e771f2::t_1e49212e911b7b 21
+  s_b13ca0ed847fc1::t_ff3897b64c5f74 21
 server/tests/product/test_service.py
   s_a7be5626e771f2::t_1d2e7cf58023c9 2268,2277
   s_a7be5626e771f2::t_2b841bd6ce501f 51,2176,2200,2222,2233-2235,2237-2239
+  s_b13ca0ed847fc1::t_b34b2b1f273f8a 51,2176,2200,2222,2233-2235,2237-2239,2268,2277
 server/polar/organization/legacy_schemas.py
   s_a7be5626e771f2::t_db2d7689394cef 1,18
   s_a7be5626e771f2::t_6a4a193b51cb9d 2
   s_a7be5626e771f2::t_0e486a632dac2e 3
   s_a7be5626e771f2::t_db49dcdb269dea 17
+  s_b13ca0ed847fc1::t_4b48deacb60cbd 1-3,17-18
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -297,6 +333,14 @@ server/polar/organization/legacy_schemas.py
   "base_commit_sha": "f4170096e9f9bcc88f5ada34735eefcd31b3877b",
   "prompts": {},
   "sessions": {
+    "s_2719051262cd49": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2075a-9e45-7011-8759-32825a1bc0e9",
+        "model": "unknown"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
     "s_8a8c5cf4d82dc7": {
       "agent_id": {
         "tool": "codex",
@@ -310,6 +354,22 @@ server/polar/organization/legacy_schemas.py
         "tool": "codex",
         "id": "01a1f46f-2f11-7d20-9713-16d9c75fd0ce",
         "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_b13ca0ed847fc1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24b53-c9a4-70e2-aadc-7da973f0c704",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_b6bce599b552c8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25a47-f99d-7c53-9f13-46bdb8a0e998",
+        "model": "gpt-6.2-astra"
       },
       "human_author": "François Voron <me@fvoron.com>"
     },

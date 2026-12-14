@@ -1,0 +1,22 @@
+server/tests/test_rate_limit.py
+  s_bdf02216370578::t_28cc4e2adac184 199,201-204
+  s_bdf02216370578::t_a3b6ca90ab1a66 1-2,4,195-198
+server/polar/rate_limit.py
+  s_bdf02216370578::t_01e783ffe48029 1,16-34,223
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "05d3af3555a33f430a62ee77a023da7c05b47e3d",
+  "prompts": {},
+  "sessions": {
+    "s_bdf02216370578": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a273a1-7eba-7052-bebc-0738d04acccd",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

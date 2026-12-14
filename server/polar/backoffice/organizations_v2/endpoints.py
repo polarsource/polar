@@ -2311,7 +2311,10 @@ async def appeal_case_deny_dialog(
                     reason=reason,
                 )
                 await organization_service.add_internal_note(
-                    session, organization, "Appeal denied — see support case."
+                    session,
+                    organization,
+                    "Appeal denied — see support case.",
+                    author=user_session.user,
                 )
             except AppealCaseError as e:
                 # Discard the recorded decision so a failure can't commit it
@@ -2608,6 +2611,7 @@ async def reset_onboarding_dialog(
                 session,
                 organization,
                 reset_by=user_session.user.email,
+                author=user_session.user,
             )
         except OrganizationError as e:
             await add_toast(request, e.message, "error")
@@ -2936,6 +2940,7 @@ async def snooze_dialog(
             days=form.days,
             snooze_type=form.snooze_type,
             reason=reason,
+            author=user_session.user,
         )
 
         return HXRedirectResponse(
@@ -3370,7 +3375,7 @@ async def offboard_dialog(
             )
 
             await organization_service.set_organization_offboarding(
-                session, organization, reason=reason
+                session, organization, reason=reason, author=user_session.user
             )
 
             return HXRedirectResponse(
@@ -3447,6 +3452,7 @@ async def offboarded_dialog(
     request: Request,
     organization_id: UUID4,
     session: AsyncSession = Depends(get_db_session),
+    user_session: BackofficeUserSession = Depends(get_admin),
 ) -> HXRedirectResponse | None:
     """Manually complete offboarding: move the org to the terminal offboarded state."""
     repository = OrganizationRepository(session)
@@ -3458,7 +3464,7 @@ async def offboarded_dialog(
     if request.method == "POST":
         try:
             await organization_service.set_organization_offboarded(
-                session, organization
+                session, organization, author=user_session.user
             )
         except OrganizationError as e:
             await add_toast(request, e.message, "error")
@@ -5171,6 +5177,7 @@ async def set_capability(
                 value,
                 reason=form.reason,
                 admin_email=user_session.user.email,
+                author=user_session.user,
             )
 
             action_word = "enabled" if value else "disabled"

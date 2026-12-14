@@ -9,6 +9,7 @@ from pytest_mock import MockerFixture
 
 from polar.backoffice.app import app as backoffice_app
 from polar.backoffice.dependencies import get_admin
+from polar.backoffice.notes.repository import BackofficeNoteRepository
 from polar.backoffice.organizations_v2.endpoints import _stripe_reject_reason_for_aup
 from polar.enums import PayoutAccountType
 from polar.kit.utils import utc_now
@@ -34,6 +35,14 @@ from tests.fixtures.random_objects import (
     create_organization,
     create_payout_account,
 )
+
+
+async def _notes(session: AsyncSession, organization: Organization) -> str:
+    await session.flush()
+    notes = await BackofficeNoteRepository.from_session(session).list_by_organization(
+        organization.id
+    )
+    return "\n".join(note.body for note in notes)
 
 
 @pytest.fixture
@@ -348,8 +357,8 @@ class TestResetOnboardingDialog:
         assert organization.status == OrganizationStatus.CREATED
         assert organization.details_submitted_at is None
         assert organization.onboarding_resubmission_requested_at is not None
-        assert organization.internal_notes is not None
-        assert backoffice_user.email in organization.internal_notes
+        notes = await _notes(session, organization)
+        assert backoffice_user.email in notes
 
     async def test_shows_error_when_organization_was_already_reset(
         self,

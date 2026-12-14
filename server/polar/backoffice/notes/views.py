@@ -65,7 +65,7 @@ def render_notes(
     with tag.ol(classes="flex flex-col gap-3 text-sm"):
         for note in notes:
             _render_entry(
-                note.author.email if note.author else "Removed user",
+                note.author.email if note.author else "System",
                 note.created_at,
                 note.body,
             )

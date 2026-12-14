@@ -52,6 +52,7 @@ from polar.member.repository import MemberRepository
 from polar.member.service import member_service
 from polar.models import (
     Agent,
+    BackofficeNote,
     BackofficeUser,
     Customer,
     Organization,
@@ -212,16 +213,14 @@ def _email_domain_matches_website(email_domain: str, website_domain: str) -> boo
 
 
 def _append_internal_note(
-    organization: Organization, message: str, *, reason: str | None = None
+    session: AsyncSession,
+    organization: Organization,
+    message: str,
+    *,
+    reason: str | None = None,
 ) -> None:
-    timestamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
-    note = f"[{timestamp}] {message}"
-    if reason:
-        note += f"\nReason: {reason}"
-    if organization.internal_notes:
-        organization.internal_notes = f"{organization.internal_notes}\n\n{note}"
-    else:
-        organization.internal_notes = note
+    body = f"{message}\nReason: {reason}" if reason else message
+    session.add(BackofficeNote(organization=organization, body=body))
 
 
 def _payout_account_missing(payout_account: PayoutAccount | None) -> str | None:
@@ -1080,6 +1079,7 @@ class OrganizationService:
         )
 
         _append_internal_note(
+            session,
             organization,
             "Onboarding reset from "
             f"{previous_status.get_display_name()} to Created by {reset_by}. "
@@ -1761,7 +1761,7 @@ class OrganizationService:
 
         self.set_status(organization, target_status)
         organization.next_review_threshold = next_review_threshold
-        _append_internal_note(organization, full_note, reason=reason)
+        _append_internal_note(session, organization, full_note, reason=reason)
 
         if organization.initially_reviewed_at is None:
             organization.initially_reviewed_at = datetime.now(UTC)
@@ -1847,7 +1847,7 @@ class OrganizationService:
         self, session: AsyncSession, organization: Organization, message: str
     ) -> None:
         """Append a timestamped, admin-only internal note (append-only)."""
-        _append_internal_note(organization, message)
+        _append_internal_note(session, organization, message)
         session.add(organization)
 
     async def handle_ongoing_review_verdict(
@@ -1941,6 +1941,7 @@ class OrganizationService:
             else "re-review on next sale afterwards"
         )
         _append_internal_note(
+            session,
             organization,
             f"Organization snoozed (#{organization.snooze_count}) "
             f"for {days} day(s) — {trigger}.",
@@ -2098,7 +2099,7 @@ class OrganizationService:
         self, session: AsyncSession, organization: Organization, note: str
     ) -> None:
         self.set_status(organization, OrganizationStatus.OFFBOARDED)
-        _append_internal_note(organization, note)
+        _append_internal_note(session, organization, note)
         session.add(organization)
         enqueue_job("organization.offboarded", organization_id=organization.id)
 
@@ -2372,7 +2373,7 @@ class OrganizationService:
             )
         self.set_status(organization, OrganizationStatus.OFFBOARDING)
         _append_internal_note(
-            organization, "Organization set to offboarding.", reason=reason
+            session, organization, "Organization set to offboarding.", reason=reason
         )
         session.add(organization)
         self._enqueue_cancel_pending_payouts(organization)
@@ -2992,6 +2993,7 @@ class OrganizationService:
         action = "enabled" if value else "disabled"
         by = f" by {admin_email}" if admin_email else ""
         _append_internal_note(
+            session,
             organization,
             f"Capability '{capability}' {action}{by}",
             reason=reason,

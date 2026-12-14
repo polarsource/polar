@@ -305,21 +305,7 @@ def is_localhost(request: Request) -> bool:
 
 
 def get_ip_address(request: Request) -> str | None:
-    """
-    Get the client's IP address.
-
-    Favor the highly trusted `True-Client-IP` header if present (set by Cloudflare),
-    otherwise fall back to the request's client host.
-    """
-    try:
-        return request.headers["True-Client-IP"]
-    except KeyError:
-        pass
-
-    if request.client:
-        return request.client.host
-
-    return None
+    return request.client.host if request.client else None
 
 
 class HSTSMiddleware:

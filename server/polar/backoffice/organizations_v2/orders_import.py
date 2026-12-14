@@ -137,6 +137,7 @@ async def orders_import(
     reader = aiocsv.AsyncDictReader(decoded_file)
     errors: list[RowError] = []
     i = 0
+    invoice_identifier = organization.dashboard_slug or f"ID_{organization.id}"
     async for row in reader:
         i += 1
         # Customer
@@ -228,7 +229,7 @@ async def orders_import(
             default="".join(random.choices(string.ascii_uppercase, k=6)),
         )
         invoice_number = (
-            f"{invoice_number_prefix}{organization.slug.upper()}-{order_number}"
+            f"{invoice_number_prefix}{invoice_identifier.upper()}-{order_number}"
         )
 
         existing_invoice_statement = order_repository.get_base_statement().where(

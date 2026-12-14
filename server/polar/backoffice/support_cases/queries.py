@@ -7,14 +7,14 @@ dispute's order to find the owning org.
 """
 
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, cast
 from uuid import UUID
 
 from sqlalchemy import Select, and_, func, or_, select
 
 from polar.models import BackofficeUser, Dispute, Organization
-from polar.models.dispute import DisputeStatus
+from polar.models.dispute import EVIDENCE_REVIEW_MARGIN, DisputeStatus
 from polar.models.support_case import (
     DisputeSupportCase,
     SupportCase,
@@ -27,8 +27,8 @@ from polar.models.support_case import (
 from polar.support_case.repository import SupportCaseMessageRepository
 
 # (case, organization, is_open, assignee_email, awaiting_platform, unread,
-#  dispute_status, evidence_due_by, evidence_past_due, needs_action) — the
-#  dispute fields are None for non-dispute cases.
+#  dispute_status, evidence_due_by, evidence_past_due, needs_action, dispute) —
+#  the dispute fields are None for non-dispute cases.
 Row = tuple[
     SupportCase,
     Organization,
@@ -40,6 +40,7 @@ Row = tuple[
     datetime | None,
     bool | None,
     bool,
+    Dispute | None,
 ]
 
 # Human-readable label per case type, shared by every case list.
@@ -49,6 +50,7 @@ TYPE_LABELS: dict[SupportCaseType, str] = {
 }
 
 _TYPE_FILTERS = {SupportCaseType.review_appeal.value, SupportCaseType.dispute.value}
+_DISPUTE_STATUS_FILTERS = {status.value for status in DisputeStatus}
 
 
 def cases_statement(
@@ -60,6 +62,9 @@ def cases_statement(
     viewer_user_id: UUID | None = None,
     case_type: str = "all",
     self_service: str = "all",
+    dispute_status: str = "all",
+    due: str = "all",
+    query: str | None = None,
     sort: str = "recency",
 ) -> Select[Row]:
     """Polymorphic case list with its organization, open state and assignee.
@@ -67,9 +72,12 @@ def cases_statement(
     ``status`` (open/closed/needs_action/all), ``assigned`` (me/unassigned/all),
     ``case_type`` (review_appeal/dispute/all) and ``self_service``
     (enabled/disabled/all, on the org's ``disputes_enabled`` flag) narrow the
-    set; ``sort`` is pure recency, support tier first, or the dispute evidence
-    deadline soonest-first (rows without one last), each with recency as the
-    tiebreaker.
+    set, as do ``dispute_status`` (a ``DisputeStatus`` value), ``due`` (soon:
+    a response is owed within the review margin; past_due: the deadline has
+    passed; an ISO date: a response is owed by that UTC day) and ``query`` (organization name or slug, or the processor's
+    dispute id); ``sort`` is pure recency, oldest first, support tier first, or
+    the dispute evidence deadline soonest-first (rows without one last), each
+    with recency as the tiebreaker.
     """
     is_open = SupportCaseMessageRepository.is_open_expression()
     awaiting_platform = SupportCaseMessageRepository.awaiting_platform_expression()
@@ -123,6 +131,7 @@ def cases_statement(
             Dispute.evidence_due_by.label("evidence_due_by"),
             Dispute.past_due.label("evidence_past_due"),
             needs_action.label("needs_action"),
+            Dispute,
         )
         .join(Organization, Organization.id == SupportCase.organization_id)
         .outerjoin(Dispute, DisputeSupportCase.dispute_id == Dispute.id)
@@ -153,6 +162,30 @@ def cases_statement(
         statement = statement.where(disputes_enabled)
     elif self_service == "disabled":
         statement = statement.where(disputes_enabled.isnot(True))
+    if dispute_status in _DISPUTE_STATUS_FILTERS:
+        statement = statement.where(Dispute.status == dispute_status)
+    response_owed = Dispute.status == DisputeStatus.needs_response
+    past_due = or_(Dispute.past_due, Dispute.evidence_due_by < func.now())
+    if due == "soon":
+        statement = statement.where(
+            response_owed,
+            ~past_due,
+            Dispute.evidence_due_by < func.now() + EVIDENCE_REVIEW_MARGIN,
+        )
+    elif due == "past_due":
+        statement = statement.where(response_owed, past_due)
+    elif (due_date := parse_due_date(due)) is not None:
+        statement = statement.where(
+            response_owed, ~past_due, func.date(Dispute.evidence_due_by) == due_date
+        )
+    if query:
+        statement = statement.where(
+            or_(
+                Organization.name.icontains(query, autoescape=True),
+                Organization.slug.icontains(query, autoescape=True),
+                Dispute.payment_processor_id == query,
+            )
+        )
     order_by: tuple[Any, ...]
     if sort == "tier":
         order_by = (Organization.support_tier.desc().nullslast(),)
@@ -160,12 +193,35 @@ def cases_statement(
         # Soonest deadline first; appeals and undated disputes sink to the
         # bottom rather than being dropped.
         order_by = (Dispute.evidence_due_by.asc().nullslast(),)
+    elif sort == "oldest":
+        order_by = (SupportCase.created_at.asc(),)
     else:
         order_by = ()
     order_by = (*order_by, SupportCase.created_at.desc())
     # ``assignee_email`` is NULL for unassigned cases (outer join), which the
     # column type doesn't capture; ``Row`` models it as ``str | None``.
     return cast("Select[Row]", statement.order_by(*order_by))
+
+
+def parse_due_date(due: str) -> date | None:
+    try:
+        return date.fromisoformat(due)
+    except ValueError:
+        return None
+
+
+def dispute_deadlines_statement(days: int) -> Select[date, int]:
+    day = func.date(Dispute.evidence_due_by).label("day")
+    return (
+        select(day, func.count())
+        .where(
+            Dispute.status == DisputeStatus.needs_response,
+            Dispute.past_due.is_(False),
+            Dispute.evidence_due_by >= func.now(),
+            day < func.current_date() + days,
+        )
+        .group_by("day")
+    )
 
 
 def open_case_organization_ids(

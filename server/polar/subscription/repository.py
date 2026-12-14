@@ -29,6 +29,7 @@ from polar.auth.models import (
     is_customer,
     is_member,
     is_organization,
+    is_platform,
     is_user,
 )
 from polar.auth.models import (
@@ -55,6 +56,7 @@ from polar.models import (
     Customer,
     CustomerSeat,
     Discount,
+    Platform,
     Product,
     ProductPrice,
     ProductPriceMeteredTiers,
@@ -321,6 +323,29 @@ class SubscriptionRepository(
                 Subscription.billable,
                 Subscription.ended_at.is_(None),
                 or_(bills_meter, credits_meter),
+            )
+            .exists()
+        )
+
+    def get_customer_switching_subscription_clause(
+        self, customer_id: UUID | ColumnExpressionArgument[UUID]
+    ) -> ColumnElement[bool]:
+        """Whether the customer pays for a subscription, paused ones included,
+        that a catalog migration switches to the live version: on an archived
+        product version whose `external_id` has a live version, and not
+        canceling. Its renewal moves the customer's other credits, so a catalog
+        migration leaves them in place."""
+        live_product = aliased(Product)
+        return (
+            self.get_base_statement()
+            .join(Product, Product.id == Subscription.product_id)
+            .where(
+                Subscription.customer_id == customer_id,
+                Subscription.status.in_(SubscriptionStatus.cancelable_statuses()),
+                Subscription.ended_at.is_(None),
+                ~Subscription.cancel_at_period_end,
+                ~Product.is_current,
+                sa.exists().where(*self._get_live_version_clauses(live_product)),
             )
             .exists()
         )
@@ -679,7 +704,7 @@ class SubscriptionRepository(
 
     async def get_readable_by_id(
         self,
-        auth_subject: AuthSubject[User | Organization | Customer | Member],
+        auth_subject: AuthSubject[Platform | User | Organization | Customer | Member],
         id: UUID,
         *,
         options: Options = (),
@@ -696,7 +721,7 @@ class SubscriptionRepository(
 
     async def get_readable_by_checkout_id(
         self,
-        auth_subject: AuthSubject[User | Organization | Customer | Member],
+        auth_subject: AuthSubject[Platform | User | Organization | Customer | Member],
         checkout_id: UUID,
         *,
         options: Options = (),
@@ -727,11 +752,12 @@ class SubscriptionRepository(
         )
 
     def get_readable_statement(
-        self, auth_subject: AuthSubject[User | Organization | Customer | Member]
+        self,
+        auth_subject: AuthSubject[Platform | User | Organization | Customer | Member],
     ) -> Select[Subscription]:
         statement = self.get_base_statement()
 
-        if is_user(auth_subject):
+        if is_platform(auth_subject) or is_user(auth_subject):
             statement = statement.where(
                 Subscription.organization_id.in_(
                     select_accessible_org_ids(
@@ -1255,5 +1281,21 @@ class SubscriptionUpdateRepository(
             )
             .limit(1)
             .options(*options)
+        )
+        return await self.get_one_or_none(statement)
+
+    async def get_last_applied_product_change(
+        self, subscription_id: UUID
+    ) -> SubscriptionUpdate | None:
+        statement = (
+            self.get_base_statement()
+            .where(
+                SubscriptionUpdate.subscription_id == subscription_id,
+                SubscriptionUpdate.applied_at.is_not(None),
+                SubscriptionUpdate.product_id.is_not(None),
+                ~SubscriptionUpdate.is_deleted,
+            )
+            .order_by(SubscriptionUpdate.applied_at.desc())
+            .limit(1)
         )
         return await self.get_one_or_none(statement)

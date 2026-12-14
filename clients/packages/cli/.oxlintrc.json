@@ -1,7 +1,10 @@
 {
   "$schema": "../../node_modules/oxlint/configuration_schema.json",
   "ignorePatterns": ["node_modules/**", "dist/**", "bin/**"],
-  "extends": ["../oxlint-config/oxlint-base.json"],
+  "extends": [
+    "../oxlint-config/oxlint-base.json",
+    "./node_modules/@effect/tsgo/oxlint-presets/recommended.json"
+  ],
   "plugins": ["typescript", "import", "unicorn"],
   "jsPlugins": ["./lint/polar.js"],
   "rules": {
@@ -27,6 +30,7 @@
     "polar-cli/shared-flags": "error",
     "polar-cli/test-colocation": "error",
     "polar-cli/utils-boundaries": "error",
+    "effecttsgo/unstable-api-usage": "off",
     "no-console": "error",
     "complexity": ["error", { "max": 15 }],
     "max-depth": ["error", { "max": 3 }]

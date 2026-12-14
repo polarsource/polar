@@ -270,6 +270,7 @@ class TestGetClaim:
         assert json["organization"] == {
             "id": str(organization.id),
             "name": organization.name,
+            "display_name": organization.display_name,
             "slug": organization.slug,
             "avatar_url": organization.avatar_url,
         }

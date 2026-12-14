@@ -28,7 +28,7 @@ const MerchantAvatar = ({
   organization: schemas['Organization']
 }) => (
   <Avatar
-    name={organization.name}
+    name={organization.display_name}
     avatar_url={organization.avatar_url}
     className="h-7 w-7 text-[11px]"
   />

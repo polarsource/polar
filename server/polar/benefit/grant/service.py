@@ -31,6 +31,7 @@ from polar.models import (
     Customer,
     Member,
     Organization,
+    Platform,
     Product,
     User,
 )
@@ -74,7 +75,7 @@ class BenefitGrantService:
     async def create(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         create: BenefitGrantCreate | BenefitGrantCreateExternal,
     ) -> BenefitGrant:
         external = isinstance(create, BenefitGrantCreateExternal)
@@ -206,7 +207,7 @@ class BenefitGrantService:
     async def revoke(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         grant_id: UUID,
     ) -> BenefitGrant:
         repository = BenefitGrantRepository.from_session(session)
@@ -234,7 +235,7 @@ class BenefitGrantService:
     async def update(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         grant_id: UUID,
         update: BenefitGrantUpdate,
     ) -> BenefitGrant:
@@ -315,12 +316,13 @@ class BenefitGrantService:
     async def list_by_organization(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: Sequence[UUID] | None = None,
         is_granted: bool | None = None,
         customer_id: Sequence[UUID] | None = None,
         external_customer_id: Sequence[str] | None = None,
+        benefit_id: Sequence[UUID] | None = None,
         external_benefit_id: Sequence[str] | None = None,
         member_id: Sequence[UUID] | None = None,
         external_member_id: Sequence[str] | None = None,
@@ -355,6 +357,9 @@ class BenefitGrantService:
 
         if external_customer_id is not None:
             statement = statement.where(Customer.external_id.in_(external_customer_id))
+
+        if benefit_id is not None:
+            statement = statement.where(BenefitGrant.benefit_id.in_(benefit_id))
 
         if external_benefit_id is not None:
             # A deleted benefit's external ID can be reused before its grants are
@@ -501,6 +506,7 @@ class BenefitGrantService:
                     grant.properties,
                     attempt=attempt,
                     member=member,
+                    **grant.scope,
                 )
                 grant.properties = properties
             except BenefitActionRequiredError:
@@ -921,7 +927,12 @@ class BenefitGrantService:
         benefit_strategy = get_benefit_strategy(benefit.type, session, redis)
         try:
             grant.properties = await benefit_strategy.revoke(
-                benefit, customer, grant.properties, attempt=attempt, member=member
+                benefit,
+                customer,
+                grant.properties,
+                attempt=attempt,
+                member=member,
+                **grant.scope,
             )
         except BenefitRetriableError as e:
             if can_retry():
@@ -952,7 +963,7 @@ class BenefitGrantService:
     async def _get_grant_for_update(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         grant_id: UUID,
     ) -> BenefitGrant:
         repository = BenefitGrantRepository.from_session(session)

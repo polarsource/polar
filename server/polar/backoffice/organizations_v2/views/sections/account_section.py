@@ -64,7 +64,9 @@ class AccountSection:
                         href=f"{request.url_for('payouts:list')}?query={self.org.account.id}",
                         classes="btn btn-secondary btn-sm",
                     ):
-                        text("View Payouts →")
+                        text("View Payouts")
+                        with tag.span(classes="icon-arrow-right"):
+                            pass
 
                 account = self.org.account
                 basis_points, fixed_cents, subscription_basis_points = (

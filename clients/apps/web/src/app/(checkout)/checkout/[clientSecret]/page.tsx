@@ -37,7 +37,7 @@ export async function generateMetadata(props: {
   }
 
   return {
-    title: `${checkout.organization.name} | ${checkout.product.name}`,
+    title: `${checkout.organization.display_name} | ${checkout.product.name}`,
   }
 }
 

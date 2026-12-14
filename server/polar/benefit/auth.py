@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import Depends
 
 from polar.auth.dependencies import Authenticator
-from polar.auth.models import Agent, AuthSubject, Organization, User
+from polar.auth.models import Agent, AuthSubject, Organization, Platform, User
 from polar.auth.scope import Scope
 
 _BenefitsRead = Authenticator(
@@ -11,20 +11,20 @@ _BenefitsRead = Authenticator(
         Scope.benefits_read,
         Scope.benefits_write,
     },
-    allowed_subjects={User, Organization, Agent},
+    allowed_subjects={Platform, User, Organization, Agent},
 )
 BenefitsRead = Annotated[
-    AuthSubject[User | Organization | Agent], Depends(_BenefitsRead)
+    AuthSubject[Platform | User | Organization | Agent], Depends(_BenefitsRead)
 ]
 
 _BenefitsWrite = Authenticator(
     required_scopes={
         Scope.benefits_write,
     },
-    allowed_subjects={User, Organization, Agent},
+    allowed_subjects={Platform, User, Organization, Agent},
 )
 BenefitsWrite = Annotated[
-    AuthSubject[User | Organization | Agent], Depends(_BenefitsWrite)
+    AuthSubject[Platform | User | Organization | Agent], Depends(_BenefitsWrite)
 ]
 
 # Not for unclaimed agents: grants expose the customers they're granted to, and a
@@ -34,18 +34,18 @@ _BenefitGrantsRead = Authenticator(
         Scope.benefits_read,
         Scope.benefits_write,
     },
-    allowed_subjects={User, Organization},
+    allowed_subjects={Platform, User, Organization},
 )
 BenefitGrantsRead = Annotated[
-    AuthSubject[User | Organization], Depends(_BenefitGrantsRead)
+    AuthSubject[Platform | User | Organization], Depends(_BenefitGrantsRead)
 ]
 
 BenefitGrantsWrite = Annotated[
-    AuthSubject[User | Organization],
+    AuthSubject[Platform | User | Organization],
     Depends(
         Authenticator(
             required_scopes={Scope.benefits_write},
-            allowed_subjects={User, Organization},
+            allowed_subjects={Platform, User, Organization},
         )
     ),
 ]
@@ -54,8 +54,8 @@ _SlackBenefitsWrite = Authenticator(
     required_scopes={
         Scope.benefits_write,
     },
-    allowed_subjects={User, Organization},
+    allowed_subjects={Platform, User, Organization},
 )
 SlackBenefitsWrite = Annotated[
-    AuthSubject[User | Organization], Depends(_SlackBenefitsWrite)
+    AuthSubject[Platform | User | Organization], Depends(_SlackBenefitsWrite)
 ]

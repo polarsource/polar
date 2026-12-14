@@ -332,6 +332,7 @@ class AgentService:
         if organization is None:
             return None
         return AgentClaimOrganization(
+            display_name=organization.display_name,
             id=organization.id,
             name=organization.name,
             slug=organization.slug,

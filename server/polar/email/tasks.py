@@ -14,7 +14,7 @@ from polar.worker import CronTrigger, SQLAlchemyMiddleware, TaskPriority, actor
 from .react import render_from_json
 from .repository import EmailLogRepository, extract_organization_id
 from .schemas import EmailTemplate
-from .sender import Attachment, email_sender
+from .sender import Attachment, SendEmailRejectedError, email_sender
 
 log: Logger = structlog.get_logger()
 
@@ -119,6 +119,10 @@ async def email_send(
             attachments=attachments,
             tags=tags,
         )
+    except SendEmailRejectedError as e:
+        status = EmailLogStatus.failed
+        error = str(e)
+        log.warning("email.send_rejected", template=template)
     except Exception as e:
         status = EmailLogStatus.failed
         error = str(e)

@@ -60,14 +60,12 @@ class SupportCasesListSection:
                         _evidence_due_by,
                         _evidence_past_due,
                         needs_action,
+                        _dispute,
                     ) in self.rows:
                         case_url = case_detail_url(
                             request, case.id, return_to=return_to
                         )
-                        with tag.tr(
-                            classes="hover cursor-pointer",
-                            _=f"on click set window.location to '{case_url}'",
-                        ):
+                        with tag.tr(classes="hover cursor-pointer", data_row_link=""):
                             with tag.td():
                                 link_classes = "link"
                                 if unread:
@@ -90,7 +88,10 @@ class SupportCasesListSection:
                                             classes="tooltip text-warning",
                                             data_tip="Awaiting reply",
                                         ):
-                                            text("●")
+                                            with tag.span(
+                                                classes="inline-block size-2 rounded-full bg-warning"
+                                            ):
+                                                pass
                             with tag.td():
                                 if assignee_email:
                                     text(assignee_email)

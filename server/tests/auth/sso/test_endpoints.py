@@ -60,6 +60,7 @@ class TestGetSSOConnection:
     async def test_unknown_connection(
         self, session: AsyncSession, organization: Organization
     ) -> None:
+        assert organization.slug is not None
         with pytest.raises(ResourceNotFound):
             await get_sso_connection(
                 slug=organization.slug,
@@ -73,6 +74,7 @@ class TestGetSSOConnection:
         save_fixture: SaveFixture,
         organization: Organization,
     ) -> None:
+        assert organization.slug is not None
         connection = await create_sso_connection(
             save_fixture, organization, enabled=False
         )
@@ -88,6 +90,7 @@ class TestGetSSOConnection:
         organization: Organization,
         organization_second: Organization,
     ) -> None:
+        assert organization.slug is not None
         connection = await create_sso_connection(save_fixture, organization_second)
         with pytest.raises(ResourceNotFound):
             await get_sso_connection(
@@ -100,6 +103,7 @@ class TestGetSSOConnection:
         save_fixture: SaveFixture,
         organization: Organization,
     ) -> None:
+        assert organization.slug is not None
         connection = await create_sso_connection(save_fixture, organization)
 
         result = await get_sso_connection(

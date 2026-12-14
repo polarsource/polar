@@ -24,7 +24,7 @@ from sqlalchemy import Select, select
 
 from polar import tasks  # noqa: F401
 from polar.kit.db.postgres import create_async_sessionmaker
-from polar.models import BenefitGrant, Order, Organization
+from polar.models import BenefitGrant, Order
 from polar.order.repository import order_benefits_revoked_clause
 from polar.postgres import create_async_engine
 from polar.redis import create_redis
@@ -50,7 +50,7 @@ def typer_async(f):  # type: ignore
 
 
 GrantRow = Select[
-    uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID | None, uuid.UUID | None, uuid.UUID, str
+    uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID | None, uuid.UUID | None, uuid.UUID
 ]
 
 
@@ -62,11 +62,9 @@ def get_statement(organization_id: uuid.UUID | None) -> GrantRow:
             BenefitGrant.benefit_id,
             BenefitGrant.member_id,
             BenefitGrant.order_id,
-            Organization.id.label("organization_id"),
-            Organization.slug.label("organization_slug"),
+            Order.organization_id,
         )
         .join(Order, Order.id == BenefitGrant.order_id)
-        .join(Organization, Organization.id == Order.organization_id)
         .where(
             BenefitGrant.deleted_at.is_(None),
             BenefitGrant.granted_at.is_not(None),
@@ -76,10 +74,10 @@ def get_statement(organization_id: uuid.UUID | None) -> GrantRow:
             Order.subscription_id.is_(None),
             Order.seats.is_(None),
         )
-        .order_by(Organization.slug, BenefitGrant.created_at)
+        .order_by(Order.organization_id, BenefitGrant.created_at)
     )
     if organization_id is not None:
-        statement = statement.where(Organization.id == organization_id)
+        statement = statement.where(Order.organization_id == organization_id)
     return statement
 
 
@@ -106,7 +104,7 @@ async def main(
 
     per_organization: dict[str, tuple[set[uuid.UUID], int]] = {}
     for grant in grants:
-        key = f"{grant.organization_slug} ({grant.organization_id})"
+        key = str(grant.organization_id)
         customers, count = per_organization.get(key, (set(), 0))
         customers.add(grant.customer_id)
         per_organization[key] = (customers, count + 1)

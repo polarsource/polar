@@ -1,5 +1,6 @@
 'use client'
 
+import { requireOrganizationSlug } from '@/utils/organizationIdentity'
 import revalidate from '@/app/actions'
 import { toast } from '@/components/Toast/use-toast'
 import {
@@ -202,7 +203,7 @@ export const CustomerPortalSettings = ({
         >
           <CustomerPortalTeamSection
             api={api}
-            organizationSlug={organization.slug}
+            organizationSlug={requireOrganizationSlug(organization.slug)}
           />
         </PortalSection>
       )}

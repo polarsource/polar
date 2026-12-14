@@ -26,16 +26,32 @@ const INJECTED_SCRIPTS = [
   /_injected[^/]*\.js/,
 ]
 
+const getFrames = (event: ErrorEvent) =>
+  event.exception?.values?.flatMap((value) => value.stacktrace?.frames ?? []) ??
+  []
+
 export const isInjectedScriptError = (event: ErrorEvent): boolean => {
-  const frames =
-    event.exception?.values?.flatMap(
-      (value) => value.stacktrace?.frames ?? [],
-    ) ?? []
+  const frames = getFrames(event)
 
   return (
     frames.length > 0 &&
     frames.every(({ filename }) =>
       INJECTED_SCRIPTS.some((pattern) => filename && pattern.test(filename)),
     )
+  )
+}
+
+// Chrome and the Google app on iOS run their own scripts in the page, which
+// WebKit attributes to the page URL instead of a script file. Our code always
+// runs from a script file, so a stack overflow with no such frame is theirs.
+export const isWebViewStackOverflow = (event: ErrorEvent): boolean => {
+  const frames = getFrames(event)
+
+  return (
+    /Maximum call stack size exceeded/i.test(
+      event.exception?.values?.[0]?.value ?? '',
+    ) &&
+    frames.length > 0 &&
+    frames.every(({ filename }) => filename && !/\.m?js(\?|$)/.test(filename))
   )
 }

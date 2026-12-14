@@ -1149,5 +1149,9 @@ class OrganizationPayoutAccountSet(Schema):
     )
 
 
+class OrganizationSlugUpdate(Schema):
+    slug: SlugInput
+
+
 class OrganizationListParams(QuerySchema):
     slug: str | None = Field(None, description="Filter by slug.")

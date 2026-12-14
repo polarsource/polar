@@ -54,7 +54,7 @@
   },
   "dependencies": {
     "@standard-schema/spec": "^1.1.0",
-    "effect": "^4.2.0"
+    "effect": "^4.2.1"
   },
   "devDependencies": {
     "@effect/tsgo": "catalog:",

@@ -59,7 +59,7 @@
     "access": "public"
   },
   "devDependencies": {
-    "@polar-sh/sdk": "1.6.0",
+    "@polar-sh/sdk": "1.5.0",
     "@polar-sh/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "@typescript/native": "catalog:",

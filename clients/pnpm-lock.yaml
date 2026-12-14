@@ -187,8 +187,8 @@ catalogs:
       specifier: ^4.0.130
       version: 4.0.130
     '@anthropic-ai/sdk':
-      specifier: ^0.130.0
-      version: 0.130.0
+      specifier: ^1.17.0
+      version: 1.17.0
     '@babel/core':
       specifier: ^7.29.16
       version: 7.29.16
@@ -1004,7 +1004,7 @@ importers:
         version: link:../../packages/ui
       '@posthog/ai':
         specifier: ^8.24.1
-        version: 8.24.1(@ai-sdk/provider@4.0.40)(@anthropic-ai/sdk@0.130.0(zod@4.6.7))(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-http@0.302.0(@opentelemetry/api@1.10.0))(openai@7.71.0(@aws-sdk/credential-provider-node@3.972.101)(@smithy/signature-v4@5.7.6)(undici@8.14.0)(ws@8.23.1)(zod@4.6.7))(posthog-node@6.8.0(@opentelemetry/api@1.10.0))
+        version: 8.24.1(@ai-sdk/provider@4.0.40)(@anthropic-ai/sdk@1.17.0(zod@4.6.7))(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-http@0.302.0(@opentelemetry/api@1.10.0))(openai@7.71.0(@aws-sdk/credential-provider-node@3.972.101)(@smithy/signature-v4@5.7.6)(undici@8.14.0)(ws@8.23.1)(zod@4.6.7))(posthog-node@6.8.0(@opentelemetry/api@1.10.0))
       '@posthog/core':
         specifier: ^1.71.5
         version: 1.71.5
@@ -1471,7 +1471,7 @@ importers:
     devDependencies:
       '@anthropic-ai/sdk':
         specifier: 'catalog:'
-        version: 0.130.0(zod@4.6.7)
+        version: 1.17.0(zod@4.6.7)
       '@polar-sh/typescript-config':
         specifier: workspace:*
         version: link:../typescript-config
@@ -1508,7 +1508,7 @@ importers:
     devDependencies:
       '@anthropic-ai/sdk':
         specifier: 'catalog:'
-        version: 0.130.0(zod@4.6.7)
+        version: 1.17.0(zod@4.6.7)
       '@aws-sdk/client-s3':
         specifier: ^3.1185.0
         version: 3.1185.0
@@ -1828,8 +1828,8 @@ packages:
     resolution: {integrity: sha512-U4+70Pc5ZS9osnCBCE5Jha/ciHM+Yp+CNMNC/7HvYbNRk1Ldd+f7qO65W5qfhu/TCv+/ozljlXXe9Nj8419DMA==}
     engines: {node: '>=10'}
 
-  '@anthropic-ai/sdk@0.130.0':
-    resolution: {integrity: sha512-UMkwdFHvIdhYJHuPYkufmBTePKgk50RolnqZPUqyPclXp7LoVM7QgXsfQnx7KlmbkQtb+RhmUjN5ARYpbnz9YQ==}
+  '@anthropic-ai/sdk@1.17.0':
+    resolution: {integrity: sha512-5rVmx+2NYKv1UBMyG0kmPsG3IBcxeynpXfQexIZYiWeZZRsE2fP0/S9LQy/yCJ97yVkyj4r3sAheQ0WQHd8NjQ==}
     hasBin: true
     peerDependencies:
       zod: ^3.25.0 || ^4.0.0
@@ -15608,8 +15608,9 @@ snapshots:
 
   '@alloc/quick-lru@5.3.0': {}
 
-  '@anthropic-ai/sdk@0.130.0(zod@4.6.7)':
+  '@anthropic-ai/sdk@1.17.0(zod@4.6.7)':
     dependencies:
+      '@opentelemetry/api': 1.10.0
       json-schema-to-ts: 3.1.1
       standardwebhooks: 1.1.1
     optionalDependencies:
@@ -19981,7 +19982,7 @@ snapshots:
 
   '@poppinss/exception@1.2.3': {}
 
-  '@posthog/ai@8.24.1(@ai-sdk/provider@4.0.40)(@anthropic-ai/sdk@0.130.0(zod@4.6.7))(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-http@0.302.0(@opentelemetry/api@1.10.0))(openai@7.71.0(@aws-sdk/credential-provider-node@3.972.101)(@smithy/signature-v4@5.7.6)(undici@8.14.0)(ws@8.23.1)(zod@4.6.7))(posthog-node@6.8.0(@opentelemetry/api@1.10.0))':
+  '@posthog/ai@8.24.1(@ai-sdk/provider@4.0.40)(@anthropic-ai/sdk@1.17.0(zod@4.6.7))(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-http@0.302.0(@opentelemetry/api@1.10.0))(openai@7.71.0(@aws-sdk/credential-provider-node@3.972.101)(@smithy/signature-v4@5.7.6)(undici@8.14.0)(ws@8.23.1)(zod@4.6.7))(posthog-node@6.8.0(@opentelemetry/api@1.10.0))':
     dependencies:
       '@posthog/core': 1.71.5
       posthog-node: 6.8.0(@opentelemetry/api@1.10.0)
@@ -19989,7 +19990,7 @@ snapshots:
       zod: 4.6.7
     optionalDependencies:
       '@ai-sdk/provider': 4.0.40
-      '@anthropic-ai/sdk': 0.130.0(zod@4.6.7)
+      '@anthropic-ai/sdk': 1.17.0(zod@4.6.7)
       '@opentelemetry/api': 1.10.0
       '@opentelemetry/exporter-trace-otlp-http': 0.302.0(@opentelemetry/api@1.10.0)
       openai: 7.71.0(@aws-sdk/credential-provider-node@3.972.101)(@smithy/signature-v4@5.7.6)(undici@8.14.0)(ws@8.23.1)(zod@4.6.7)

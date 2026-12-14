@@ -27,7 +27,7 @@ minimumReleaseAgeExclude:
 
 catalog:
   '@ai-sdk/openai': '^4.0.130'
-  '@anthropic-ai/sdk': '^0.130.0'
+  '@anthropic-ai/sdk': '^1.17.0'
   '@babel/core': '^7.29.16'
   '@effect/tsgo': '0.76.2'
   '@oxlint/plugins': '1.97.0'

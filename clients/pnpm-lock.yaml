@@ -374,11 +374,7 @@ overrides:
   decode-uri-component@<=0.4.2: '>=0.5.0'
   uuid@<11.1.1: '>=11.1.1'
   '@xmldom/xmldom@<=0.8.14': ^0.8.15
-  node-forge@<=1.4.3: ^1.4.4
   tar@<8.0.2: ^8.0.2
-  terser@>=5 <5.51.3: ^5.51.3
-  ws@>=6 <6.2.7: ^6.2.7
-  ws@>=7 <7.5.14: ^7.5.14
   ws@>=8 <8.23.0: ^8.23.0
 
 packageExtensionsChecksum: sha256-9W0nP86QgDkp36XFcZlDbQwdqnjJus9oi7c87rYAf8I=
@@ -15069,7 +15065,7 @@ packages:
       sass-embedded: ^1.70.0
       stylus: '>=0.54.8'
       sugarss: ^5.0.0
-      terser: ^5.51.3
+      terser: ^5.16.0
       tsx: ^4.8.1
       yaml: ^2.4.2
     peerDependenciesMeta:

@@ -68,5 +68,4 @@ ignore = ["B006"]
 [tool.uv]
 default-groups = ["dev"]
 exclude-newer = "1 week"
-exclude-newer-package = { certifi = false }
 {% endif %}

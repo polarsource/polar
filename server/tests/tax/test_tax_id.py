@@ -110,6 +110,9 @@ from polar.tax.tax_id import (
         ("123 456 789 012", "PH", ("123456789012", TaxIDFormat.ph_tin)),
         ("123456789", "PH", ("123456789000", TaxIDFormat.ph_tin)),
         ("123-456-789", "PH", ("123456789000", TaxIDFormat.ph_tin)),
+        # MY SST: letter, 2 digits, 4 digits (year and month), 8 digits
+        ("W10-1808-32000001", "MY", ("W10-1808-32000001", TaxIDFormat.my_sst)),
+        ("W10180832000001", "MY", ("W10-1808-32000001", TaxIDFormat.my_sst)),
     ],
 )
 def test_validate_tax_id_valid(number: str, country: str, expected: TaxID) -> None:
@@ -153,6 +156,7 @@ def test_validate_tax_id_valid(number: str, country: str, expected: TaxID) -> No
         ("3123456789", "ZA"),  # Does not start with 4
         ("4١٢٣٤٥٦٧٨٩", "ZA"),  # Non-ASCII digits
         ("1234567890", "PH"),  # Between supported lengths (10)
+        ("W1018083200000", "MY"),  # SST number too short
     ],
 )
 def test_validate_tax_id_invalid(number: str, country: str) -> None:

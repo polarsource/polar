@@ -189,7 +189,7 @@ COUNTRY_TAX_ID_MAP: dict[str, Sequence[TaxIDFormat]] = {
     "MK": (TaxIDFormat.mk_vat,),
     "MU": (TaxIDFormat.mu_tan,),
     "MX": (TaxIDFormat.mx_rfc,),
-    "MY": (TaxIDFormat.my_frp, TaxIDFormat.my_itn, TaxIDFormat.my_sst),
+    "MY": (TaxIDFormat.my_sst,),
     "NG": (TaxIDFormat.ng_tin,),
     "NL": (TaxIDFormat.eu_vat,),
     "NO": (TaxIDFormat.no_vat, TaxIDFormat.no_voec),
@@ -508,6 +508,15 @@ class PHTINValidator(ValidatorProtocol):
         return number
 
 
+class MYSSTValidator(ValidatorProtocol):
+    def validate(self, number: str, country: str) -> str:
+        number = re.sub(r"[\s.-]", "", number).upper()
+        match = re.fullmatch(r"([A-Z][0-9]{2})([0-9]{4})([0-9]{8})", number)
+        if match is None:
+            raise InvalidTaxID(number, country)
+        return "-".join(match.groups())
+
+
 def _get_validator(tax_id_type: TaxIDFormat) -> ValidatorProtocol:
     match tax_id_type:
         case TaxIDFormat.ae_trn:
@@ -548,6 +557,8 @@ def _get_validator(tax_id_type: TaxIDFormat) -> ValidatorProtocol:
             return ZAVATValidator()
         case TaxIDFormat.mu_tan:
             return MUTANValidator()
+        case TaxIDFormat.my_sst:
+            return MYSSTValidator()
         case TaxIDFormat.eu_vat:
             return EUVATValidator()
         case _:

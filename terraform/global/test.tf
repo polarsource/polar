@@ -189,30 +189,6 @@ resource "tfe_variable" "lambda_worker_tailscale_token_test" {
   }
 }
 
-resource "tfe_variable" "aws_access_key_id_test" {
-  key             = "aws_access_key_id"
-  category        = "terraform"
-  description     = "AWS Access Key ID for test"
-  sensitive       = true
-  variable_set_id = tfe_variable_set.test.id
-
-  lifecycle {
-    ignore_changes = [value]
-  }
-}
-
-resource "tfe_variable" "aws_secret_access_key_test" {
-  key             = "aws_secret_access_key"
-  category        = "terraform"
-  description     = "AWS Secret Access Key for test"
-  sensitive       = true
-  variable_set_id = tfe_variable_set.test.id
-
-  lifecycle {
-    ignore_changes = [value]
-  }
-}
-
 resource "tfe_variable" "s3_files_download_salt_test" {
   key             = "s3_files_download_salt"
   category        = "terraform"
@@ -574,18 +550,6 @@ resource "tfe_variable" "vercel_mintlify_assistant_api_key_test" {
   }
 }
 
-resource "tfe_variable" "vercel_gram_api_key_test" {
-  key             = "gram_api_key"
-  category        = "terraform"
-  description     = "Gram API key for the Vercel test frontend"
-  sensitive       = true
-  variable_set_id = tfe_variable_set.test.id
-
-  lifecycle {
-    ignore_changes = [value]
-  }
-}
-
 resource "tfe_variable" "vercel_sentry_auth_token_test" {
   key             = "sentry_auth_token"
   category        = "terraform"
@@ -603,18 +567,6 @@ resource "tfe_variable" "protected_oauth2_client_ids_test" {
   category        = "terraform"
   description     = "OAuth2 client IDs excluded from stale cleanup in test"
   hcl             = true
-  variable_set_id = tfe_variable_set.test.id
-
-  lifecycle {
-    ignore_changes = [value]
-  }
-}
-
-resource "tfe_variable" "vercel_mcp_oauth2_client_secret_test" {
-  key             = "mcp_oauth2_client_secret"
-  category        = "terraform"
-  description     = "MCP OAuth2 client secret for the Vercel test frontend"
-  sensitive       = true
   variable_set_id = tfe_variable_set.test.id
 
   lifecycle {

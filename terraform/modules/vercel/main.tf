@@ -64,48 +64,42 @@ locals {
   secret_environment_variables = [
     { key = "PYDANTIC_AI_GATEWAY_API_KEY", value = var.secrets.pydantic_ai_gateway_api_key, target = ["production", "preview"], sensitive = true },
     { key = "MINTLIFY_ASSISTANT_API_KEY", value = var.secrets.mintlify_assistant_api_key, target = ["production", "preview"], sensitive = true },
-    { key = "GRAM_API_KEY", value = var.secrets.gram_api_key, target = ["production", "preview"], sensitive = true },
     { key = "SENTRY_AUTH_TOKEN", value = var.secrets.sentry_auth_token, target = ["production", "preview"], sensitive = true },
   ]
 
-  managed_environment_variables = concat(
-    [for env in local.shared_environment_variables : {
-      key       = env.key
-      value     = env.value
-      target    = toset(env.target)
-      sensitive = false
-    }],
+  common_environment_variables = concat(
+    local.shared_environment_variables,
     [for env in local.config_environment_variables : {
-      key       = env.key
-      value     = env.value
-      target    = toset(["production", "preview", "development"])
-      sensitive = false
-    }],
-    [for env in local.secret_environment_variables : {
-      key       = env.key
-      value     = env.value
-      target    = toset(env.target)
-      sensitive = env.sensitive
-    }],
-    [for env in var.environment_variables : {
-      key       = env.key
-      value     = env.value
-      target    = env.target
-      sensitive = env.sensitive
-    }],
+      key    = env.key
+      value  = env.value
+      target = ["production", "preview", "development"]
+    } if env.value != null],
   )
 
-  environment_variables = [for env in local.managed_environment_variables : env if env.value != null]
+  project_environment_variables = {
+    for env in concat(local.secret_environment_variables, var.environment_variables) :
+    "${env.key}:${join(",", sort(tolist(env.target)))}" => env if env.value != null
+  }
 }
 
 resource "vercel_project_environment_variable" "this" {
-  count = length(local.environment_variables)
+  count = length(local.common_environment_variables)
 
   project_id = vercel_project.this.id
-  key        = local.environment_variables[count.index].key
-  value      = local.environment_variables[count.index].value
-  target     = local.environment_variables[count.index].target
-  sensitive  = local.environment_variables[count.index].sensitive
+  key        = local.common_environment_variables[count.index].key
+  value      = local.common_environment_variables[count.index].value
+  target     = local.common_environment_variables[count.index].target
+  sensitive  = false
+}
+
+resource "vercel_project_environment_variable" "project" {
+  for_each = nonsensitive(toset(keys(local.project_environment_variables)))
+
+  project_id = vercel_project.this.id
+  key        = local.project_environment_variables[each.key].key
+  value      = local.project_environment_variables[each.key].value
+  target     = local.project_environment_variables[each.key].target
+  sensitive  = local.project_environment_variables[each.key].sensitive
 }
 
 resource "vercel_project_domain" "this" {

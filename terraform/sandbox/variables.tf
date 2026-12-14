@@ -378,12 +378,6 @@ variable "pydantic_ai_gateway_api_key" {
 
 
 
-variable "gram_api_key" {
-  description = "Gram API key for the Vercel frontend"
-  type        = string
-  sensitive   = true
-}
-
 variable "mintlify_assistant_api_key" {
   description = "Mintlify assistant API key for the Vercel frontend"
   type        = string
@@ -394,12 +388,6 @@ variable "protected_oauth2_client_ids" {
   description = "OAuth2 client IDs excluded from stale cleanup"
   type        = list(string)
   nullable    = false
-}
-
-variable "mcp_oauth2_client_secret" {
-  description = "MCP OAuth2 client secret for the Vercel frontend"
-  type        = string
-  sensitive   = true
 }
 
 variable "sentry_auth_token" {

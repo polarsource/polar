@@ -134,18 +134,6 @@ variable "ec2_tailscale_oauth_client_secret" {
 }
 
 # AWS S3
-variable "aws_access_key_id" {
-  description = "AWS Access Key ID for production"
-  type        = string
-  sensitive   = true
-}
-
-variable "aws_secret_access_key" {
-  description = "AWS Secret Access Key for production"
-  type        = string
-  sensitive   = true
-}
-
 variable "s3_files_download_salt" {
   description = "S3 Files Download Salt for production"
   type        = string
@@ -379,12 +367,6 @@ variable "mintlify_assistant_api_key" {
   sensitive   = true
 }
 
-variable "gram_api_key" {
-  description = "Gram API key for the Vercel frontend"
-  type        = string
-  sensitive   = true
-}
-
 variable "sentry_auth_token" {
   description = "Sentry auth token for the Vercel frontend build"
   type        = string
@@ -395,12 +377,6 @@ variable "protected_oauth2_client_ids" {
   description = "OAuth2 client IDs excluded from stale cleanup"
   type        = list(string)
   nullable    = false
-}
-
-variable "mcp_oauth2_client_secret" {
-  description = "MCP OAuth2 client secret for the Vercel frontend"
-  type        = string
-  sensitive   = true
 }
 
 variable "next_public_sentry_dsn" {

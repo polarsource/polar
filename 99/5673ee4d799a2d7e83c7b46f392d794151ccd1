@@ -1,0 +1,1427 @@
+.agents/skills/open-pr/SKILL.md
+  s_104cd18e9d1e2a::t_1fd5a66984b9a7 27-31,38,40,44-46,50-71
+.github/workflows/benchmark.yaml
+  s_104cd18e9d1e2a::t_9e0f51ffb2dd3b 177,214,272,279
+CODEOWNERS
+  s_104cd18e9d1e2a::t_fda179cdd4665c 35
+clients/adapters/adapter-utils/CHANGELOG.md
+  s_104cd18e9d1e2a::t_3c40c9ac03f899 3-8
+clients/adapters/adapter-utils/package.json
+  s_104cd18e9d1e2a::t_8a82b6df89ecba 3
+clients/adapters/adapter-utils/src/index.ts
+  s_104cd18e9d1e2a::t_35eb4e03633482 14
+clients/adapters/adapter-utils/src/member/member.ts
+  s_104cd18e9d1e2a::t_dd0fa54823ba5c 1-8
+clients/adapters/better-auth/CHANGELOG.md
+  s_104cd18e9d1e2a::t_ddc8d12b901532 3-9
+clients/adapters/better-auth/package.json
+  s_104cd18e9d1e2a::t_e3980595288930 3
+clients/adapters/nextjs/CHANGELOG.md
+  s_104cd18e9d1e2a::t_8767319a3e24a0 3-13
+clients/adapters/nextjs/README.md
+  s_104cd18e9d1e2a::t_95e477a3609b80 70-71
+clients/adapters/nextjs/package.json
+  s_104cd18e9d1e2a::t_2d196633be85fd 3
+clients/adapters/nextjs/src/customerPortal/customerPortal.test.ts
+  s_104cd18e9d1e2a::t_fbf4d9281e0918 125-165
+clients/adapters/nextjs/src/customerPortal/customerPortal.ts
+  s_104cd18e9d1e2a::t_20356042f3577f 2,28,31-32,42-46,62-63,68,87-88,93
+clients/adapters/nuxt/CHANGELOG.md
+  s_104cd18e9d1e2a::t_32357f5c0bd99b 3-13
+clients/adapters/nuxt/README.md
+  s_104cd18e9d1e2a::t_8c14a59996cad9 110-111
+clients/adapters/nuxt/package.json
+  s_104cd18e9d1e2a::t_60fd8dc151c9fa 3
+clients/adapters/nuxt/src/runtime/server/customerPortalHandler.ts
+  s_104cd18e9d1e2a::t_fcfaa867495582 2,7,12,18-19,39-41,45-46
+clients/adapters/nuxt/test/customerPortalHandler.test.ts
+  s_104cd18e9d1e2a::t_21063b0552638d 1-52
+clients/adapters/tanstack-start/CHANGELOG.md
+  s_104cd18e9d1e2a::t_88ec3d8b410afc 3-13
+clients/adapters/tanstack-start/README.md
+  s_104cd18e9d1e2a::t_d8c265d96ed044 81-82
+clients/adapters/tanstack-start/package.json
+  s_104cd18e9d1e2a::t_c9916ba3bdbb27 3
+clients/adapters/tanstack-start/src/customerPortal/customerPortal.test.ts
+  s_104cd18e9d1e2a::t_4a5abc6ba18b8e 45-67
+clients/adapters/tanstack-start/src/customerPortal/customerPortal.ts
+  s_104cd18e9d1e2a::t_5e6940e154ebdc 2,6,11,17-18,35-37,41-42
+clients/apps/app/app/(authenticated)/customers/[id]/index.tsx
+  s_104cd18e9d1e2a::t_eda69f8cbb2ab8 13,31,33-35
+clients/apps/app/app/(authenticated)/metrics/index.tsx
+  s_104cd18e9d1e2a::t_35374a2930a135 11,25-26,30-31,39
+clients/apps/app/app/(authenticated)/onboarding/index.tsx
+  s_104cd18e9d1e2a::t_d28ff7a8779655 27-29
+clients/apps/app/app/(authenticated)/products/[id]/index.tsx
+  s_104cd18e9d1e2a::t_1218f13bae328a 11,15,29
+clients/apps/app/components/Home/CatalogueTile.tsx
+  s_104cd18e9d1e2a::t_f691cfa31b9fc0 6,8,24-25
+clients/apps/app/components/Home/OrganizationTile.tsx
+  s_104cd18e9d1e2a::t_dc53b6be89e62c 29,43
+clients/apps/app/components/Home/RevenueTile.tsx
+  s_104cd18e9d1e2a::t_b58e88db9e75df 6,22-23
+clients/apps/app/components/Orders/OrderRow.tsx
+  s_104cd18e9d1e2a::t_3b98605f7eba4d 54-58
+clients/apps/app/components/Settings/OrganizationsSheet.tsx
+  s_104cd18e9d1e2a::t_becd7c40fbc5ba 83,85
+clients/apps/app/hooks/useMountTime.ts
+  s_104cd18e9d1e2a::t_43114ffb250adf 1-6
+clients/apps/app/hooks/useSettingsActions.ts
+  s_104cd18e9d1e2a::t_fcdf14b2c1e289 51
+clients/apps/app/providers/OrganizationProvider.tsx
+  s_104cd18e9d1e2a::t_3f0e2e0e31b51b 76
+clients/apps/mcp/.oxlintrc.json
+  s_104cd18e9d1e2a::t_19409df229031b 1-14
+clients/apps/mcp/package.json
+  s_104cd18e9d1e2a::t_71f695497f9efe 11,24
+clients/apps/mcp/src/auth.ts
+  s_104cd18e9d1e2a::t_a976cff1819422 15-18
+clients/apps/mcp/src/events.ts
+  s_104cd18e9d1e2a::t_47c69bfd7263fa 35,94,98-104,106,123,144,171
+clients/apps/mcp/src/results.ts
+  s_104cd18e9d1e2a::t_a91640209e867b 13-16,19
+clients/apps/mcp/test/boundaries.test.ts
+  s_104cd18e9d1e2a::t_9d3a37fe19bccc 2,231-233
+clients/apps/orbit/src/app/foundations/icons/page.tsx
+  s_104cd18e9d1e2a::t_67c488eae034cc 22
+clients/apps/orbit/src/generated/icon-usage.json
+  s_104cd18e9d1e2a::t_f68ead1f5677d3 11,35-38,52,54-57,88,90,101-105,190,218,583,587-589,768,1055,1381
+clients/apps/web/AGENTS.md
+  s_104cd18e9d1e2a::t_ba4febe032afce 1-17
+clients/apps/web/package.json
+  s_104cd18e9d1e2a::t_f03a19f4e30195 71
+clients/apps/web/src/app/(checkout)/checkout/[clientSecret]/confirmation/page.tsx
+  s_104cd18e9d1e2a::t_4183881b03b0f2 59-63
+clients/apps/web/src/app/(checkout)/checkout/[clientSecret]/page.tsx
+  s_104cd18e9d1e2a::t_6772db2afc554f 40
+clients/apps/web/src/app/(checkout)/layout.tsx
+  s_104cd18e9d1e2a::t_332adf1b352147 5-7,20,25-26,32-34
+clients/apps/web/src/app/(main)/[organization]/portal/CustomerPortalLayoutWrapper.tsx
+  s_104cd18e9d1e2a::t_345832b46d5c7a 3,28
+clients/apps/web/src/app/(main)/[organization]/portal/PortalShell.tsx
+  s_104cd18e9d1e2a::t_b8ae96d806a67e 47,52,67-69
+clients/apps/web/src/app/(main)/[organization]/portal/authenticate/page.tsx
+  s_104cd18e9d1e2a::t_5800ff35ab345c 17,19-20,37,41-42
+clients/apps/web/src/app/(main)/[organization]/portal/claim/page.tsx
+  s_104cd18e9d1e2a::t_887eb245a939eb 17
+clients/apps/web/src/app/(main)/[organization]/portal/orders/[id]/page.tsx
+  s_104cd18e9d1e2a::t_8a8dc7846d10db 24,26-27,44,48-49
+clients/apps/web/src/app/(main)/[organization]/portal/orders/[id]/pay/PayPage.tsx
+  s_104cd18e9d1e2a::t_f4692776d47c50 43,46
+clients/apps/web/src/app/(main)/[organization]/portal/orders/page.tsx
+  s_104cd18e9d1e2a::t_0bf80db65d58fe 24,26-27,44,48-49
+clients/apps/web/src/app/(main)/[organization]/portal/overview/page.tsx
+  s_104cd18e9d1e2a::t_7e9313e60c6268 30,32-33,50,54-55
+clients/apps/web/src/app/(main)/[organization]/portal/request/page.tsx
+  s_104cd18e9d1e2a::t_e888c077bf53d5 17,19-20,37,41-42
+clients/apps/web/src/app/(main)/[organization]/portal/settings/page.tsx
+  s_104cd18e9d1e2a::t_9c7287eec2ce1c 24,26-27,44,48-49
+clients/apps/web/src/app/(main)/[organization]/portal/subscriptions/[id]/page.tsx
+  s_104cd18e9d1e2a::t_bdd7bd44635896 23,25-26,43,47-48
+clients/apps/web/src/app/(main)/[organization]/portal/usage/page.tsx
+  s_104cd18e9d1e2a::t_8402ab56f60853 22,24-25,42,46-47
+clients/apps/web/src/app/(main)/[organization]/portal/verify-email/VerifyEmailPage.tsx
+  s_104cd18e9d1e2a::t_780b2bc6469e09 61
+clients/apps/web/src/app/(main)/[organization]/portal/verify-email/page.tsx
+  s_104cd18e9d1e2a::t_d90cbcf738ceaf 17
+clients/apps/web/src/app/(main)/[organization]/portal/wallet/page.tsx
+  s_104cd18e9d1e2a::t_59fd4e0da109e9 23,25-26,43,47-48
+clients/apps/web/src/app/(main)/agent/claim/AgentClaimReceipt.tsx
+  s_104cd18e9d1e2a::t_7cb4edf82bc796 25
+clients/apps/web/src/app/(main)/agent/claim/AgentClaimSuccess.tsx
+  s_104cd18e9d1e2a::t_e2c5c50f6cc1cd 15,31,46-50
+clients/apps/web/src/app/(main)/agent/claim/ClaimAgentPage.test.tsx
+  s_104cd18e9d1e2a::t_8489c339ab1065 27,346-356
+clients/apps/web/src/app/(main)/agent/claim/claimContinuation.ts
+  s_104cd18e9d1e2a::t_ceded38150d898 6
+clients/apps/web/src/app/(main)/auth/backup-codes/VerifyPage.tsx
+  s_104cd18e9d1e2a::t_a8d033304aedf0 3-4,27,29,32-36,61-63,85-91
+clients/apps/web/src/app/(main)/auth/totp/VerifyPage.tsx
+  s_104cd18e9d1e2a::t_99193ac1468ed2 4-5,32,35,40-44,70-72,106-112
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/(home)/DashboardPage.tsx
+  s_104cd18e9d1e2a::t_3ed367b11043f9 42,44
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/(home)/OnboardingChecklistCard/OnboardingChecklistCard.tsx
+  s_104cd18e9d1e2a::t_8e9911fce2c03f 61,67,71
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/analytics/costs/[spanId]/CostsEventsTable.tsx
+  s_104cd18e9d1e2a::t_4c6863d8b70a81 14,43-49
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/analytics/costs/[spanId]/CostsSpanPage.tsx
+  s_104cd18e9d1e2a::t_44658fefbb6151 24,58-64
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/finance/account/AccountPageDetailsRequired.tsx
+  s_104cd18e9d1e2a::t_f0c47e1d3fb9fc 94
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/products/versions/[id]/VersionPage.tsx
+  s_104cd18e9d1e2a::t_a1ecab4427f182 3,111-113
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/settings/members/MembersPage.tsx
+  s_104cd18e9d1e2a::t_5b987ca2c77452 16,132,141,243,289
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/settings/migrations/ImportTaxPicker.tsx
+  s_104cd18e9d1e2a::t_337f953700e7be 51
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/settings/migrations/review/AmountCell.tsx
+  s_104cd18e9d1e2a::t_18cd61a6c31d1b 1-27
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/settings/migrations/review/ReviewRecordModal.tsx
+  s_104cd18e9d1e2a::t_28e3c55ad6e25f 16,44,138-143
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/settings/migrations/review/reviewColumns.tsx
+  s_104cd18e9d1e2a::t_0c2d233a16d8d0 8-9,71
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/settings/migrations/review/reviewRows.test.ts
+  s_104cd18e9d1e2a::t_9a170099eb42a4 3,8,180-217
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/settings/migrations/review/reviewRows.ts
+  s_104cd18e9d1e2a::t_d742661afd9b22 78,84-85,89-92,96-119
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/settings/migrations/switch/SwitchRecordModal.tsx
+  s_104cd18e9d1e2a::t_9eb443f345a531 8,31,144-146
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/settings/migrations/switch/switchColumns.tsx
+  s_104cd18e9d1e2a::t_64b26b76f3308d 7-8,56,64
+clients/apps/web/src/app/(main)/dashboard/[organization]/cli/token/CLITokenPage.tsx
+  s_104cd18e9d1e2a::t_bfe7c1fac25a97 139-140
+clients/apps/web/src/app/(main)/dashboard/[organization]/layout.tsx
+  s_104cd18e9d1e2a::t_b6422d319aefd5 19-20,36-38,42-44
+clients/apps/web/src/app/(main)/oauth2/authorize/OrganizationSelector.test.tsx
+  s_104cd18e9d1e2a::t_d86eab243ec34f 36,43
+clients/apps/web/src/app/(main)/oauth2/authorize/OrganizationSelector.tsx
+  s_104cd18e9d1e2a::t_fec42b92e75633 142,144
+clients/apps/web/src/app/(main)/oauth2/authorize/components/CreateOrganizationForm.tsx
+  s_104cd18e9d1e2a::t_29af5006398f9d 30,32,224
+clients/apps/web/src/app/(main)/oauth2/authorize/page.tsx
+  s_104cd18e9d1e2a::t_550cbba2195305 2,25
+clients/apps/web/src/app/actions.ts
+  s_104cd18e9d1e2a::t_9218e3d92491eb 9,11
+clients/apps/web/src/components/Auth/Auth.tsx
+  s_104cd18e9d1e2a::t_a873656de3e438 6,39,119-121,127
+clients/apps/web/src/components/Auth/EmailOTPForm.tsx
+  s_104cd18e9d1e2a::t_5710910ccd5e00 3-4,12,30,40,49,63-64,85-89,92,96-99,145-149,179
+clients/apps/web/src/components/Auth/EmailOTPVerifyForm.tsx
+  s_104cd18e9d1e2a::t_5e600670fb4372 3-4,35,38,43-47,73-75,110-116
+clients/apps/web/src/components/Auth/RateLimitAlert.tsx
+  s_104cd18e9d1e2a::t_d432e5c2c0ba6c 1-26
+clients/apps/web/src/components/Auth/useRateLimitCooldown.ts
+  s_104cd18e9d1e2a::t_f2ada1cda2c3fa 1-38
+clients/apps/web/src/components/Benefit/BenefitDetailCells.tsx
+  s_104cd18e9d1e2a::t_c169a97c8c6a2f 221,247-250
+clients/apps/web/src/components/Benefit/LicenseKeys/LicenseKeyActivationLimit.tsx
+  s_104cd18e9d1e2a::t_59b81bb1c83713 2-8,10-19,21-23,25-28,30-38,41-44,47-52,54-70,74-103,105-114
+clients/apps/web/src/components/Benefit/LicenseKeys/LicenseKeyActivationList.tsx
+  s_104cd18e9d1e2a::t_0d03102bff175b 11,55-58
+clients/apps/web/src/components/Benefit/MeterCredit/BenefitForm.tsx
+  s_104cd18e9d1e2a::t_a8dc967215cf50 155-176
+clients/apps/web/src/components/Benefit/SlackIntegrationSetupPanel.tsx
+  s_104cd18e9d1e2a::t_960f4774ddfff2 20-21,34-35,108
+clients/apps/web/src/components/Benefit/SlackSharedChannelBenefitForm.tsx
+  s_104cd18e9d1e2a::t_316f00b42dd445 181
+clients/apps/web/src/components/Charts/GenericChart.tsx
+  s_104cd18e9d1e2a::t_5859a8809ee104 93-94,147-148,304,312-315,317,366,447,470,532,539-540
+clients/apps/web/src/components/Checkout/Checkout.tsx
+  s_104cd18e9d1e2a::t_dd56cf1595dbd7 215,306,312,349
+clients/apps/web/src/components/Checkout/CheckoutConfirmation.test.tsx
+  s_104cd18e9d1e2a::t_3b71486de54a0b 2,37-55
+clients/apps/web/src/components/Checkout/CheckoutConfirmation.tsx
+  s_104cd18e9d1e2a::t_2900ad1e3607d9 6,130-133,201
+clients/apps/web/src/components/Costs/CostsSidebarFilters.tsx
+  s_104cd18e9d1e2a::t_a2058ab4737c48 11,46-52
+clients/apps/web/src/components/Customer/CustomerContextView.tsx
+  s_104cd18e9d1e2a::t_e1d2bf171492b2 12,38,41
+clients/apps/web/src/components/Customer/CustomerMeter/CustomerMeterCredits.tsx
+  s_104cd18e9d1e2a::t_2ad218f114af1d 39
+clients/apps/web/src/components/Customer/CustomerPage/MembersSection.tsx
+  s_104cd18e9d1e2a::t_5f877f6403de0a 3,222,246
+clients/apps/web/src/components/Customer/CustomerTimeline.tsx
+  s_104cd18e9d1e2a::t_c72b1f5f82696b 3,50
+clients/apps/web/src/components/CustomerPortal/CustomerPortalSettings.tsx
+  s_104cd18e9d1e2a::t_5d50d18751983f 3,206
+clients/apps/web/src/components/CustomerPortal/CustomerPortalWallet.tsx
+  s_104cd18e9d1e2a::t_c2eefb40e2ce5f 26
+clients/apps/web/src/components/Discounts/DiscountForm.tsx
+  s_104cd18e9d1e2a::t_78e733c39ee5ff 33-34,67
+clients/apps/web/src/components/Disputes/DisputeConversation.tsx
+  s_104cd18e9d1e2a::t_60e99af6ec5765 31
+clients/apps/web/src/components/Events/EventDetailPanel.tsx
+  s_104cd18e9d1e2a::t_4111b28801a81f 1,122
+clients/apps/web/src/components/Feedback/EscalationCard.tsx
+  s_104cd18e9d1e2a::t_c646895d71aae4 17-18,24,38,68-96
+clients/apps/web/src/components/Feedback/FeedbackForm.tsx
+  s_104cd18e9d1e2a::t_77760ee8439188 21
+clients/apps/web/src/components/Feedback/FeedbackModal.tsx
+  s_104cd18e9d1e2a::t_0992dc5d7417b6 76
+clients/apps/web/src/components/Feedback/QuestionFlow.tsx
+  s_104cd18e9d1e2a::t_e45e8341ca160c 22,93,219
+clients/apps/web/src/components/Feedback/constants.ts
+  s_104cd18e9d1e2a::t_6f537e305266c5 1-2
+clients/apps/web/src/components/Finance/Account/ChecklistRow.tsx
+  s_104cd18e9d1e2a::t_eeb00f7d6719c7 18,100
+clients/apps/web/src/components/Finance/payoutOnboardingReturn.ts
+  s_104cd18e9d1e2a::t_ae6edb04e1c53e 1,11,20
+clients/apps/web/src/components/Landing/resources/ResourceLayout.tsx
+  s_104cd18e9d1e2a::t_0098f275a45423 3,46
+clients/apps/web/src/components/Layout/Dashboard/DashboardNavigation.tsx
+  s_104cd18e9d1e2a::t_7ffeb91b2425ae 3,93
+clients/apps/web/src/components/Layout/Dashboard/DashboardSidebar.tsx
+  s_104cd18e9d1e2a::t_366850528329b8 1,57-58,82-83,219,224,243,247-249,259,263-265
+clients/apps/web/src/components/Meter/MeterFormAggregation.tsx
+  s_104cd18e9d1e2a::t_2ae34690a82b95 47-48,72-84
+clients/apps/web/src/components/Meter/meterDefinition.ts
+  s_104cd18e9d1e2a::t_47a21568410672 1,48-50,272,278
+clients/apps/web/src/components/Metrics/MetricChart.tsx
+  s_104cd18e9d1e2a::t_ea2dfeb9ffad7a 23-24,42-43,127-128
+clients/apps/web/src/components/Metrics/MetricChartBox.tsx
+  s_104cd18e9d1e2a::t_6a0b6d32349dcb 46-47,82-83,357-358
+clients/apps/web/src/components/Metrics/ShareChartModal.tsx
+  s_104cd18e9d1e2a::t_9d7c1f376f52e9 4-5,9-15,35-41,54,65-75,78-80,82-85,87-88,90-94,97-99,101-108,110-112,114,116-118,120-121,123-127,134,137,144,167-168,176-182,185-190
+clients/apps/web/src/components/Metrics/shareChartImage.ts
+  s_104cd18e9d1e2a::t_08e86c9c371c2b 1-39
+clients/apps/web/src/components/Metrics/useShareChartImage.ts
+  s_104cd18e9d1e2a::t_1d8faeb19b8ffa 1-111
+clients/apps/web/src/components/Modal/ConfirmModal.tsx
+  s_104cd18e9d1e2a::t_78444f7f54e491 25,30,38,43,104,169
+clients/apps/web/src/components/Onboarding/PersonalDetailsStep.tsx
+  s_104cd18e9d1e2a::t_f5a815d86d451b 31,165
+clients/apps/web/src/components/Onboarding/ProductDetailsStep.tsx
+  s_104cd18e9d1e2a::t_0f7afca78d578a 215,218,226-227
+clients/apps/web/src/components/Organization/CopyrightYear.tsx
+  s_104cd18e9d1e2a::t_ba3b99be4bdd9b 1-12
+clients/apps/web/src/components/Organization/Footer.tsx
+  s_104cd18e9d1e2a::t_3b2208404227c8 8,59
+clients/apps/web/src/components/Organization/HumanReviewCase/MessageAvatar.tsx
+  s_104cd18e9d1e2a::t_0673214d7ff5eb 15
+clients/apps/web/src/components/Payouts/ManagePayoutAccountModal.tsx
+  s_104cd18e9d1e2a::t_fa5a82c810aff0 181
+clients/apps/web/src/components/Payouts/WithdrawModal.tsx
+  s_104cd18e9d1e2a::t_ddfea8cf185831 20,85-86
+clients/apps/web/src/components/Products/CatalogMigrationBanner.tsx
+  s_104cd18e9d1e2a::t_8e4dd325d7b1da 1-311
+clients/apps/web/src/components/Products/ProductPage/ProductPage.tsx
+  s_104cd18e9d1e2a::t_044aac115617fd 24,79,82-83
+clients/apps/web/src/components/Products/catalogMigrationView.test.ts
+  s_104cd18e9d1e2a::t_813f03f3b02a68 2-3,5,7-21,23-30,32-42,44-53,55-73,75-90,92-101,103-113
+clients/apps/web/src/components/Products/catalogMigrationView.ts
+  s_104cd18e9d1e2a::t_0342756088fbb9 1-55
+clients/apps/web/src/components/Settings/AuthenticationSettings.tsx
+  s_104cd18e9d1e2a::t_10b00f59418339 14,273
+clients/apps/web/src/components/Settings/OrganizationDeleteSettings.tsx
+  s_104cd18e9d1e2a::t_3a52ab555efc8e 102,124
+clients/apps/web/src/components/Settings/OrganizationProfileSettings.tsx
+  s_104cd18e9d1e2a::t_396338d5b929a4 327,376,421
+clients/apps/web/src/components/Settings/PersonalInformationSettings.tsx
+  s_104cd18e9d1e2a::t_71c9334011e436 26,103
+clients/apps/web/src/components/Settings/SSO/SSOSettings.tsx
+  s_104cd18e9d1e2a::t_4de30260910630 188
+clients/apps/web/src/components/Subscriptions/BillingPeriodEntityLink.tsx
+  s_104cd18e9d1e2a::t_95fa87cc71f4d7 19,51,56-57,59-60,63-66,69-81,89-91,99,104-105
+clients/apps/web/src/components/Subscriptions/SubscriptionSidePanel.tsx
+  s_104cd18e9d1e2a::t_461244735ed02e 3,246
+clients/apps/web/src/components/Subscriptions/UpdateSubscriptionBillingPeriodForm.tsx
+  s_104cd18e9d1e2a::t_38507db514c7e8 17-19,33
+clients/apps/web/src/components/Subscriptions/UpdateSubscriptionTrialForm.tsx
+  s_104cd18e9d1e2a::t_ef3ce466e5d8e7 17-19,41
+clients/apps/web/src/components/Upsell/PlanUpsell.tsx
+  s_104cd18e9d1e2a::t_9a876b34dd02c3 33,59-60
+clients/apps/web/src/components/Wallet/WalletCard.tsx
+  s_104cd18e9d1e2a::t_0f4e7cc6c0f418 21,26,48
+clients/apps/web/src/hooks/checkout.test.ts
+  s_104cd18e9d1e2a::t_093df0733d4a19 40,209-215
+clients/apps/web/src/hooks/checkout.ts
+  s_104cd18e9d1e2a::t_02018edaebaa85 83-87
+clients/apps/web/src/hooks/dashboardOrganization.ts
+  s_104cd18e9d1e2a::t_f22de92f53c265 1,8-10
+clients/apps/web/src/hooks/queries/catalogs.ts
+  s_104cd18e9d1e2a::t_964d99b3a89f75 227-284
+clients/apps/web/src/hooks/useCopyMemberLoginLink.ts
+  s_104cd18e9d1e2a::t_634da00e4b2a70 7,12-13
+clients/apps/web/src/providers/auth.test.tsx
+  s_104cd18e9d1e2a::t_618db650f19978 26,32
+clients/apps/web/src/test-utils/checkout.tsx
+  s_104cd18e9d1e2a::t_35cd7596cb121a 44,104,255
+clients/apps/web/src/utils/auth.ts
+  s_104cd18e9d1e2a::t_c2b7c182549942 1,57-58,61-62
+clients/apps/web/src/utils/customer.ts
+  s_104cd18e9d1e2a::t_040063b9ffcfa9 1,15,20
+clients/apps/web/src/utils/customerPortal.ts
+  s_104cd18e9d1e2a::t_ce9f32635d6b3c 71,87
+clients/apps/web/src/utils/customerPortalPath.ts
+  s_104cd18e9d1e2a::t_e7da5a61f6b86e 1-6
+clients/apps/web/src/utils/embed.test.ts
+  s_104cd18e9d1e2a::t_5ffac6c5eec58b 1-16
+clients/apps/web/src/utils/embed.ts
+  s_104cd18e9d1e2a::t_7b3fe6989f5200 2-8
+clients/apps/web/src/utils/event.ts
+  s_104cd18e9d1e2a::t_a1c68078ac9408 1,3,6,9,12
+clients/apps/web/src/utils/organizationIdentity.ts
+  s_104cd18e9d1e2a::t_0c355aea620bcc 1-11
+clients/apps/web/src/utils/user.test.ts
+  s_104cd18e9d1e2a::t_319aa1cb7fb5ab 2-6,61-72
+clients/apps/web/src/utils/user.ts
+  s_104cd18e9d1e2a::t_6b12ce9dda871b 1,56,58
+clients/package.json
+  s_104cd18e9d1e2a::t_deea20a633a8b7 8-9,23,29
+clients/packages/checkout/src/components/CheckoutForm.tsx
+  s_104cd18e9d1e2a::t_24dd94572c5904 202
+clients/packages/checkout/src/components/CheckoutPricingBreakdown.tsx
+  s_104cd18e9d1e2a::t_bfdaebfae5c817 12,68-69,79,108
+clients/packages/checkout/src/hooks/debounce.ts
+  s_104cd18e9d1e2a::t_767f9eca276e49 20
+clients/packages/checkout/src/hooks/fulfillment.ts
+  s_104cd18e9d1e2a::t_a437bfcc37dfe2 28
+clients/packages/checkout/src/test-utils/makeCheckout.ts
+  s_104cd18e9d1e2a::t_611e43fb9872ab 194,201
+clients/packages/cli/.oxlintrc.json
+  s_104cd18e9d1e2a::t_adbabbaae92cc8 4-7,33
+clients/packages/cli/CHANGELOG.md
+  s_104cd18e9d1e2a::t_28e7325a16254b 3-8
+clients/packages/cli/package.json
+  s_104cd18e9d1e2a::t_a3caed80b78fa1 4,22,52,62
+clients/packages/cli/src/commands/auth.ts
+  s_104cd18e9d1e2a::t_b21bdada4c1b3a 30,36,181,383
+clients/packages/cli/src/commands/config/types.test.ts
+  s_104cd18e9d1e2a::t_14a26791268052 36-38
+clients/packages/cli/src/commands/docs.test.ts
+  s_104cd18e9d1e2a::t_7d4c8325b93cd4 1-150
+clients/packages/cli/src/commands/docs.ts
+  s_104cd18e9d1e2a::t_acb74e7ff56617 1-81
+clients/packages/cli/src/commands/token.ts
+  s_104cd18e9d1e2a::t_f30669455796e3 3,69-74
+clients/packages/cli/src/program.ts
+  s_104cd18e9d1e2a::t_161bf86cb930b1 8,13
+clients/packages/cli/src/schemas/Auth.ts
+  s_104cd18e9d1e2a::t_f3f19f8eb8482a 10
+clients/packages/cli/src/schemas/BillingConfig.ts
+  s_104cd18e9d1e2a::t_125623fb8cf234 131,295
+clients/packages/cli/src/schemas/Docs.ts
+  s_104cd18e9d1e2a::t_82dc2fe72ffab3 1-27
+clients/packages/cli/src/services/agent-setup/plugins.ts
+  s_104cd18e9d1e2a::t_43c3795bf58571 137,149,168
+clients/packages/cli/src/services/billing-config/languages/typescript/index.ts
+  s_104cd18e9d1e2a::t_ad23ec71dfe59d 286-292,295
+clients/packages/cli/src/services/docs.ts
+  s_104cd18e9d1e2a::t_e1280902556d03 1-132
+clients/packages/cli/src/services/organizations.test.ts
+  s_104cd18e9d1e2a::t_220cfc0d7685d6 34-38,102-110
+clients/packages/cli/src/services/organizations.ts
+  s_104cd18e9d1e2a::t_686f1d93816aee 30-45,65-67,86,100
+clients/packages/cli/src/services/pull-request-comment.test.ts
+  s_104cd18e9d1e2a::t_23554854b82b67 6,69
+clients/packages/cli/src/services/pull-request-comment.ts
+  s_104cd18e9d1e2a::t_560ac9032f68b9 67,70-72,89
+clients/packages/cli/src/services/token-handoff.test.ts
+  s_104cd18e9d1e2a::t_38ecfd9b075c13 7,12
+clients/packages/cli/src/services/token-handoff.ts
+  s_104cd18e9d1e2a::t_9d91bbe5903fa3 9,35
+clients/packages/cli/src/utils/billing-config/describe.test.ts
+  s_104cd18e9d1e2a::t_fb3e72dab4d0e9 201-208
+clients/packages/cli/src/utils/billing-config/describe.ts
+  s_104cd18e9d1e2a::t_7d22afdfd81116 303
+clients/packages/cli/src/utils/billing-config/sentences.ts
+  s_104cd18e9d1e2a::t_4eabee8efeb666 262
+clients/packages/cli/src/utils/errors.ts
+  s_104cd18e9d1e2a::t_3df8226b4848ba 8,20,59,114
+clients/packages/client/src/index.ts
+  s_104cd18e9d1e2a::t_ab0828a1222c59 125
+clients/packages/client/src/v1.ts
+  s_104cd18e9d1e2a::t_7fcb9883217818 7363-7414,9317-9321,9328,9330,9508-9512,9519,9521,13759-13763,13779-13783,13924-13928,14416-14420,14425,14428,14430,14666,14668,14705-14709,15134,15216,16478-16482,16487,16490,16492,16510-16514,18133-18138,18148-18149,19699-19711,23053-23057,23062,23065,23067,27420-27523,27982-27992,29007-29012,29321,29357,29406,29452-29453,29516,29553,29763-29769,29771,29773,30320-30333,30788,33351-33355,33360,33363,33365,33683-33692,34030-34044,34809-34813,34818,34821,34823,35141-35150,36230-36234,36239,36242,36244,36562-36568,36618,37238,40299,40304,44354,44356,62305-62306,64336-64344,70456-70738,77977-77979,79142
+clients/packages/config/.oxlintrc.json
+  s_104cd18e9d1e2a::t_1a05b2597ed292 4-7
+clients/packages/config/package.json
+  s_104cd18e9d1e2a::t_9ee2d7366bb1ae 51,60
+clients/packages/config/src/generate.ts
+  s_104cd18e9d1e2a::t_70c79853e2a2a1 1,591-594,617-619
+clients/packages/config/src/schema/product.test.ts
+  s_104cd18e9d1e2a::t_aab93c28ea75df 59,157
+clients/packages/config/tsconfig.lint.json
+  s_104cd18e9d1e2a::t_9c10ee1e81e6b3 5-6
+clients/packages/ingestion/.oxlintrc.json
+  s_104cd18e9d1e2a::t_2cc86d3a8adf44 4-7
+clients/packages/ingestion/CHANGELOG.md
+  s_104cd18e9d1e2a::t_c61319f66e7e7d 3-13
+clients/packages/ingestion/README.md
+  s_104cd18e9d1e2a::t_bab3502f33c9be 143-167,201-202,351
+clients/packages/ingestion/examples/README.md
+  s_104cd18e9d1e2a::t_18f4f5dc8195a6 95-96,111,140
+clients/packages/ingestion/package.json
+  s_104cd18e9d1e2a::t_ceabe12605f345 3,76,101
+clients/packages/ingestion/src/ingestion.ts
+  s_104cd18e9d1e2a::t_fb23afc4346edc 109-151,181-183,187-193
+clients/packages/ingestion/src/strategies/LLM/aiSdk.test.ts
+  s_104cd18e9d1e2a::t_150d02dc89b421 304-348
+clients/packages/ingestion/src/strategies/LLM/aiSdk.ts
+  s_104cd18e9d1e2a::t_4e0815b21bee45 1,72-80,84-88,91,104,117,137
+clients/packages/ingestion/src/strategies/LLM/anthropic.ts
+  s_104cd18e9d1e2a::t_781d460be46b69 11,24-25
+clients/packages/ingestion/src/strategies/LLM/cost.ts
+  s_104cd18e9d1e2a::t_2a006a13e1e7c2 8
+clients/packages/ingestion/src/strategies/LLM/index.test.ts
+  s_104cd18e9d1e2a::t_93304e305e5cff 128,282-345
+clients/packages/ingestion/src/strategies/LLM/index.ts
+  s_104cd18e9d1e2a::t_bcca5e3c69ec12 58-60
+clients/packages/ingestion/src/strategies/LLM/openai.test.ts
+  s_104cd18e9d1e2a::t_74833d18d2313c 412-449
+clients/packages/ingestion/src/strategies/LLM/openai.ts
+  s_104cd18e9d1e2a::t_3adb0c1df28820 15,38-40,46-48
+clients/packages/ingestion/src/strategies/LLM/tanstack.test.ts
+  s_104cd18e9d1e2a::t_ba6076b0d97cae 298-344
+clients/packages/ingestion/src/strategies/LLM/tanstack.ts
+  s_104cd18e9d1e2a::t_8887d594b1d142 1,3,21-41,57-77,88
+clients/packages/orbit/src/icons/lucide.ts
+  s_104cd18e9d1e2a::t_efdd73416e2541 11
+clients/packages/ui/src/components/atoms/FormattedInterval.tsx
+  s_104cd18e9d1e2a::t_c89551b744b78c 3,18-19,78
+clients/packages/ui/src/hooks/useMountTime.ts
+  s_104cd18e9d1e2a::t_464655fb0d43a6 1-6
+clients/pnpm-lock.yaml
+  s_104cd18e9d1e2a::t_fdd4a0d692c80b 195-197,327-329,365,397-399,416-417,541,547,849-851,1081-1083,1352-1353,1381-1383,1431-1433,1519-1521,2764-2765,2769-2770,2774-2775,2779-2780,2784-2785,2789-2790,2794-2795,2799-2800,5196-5197,5202-5203,5208-5209,5214-5215,5220-5221,5226-5227,5232-5233,5238-5239,5245-5246,5252-5253,5259-5260,5266-5267,5273-5274,5280-5281,5287-5288,5294-5295,5300-5301,5306-5307,5312-5313,9152-9154,9493,11856-11858,12312-12313,12317,16484,16487,16490,16493,16496,16499,16502,16505,16507-16513,18324,18344,18422,18442,18504,18530,18557,18575,18588,18636,18643,19061,19064,19067,19070,19073,19076,19079,19082,19085,19088,19091,19094,19097,19100,19103,19106,19109,19112,19115,23334,23342,23362,26987-26988,27380,27388-27389,27392-27393,27795-27815,29714,30393,30402,30481
+clients/pnpm-workspace.yaml
+  s_104cd18e9d1e2a::t_713d2480d32674 32,77,91
+docs/changelog/api.mdx
+  s_104cd18e9d1e2a::t_ee0fc34c7a5915 33,63
+docs/docs.json
+  s_104cd18e9d1e2a::t_ef7e7bfe60424d 106,261-262,3673-3724
+docs/features/cost-insights/introduction.mdx
+  s_104cd18e9d1e2a::t_7d39e68b06ecf9 94-95,103-117,121
+docs/features/respond-to-disputes.mdx
+  s_104cd18e9d1e2a::t_bd1598bcae0fe3 1-76
+docs/features/usage-based-billing/credits.mdx
+  s_104cd18e9d1e2a::t_27f995fdbfbc8b 33,43,117-122
+docs/features/usage-based-billing/event-ingestion.mdx
+  s_104cd18e9d1e2a::t_70d21497f749fc 264
+docs/features/usage-based-billing/ingestion-strategies/ingestion-strategy.mdx
+  s_104cd18e9d1e2a::t_762e36a4b37667 3,6,10,12,16-21,25,28,32,34-35,37-39,43-48,50,52,55,61-69,80,83-84,88,92-93,98-100,103-106,110,132,137-145,147-152,154-158,162-173,190-192,202-203,206,213,219-220,230,235-254,259,263
+docs/features/usage-based-billing/ingestion-strategies/llm-strategy.mdx
+  s_104cd18e9d1e2a::t_b617547535a693 3,10,12-36,39,43,47-48,50,57,60-95,100-154,156-157,159-166,168-178,193-194,200,202,204-210,212,214-313,317,321-323,326,332-333,336-348,352-358,361-373,375-376,378,380,382,386-394,399,427,439,446
+docs/integrate/cli/reference.mdx
+  s_104cd18e9d1e2a::t_6922b24ce13977 20
+docs/integrate/cli/reference/docs.mdx
+  s_104cd18e9d1e2a::t_ee9d74acf0a274 1-68
+docs/openapi/2026-04.openapi.json
+  s_104cd18e9d1e2a::t_a32392e23b46bd 414,672,779,855,5152,5236,5337,5462,5563,5663,5787,5887,5988,6088,6215,6347,6641,6722,6824,6932,7695,7783,7884,8063,8183,8488,8577,8678,8810,8919,9037,9248,9363,9489,9607,9726,9821,9916,9994,10412,10492,10719,10817,10919,11064,11166,11265,11369,11517,11704,11832,12072,12177,13035,13100,13282,13368,13471,13599,13689,14403,14489,14592,14711,15544,15816,15903,16005,16153,16253,16380,16584,16902,17006,17212,17310,17409,17728,17832,17974,18061,18162,18288,18377,18474,18727,18828,19063,19262,19347,19452,19571,19661,19754,19920,20000,20110,20220,20318,20413,20530,20625,20722,21062,21148,21251,21375,21465,21747,21850,22022,22141,22320,22448,22560,22700,22800,22922,23072,23182,64944-64945,65739-65740,66707-66708
+docs/openapi/2026-10.openapi.json
+  s_104cd18e9d1e2a::t_1c3bde02cf387e 414,672,779,855,5152,5236,5337,5462,5563,5663,5787,5887,5988,6088,6215,6347,6641,6722,6824,6932,7695,7783,7884,8063,8183,8488,8577,8678,8810,8919,9037,9248,9363,9489,9607,9726,9821,9916,9994,10412,10492,10719,10817,10919,11064,11166,11265,11369,11517,11704,11832,12072,12177,13035,13100,13282,13368,13471,13599,13689,14403,14489,14592,14711,15544,15816,15903,16005,16153,16253,16380,16584,16902,17006,17212,17310,17409,17728,17832,17974,18061,18162,18288,18377,18474,18727,18828,19063,19262,19347,19452,19571,19661,19754,19920,20000,20110,20220,20318,20413,20530,20625,20722,21062,21148,21251,21375,21465,21747,21850,22022,22141,22320,22448,22560,22700,22800,22922,23072,23182,65056-65057,65851-65852,66819-66820
+docs/openapi/2027-01.openapi.json
+  s_104cd18e9d1e2a::t_50a1985d4c9c35 414,672,779,865,5378,5462,5563,5688,5789,5889,6013,6113,6214,6314,6441,6573,6935,7016,7118,7226,8037,8146,8247,8426,8546,8951,9050,9151,9283,9392,9510,9721,9836,9972,10090,10209,10304,10399,10477,10943,11047,11304,11402,11504,11649,11751,11850,11954,12102,12186,12192,12196,12290,12426,12530,12635,12745,13015,13120,13239,13356,14244,14309,14491,14577,14680,14808,14898,15686,15772,15882,16000,16119,16952,17298,17395,17498,17646,17746,17873,18077,18395,18499,18705,18803,18902,19221,19325,19491,19578,19679,19805,19894,19991,20244,20345,20446,20579-20606,20789,20921,21016,21208,21293,21398,21517,21607,21660-21669,21710,21876,21956,22066,22176,22274,22369,22486,22581,22678,22951,23081,23205,23344,23600,23686,23789,23913,24003,24285,24388,24560,24679,24858,24986,25098,25238,25338,25460,25610,25720,28492-28496,28503-28510,28514-28521,28538,37921,37923-37934,37939-37946,37948,37986,40972,40974-40985,40990-40997,40999,41031-41035,41058,41064,50770,50772-50783,50788-50795,50797,50843,59887-59908,63047-63048,69210,69212-69223,69228-69235,69237,69633-69657,69694,69713-69714,70018-70044,70047-70049,70440,75827-75834,75839-75846
+docs/package.json
+  s_104cd18e9d1e2a::t_425e25319978a2 17
+docs/pnpm-lock.yaml
+  s_104cd18e9d1e2a::t_dea2885fa26df2 191-192,523-524,528-529,730-731,735-736,1044,1048,1055,1267,1269,1273,1275
+sdk/e2e/harness.py
+  s_104cd18e9d1e2a::t_dcb36f57bb7f85 26-31,35,57,115,117-118,120,177,471-474,476,501-503,506-507
+sdk/e2e/python_client.py
+  s_104cd18e9d1e2a::t_b1eb36a9aca026 48-51
+sdk/e2e/scenarios.py
+  s_104cd18e9d1e2a::t_575f3cfaf12367 8-9,14,231-241,636,639-640,643,646-651,653,656,659,663,670-671
+sdk/e2e/typescript_client.ts
+  s_104cd18e9d1e2a::t_60fe979753d9ae 10,38-39
+sdk/generator/benchmarks/outpost.json
+  s_104cd18e9d1e2a::t_919b7606202191 52-55
+sdk/generator/generator/emitter.py
+  s_104cd18e9d1e2a::t_3c3cf64738a535 135-141
+sdk/generator/python/emitter.py
+  s_104cd18e9d1e2a::t_cbf81acffb6d36 159,202
+sdk/generator/python/template/README.md
+  s_104cd18e9d1e2a::t_afcaa05cfadd32 182,184-201,203,216-217,291
+sdk/generator/python/template/src/polar/actor.py
+  s_104cd18e9d1e2a::t_6a86393ec95977 3,78,80-81
+sdk/generator/python/template/src/polar/base.py
+  s_104cd18e9d1e2a::t_aa666c921e1480 32,472,481,489,499-500,509,529-534,536
+sdk/generator/python/template/src/polar/benefit.py
+  s_104cd18e9d1e2a::t_d8c84e7fe53761 1-16
+sdk/generator/python/template/src/polar/outpost/client.py
+  s_104cd18e9d1e2a::t_bd77944d5c1042 7,55,307-312,316-317,343,356,416-417,522,556,742,751-754,775-786,961-963,1095-1097,1099-1100,1129,1628-1629,1635,1637,1639,1641,1652
+sdk/generator/python/template/src/polar/version/client.py
+  s_104cd18e9d1e2a::t_cab36836487c39 4,61,64,66,68-71,163,165,169-172
+sdk/generator/python/template/tests/benchmarks/__init__.py
+  s_104cd18e9d1e2a::t_c3e18ef8610ddc 18-19
+sdk/generator/python/template/tests/benchmarks/conftest.py
+  s_104cd18e9d1e2a::t_087a31b4cddc8a 75,84-85,138-142,152,159
+sdk/generator/python/template/tests/benchmarks/test_benefit.py
+  s_104cd18e9d1e2a::t_e6766f102ccd9a 7,10,25-30,33,35,38-39
+sdk/generator/python/template/tests/outpost/test_client.py
+  s_104cd18e9d1e2a::t_6f961d02b5efcb 42,4476-4491,4502-4503,4506,4512-4550,4565,4570,4585,4599,4610,4625-4626,4650,4655,4661,4675,4685,4706-4711,4715-4716,4726-4729,4737,4742,4746,4750,4752,4762
+sdk/generator/python/template/tests/test_base.py
+  s_104cd18e9d1e2a::t_10f57c013349d6 33,601,605,618-632,639,643,648,652,654-657,664-665,674,680-682,684,697-698,705-706,715,731-734
+sdk/generator/redis/outpost/apply_grants.lua
+  s_104cd18e9d1e2a::t_0a85a45b021a8d 3-5,18-19
+sdk/generator/redis/outpost/read_grants.lua
+  s_104cd18e9d1e2a::t_2149b3d9782d78 3,5,7-8
+sdk/generator/typescript/emitter.py
+  s_104cd18e9d1e2a::t_9861819e433368 107-111
+sdk/generator/typescript/template/README.md
+  s_104cd18e9d1e2a::t_280ffb5f650bd6 196-197,217,219-241,252-253,275-276
+sdk/generator/typescript/template/src/base.test.ts
+  s_104cd18e9d1e2a::t_aa6d454a1fd23c 38,41,48-57,64,68,73,75-81,85-86,94,98-103,110,115-116,126,129,154,156,158,160
+sdk/generator/typescript/template/src/benefit.ts
+  s_104cd18e9d1e2a::t_5baa68f38aa2f2 1-9
+sdk/generator/typescript/template/src/metering/actor.ts
+  s_104cd18e9d1e2a::t_3c451702f90d44 3,50,52
+sdk/generator/typescript/template/src/metering/client.ts
+  s_104cd18e9d1e2a::t_04829d3bb7b8bf 4,25,41,139,186,189,196,200,247-249,257,265,275-276
+sdk/generator/typescript/template/src/metering/index.ts
+  s_104cd18e9d1e2a::t_e0cd60004bb51c 20
+sdk/generator/typescript/template/src/outpost/benchmark.ts
+  s_104cd18e9d1e2a::t_5e9a3c3e9fa2ad 11-12
+sdk/generator/typescript/template/src/outpost/benefit.bench.ts
+  s_104cd18e9d1e2a::t_ef0643df936c31 3,15,17-18,27-29
+sdk/generator/typescript/template/src/outpost/client.test.ts
+  s_104cd18e9d1e2a::t_a12433f33f916c 97-98,242,379,3019-3045,3121-3122,3126,3128,3132-3133,3139-3141,3145-3147,3151,3155-3156,3159-3160,3166
+sdk/generator/typescript/template/src/outpost/client.ts
+  s_104cd18e9d1e2a::t_e7b3555e484e40 22,121,133,376-377,539,655-656,658,662-663,677-679,807,810,823,908-909,928,941,1315-1316,1321-1324,1328
+sdk/generator/typescript/template/src/outpost/testing.ts
+  s_104cd18e9d1e2a::t_e77b3d7c2aa8c7 59,71
+sdk/generator/typescript/template/src/version/client.ts
+  s_104cd18e9d1e2a::t_6f3e5553abe43a 29,113
+sdk/python/README.md
+  s_104cd18e9d1e2a::t_fe0c8a7dd87b3e 180,182-199,201,214-215,289
+sdk/python/src/polar/actor.py
+  s_104cd18e9d1e2a::t_c216ca4f92673b 3,79,81-82
+sdk/python/src/polar/base.py
+  s_104cd18e9d1e2a::t_4098e5ae1a5443 25,488,497,505,515-516,525,535-543,546-551,553
+sdk/python/src/polar/benefit.py
+  s_104cd18e9d1e2a::t_c2dc44c2024034 1-16
+sdk/python/src/polar/outpost/client.py
+  s_104cd18e9d1e2a::t_fb0ed1a18c4ff6 7,48,709-711,724-725,735,737,739-740,789-794,798-799,825,838,898-899,1004,1038,1226,1235-1238,1261-1272,1451-1453,1589-1591,1593-1594,1623,2133-2134,2140,2145,2147,2149,2160
+sdk/python/src/polar/v2027_01/client.py
+  s_104cd18e9d1e2a::t_b5f7a2c584a3bc 12,115,118,120,122-125,248,250,253,259,262,268,271,277,279-282
+sdk/python/src/polar/v2027_01/services/benefit_grants.py
+  s_104cd18e9d1e2a::t_a78d2781693c38 39,59,85,109,129,155,342,362,388,412,432,458
+sdk/python/tests/benchmarks/__init__.py
+  s_104cd18e9d1e2a::t_48cc470576e36e 18-19
+sdk/python/tests/benchmarks/benchmark.json
+  s_104cd18e9d1e2a::t_22223cfe90143f 52-55
+sdk/python/tests/benchmarks/conftest.py
+  s_104cd18e9d1e2a::t_89132d775ad0e3 75,84-85,138-142,152,159-161
+sdk/python/tests/benchmarks/test_benefit.py
+  s_104cd18e9d1e2a::t_0fcd050b8a935f 7,10,25-30,33,35,38-39
+sdk/python/tests/outpost/test_client.py
+  s_104cd18e9d1e2a::t_004a98b6e009d4 41,4537-4554,4565-4566,4569-4571,4577-4623,4638,4643,4658,4672,4683,4698-4699,4723,4728,4734,4749,4759,4780-4785,4789-4790,4800-4803,4811,4816,4820,4827,4831,4841
+sdk/python/tests/test_base.py
+  s_104cd18e9d1e2a::t_b91fee04c9a302 28,641,645-649,668-682,691,695,700-702,707,711-714,722-723,726-727,739-741,747-749,752,768-769,776-777,786,805-807,810
+sdk/typescript/README.md
+  s_104cd18e9d1e2a::t_1f7ca2d505626e 196-197,217,219-241,252-253,275-276
+sdk/typescript/src/2026-04/client.ts
+  s_104cd18e9d1e2a::t_ae267b970f1c59 55
+sdk/typescript/src/2026-10/client.ts
+  s_104cd18e9d1e2a::t_89b503910c4746 55
+sdk/typescript/src/2027-01/client.ts
+  s_104cd18e9d1e2a::t_c208b1e9142e50 164
+sdk/typescript/src/2027-01/services/benefit_grants.ts
+  s_104cd18e9d1e2a::t_fa5bd721b14123 38,57,98
+sdk/typescript/src/base.test.ts
+  s_104cd18e9d1e2a::t_93a2c146b42640 40,43,52-62,69,73-75,80-84,88,92-97,104-109,118,122-126,129,140,146-147,157,164,188,190,192,194
+sdk/typescript/src/benefit.ts
+  s_104cd18e9d1e2a::t_d6e5979a563916 1-9
+sdk/typescript/src/metering/actor.ts
+  s_104cd18e9d1e2a::t_d30d5d89c3a4c2 1,50,52
+sdk/typescript/src/metering/client.ts
+  s_104cd18e9d1e2a::t_c206ec0e1a98ef 1,32,48,147,194,197,204,208,255-259,271,280,290-296
+sdk/typescript/src/metering/index.ts
+  s_104cd18e9d1e2a::t_beeda627c090ff 15
+sdk/typescript/src/outpost/benchmark.json
+  s_104cd18e9d1e2a::t_6491b8e03e15c5 52-59
+sdk/typescript/src/outpost/benchmark.ts
+  s_104cd18e9d1e2a::t_4d82429802d732 11-12
+sdk/typescript/src/outpost/benefit.bench.ts
+  s_104cd18e9d1e2a::t_9e47077b7758dc 3,15,17-18,27-29
+sdk/typescript/src/outpost/client.test.ts
+  s_104cd18e9d1e2a::t_736ca74030c56e 98-99,244,381,3144-3170,3246-3256,3260,3262,3266-3267,3273-3275,3279-3281,3285,3289-3290,3293-3294,3300
+sdk/typescript/src/outpost/client.ts
+  s_104cd18e9d1e2a::t_001f63d2e9bf12 18,129,141,380-381,537,656-657,659,669-670,686-694,831-836,847,932-933,956,969,1351-1352,1357,1359-1360,1362,1372
+sdk/typescript/src/outpost/scripts.ts
+  s_104cd18e9d1e2a::t_38bdbcd32c3369 4-6,19-20,29,31,33-34
+sdk/typescript/src/outpost/testing.ts
+  s_104cd18e9d1e2a::t_a6779d7e81e6db 59,71
+server/emails/src/components/OrganizationHeader.tsx
+  s_104cd18e9d1e2a::t_c9da193c6eab6d 44,52
+server/emails/src/components/foundation/FooterCustomer.tsx
+  s_104cd18e9d1e2a::t_f5ae5b8b6974d8 30-32
+server/emails/src/emails/customer_session_code.tsx
+  s_104cd18e9d1e2a::t_b1b7b3f2f02853 23,27-30
+server/emails/src/emails/dispute_opened.tsx
+  s_104cd18e9d1e2a::t_1f4aa4d7f96004 1-86
+server/emails/src/emails/dispute_response_reminder.tsx
+  s_104cd18e9d1e2a::t_20fd77d961817d 1-64
+server/emails/src/emails/dispute_status_changed.tsx
+  s_104cd18e9d1e2a::t_28cf33a25687c6 1-84
+server/emails/src/emails/index.ts
+  s_104cd18e9d1e2a::t_2790ddcfca349a 5-7,84-86
+server/emails/src/emails/notification_credits_granted.tsx
+  s_104cd18e9d1e2a::t_cc6ffe476cf475 9,12,17,32
+server/emails/src/emails/seat_invitation.tsx
+  s_104cd18e9d1e2a::t_9b4fcc27ad2bad 21
+server/emails/src/emails/subscription_cancellation.tsx
+  s_104cd18e9d1e2a::t_9bd3c050712d2a 35,37
+server/emails/src/emails/subscription_confirmation.tsx
+  s_104cd18e9d1e2a::t_81ed4eebafe1b2 46,48
+server/emails/src/emails/subscription_cycled.tsx
+  s_104cd18e9d1e2a::t_76effdba61253c 43,45
+server/emails/src/emails/subscription_cycled_after_trial.tsx
+  s_104cd18e9d1e2a::t_223b3f8d4bfed0 43,45
+server/emails/src/emails/subscription_final_invoice.tsx
+  s_104cd18e9d1e2a::t_0b68d870e13334 43,45
+server/emails/src/emails/subscription_past_due.tsx
+  s_104cd18e9d1e2a::t_e16a786acc268a 66,68
+server/emails/src/emails/subscription_paused.tsx
+  s_104cd18e9d1e2a::t_7801734bc56115 40,42
+server/emails/src/emails/subscription_renewal_reminder.tsx
+  s_104cd18e9d1e2a::t_bcf6e5075654fa 36,38
+server/emails/src/emails/subscription_resumed.tsx
+  s_104cd18e9d1e2a::t_c15f81b14e722e 32,34
+server/emails/src/emails/subscription_revoked.tsx
+  s_104cd18e9d1e2a::t_a19afc36fd7447 32,34
+server/emails/src/emails/subscription_trial_conversion_reminder.tsx
+  s_104cd18e9d1e2a::t_50fa3ad44760fd 36,38
+server/emails/src/emails/subscription_trial_payment_method_required.tsx
+  s_104cd18e9d1e2a::t_48867adbad01ec 68,70
+server/emails/src/emails/subscription_uncanceled.tsx
+  s_104cd18e9d1e2a::t_cb6b4a9d64c414 31,33
+server/emails/src/emails/subscription_updated.tsx
+  s_104cd18e9d1e2a::t_d8b1a6d6edd7a4 35,37
+server/emails/src/emails/webhook_endpoint_disabled.tsx
+  s_104cd18e9d1e2a::t_ed004502188b82 21,26
+server/emails/src/index.tsx
+  s_104cd18e9d1e2a::t_bd527366a69fbf 26-29
+server/emails/src/preview.ts
+  s_104cd18e9d1e2a::t_46220b144037f3 11
+server/emails/src/types/openapi.ts
+  s_104cd18e9d1e2a::t_bd3814a2ca9fa4 954-958,1209-1287,1356,1372,1407,1439-1440,1506,1523,2021-2022,2024,2026-2027,2029-2031,2061,2363-2372
+server/migrations/versions/2026-12-09-0900_enforce_merchant_migration_import_scope_not_null.py
+  s_104cd18e9d1e2a::t_71d06e7e3071ce 1-83
+server/migrations/versions/2026-12-09-0901_scope_organization_identifiers_to_platforms.py
+  s_104cd18e9d1e2a::t_5bd24c3435f587 1-92
+server/migrations/versions/2026-12-10-1713_add_gin_index_on_organizations_slug_.py
+  s_104cd18e9d1e2a::t_65264a2c883cbd 1-56
+server/migrations/versions/2026-12-11-0826_let_a_federation_policy_and_an_oauth2_.py
+  s_104cd18e9d1e2a::t_aa99b794477bdb 1-105
+server/packages/sdk/src/polar_sdk/actor.py
+  s_104cd18e9d1e2a::t_31a0e4d068d4e8 3,79,81-82
+server/packages/sdk/src/polar_sdk/base.py
+  s_104cd18e9d1e2a::t_8b029fcb091432 25,488,497,505,515-516,525,535-543,546-551,553
+server/packages/sdk/src/polar_sdk/benefit.py
+  s_104cd18e9d1e2a::t_2a20a5ccc990a5 1-16
+server/packages/sdk/src/polar_sdk/outpost/client.py
+  s_104cd18e9d1e2a::t_bef74513f47c42 7,48,709-711,724-725,735,737,739-740,789-794,798-799,825,838,898-899,1004,1038,1226,1235-1238,1261-1272,1451-1453,1589-1591,1593-1594,1623,2133-2134,2140,2145,2147,2149,2160
+server/packages/sdk/src/polar_sdk/v2027_01/client.py
+  s_104cd18e9d1e2a::t_90e51bf7cd0a2b 12,133,136,138,140-143,266,268,271,277,280,286,289,295,297-300
+server/packages/sdk/src/polar_sdk/v2027_01/services/benefit_grants.py
+  s_104cd18e9d1e2a::t_a44387f5c657b2 39,59,85,109,129,155,342,362,388,412,432,458
+server/polar/account/service.py
+  s_104cd18e9d1e2a::t_0fdced2809c62b 10,20
+server/polar/account_credit/service.py
+  s_104cd18e9d1e2a::t_c7ed5cae4eae7e 68
+server/polar/agent/schemas.py
+  s_104cd18e9d1e2a::t_d078bde3614f27 74-76,78-79
+server/polar/agent/service.py
+  s_104cd18e9d1e2a::t_4599ce2b28e61f 335
+server/polar/api.py
+  s_104cd18e9d1e2a::t_59b41cd405a9ac 30,209-210
+server/polar/app.py
+  s_104cd18e9d1e2a::t_d71d7716034c49 105
+server/polar/auth/factors.py
+  s_104cd18e9d1e2a::t_60e3ff9971e17e 379
+server/polar/auth/helpers.py
+  s_104cd18e9d1e2a::t_c6b566d8509b5f 65
+server/polar/auth/middlewares.py
+  s_104cd18e9d1e2a::t_ff31606e80f565 14-17,37,160,234-243,258,274-278,282-293
+server/polar/auth/models.py
+  s_104cd18e9d1e2a::t_001b787ba6d21a 16,29,31-32,74-79,90-91,125-127,136-141,203,212
+server/polar/auth/scope.py
+  s_104cd18e9d1e2a::t_389b52880c0d34 1,8-9,278-294
+server/polar/authz/dependencies.py
+  s_104cd18e9d1e2a::t_c9010c588d056c 17,33,74,88,91,106,120,157,170,206
+server/polar/authz/policies/__init__.py
+  s_104cd18e9d1e2a::t_cb3d7c919659ff 5,9,28,35-36,43
+server/polar/authz/policies/finance.py
+  s_104cd18e9d1e2a::t_531943731d63e7 1,12,26
+server/polar/authz/policies/members.py
+  s_104cd18e9d1e2a::t_6221dd4c1facef 1,12,26
+server/polar/authz/policies/organization.py
+  s_104cd18e9d1e2a::t_fcdb2cf79621a6 1,12
+server/polar/authz/repository.py
+  s_104cd18e9d1e2a::t_e65c50ac90add7 9,13,78,99,101-108,135,152,157-158,160,162,167-170,176-185
+server/polar/authz/service.py
+  s_104cd18e9d1e2a::t_ad4df0b6bd68b1 8,12,30,44,55,63-70,73,98
+server/polar/authz/types.py
+  s_104cd18e9d1e2a::t_475a6912589d3e 5,17-21
+server/polar/backoffice/.gitignore
+  s_104cd18e9d1e2a::t_d80f723265de2f 5
+server/polar/backoffice/app.py
+  s_104cd18e9d1e2a::t_c73e6cdbd43d6e 3,10,18,57-58
+server/polar/backoffice/benefits/endpoints.py
+  s_104cd18e9d1e2a::t_0659e669a7de72 215
+server/polar/backoffice/command_palette/endpoints.py
+  s_104cd18e9d1e2a::t_219c4ce80a4138 1-254
+server/polar/backoffice/components/__init__.py
+  s_104cd18e9d1e2a::t_d2f126f0ba89af 20,46
+server/polar/backoffice/components/_command_palette.py
+  s_104cd18e9d1e2a::t_2f27aa5dd75855 1-111
+server/polar/backoffice/components/_confirmation_dialog.py
+  s_104cd18e9d1e2a::t_bd782c526bf8be 60-63,83-84
+server/polar/backoffice/components/_datatable.py
+  s_104cd18e9d1e2a::t_d7350b85767f7b 11,22,197-198,207-213,360-365,560,627,641-643,649,652-656,662-667,677-714,747,750,753,783,786,810-811,813,815,823,826,835,846
+server/polar/backoffice/components/_description_list.py
+  s_104cd18e9d1e2a::t_13d18b56939358 309-317
+server/polar/backoffice/components/_evidence_due_label.py
+  s_104cd18e9d1e2a::t_cbe3472904658b 1,5-18,26-30,36-52,55
+server/polar/backoffice/components/_icon.py
+  s_104cd18e9d1e2a::t_716f936a9dab2a 1-9
+server/polar/backoffice/components/_input.py
+  s_104cd18e9d1e2a::t_b195b843dffef9 29,75-78
+server/polar/backoffice/components/_layout.py
+  s_104cd18e9d1e2a::t_69665f0f4fd3fa 2,8-9,12-13,16-28,35-60,96,111,113,118-125,134,140,144,149,152-154,157
+server/polar/backoffice/components/_metric_card.py
+  s_104cd18e9d1e2a::t_fd2a1fc9467442 51-53,82-85
+server/polar/backoffice/components/_modal.py
+  s_104cd18e9d1e2a::t_ee296838d2cbc8 8,29,46
+server/polar/backoffice/components/_navigation.py
+  s_104cd18e9d1e2a::t_73468f7d2c68fd 6-8,26,38,48,57,77,96-97,99,101-102,104-109
+server/polar/backoffice/components/_state.py
+  s_104cd18e9d1e2a::t_9ee7097240fd9a 23,30,39-40
+server/polar/backoffice/components/_tab_nav.py
+  s_104cd18e9d1e2a::t_23c91fd425091b 72-98
+server/polar/backoffice/components/_waiting_on_label.py
+  s_104cd18e9d1e2a::t_40f384d613cb40 1-46
+server/polar/backoffice/customers/endpoints.py
+  s_104cd18e9d1e2a::t_c554226b512212 286,843,847,885,889,996
+server/polar/backoffice/email_logs/endpoints.py
+  s_104cd18e9d1e2a::t_9f775cf61d77ea 184
+server/polar/backoffice/exception_handlers.py
+  s_104cd18e9d1e2a::t_dcc29530540d83 20
+server/polar/backoffice/feedbacks/endpoints.py
+  s_104cd18e9d1e2a::t_a66ce00e9db941 190-200,243
+server/polar/backoffice/files/endpoints.py
+  s_104cd18e9d1e2a::t_2cb1eeefa39afa 204
+server/polar/backoffice/home/bufo.py
+  s_104cd18e9d1e2a::t_1dcb78b0178861 1-67
+server/polar/backoffice/home/endpoints.py
+  s_104cd18e9d1e2a::t_bd82b06affa754 1-416
+server/polar/backoffice/impersonation/endpoints.py
+  s_104cd18e9d1e2a::t_790686b0e8b75e 66,89
+server/polar/backoffice/merchant_migrations/bulk_mappings.py
+  s_104cd18e9d1e2a::t_751de143b06941 1-241
+server/polar/backoffice/merchant_migrations/endpoints.py
+  s_104cd18e9d1e2a::t_7c2d601f066523 5,8,10,17-18,20,26,36-39,57,65,70,77,101-125,142-183,231,238,249-308,314,316,320,322-327,340,343,366,368-379,383-390,404-415,418-419,424-558,657-664,671,686,694,787,846,857,859-862,878-884
+server/polar/backoffice/merchant_migrations/status.py
+  s_104cd18e9d1e2a::t_f9eaefab0f9d9b 139-146,160,164-165,170-173
+server/polar/backoffice/navigation.py
+  s_104cd18e9d1e2a::t_ba6a0f08efea6b 3-14,17-56
+server/polar/backoffice/orders/endpoints.py
+  s_104cd18e9d1e2a::t_8513e2a94d6f67 328,358,367,382
+server/polar/backoffice/organizations_v2/endpoints.py
+  s_104cd18e9d1e2a::t_5895aa316d1a0d 49,51,319,456-529,677,681,683,702,785-791,833-845,900-902,920,955-963,1137,1152-1157,2851-2853,3570-3572,3600,4481,4569
+server/polar/backoffice/organizations_v2/forms.py
+  s_104cd18e9d1e2a::t_845e19b7afba65 2,17,47
+server/polar/backoffice/organizations_v2/orders_import.py
+  s_104cd18e9d1e2a::t_9056256a440370 140,232
+server/polar/backoffice/organizations_v2/views/detail_view.py
+  s_104cd18e9d1e2a::t_3069d477497c22 22,27,139,152,155,165-166,211,232-235,238,241-243,249,262,269,282,285,298,307,309,320,325,327,338,341,343,354,366,379,390,410,413,415,426,429,431,442,445,458,492,504-505,507,520,523,525,536,542,544,555,558,560,571,574,576,587,591,604,607,609,620,639,641,652,656,661,663,674,677-831,844-856,862,867,869,875-903,907,911-912,927,931,934,941,953,965,981,993,996-1001,1003
+server/polar/backoffice/organizations_v2/views/list_view.py
+  s_104cd18e9d1e2a::t_0cdd6fc263c2ac 6,12,42-59,90-130,163,165,181,199-200,229-237,239-240,245,252,254-255,257-259,271-272,290,292-296,298,313-323,330-340,352,370,373-380,392,414-416,557-559,571-572,584,618-633,740-757,869,888,899-900,982-985,1023-1024,1053,1070
+server/polar/backoffice/organizations_v2/views/modals/set_capability_modal.py
+  s_104cd18e9d1e2a::t_da71e9d973e3fe 110-114
+server/polar/backoffice/organizations_v2/views/sections/_shared.py
+  s_104cd18e9d1e2a::t_02bf9b1887ee8e 5,96-104,106-124
+server/polar/backoffice/organizations_v2/views/sections/account_section.py
+  s_104cd18e9d1e2a::t_5145efb181a280 67-69
+server/polar/backoffice/organizations_v2/views/sections/overview_section.py
+  s_104cd18e9d1e2a::t_daba94bd0818ef 5,595-617,621,625,631-646,729,920,927-929,944,948-950
+server/polar/backoffice/organizations_v2/views/sections/payout_account_section.py
+  s_104cd18e9d1e2a::t_ac964abf909789 103-105,161
+server/polar/backoffice/organizations_v2/views/sections/settings_section.py
+  s_104cd18e9d1e2a::t_b68365b9f6f01e 52,58,441
+server/polar/backoffice/organizations_v2/views/sections/support_case_section.py
+  s_104cd18e9d1e2a::t_86f9e643d5968d 8,22,24,26,40-47,107-134,216-217,260,263,268,271-274,276-279,282,284,286-292,295-302,306-307,315,372,375,379,381-383,386,399-420,430-447,460-464,466-469,471,512-513,522-523,550-551,556-557,562-564,566,568-573,575,577-578,584-639,643,698,704-705,709-711,715,735,753-756,759-779,783-785,799-811,813-832,857-861,863-868,870-871,875,877-879,882-890,892-907,909,911-918,921,924-925,927-929,963-975,1080,1111-1113,1124,1155-1158
+server/polar/backoffice/organizations_v2/views/sections/support_cases_list_section.py
+  s_104cd18e9d1e2a::t_4a6261831a49a6 63,68,91-94
+server/polar/backoffice/organizations_v2/views/sections/team_section.py
+  s_104cd18e9d1e2a::t_cb7b84b7bcdc57 119-122
+server/polar/backoffice/package.json
+  s_104cd18e9d1e2a::t_5f203b64e47af3 7,12-13,17
+server/polar/backoffice/payout_accounts/endpoints.py
+  s_104cd18e9d1e2a::t_0a1198f3a61863 173,260-262
+server/polar/backoffice/payouts/endpoints.py
+  s_104cd18e9d1e2a::t_2d2541ea77df65 311,758
+server/polar/backoffice/pnpm-lock.yaml
+  s_104cd18e9d1e2a::t_cba88d0dd7c77a 172-177,187-189,374-379,585-587,849-852,1016-1017
+server/polar/backoffice/products/endpoints.py
+  s_104cd18e9d1e2a::t_f41d1f535a23ad 199
+server/polar/backoffice/scripts.mjs
+  s_104cd18e9d1e2a::t_fc7bdf37fcf5a4 4-5,9-14,70-172
+server/polar/backoffice/styles.css
+  s_104cd18e9d1e2a::t_39d27abddc67eb 4-60,62-383
+server/polar/backoffice/subscriptions/endpoints.py
+  s_104cd18e9d1e2a::t_df3d61d7764d40 419,587,598,641
+server/polar/backoffice/support_cases/endpoints.py
+  s_104cd18e9d1e2a::t_9468b225738dda 9,11,14,18,20,31,39,44,46,52-53,55-56,59,65-70,73-74,80-86,89,91-95,97,100,106-108,114-138,147-216,218-240,243-245,247,251,253-254,263,273-279,287,292-293,298,300-303,306,309-334,344-345,474-475,478,481,484-486,488,490-525,530-531,534,542,547,550,611-613,631-634,639-644,658-660,664-677,679-685,687-696,708,710-717,719
+server/polar/backoffice/support_cases/queries.py
+  s_104cd18e9d1e2a::t_8b36621820fc32 10,17,30-31,43,53,65-67,75-80,134,165-188,196-197,206-226
+server/polar/backoffice/users/endpoints.py
+  s_104cd18e9d1e2a::t_eb1ece95e1371c 374-375,707-709
+server/polar/backoffice/webhooks/endpoints.py
+  s_104cd18e9d1e2a::t_bba028e5fc0445 89,127
+server/polar/benefit/auth.py
+  s_104cd18e9d1e2a::t_326713c7379e96 6,14,17,24,27,37,40,44,48,57,60
+server/polar/benefit/grant/endpoints.py
+  s_104cd18e9d1e2a::t_114df03e7bfa9e 127
+server/polar/benefit/grant/service.py
+  s_104cd18e9d1e2a::t_4798ad5878f00d 34,78,210,238,319,325,361-363,509,930-935,966
+server/polar/benefit/repository.py
+  s_104cd18e9d1e2a::t_88ef3bfcd1dd07 172-181
+server/polar/benefit/schemas.py
+  s_104cd18e9d1e2a::t_fcc7bc3c467501 309-311
+server/polar/benefit/service.py
+  s_104cd18e9d1e2a::t_c4952228212bdb 25,30,46,126,145,255,270,357-361,375,387,405
+server/polar/benefit/strategies/base/service.py
+  s_104cd18e9d1e2a::t_2083de64955c7b 5,173,215
+server/polar/benefit/strategies/custom/service.py
+  s_104cd18e9d1e2a::t_5fcf07807216cb 4,46,57
+server/polar/benefit/strategies/discord/service.py
+  s_104cd18e9d1e2a::t_7ec59f925c8564 17,148,215
+server/polar/benefit/strategies/downloadables/service.py
+  s_104cd18e9d1e2a::t_5054020141416d 15,132,152
+server/polar/benefit/strategies/feature_flag/service.py
+  s_104cd18e9d1e2a::t_d8b559f401872f 4,48,59
+server/polar/benefit/strategies/github_repository/service.py
+  s_104cd18e9d1e2a::t_2c427d78d6395f 20,189,271,326-339,344
+server/polar/benefit/strategies/license_keys/service.py
+  s_104cd18e9d1e2a::t_b8b3fc3ea10b50 9,85,121
+server/polar/benefit/strategies/meter_credit/properties.py
+  s_104cd18e9d1e2a::t_778dcc209cc1c3 1-2,10
+server/polar/benefit/strategies/meter_credit/schemas.py
+  s_104cd18e9d1e2a::t_0625029bcf0929 8,10,29,40,51
+server/polar/benefit/strategies/meter_credit/service.py
+  s_104cd18e9d1e2a::t_5ec26fe2ec9574 3,14,16-20,46-51,56,88,111-116,121,132,190-225
+server/polar/benefit/strategies/slack_shared_channel/service.py
+  s_104cd18e9d1e2a::t_97498625e240ca 18,60,223,306
+server/polar/benefit/tasks.py
+  s_104cd18e9d1e2a::t_861dcd1cd9acb5 90-95
+server/polar/catalog/auth.py
+  s_104cd18e9d1e2a::t_2bd703e260ecf3 6,11,13-15,19,22,27,30
+server/polar/catalog/service.py
+  s_104cd18e9d1e2a::t_e625f5f7b0c9c5 38,362,391,446,520,536,571,1051
+server/polar/catalog_migration/schemas.py
+  s_104cd18e9d1e2a::t_5f7a14f4b8f741 88-90
+server/polar/catalog_migration/service.py
+  s_104cd18e9d1e2a::t_66d06551ab901a 19,60,84,180,202,259-260,339-340,342-344,347-349,366-372
+server/polar/checkout/auth.py
+  s_104cd18e9d1e2a::t_27d4ee8544f935 8,16,19,24,27
+server/polar/checkout/schemas.py
+  s_104cd18e9d1e2a::t_a432085d5bb02e 806-808
+server/polar/checkout/service.py
+  s_104cd18e9d1e2a::t_277fea6eeeb6fc 90,310,374,410,1944,2048,2127,2139,2290
+server/polar/checkout_link/auth.py
+  s_104cd18e9d1e2a::t_75269288f8a75e 8,16,19,26,29
+server/polar/checkout_link/service.py
+  s_104cd18e9d1e2a::t_205668c4dd8631 31,56,114,134,197,299,311,385
+server/polar/cli/auth.py
+  s_104cd18e9d1e2a::t_63e75e87b1206e 6,14,16
+server/polar/cli/service.py
+  s_104cd18e9d1e2a::t_55cfb7a3a9b894 27
+server/polar/credit_note/generator.py
+  s_104cd18e9d1e2a::t_1fbc663ada0e3b 98
+server/polar/custom_field/auth.py
+  s_104cd18e9d1e2a::t_e39b7700750a10 8,16,19,26,29
+server/polar/custom_field/service.py
+  s_104cd18e9d1e2a::t_2392b440bda451 20-27,40,65,118,131,175,258,293,302
+server/polar/customer/auth.py
+  s_104cd18e9d1e2a::t_04c96dedefb296 8,16,18-20,26,28-30
+server/polar/customer/repository.py
+  s_104cd18e9d1e2a::t_cdf77043029a21 3,8,14,17-18,40,42,50,56-59,286-301,310-311,313-317,324-332,334-344,374-390,392-393
+server/polar/customer/service.py
+  s_104cd18e9d1e2a::t_f050bdb4020396 49,89,140,177,198,215,236
+server/polar/customer_email_update/service.py
+  s_104cd18e9d1e2a::t_896108f8e8fc22 101,170
+server/polar/customer_meter/auth.py
+  s_104cd18e9d1e2a::t_7ac55e6e9da5ef 8,15,22,26,30
+server/polar/customer_meter/repository.py
+  s_104cd18e9d1e2a::t_861c27526c68b9 261-262,320-322
+server/polar/customer_meter/service.py
+  s_104cd18e9d1e2a::t_3a55f3ca37446e 53,80-110,116,167,360-364,388,522,587,662-690,708-709
+server/polar/customer_portal/repository/downloadable.py
+  s_104cd18e9d1e2a::t_1cea211f259d53 1,6,53-67
+server/polar/customer_portal/service/customer_session.py
+  s_104cd18e9d1e2a::t_ababe77577e764 144
+server/polar/customer_portal/service/organization.py
+  s_104cd18e9d1e2a::t_004ec4c58a5f88 18
+server/polar/customer_seat/auth.py
+  s_104cd18e9d1e2a::t_7de0399e5d30ee 6,13,15,21,23
+server/polar/customer_seat/schemas.py
+  s_104cd18e9d1e2a::t_b3446ff2d232aa 12,172-177
+server/polar/customer_seat/service.py
+  s_104cd18e9d1e2a::t_19d96df3e6f88c 27,595
+server/polar/customer_session/auth.py
+  s_104cd18e9d1e2a::t_b25af43b8caecc 8,15,18
+server/polar/customer_session/endpoints.py
+  s_104cd18e9d1e2a::t_b6b81d4cb1a44e 3,5,9,53-82
+server/polar/customer_session/service.py
+  s_104cd18e9d1e2a::t_95e48009787441 21,23,49,53-54,66
+server/polar/declarative_config/auth.py
+  s_104cd18e9d1e2a::t_e038612a12136f 8,21,23-25,29,31-33,37,40-41
+server/polar/declarative_config/benefits.py
+  s_104cd18e9d1e2a::t_69442dc202b84e 44
+server/polar/declarative_config/schemas.py
+  s_104cd18e9d1e2a::t_56e58dc32c70ce 182-188,1086
+server/polar/declarative_config/service.py
+  s_104cd18e9d1e2a::t_1d3079a68ea65f 38,115,128,142,309,364,464,689,802,915,961,1019,1151,1243
+server/polar/declarative_config/validation.py
+  s_104cd18e9d1e2a::t_546b0864d00a73 843,976,979-980,985-994,1003-1005,1429
+server/polar/discount/auth.py
+  s_104cd18e9d1e2a::t_aa44f2c613f97a 8,16,19,26,29
+server/polar/discount/service.py
+  s_104cd18e9d1e2a::t_5f09844ae5ebb4 12-19,44,85,127,140,242,373,621,625
+server/polar/dispute/auth.py
+  s_104cd18e9d1e2a::t_05d17463c6372c 6,11,13-15,19,21-23
+server/polar/dispute/evidence_pack.py
+  s_104cd18e9d1e2a::t_d8733172861337 1-218
+server/polar/dispute/repository.py
+  s_104cd18e9d1e2a::t_62f9a79a168c6a 10,20-25,29,190-239
+server/polar/dispute/service.py
+  s_104cd18e9d1e2a::t_0498f61c76d49f 4,30,53,64-72,104,140,331,360-373
+server/polar/dispute/tasks.py
+  s_104cd18e9d1e2a::t_d669009eef371b 2-3,5,7-23,25-27,29,32,35-37,39,44-47,50,58-60,62-67,131-442
+server/polar/email/deduplication.py
+  s_104cd18e9d1e2a::t_73cd2fd360edd6 44-57
+server/polar/email/schemas.py
+  s_104cd18e9d1e2a::t_c41adc20674d70 47-49,260-305,748-750
+server/polar/email/sender.py
+  s_104cd18e9d1e2a::t_9c89e3b7e6e15f 50-65,184-188,195-196,198-203
+server/polar/email/tasks.py
+  s_104cd18e9d1e2a::t_b790450d2633de 17,122-125
+server/polar/event/auth.py
+  s_104cd18e9d1e2a::t_7f4eca14efb065 10,15,24,26,33,36,43,45-47,52-56,65
+server/polar/event/service.py
+  s_104cd18e9d1e2a::t_a9a7d01427a2c6 16-22,33-37,60,132,276,328,513,558,653,719,825,897,1013,1051,1135-1137,1460-1488,1494,1511,1539-1543,1580,1590-1594,1632,1642-1646,1682
+server/polar/event/system.py
+  s_104cd18e9d1e2a::t_3f8580cd0f0ab2 118
+server/polar/event_type/auth.py
+  s_104cd18e9d1e2a::t_5eb1921fbe04e7 8,16,18-20,24,26-28
+server/polar/event_type/service.py
+  s_104cd18e9d1e2a::t_746a6ae8169e44 23,32,47,212
+server/polar/federation_policy/endpoints.py
+  s_104cd18e9d1e2a::t_98c194dc6ec39c 1-157
+server/polar/federation_policy/repository.py
+  s_104cd18e9d1e2a::t_3de7b93d74fd6b 1-121
+server/polar/federation_policy/schemas.py
+  s_104cd18e9d1e2a::t_d393c98fe695ff 1-49
+server/polar/federation_policy/service.py
+  s_104cd18e9d1e2a::t_4ff16487a81acc 1-132
+server/polar/feedback/schemas.py
+  s_104cd18e9d1e2a::t_2193d20f3b107e 12
+server/polar/file/auth.py
+  s_104cd18e9d1e2a::t_38e73abe349bca 6,14,16-18,24,26-28
+server/polar/file/service.py
+  s_104cd18e9d1e2a::t_32f0429ad11f34 18,52,81,270-271
+server/polar/integrations/plain/service.py
+  s_104cd18e9d1e2a::t_6f344b5ecdd276 103-104,237-271,338,342,361,614,619,686,975,996,1218,1227-1231,1233-1234,1236-1237,1495-1503,1508-1509,1859
+server/polar/integrations/polar/client.py
+  s_104cd18e9d1e2a::t_f1ea58477e4252 172,194
+server/polar/integrations/polar/service.py
+  s_104cd18e9d1e2a::t_91241e30e46806 121
+server/polar/integrations/polar/tasks.py
+  s_104cd18e9d1e2a::t_ab89f65525510c 49
+server/polar/integrations/slack/auth.py
+  s_104cd18e9d1e2a::t_fdd1d109f246ec 6,11,14,19,22
+server/polar/integrations/slack/client.py
+  s_104cd18e9d1e2a::t_28d27286f9a181 191-202
+server/polar/invoice/generator.py
+  s_104cd18e9d1e2a::t_55826ba9aebb9f 256
+server/polar/invoice/service.py
+  s_104cd18e9d1e2a::t_bd9daa56e59eb7 59
+server/polar/kit/http.py
+  s_104cd18e9d1e2a::t_32d0b174f7f769 308
+server/polar/license_key/auth.py
+  s_104cd18e9d1e2a::t_966012597e14b7 6,10,17,23,29
+server/polar/license_key/repository.py
+  s_104cd18e9d1e2a::t_9c086542cfec8b 107-119
+server/polar/license_key/service.py
+  s_104cd18e9d1e2a::t_b1a4dad399a58c 28,74,107
+server/polar/mcp_event/service.py
+  s_104cd18e9d1e2a::t_bad48dc5cc7e44 19,49,96,119
+server/polar/member/auth.py
+  s_104cd18e9d1e2a::t_de1cfd78333835 8,16,18-20,26,28-30
+server/polar/member/service.py
+  s_104cd18e9d1e2a::t_015f02190506cd 13,58,90,185,199,212,665
+server/polar/merchant_migration/adapters/lemon_squeezy.py
+  s_104cd18e9d1e2a::t_4d97c9880b2f84 20,27,58-59,65-67,115,126,134-142,168,185-186,189,193-207,284-287,290,322,324,326-327,332-363,382-421,423-427,464-468,537,548-556,561-568,577,599-600,639,644,697,699-705,708-713,716-717,720-725,833-835,912-913,915-945,1010,1084,1088,1140,1143,1256-1277
+server/polar/merchant_migration/auth.py
+  s_104cd18e9d1e2a::t_1235f307b38c17 6,11,14,19,22
+server/polar/merchant_migration/benefits.py
+  s_104cd18e9d1e2a::t_ea3740f2187054 64,200-205,207-208,210-233,262-267,306-308,317,320,322-327,330-339,360-381,392-398,592,595-613
+server/polar/merchant_migration/canonical.py
+  s_104cd18e9d1e2a::t_c6686222897b8c 340-341,771
+server/polar/merchant_migration/cards.py
+  s_104cd18e9d1e2a::t_a57f662ae36e6a 24,60-66,82,102,127-129,143-153,158,164-172,239,242-269
+server/polar/merchant_migration/cutover.py
+  s_104cd18e9d1e2a::t_490996f9360402 105-113,834-840
+server/polar/merchant_migration/importer.py
+  s_104cd18e9d1e2a::t_05e74f40a0caf1 30,398,1013-1016,1018,1020
+server/polar/merchant_migration/pan_transfer.py
+  s_104cd18e9d1e2a::t_ff4665b352c8e7 105-154,477-515
+server/polar/merchant_migration/precheck.py
+  s_104cd18e9d1e2a::t_82bebc1001ac93 15,19,33,126,173-181,952-962,1140-1142,1186-1188,1495,1504,1526-1538,1618-1621,1631-1647,2001-2045
+server/polar/merchant_migration/repository.py
+  s_104cd18e9d1e2a::t_330573ee9873bb 8,11,13,15-17,31-38,55,164,167,183,212-237,254-262,605-672
+server/polar/merchant_migration/schemas.py
+  s_104cd18e9d1e2a::t_71d91643b0787c 29,238-257
+server/polar/merchant_migration/service.py
+  s_104cd18e9d1e2a::t_f2944103f8b80f 3,16,39,85,178-180,461-476,636,648,666,813,957,995,1132,1196,1386,1402,1418,1486,1557,1653-1656,1663,1669,1705-1725,1727,1732,1734-1758,1762-1876,1881,2015,2024,2201-2209,2506,2542,2563,2634,2849,2965
+server/polar/merchant_migration/slack.py
+  s_104cd18e9d1e2a::t_fe55709c94f02a 47-48,62
+server/polar/meter/auth.py
+  s_104cd18e9d1e2a::t_23d77de44086e3 8,16,18-20,26,28-30
+server/polar/meter/service.py
+  s_104cd18e9d1e2a::t_6dda77703f8999 58,114,174,191,218,239,340
+server/polar/metrics/auth.py
+  s_104cd18e9d1e2a::t_957080de27c3f8 6,11,13-15,19,21-23
+server/polar/metrics/queries.py
+  s_104cd18e9d1e2a::t_79aff1a18c3e1f 28,41,88,101,110,144,338,349,388,435,507,570,675,684,715,747
+server/polar/metrics/service.py
+  s_104cd18e9d1e2a::t_c1bb5ded84090e 26,116,134,149,175,188,199,396,476,495,515
+server/polar/models/checkout.py
+  s_104cd18e9d1e2a::t_ff4cb70c8a69c2 585
+server/polar/models/federation_policy.py
+  s_104cd18e9d1e2a::t_d7808aebcf37a9 4,7,13,28-40,48-53,57,60-67
+server/polar/models/merchant_migration.py
+  s_104cd18e9d1e2a::t_1538e87baebd23 110,112
+server/polar/models/oauth2_token.py
+  s_104cd18e9d1e2a::t_14432d38a1afb0 5,15,39-45
+server/polar/models/order_item.py
+  s_104cd18e9d1e2a::t_ee0a2150ab2d8d 135
+server/polar/models/organization.py
+  s_104cd18e9d1e2a::t_19b62f8e70ea42 64,75-79,571-586,622-627,630-631,635-643,827-830,912,917-921,1002-1022,1025-1026,1031,1165-1168,1182-1184,1186,1188
+server/polar/models/platform.py
+  s_104cd18e9d1e2a::t_418ab28e751b3a 11-14
+server/polar/notifications/notification.py
+  s_104cd18e9d1e2a::t_f058168bf9b89c 8,65,107,129,166,179-185,272,281,295
+server/polar/oauth2/constants.py
+  s_104cd18e9d1e2a::t_4534380d2bfda3 6,14,16-17
+server/polar/oauth2/grants/authorization_code.py
+  s_104cd18e9d1e2a::t_232418295dc0ce 286
+server/polar/oauth2/grants/token_exchange.py
+  s_104cd18e9d1e2a::t_8ffa48596dc290 4,19-23,25,32-33,129,131,140,163-164,167-188,191-192,201-228,233,235-236
+server/polar/oauth2/grants/web.py
+  s_104cd18e9d1e2a::t_a10a05998711ee 72
+server/polar/oauth2/repository.py
+  s_104cd18e9d1e2a::t_d4fbdec5f4f99e 6,223-237
+server/polar/oauth2/schemas.py
+  s_104cd18e9d1e2a::t_a95658586828aa 25-27,102-104,106-107
+server/polar/oauth2/sub_type.py
+  s_104cd18e9d1e2a::t_fc2108b8da3531 13,20,26-30,37,56-61,86-90,92-93,100-101,111,118-119
+server/polar/oauth2/userinfo.py
+  s_104cd18e9d1e2a::t_561d49d3bad086 7-13,27,29
+server/polar/observability/invariants/service.py
+  s_104cd18e9d1e2a::t_e7a482cf3ee780 3-4,7,11,14,24-25,37-61,63-71,77,111-126,129-150,185,187,193-224,228,235,237,239-246,249,253,259-260,265-291
+server/polar/order/auth.py
+  s_104cd18e9d1e2a::t_6172c4a7d4d6ea 13,21,23-25,31,33-35,44
+server/polar/order/export.py
+  s_104cd18e9d1e2a::t_7231092f84fe51 16,126
+server/polar/order/repository.py
+  s_104cd18e9d1e2a::t_f1bfda6e297d09 28,56,286-300,333,347,561-562,566
+server/polar/order/service.py
+  s_104cd18e9d1e2a::t_66a918de815a3c 86,425,537,2281,2560,2922-2923,2962
+server/polar/organization/auth.py
+  s_104cd18e9d1e2a::t_29ae8dae25bd64 6,12,19,36-47,49-50,54,58
+server/polar/organization/endpoints.py
+  s_104cd18e9d1e2a::t_79838deea47454 438,754,756,760
+server/polar/organization/legacy_schemas.py
+  s_104cd18e9d1e2a::t_9889dfe3fb072d 6,10
+server/polar/organization/repository.py
+  s_104cd18e9d1e2a::t_9f620e2389da3a 196-200,203,216,232,238-243,245-246,248,399,401-406
+server/polar/organization/resolver.py
+  s_104cd18e9d1e2a::t_33053916d36a1b 8,26
+server/polar/organization/schemas.py
+  s_104cd18e9d1e2a::t_3af1b155783b24 14,36-42,148-154,475-488,490-491,493-494,496-512,533,542,618-619,672-677,708,788-809,816-821,852-857
+server/polar/organization/service.py
+  s_104cd18e9d1e2a::t_0b099cb8928d6f 21,60,362-376,418,428-430,433-435,446,454-456,504,511-516,518-528,530-534,549-550,558-563,569-571,577-579,583-585,608-635,642,792,1127,2312
+server/polar/organization/tasks.py
+  s_104cd18e9d1e2a::t_f825813bfacc55 146,151
+server/polar/organization_access_token/service.py
+  s_104cd18e9d1e2a::t_b1ddd90eb34431 15,157,194
+server/polar/organization_domain/service.py
+  s_104cd18e9d1e2a::t_932d91e1be6ea3 367-370,378
+server/polar/organization_email/service.py
+  s_104cd18e9d1e2a::t_6e4f4873282142 118,122
+server/polar/organization_review/analyzer.py
+  s_104cd18e9d1e2a::t_3917fe8787f7eb 69,770,803-806,1147-1149
+server/polar/organization_review/collectors/organization.py
+  s_104cd18e9d1e2a::t_c5ae7cb2433ff2 17
+server/polar/organization_review/schemas.py
+  s_104cd18e9d1e2a::t_2547fea9caa92f 241-242,333
+server/polar/outpost/auth.py
+  s_104cd18e9d1e2a::t_99a5f7e4bf3b87 6-7,9-11,13-14,17-18,22-42
+server/polar/outpost/endpoints.py
+  s_104cd18e9d1e2a::t_80b3f0cb9ae192 14,32,43,59,63,69,75,82,87,98,105,110,114,125,129
+server/polar/outpost/schemas.py
+  s_104cd18e9d1e2a::t_b5f529d22cc4ec 15,125-130,134-135
+server/polar/outpost/service.py
+  s_104cd18e9d1e2a::t_d80ed6f3a8cf97 21,281-283
+server/polar/payment/auth.py
+  s_104cd18e9d1e2a::t_e94802c43d12b4 8,15,17-19
+server/polar/payment/service.py
+  s_104cd18e9d1e2a::t_047cb510dd3fc9 15,40,101
+server/polar/payout_account/schemas.py
+  s_104cd18e9d1e2a::t_6685b2853747ab 152
+server/polar/payout_account/service.py
+  s_104cd18e9d1e2a::t_1b6c41bdf4f8b0 155
+server/polar/product/auth.py
+  s_104cd18e9d1e2a::t_21043a9e3ad070 6,14,17,24,27
+server/polar/product/repository.py
+  s_104cd18e9d1e2a::t_aa6560977e0599 390-393
+server/polar/product/service.py
+  s_104cd18e9d1e2a::t_32c1b2bcf77658 46,114,210,227,360,498,724,827,850
+server/polar/receipt/generator.py
+  s_104cd18e9d1e2a::t_fd1e25026acc13 127
+server/polar/receipt/service.py
+  s_104cd18e9d1e2a::t_9706b160a0fc8f 4,122-129
+server/polar/reducer/tasks.py
+  s_104cd18e9d1e2a::t_b97b5e3d1003b4 13-14,20,60-67
+server/polar/refund/auth.py
+  s_104cd18e9d1e2a::t_be358718f2183f 6,10,17,23,29
+server/polar/refund/repository.py
+  s_104cd18e9d1e2a::t_b74f5efa62c555 30-41
+server/polar/refund/service.py
+  s_104cd18e9d1e2a::t_3a056229320756 32,134,191,405-409,426-429,436-485
+server/polar/startup_program/service.py
+  s_104cd18e9d1e2a::t_088414efaa72ec 307-308,315,326
+server/polar/subscription/auth.py
+  s_104cd18e9d1e2a::t_6b1fa72a5a592f 6,14,17,25,28
+server/polar/subscription/export.py
+  s_104cd18e9d1e2a::t_3485ffe8ff9cee 16,164
+server/polar/subscription/repository.py
+  s_104cd18e9d1e2a::t_38cba3051898f4 32,59,330-352,707,724,755-756,760,1286-1301
+server/polar/subscription/service.py
+  s_104cd18e9d1e2a::t_d7302bd3cb34d5 4,38,104,642,768,789,936,1414,1474,1528,1556-1567,1600-1602,1607-1636,1832,1845-1846,1889,1894-1963,1976,1984-1985,1997-2003,2049-2066,2187-2189,4873-4874,4899-4900,4931-4932
+server/polar/subscription/tasks.py
+  s_104cd18e9d1e2a::t_e0b629f1d6e820 108-110
+server/polar/subscription/update.py
+  s_104cd18e9d1e2a::t_9b73437500454b 31,78,136,384
+server/polar/support_case/auth.py
+  s_104cd18e9d1e2a::t_70d21510785fbf 6,11,14
+server/polar/support_case/pdf.py
+  s_104cd18e9d1e2a::t_5264160545b8a1 63-64
+server/polar/support_case/repository.py
+  s_104cd18e9d1e2a::t_f0905dae8f7e5b 9-17,65,73
+server/polar/support_case/service.py
+  s_104cd18e9d1e2a::t_46789b7945288c 11,62,77
+server/polar/support_case/tasks.py
+  s_104cd18e9d1e2a::t_df1ae3e265681c 2,26,67-68,107,114,134-170,178,181-184,226-227,229-239
+server/polar/tax/auth.py
+  s_104cd18e9d1e2a::t_ea4f8ccc4a1c4d 6,11,13
+server/polar/tax/calculation/__init__.py
+  s_104cd18e9d1e2a::t_788e0c3d4db5c2 265-272
+server/polar/tax/calculation/base.py
+  s_104cd18e9d1e2a::t_e1b307f5bae82d 214-217
+server/polar/tax/calculation/numeral.py
+  s_104cd18e9d1e2a::t_7265e7214f23ce 412-423
+server/polar/tax/calculation/stripe.py
+  s_104cd18e9d1e2a::t_f185e370393487 271-274
+server/polar/tax/service.py
+  s_104cd18e9d1e2a::t_99896592633161 5,21,57,86
+server/polar/transaction/schemas.py
+  s_104cd18e9d1e2a::t_1135d859577504 23-24
+server/polar/user/endpoints.py
+  s_104cd18e9d1e2a::t_6bd4c07fd28517 93,95
+server/polar/user/schemas.py
+  s_104cd18e9d1e2a::t_84c7646b7bba8d 34-39,154-155
+server/polar/user_organization/service.py
+  s_104cd18e9d1e2a::t_f6c24310a77f95 10,144-154
+server/polar/wallet/auth.py
+  s_104cd18e9d1e2a::t_a2e2afff66091d 6,11,13-15
+server/polar/wallet/service.py
+  s_104cd18e9d1e2a::t_894ffb3590b072 8,21,57
+server/polar/webhook/auth.py
+  s_104cd18e9d1e2a::t_4e06d088a736bd 6,14,16-18,24,26-28
+server/polar/webhook/service.py
+  s_104cd18e9d1e2a::t_1b00bc62a14ee7 46,125,154,169,212,255,279,292,379,505-507,526
+server/polar/webhook/webhooks.py
+  s_104cd18e9d1e2a::t_05e7c4cf00e529 212,237-239,481,512,603,637,677,705,1533,1553,1583,1603
+server/scripts/assign_organization_owner.py
+  s_104cd18e9d1e2a::t_751023e93a2851 119-121,206
+server/scripts/audit_github_repository_benefits.py
+  s_104cd18e9d1e2a::t_898c4f64a884d9 107,173,177,230,232
+server/scripts/audit_webhook_signing_secrets.py
+  s_104cd18e9d1e2a::t_9984932ba09ef4 48,109,136
+server/scripts/backfill_payment_method_domains.py
+  s_104cd18e9d1e2a::t_32654f431393d5 56-58
+server/scripts/backfill_plain_thread_tenants.py
+  s_104cd18e9d1e2a::t_e0bf8764de71df 108
+server/scripts/e2e_setup.py
+  s_104cd18e9d1e2a::t_2b1f62e82c17ff 62-66,70,77-83,126
+server/scripts/enable_payments.py
+  s_104cd18e9d1e2a::t_39cd215336ba51 34-36,95-97
+server/scripts/loadtest_setup.py
+  s_104cd18e9d1e2a::t_b67438dd8f2319 64,163
+server/scripts/move_subscription_to_team_customer.py
+  s_104cd18e9d1e2a::t_72537bdc7db53c 1-652
+server/scripts/prefix_letterless_organization_slugs.py
+  s_104cd18e9d1e2a::t_d397fb3c8b53b9 45,52-53
+server/scripts/reject_denied_orgs_stripe_accounts.py
+  s_104cd18e9d1e2a::t_8ef9669fb1c2e7 111,125,197-201,203,214,219,223-224
+server/scripts/reset_organizations_for_review.py
+  s_104cd18e9d1e2a::t_cd257377b59bac 82,90
+server/scripts/reset_unconfigured_grandfathered_orgs.py
+  s_104cd18e9d1e2a::t_8937751e611b4c 192
+server/scripts/review_grandfathered_orgs.py
+  s_104cd18e9d1e2a::t_8395ce359353a3 193
+server/scripts/revoke_benefits_regranted_after_refund.py
+  s_104cd18e9d1e2a::t_7f718d22de715b 27,53,65,77,80,107
+server/scripts/seeds_load.py
+  s_104cd18e9d1e2a::t_8fa00eebba6725 316,1162-1164,1176,1213,1244,1253-1256,1339,1354,2350-2351,2358-2362,2427,2480-2482,2546-2548,3129-3132,3297,3315-3319,3329-3331
+server/scripts/snooze_stale_reviews.py
+  s_104cd18e9d1e2a::t_3ba76634819ad1 84
+server/scripts/soft_delete_overdue_metered_billing_entries.py
+  s_104cd18e9d1e2a::t_09e491ca038422 129,135,139,143-146,148-151
+server/scripts/unbind_customers_awaiting_stripe_copy.py
+  s_104cd18e9d1e2a::t_9b6c482bc12ab3 1-143
+server/scripts/write_balance_credit_order_event.py
+  s_104cd18e9d1e2a::t_e254cf6b80618a 84
+server/tests/agent/test_endpoints.py
+  s_104cd18e9d1e2a::t_9b979e7ede82bd 273
+server/tests/auth/sso/test_endpoints.py
+  s_104cd18e9d1e2a::t_838b12af8cd831 63,77,93,106
+server/tests/auth/sso/test_flow.py
+  s_104cd18e9d1e2a::t_2741a81c54612f 163,178
+server/tests/auth/test_factors.py
+  s_104cd18e9d1e2a::t_e7c1c220991fde 85,105,132,157
+server/tests/auth/test_middlewares.py
+  s_104cd18e9d1e2a::t_1c6909bdef279f 38,95,120-122,610-691
+server/tests/authz/test_endpoints.py
+  s_104cd18e9d1e2a::t_7d2a93af9de7b8 109-124
+server/tests/authz/test_service.py
+  s_104cd18e9d1e2a::t_ae32e57789145a 10-17,108-148
+server/tests/backoffice/command_palette/test_endpoints.py
+  s_104cd18e9d1e2a::t_02d1c41392a410 1-92
+server/tests/backoffice/components/test_evidence_due_label.py
+  s_104cd18e9d1e2a::t_81ab1b97b9d337 5,10,43-45,47-51
+server/tests/backoffice/home/test_endpoints.py
+  s_104cd18e9d1e2a::t_3440b71fe41deb 1-100
+server/tests/backoffice/merchant_migrations/test_endpoints.py
+  s_104cd18e9d1e2a::t_8e8ca32ed8a60a 7,15,31-34,45-49,149,171-196,215,248,288-389,552-566,569,577,592,782-785,815-855,876-1164
+server/tests/backoffice/merchant_migrations/test_status.py
+  s_104cd18e9d1e2a::t_e12a6ae27ab328 134-135,231,239-260
+server/tests/backoffice/organizations_v2/test_endpoints.py
+  s_104cd18e9d1e2a::t_e599973bfe71f7 4,27,566-580,970-1093,1110,1118,1123
+server/tests/backoffice/organizations_v2/test_support_case_section.py
+  s_104cd18e9d1e2a::t_17dad7c8555bfe 9,12-13,41,44,72,103-105
+server/tests/backoffice/support_cases/test_endpoints.py
+  s_104cd18e9d1e2a::t_7247c12ed6d213 1-160
+server/tests/backoffice/support_cases/test_queries.py
+  s_104cd18e9d1e2a::t_f18e3607ad3d41 326,331-453
+server/tests/backoffice/test_layout.py
+  s_104cd18e9d1e2a::t_3874cffe2e8eed 61
+server/tests/benefit/grant/test_endpoints.py
+  s_104cd18e9d1e2a::t_9e3c5057420e93 173-198
+server/tests/benefit/grant/test_service.py
+  s_104cd18e9d1e2a::t_d70245bd5c6a44 1603-1654,2983-2988
+server/tests/benefit/strategies/test_github_repository.py
+  s_104cd18e9d1e2a::t_cd56dc520746dc 4-5,7-11,18-22,126-174
+server/tests/benefit/strategies/test_meter_credit.py
+  s_104cd18e9d1e2a::t_a41da86887e80f 12,23,552-627
+server/tests/benefit/test_service.py
+  s_104cd18e9d1e2a::t_ad78950a7ed01c 1,5,34,58,61,905-950,1135-1188
+server/tests/benefit/test_tasks.py
+  s_104cd18e9d1e2a::t_73cb4a757570bc 22,656-702
+server/tests/checkout/test_endpoints.py
+  s_104cd18e9d1e2a::t_ebfff5096c7bce 1489,1524,1744
+server/tests/customer_meter/test_service.py
+  s_104cd18e9d1e2a::t_64d7614f22cf88 655-687,1535-1567,1716-1772
+server/tests/customer_portal/endpoints/test_organization.py
+  s_104cd18e9d1e2a::t_695ec4aaa71603 5,12-30
+server/tests/customer_session/test_endpoints.py
+  s_104cd18e9d1e2a::t_f582208b463da0 6-13,29-45
+server/tests/declarative_config/test_service.py
+  s_104cd18e9d1e2a::t_49e2e4af22eb05 1376,3452-3463,5264-5293,5297,5302-5313,5322-5328,5335,5340-5343,6186-6191
+server/tests/dispute/test_evidence_pack.py
+  s_104cd18e9d1e2a::t_c2ee8ac87517eb 1-60
+server/tests/dispute/test_service.py
+  s_104cd18e9d1e2a::t_55b1c50d95eba1 3,348-389,917-957
+server/tests/dispute/test_tasks.py
+  s_104cd18e9d1e2a::t_4bcdd0aaf88a21 1-2,8-18,20-28,37-41,46,54-59,270-610
+server/tests/e2e/lifecycle/test_catalog_migration.py
+  s_104cd18e9d1e2a::t_5fd2436ccc9233 101,107,400-482
+server/tests/e2e/lifecycle/test_move_subscription_to_team_customer.py
+  s_104cd18e9d1e2a::t_4ddb25762b289b 1-404
+server/tests/e2e/lifecycle/test_prepaid_wallet.py
+  s_104cd18e9d1e2a::t_064142b96da3a6 416,421-436
+server/tests/email/test_tasks.py
+  s_104cd18e9d1e2a::t_35a182c9428a58 6,15,469-550
+server/tests/event/test_endpoints.py
+  s_104cd18e9d1e2a::t_a142fb4f895a21 9,41-44,407-451
+server/tests/event/test_service.py
+  s_104cd18e9d1e2a::t_11b4d02e53a688 1019-1071
+server/tests/federation_policy/test_endpoints.py
+  s_104cd18e9d1e2a::t_883fbd8477adc1 1-358
+server/tests/fixtures/auth.py
+  s_104cd18e9d1e2a::t_dd7c528e1dbf89 19,53-60,67,125
+server/tests/fixtures/random_objects.py
+  s_104cd18e9d1e2a::t_6014cdaf5a2951 301,308-309,321
+server/tests/integrations/plain/test_service.py
+  s_104cd18e9d1e2a::t_775b55b1ea0a52 217-233
+server/tests/integrations/slack/test_client.py
+  s_104cd18e9d1e2a::t_e6acaa69d2b4bd 2,7-11,50-100
+server/tests/merchant_migration/_helpers.py
+  s_104cd18e9d1e2a::t_5a234f076a163a 3,13,40,57,158-174,189,206,306-345,389-391
+server/tests/merchant_migration/test_cards.py
+  s_104cd18e9d1e2a::t_c0343beed66d5d 27-33,52,56-57,66,68-73,76-78,80-81,84-85,87-88,91-92,408-449,592-696
+server/tests/merchant_migration/test_cutover.py
+  s_104cd18e9d1e2a::t_f7da68a912b897 545-615,2325-2338
+server/tests/merchant_migration/test_lemon_squeezy_adapter.py
+  s_104cd18e9d1e2a::t_9ecc94c1c23c3f 31-32,105-109,120-133,146,266-282,296-297,371-372,378,380,422-549,643-684,765,770-811,955-971,1185-1203,1222,1264,1276-1282,1306,1312,1317-1318,1324,1326,1330,1345-1383
+server/tests/merchant_migration/test_pan_transfer.py
+  s_104cd18e9d1e2a::t_9f0a3fc2859b01 9,198-240,546-575
+server/tests/merchant_migration/test_precheck.py
+  s_104cd18e9d1e2a::t_b40cf4436e8272 3,13,686-707,730-851,1917-1959
+server/tests/merchant_migration/test_service.py
+  s_104cd18e9d1e2a::t_8bd24fb79d01c9 1,5,21-23,30,40,44,67,76,131,133,164,171,173,178,2059,2220-2320,3240,3281,3375,4493-4697,4700-4778,4908-4932,4939-4941,4943-5013,5018-5019,5023-5054,6920-6952,6984,6987-6989,6993,7562-7750
+server/tests/models/test_organization.py
+  s_104cd18e9d1e2a::t_cf5e69005e1eea 1-2,4,9,15-76
+server/tests/notifications/test_service.py
+  s_104cd18e9d1e2a::t_3f177f88284810 26
+server/tests/oauth2/conftest.py
+  s_104cd18e9d1e2a::t_0e1fd8128a7fe7 30,113,147-149
+server/tests/oauth2/grants/test_token_exchange.py
+  s_104cd18e9d1e2a::t_87c15da0828af5 16,69-83,89,388-607
+server/tests/oauth2/service/test_oauth2_token.py
+  s_104cd18e9d1e2a::t_74ff9bcd1810a8 14,246-271
+server/tests/observability/invariants/test_service.py
+  s_104cd18e9d1e2a::t_7e9fc2bc820a0b 2,6,12,15,23-24,110-111,137-138,148-226,229-279,285-286,294-296,298,303-310,313-314,321-325,327,331-336,338-343,347-348,352-392,412-413,423-429,431,433-434,437
+server/tests/order/test_endpoints.py
+  s_104cd18e9d1e2a::t_a8e2c9a94faaf3 50-63
+server/tests/order/test_service.py
+  s_104cd18e9d1e2a::t_1d5c43c2ae74c2 6930
+server/tests/organization/test_endpoints.py
+  s_104cd18e9d1e2a::t_2228c91e8f0beb 8,22,29,68-109,188-214,318-467,589-624,2281-2288
+server/tests/organization/test_service.py
+  s_104cd18e9d1e2a::t_3c69a2a47db1f3 168-169,196-197,4742,4802-4803
+server/tests/organization_review/test_tasks.py
+  s_104cd18e9d1e2a::t_89d54adfe62946 164
+server/tests/outpost/test_endpoints.py
+  s_104cd18e9d1e2a::t_6ebf7c6c455084 20,867-887,971-1013
+server/tests/reducer/test_tasks.py
+  s_104cd18e9d1e2a::t_c0176059499aa2 2,9-10,14,54-88
+server/tests/refund/test_service.py
+  s_104cd18e9d1e2a::t_f1eba454ee5624 1011-1071
+server/tests/scripts/test_unbind_customers_awaiting_stripe_copy.py
+  s_104cd18e9d1e2a::t_2b83372a2f7166 1-168
+server/tests/subscription/test_endpoints.py
+  s_104cd18e9d1e2a::t_69e13c10e3721d 429-463
+server/tests/subscription/test_service.py
+  s_104cd18e9d1e2a::t_cc0fb7a2aac130 566-618,1976,2011,3348,5289-5383,9587-9590
+server/tests/subscription/test_tasks.py
+  s_104cd18e9d1e2a::t_d7c615b9dc4a21 52,499-566
+server/tests/support_case/test_pdf.py
+  s_104cd18e9d1e2a::t_214b9f33e8b75f 81-90
+server/tests/support_case/test_tasks.py
+  s_104cd18e9d1e2a::t_660194d6109fbc 223-262
+server/tests/tax/calculation/test_numeral.py
+  s_104cd18e9d1e2a::t_abeeef0f63c62a 721-727
+server/tests/test_rate_limit.py
+  s_104cd18e9d1e2a::t_17c6bc6f3d92e5 5,35-40,65,114,124-125,144,147,246-247,264-269,288,296,298-301
+server/tests/user/test_endpoints.py
+  s_104cd18e9d1e2a::t_479885901d592f 146,149,180,183
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "995673ee4d799a2d7e83c7b46f392d794151ccd1",
+  "prompts": {},
+  "sessions": {
+    "s_104cd18e9d1e2a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a273bb-4b0d-71e1-9076-8859e7aaccfd",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

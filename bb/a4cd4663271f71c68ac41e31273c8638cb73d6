@@ -1,0 +1,29 @@
+server/migrations/versions/2026-11-11-1613_add_mcp_subscription_fields_to_webhook_.py
+  s_0bc9d883feec9e::t_8b2ea127eec850 4-5,16
+server/polar/models/webhook_endpoint.py
+  s_f145015d4638d3::t_d58bce05b245db 104-106
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "bba4cd4663271f71c68ac41e31273c8638cb73d6",
+  "prompts": {},
+  "sessions": {
+    "s_0bc9d883feec9e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8ecca45a-862a-4585-b612-8ca80fcfbf27",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Abris Simon <abris96@gmail.com>"
+    },
+    "s_f145015d4638d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "58682541-903e-4f8b-9b37-02f980adbd6d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Abris Simon <abris96@gmail.com>"
+    }
+  }
+}

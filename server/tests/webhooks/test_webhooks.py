@@ -350,7 +350,7 @@ async def test_webhook_send_stamps_events_in_order_on_the_database_clock(
     organization: Organization,
     subscription: Subscription,
 ) -> None:
-    app_clock_ahead = mocker.patch(
+    mocker.patch(
         "polar.webhook.service.utc_now", return_value=utc_now() + timedelta(days=1)
     )
     endpoint = WebhookEndpoint(
@@ -374,7 +374,6 @@ async def test_webhook_send_stamps_events_in_order_on_the_database_clock(
     database_now = (await session.execute(select(func.clock_timestamp()))).scalar_one()
 
     assert created.created_at < active.created_at <= database_now
-    mocker.stop(app_clock_ahead)
     assert await webhook_service.count_earlier_pending_events(session, active) == 1
 
 

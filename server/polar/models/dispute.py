@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 from enum import StrEnum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 from uuid import UUID
 
 from sqlalchemy import (
@@ -69,7 +69,17 @@ class DisputeStatus(StrEnum):
     @classmethod
     def from_stripe(
         cls,
-        status: str,
+        status: Literal[
+            "lost",
+            "needs_response",
+            "prevented",
+            "under_review",
+            "warning_closed",
+            "warning_needs_response",
+            "warning_under_review",
+            "won",
+        ]
+        | str,
     ) -> "DisputeStatus":
         match status:
             case "lost":

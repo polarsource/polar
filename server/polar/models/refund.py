@@ -58,7 +58,16 @@ class RefundReason(StrEnum):
     @classmethod
     def from_stripe(
         cls,
-        reason: str | None,
+        reason: (
+            Literal[
+                "duplicate",
+                "expired_uncaptured_charge",
+                "fraudulent",
+                "requested_by_customer",
+            ]
+            | str
+            | None
+        ),
     ) -> "RefundReason":
         if reason == "requested_by_customer":
             return cls.customer_request

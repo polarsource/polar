@@ -115,7 +115,7 @@ class PaymentMethodService:
             customer,
             processor_id=stripe_payment_method.id,
             type=stripe_payment_method.type,
-            method_metadata=stripe_payment_method[stripe_payment_method.type],
+            method_metadata=stripe_payment_method[stripe_payment_method.type].to_dict(),
             flush=flush,
         )
 

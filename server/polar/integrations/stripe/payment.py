@@ -189,7 +189,9 @@ async def handle_success(
         payment = await payment_service.upsert_from_stripe_charge(
             session, object, organization, checkout, order, trigger=trigger
         )
-        payment_retry_alert_service.enqueue_outcome_report(object.metadata, payment)
+        payment_retry_alert_service.enqueue_outcome_report(
+            object.metadata.to_dict() if object.metadata is not None else None, payment
+        )
 
     if checkout is not None:
         if object.OBJECT_NAME == "setup_intent":
@@ -269,7 +271,9 @@ async def handle_failure(
         intent_id = object.id
 
     if payment is not None:
-        payment_retry_alert_service.enqueue_outcome_report(object.metadata, payment)
+        payment_retry_alert_service.enqueue_outcome_report(
+            object.metadata.to_dict() if object.metadata is not None else None, payment
+        )
 
     if checkout is not None:
         current_intent_id = checkout.payment_processor_metadata.get("intent_id")

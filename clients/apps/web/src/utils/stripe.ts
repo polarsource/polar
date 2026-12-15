@@ -1,6 +1,6 @@
 import { loadStripe, type Stripe } from '@stripe/stripe-js'
 
-export const STRIPE_JS_URL = 'https://js.stripe.com/clover/stripe.js'
+export const STRIPE_JS_URL = 'https://js.stripe.com/dahlia/stripe.js'
 
 export const STRIPE_OPTIONS = {
   developerTools: { assistant: { enabled: false } },

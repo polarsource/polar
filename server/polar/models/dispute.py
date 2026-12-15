@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 from enum import StrEnum
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 from sqlalchemy import (
@@ -69,16 +69,7 @@ class DisputeStatus(StrEnum):
     @classmethod
     def from_stripe(
         cls,
-        status: Literal[
-            "lost",
-            "needs_response",
-            "prevented",
-            "under_review",
-            "warning_closed",
-            "warning_needs_response",
-            "warning_under_review",
-            "won",
-        ],
+        status: str,
     ) -> "DisputeStatus":
         match status:
             case "lost":
@@ -91,6 +82,8 @@ class DisputeStatus(StrEnum):
                 return DisputeStatus.won
             case "warning_closed" | "prevented":
                 return DisputeStatus.prevented
+            case _:
+                raise ValueError(f"Unknown Stripe dispute status: {status}")
 
 
 class DisputeAlertProcessor(StrEnum):

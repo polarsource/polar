@@ -1,0 +1,38 @@
+server/tests/reducer/test_service.py
+  s_18356efea935c7::t_725693354ea9cd 3179-3198
+  h_6aa6f5c50f181e 158,598,600,771,811,836,903,1063,1451,1665,2222,3707
+server/polar/billing_interval/service.py
+  s_18356efea935c7::t_523b24c6c7fe2d 28,32
+server/polar/backoffice/subscriptions/endpoints.py
+  s_18356efea935c7::t_9aeac41ec273ca 46
+  s_18356efea935c7::t_607f6a63d1e3ed 43,45
+server/tests/reducer/test_helpers.py
+  s_18356efea935c7::t_8f241fa8841016 1-2,4-5,8-9,16,18-21,23-24
+server/polar/reducer/service.py
+  h_6aa6f5c50f181e 4,42,50-51,52-55,100-110,166-168,241-242,476,488,570,641,646,769-771,837-839,1106,1256-1257,1304-1310,1321-1323,1335-1342,1354-1355,1358,1368,1378,1381
+server/tests/event/test_service.py
+  h_6aa6f5c50f181e 1980
+server/polar/reducer/buckets.py
+  h_6aa6f5c50f181e 1-14,16-20,23-29,30-52,54-171,173-262,263-272,273-286,288-370,372-410,411-414,415-438,440-453,454-472,475-476,478-482,484-502,503-521,523-603,605-621,623-706
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e0a6eede6e18a2845fef4dd7eed32556e7455c71",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  },
+  "sessions": {
+    "s_18356efea935c7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8a8d5d37-4fcf-4fa0-a44e-82c989b69b6c",
+        "model": "unknown"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

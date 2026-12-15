@@ -1,0 +1,25 @@
+server/polar/customer_meter/service.py
+  s_4301aa809dd7fa::t_56806acf2f3a05 252
+server/polar/reducer/service.py
+  s_4301aa809dd7fa::t_56806acf2f3a05 2
+server/tests/customer_meter/test_service.py
+  s_4301aa809dd7fa::t_56806acf2f3a05 1854
+server/polar/billing_entry/service.py
+  s_4301aa809dd7fa::t_56806acf2f3a05 22,106,110,144-149,151
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e51602df93650e39d0c25abf556c1a1e15d7d8ec",
+  "prompts": {},
+  "sessions": {
+    "s_4301aa809dd7fa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a3932be-0b1d-4d96-a432-13cd972c937a",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

@@ -3,7 +3,6 @@ type FederationPolicyPresetValue =
   | 'vercel'
   | 'aws'
   | 'google'
-  | 'azure'
   | 'custom'
 
 export interface FederationPolicyPreset {
@@ -19,7 +18,6 @@ export interface FederationPolicyPreset {
   subjectLabel: string
   subjectPlaceholder: string
   subjectDescription?: string
-  audience?: { placeholder: string; description: string }
 }
 
 export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
@@ -76,28 +74,6 @@ export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
     subjectPlaceholder: '112233445566778899000',
     subjectDescription:
       'The numeric unique ID of the service account your workload runs as, not its email.',
-  },
-  {
-    value: 'azure',
-    label: 'Azure',
-    runs: 'VMs, App Service, Functions',
-    explainer:
-      "Managed identities get tokens from your tenant's issuer, and only for an app registration in that tenant. Register an app to stand for Polar, with requestedAccessTokenVersion set to 2.",
-    issuerPattern:
-      /^https:\/\/login\.microsoftonline\.com\/[0-9a-f-]{36}\/v2\.0$/,
-    issuerPatternMessage:
-      'Enter https://login.microsoftonline.com/TENANT_ID/v2.0',
-    issuerPlaceholder: 'https://login.microsoftonline.com/TENANT_ID/v2.0',
-    issuerDescription: 'Your tenant ID is on the Microsoft Entra ID overview.',
-    subjectLabel: 'Managed identity object ID',
-    subjectPlaceholder: '9f8e7d6c-1a2b-3c4d-5e6f-7a8b9c0d1e2f',
-    subjectDescription:
-      "The Object (principal) ID on the resource's Identity page, or on a user-assigned identity's overview.",
-    audience: {
-      placeholder: 'Application (client) ID',
-      description:
-        'The Application (client) ID of the app registration that stands for Polar.',
-    },
   },
   {
     value: 'custom',

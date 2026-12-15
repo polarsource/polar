@@ -247,27 +247,20 @@ export const FederationPolicyForm = ({
               <FormField
                 control={control}
                 name="audience"
-                rules={{
-                  required: preset.audience
-                    ? 'Enter the Application (client) ID'
-                    : false,
-                }}
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Audience</FormLabel>
                     <FormControl>
                       <Input
                         {...field}
-                        placeholder={
-                          preset.audience?.placeholder ?? CONFIG.BASE_URL
-                        }
+                        placeholder={CONFIG.BASE_URL}
                         autoComplete="off"
                         spellCheck={false}
                       />
                     </FormControl>
                     <FormDescription>
-                      {preset.audience?.description ??
-                        'Request your ID tokens for this audience. Leave it empty to use the Polar API URL.'}
+                      Request your ID tokens for this audience. Leave it empty
+                      to use the Polar API URL.
                     </FormDescription>
                     <FormMessage />
                   </FormItem>

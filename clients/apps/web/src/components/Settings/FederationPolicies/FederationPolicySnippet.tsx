@@ -23,12 +23,6 @@ ID_TOKEN=$(curl -sH "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \\
   "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=${encodeURIComponent(audience)}" | jq -r .value)`,
   google: (audience) => `ID_TOKEN=$(curl -sH "Metadata-Flavor: Google" \\
   "http://metadata/computeMetadata/v1/instance/service-accounts/default/identity?audience=${encodeURIComponent(audience)}")`,
-  azure: (
-    audience,
-  ) => `# On App Service and Functions, call $IDENTITY_ENDPOINT with X-IDENTITY-HEADER
-ID_TOKEN=$(curl -sH "Metadata: true" \\
-  "http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=${encodeURIComponent(`api://${audience}`)}" \\
-  | jq -r .access_token)`,
   custom: (audience) =>
     `ID_TOKEN="<an ID token from your provider, for audience ${audience}>"`,
 }

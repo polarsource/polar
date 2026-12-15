@@ -130,7 +130,7 @@ async def _get_organization(
 
 
 async def verify_callback(
-    url: str, secret: str, subscription_id: UUID, now: datetime
+    url: str, secret: str, subscription_id: UUID | None, now: datetime
 ) -> None:
     if settings.ENV == Environment.development:
         return
@@ -145,8 +145,9 @@ async def verify_callback(
         "webhook-signature": sign_webhook(
             secret, message_id, now, payload, secret_generated_at=now
         ),
-        "X-MCP-Subscription-Id": str(subscription_id),
     }
+    if subscription_id is not None:
+        headers["X-MCP-Subscription-Id"] = str(subscription_id)
 
     try:
         async with httpx2.AsyncClient(

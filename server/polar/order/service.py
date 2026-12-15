@@ -125,6 +125,10 @@ from polar.product.repository import ProductRepository
 from polar.product.service import product as product_service
 from polar.product.unit_price import validate_unit_limits
 from polar.receipt.service import receipt as receipt_service
+from polar.shared_payment_token.service import InvalidSharedPaymentTokenCallback
+from polar.shared_payment_token.service import (
+    shared_payment_token as shared_payment_token_service,
+)
 from polar.subscription.repository import SubscriptionRepository
 from polar.subscription.service import SubscriptionUpdateContext
 from polar.subscription.service import subscription as subscription_service
@@ -2557,6 +2561,13 @@ class OrderService:
         )
         if mismatch is not None:
             raise InvalidSharedPaymentToken(mismatch)
+
+        try:
+            await shared_payment_token_service.challenge_callback(
+                granted_token.get("shared_metadata") or {}
+            )
+        except InvalidSharedPaymentTokenCallback as e:
+            raise InvalidSharedPaymentToken(e.message) from e
 
     async def handle_payment(
         self, session: AsyncSession, order: Order, payment: Payment | None

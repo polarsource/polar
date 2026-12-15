@@ -5,6 +5,9 @@ from {{ module_name }}.benefit import GrantedBenefit
 from {{ module_name }}.metering.meter import CustomerMeter
 from {{ module_name }}.base import OutpostOptions, PolarAsyncBase, PolarSyncBase, RequestTimeout, _DefaultEventQueue, resolve_base_url
 from {{ module_name }}.metering.queue import EventQueue, OnAck, OnRejected
+{% if state_webhooks %}
+from {{ module_name }}.{{ version }}.webhooks import WebhookPayload, validate_event
+{% endif %}
 
 {% for service in api.services %}
 from {{ module_name }}.{{ version }}.services.{{ service.name | service_name }} import {{ service.name }}Async
@@ -170,6 +173,20 @@ class PolarAsync(PolarAsyncBase):
         """The benefit a customer holds, with its metadata, or None, from Outpost or the
         Polar API. With a member, a grant to that member or to the customer counts."""
         return await self._benefit(**selectors)
+{% endif %}
+{% if state_webhooks %}
+
+    async def validate_event(
+        self, body: str | bytes, headers: dict[str, str], secret: str
+    ) -> WebhookPayload:
+        """Verify a raw Polar webhook request and load its typed payload, like
+        `validate_event`. With Outpost, a `customer.state_changed` also updates the
+        customer's benefits before the next pull; while Redis is out of reach, the pull
+        catches up. Raises ValueError for a `customer.state_changed` from an API version
+        before 2027-01."""
+        event = validate_event(body, headers, secret)
+        await self._apply(event)
+        return event
 {% endif %}
 
 __all__ = ["Actor", "Environment", "Polar", "PolarAsync"]

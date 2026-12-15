@@ -1,0 +1,24 @@
+server/polar/meter/tasks.py
+  s_ce74558a50ea4e::t_a0c5e62f249765 25
+  s_ce74558a50ea4e::t_ebc48f1f7aa719 5,30
+server/tests/declarative_config/test_service.py
+  s_ce74558a50ea4e::t_ff9fa3680e8151 7149
+server/tests/scripts/test_reingest_missing_events.py
+  s_ce74558a50ea4e::t_74044b29cce563 11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6fd103c3b7c0f5d9d767a6b17242e2bd1c62bfbb",
+  "prompts": {},
+  "sessions": {
+    "s_ce74558a50ea4e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "654fd7dd-c1a7-4fdc-bf36-cce1364deed4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

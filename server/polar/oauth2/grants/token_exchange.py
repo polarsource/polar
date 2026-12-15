@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import time
 import typing
 from collections.abc import Iterable, Sequence
@@ -112,7 +113,7 @@ class TokenExchangeGrant(BaseGrant, TokenEndpointMixin):
 
     server: "AuthorizationServer"
     scope: str
-    jti: str
+    nonce: str
     subject_token_expires_at: int
 
     def validate_token_request(self) -> None:
@@ -129,10 +130,9 @@ class TokenExchangeGrant(BaseGrant, TokenEndpointMixin):
         target = self._get_target(form.get("resource"))
 
         policy, sub = self._get_policy(target, subject_token)
-        claims = self._verify_subject_token(subject_token, policy)
-        self.jti = claims["jti"]
+        self.nonce, claims = self._verify_subject_token(subject_token, policy)
         self.subject_token_expires_at = claims["exp"] + SUBJECT_TOKEN_LEEWAY
-        if not lock_unused_subject_token(self.server.session, self.jti):
+        if not lock_unused_subject_token(self.server.session, self.nonce):
             raise InvalidRequestError("The subject token has already been used.")
 
         self.scope = self._get_scope(policy)
@@ -150,7 +150,7 @@ class TokenExchangeGrant(BaseGrant, TokenEndpointMixin):
         self.save_token(
             {
                 **token,
-                "nonce": self.jti,
+                "nonce": self.nonce,
                 "subject_token_expires_at": self.subject_token_expires_at,
             }
         )
@@ -241,7 +241,7 @@ class TokenExchangeGrant(BaseGrant, TokenEndpointMixin):
 
     def _verify_subject_token(
         self, subject_token: str, policy: FederationPolicy
-    ) -> dict[str, Any]:
+    ) -> tuple[str, dict[str, Any]]:
         try:
             kid = jwt.get_unverified_header(subject_token)["kid"]
             key = _get_signing_key(policy.issuer, kid)
@@ -252,11 +252,16 @@ class TokenExchangeGrant(BaseGrant, TokenEndpointMixin):
                 issuer=policy.issuer,
                 audience=policy.audience,
                 leeway=SUBJECT_TOKEN_LEEWAY,
-                options={"require": ["exp", "iat", "jti"]},
+                options={"require": ["exp", "iat"]},
             )
-            if not isinstance(claims["jti"], str) or not claims["jti"]:
-                raise ValueError("Invalid jti")
-            return claims
+            if "jti" in claims:
+                nonce = claims["jti"]
+                if not isinstance(nonce, str) or not nonce:
+                    raise ValueError("Invalid jti")
+            else:
+                signing_input = subject_token.rsplit(".", 1)[0]
+                nonce = hashlib.sha256(signing_input.encode()).hexdigest()
+            return nonce, claims
         except (
             jwt.PyJWTError,
             httpx2.HTTPError,

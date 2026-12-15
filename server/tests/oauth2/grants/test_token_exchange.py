@@ -43,6 +43,7 @@ def _subject_token(
     policy: FederationPolicy,
     *,
     private_key: rsa.RSAPrivateKey = PRIVATE_KEY,
+    include_jti: bool = True,
     **claims: Any,
 ) -> str:
     now = int(time.time())
@@ -53,7 +54,7 @@ def _subject_token(
             "aud": policy.audience,
             "iat": now,
             "exp": now + 300,
-            "jti": str(uuid.uuid4()),
+            **({"jti": str(uuid.uuid4())} if include_jti else {}),
             **claims,
         },
         private_key,
@@ -196,10 +197,15 @@ class TestTokenExchangeGrant:
         assert token.subject_token_expires_at is not None
         assert token.subject_token_expires_at >= expires_at
 
+    @pytest.mark.parametrize("include_jti", [True, False])
     async def test_subject_token_reused(
-        self, client: AsyncClient, federation_policy: FederationPolicy
+        self,
+        client: AsyncClient,
+        federation_policy: FederationPolicy,
+        include_jti: bool,
     ) -> None:
-        data = _data(federation_policy)
+        subject_token = _subject_token(federation_policy, include_jti=include_jti)
+        data = _data(federation_policy, subject_token=subject_token)
         response = await client.post("/v1/oauth2/token", data=data)
         assert response.status_code == 200
 

@@ -7,8 +7,9 @@ doesn't need any of this; see the root `AGENTS.md`.
 
 `.claude/hooks/session-start.sh` runs as a `SessionStart` hook and leaves the container ready to
 run tests and linters. It mirrors `.github/workflows/test_server.yaml` rather than `dev up`,
-because `dev up` targets interactive local development: it curl-installs nvm, calls `systemctl start docker`, prompts for GitHub/Stripe, and — worst
-for an agent — swallows a failed email-renderer build, the artifact that blocks config import.
+because `dev up` targets interactive local development: it curl-installs nvm, calls
+`systemctl start docker`, prompts for GitHub/Stripe, and — worst for an agent — swallows a
+failed email-renderer build, the artifact that blocks config import.
 
 It is idempotent, skips work already done, and reports failed steps in its output rather than
 aborting. It fires on session start and resume, not on every compaction. Read the script for
@@ -28,22 +29,36 @@ note and the Tinybird tests skip themselves.
 Cloud containers have no IPv6, and ClickHouse inside Tinybird Local crash-loops without it. The
 hook adds `.claude/hooks/tinybird-cloud.compose.yml`, which turns IPv6 off for ClickHouse Keeper.
 
-The Tinybird image is large. The cloud environment's setup script pulls it together with the
-other service images (its `IMAGES` list), so sessions start from a snapshot that already has
-it. That script is edited in the environment's admin settings on claude.ai/code, not in this
-repo. If the image is missing from the snapshot, the hook pulls it instead.
+Before the hook, the cloud environment runs its setup script. Its result is snapshotted and
+reused by later sessions when it finishes in about five minutes. `.claude/cloud-setup.sh` is
+the source of truth for that script. The environment does not read the file: after changing
+it, an organization admin pastes it into claude.ai under Admin settings, Cloud environments,
+`polar`, Edit, Setup script. It installs uv, Python, Node, pnpm and `just`, pulls the service
+images (Tinybird included), and fills the uv cache, the pnpm store and the `pkg` cache, so the
+hook installs without downloading. Keep its versions and image tags in step with the repo.
 
 Deliberately excluded, none of it needed for tests or linters: `dev seed`, `dev start`/tmux,
 Stripe keys or CLI, GitHub App setup, `dev docker`, and the web build. Redis is
 replaced by `FakeAsyncRedis` in tests and Stripe objects are fakes.
 `fonts-noto-cjk` is also left out — install it only if a PDF or invoice test fails on glyphs.
 
-Two things to know when running tests here:
+When running tests here: an unscoped `pnpm test` runs every turbo task at concurrency 10 on
+4 CPUs. It has produced spurious `Test timed out in 5000ms` failures in `packages/checkout` and
+`apps/web` that pass in isolation. If you see them, scope with `--filter` or pass
+`--concurrency=2`.
 
-- An unscoped `pnpm test` runs 19 turbo tasks at concurrency 10 on 4 CPUs and produces spurious
-  `Test timed out in 5000ms` failures in `packages/checkout` and `apps/web` that pass in
-  isolation. Scope with `--filter`, or pass `--concurrency=2`.
-- `packages/cli` tests need `bun`.
+The hook puts `dev` and `just` on `PATH`. It does not start the app. To look at a page, start
+the app detached, because `dev start` attaches to tmux:
+
+```bash
+dev db migrate && dev seed
+for service in api worker web; do
+  setsid nohup dev "$service" >"/tmp/polar-$service.log" 2>&1 </dev/null &
+done
+```
+
+The API answers on port 8000 and the web app on port 3000. The sign-in page is `/auth`; use
+`dev otp` for the code. The first load of each page compiles it and takes a few seconds.
 
 ## Cursor Cloud specific instructions
 

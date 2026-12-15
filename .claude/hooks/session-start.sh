@@ -178,6 +178,17 @@ ensure_pnpm() {
   ln -sf "$prefix/bin/pnpx" "$HOME/.local/bin/pnpx"
 }
 
+# The docs tell agents to run `dev` and `just`. The environment's setup script installs
+# just; this catches a container where it is missing. A symlink would break `dev`, which
+# finds the CLI next to its own path.
+link_dev_tools() {
+  mkdir -p "$HOME/.local/bin"
+  printf '#!/bin/bash\nexec "%s/dev/cli/dev" "$@"\n' "$ROOT" >"$HOME/.local/bin/dev"
+  chmod +x "$HOME/.local/bin/dev"
+  command -v just >/dev/null 2>&1 || uv tool install rust-just
+}
+step "dev tools" link_dev_tools
+
 PNPM_LOG="$TMP/polar-pnpm-install.log"
 { ensure_pnpm && pnpm --dir "$ROOT/clients" install --frozen-lockfile; } >"$PNPM_LOG" 2>&1 &
 PNPM_PID=$!
@@ -187,8 +198,19 @@ step "uv sync" uv sync --dev --frozen --directory "$ROOT/server"
 
 # The other import-blocking artifact. polar.config only checks that the path exists, so
 # fall back to the stub test_sdk.yaml already relies on rather than leaving it unimportable.
-if [ ! -f "$ROOT/server/emails/bin/react-email-pkg" ]; then
-  if ! step "email renderer" uv run --directory "$ROOT/server" task emails; then
+# pkg downloads a Node base binary and that download drops now and then; a retry gets it.
+# -s, not -f: an empty stub left by an earlier failed run must be rebuilt.
+build_email_renderer() {
+  local attempt
+  for attempt in 1 2 3; do
+    uv run --directory "$ROOT/server" task emails && return 0
+    echo "email renderer build failed (attempt $attempt of 3)"
+    sleep 2
+  done
+  return 1
+}
+if [ ! -s "$ROOT/server/emails/bin/react-email-pkg" ]; then
+  if ! step "email renderer" build_email_renderer; then
     mkdir -p "$ROOT/server/emails/bin"
     touch "$ROOT/server/emails/bin/react-email-pkg"
     NOTES+=("Email renderer build failed; stubbed the binary so polar.config imports. Tests that actually render an email will fail -- run 'uv run task emails' in server/ to fix.")
@@ -294,10 +316,11 @@ if [ "$PG_OK" -eq 1 ] && step "test template db" build_template_db; then
   NOTES+=("POLAR_TEST_DATABASE_TEMPLATE=polar_test is set, so pytest clones a pre-migrated database per xdist worker. If you ADD a migration this session, re-run 'POLAR_ENV=testing uv run task db_migrate' in server/ to refresh the template, or the cloned schema will be stale.")
 fi
 
-# mypy is the only CPU-bound step, so it overlaps the frontend install, not the pull.
+# Warms the mypy cache. Detached and never waited for: it is the slowest step and only
+# speeds up the first typecheck.
 MYPY_LOG="$TMP/polar-mypy-warm.log"
-uv run --directory "$ROOT/server" mypy --num-workers 4 polar scripts tests benchmarks >"$MYPY_LOG" 2>&1 &
-MYPY_PID=$!
+setsid nohup uv run --directory "$ROOT/server" mypy --num-workers 4 polar scripts tests benchmarks \
+  >"$MYPY_LOG" 2>&1 </dev/null &
 
 # Warms bytecode and absorbs a first-run database flake. Needs Postgres even though these
 # tests never query it, because an autouse session fixture creates a database regardless.
@@ -306,8 +329,6 @@ if [ "$PG_OK" -eq 1 ]; then
     python -m pytest tests/kit/test_address.py -q --no-cov -p no:randomly
 fi
 
-# Optional: a non-zero exit means a type error in the code, not a broken environment.
-reap "warm mypy cache" "$MYPY_PID" "$MYPY_LOG" optional
 reap "pnpm install" "$PNPM_PID" "$PNPM_LOG"
 
 # Optional: without Tinybird its tests skip themselves and everything else still runs.

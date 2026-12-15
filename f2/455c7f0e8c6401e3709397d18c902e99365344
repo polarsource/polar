@@ -1,0 +1,36 @@
+server/tests/customer_meter/test_service.py
+  s_ce74558a50ea4e::t_bbc183daf8d27c 1465,1512,1955
+server/tests/customer_meter/test_endpoints.py
+  s_ce74558a50ea4e::t_bbc183daf8d27c 874
+  s_ce74558a50ea4e::t_f5bbee7fcaa823 820
+server/tests/e2e/lifecycle/test_move_subscription_to_team_customer.py
+  s_ce74558a50ea4e::t_afe8422b836585 105
+server/tests/outpost/test_endpoints.py
+  s_ce74558a50ea4e::t_afe8422b836585 861,867,872,875
+server/tests/billing_entry/test_service.py
+  s_ce74558a50ea4e::t_afe8422b836585 547,556,655,706,767,812,870,934,970,1020,1068,1141,1184,1224,1237,1271,1304,1336,1386,1415,1450,1497,1604
+server/tests/meter/test_service.py
+  s_ce74558a50ea4e::t_afe8422b836585 228-229,561-562,597-598
+server/polar/meter/service.py
+  s_ce74558a50ea4e::t_4a5d8c4b3a9079 499-500
+  s_ce74558a50ea4e::t_bbc183daf8d27c 275
+  s_ce74558a50ea4e::t_f8799af2b0bbdc 501
+server/tests/e2e/lifecycle/test_reducer_billing.py
+  s_ce74558a50ea4e::t_4a5d8c4b3a9079 96,244,259,281,303,324,341,366,389,411
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f2455c7f0e8c6401e3709397d18c902e99365344",
+  "prompts": {},
+  "sessions": {
+    "s_ce74558a50ea4e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "654fd7dd-c1a7-4fdc-bf36-cce1364deed4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

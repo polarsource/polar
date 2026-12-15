@@ -1,3 +1,7 @@
+import hashlib
+import hmac
+import json
+import time
 import uuid
 
 import pytest
@@ -8,7 +12,10 @@ from pytest_mock import MockerFixture
 from starlette.requests import Request
 
 from polar.config import settings
-from polar.integrations.stripe.endpoints import WebhookEventGetter
+from polar.integrations.stripe.endpoints import (
+    WebhookEventGetter,
+    WebhookEventNotificationGetter,
+)
 from polar.integrations.stripe.service import StripeService
 from polar.models import Organization, User
 from polar.payout_account.service import PayoutAccountRejected
@@ -189,3 +196,78 @@ class TestWebhookEventGetter:
         with pytest.raises(HTTPException) as exc_info:
             await WebhookEventGetter("whsec_test")(_request_without_signature())
         assert exc_info.value.status_code == 400
+
+
+THIN_EVENT = {
+    "id": "evt_test",
+    "object": "v2.core.event",
+    "type": "v2.signals.account_signal.fraudulent_merchant_ready",
+    "created": "2026-01-01T00:00:00.000Z",
+    "livemode": False,
+    "related_object": {
+        "id": "acctsig_test",
+        "type": "v2.signals.account_signal",
+        "url": "/v2/signals/account_signals/acctsig_test",
+    },
+}
+
+
+def _signed_request(body: bytes, secret: str, timestamp: int) -> Request:
+    signature = hmac.new(
+        secret.encode(), f"{timestamp}.".encode() + body, hashlib.sha256
+    ).hexdigest()
+
+    async def receive() -> dict[str, object]:
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    return Request(
+        {
+            "type": "http",
+            "headers": [
+                (b"stripe-signature", f"t={timestamp},v1={signature}".encode())
+            ],
+        },
+        receive,
+    )
+
+
+@pytest.mark.anyio
+class TestWebhookEventNotificationGetter:
+    async def test_signed_thin_event_returns_notification(self) -> None:
+        request = _signed_request(
+            json.dumps(THIN_EVENT).encode(), "whsec_test", int(time.time())
+        )
+
+        notification = await WebhookEventNotificationGetter("whsec_test")(request)
+
+        assert notification.id == THIN_EVENT["id"]
+        assert notification.type == THIN_EVENT["type"]
+
+    async def test_expired_timestamp_returns_401(self) -> None:
+        request = _signed_request(
+            json.dumps(THIN_EVENT).encode(), "whsec_test", int(time.time()) - 3600
+        )
+
+        with pytest.raises(HTTPException) as exc_info:
+            await WebhookEventNotificationGetter("whsec_test")(request)
+        assert exc_info.value.status_code == 401
+
+    async def test_signed_payload_without_event_fields_returns_400(self) -> None:
+        request = _signed_request(b"{}", "whsec_test", int(time.time()))
+
+        with pytest.raises(HTTPException) as exc_info:
+            await WebhookEventNotificationGetter("whsec_test")(request)
+        assert exc_info.value.status_code == 400
+
+    async def test_invalid_signature_returns_401(self) -> None:
+        async def receive() -> dict[str, object]:
+            return {"type": "http.request", "body": b"{}", "more_body": False}
+
+        request = Request(
+            {"type": "http", "headers": [(b"stripe-signature", b"t=1,v1=forged")]},
+            receive,
+        )
+
+        with pytest.raises(HTTPException) as exc_info:
+            await WebhookEventNotificationGetter("whsec_test")(request)
+        assert exc_info.value.status_code == 401

@@ -1,3 +1,5 @@
+import type { WorkloadIdentity } from "./auth";
+
 export class PolarError extends Error {}
 
 export class PolarNetworkError extends PolarError {
@@ -112,7 +114,7 @@ const buildUrl = (url: string, pathParams?: PathParams, queryParams?: QueryParam
 export interface ClientOptions {
   baseUrl: string;
   version: string;
-  accessToken: string;
+  accessToken: string | WorkloadIdentity;
   /** Default request timeout, in seconds. */
   timeout?: number;
   /** Organization to act on, sent in the `Polar-Organization` header. */
@@ -148,12 +150,19 @@ export const resolveBaseUrl = (
 
 export class ClientBase {
   protected readonly options: ClientOptions;
+  private readonly exchange?: ReturnType<WorkloadIdentity>;
+
+  readonly workloadIdentityResource?: string;
 
   constructor(options: ClientOptions) {
     this.options = {
       timeout: 5.0,
       ...options,
     };
+    if (typeof options.accessToken === "function") {
+      this.exchange = options.accessToken(options.baseUrl, this.options.timeout);
+      this.workloadIdentityResource = this.exchange.resource;
+    }
   }
 
   public buildRequest(
@@ -167,9 +176,11 @@ export class ClientBase {
     const headers = new Headers({
       "Content-Type": "application/json",
       "Polar-Version": this.options.version,
-      Authorization: `Bearer ${this.options.accessToken}`,
       "User-Agent": "polar-sdk-typescript/1.6.0",
     });
+    if (typeof this.options.accessToken === "string") {
+      headers.set("Authorization", `Bearer ${this.options.accessToken}`);
+    }
     if (this.options.organizationId !== undefined) {
       headers.set("Polar-Organization", this.options.organizationId);
     }
@@ -189,11 +200,6 @@ export class ClientBase {
   ): Promise<Response> {
     const [fullUrl, requestInit] = request;
     const timeout = requestOptions?.timeout ?? this.options.timeout;
-    let headers = requestInit.headers;
-    if (requestOptions?.accessToken !== undefined) {
-      headers = new Headers(headers);
-      headers.set("Authorization", `Bearer ${requestOptions.accessToken}`);
-    }
     let signal =
       requestOptions?.signal && requestInit.signal
         ? AbortSignal.any([requestOptions.signal, requestInit.signal])
@@ -211,6 +217,15 @@ export class ClientBase {
       }
       const timeoutSignal = AbortSignal.timeout(timeoutMilliseconds);
       signal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
+    }
+    let headers = requestInit.headers;
+    let token = requestOptions?.accessToken;
+    if (token === undefined && this.exchange) {
+      token = await this.exchange.getAccessToken();
+    }
+    if (token !== undefined) {
+      headers = new Headers(headers);
+      headers.set("Authorization", `Bearer ${token}`);
     }
     try {
       return await fetch(fullUrl, {

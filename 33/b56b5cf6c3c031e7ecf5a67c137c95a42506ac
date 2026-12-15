@@ -1,0 +1,58 @@
+sdk/generator/python/template/src/polar/base.py
+  s_4d899beab8cf00::t_e1266ec8e7b70f 25,183,189-190,239,248-249,275,284-285,314,353
+sdk/generator/python/emitter.py
+  s_4d899beab8cf00::t_e1266ec8e7b70f 148-149,176
+sdk/generator/python/template/pyproject.toml
+  s_4d899beab8cf00::t_e1266ec8e7b70f 32,53
+sdk/generator/python/template/src/polar/version/client.py
+  s_4d899beab8cf00::t_e1266ec8e7b70f 4,28,83
+sdk/generator/python/template/src/polar/auth/__init__.py
+  s_4d899beab8cf00::t_e1266ec8e7b70f 1-12,16-17,20-22,25-31,37,41-45,49-51,54-72,76-86,90-99,105-108,112-114,118-121
+  s_4d899beab8cf00::t_0495d8bdb13e6c 13-15,32-36,38-40,46-48,73-75,87-89,100-104,109-111,115-117
+  s_4d899beab8cf00::t_f45d716706ffb9 18-19,23-24,52-53
+sdk/generator/python/template/src/polar/auth/providers.py
+  s_4d899beab8cf00::t_0495d8bdb13e6c 13-15
+  s_4d899beab8cf00::t_e1266ec8e7b70f 1-12,16-20
+sdk/generator/python/template/tests/test_auth.py
+  s_4d899beab8cf00::t_8d8c8327298f20 1-18,25-26,32-44,51-52,58-61,65-79,85-89,93-94,98,104-106,110-118,122-126,130-133,144-148
+  s_4d899beab8cf00::t_0495d8bdb13e6c 19-24,27-31,45-50,53-57,62-64,80-84,90-92,95-97,99-103,107-109,119-121,127-129,134-142
+  s_4d899beab8cf00::t_a23ae02fe20aa0 143
+sdk/generator/python/template/src/polar/outpost/client.py
+  s_4d899beab8cf00::t_e1266ec8e7b70f 948-949,960-961
+sdk/python/pyproject.toml
+  s_4d899beab8cf00::t_25b9724a17cdd1 27,47
+sdk/python/src/polar/auth/__init__.py
+  s_4d899beab8cf00::t_1893af3436a82e 1-121
+sdk/python/src/polar/auth/providers.py
+  s_4d899beab8cf00::t_823812e2533ec8 1-20
+sdk/python/src/polar/base.py
+  s_4d899beab8cf00::t_5a994f94e52d2c 25,191-193,199-200,249,258-259,285,294-295,324,363
+sdk/python/src/polar/outpost/client.py
+  s_4d899beab8cf00::t_f9e0682b63a2d0 1450-1455,1466-1467
+sdk/python/src/polar/v2026_04/client.py
+  s_4d899beab8cf00::t_c559b3d07815e3 4,63,110
+sdk/python/src/polar/v2026_10/client.py
+  s_4d899beab8cf00::t_87d10807348809 4,63,110
+sdk/python/src/polar/v2027_01/client.py
+  s_4d899beab8cf00::t_07a92252737111 4,68,136
+sdk/python/tests/test_auth.py
+  s_4d899beab8cf00::t_10f60c245c56ac 1-148
+sdk/python/uv.lock
+  s_4d899beab8cf00::t_db87323120d298 71-98,353-361,538-540,553,570,579,583,819-830,886-906,992-1000
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "33b56b5cf6c3c031e7ecf5a67c137c95a42506ac",
+  "prompts": {},
+  "sessions": {
+    "s_4d899beab8cf00": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a278df-7244-7a31-b6ef-b24c3865db04",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

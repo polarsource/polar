@@ -530,7 +530,11 @@ class SubscriptionUpdateContext:
         *,
         notify_customer: bool = True,
         customer_initiated: bool = False,
+        eager_loaded: bool = False,
     ) -> None:
+        """Set `eager_loaded` only when `subscription` was loaded with
+        `SubscriptionRepository.get_eager_options()` and locked `FOR UPDATE`:
+        side effects then use it as is instead of reloading it."""
         self.session = session
         self.service = service
 
@@ -539,6 +543,7 @@ class SubscriptionUpdateContext:
         self._previous_is_canceled = subscription.canceled
         self._notify_customer = notify_customer
         self._customer_initiated = customer_initiated
+        self.eager_loaded = eager_loaded
 
         self._billing_effect: Literal["invoice", "cycle", "cycle_sync"] | None = None
         self._event_metadata: SubscriptionUpdatedMetadataFields = {}
@@ -604,6 +609,7 @@ class SubscriptionUpdateContext:
                 notify_customer=self._notify_customer,
                 customer_initiated=self._customer_initiated,
                 previous_product=self._previous_product,
+                eager_loaded=self.eager_loaded,
             )
 
     def mark_unchanged(self) -> None:
@@ -3779,7 +3785,9 @@ class SubscriptionService:
             subscription.status = SubscriptionStatus.canceled
             ctx.record_billing_state(effective_at=now)
             if revoke_benefits:
-                await self.enqueue_benefits_grants(session, subscription)
+                await self.enqueue_benefits_grants(
+                    session, subscription, eager_loaded=ctx.eager_loaded
+                )
         else:
             subscription.cancel_at_period_end = True
             subscription.ends_at = subscription.current_period_end
@@ -4471,9 +4479,13 @@ class SubscriptionService:
         notify_customer: bool = True,
         customer_initiated: bool = False,
         previous_product: Product | None = None,
+        eager_loaded: bool = False,
     ) -> None:
         await self._on_subscription_updated(
-            session, subscription, previous_product=previous_product
+            session,
+            subscription,
+            previous_product=previous_product,
+            eager_loaded=eager_loaded,
         )
 
         became_resumed = (
@@ -4515,22 +4527,31 @@ class SubscriptionService:
                 subscription,
                 became_reactivated,
                 notify_new_subscription=not became_reinstated,
+                eager_loaded=eager_loaded,
             )
 
         if became_reinstated:
             await self._on_subscription_reinstated(session, subscription)
 
         if became_paused:
-            await self._on_subscription_paused(session, subscription)
+            await self._on_subscription_paused(
+                session, subscription, eager_loaded=eager_loaded
+            )
 
         if became_resumed:
-            await self._on_subscription_resumed(session, subscription)
+            await self._on_subscription_resumed(
+                session, subscription, eager_loaded=eager_loaded
+            )
 
         if became_uncanceled and not became_reinstated:
-            await self._on_subscription_uncanceled(session, subscription)
+            await self._on_subscription_uncanceled(
+                session, subscription, eager_loaded=eager_loaded
+            )
 
         if became_past_due:
-            await self._on_subscription_past_due(session, subscription)
+            await self._on_subscription_past_due(
+                session, subscription, eager_loaded=eager_loaded
+            )
 
         if became_canceled and customer_initiated:
             await self._send_cancellation_notification(session, subscription)
@@ -4541,6 +4562,7 @@ class SubscriptionService:
                 subscription,
                 revoked=became_revoked,
                 notify_customer=notify_customer,
+                eager_loaded=eager_loaded,
             )
 
         if became_revoked:
@@ -4549,6 +4571,7 @@ class SubscriptionService:
                 subscription,
                 past_due=became_past_due,
                 notify_customer=notify_customer,
+                eager_loaded=eager_loaded,
             )
 
         enqueue_job("customer.state_changed", subscription.customer_id)
@@ -4561,19 +4584,19 @@ class SubscriptionService:
         subscription: Subscription,
         *,
         previous_product: Product | None = None,
+        eager_loaded: bool = False,
     ) -> None:
         if previous_product is None:
             await self._send_webhook(
-                session, subscription, WebhookEventType.subscription_updated
+                session,
+                subscription,
+                WebhookEventType.subscription_updated,
+                eager_loaded=eager_loaded,
             )
             return
 
-        repository = SubscriptionRepository.from_session(session)
-        subscription = cast(
-            Subscription,
-            await repository.get_by_id(
-                subscription.id, options=repository.get_eager_options()
-            ),
+        subscription = await self._get_for_webhook(
+            session, subscription, eager_loaded=eager_loaded
         )
         await webhook_service.send(
             session,
@@ -4590,9 +4613,13 @@ class SubscriptionService:
         reactivated: bool,
         *,
         notify_new_subscription: bool = True,
+        eager_loaded: bool = False,
     ) -> None:
         await self._send_webhook(
-            session, subscription, WebhookEventType.subscription_active
+            session,
+            subscription,
+            WebhookEventType.subscription_active,
+            eager_loaded=eager_loaded,
         )
 
         # Only send merchant notification if the subscription is a new one,
@@ -4649,10 +4676,17 @@ class SubscriptionService:
         )
 
     async def _on_subscription_paused(
-        self, session: AsyncSession, subscription: Subscription
+        self,
+        session: AsyncSession,
+        subscription: Subscription,
+        *,
+        eager_loaded: bool = False,
     ) -> None:
         await self._send_webhook(
-            session, subscription, WebhookEventType.subscription_paused
+            session,
+            subscription,
+            WebhookEventType.subscription_paused,
+            eager_loaded=eager_loaded,
         )
 
         assert subscription.paused_at is not None
@@ -4679,10 +4713,17 @@ class SubscriptionService:
         )
 
     async def _on_subscription_resumed(
-        self, session: AsyncSession, subscription: Subscription
+        self,
+        session: AsyncSession,
+        subscription: Subscription,
+        *,
+        eager_loaded: bool = False,
     ) -> None:
         await self._send_webhook(
-            session, subscription, WebhookEventType.subscription_resumed
+            session,
+            subscription,
+            WebhookEventType.subscription_resumed,
+            eager_loaded=eager_loaded,
         )
 
         await event_service.create_event(
@@ -4705,10 +4746,17 @@ class SubscriptionService:
         await self.send_resumed_email(session, subscription)
 
     async def _on_subscription_past_due(
-        self, session: AsyncSession, subscription: Subscription
+        self,
+        session: AsyncSession,
+        subscription: Subscription,
+        *,
+        eager_loaded: bool = False,
     ) -> None:
         await self._send_webhook(
-            session, subscription, WebhookEventType.subscription_past_due
+            session,
+            subscription,
+            WebhookEventType.subscription_past_due,
+            eager_loaded=eager_loaded,
         )
 
         assert subscription.past_due_at is not None
@@ -4736,9 +4784,14 @@ class SubscriptionService:
         self,
         session: AsyncSession,
         subscription: Subscription,
+        *,
+        eager_loaded: bool = False,
     ) -> None:
         await self._send_webhook(
-            session, subscription, WebhookEventType.subscription_uncanceled
+            session,
+            subscription,
+            WebhookEventType.subscription_uncanceled,
+            eager_loaded=eager_loaded,
         )
 
         await event_service.create_event(
@@ -4766,9 +4819,14 @@ class SubscriptionService:
         subscription: Subscription,
         revoked: bool,
         notify_customer: bool = True,
+        *,
+        eager_loaded: bool = False,
     ) -> None:
         await self._send_webhook(
-            session, subscription, WebhookEventType.subscription_canceled
+            session,
+            subscription,
+            WebhookEventType.subscription_canceled,
+            eager_loaded=eager_loaded,
         )
 
         assert subscription.canceled_at is not None
@@ -4814,9 +4872,14 @@ class SubscriptionService:
         subscription: Subscription,
         past_due: bool,
         notify_customer: bool = True,
+        *,
+        eager_loaded: bool = False,
     ) -> None:
         await self._send_webhook(
-            session, subscription, WebhookEventType.subscription_revoked
+            session,
+            subscription,
+            WebhookEventType.subscription_revoked,
+            eager_loaded=eager_loaded,
         )
 
         await event_service.create_event(
@@ -4925,6 +4988,26 @@ class SubscriptionService:
             ),
         )
 
+    async def _get_for_webhook(
+        self, session: AsyncSession, subscription: Subscription, *, eager_loaded: bool
+    ) -> Subscription:
+        """The subscription with `get_eager_options()` loaded, for the payload.
+
+        An `eager_loaded` subscription is used as is: reloading an object already
+        in the session doesn't refresh it, but its select-in loads would still
+        run. Flush instead, as the reload's autoflush did.
+        """
+        if eager_loaded:
+            await session.flush()
+            return subscription
+        repository = SubscriptionRepository.from_session(session)
+        return cast(
+            Subscription,
+            await repository.get_by_id(
+                subscription.id, options=repository.get_eager_options()
+            ),
+        )
+
     async def _send_webhook(
         self,
         session: AsyncSession,
@@ -4941,13 +5024,11 @@ class SubscriptionService:
             WebhookEventType.subscription_paused,
             WebhookEventType.subscription_resumed,
         ],
+        *,
+        eager_loaded: bool = False,
     ) -> None:
-        repository = SubscriptionRepository.from_session(session)
-        subscription = cast(
-            Subscription,
-            await repository.get_by_id(
-                subscription.id, options=repository.get_eager_options()
-            ),
+        subscription = await self._get_for_webhook(
+            session, subscription, eager_loaded=eager_loaded
         )
         product = subscription.product
         if product.deleted_at is None:
@@ -5042,9 +5123,21 @@ class SubscriptionService:
         subscription: Subscription,
         *,
         delay: int | None = None,
+        eager_loaded: bool = False,
     ) -> None:
+        """Set `eager_loaded` as for `SubscriptionUpdateContext`: the product and
+        its organization are then taken from the subscription, only checking that
+        the product still exists."""
         product_repository = ProductRepository.from_session(session)
-        product = await product_repository.get_by_id(subscription.product_id)
+        product: Product | None
+        if eager_loaded:
+            product = (
+                subscription.product
+                if await product_repository.exists_by_id(subscription.product_id)
+                else None
+            )
+        else:
+            product = await product_repository.get_by_id(subscription.product_id)
         assert product is not None
 
         if subscription.is_incomplete():
@@ -5054,12 +5147,16 @@ class SubscriptionService:
 
         # Check grace period for benefit revocation
         if task == "revoke":
-            organization_repository = OrganizationRepository.from_session(session)
-            organization = await organization_repository.get_by_id(
-                product.organization_id,
-                include_deleted=True,
-                include_blocked=True,
-            )
+            organization: Organization | None
+            if eager_loaded:
+                organization = product.organization
+            else:
+                organization_repository = OrganizationRepository.from_session(session)
+                organization = await organization_repository.get_by_id(
+                    product.organization_id,
+                    include_deleted=True,
+                    include_blocked=True,
+                )
             assert organization is not None
 
             if await self._is_within_revocation_grace_period(

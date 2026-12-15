@@ -496,7 +496,7 @@ async def update(
         ),
     )
     async with SubscriptionUpdateContext(
-        session, subscription, subscription_service
+        session, subscription, subscription_service, eager_loaded=True
     ) as ctx:
         return await subscription_service.update(
             session, ctx, subscription, update=subscription_update
@@ -544,7 +544,7 @@ async def revoke(
         "subscription.revoke", id=id, admin_id=auth_subject.subject.id, immediate=True
     )
     async with SubscriptionUpdateContext(
-        session, subscription, subscription_service
+        session, subscription, subscription_service, eager_loaded=True
     ) as ctx:
         return await subscription_service.revoke(
             session, ctx, subscription, bill_usage=True

@@ -2733,6 +2733,7 @@ class SubscriptionService:
                     subscription_update.get_effective_proration_behavior()
                 )
                 ctx.set_previous_product(previous_product)
+                await subscription_update_repository.create(subscription_update)
                 subscription = subscription_update.apply_update()
                 if was_trialing:
                     if ends_trial:

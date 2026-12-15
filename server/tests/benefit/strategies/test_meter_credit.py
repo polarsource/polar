@@ -25,6 +25,7 @@ from polar.models import (
     UserOrganization,
 )
 from polar.models.benefit import BenefitType
+from polar.models.customer_seat import SeatStatus
 from polar.models.event import EventSource
 from polar.postgres import AsyncSession
 from polar.redis import Redis
@@ -33,9 +34,12 @@ from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     create_active_subscription,
     create_benefit,
+    create_customer,
+    create_customer_seat,
     create_event,
     create_meter,
     create_order,
+    create_subscription_with_seats,
 )
 
 
@@ -599,23 +603,30 @@ class TestProrateMeterCredit:
             session, redis, customer, old_benefit, subscription=subscription
         )
 
-        await save_fixture(
-            SubscriptionUpdate(
-                subscription=subscription,
-                product=product_second,
-                applies_at=now,
-                applied_at=now,
-                new_cycle_start=(
-                    now if reset_cycle else subscription.current_period_start
-                ),
-                proration_behavior=SubscriptionProrationBehavior.prorate,
-            )
+        plan_change = SubscriptionUpdate(
+            subscription=subscription,
+            product=product_second,
+            applies_at=now,
+            applied_at=now,
+            new_cycle_start=(now if reset_cycle else subscription.current_period_start),
+            proration_behavior=SubscriptionProrationBehavior.prorate,
         )
+        await save_fixture(plan_change)
         await benefit_grant_service.revoke_benefit(
-            session, redis, customer, old_benefit, subscription=subscription
+            session,
+            redis,
+            customer,
+            old_benefit,
+            subscription=subscription,
+            plan_change_id=plan_change.id,
         )
         await benefit_grant_service.grant_benefit(
-            session, redis, customer, new_benefit, subscription=subscription
+            session,
+            redis,
+            customer,
+            new_benefit,
+            subscription=subscription,
+            plan_change_id=plan_change.id,
         )
 
         customer_meter = await CustomerMeterRepository.from_session(
@@ -623,6 +634,65 @@ class TestProrateMeterCredit:
         ).get_by_customer_and_meter(customer.id, meter.id)
         assert customer_meter is not None
         assert customer_meter.credited_units == expected_credited_units
+
+    async def test_later_seat_gets_and_returns_full_credits(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product_recurring_seat_based: Product,
+    ) -> None:
+        now = utc_now()
+        subscription = await create_subscription_with_seats(
+            save_fixture,
+            product=product_recurring_seat_based,
+            customer=customer,
+            current_period_start=now - timedelta(days=20),
+            current_period_end=now + timedelta(days=10),
+        )
+        changed_at = now - timedelta(days=15)
+        await save_fixture(
+            SubscriptionUpdate(
+                subscription=subscription,
+                product=product_recurring_seat_based,
+                applies_at=changed_at,
+                applied_at=changed_at,
+                new_cycle_start=subscription.current_period_start,
+                proration_behavior=SubscriptionProrationBehavior.prorate,
+            )
+        )
+        seat_holder = await create_customer(save_fixture, organization=organization)
+        await create_customer_seat(
+            save_fixture,
+            subscription=subscription,
+            customer=seat_holder,
+            status=SeatStatus.claimed,
+            claimed_at=now,
+        )
+        meter = await create_meter(save_fixture, organization=organization)
+        benefit = await create_benefit(
+            save_fixture,
+            organization=organization,
+            type=BenefitType.meter_credit,
+            properties={
+                "meter_id": str(meter.id),
+                "units": 1000,
+                "rollover": False,
+                "prorate": True,
+            },
+        )
+
+        grant = await benefit_grant_service.grant_benefit(
+            session, redis, seat_holder, benefit, subscription=subscription
+        )
+        assert grant.properties.get("last_credited_units") == 1000
+
+        revoked = await benefit_grant_service.revoke_benefit(
+            session, redis, seat_holder, benefit, subscription=subscription
+        )
+        assert revoked.properties.get("last_credited_units") == -1000
 
 
 @pytest.mark.anyio

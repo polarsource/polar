@@ -7899,6 +7899,11 @@ class TestUpdateProduct:
         call_kwargs = benefit_grant_calls[0].kwargs
         assert call_kwargs["task"] == "grant"
         assert call_kwargs["customer_id"] == seat_holder.id
+        plan_change = await SubscriptionUpdateRepository.from_session(
+            session
+        ).get_last_applied_product_change(subscription.id)
+        assert plan_change is not None
+        assert call_kwargs["plan_change_id"] == plan_change.id
         assert call_kwargs["product_id"] == new_seat_product.id
         assert call_kwargs["subscription_id"] == subscription.id
 

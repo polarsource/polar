@@ -25,7 +25,15 @@ from polar.event.system import SystemEvent
 from polar.kit.db.postgres import AsyncSession
 from polar.kit.versioning import VERSION_HEADER
 from polar.meter.aggregation import AggregationFunction, PropertyAggregation
-from polar.models import Catalog, Customer, Event, Meter, Organization, Product
+from polar.models import (
+    Catalog,
+    Customer,
+    Event,
+    Meter,
+    Organization,
+    Product,
+    SubscriptionUpdate,
+)
 from polar.models.benefit import BenefitType
 from polar.models.catalog import CatalogStatus
 from polar.models.event import EventSource
@@ -332,6 +340,11 @@ class TestCatalogMigration:
         subscription = await scenario.then_the_subscription()
         assert subscription["product"]["name"] == "Max v1"
         assert subscription["pending_update"] is not None
+        assert await scenario.session.scalar(
+            select(SubscriptionUpdate.catalog_migration_id).where(
+                SubscriptionUpdate.id == uuid.UUID(subscription["pending_update"]["id"])
+            )
+        ) == uuid.UUID(scenario.catalog_migration_id)
 
         await scenario.when_usage_is_reported(200, at=JAN_20)
         await scenario.when_the_subscription_renews(at=FEB_1)

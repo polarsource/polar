@@ -2626,6 +2626,7 @@ class SubscriptionService:
         discount: uuid.UUID | Literal["unset"] | None = None,
         trial_end: datetime | Literal["now"] | None = None,
         allowed_visibilities: frozenset[Visibility] = frozenset(Visibility),
+        catalog_migration: CatalogMigration | None = None,
     ) -> Subscription:
         previous_product = subscription.product
         previous_prices = [*subscription.prices]
@@ -2702,6 +2703,8 @@ class SubscriptionService:
                 product=product,
                 discount=resolved_discount,
             )
+            if catalog_migration is not None:
+                subscription_update.catalog_migration_id = catalog_migration.id
             if proration_behavior == SubscriptionProrationBehavior.next_period:
                 subscription.pending_update = (
                     await subscription_update_repository.upsert(subscription_update)

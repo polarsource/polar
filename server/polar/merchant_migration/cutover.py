@@ -155,6 +155,10 @@ _UNREADABLE = (
     "We can't read what was imported for this subscription, so we can't tell "
     "whether it still matches the source. Re-run the import for this customer."
 )
+_ALLOW_MULTIPLE_HINT = (
+    "If they hold several on purpose, turn on Allow multiple subscriptions and "
+    "switch it again."
+)
 _CUSTOMER_DELETED = "The Polar customer was deleted, so it can't be billed."
 _SUBSCRIPTION_GONE = "The imported Polar subscription no longer exists."
 _NOT_IMPORTED = (
@@ -263,6 +267,12 @@ def _add_on_terms(subscription: CanonicalSubscription) -> tuple[str, int] | None
 
 def _moved(message: str | None = None) -> CutoverOutcome:
     return CutoverOutcome(MerchantMigrationCutoverStatus.moved, message)
+
+
+def _already_subscribed_reason(allow_multiple: bool) -> str:
+    if allow_multiple:
+        return _CUSTOMER_ALREADY_SUBSCRIBED.message
+    return f"{_CUSTOMER_ALREADY_SUBSCRIBED.message} {_ALLOW_MULTIPLE_HINT}"
 
 
 def _skip(reason: str) -> CutoverOutcome:
@@ -607,14 +617,13 @@ class SubscriptionCutover:
             if reason is not None:
                 return _skip(reason)
 
+        # Read at switch time: the merchant may have changed it since preparing.
+        allow_multiple = product.organization.allow_multiple_subscriptions
         # An add-on subscription lands on its combined product, checked below.
-        if (
-            staged.add_on is None
-            and await self.subscription_repository.exists_live_by_customer_and_product(
-                customer.id, product.id
-            )
+        if staged.add_on is None and await self._already_subscribed(
+            record, customer, product, allow_multiple=allow_multiple
         ):
-            return _skip(_CUSTOMER_ALREADY_SUBSCRIBED.message)
+            return _skip(_already_subscribed_reason(allow_multiple))
 
         imported = await self._imported_discount(source, staged, product)
         if imported.skip is not None:
@@ -665,10 +674,10 @@ class SubscriptionCutover:
             return _skip(_CUSTOMER_DELETED)
         # Re-check under the lock: another cutover may have created one while
         # this worker resolved the payment method.
-        if await self.subscription_repository.exists_live_by_customer_and_product(
-            customer.id, product.id
+        if await self._already_subscribed(
+            record, customer, product, allow_multiple=allow_multiple
         ):
-            return _skip(_CUSTOMER_ALREADY_SUBSCRIBED.message)
+            return _skip(_already_subscribed_reason(allow_multiple))
 
         subscription = await create_imported_subscription(
             self.session,
@@ -701,6 +710,32 @@ class SubscriptionCutover:
             already_stopped=already_stopped,
             scheduled_end=scheduled_end,
         )
+
+    async def _already_subscribed(
+        self,
+        record: MerchantMigrationRecord,
+        customer: Customer,
+        product: Product,
+        *,
+        allow_multiple: bool,
+    ) -> bool:
+        """Whether a live subscription to the product blocks this one.
+
+        With multiple subscriptions allowed, the ones moved from other source
+        subscriptions don't: they are the customer's extra seats or licenses.
+        One started on Polar still does, so a customer who signed up again
+        isn't billed twice."""
+        live = await self.subscription_repository.get_live_ids_by_customer_and_product(
+            customer.id, product.id
+        )
+        if not live or not allow_multiple:
+            return bool(live)
+        siblings = (
+            await self.record_repository.get_subscriptions_imported_from_other_sources(
+                self.migration.organization_id, live, record.source_id
+            )
+        )
+        return not siblings.issuperset(live)
 
     async def _keep_license_key(
         self,

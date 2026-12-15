@@ -10,8 +10,8 @@ import polar.worker._health as health_module
 import polar.worker.scheduler as scheduler_module
 from polar.worker._health import (
     SCHEDULER_HEARTBEAT_STALENESS_SECONDS,
-    _run_exposition_server,
     is_scheduler_heartbeat_fresh,
+    run_health_server,
 )
 from polar.worker.scheduler import HEARTBEAT_INTERVAL_SECONDS, _bounded_wait_seconds
 
@@ -45,7 +45,7 @@ class TestStart:
     def test_standalone_serves_health(self, thread: MagicMock) -> None:
         scheduler_module.start(serve_health=True)
 
-        thread.assert_called_once_with(target=_run_exposition_server, daemon=True)
+        thread.assert_called_once_with(target=run_health_server, daemon=True)
         thread.return_value.start.assert_called_once()
         assert health_module._heartbeat_checker is is_scheduler_heartbeat_fresh
 

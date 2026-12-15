@@ -22,16 +22,17 @@ from starlette.testclient import TestClient
 import polar.worker._health as health_module
 from polar.config import Environment, settings
 from polar.worker._health import (
+    HEALTH_FORK_FUNCTIONS,
     SCHEDULER_FORK_FUNCTION,
     SCHEDULER_HEARTBEAT_STALENESS_SECONDS,
     HealthMiddleware,
     _create_lifespan,
-    _run_exposition_server,
-    _run_exposition_server_without_db,
     create_app,
     handle_server_error,
     health,
     is_scheduler_heartbeat_fresh,
+    run_health_server,
+    run_health_server_without_db,
     set_heartbeat_checker,
     touch_scheduler_heartbeat,
 )
@@ -178,7 +179,7 @@ class TestRunServer:
             ["dramatiq", "-f", SCHEDULER_FORK_FUNCTION, "polar.worker.run"],
         )
 
-        _run_exposition_server()
+        run_health_server()
 
         assert health_module._heartbeat_checker is is_scheduler_heartbeat_fresh
         assert scheduler_heartbeat_path.exists()
@@ -192,7 +193,7 @@ class TestRunServer:
     ) -> None:
         mocker.patch("polar.worker._health.sys.argv", ["dramatiq", "polar.worker.run"])
 
-        _run_exposition_server()
+        run_health_server()
 
         assert health_module._heartbeat_checker is None
         assert not scheduler_heartbeat_path.exists()
@@ -285,16 +286,36 @@ class TestSchedulerHealthIntegration:
 
 
 class TestHealthMiddlewareForks:
-    def test_database_uses_db_exposition_server(self) -> None:
-        assert HealthMiddleware(database=True).forks == [_run_exposition_server]
+    @pytest.fixture(autouse=True)
+    def argv(self, mocker: MockerFixture) -> None:
+        mocker.patch("polar.worker._health.sys.argv", ["dramatiq", "polar.worker.run"])
 
-    def test_no_database_uses_dbless_exposition_server(self) -> None:
-        assert HealthMiddleware(database=False).forks == [
-            _run_exposition_server_without_db
-        ]
+    def test_database_uses_db_health_server(self) -> None:
+        assert HealthMiddleware(database=True).forks == [run_health_server]
+
+    def test_no_database_uses_dbless_health_server(self) -> None:
+        assert HealthMiddleware(database=False).forks == [run_health_server_without_db]
 
     def test_defaults_to_database(self) -> None:
-        assert HealthMiddleware().forks == [_run_exposition_server]
+        assert HealthMiddleware().forks == [run_health_server]
+
+    @pytest.mark.parametrize("database", [True, False])
+    @pytest.mark.parametrize("fork_function", HEALTH_FORK_FUNCTIONS)
+    def test_skips_health_server_forked_from_cli(
+        self, mocker: MockerFixture, database: bool, fork_function: str
+    ) -> None:
+        mocker.patch(
+            "polar.worker._health.sys.argv",
+            ["dramatiq", "polar.worker.run", "-f", fork_function],
+        )
+
+        assert HealthMiddleware(database=database).forks == []
+
+    def test_fork_functions_match_health_servers(self) -> None:
+        assert HEALTH_FORK_FUNCTIONS == tuple(
+            f"{func.__module__}:{func.__name__}"
+            for func in (run_health_server, run_health_server_without_db)
+        )
 
 
 class TestCreateApp:

@@ -18,8 +18,8 @@ from polar.subscription.scheduler import (
 from ._broker import scheduler_middleware
 from ._cron import CronJobStore
 from ._health import (
-    _run_exposition_server,
     is_scheduler_heartbeat_fresh,
+    run_health_server,
     set_heartbeat_checker,
     touch_scheduler_heartbeat,
 )
@@ -56,7 +56,7 @@ def start(*, serve_health: bool = False) -> None:
 
     if serve_health:
         set_heartbeat_checker(is_scheduler_heartbeat_fresh)
-        health_thread = threading.Thread(target=_run_exposition_server, daemon=True)
+        health_thread = threading.Thread(target=run_health_server, daemon=True)
         health_thread.start()
 
     scheduler = LogfireBlockingScheduler()

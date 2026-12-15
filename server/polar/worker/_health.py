@@ -46,6 +46,10 @@ SCHEDULER_HEARTBEAT_PATH = (
 )
 SCHEDULER_HEARTBEAT_STALENESS_SECONDS = 60
 SCHEDULER_FORK_FUNCTION = "polar.worker.scheduler:start"
+HEALTH_FORK_FUNCTIONS = (
+    "polar.worker._health:run_health_server",
+    "polar.worker._health:run_health_server_without_db",
+)
 
 _heartbeat_checker: Callable[[], bool] | None = None
 
@@ -63,6 +67,10 @@ def _is_scheduler_fork_configured() -> bool:
     return any(arg.endswith(SCHEDULER_FORK_FUNCTION) for arg in sys.argv)
 
 
+def _is_health_fork_configured() -> bool:
+    return any(arg.endswith(HEALTH_FORK_FUNCTIONS) for arg in sys.argv)
+
+
 def is_scheduler_heartbeat_fresh() -> bool:
     try:
         last_heartbeat = SCHEDULER_HEARTBEAT_PATH.stat().st_mtime
@@ -77,9 +85,13 @@ class HealthMiddleware(Middleware):
 
     @property
     def forks(self) -> list[Callable[[], int]]:
+        # Dramatiq drops middleware forks when worker processes boot slower than
+        # --worker-fork-timeout, so deployed workers pass the health server with -f.
+        if _is_health_fork_configured():
+            return []
         if self._database:
-            return [_run_exposition_server]
-        return [_run_exposition_server_without_db]
+            return [run_health_server]
+        return [run_health_server_without_db]
 
 
 async def health(request: Request) -> JSONResponse:
@@ -229,9 +241,9 @@ def _run_server(*, database: bool) -> int:
     return 0
 
 
-def _run_exposition_server() -> int:
+def run_health_server() -> int:
     return _run_server(database=True)
 
 
-def _run_exposition_server_without_db() -> int:
+def run_health_server_without_db() -> int:
     return _run_server(database=False)

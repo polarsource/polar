@@ -1,13 +1,35 @@
 from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, select, text
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, NoResultFound
 
 from polar.authz.types import AccessibleOrganizationID
 from polar.kit.repository import RepositoryBase, RepositoryIDMixin
 from polar.models import EventType
+
+_GET_EVENT_TYPE_IDS = text(
+    """
+    SELECT et.organization_id, et.name, et.id
+    FROM UNNEST(CAST(:org_ids AS uuid[]), CAST(:names AS varchar[]))
+        AS requested(organization_id, name)
+    JOIN event_types et USING (organization_id, name)
+    WHERE et.deleted_at IS NULL
+    """
+)
+
+_CREATE_EVENT_TYPES = text(
+    """
+    INSERT INTO event_types (id, created_at, organization_id, name, label)
+    SELECT gen_random_uuid(), statement_timestamp(), organization_id, name, name
+    FROM UNNEST(CAST(:org_ids AS uuid[]), CAST(:names AS varchar[]))
+        AS requested(organization_id, name)
+    ORDER BY organization_id, name
+    ON CONFLICT ON CONSTRAINT event_types_name_organization_id_key DO NOTHING
+    RETURNING organization_id, name, id
+    """
+)
 
 
 class EventTypeRepository(
@@ -67,6 +89,34 @@ class EventTypeRepository(
                 return existing
             raise
         return event_type
+
+    async def get_ids_by_keys(
+        self, keys: set[tuple[UUID, str]]
+    ) -> dict[tuple[UUID, str], UUID]:
+        if not keys:
+            return {}
+        org_ids, names = zip(*keys, strict=True)
+        result = await self.session.execute(
+            _GET_EVENT_TYPE_IDS, {"org_ids": list(org_ids), "names": list(names)}
+        )
+        return {(org_id, name): id for org_id, name, id in result}
+
+    async def create_missing(
+        self, keys: set[tuple[UUID, str]]
+    ) -> dict[tuple[UUID, str], UUID]:
+        if not keys:
+            return {}
+        org_ids, names = zip(*keys, strict=True)
+        result = await self.session.execute(
+            _CREATE_EVENT_TYPES, {"org_ids": list(org_ids), "names": list(names)}
+        )
+        ids = {(org_id, name): id for org_id, name, id in result}
+        # A concurrent insert can win after our lookup. Read its ID in a new snapshot.
+        if conflicts := keys - ids.keys():
+            ids.update(await self.get_ids_by_keys(conflicts))
+            if len(ids) != len(keys):
+                raise NoResultFound("Conflicting event type is not active")
+        return ids
 
     async def ensure_by_names(
         self, names: Sequence[str], organization_id: UUID

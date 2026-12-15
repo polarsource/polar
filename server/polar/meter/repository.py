@@ -1,17 +1,23 @@
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from uuid import UUID
 
 from sqlalchemy import (
+    ARRAY,
     ColumnElement,
     Select,
+    Uuid,
+    and_,
+    any_,
+    bindparam,
     case,
     exists,
     func,
+    join,
     or_,
     select,
     union_all,
 )
-from sqlalchemy.orm import undefer, with_polymorphic
+from sqlalchemy.orm import load_only, undefer, with_polymorphic
 
 from polar.authz.types import AccessibleOrganizationID
 from polar.kit.repository import (
@@ -24,14 +30,17 @@ from polar.models import (
     CatalogMeter,
     CustomerSeat,
     Meter,
+    MeterReducer,
     ProductPrice,
     ProductPriceMeteredTiers,
     ProductPriceMeteredUnit,
+    Reducer,
     Subscription,
     SubscriptionProductPrice,
 )
 from polar.models.catalog import CatalogStatus
 from polar.models.customer_seat import SeatStatus
+from polar.models.reducer import ReducerKind
 from polar.models.subscription import SubscriptionStatus
 
 
@@ -61,6 +70,22 @@ class MeterRepository(
 
     def get_active_statement(self) -> Select[Meter]:
         return self.get_base_statement().where(self.get_active_clause())
+
+    async def get_for_ingestion(
+        self, organization_ids: Collection[UUID]
+    ) -> tuple[Sequence[Meter], Mapping[UUID, Sequence[Reducer]]]:
+        result = await self.session.execute(
+            _INGESTION_METERS, {"organization_ids": list(organization_ids)}
+        )
+        meters: dict[UUID, Meter] = {}
+        reducers: dict[UUID, dict[UUID, Reducer]] = {id: {} for id in organization_ids}
+        for meter, reducer in result:
+            meters[meter.id] = meter
+            if reducer is not None:
+                reducers[meter.organization_id][reducer.id] = reducer
+        return list(meters.values()), {
+            id: list(by_id.values()) for id, by_id in reducers.items()
+        }
 
     async def get_by_external_id_and_organization(
         self, external_id: str, organization_id: UUID
@@ -330,3 +355,29 @@ def _get_billed_meters_statement(
             ~SubscriptionProductPrice.is_deleted,
         )
     )
+
+
+_INGESTION_METERS = (
+    select(Meter, Reducer)
+    .select_from(Meter)
+    .outerjoin(
+        join(
+            MeterReducer,
+            Reducer,
+            and_(
+                MeterReducer.reducer_id == Reducer.id, Reducer.kind == ReducerKind.usage
+            ),
+        ),
+        and_(
+            MeterReducer.meter_id == Meter.id,
+            Reducer.organization_id == Meter.organization_id,
+        ),
+    )
+    .where(
+        MeterRepository.get_active_clause(),
+        Meter.organization_id == any_(bindparam("organization_ids", type_=ARRAY(Uuid))),
+    )
+    .options(
+        load_only(Meter.id, Meter.organization_id, Meter.filter, Meter.aggregation)
+    )
+)

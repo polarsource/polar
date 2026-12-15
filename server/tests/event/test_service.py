@@ -88,6 +88,7 @@ from tests.fixtures.random_objects import (
     create_customer,
     create_discount,
     create_event,
+    create_event_type,
     create_member,
     create_meter,
     create_order,
@@ -737,6 +738,7 @@ class TestIngest:
 
         errors = e.value.errors()
         assert len(errors) == 2
+        assert await session.scalar(select(func.count()).select_from(EventType)) == 0
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_invalid_organization(
@@ -1293,6 +1295,7 @@ class TestIngest:
         organization: Organization,
         organization_second: Organization,
         user_organization: UserOrganization,
+        reducer_billing: bool,
     ) -> None:
         await save_fixture(
             UserOrganization(
@@ -1334,6 +1337,15 @@ class TestIngest:
                 reducer.id, get_reducer_bucket_start(timestamp), None, "test"
             )
             assert cast(bytes | None, await redis.get(key)) == b"1"
+
+        await event_service.move_staged_events(session, 1000)
+        matches = (await session.scalars(select(MeterEvent))).all()
+        expected = {(organization_second.id, meter_second.id)}
+        if not reducer_billing:
+            expected.add((organization.id, meter.id))
+        assert {
+            (match.organization_id, match.meter_id) for match in matches
+        } == expected
 
     @pytest.mark.parametrize(
         "metadata",
@@ -1430,6 +1442,194 @@ class TestIngest:
         assert events[0].user_metadata["_llm"] == {
             key: value for key, value in llm_metadata.items() if key not in dropped_keys
         }
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_batch_for_existing_event_type(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[Organization],
+        meter: Meter,
+        redis: Redis,
+        enqueue_events_mock: AsyncMock,
+        reducer_billing: bool,
+    ) -> None:
+        organization = auth_subject.subject
+        event_type = await create_event_type(
+            save_fixture, organization=organization, name=METER_TEST_EVENT
+        )
+        reducer = await create_reducer(
+            save_fixture, organization=organization, meters=[meter]
+        )
+        timestamp = utc_now()
+        ingest = EventsIngest(
+            events=[
+                EventCreateExternalCustomer(
+                    name=METER_TEST_EVENT,
+                    external_customer_id=f"customer-{i % 10}",
+                    timestamp=timestamp,
+                )
+                for i in range(100)
+            ]
+        )
+
+        planner_setting = select(func.current_setting("enable_seqscan"))
+        before = await session.scalar(planner_setting)
+        statements: list[str] = []
+
+        def capture(_conn: Any, _cursor: Any, statement: str, *args: Any) -> None:
+            statements.append(statement)
+
+        bind = session.sync_session.bind
+        assert bind is not None
+        sqlalchemy_event.listen(bind, "before_cursor_execute", capture)
+        try:
+            response = await event_service.ingest(
+                session, auth_subject, ingest, redis=redis
+            )
+        finally:
+            sqlalchemy_event.remove(bind, "before_cursor_execute", capture)
+
+        assert await session.scalar(planner_setting) == before
+        assert (response.inserted, response.duplicates) == (100, 0)
+        assert not any("INSERT INTO event_types" in stmt for stmt in statements)
+        if reducer_billing:
+            assert not any("INSERT INTO events" in stmt for stmt in statements)
+            await event_service.move_staged_events(session, 100)
+        else:
+            writes = [stmt for stmt in statements if "INSERT INTO events" in stmt]
+            assert len(writes) == 1
+            assert "INSERT INTO meter_events" in writes[0]
+            assert not any("FROM events" in stmt for stmt in statements)
+
+        events = await get_all_by_organization(session, organization.id)
+        assert len(events) == 100
+        assert {event.event_type_id for event in events} == {event_type.id}
+        assert all(event.id == event.root_id for event in events)
+        assert set(enqueue_events_mock.call_args.args) == {event.id for event in events}
+        matches = (await session.scalars(select(MeterEvent))).all()
+        if reducer_billing:
+            assert not matches
+        else:
+            assert {
+                (
+                    match.event_id,
+                    match.meter_id,
+                    match.external_customer_id,
+                    match.ingested_at,
+                )
+                for match in matches
+            } == {
+                (event.id, meter.id, event.external_customer_id, event.ingested_at)
+                for event in events
+            }
+
+        for i in range(10):
+            key = get_reducer_bucket_key(
+                reducer.id, get_reducer_bucket_start(timestamp), None, f"customer-{i}"
+            )
+            assert cast(bytes | None, await redis.get(key)) == b"10"
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_event_type_queries_do_not_scale_with_names(
+        self,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+    ) -> None:
+        names = [f"request.{index}" for index in range(100)]
+        ingest = EventsIngest(
+            events=[
+                EventCreateExternalCustomer(name=name, external_customer_id="test")
+                for name in [*names, names[0]]
+            ]
+        )
+        statements = []
+
+        def capture(_conn: Any, _cursor: Any, statement: str, *args: Any) -> None:
+            if "event_types" in statement:
+                statements.append(statement)
+
+        bind = session.sync_session.bind
+        assert bind is not None
+        sqlalchemy_event.listen(bind, "before_cursor_execute", capture)
+        try:
+            response = await event_service.ingest(session, auth_subject, ingest)
+        finally:
+            sqlalchemy_event.remove(bind, "before_cursor_execute", capture)
+
+        assert len(statements) == 2
+        assert response.inserted == len(names) + 1
+        await event_service.move_staged_events(session, 1000)
+        events = await get_all_by_organization(session, auth_subject.subject.id)
+        types = {et.name: et.id for et in await session.scalars(select(EventType))}
+        assert set(types) == set(names)
+        assert all(event.event_type_id == types[event.name] for event in events)
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_meter_matches_only_inserted_events(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[Organization],
+        reducer_billing: bool,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture,
+            organization=auth_subject.subject,
+            filter=Filter(
+                conjunction=FilterConjunction.or_,
+                clauses=[
+                    FilterClause(
+                        property="name", operator=FilterOperator.eq, value="other"
+                    ),
+                    FilterClause(
+                        property="plan", operator=FilterOperator.eq, value="pro"
+                    ),
+                ],
+            ),
+            aggregation=PropertyAggregation(
+                func=AggregationFunction.sum, property="_cost.amount"
+            ),
+        )
+        ingest = EventsIngest.model_validate(
+            {
+                "events": [
+                    {
+                        "name": "request",
+                        "external_customer_id": customer,
+                        "external_id": external_id,
+                        "metadata": {
+                            "plan": plan,
+                            "_cost": {"amount": "0.001", "currency": "usd"},
+                        },
+                    }
+                    for customer, external_id, plan in [
+                        ("first", "a", "pro"),
+                        ("second", "a", "pro"),
+                        ("third", "b", "free"),
+                    ]
+                ]
+            }
+        )
+        response = await event_service.ingest(session, auth_subject, ingest)
+        assert (response.inserted, response.duplicates) == (2, 1)
+        await event_service.move_staged_events(session, 1000)
+        matches = (await session.scalars(select(MeterEvent))).all()
+        if reducer_billing:
+            assert not matches
+        else:
+            [match] = matches
+            assert match.meter_id == meter.id
+            assert match.external_customer_id == "first"
+            [accepted] = [
+                event
+                for event in await get_all_by_organization(
+                    session, auth_subject.subject.id
+                )
+                if event.external_id == "a"
+            ]
+            assert match.event_id == accepted.id
+            assert match.ingested_at == accepted.ingested_at
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_event_type_lookup(

@@ -11,6 +11,7 @@ import structlog
 from redis.exceptions import RedisError
 
 from polar.customer.repository import CustomerRepository
+from polar.event.ingestion import IngestedEvent
 from polar.event.repository import EventRepository
 from polar.event.system import SystemEvent
 from polar.kit.db.postgres import AsyncReadSession
@@ -521,10 +522,13 @@ class ReducerService:
         session: AsyncSession,
         redis: Redis,
         organization_id: UUID,
-        events: Sequence[Event],
+        events: Sequence[Event | IngestedEvent],
+        *,
+        reducers: Sequence[Reducer] | None = None,
     ) -> int:
         """Returns the number of reducer buckets the events contributed to."""
-        reducers = await cache.get_active_reducers(session, redis, organization_id)
+        if reducers is None:
+            reducers = await cache.get_active_reducers(session, redis, organization_id)
         if not reducers:
             return 0
 

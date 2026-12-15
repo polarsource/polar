@@ -1,4 +1,6 @@
+from collections.abc import Callable, Iterable
 from enum import StrEnum
+from itertools import chain
 from typing import TYPE_CHECKING, Annotated, Any
 
 from annotated_types import MaxLen
@@ -21,6 +23,7 @@ from polar.kit.schemas import Int32
 from polar.meter.property import PropertyPath
 
 if TYPE_CHECKING:
+    from polar.event.ingestion import IngestedEvent
     from polar.models import Event
 
 
@@ -118,7 +121,7 @@ class FilterClause(BaseModel):
             return ~attr.contains(value, autoescape=True)
         raise ValueError(f"Unsupported operator: {self.operator}")
 
-    def matches(self, event: Event) -> bool:
+    def matches(self, event: Event | IngestedEvent) -> bool:
         if self.property == "name":
             if not isinstance(self.value, str):
                 return False
@@ -184,7 +187,7 @@ class Filter(BaseModel):
         conjunction = and_ if self.conjunction == FilterConjunction.and_ else or_
         return conjunction(*sql_clauses or (true(),))
 
-    def matches(self, event: Event) -> bool:
+    def matches(self, event: Event | IngestedEvent) -> bool:
         if self.conjunction == FilterConjunction.and_:
             for clause in self.clauses:
                 if not clause.matches(event):
@@ -194,6 +197,43 @@ class Filter(BaseModel):
             if clause.matches(event):
                 return True
         return not self.clauses
+
+    def required_event_name(self) -> str | None:
+        if self.conjunction == FilterConjunction.or_ and len(self.clauses) != 1:
+            return None
+        for clause in self.clauses:
+            if (
+                isinstance(clause, FilterClause)
+                and clause.property == "name"
+                and clause.operator == FilterOperator.eq
+                and isinstance(clause.value, str)
+            ):
+                return clause.value
+        return None
+
+
+class FilterIndex[T]:
+    def __init__(self, items: Iterable[T], get_filter: Callable[[T], Filter]) -> None:
+        self.by_name: dict[str, list[T]] = {}
+        self.conditional: dict[str | None, list[tuple[T, Filter]]] = {}
+        for item in items:
+            predicate = get_filter(item)
+            name = predicate.required_event_name()
+            if name is not None and len(predicate.clauses) == 1:
+                self.by_name.setdefault(name, []).append(item)
+            else:
+                self.conditional.setdefault(name, []).append((item, predicate))
+
+    def matching(self, event: Event | IngestedEvent) -> Iterable[T]:
+        exact = self.by_name.get(event.name, ())
+        if not self.conditional:
+            return exact
+        candidates = chain(
+            self.conditional.get(None, ()), self.conditional.get(event.name, ())
+        )
+        return chain(
+            exact, (item for item, predicate in candidates if predicate.matches(event))
+        )
 
 
 class FilterType(TypeDecorator[Any]):

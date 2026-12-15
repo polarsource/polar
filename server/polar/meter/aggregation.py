@@ -27,6 +27,7 @@ from polar.kit.metadata import get_nested_metadata_attr, get_nested_metadata_val
 from polar.meter.property import PropertyPath
 
 if TYPE_CHECKING:
+    from polar.event.ingestion import IngestedEvent
     from polar.models import Event
 
 UNIQUE_SCALAR_JSONB_TYPES = ("string", "number", "boolean")
@@ -107,7 +108,7 @@ class CountAggregation(BaseModel):
         """
         return True
 
-    def matches(self, event: Event) -> bool:
+    def matches(self, event: Event | IngestedEvent) -> bool:
         return True
 
 
@@ -146,13 +147,13 @@ class PropertyAggregation(BaseModel):
         """
         return self.func == AggregationFunction.sum
 
-    def matches(self, event: Event) -> bool:
+    def matches(self, event: Event | IngestedEvent) -> bool:
         if self.property in ("name", "source", "timestamp"):
             return True
         value = get_nested_metadata_value(event.user_metadata, self.property)
-        return isinstance(value, int | float) and not isinstance(value, bool)
+        return isinstance(value, int | float | Decimal) and not isinstance(value, bool)
 
-    def get_value(self, event: Event) -> float | None:
+    def get_value(self, event: Event | IngestedEvent) -> float | None:
         if self.property == "timestamp":
             return int(event.timestamp.timestamp())
         if self.property in ("name", "source"):
@@ -194,10 +195,10 @@ class UniqueAggregation(BaseModel):
         """
         return False
 
-    def matches(self, event: Event) -> bool:
+    def matches(self, event: Event | IngestedEvent) -> bool:
         return True
 
-    def get_value(self, event: Event) -> UUID | None:
+    def get_value(self, event: Event | IngestedEvent) -> UUID | None:
         return hash_unique_value(
             get_nested_metadata_value(event.user_metadata, self.property)
         )

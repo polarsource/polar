@@ -1,20 +1,25 @@
 import uuid
 from datetime import UTC, datetime
+from decimal import Decimal
 
 import pytest
 from pytest_mock import MockerFixture
+from redis.exceptions import ResponseError
 
-from polar.meter.aggregation import UniqueAggregation
+from polar.meter.aggregation import CountAggregation, UniqueAggregation
 from polar.meter.filter import Filter, FilterConjunction
 from polar.models import Reducer
 from polar.models.reducer import ReducerKind
 from polar.redis import Redis
 from polar.reducer.redis_store import (
+    REDUCER_BUCKET_TTL,
     UNIQUE_REDUCER_BUCKET_TTL,
+    add_to_buckets,
     add_to_unique_buckets,
     get_reducer_bucket_key,
     get_unique_bucket_hashes,
 )
+from polar.reducer.types import BucketId
 
 BUCKET_START = datetime(2026, 10, 7, 12, 5, tzinfo=UTC)
 
@@ -49,6 +54,45 @@ class TestGetReducerBucketKey:
         )
 
         assert "jane@example.com" not in key
+
+
+@pytest.mark.anyio
+class TestCountBuckets:
+    async def test_preserves_ttl_and_counts_across_batches(self, redis: Redis) -> None:
+        reducer = Reducer(id=uuid.uuid4(), aggregation=CountAggregation())
+        contributions: dict[BucketId, list[Decimal]] = {
+            (reducer, BUCKET_START, None, str(i)): [Decimal(1)] * (1 + i % 3)
+            for i in range(300)
+        }
+        keys = [
+            get_reducer_bucket_key(reducer.id, BUCKET_START, None, str(i))
+            for i in range(300)
+        ]
+        await add_to_buckets(redis, contributions)
+        assert 0 < await redis.ttl(keys[0]) <= REDUCER_BUCKET_TTL.total_seconds()
+        await redis.expire(keys[0], 30)
+        await add_to_buckets(redis, contributions)
+        assert 0 < await redis.ttl(keys[0]) <= 30
+        assert [int(value or 0) for value in await redis.mget(keys)] == [
+            2 * len(values) for values in contributions.values()
+        ]
+
+    async def test_invalid_counter_does_not_skip_other_customers(
+        self, redis: Redis
+    ) -> None:
+        reducer = Reducer(id=uuid.uuid4(), aggregation=CountAggregation())
+        broken = get_reducer_bucket_key(reducer.id, BUCKET_START, None, "broken")
+        valid = get_reducer_bucket_key(reducer.id, BUCKET_START, None, "valid")
+        await redis.set(broken, "invalid")
+        with pytest.raises(ResponseError):
+            await add_to_buckets(
+                redis,
+                {
+                    (reducer, BUCKET_START, None, "broken"): [Decimal(1)],
+                    (reducer, BUCKET_START, None, "valid"): [Decimal(1)],
+                },
+            )
+        assert int(await redis.get(valid) or 0) == 1
 
 
 @pytest.mark.anyio

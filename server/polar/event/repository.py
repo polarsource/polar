@@ -48,6 +48,7 @@ from polar.models import (
     Meter,
     MeterEvent,
     MeterReducer,
+    Organization,
     StagedEvent,
 )
 from polar.models.event import EventSource
@@ -57,6 +58,7 @@ from polar.models.product_price import (
     ProductPriceMeteredUnit,
 )
 
+from .ingestion import IngestedEvent
 from .system import SystemEvent
 
 # Hard cap on parent_id chain depth traversed by resolve_pending_parents.
@@ -109,6 +111,81 @@ _DELETE_STAGED_EVENTS_ALREADY_IN_EVENTS = text(
     RETURNING staged_events.id
     """
 )
+
+_INSERT_USER_EVENTS = """
+    INSERT INTO events (
+        id, root_id, ingested_at, timestamp, name, source, organization_id,
+        event_type_id, customer_id, external_customer_id, member_id, external_member_id,
+        external_id, pending_parent_external_id, user_metadata
+    )
+    SELECT id, CASE WHEN pending_parent_external_id IS NULL THEN id END,
+           clock_timestamp(), timestamp, COALESCE(name, :name), 'user',
+           COALESCE(organization_id, :organization_id),
+           COALESCE(event_type_id, :event_type_id),
+           customer_id, external_customer_id, member_id, external_member_id,
+           external_id, pending_parent_external_id, COALESCE(user_metadata, '{}'::jsonb)
+    FROM UNNEST(
+        CAST(:ids AS uuid[]),
+        CAST(:timestamps AS timestamptz[]),
+        CAST(:names AS varchar[]),
+        CAST(:organization_ids AS uuid[]),
+        CAST(:event_type_ids AS uuid[]),
+        CAST(:customer_ids AS uuid[]),
+        CAST(:external_customer_ids AS varchar[]),
+        CAST(:member_ids AS uuid[]),
+        CAST(:external_member_ids AS varchar[]),
+        CAST(:external_ids AS varchar[]),
+        CAST(:pending_parent_external_ids AS varchar[]),
+        CAST(:metadata AS jsonb[])
+    ) AS batch(id, timestamp, name, organization_id, event_type_id, customer_id,
+               external_customer_id, member_id, external_member_id, external_id,
+               pending_parent_external_id, user_metadata)
+    ON CONFLICT (organization_id, external_id) DO NOTHING
+    RETURNING id, customer_id, external_customer_id, organization_id,
+              ingested_at, timestamp
+"""
+_INSERT_METER_ROWS = """
+    INSERT INTO meter_events (
+        meter_id, event_id, customer_id, external_customer_id,
+        organization_id, ingested_at, timestamp
+    )
+    SELECT matches.meter_id, e.id, e.customer_id, e.external_customer_id,
+           e.organization_id, e.ingested_at, e.timestamp
+"""
+_JOIN_MATCHES = """
+    JOIN UNNEST(CAST(:meter_ids AS uuid[]), CAST(:event_ids AS uuid[]))
+        AS matches(meter_id, event_id) ON e.id = matches.event_id
+"""
+_INSERT_METER_EVENTS = text(
+    f"{_INSERT_METER_ROWS} FROM events e {_JOIN_MATCHES} ON CONFLICT DO NOTHING"
+)
+# Foreign-key checks run as AFTER triggers at the end of the statement. A
+# cached sequential scan can otherwise re-read the growing events table per row.
+_INDEX_FOREIGN_KEYS = """
+    (SELECT set_config('enable_seqscan', 'off', true)
+     WHERE current_setting('enable_seqscan') = 'on')
+"""
+_INSERT_WITH_METERS = text(
+    f"""
+    WITH inserted AS ({_INSERT_USER_EVENTS}), metered AS (
+        {_INSERT_METER_ROWS} FROM inserted e {_JOIN_MATCHES}
+    )
+    SELECT ARRAY(SELECT id FROM inserted), {_INDEX_FOREIGN_KEYS}
+    """
+)
+_INSERT_WITH_SHARED_METERS = text(
+    f"""
+    WITH inserted AS ({_INSERT_USER_EVENTS}), metered AS (
+        {_INSERT_METER_ROWS} FROM inserted e
+        CROSS JOIN UNNEST(CAST(:meter_ids AS uuid[])) AS matches(meter_id)
+    )
+    SELECT ARRAY(SELECT id FROM inserted), {_INDEX_FOREIGN_KEYS}
+    """
+)
+
+
+def _optional_array[T](values: list[T | None]) -> list[T | None] | None:
+    return None if all(value is None for value in values) else values
 
 
 def _is_meter_reset(
@@ -282,6 +359,78 @@ class EventRepository(RepositoryBase[Event], RepositoryIDMixin[Event, UUID]):
         inserted_ids = [id for id, _, _ in inserted if id not in duplicate_id_set]
         return inserted_ids, len(events) - len(inserted_ids)
 
+    @staticmethod
+    def _meter_event_params(
+        matches: Mapping[UUID, Sequence[UUID]],
+    ) -> dict[str, list[UUID]]:
+        return {
+            "meter_ids": [meter_id for meter_id, ids in matches.items() for _ in ids],
+            "event_ids": [id for ids in matches.values() for id in ids],
+        }
+
+    async def insert_meter_events(self, matches: Mapping[UUID, Sequence[UUID]]) -> None:
+        if matches:
+            await self.session.execute(
+                _INSERT_METER_EVENTS, self._meter_event_params(matches)
+            )
+
+    async def insert_ingested_batch(
+        self,
+        events: Sequence[IngestedEvent],
+        meter_matches: Mapping[UUID, Sequence[UUID]],
+    ) -> Sequence[UUID]:
+        if not events:
+            return []
+        first = events[0]
+        shared_type = all(
+            event.event_type_id == first.event_type_id for event in events
+        )
+        # UNNEST pads shorter arrays with NULL. Send the shared fields once.
+        params: dict[str, Any] = {
+            "name": first.name,
+            "organization_id": first.organization_id,
+            "event_type_id": first.event_type_id,
+            "names": None if shared_type else [e.name for e in events],
+            "organization_ids": None
+            if shared_type
+            else [e.organization_id for e in events],
+            "event_type_ids": None
+            if shared_type
+            else [e.event_type_id for e in events],
+            "ids": [e.id for e in events],
+            "timestamps": [e.timestamp for e in events],
+            "customer_ids": _optional_array([e.customer_id for e in events]),
+            "external_customer_ids": _optional_array(
+                [e.external_customer_id for e in events]
+            ),
+            "member_ids": _optional_array([e.member_id for e in events]),
+            "external_member_ids": _optional_array(
+                [e.external_member_id for e in events]
+            ),
+            "external_ids": _optional_array([e.external_id for e in events]),
+            "pending_parent_external_ids": _optional_array(
+                [e.pending_parent_external_id for e in events]
+            ),
+            "metadata": _optional_array(
+                [
+                    json_serializer(e.user_metadata) if e.user_metadata else None
+                    for e in events
+                ]
+            ),
+        }
+        if all(len(ids) == len(events) for ids in meter_matches.values()):
+            statement = _INSERT_WITH_SHARED_METERS
+            params["meter_ids"] = list(meter_matches)
+        else:
+            statement = _INSERT_WITH_METERS
+            params.update(self._meter_event_params(meter_matches))
+
+        result = await self.session.execute(statement, params)
+        inserted_ids, changed = result.one()
+        if changed:
+            await self.session.execute(text("SET LOCAL enable_seqscan = on"))
+        return inserted_ids
+
     async def get_staged_events_backlog(self) -> tuple[int, datetime | None]:
         """Return the number of rows in `staged_events` and the oldest `ingested_at`."""
         result = await self.session.execute(
@@ -329,6 +478,21 @@ class EventRepository(RepositoryBase[Event], RepositoryIDMixin[Event, UUID]):
         result = await self.session.execute(statement)
         moved_count, inserted_ids = result.one()
         return moved_count, inserted_ids or []
+
+    async def get_events_requiring_meter_events(
+        self, event_ids: Sequence[UUID]
+    ) -> Sequence[Event]:
+        statement = (
+            self.get_base_statement()
+            .join(Event.organization)
+            .where(
+                Event.id.in_(event_ids),
+                Organization.feature_settings["reducer_billing_enabled"]
+                .as_boolean()
+                .is_not(True),
+            )
+        )
+        return await self.get_all(statement)
 
     async def resolve_pending_parents(
         self, inserted_ids: Sequence[UUID]

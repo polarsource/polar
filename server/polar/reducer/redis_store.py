@@ -3,6 +3,7 @@ import uuid
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from decimal import Decimal
+from itertools import batched
 
 import structlog
 
@@ -22,6 +23,21 @@ UNIQUE_REDUCER_BUCKET_TTL = timedelta(hours=1)
 # undercount a 5-minute hot slot past this cap until `sync_bucket` recomputes the
 # exact set from Postgres. Billing reads Postgres only and is unaffected.
 UNIQUE_BUCKET_MAX_HOT_HASHES = 10_000
+
+# Bound the time a single script can hold the Redis server.
+_COUNT_BUCKET_BATCH_SIZE = 256
+_ADD_COUNTS = """
+local failure
+for i, key in ipairs(KEYS) do
+    local result = redis.pcall('INCRBY', key, ARGV[i + 1])
+    if type(result) == 'table' and result.err then
+        failure = result
+    else
+        redis.call('EXPIRE', key, ARGV[1], 'NX')
+    end
+end
+return failure
+"""
 
 _ADD_UNIQUE_BUCKET_SCRIPT = """
 local key = KEYS[1]
@@ -68,6 +84,7 @@ async def add_to_buckets(
 ) -> None:
     """Adds the values to their buckets, skipping unique aggregations."""
     ttl = int(REDUCER_BUCKET_TTL.total_seconds())
+    counts: list[tuple[str, int]] = []
     async with redis.pipeline(transaction=False) as pipe:
         for bucket_id, values in contributions.items():
             reducer, bucket_start, customer_id, external_customer_id = bucket_id
@@ -76,7 +93,8 @@ async def add_to_buckets(
             )
             match reducer.aggregation.func:
                 case AggregationFunction.cnt:
-                    await pipe.incrby(key, len(values))
+                    counts.append((key, len(values)))
+                    continue
                 case AggregationFunction.sum:
                     await pipe.incrbyfloat(key, float(sum(values)))
                 case AggregationFunction.avg:
@@ -95,6 +113,9 @@ async def add_to_buckets(
                     )
                     continue
             await pipe.expire(key, ttl, nx=True)
+        for batch in batched(counts, _COUNT_BUCKET_BATCH_SIZE):
+            keys, increments = zip(*batch, strict=True)
+            await pipe.eval(_ADD_COUNTS, len(keys), *keys, ttl, *increments)
         await pipe.execute()
 
 

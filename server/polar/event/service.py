@@ -11,7 +11,7 @@ import logfire
 import structlog
 from opentelemetry import trace
 from sqlalchemy import or_, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import load_only
 
 from polar.auth.models import (
     AuthSubject,
@@ -26,6 +26,7 @@ from polar.authz.service import get_accessible_org_ids
 from polar.authz.types import AccessibleOrganizationID
 from polar.customer.repository import CustomerRepository
 from polar.customer_meter.repository import CustomerMeterRepository
+from polar.event.ingestion import IngestedEvent
 from polar.event.tinybird_repository import TinybirdEventRepository
 from polar.event_type.repository import EventTypeRepository
 from polar.event_type.schemas import EventTypeWithStats
@@ -47,7 +48,7 @@ from polar.kit.time_queries import TimeInterval
 from polar.kit.utils import generate_uuid
 from polar.logging import Logger
 from polar.meter.aggregation import PropertyAggregation
-from polar.meter.filter import Filter
+from polar.meter.filter import Filter, FilterIndex
 from polar.meter.repository import MeterRepository
 from polar.models import (
     Agent,
@@ -55,9 +56,9 @@ from polar.models import (
     Event,
     Member,
     Meter,
-    MeterEvent,
     Organization,
     Platform,
+    Reducer,
     User,
 )
 from polar.models.event import EventSource
@@ -70,7 +71,6 @@ from polar.worker import enqueue_events, enqueue_job
 from .repository import EventRepository
 from .schemas import (
     CustomerStat,
-    EventCreate,
     EventCreateCustomer,
     EventHistogram,
     EventHistogramBucket,
@@ -1071,7 +1071,7 @@ class EventService:
             session, auth_subject, member_ids_in_batch
         )
 
-        valid_events: list[tuple[EventCreate, uuid.UUID]] = []
+        event_type_keys: list[tuple[uuid.UUID, str]] = []
         errors: list[ValidationError] = []
         for index, event_create in enumerate(ingest.events):
             try:
@@ -1089,116 +1089,88 @@ class EventService:
             except EventIngestValidationError as e:
                 errors.extend(e.errors)
                 continue
-            valid_events.append((event_create, organization_id))
+            event_type_keys.append((organization_id, event_create.name))
 
-        event_type_repository = EventTypeRepository.from_session(session)
-        event_type_keys = {
-            (organization_id, event_create.name)
-            for event_create, organization_id in valid_events
-        }
+        if errors:
+            raise PolarRequestValidationError(errors)
+
+        unique_keys = set(event_type_keys)
         event_type_ids = {
             key: self._event_type_ids[key]
-            for key in event_type_keys & self._event_type_ids.keys()
+            for key in unique_keys
+            if key in self._event_type_ids
         }
-        uncached_keys = event_type_keys - event_type_ids.keys()
-        event_types = await event_type_repository.get_by_names_and_organization(
-            list({name for _, name in uncached_keys}),
-            list({organization_id for organization_id, _ in uncached_keys}),
-        )
-        for key, event_type in event_types.items():
-            self._event_type_ids[key] = event_type_ids[key] = event_type.id
-        for organization_id, name in event_type_keys - event_type_ids.keys():
-            event_type = await event_type_repository.get_or_create(
-                name, organization_id
+        if uncached_keys := unique_keys - event_type_ids.keys():
+            event_type_repository = EventTypeRepository.from_session(session)
+            existing = await event_type_repository.get_ids_by_keys(uncached_keys)
+            self._event_type_ids.update(existing)
+            event_type_ids.update(existing)
+            # Newly created IDs must not enter the process cache before commit.
+            event_type_ids.update(
+                await event_type_repository.create_missing(
+                    uncached_keys - existing.keys()
+                )
             )
-            event_type_ids[(organization_id, name)] = event_type.id
 
-        events: list[dict[str, Any]] = []
-        for event_create, organization_id in valid_events:
-            event_dict = event_create.model_dump(
-                exclude={"organization_id", "parent_id"}, by_alias=True
-            )
-            event_dict["source"] = EventSource.user
-            event_dict["organization_id"] = organization_id
-            event_dict["event_type_id"] = event_type_ids[
-                (organization_id, event_create.name)
-            ]
-
-            if event_create.parent_id is not None:
-                event_dict["pending_parent_external_id"] = event_create.parent_id
-
-            events.append(event_dict)
-
-        if len(errors) > 0:
-            raise PolarRequestValidationError(errors)
+        events: list[dict[str, Any]] = ingest.model_dump(by_alias=True)["events"]
+        for row, key in zip(events, event_type_keys, strict=True):
+            row["source"] = EventSource.user
+            row["organization_id"] = key[0]
+            row["event_type_id"] = event_type_ids[key]
+            row["pending_parent_external_id"] = row.pop("parent_id")
 
         if is_organization(auth_subject):
             await self._route_by_metadata_key(session, auth_subject.subject, events)
 
         repository = EventRepository.from_session(session)
-        organization_ids = {event["organization_id"] for event in events}
+        organization_ids = {organization_id for organization_id, _ in unique_keys}
         org_ids_with_reducer_billing = await self._get_org_ids_with_feature(
             session, organization_ids, "reducer_billing_enabled", auth_subject
         )
-        staged_events = [
-            e for e in events if e["organization_id"] in org_ids_with_reducer_billing
-        ]
-        direct_events = [
-            e
-            for e in events
-            if e["organization_id"] not in org_ids_with_reducer_billing
-        ]
+        staged_events = []
+        direct_events = []
+        for row in events:
+            if row["organization_id"] in org_ids_with_reducer_billing:
+                staged_events.append(row)
+            else:
+                row["id"] = generate_uuid()
+                direct_events.append(IngestedEvent.from_row(row))
 
-        event_ids: list[uuid.UUID] = []
-        duplicates_count = 0
-        if staged_events:
-            (
-                staged_event_ids,
-                staged_duplicates_count,
-            ) = await repository.insert_staged_batch(staged_events)
-            event_ids.extend(staged_event_ids)
-            duplicates_count += staged_duplicates_count
-        if direct_events:
-            direct_event_ids, direct_duplicates_count = await repository.insert_batch(
-                direct_events, render_nulls=True
-            )
-            event_ids.extend(direct_event_ids)
-            duplicates_count += direct_duplicates_count
+        staged_ids, _ = await repository.insert_staged_batch(staged_events)
+        matches, reducers_by_org = await self._match_meter_events(
+            session, direct_events, load_reducers=redis is not None
+        )
+        direct_ids = await repository.insert_ingested_batch(direct_events, matches)
+        inserted_count = len(staged_ids) + len(direct_ids)
 
-            # Temporarily: fetch inserted events and create meter_events
-            if direct_event_ids:
-                with logfire.span(
-                    "create_meter_events", event_count=len(direct_event_ids)
-                ):
-                    inserted_events = await repository.get_all(
-                        repository.get_base_statement().where(
-                            Event.id.in_(direct_event_ids)
-                        )
-                    )
-                    await self._create_meter_events(session, inserted_events)
-
+        if direct_ids:
             # Parent resolution and root_id propagation run out-of-band in the
             # `event.ingested` task — they're not needed on the request path and
             # can be slow under contention.
-            enqueue_events(*direct_event_ids)
+            enqueue_events(*direct_ids)
 
+        duplicates_count = len(events) - inserted_count
         trace.get_current_span().set_attributes(
-            {"inserted_events": len(event_ids), "skipped_duplicates": duplicates_count}
+            {"inserted_events": inserted_count, "skipped_duplicates": duplicates_count}
         )
 
-        # Rollup reducer buckets in redis
-        if redis is not None and event_ids:
-            inserted_ids = set(event_ids)
-            events_by_organization: dict[uuid.UUID, list[Event]] = defaultdict(list)
-            for event in events:
-                if event["id"] in inserted_ids:
-                    events_by_organization[event["organization_id"]].append(
-                        Event(**event)
-                    )
+        if redis is not None and inserted_count:
+            inserted_events = direct_events
+            inserted_events.extend(IngestedEvent.from_row(row) for row in staged_events)
+            if duplicates_count:
+                accepted = set(direct_ids).union(staged_ids)
+                inserted_events = [
+                    event for event in inserted_events if event.id in accepted
+                ]
+            events_by_organization: dict[uuid.UUID, list[IngestedEvent]] = defaultdict(
+                list
+            )
+            for event in inserted_events:
+                events_by_organization[event.organization_id].append(event)
             with logfire.span(
                 "rollup_reducer_buckets",
                 organization_count=len(events_by_organization),
-                event_count=len(inserted_ids),
+                event_count=inserted_count,
             ) as span:
                 bucket_count = 0
                 for (
@@ -1206,12 +1178,16 @@ class EventService:
                     organization_events,
                 ) in events_by_organization.items():
                     bucket_count += await reducer_service.rollup(
-                        session, redis, organization_id, organization_events
+                        session,
+                        redis,
+                        organization_id,
+                        organization_events,
+                        reducers=reducers_by_org.get(organization_id),
                     )
                 span.set_attribute("rolled_up_buckets", bucket_count)
 
         return EventsIngestResponse(
-            inserted=len(event_ids), duplicates=duplicates_count
+            inserted=inserted_count, duplicates=duplicates_count
         )
 
     async def move_staged_events(self, session: AsyncSession, limit: int) -> int:
@@ -1225,19 +1201,9 @@ class EventService:
         if event_ids:
             # Temporarily: create meter_events for the moved events
             with logfire.span("create_meter_events", event_count=len(event_ids)):
-                inserted_events = await repository.get_all(
-                    repository.get_base_statement().where(Event.id.in_(event_ids))
+                meter_events = await repository.get_events_requiring_meter_events(
+                    event_ids
                 )
-                org_ids_with_reducer_billing = await self._get_org_ids_with_feature(
-                    session,
-                    {event.organization_id for event in inserted_events},
-                    "reducer_billing_enabled",
-                )
-                meter_events = [
-                    event
-                    for event in inserted_events
-                    if event.organization_id not in org_ids_with_reducer_billing
-                ]
                 if meter_events:
                     await self._create_meter_events(session, meter_events)
 
@@ -1352,53 +1318,71 @@ class EventService:
             enqueue_job("customer.resolve_first_user_event_at", customer_id)
 
     async def _create_meter_events(
-        self, session: AsyncSession, events: Sequence[Event]
+        self, session: AsyncSession, events: Sequence[Event | IngestedEvent]
     ) -> None:
+        matches, _ = await self._match_meter_events(session, events)
+        await EventRepository.from_session(session).insert_meter_events(matches)
+
+    async def _match_meter_events(
+        self,
+        session: AsyncSession,
+        events: Sequence[Event | IngestedEvent],
+        *,
+        load_reducers: bool = False,
+    ) -> tuple[
+        Mapping[uuid.UUID, Sequence[uuid.UUID]], Mapping[uuid.UUID, Sequence[Reducer]]
+    ]:
         if not events:
-            return
+            return {}, {}
 
         with logfire.span("group_events_by_org"):
-            events_by_org: dict[uuid.UUID, list[Event]] = {}
+            events_by_org: dict[uuid.UUID, list[Event | IngestedEvent]] = {}
             for event in events:
                 events_by_org.setdefault(event.organization_id, []).append(event)
 
         meter_repository = MeterRepository.from_session(session)
-        meter_event_rows: list[dict[str, Any]] = []
-
-        for org_id, org_events in events_by_org.items():
-            meters = await meter_repository.get_all(
-                meter_repository.get_active_statement().where(
-                    Meter.organization_id == org_id
+        matches: dict[uuid.UUID, list[uuid.UUID]] = defaultdict(list)
+        reducers_by_org: Mapping[uuid.UUID, Sequence[Reducer]] = {}
+        if load_reducers:
+            active_meters, reducers_by_org = await meter_repository.get_for_ingestion(
+                events_by_org.keys()
+            )
+        else:
+            active_meters = await meter_repository.get_all(
+                meter_repository.get_active_statement()
+                .where(Meter.organization_id.in_(events_by_org.keys()))
+                .options(
+                    load_only(
+                        Meter.id, Meter.organization_id, Meter.filter, Meter.aggregation
+                    )
                 )
             )
+        meters_by_org: dict[uuid.UUID, list[Meter]] = defaultdict(list)
+        for meter in active_meters:
+            meters_by_org[meter.organization_id].append(meter)
 
+        for org_id, meters in meters_by_org.items():
+            org_events = events_by_org[org_id]
             with logfire.span(
                 "match_meters",
                 org_id=str(org_id),
                 event_count=len(org_events),
                 meter_count=len(meters),
             ):
+                index = FilterIndex(meters, lambda meter: meter.filter)
                 for event in org_events:
-                    for meter in meters:
-                        if self._event_matches_meter(event, meter):
-                            meter_event_rows.append(
-                                {
-                                    "meter_id": meter.id,
-                                    "event_id": event.id,
-                                    "customer_id": event.customer_id,
-                                    "external_customer_id": event.external_customer_id,
-                                    "organization_id": event.organization_id,
-                                    "ingested_at": event.ingested_at,
-                                    "timestamp": event.timestamp,
-                                }
-                            )
+                    if event.source == EventSource.system:
+                        for meter in meters:
+                            if self._event_matches_meter(event, meter):
+                                matches[meter.id].append(event.id)
+                        continue
+                    for meter in index.matching(event):
+                        if meter.aggregation.matches(event):
+                            matches[meter.id].append(event.id)
 
-        if meter_event_rows:
-            await session.execute(
-                insert(MeterEvent).on_conflict_do_nothing(), meter_event_rows
-            )
+        return matches, reducers_by_org
 
-    def _event_matches_meter(self, event: Event, meter: Meter) -> bool:
+    def _event_matches_meter(self, event: Event | IngestedEvent, meter: Meter) -> bool:
         if (
             event.source == EventSource.system
             and event.name in (SystemEvent.meter_credited, SystemEvent.meter_reset)

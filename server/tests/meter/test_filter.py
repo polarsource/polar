@@ -9,6 +9,7 @@ from polar.meter.filter import (
     Filter,
     FilterClause,
     FilterConjunction,
+    FilterIndex,
     FilterOperator,
 )
 from polar.models import Event, Organization
@@ -515,6 +516,28 @@ class TestFilter:
         assert {e.id for e in matching_events} == {literal_match.id}
         assert clause.matches(literal_match) is True
         assert clause.matches(wildcard_only) is False
+
+
+class TestFilterIndex:
+    def test_only_skips_filters_that_require_another_name(self) -> None:
+        named = FilterClause(property="name", operator=FilterOperator.eq, value="api")
+        metadata = FilterClause(
+            property="plan", operator=FilterOperator.eq, value="pro"
+        )
+        required = Filter(conjunction=FilterConjunction.and_, clauses=[metadata, named])
+        optional = Filter(conjunction=FilterConjunction.or_, clauses=[named, metadata])
+        nested = Filter(conjunction=FilterConjunction.and_, clauses=[optional])
+        empty = Filter(conjunction=FilterConjunction.or_, clauses=[])
+        exact = Filter(conjunction=FilterConjunction.or_, clauses=[named])
+        filters = [required, optional, nested, empty, exact]
+        index = FilterIndex(filters, lambda item: item)
+
+        for name in ("api", "other"):
+            for plan in ("pro", "free"):
+                event = Event(name=name, user_metadata={"plan": plan})
+                assert {id(f) for f in index.matching(event)} == {
+                    id(f) for f in filters if f.matches(event)
+                }
 
 
 class TestFilterClauseMatches:

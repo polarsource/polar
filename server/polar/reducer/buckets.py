@@ -8,9 +8,11 @@ from uuid import UUID
 import logfire
 import structlog
 
+from polar.event.ingestion import IngestedEvent
 from polar.kit.utils import utc_now
 from polar.logging import Logger
 from polar.meter.aggregation import PropertyAggregation, UniqueAggregation
+from polar.meter.filter import FilterIndex
 from polar.models import Customer, Event, Reducer, ReducerBucket
 from polar.models.reducer import ReducerKind
 from polar.outpost.stream import enqueue as enqueue_outpost_event
@@ -96,14 +98,13 @@ def merge_summaries(summaries: Sequence[UsageSummary]) -> UsageSummary:
 
 
 def reduce_events_to_bucket_contributions(
-    reducers: Sequence[Reducer], events: Sequence[Event]
+    reducers: Sequence[Reducer], events: Sequence[Event | IngestedEvent]
 ) -> Contributions:
     """The timestamped values each event adds to the buckets of the reducers it
     matches."""
     prepared = [
         (
             reducer,
-            reducer.filter,
             reducer.aggregation
             if isinstance(reducer.aggregation, PropertyAggregation)
             else None,
@@ -113,12 +114,14 @@ def reduce_events_to_bucket_contributions(
     if not prepared:
         return {}
     contributions: Contributions = defaultdict(list)
+    candidates = FilterIndex(prepared, lambda item: item[0].filter)
     for event in events:
+        matching_name = candidates.matching(event)
+        if not matching_name:
+            continue
         timestamp = event.timestamp
         bucket_start = get_reducer_bucket_start(timestamp)
-        for reducer, filter, aggregation in prepared:
-            if not filter.matches(event):
-                continue
+        for reducer, aggregation in matching_name:
             value = ONE
             if aggregation is not None:
                 property_value = aggregation.get_value(event)
@@ -136,24 +139,26 @@ def reduce_events_to_bucket_contributions(
 
 
 def reduce_events_to_unique_contributions(
-    reducers: Sequence[Reducer], events: Sequence[Event]
+    reducers: Sequence[Reducer], events: Sequence[Event | IngestedEvent]
 ) -> UniqueContributions:
     """The timestamped unique value hashes each event adds to the buckets of the
     unique reducers it matches."""
     prepared = [
-        (reducer, reducer.filter, reducer.aggregation)
+        (reducer, reducer.aggregation)
         for reducer in reducers
         if isinstance(reducer.aggregation, UniqueAggregation)
     ]
     if not prepared:
         return {}
     contributions: UniqueContributions = defaultdict(list)
+    candidates = FilterIndex(prepared, lambda item: item[0].filter)
     for event in events:
+        matching_name = candidates.matching(event)
+        if not matching_name:
+            continue
         timestamp = event.timestamp
         bucket_start = get_reducer_bucket_start(timestamp)
-        for reducer, filter, aggregation in prepared:
-            if not filter.matches(event):
-                continue
+        for reducer, aggregation in matching_name:
             value_hash = aggregation.get_value(event)
             if value_hash is None:
                 continue

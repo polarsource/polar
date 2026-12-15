@@ -8,6 +8,24 @@ from polar.postgres import AsyncSession
 
 
 @pytest.mark.anyio
+async def test_create_missing_handles_conflicts_across_organizations(
+    session: AsyncSession, organization: Organization, organization_second: Organization
+) -> None:
+    repository = EventTypeRepository.from_session(session)
+    existing = await repository.get_or_create("request", organization.id)
+    existing.label = "Custom label"
+    await session.flush()
+
+    keys = {(organization.id, "request"), (organization_second.id, "request")}
+    ids = await repository.create_missing(keys)
+    assert ids[organization.id, "request"] == existing.id
+    assert ids[organization_second.id, "request"] != existing.id
+    assert await repository.get_ids_by_keys(keys) == ids
+    await session.refresh(existing)
+    assert existing.label == "Custom label"
+
+
+@pytest.mark.anyio
 async def test_ensure_by_names_is_idempotent(
     session: AsyncSession, organization: Organization
 ) -> None:

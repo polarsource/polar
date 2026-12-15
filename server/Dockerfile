@@ -120,10 +120,11 @@ ENV RELEASE_VERSION=${RELEASE_VERSION} \
   POLAR_IP_GEOLOCATION_DATABASE_DIRECTORY_PATH=/data \
   POLAR_IP_GEOLOCATION_DATABASE_NAME=country_asn.mmdb
 
-CMD ["uv", "run", "uvicorn", "polar.app:app", \
-  "--host", "0.0.0.0", "--port", "10000", \
-  "--limit-max-requests", "50000", "--limit-max-requests-jitter", "10000", \
-  "--timeout-graceful-shutdown", "30"]
+CMD ["uv", "run", "gunicorn", "polar.app:app", "-c", "python:polar.gunicorn", \
+  "--worker-class", "polar.gunicorn.UvicornWorker", "--preload", \
+  "--bind", "0.0.0.0:10000", "--keep-alive", "5", \
+  "--max-requests", "50000", "--max-requests-jitter", "10000", \
+  "--graceful-timeout", "35", "--timeout", "90"]
 
 FROM public.ecr.aws/lambda/python:3.14 AS lambda-base
 

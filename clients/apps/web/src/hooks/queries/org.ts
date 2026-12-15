@@ -8,7 +8,12 @@ import {
   unwrap,
 } from '@polar-sh/client'
 import * as Sentry from '@sentry/nextjs'
-import { skipToken, useMutation, useQuery } from '@tanstack/react-query'
+import {
+  keepPreviousData,
+  skipToken,
+  useMutation,
+  useQuery,
+} from '@tanstack/react-query'
 import { defaultRetry } from './retry'
 
 export const useListOrganizationMembers = (id: string) =>
@@ -148,6 +153,23 @@ export const useUpdateOrganization = () =>
     },
   })
 
+export const useUpdateOrganizationSlug = () =>
+  useMutation({
+    mutationFn: (variables: { id: string; slug: string }) =>
+      api.PATCH('/v1/organizations/{id}/slug', {
+        params: { path: { id: variables.id } },
+        body: { slug: variables.slug },
+      }),
+    onSuccess: async (result) => {
+      const { data, error } = result
+      if (error) {
+        return
+      }
+      await getQueryClient().invalidateQueries({ queryKey: ['organizations'] })
+      await refreshOrganization(data.slug)
+    },
+  })
+
 export const useEnableOrganizationPreviewAccess = (organizationId: string) =>
   useMutation({
     mutationFn: () =>
@@ -180,6 +202,17 @@ export const useOrganization = (
     enabled,
     initialData,
     ...(refetchOnMount !== undefined ? { refetchOnMount } : {}),
+  })
+
+export const useOrganizationSlugAvailability = (slug: string | null) =>
+  useQuery({
+    queryKey: ['organizationSlugAvailability', slug],
+    placeholderData: keepPreviousData,
+    queryFn: slug
+      ? () =>
+          unwrap(api.POST('/v1/organizations/check-slug', { body: { slug } }))
+      : skipToken,
+    retry: defaultRetry,
   })
 
 export const useOrganizationKYC = (id: string, enabled: boolean = true) =>

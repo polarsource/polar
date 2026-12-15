@@ -2,7 +2,6 @@ import { useUpdateOrganization } from '@/hooks/queries'
 import { useAutoSave } from '@/hooks/useAutoSave'
 import { useURLValidation } from '@/hooks/useURLValidation'
 import { setValidationErrors } from '@/utils/api/errors'
-import { containsBlockedWord } from '@/utils/blocked-words'
 import {
   AddPhotoAlternateOutlined,
   CircleCheck as CheckCircle,
@@ -10,7 +9,7 @@ import {
   TriangleAlert as AlertTriangle,
 } from '@polar-sh/orbit/icons'
 import { enums, isValidationError, schemas } from '@polar-sh/client'
-import { Avatar } from '@polar-sh/orbit'
+import { Avatar, Button } from '@polar-sh/orbit'
 import CopyToClipboardInput from '@polar-sh/ui/components/atoms/CopyToClipboardInput'
 import CountryPicker from '@polar-sh/ui/components/atoms/CountryPicker'
 import { Input } from '@polar-sh/orbit'
@@ -32,6 +31,9 @@ import {
   SupportEmailVerifyPrompt,
 } from '@/components/Finance/Account/sections/SupportEmailVerification'
 import { WebsiteDomainVerifyPrompt } from '@/components/Finance/Account/sections/WebsiteDomainVerification'
+import { useModal } from '../Modal/useModal'
+import { ChangeOrganizationNameModal } from './ChangeOrganizationNameModal'
+import { OrganizationSlugPreview } from './OrganizationSlugPreview'
 import { SettingsGroup, SettingsGroupItem } from './SettingsGroup'
 
 interface OrganizationDetailsFormProps {
@@ -45,8 +47,13 @@ const OrganizationDetailsForm: React.FC<OrganizationDetailsFormProps> = ({
 }) => {
   const { control, setError, setValue } =
     useFormContext<schemas['OrganizationUpdate']>()
-  const { name, avatar_url: avatarURL, email, website } = useWatch({ control })
+  const { avatar_url: avatarURL, email, website } = useWatch({ control })
   const fieldId = useId()
+  const {
+    isShown: isChangeNameModalShown,
+    show: showChangeNameModal,
+    hide: hideChangeNameModal,
+  } = useModal()
 
   const { status: urlStatus, validateURL } = useURLValidation({
     organizationId: organization.id,
@@ -115,7 +122,7 @@ const OrganizationDetailsForm: React.FC<OrganizationDetailsFormProps> = ({
                     <input {...getInputProps({ id: `${fieldId}-avatar` })} />
                     <Avatar
                       avatar_url={avatarURL ?? ''}
-                      name={name ?? ''}
+                      name={organization.name ?? ''}
                       className={twMerge(
                         'h-10 w-10 transition-opacity',
                         !readOnly && 'hover:opacity-75',
@@ -133,39 +140,36 @@ const OrganizationDetailsForm: React.FC<OrganizationDetailsFormProps> = ({
             />
           </div>
 
-          <div className="space-y-4">
-            <div>
-              <label
-                htmlFor={`${fieldId}-name`}
-                className="mb-2 block text-sm font-medium"
-              >
-                Organization Name
-              </label>
-              <FormField
-                control={control}
-                name="name"
-                rules={{
-                  required: 'Organization name is required',
-                  validate: (v) =>
-                    !containsBlockedWord(v ?? '') ||
-                    'This name is not allowed.',
-                }}
-                render={({ field }) => (
-                  <div>
-                    <Input
-                      id={`${fieldId}-name`}
-                      {...field}
-                      value={field.value || ''}
-                      placeholder="Acme Inc"
-                      disabled={readOnly}
-                    />
-                    <FormMessage />
-                  </div>
-                )}
-              />
-            </div>
-          </div>
+          <Box flexDirection="column" rowGap="s">
+            <span className="block text-sm font-medium">Organization Name</span>
+            <Box alignItems="center" columnGap="m" minHeight={40}>
+              <span className="text-sm">{organization.name}</span>
+              {!readOnly && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={showChangeNameModal}
+                >
+                  Change
+                </Button>
+              )}
+            </Box>
+          </Box>
         </div>
+
+        <ChangeOrganizationNameModal
+          organization={organization}
+          isShown={isChangeNameModalShown}
+          hide={hideChangeNameModal}
+        />
+
+        {organization.slug && (
+          <OrganizationSlugPreview
+            name={organization.name}
+            slug={organization.slug}
+          />
+        )}
 
         <div>
           <label
@@ -339,6 +343,7 @@ const OrganizationProfileSettings: React.FC<
   const onSave = async (body: schemas['OrganizationUpdate']) => {
     const cleanedBody = {
       ...body,
+      name: undefined,
       details: body.details
         ? {
             ...body.details,
@@ -411,22 +416,6 @@ const OrganizationProfileSettings: React.FC<
                   toast({
                     title: 'Copied To Clipboard',
                     description: `Organization ID was copied to clipboard`,
-                  })
-                }}
-              />
-            </FormControl>
-          </SettingsGroupItem>
-          <SettingsGroupItem
-            title="Organization Slug"
-            description="Used for Customer Portal, Transaction Statements, etc."
-          >
-            <FormControl>
-              <CopyToClipboardInput
-                value={organization.slug ?? ''}
-                onCopy={() => {
-                  toast({
-                    title: 'Copied To Clipboard',
-                    description: `Organization Slug was copied to clipboard`,
                   })
                 }}
               />

@@ -1,0 +1,181 @@
+docs/changelog/api.mdx
+  s_4d899beab8cf00::t_b9118a238fceb3 23
+sdk/generator/typescript/template/src/outpost/client.ts
+  s_4d899beab8cf00::t_b9118a238fceb3 26,135-171,720-733,1365
+sdk/generator/python/template/src/polar/version/client.py
+  s_4d899beab8cf00::t_b9118a238fceb3 9-11,178-191
+sdk/generator/tests/test_ir.py
+  s_4d899beab8cf00::t_b9118a238fceb3 2896-2940
+server/polar/federation_policy/repository.py
+  s_4d899beab8cf00::t_b9118a238fceb3 82,94
+server/polar/event/schemas.py
+  s_4d899beab8cf00::t_b9118a238fceb3 76-82,296-305,307,312,322,325,338-347
+server/polar/kit/versioning.py
+  s_4d899beab8cf00::t_b9118a238fceb3 347-394
+server/tests/subscription/test_service.py
+  s_4d899beab8cf00::t_b9118a238fceb3 7052-7082
+server/tests/customer_session/test_endpoints.py
+  s_4d899beab8cf00::t_b9118a238fceb3 6,19,410,452-504
+  s_4d899beab8cf00::t_553d2bb4f9fe35 505
+clients/apps/orbit/src/app/components/box/props.ts
+  s_4d899beab8cf00::t_b9118a238fceb3 138
+server/tests/event/test_endpoints.py
+  s_4d899beab8cf00::t_b9118a238fceb3 12,14,546-592
+  s_4d899beab8cf00::t_0e36bba40129d2 593
+server/polar/organization/service.py
+  s_4d899beab8cf00::t_b9118a238fceb3 550
+clients/packages/orbit/src/utils/text-styles.ts
+  s_4d899beab8cf00::t_b9118a238fceb3 3-4,18-30
+  s_4d899beab8cf00::t_b06ee7566f4e01 31
+server/polar/subscription/schemas.py
+  s_4d899beab8cf00::t_b9118a238fceb3 46,48,374-380,391-396,415,462-464
+docs/integrate/cli/reference/subscriptions.mdx
+  s_4d899beab8cf00::t_b9118a238fceb3 38-39
+sdk/generator/generator/emitter.py
+  s_4d899beab8cf00::t_b9118a238fceb3 142-147
+server/polar/oauth2/grants/token_exchange.py
+  s_4d899beab8cf00::t_b9118a238fceb3 163-164,174,176-182,188-189,194,205,208,211-212
+sdk/generator/python/emitter.py
+  s_4d899beab8cf00::t_b9118a238fceb3 236-239
+clients/apps/web/src/components/Orders/OrderSection.tsx
+  s_4d899beab8cf00::t_b9118a238fceb3 97,104,107-109,116,124-135
+server/polar/backoffice/organizations_v2/endpoints.py
+  s_4d899beab8cf00::t_b9118a238fceb3 520-538,859,921-925,928-937,956,995,1007-1008,1016-1022,1024-1038,1041-1042
+clients/packages/orbit/src/utils/types.ts
+  s_4d899beab8cf00::t_b9118a238fceb3 214-217
+sdk/generator/typescript/template/src/version/client.ts
+  s_4d899beab8cf00::t_b9118a238fceb3 5-7,117-130
+server/polar/customer_session/schemas.py
+  s_4d899beab8cf00::t_b9118a238fceb3 9-10,16-18,29-34,59-65,73-78,88-96
+  s_4d899beab8cf00::t_9808114d9f0b53 97
+server/tests/organization/test_service.py
+  s_4d899beab8cf00::t_b9118a238fceb3 237,331
+server/tests/scripts/test_enable_disputes_flag.py
+  s_4d899beab8cf00::t_b9118a238fceb3 1-83
+server/polar/customer_session/endpoints.py
+  s_4d899beab8cf00::t_b9118a238fceb3 13,72
+server/scripts/enable_disputes_flag.py
+  s_4d899beab8cf00::t_b9118a238fceb3 1-103
+sdk/generator/python/template/src/polar/base.py
+  s_4d899beab8cf00::t_b9118a238fceb3 478-487
+server/tests/oauth2/grants/test_token_exchange.py
+  s_4d899beab8cf00::t_b9118a238fceb3 69-72,355-356,555,563-566,582,591-615,634-636
+sdk/generator/typescript/template/src/metering/client.ts
+  s_4d899beab8cf00::t_b9118a238fceb3 26,207-224
+  s_4d899beab8cf00::t_9a0f72d817d343 225-229
+clients/packages/orbit/src/utils/resolvers.ts
+  s_4d899beab8cf00::t_b9118a238fceb3 81-85,363-364,712-718
+sdk/generator/fixtures/state_webhooks.json
+  s_4d899beab8cf00::t_b9118a238fceb3 1-132
+server/polar/webhook/tasks.py
+  s_4d899beab8cf00::t_b9118a238fceb3 149-158
+  s_4d899beab8cf00::t_1e001d4cb9cb87 159-160
+server/polar/checkout/schemas.py
+  s_4d899beab8cf00::t_b9118a238fceb3 67-73,311-317,328-333,487-491
+sdk/cli-commands/src/subscriptions/create.ts
+  s_4d899beab8cf00::t_b9118a238fceb3 170,176
+sdk/generator/python/template/tests/test_base.py
+  s_4d899beab8cf00::t_b9118a238fceb3 3,6-7,19,723-771
+  s_4d899beab8cf00::t_329996b3c360da 772-773
+server/polar/subscription/service.py
+  s_4d899beab8cf00::t_b9118a238fceb3 2797,5225
+sdk/generator/python/template/tests/outpost/test_client.py
+  s_4d899beab8cf00::t_b9118a238fceb3 9,44,59,70,4302,4316-4320,4840-5007
+server/tests/backoffice/organizations_v2/test_endpoints.py
+  s_4d899beab8cf00::t_b9118a238fceb3 1204-1237
+clients/apps/web/src/components/CustomFields/CustomFieldValue.tsx
+  s_4d899beab8cf00::t_b9118a238fceb3 1,4,15,21-25,31-39
+sdk/generator/typescript/template/README.md
+  s_4d899beab8cf00::t_b9118a238fceb3 307-315
+server/tests/customer_meter/test_endpoints.py
+  s_4d899beab8cf00::t_b9118a238fceb3 354-390
+  s_4d899beab8cf00::t_2af85325acdd9e 352-353
+sdk/generator/typescript/template/src/outpost/client.test.ts
+  s_4d899beab8cf00::t_b9118a238fceb3 19,33,3224-3325
+  s_4d899beab8cf00::t_e3d145627d019d 3326
+server/tests/webhooks/test_tasks.py
+  s_4d899beab8cf00::t_b9118a238fceb3 190,197-238,252,254-259,264-286
+  s_4d899beab8cf00::t_7f2dfacda21a57 287
+server/tests/kit/test_versioning.py
+  s_4d899beab8cf00::t_b9118a238fceb3 16-17,24,26,517-572
+server/tests/checkout/test_endpoints.py
+  s_4d899beab8cf00::t_b9118a238fceb3 21,42,514-549
+  s_4d899beab8cf00::t_8f7b5679596d48 550
+server/polar/app.py
+  s_4d899beab8cf00::t_b9118a238fceb3 24,191,195-196
+  s_4d899beab8cf00::t_f85e798fd70761 197
+sdk/generator/typescript/emitter.py
+  s_4d899beab8cf00::t_b9118a238fceb3 168-170
+  s_4d899beab8cf00::t_d09cdad720e6f4 167
+sdk/generator/typescript/template/src/base.test.ts
+  s_4d899beab8cf00::t_b9118a238fceb3 1-2,11,139-200
+  s_4d899beab8cf00::t_62b7f936a1a1ff 201-202
+server/tests/subscription/test_endpoints.py
+  s_4d899beab8cf00::t_b9118a238fceb3 662-688
+server/polar/customer_meter/schemas.py
+  s_4d899beab8cf00::t_b9118a238fceb3 1,4,78-79,91-92,103-114
+server/polar/backoffice/organizations_v2/views/list_view.py
+  s_4d899beab8cf00::t_b9118a238fceb3 428,526-528,536,540
+sdk/generator/python/template/src/polar/outpost/client.py
+  s_4d899beab8cf00::t_b9118a238fceb3 67,361-394,824-835,1680
+sdk/generator/generator/ir.py
+  s_4d899beab8cf00::t_b9118a238fceb3 549-557,569-578
+sdk/generator/typescript/template/src/outpost/event.ts
+  s_4d899beab8cf00::t_b9118a238fceb3 21-23,26-27,29-32,36
+sdk/generator/python/template/README.md
+  s_4d899beab8cf00::t_b9118a238fceb3 262-270
+clients/packages/client/src/v1.ts
+  s_4d899beab8cf00::t_b165863f2577ae 16705,16716,16888,16899,23754,23759,23770,23781,23786,23798,26898,26903,26952,26957,41622,41651,41702
+docs/openapi/2027-01.openapi.json
+  s_4d899beab8cf00::t_ed3aee85489203 13204,41589,41607,42095,42113,49342,49402,52317,52329,52352,52375,52387,52411,58540,58553,58628,58640,77023,77071,77165
+sdk/python/README.md
+  s_4d899beab8cf00::t_2e6d3bf6baa1a2 260-268
+sdk/python/src/polar/base.py
+  s_4d899beab8cf00::t_956289fef9cbed 496-505
+sdk/python/src/polar/outpost/client.py
+  s_4d899beab8cf00::t_f6f925151bacf1 67,855-888,1322-1333,2199
+sdk/python/src/polar/v2027_01/client.py
+  s_4d899beab8cf00::t_22c8e5615afb0d 55,286-297
+sdk/python/src/polar/v2027_01/outputs.py
+  s_4d899beab8cf00::t_aa0bc384e2a96c 5431-5436
+sdk/python/tests/outpost/state_webhooks.json
+  s_4d899beab8cf00::t_b8f3a0ae8f9c5b 1-132
+sdk/python/tests/outpost/test_client.py
+  s_4d899beab8cf00::t_8076b54da50ef7 9,43,58,69,4366,4380-4384,4927-5094
+sdk/python/tests/test_base.py
+  s_4d899beab8cf00::t_a69382b9ed127b 3,6-7,19,794-844
+sdk/typescript/README.md
+  s_4d899beab8cf00::t_a9072e4051b911 307-315
+sdk/typescript/src/2027-01/client.ts
+  s_4d899beab8cf00::t_891496ecab1c74 41,166-181
+sdk/typescript/src/2027-01/models.ts
+  s_4d899beab8cf00::t_8dc801a6cdab1a 12604-12611
+sdk/typescript/src/base.test.ts
+  s_4d899beab8cf00::t_45bf8c0a52f420 1-2,15,174-238
+sdk/typescript/src/metering/client.ts
+  s_4d899beab8cf00::t_e7a6c08e2cf5f6 33,215-237
+sdk/typescript/src/outpost/client.test.ts
+  s_4d899beab8cf00::t_dbf31f34e1bd03 19-26,39,3372-3480
+sdk/typescript/src/outpost/client.ts
+  s_4d899beab8cf00::t_e21be3226c18e3 43,143-187,746-759,1419
+sdk/typescript/src/outpost/event.ts
+  s_4d899beab8cf00::t_c54b380ba7e27e 21-23,26-27,29-32,36
+sdk/typescript/src/outpost/state_webhooks.json
+  s_4d899beab8cf00::t_eb71ee76295820 1-168
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b3bb35063aa5343a851690c2a935c1ce72736225",
+  "prompts": {},
+  "sessions": {
+    "s_4d899beab8cf00": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a278df-7244-7a31-b6ef-b24c3865db04",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

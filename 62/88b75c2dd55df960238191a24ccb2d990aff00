@@ -1,0 +1,73 @@
+sdk/generator/python/template/src/polar/version/client.py
+  s_4d899beab8cf00::t_e1266ec8e7b70f 4,28,83
+sdk/python/src/polar/v2026_04/client.py
+  s_4d899beab8cf00::t_c559b3d07815e3 4,63,110
+sdk/python/uv.lock
+  s_4d899beab8cf00::t_db87323120d298 7,77-104,114-358,368-439,476-493,694-702,879-881,886-888,894-896,900,917,920,926,928,932,958-987,1198-1209,1227-1241,1280-1300,1386-1394
+  s_4d899beab8cf00::t_a5836f23438a9a 5-6,8-12,1395-1417
+sdk/python/src/polar/base.py
+  s_4d899beab8cf00::t_5a994f94e52d2c 25,191-193,199-200,249,258-259,285,294-295,324,363
+sdk/generator/python/template/src/polar/base.py
+  s_4d899beab8cf00::t_e1266ec8e7b70f 25,183,189-190,239,248-249,275,284-285,314,353
+sdk/python/tests/test_auth.py
+  s_4d899beab8cf00::t_10f60c245c56ac 1-148
+  s_4d899beab8cf00::t_1cc2ee975f0ba7 149-217
+sdk/generator/python/template/src/polar/auth/__init__.py
+  s_4d899beab8cf00::t_e1266ec8e7b70f 1-12,16-17,20-22,25-31,39-41,46-48,51-52,54-62,64-70,74-84,88-97,103-106,110-112,116-119
+  s_4d899beab8cf00::t_0495d8bdb13e6c 13-15,71-73,85-87,98-102,107-109,113-115
+  s_4d899beab8cf00::t_e3cce6e0b942e5 32-35
+  s_4d899beab8cf00::t_ca58e805fffc9f 36-38,42-45,53,63
+  s_4d899beab8cf00::t_f45d716706ffb9 18-19,23-24,49-50
+sdk/generator/python/template/tests/test_auth.py
+  s_4d899beab8cf00::t_ca58e805fffc9f 177-179,208-210,214
+  s_4d899beab8cf00::t_91af31ec63104e 3,5,13-14,38,42-65,70-83,108,136,183-188
+  s_4d899beab8cf00::t_8d8c8327298f20 1-2,4,6-12,15-19,26-27,33-37,66-69,84-87,94-95,101-103,110-124,130-132,140-141,145,151-153,157-165,172-176,189-192,203-207
+  s_4d899beab8cf00::t_0495d8bdb13e6c 20-25,28-32,88-93,96-100,107,109,125-129,137-139,142-144,146-150,154-156,166,171,180-182,193-201
+  s_4d899beab8cf00::t_14896b7e1b160b 39-41,104-106,133-135,167-170,211-213,215-217
+  s_4d899beab8cf00::t_a23ae02fe20aa0 202
+sdk/python/src/polar/auth/__init__.py
+  s_4d899beab8cf00::t_1893af3436a82e 1-121
+sdk/generator/python/template/pyproject.toml
+  s_4d899beab8cf00::t_e1266ec8e7b70f 32,55
+  s_4d899beab8cf00::t_2e59c6ec0f3071 34,36
+sdk/python/src/polar/v2027_01/client.py
+  s_4d899beab8cf00::t_07a92252737111 4,68,136
+sdk/generator/python/template/src/polar/outpost/client.py
+  s_4d899beab8cf00::t_ca58e805fffc9f 47,908,910,913
+sdk/python/src/polar/auth/providers.py
+  s_4d899beab8cf00::t_823812e2533ec8 2-24
+  s_4d899beab8cf00::t_df2f3bdf353974 1,25-73
+sdk/generator/python/emitter.py
+  s_4d899beab8cf00::t_e1266ec8e7b70f 148-149,176
+sdk/python/src/polar/v2026_10/client.py
+  s_4d899beab8cf00::t_87d10807348809 4,63,110
+sdk/generator/python/template/src/polar/auth/providers.py
+  s_4d899beab8cf00::t_0495d8bdb13e6c 17-19
+  s_4d899beab8cf00::t_2e59c6ec0f3071 1,3,5,7,25-73
+  s_4d899beab8cf00::t_e1266ec8e7b70f 2,4,6,8-16,20-24
+sdk/generator/python/template/tests/outpost/test_client.py
+  s_4d899beab8cf00::t_ca58e805fffc9f 42,1379-1400
+  s_4d899beab8cf00::t_b080934c76ecab 1401-1402
+sdk/python/pyproject.toml
+  s_4d899beab8cf00::t_25b9724a17cdd1 27,29,31,49
+sdk/python/src/polar/outpost/client.py
+  s_4d899beab8cf00::t_29e089c36176c7 47,1408,1410,1413-1415
+sdk/python/tests/outpost/test_client.py
+  s_4d899beab8cf00::t_8370e5ecac3d2a 41,1394-1422
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6288b75c2dd55df960238191a24ccb2d990aff00",
+  "prompts": {},
+  "sessions": {
+    "s_4d899beab8cf00": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a278df-7244-7a31-b6ef-b24c3865db04",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

@@ -1055,7 +1055,7 @@ const StripeCheckoutForm = (props: CheckoutFormProps) => {
       stripe={stripePromise}
       options={{
         ...elementsOptions,
-        paymentMethodTypes: checkout.payment_method_types,
+        allowedPaymentMethodTypes: checkout.payment_method_types,
         locale: locale ? convertLocaleToStripeElementLocale(locale) : undefined,
         customerSessionClientSecret: (
           checkout.payment_processor_metadata as {

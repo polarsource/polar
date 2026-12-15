@@ -1206,7 +1206,7 @@ describe('CheckoutForm', () => {
 
       expect(lastElementsOptions()).toMatchObject({
         mode: 'payment',
-        paymentMethodTypes: ['card', 'bancontact'],
+        allowedPaymentMethodTypes: ['card', 'bancontact'],
       })
     })
 

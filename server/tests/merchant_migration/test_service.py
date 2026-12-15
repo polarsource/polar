@@ -1,6 +1,7 @@
 import hashlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import IO, Any, cast
 from unittest.mock import Mock
@@ -2379,6 +2380,166 @@ class TestImportCatalog:
         )
         assert record is not None
         assert record.source_id == "prod_1:month:1"
+        assert record.target_id == polar_product.id
+
+    @pytest.mark.auth
+    async def test_a_price_added_after_an_earlier_import_joins_its_product(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        earlier = await _staged_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        await _import_catalog(session, auth_subject, earlier.id)
+        records = _catalog_with_subscription()
+        product = next(
+            record for record in records if isinstance(record, CanonicalProduct)
+        )
+        product.prices = [
+            replace(product.prices[0], active=False),
+            CanonicalPrice(
+                source_id="price_downgrade",
+                currency="usd",
+                amount=700,
+                pricing_scheme=CanonicalPricingScheme.fixed,
+                is_default=True,
+            ),
+        ]
+        subscription = next(
+            record for record in records if isinstance(record, CanonicalSubscription)
+        )
+        subscription.price_source_id = "price_downgrade"
+        later = await _staged_migration(
+            mocker, session, save_fixture, auth_subject, organization, records
+        )
+
+        items, _ = await service.list_records(
+            session,
+            auth_subject,
+            later.id,
+            entity=PrecheckEntity.subscriptions,
+            status=None,
+            pagination=PaginationParams(page=1, limit=20),
+        )
+        [item] = items
+        assert item.status == PrecheckRecordStatus.importable
+        assert (item.amount, item.currency) == (700, "usd")
+        assert item.dependencies_imported is True
+
+        await _import_catalog(session, auth_subject, later.id)
+
+        [polar_product] = await _products(session, organization)
+        record = await MerchantMigrationRecordRepository.from_session(
+            session
+        ).get_imported_product_dependency(organization.id, "price_downgrade", "usd")
+        assert record is not None
+        assert record.source_id == "prod_1:month:1"
+        assert record.target_id == polar_product.id
+
+    @pytest.mark.auth
+    async def test_older_currency_copy_on_an_imported_product_joins_it(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        def standard_monthly(*prices: CanonicalPrice) -> CanonicalProduct:
+            return CanonicalProduct(
+                source_id="variant_1",
+                product_source_id="variant_1",
+                name="Standard Monthly",
+                recurring_interval="month",
+                recurring_interval_count=1,
+                prices=list(prices),
+            )
+
+        old_usd = CanonicalPrice(
+            source_id="price_old",
+            currency="usd",
+            amount=30000,
+            pricing_scheme=CanonicalPricingScheme.fixed,
+            active=False,
+        )
+        new_usd = CanonicalPrice(
+            source_id="price_new",
+            currency="usd",
+            amount=500,
+            pricing_scheme=CanonicalPricingScheme.fixed,
+            is_default=True,
+        )
+        customer = CanonicalCustomer(
+            source_id="cus_1", email="alice@example.com", name="Alice", country="PH"
+        )
+        subscription = CanonicalSubscription(
+            source_id="sub_php",
+            customer_source_id="cus_1",
+            price_source_id="price_old",
+            status=CanonicalSubscriptionStatus.active,
+            collection_method=CanonicalCollectionMethod.charge_automatically,
+            current_period_start=None,
+            current_period_end=None,
+            trialing=False,
+            paused_collection=False,
+            line_item_count=1,
+            quantity=1,
+            payment_method=None,
+            currency="php",
+        )
+        migration = await _staged_migration(
+            mocker,
+            session,
+            save_fixture,
+            auth_subject,
+            organization,
+            records=[
+                standard_monthly(old_usd, new_usd),
+                customer,
+                replace(subscription, currency="usd"),
+            ],
+        )
+        await _import_catalog(session, auth_subject, migration.id)
+        mocker.patch(
+            "polar.merchant_migration.service.StripeAdapter",
+            return_value=_FakeAdapter(
+                [
+                    standard_monthly(
+                        old_usd, new_usd, replace(old_usd, currency="php")
+                    ),
+                    customer,
+                    subscription,
+                ]
+            ),
+        )
+        await service.run_precheck(session, auth_subject, migration.id)
+
+        items, _ = await service.list_records(
+            session,
+            auth_subject,
+            migration.id,
+            entity=PrecheckEntity.subscriptions,
+            status=None,
+            pagination=PaginationParams(page=1, limit=20),
+        )
+        [item] = items
+        assert item.status == PrecheckRecordStatus.importable
+        assert (item.amount, item.currency) == (30000, "php")
+
+        await _import_catalog(session, auth_subject, migration.id)
+
+        [polar_product] = await _products(session, organization)
+        record = await MerchantMigrationRecordRepository.from_session(
+            session
+        ).get_imported_product_dependency(organization.id, "price_old", "php")
+        assert record is not None
+        assert record.source_id == "variant_1"
         assert record.target_id == polar_product.id
 
     @pytest.mark.auth

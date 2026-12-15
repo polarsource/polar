@@ -922,11 +922,9 @@ class LemonSqueezyAdapter:
         return sorted(groups.values(), key=lambda benefit: _KIND_ORDER[benefit.kind])
 
     def _variant_billing(self, variant_id: str) -> tuple[str, int] | None:
-        """How the variant's latest price bills, None when it has no price."""
-        prices = self._prices_by_variant.get(variant_id)
-        if not prices:
+        latest = self._latest_price(variant_id)
+        if latest is None:
             return None
-        latest = max(prices, key=lambda price: price["attributes"]["created_at"])
         if not _renews(latest):
             return ("one_time", 1)
         attributes = latest["attributes"]
@@ -1018,10 +1016,14 @@ class LemonSqueezyAdapter:
         return self._is_subscription_variant(str(item["variant_id"]))
 
     def _is_subscription_variant(self, variant_id: str) -> bool:
-        prices = self._prices_by_variant.get(variant_id, [])
-        return bool(prices) and _renews(
-            max(prices, key=lambda price: price["attributes"]["created_at"])
-        )
+        latest = self._latest_price(variant_id)
+        return latest is not None and _renews(latest)
+
+    def _latest_price(self, variant_id: str) -> dict[str, Any] | None:
+        prices = self._prices_by_variant.get(variant_id)
+        if not prices:
+            return None
+        return max(prices, key=lambda price: price["attributes"]["created_at"])
 
     async def get_subscription(self, source_id: str) -> CanonicalSubscription | None:
         body = await self._retrieve_subscription(source_id)

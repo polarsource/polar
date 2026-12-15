@@ -6,6 +6,7 @@ from typing import TypedDict
 
 import structlog
 from fastapi import APIRouter, FastAPI
+from sqlalchemy.orm import configure_mappers
 
 from polar import worker  # noqa
 from polar.agent.endpoints import auth_md_router
@@ -187,6 +188,7 @@ async def lifespan(
         ip_geolocation_client = None
 
     app.state.build_openapi_schema()
+    configure_mappers()
 
     log.info("Polar API started")
 

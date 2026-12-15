@@ -5,7 +5,6 @@ from uuid import UUID
 
 import httpx
 from fastapi import Depends, HTTPException
-from reauth.crypto import get_token_hash
 from reauth.factors.oauth2.base import OAuth2Enrollment
 from reauth.factors.oauth2.oidc import OIDCFactor
 
@@ -20,16 +19,13 @@ GOOGLE_DISCOVERY_ENDPOINT = (
 
 
 class BackofficeOAuth2StateService(OAuth2StateService):
-    def __init__(self, session: AsyncSession) -> None:
-        super().__init__(session)
-        self.token_prefix = "polar_backoffice_oauth2_"
-        self.hash_secret = get_token_hash(self.token_prefix, secret=self.hash_secret)
+    token_prefix = "polar_backoffice_oauth2_v2_"
 
 
 async def get_backoffice_oauth2_state_service(
     session: AsyncSession = Depends(get_db_session),
 ) -> BackofficeOAuth2StateService:
-    return BackofficeOAuth2StateService(session)
+    return BackofficeOAuth2StateService(await session.connection())
 
 
 class BackofficeGoogleFactor(OIDCFactor):

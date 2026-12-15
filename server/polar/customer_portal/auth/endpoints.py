@@ -1,12 +1,16 @@
 from fastapi import Depends, Request, Response
 from fastapi.responses import JSONResponse
-from reauth.authentication_session import AuthenticationSession
+from reauth.authentication_session import (
+    AuthenticationSession,
+    AuthenticationSessionException,
+)
 from reauth.factors.email_otp import ExpiredOTPException, InvalidOTPException
 from sqlalchemy.orm import joinedload
 
 from polar.auth.authentication_session import InvalidAuthenticationSession
 from polar.auth.exceptions import UnavailableFactorError
 from polar.auth.turnstile import verify_turnstile
+from polar.config import settings
 from polar.customer.repository import CustomerRepository
 from polar.exceptions import NotPermitted
 from polar.kit.http import get_ip_address
@@ -158,12 +162,14 @@ async def email_otp_verify(
     except (InvalidOTPException, ExpiredOTPException) as e:
         raise CustomerSessionCodeInvalidOrExpired() from e
 
-    authentication_session = await authentication_session_service.advance(
-        authentication_session, identity_id, email_otp_factor
-    )
-    identity_id, _ = await authentication_session_service.complete(
-        authentication_session
-    )
+    token = request.cookies[settings.CUSTOMER_SESSION_AUTHENTICATION_SESSION_COOKIE_KEY]
+    try:
+        await authentication_session_service.advance(
+            token, identity_id, email_otp_factor
+        )
+        identity_id, _ = await authentication_session_service.complete(token)
+    except AuthenticationSessionException as e:
+        raise InvalidAuthenticationSession() from e
 
     member_repository = MemberRepository.from_session(session)
     member = await member_repository.get_by_id(

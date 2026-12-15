@@ -1,6 +1,6 @@
 import pytest
 
-from polar.auth.factors import EmailOTPFactor
+from polar.auth.factors import get_email_otp_factor
 from polar.kit.utils import utc_now
 from polar.models import AuthenticationSession, EmailOTP
 from polar.postgres import AsyncSession
@@ -9,11 +9,12 @@ from tests.fixtures.database import SaveFixture
 
 
 async def create_pending_sign_in(
-    save_fixture: SaveFixture, *, email: str, code_hash: str, expires_in: int
+    save_fixture: SaveFixture, *, email: str, code_verifier: str, expires_in: int
 ) -> EmailOTP:
     expires_at = int(utc_now().timestamp()) + expires_in
     authentication_session = AuthenticationSession(
-        token_hash=code_hash,
+        token_identifier=code_verifier,
+        token_verifier="verifier",
         expires_at=expires_at,
         step=0,
         authentication_method_references=[],
@@ -23,7 +24,7 @@ async def create_pending_sign_in(
     )
     await save_fixture(authentication_session)
     email_otp = EmailOTP(
-        code_hash=code_hash,
+        code_verifier=code_verifier,
         expires_at=expires_at,
         email=email,
         identity_id=None,
@@ -39,7 +40,10 @@ class TestIssueLoginCode:
         self, session: AsyncSession, save_fixture: SaveFixture
     ) -> None:
         email_otp = await create_pending_sign_in(
-            save_fixture, email="dev@example.com", code_hash="a" * 64, expires_in=600
+            save_fixture,
+            email="dev@example.com",
+            code_verifier="a" * 64,
+            expires_in=600,
         )
 
         issued = await issue_login_code(session)
@@ -47,7 +51,8 @@ class TestIssueLoginCode:
         assert issued is not None
         issued_for, code = issued
         assert issued_for.id == email_otp.id
-        _, consumed_email = await EmailOTPFactor(session).consume(
+        factor = await get_email_otp_factor(session)
+        _, consumed_email = await factor.consume(
             code, email_otp.authentication_session_id
         )
         assert consumed_email == "dev@example.com"
@@ -56,10 +61,16 @@ class TestIssueLoginCode:
         self, session: AsyncSession, save_fixture: SaveFixture
     ) -> None:
         await create_pending_sign_in(
-            save_fixture, email="first@example.com", code_hash="a" * 64, expires_in=600
+            save_fixture,
+            email="first@example.com",
+            code_verifier="a" * 64,
+            expires_in=600,
         )
         await create_pending_sign_in(
-            save_fixture, email="second@example.com", code_hash="b" * 64, expires_in=600
+            save_fixture,
+            email="second@example.com",
+            code_verifier="b" * 64,
+            expires_in=600,
         )
 
         issued = await issue_login_code(session, "first@example.com")
@@ -71,7 +82,10 @@ class TestIssueLoginCode:
         self, session: AsyncSession, save_fixture: SaveFixture
     ) -> None:
         await create_pending_sign_in(
-            save_fixture, email="dev@example.com", code_hash="a" * 64, expires_in=-60
+            save_fixture,
+            email="dev@example.com",
+            code_verifier="a" * 64,
+            expires_in=-60,
         )
 
         assert await issue_login_code(session) is None

@@ -1,16 +1,28 @@
 from uuid import UUID
 
-from sqlalchemy import delete
+from sqlalchemy import Table, delete, update
 
 from polar.kit.crypto import get_token_hash_candidates
+from polar.kit.db.models import RecordModel
 from polar.kit.repository import RepositoryBase, RepositoryTokenHashMixin
 from polar.kit.repository.base import RepositoryIDMixin
 from polar.kit.utils import utc_now
-from polar.models import AuthenticationSession, EmailOTP, UserSession
+from polar.models import AuthenticationSession, EmailOTP, OAuth2State, UserSession
+
+
+def auth_table(model: type[RecordModel]) -> Table:
+    table = model.__table__
+    assert isinstance(table, Table)
+    return table
 
 
 class EmailOTPRepository(RepositoryBase[EmailOTP], RepositoryIDMixin[EmailOTP, UUID]):
     model = EmailOTP
+
+    async def set_code_verifier(self, id: UUID, verifier: str) -> None:
+        await self.session.execute(
+            update(EmailOTP).where(EmailOTP.id == id).values(code_verifier=verifier)
+        )
 
     async def delete_expired(self) -> None:
         statement = delete(EmailOTP).where(
@@ -51,3 +63,14 @@ class UserSessionRepository(
         if user_session is None:
             return None
         return await self.rehash_token(user_session, candidates)
+
+
+class OAuth2StateRepository(RepositoryBase[OAuth2State]):
+    model = OAuth2State
+
+    async def delete_expired(self) -> None:
+        await self.session.execute(
+            delete(OAuth2State).where(
+                OAuth2State.expires_at < int(utc_now().timestamp())
+            )
+        )

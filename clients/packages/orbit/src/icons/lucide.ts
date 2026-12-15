@@ -88,7 +88,6 @@ export {
   Ruler,
   Search,
   Send,
-  Server,
   Settings2,
   Shapes,
   Shield,

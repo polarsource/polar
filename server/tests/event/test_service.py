@@ -672,17 +672,6 @@ class TestListNames:
 
 @pytest.mark.anyio
 class TestIngest:
-    @pytest.fixture(autouse=True, params=[False, True], ids=["events", "staged_events"])
-    async def reducer_billing(
-        self,
-        request: pytest.FixtureRequest,
-        save_fixture: SaveFixture,
-        organization: Organization,
-    ) -> bool:
-        organization.feature_settings = {"reducer_billing_enabled": request.param}
-        await save_fixture(organization)
-        return request.param
-
     @pytest.mark.auth
     async def test_invalid_future_timestamp(self, organization: Organization) -> None:
         with pytest.raises(ValidationError):

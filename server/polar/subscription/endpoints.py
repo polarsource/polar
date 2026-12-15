@@ -268,7 +268,7 @@ async def list_billing_intervals(
     """List the subscription's billing intervals with their usage, newest first."""
     subscription = await subscription_service.get(session, auth_subject, id)
 
-    if subscription is None or not subscription.organization.is_reducer_billing_enabled:
+    if subscription is None:
         raise ResourceNotFound()
 
     return await billing_interval_service.list_usage(session, subscription)

@@ -234,7 +234,7 @@ class TestCreateMeterCycleOrder:
         )
 
         settle_mock.assert_awaited_once_with(
-            ANY, ANY, cutoff=cutoff, price_ids=price_ids, product=ANY, period_start=None
+            ANY, ANY, cutoff=cutoff, product=ANY, period_start=None
         )
         assert settle_mock.call_args.kwargs["product"].id == product.id
 

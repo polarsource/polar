@@ -171,11 +171,11 @@ async def create_subscription_order(
         ):
             return
 
-    # Only differs on cancel orders, for legacy's created_at filter: remove with legacy billing.
+    # Only differs on cancel orders: their usage still stops at the period end.
     reducer_cutoff = billing_cutoff
 
-    # The cancel order is the final settlement: also bill usage of the
-    # ended period that synced after the period end.
+    # The cancel order is the final settlement: also bill the static entries
+    # starting after the period end.
     if order_reason == OrderBillingReasonInternal.subscription_cancel:
         billing_cutoff = None
 
@@ -244,7 +244,6 @@ async def create_meter_cycle_order(
         session,
         subscription,
         cutoff=billing_cutoff,
-        price_ids=price_ids,
         product=product,
         period_start=(
             datetime.fromisoformat(period_start) if period_start is not None else None

@@ -1,0 +1,23 @@
+adr/README.md
+  s_04fa0b01ac4916::t_00f0568bd61584 113
+adr/0017-cryptography-baseline.md
+  s_04fa0b01ac4916::t_d387db19d6d806 1,17-48
+  s_04fa0b01ac4916::t_7b94a23824d9f5 2-4,14-16
+  s_04fa0b01ac4916::t_22db029b547e55 49-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "64c7fe67afce5a27d05fc4cd8b6c3119e528cd00",
+  "prompts": {},
+  "sessions": {
+    "s_04fa0b01ac4916": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b9a056b9-f6e1-4fa7-a89f-476f8441dd54",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

@@ -412,7 +412,7 @@ class SubscriptionCreateExternal(MetadataInputMixin, Schema):
         min_length=1,
         description=(
             "The ID of the customer in your system to create the subscription for. "
-            "It must already exist in Polar."
+            "It must already exist in Polar. Can't be combined with `customer_id`."
         ),
         examples=["usr_1337"],
     )

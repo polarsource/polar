@@ -64,7 +64,7 @@ export const FederationPolicyForm = ({
     defaultValues: {
       issuer: policy?.issuer ?? preset.issuer ?? '',
       subject: policy?.subject ?? '',
-      audience: policy?.audience ?? CONFIG.BASE_URL,
+      audience: policy?.audience ?? '',
       scopes: (policy?.scopes ?? []) as schemas['AvailableScope'][],
     },
   })
@@ -94,7 +94,10 @@ export const FederationPolicyForm = ({
   }
 
   const onSubmit = async (values: FederationPolicyFormValues) => {
-    const { data, error } = await mutation.mutateAsync(values)
+    const { data, error } = await mutation.mutateAsync({
+      ...values,
+      audience: values.audience || CONFIG.BASE_URL,
+    })
     if (error) {
       if (isSessionNotFreshError(error)) return
       if (Array.isArray(error.detail)) {
@@ -243,15 +246,20 @@ export const FederationPolicyForm = ({
               <FormField
                 control={control}
                 name="audience"
-                rules={{ required: 'Enter an audience' }}
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Audience</FormLabel>
                     <FormControl>
-                      <Input {...field} autoComplete="off" spellCheck={false} />
+                      <Input
+                        {...field}
+                        placeholder={CONFIG.BASE_URL}
+                        autoComplete="off"
+                        spellCheck={false}
+                      />
                     </FormControl>
                     <FormDescription>
-                      Request your ID tokens for this audience.
+                      Request your ID tokens for this audience. Leave it empty
+                      to use the Polar API URL.
                     </FormDescription>
                     <FormMessage />
                   </FormItem>

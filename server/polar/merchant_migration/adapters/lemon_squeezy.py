@@ -921,7 +921,7 @@ class LemonSqueezyAdapter:
                 )
         return sorted(groups.values(), key=lambda benefit: _KIND_ORDER[benefit.kind])
 
-    def _variant_billing(self, variant_id: str) -> tuple[str, int] | None:
+    def _variant_billing(self, variant_id: str) -> tuple[str | None, int] | None:
         latest = self._latest_price(variant_id)
         if latest is None:
             return None
@@ -929,7 +929,7 @@ class LemonSqueezyAdapter:
             return ("one_time", 1)
         attributes = latest["attributes"]
         return (
-            attributes.get("renewal_interval_unit") or "",
+            attributes.get("renewal_interval_unit"),
             attributes.get("renewal_interval_quantity") or 1,
         )
 

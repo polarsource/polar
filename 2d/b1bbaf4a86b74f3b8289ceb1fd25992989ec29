@@ -1,0 +1,24 @@
+server/tests/billing_interval/test_service.py
+  s_93c4691e57c7f2::t_b7118e90049cb6 10,595-627
+server/polar/billing_interval/service.py
+  s_93c4691e57c7f2::t_c5968703b2a544 477-486,496-533,634-646
+  s_93c4691e57c7f2::t_0abbb71be6e7ff 647-648
+server/tests/billing_entry/test_unique_meter_settlement.py
+  s_93c4691e57c7f2::t_b7118e90049cb6 38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2db1bbaf4a86b74f3b8289ceb1fd25992989ec29",
+  "prompts": {},
+  "sessions": {
+    "s_93c4691e57c7f2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a85002ee-708e-4b85-8313-4dac129e5573",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

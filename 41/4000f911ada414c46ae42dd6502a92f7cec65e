@@ -1,0 +1,23 @@
+terraform/security/variables.tf
+  s_055897e3500ae3::t_454681e68eedfb 26-39
+terraform/security/tailscale_network_log.tf
+  s_055897e3500ae3::t_9bf70d4059553c 1-52,54-58,60-63,68,76-89
+  s_055897e3500ae3::t_454681e68eedfb 53,59
+  s_055897e3500ae3::t_0f215738a3f066 64-67,69-75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "414000f911ada414c46ae42dd6502a92f7cec65e",
+  "prompts": {},
+  "sessions": {
+    "s_055897e3500ae3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0071070e-2aa6-40a5-8448-df9a49e8fcc1",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

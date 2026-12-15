@@ -1,0 +1,34 @@
+server/polar/reducer/bucket_repository.py
+  s_01caa4a8ec90dd::t_8e305fc128016a 519-520
+  s_01caa4a8ec90dd::t_d3cf29c453dbfa 495
+  s_01caa4a8ec90dd::t_8237502c46b003 537
+  s_01caa4a8ec90dd::t_b451b268d84d99 479
+  s_01caa4a8ec90dd::t_ce7e1bf0af54fc 522,530
+  s_01caa4a8ec90dd::t_fb6948bbb049d7 8-9,19,431-452,454-459,461-472,474-478,480-494,496-499,501-508,513-516,523-528,531-535,538-569
+server/polar/event/repository.py
+  s_01caa4a8ec90dd::t_1155738808b16a 15
+  s_01caa4a8ec90dd::t_20e81f810d423a 528,540
+  s_01caa4a8ec90dd::t_07d599bd738c48 536
+  s_01caa4a8ec90dd::t_7043795afa87d2 531-535,537-539,541-542
+  s_01caa4a8ec90dd::t_2c01355aecb2fa 111-124
+  s_01caa4a8ec90dd::t_f84a5570191f4e 529-530
+server/tests/reducer/test_service.py
+  s_01caa4a8ec90dd::t_0ffc9db80cda0c 2221-2223
+  s_01caa4a8ec90dd::t_6cc06a0b42343b 2181-2220,2224-2254
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "580b2c60b7735673a7d54dd2cfe2af1998142542",
+  "prompts": {},
+  "sessions": {
+    "s_01caa4a8ec90dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ff5c68d-b8a4-4f68-8521-eb38412b2107",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

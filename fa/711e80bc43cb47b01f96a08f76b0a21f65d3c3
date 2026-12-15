@@ -1,0 +1,26 @@
+server/polar/auth/endpoints.py
+  h_6aa6f5c50f181e 61,236-238,273-275
+server/polar/auth/factors.py
+  h_6aa6f5c50f181e 386-391
+server/polar/auth/helpers.py
+  h_6aa6f5c50f181e 5,8,74-90
+server/polar/auth/oauth2/router.py
+  h_6aa6f5c50f181e 38,75-78,173-174
+server/polar/auth/sso/endpoints.py
+  h_6aa6f5c50f181e 328-333
+server/tests/auth/sso/test_flow.py
+  h_6aa6f5c50f181e 14,442-516
+server/tests/auth/test_factors.py
+  h_6aa6f5c50f181e 140-141,145,151-157
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fa711e80bc43cb47b01f96a08f76b0a21f65d3c3",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

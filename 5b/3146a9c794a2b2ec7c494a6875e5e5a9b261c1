@@ -1,0 +1,14 @@
+server/tests/fixtures/auth.py
+  h_6aa6f5c50f181e 103,115-119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5b3146a9c794a2b2ec7c494a6875e5e5a9b261c1",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

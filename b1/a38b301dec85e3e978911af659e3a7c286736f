@@ -1,0 +1,21 @@
+server/polar/billing_interval/service.py
+  s_93c4691e57c7f2::t_6cc28d3e3828f4 201-223,226
+server/polar/reducer/service.py
+  s_93c4691e57c7f2::t_8c52e9b03700bd 804,810
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b1a38b301dec85e3e978911af659e3a7c286736f",
+  "prompts": {},
+  "sessions": {
+    "s_93c4691e57c7f2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a85002ee-708e-4b85-8313-4dac129e5573",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

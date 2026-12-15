@@ -1,0 +1,20 @@
+server/polar/reducer/bucket_repository.py
+  s_93c4691e57c7f2::t_9b7de234d7296e 1254-1256
+  s_93c4691e57c7f2::t_487f793a89d8af 134-138
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dec612b6984d41946e0ece65f7c6eb61d847f329",
+  "prompts": {},
+  "sessions": {
+    "s_93c4691e57c7f2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a85002ee-708e-4b85-8313-4dac129e5573",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

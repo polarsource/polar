@@ -1,0 +1,107 @@
+server/scripts/backfill_webhook_delivery_organization_id.py
+  s_64e509575846fb::t_318aafb98ea7b6 23-26
+server/scripts/tax_filing_imports.py
+  s_64e509575846fb::t_318aafb98ea7b6 25-28
+server/scripts/backfill_meter_events.py
+  s_64e509575846fb::t_318aafb98ea7b6 17-20
+server/scripts/audit_github_repository_benefits.py
+  s_64e509575846fb::t_318aafb98ea7b6 20-23
+server/scripts/backfill_reducers.py
+  s_64e509575846fb::t_318aafb98ea7b6 3-6
+server/scripts/backfill_credit_reducer_buckets.py
+  s_64e509575846fb::t_318aafb98ea7b6 10-13
+server/scripts/backfill_usage_reducer_buckets.py
+  s_64e509575846fb::t_318aafb98ea7b6 26-29
+server/scripts/backfill_tinybird_events.py
+  s_64e509575846fb::t_318aafb98ea7b6 15-17
+server/scripts/audit_webhook_signing_secrets.py
+  s_64e509575846fb::t_318aafb98ea7b6 17-20
+server/scripts/tinybird_events_cleanup.py
+  s_64e509575846fb::t_318aafb98ea7b6 14-16
+server/scripts/backfill_catalog_names.py
+  s_64e509575846fb::t_0a08fa0e97f9fa 5
+server/scripts/backfill_customer_credit_note_next_number.py
+  s_64e509575846fb::t_e0316d5ee53482 11
+server/scripts/backfill_deleted_organization_domains.py
+  s_64e509575846fb::t_fb6a26541bf55b 8
+server/scripts/backfill_notification_settings.py
+  s_64e509575846fb::t_52eae8cf30ee62 20
+server/scripts/backfill_organization_catalog_limits.py
+  s_64e509575846fb::t_a9767f06b4cb8d 11
+server/scripts/backfill_product_trial_payment_setup_required.py
+  s_64e509575846fb::t_c295f7c6a2cdff 8
+server/scripts/backfill_reducer_kind.py
+  s_64e509575846fb::t_b82b9af36511b0 8
+server/scripts/backfill_remove_organization_access_tokens_scopes.py
+  s_64e509575846fb::t_2d4ac78cf8459b 8
+server/scripts/backfill_resend_id.py
+  s_64e509575846fb::t_db00f6daf6ccbb 13
+server/scripts/backfill_trial_ended_reactivation_period.py
+  s_64e509575846fb::t_53caf25ce43a01 19
+server/scripts/backfill_webhook_api_version.py
+  s_64e509575846fb::t_b788b7cb7cdcae 10
+server/scripts/batch_orders_refund.py
+  s_64e509575846fb::t_308777f4b5dbbb 16
+server/scripts/batch_subscriptions_cancel.py
+  s_64e509575846fb::t_aec15b6cd2e572 16
+server/scripts/checkout_failed_to_expired_backfill.py
+  s_64e509575846fb::t_d629f8184884ef 6
+server/scripts/create_subscription.py
+  s_64e509575846fb::t_4709c3a395abd1 22
+server/scripts/drop_frame_ancestors_enforced_flag.py
+  s_64e509575846fb::t_7fad5affa35b55 9
+server/scripts/drop_seat_based_pricing_flag.py
+  s_64e509575846fb::t_710d5d6f283836 9
+server/scripts/e2e_setup.py
+  s_64e509575846fb::t_1e2d1dd3fc143f 17
+server/scripts/enable_meter_cycling_flag.py
+  s_64e509575846fb::t_528fbe77386982 6
+server/scripts/enable_payments.py
+  s_64e509575846fb::t_c72beba08fc6c6 10
+server/scripts/eval_organization_reviews.py
+  s_64e509575846fb::t_0f2abae5bf5079 36
+server/scripts/find_subscriptions_missing_reset_events.py
+  s_64e509575846fb::t_22989a01a51d57 44
+server/scripts/invalid_tax_id_customers.py
+  s_64e509575846fb::t_be7720487589ad 10
+server/scripts/loadtest_setup.py
+  s_64e509575846fb::t_6bb860197b11f6 25
+server/scripts/payment_transaction_recovery.py
+  s_64e509575846fb::t_05b8278822c1ab 12
+server/scripts/refunds_recovery.py
+  s_64e509575846fb::t_b5ff5405cb6a54 12
+server/scripts/seeds_load.py
+  s_64e509575846fb::t_e3952fc5333dce 53
+server/scripts/shell.py
+  s_64e509575846fb::t_e58daeddfb66c3 13
+server/scripts/subscription_tax_exempt.py
+  s_64e509575846fb::t_6c308be16ce0e5 11
+server/scripts/tax_processor_backfill.py
+  s_64e509575846fb::t_45aa09849a3650 8
+server/scripts/touch_customer_search_vector.py
+  s_64e509575846fb::t_cebace2277f7c4 8
+server/scripts/webhook_trigger.py
+  s_64e509575846fb::t_ae9a5d2ca6b3ea 15
+server/scripts/linters/dry_run.py
+  s_64e509575846fb::t_54aaa858cb2453 4-6
+  s_64e509575846fb::t_ca42bafb336c5c 24-25
+server/scripts/enable_reducer_billing_flag.py
+  s_64e509575846fb::t_5d97113a866667 76,78,85,87
+  s_64e509575846fb::t_6bae08d0c448d0 86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d2c9f0dbe8cb09f0f48a5f14f124428d2cff37f5",
+  "prompts": {},
+  "sessions": {
+    "s_64e509575846fb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "aaf3cd48-bb95-404f-bb80-b3e1f993b5ed",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

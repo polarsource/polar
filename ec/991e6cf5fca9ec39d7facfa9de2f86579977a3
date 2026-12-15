@@ -1,0 +1,34 @@
+server/polar/backoffice/subscriptions/endpoints.py
+  s_93c4691e57c7f2::t_3c1b36004f6173 7,196,201-210,256,261,275
+server/polar/reducer/service.py
+  s_93c4691e57c7f2::t_3c1b36004f6173 306-307,309,549,552-556,817-821,1048-1050,1059,1061,1071,1074,1092,1119-1120,1149-1154,1160-1163,1760-1772,1774-1779
+  s_93c4691e57c7f2::t_cd4e190f48e3e0 51
+server/polar/customer_meter/service.py
+  s_93c4691e57c7f2::t_67abc1c257392d 39,48,908,916-919,931,956,982-991,1004-1011
+server/tests/customer_meter/test_service.py
+  s_93c4691e57c7f2::t_ed5a06402c6bc9 1092-1096,1115-1118,1150-1154,1201-1205
+server/polar/reducer/types.py
+  s_93c4691e57c7f2::t_8006606287ec11 27-28
+  s_93c4691e57c7f2::t_3c1b36004f6173 24
+  s_93c4691e57c7f2::t_653f096e58639b 25-26
+server/polar/billing_interval/service.py
+  s_93c4691e57c7f2::t_3c1b36004f6173 241-243,272-278,503-507,513,637,648-658,664-669,713-715
+server/tests/reducer/test_service.py
+  s_93c4691e57c7f2::t_ed5a06402c6bc9 56,2660,2668,2722-2726,2731-2739,2795-2800,2806,2808-2815
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ec991e6cf5fca9ec39d7facfa9de2f86579977a3",
+  "prompts": {},
+  "sessions": {
+    "s_93c4691e57c7f2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a85002ee-708e-4b85-8313-4dac129e5573",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

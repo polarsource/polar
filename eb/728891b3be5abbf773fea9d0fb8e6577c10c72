@@ -1,0 +1,21 @@
+server/scripts/enable_reducer_billing_flag.py
+  s_93c4691e57c7f2::t_c914339c23642f 10,29-37,74-76
+server/tests/scripts/test_enable_reducer_billing_flag.py
+  s_93c4691e57c7f2::t_c914339c23642f 8,183-224
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "eb728891b3be5abbf773fea9d0fb8e6577c10c72",
+  "prompts": {},
+  "sessions": {
+    "s_93c4691e57c7f2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a85002ee-708e-4b85-8313-4dac129e5573",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

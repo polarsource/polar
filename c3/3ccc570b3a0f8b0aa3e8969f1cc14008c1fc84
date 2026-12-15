@@ -1,0 +1,46 @@
+server/migrations/versions/2026-12-03-0847_add_reducer_bucket_hashes.py
+  h_6aa6f5c50f181e 1-3,5-16,18-41
+server/polar/meter/aggregation.py
+  h_6aa6f5c50f181e 1,5,9,13,15-18,21,32-36,38-43,47-52,54-55,57-68,179-188,200-204
+server/polar/models/reducer_bucket.py
+  h_6aa6f5c50f181e 19,95
+server/polar/reducer/bucket_repository.py
+  h_6aa6f5c50f181e 26,40,48-52,136-140,155,236-239,243-271,288,431,437-438,448-460,1315-1367
+server/polar/reducer/redis_store.py
+  h_6aa6f5c50f181e 17-40,163-250
+server/polar/reducer/service.py
+  h_6aa6f5c50f181e 68,640-644,646,649-653,658-661,667-672,675-682,687-688,697-707,711,1311-1314,1318,1322-1324,1353,1360-1448,1452,1475-1478,1742,1747-1753,1764,1766,1893-1894,2036-2065
+server/tests/event/test_service.py
+  h_6aa6f5c50f181e 38,66-69,1093-1100,1104
+server/tests/meter/test_aggregation.py
+  h_6aa6f5c50f181e 13,338-349,355-358,363-364,376-416,418-424,438-472
+server/tests/reducer/test_bucket_repository.py
+  h_6aa6f5c50f181e 8,22,55-63,65,98-206
+server/tests/reducer/test_redis_store.py
+  h_6aa6f5c50f181e 4-16,21-30,51-115
+server/tests/reducer/test_service.py
+  h_6aa6f5c50f181e 24,46,48-50,417,432-433,439-450,453-488,560-641
+server/tests/backoffice/subscriptions/test_endpoints.py
+  s_3378327a94ed72::t_f6a09fa81d1de6 12,14,32,34,176-252
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c33ccc570b3a0f8b0aa3e8969f1cc14008c1fc84",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  },
+  "sessions": {
+    "s_3378327a94ed72": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a27c9ba4-4327-4f0e-8aaa-a13172a96c08",
+        "model": "unknown"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

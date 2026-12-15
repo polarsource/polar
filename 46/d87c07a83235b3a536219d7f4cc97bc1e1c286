@@ -1,0 +1,24 @@
+server/tests/backoffice/subscriptions/test_endpoints.py
+  s_3378327a94ed72::t_f6a09fa81d1de6 12,14,32,34,176-252
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "46d87c07a83235b3a536219d7f4cc97bc1e1c286",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  },
+  "sessions": {
+    "s_3378327a94ed72": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a27c9ba4-4327-4f0e-8aaa-a13172a96c08",
+        "model": "unknown"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

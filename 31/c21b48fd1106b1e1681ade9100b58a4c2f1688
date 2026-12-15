@@ -1,0 +1,70 @@
+server/polar/backoffice/subscriptions/endpoints.py
+  s_18356efea935c7::t_607f6a63d1e3ed 43-44
+  s_18356efea935c7::t_9aeac41ec273ca 45-48
+server/polar/billing_interval/service.py
+  s_18356efea935c7::t_2cd92562d6d074 37
+  s_18356efea935c7::t_523b24c6c7fe2d 28,32,36
+  h_6aa6f5c50f181e 26,302
+server/tests/reducer/test_service.py
+  s_18356efea935c7::t_725693354ea9cd 61-62,3188-3207
+  h_6aa6f5c50f181e 42,44,165,605,607,778,818,843,910,1070,1458,1490,1534,1574,1650,1672,1829,1848-1850,1891-1894,2231,3615,3716
+server/tests/reducer/test_types.py
+  s_18356efea935c7::t_8f241fa8841016 5-6,8-9,12-13,20,22-25,27-28
+  h_6aa6f5c50f181e 1-4,7,29-225
+server/polar/reducer/service.py
+  h_6aa6f5c50f181e 4,13,42,48-55,56,99-109,113-132,184-185,291-296,298,379,391,396,398-401,426,437,465,473,544,549,610,665,669,672-674,740-742,987,1175-1181
+  s_ce74558a50ea4e::t_8013c8983e5300 160,176-183
+server/tests/event/test_service.py
+  h_6aa6f5c50f181e 1980,2014
+server/polar/reducer/buckets.py
+  h_6aa6f5c50f181e 1-14,16-20,22-264,265-274,275-288,290-372,374-412,413-416,417-440,442-455,456-474,477-478,480-484,486-504,505-523,525-605,607-623,625-708
+server/tests/scripts/test_compensate_meter_credit_clawbacks.py
+  h_6aa6f5c50f181e 13,45
+server/scripts/backfill_credit_reducer_buckets.py
+  h_6aa6f5c50f181e 18,62
+server/polar/event/service.py
+  h_6aa6f5c50f181e 1265-1266
+server/polar/customer_meter/service.py
+  h_6aa6f5c50f181e 58,570
+server/tests/reducer/test_credit.py
+  h_6aa6f5c50f181e 1,2-15,16,17-51,52-148,149-201
+server/tests/scripts/test_backfill_credit_reducer_buckets.py
+  h_6aa6f5c50f181e 39,88
+server/polar/reducer/credit.py
+  h_6aa6f5c50f181e 1-19,20,21-133,134-161,162-223
+server/polar/outpost/service.py
+  h_6aa6f5c50f181e 32,574
+server/polar/event/repository.py
+  h_6aa6f5c50f181e 3,14,645-691
+server/polar/reducer/types.py
+  h_6aa6f5c50f181e 71-100
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "31c21b48fd1106b1e1681ade9100b58a4c2f1688",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  },
+  "sessions": {
+    "s_18356efea935c7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8a8d5d37-4fcf-4fa0-a44e-82c989b69b6c",
+        "model": "unknown"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    },
+    "s_ce74558a50ea4e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "654fd7dd-c1a7-4fdc-bf36-cce1364deed4",
+        "model": "unknown"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

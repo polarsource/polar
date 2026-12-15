@@ -1,0 +1,46 @@
+server/polar/meter/aggregation.py
+  s_c8fbb04793d0e0::t_5e4452128672c2 1,5,9,13,15-18,21,32-36,38-43,47-52,54-55,57-68,179-188,200-204
+  h_6aa6f5c50f181e 37,44-46,53,56
+server/polar/reducer/bucket_repository.py
+  s_c8fbb04793d0e0::t_0c2505f43e5b1b 25,39,47-51,137-141,156,237-240,244-272,289,357,363-364,374-386,1073-1125,1215-1266
+server/polar/reducer/redis_store.py
+  s_c8fbb04793d0e0::t_732f64ad044f92 17,22,23-27,31,43-44,46,169-174,179,181-182,185,188-191,193-198,199-200,211-217,219-233,236-245,247,249-250,259-262
+server/polar/reducer/service.py
+  s_c8fbb04793d0e0::t_b560a69de17432 69,620-623,662,663,666-673,678-679,701-706,710,1238-1241,1245,1249-1251,1280,1287-1375,1379,1402-1405,1488-1496,1499,1669,1674-1680,1691,1693,1891-1892,1952-1956,1957-1961,1965-1983
+  h_6aa6f5c50f181e 624-630,635-661,683-700,1927-1929,1962-1964
+server/polar/reducer/types.py
+  s_c8fbb04793d0e0::t_59d0c1fab71d5b 24
+server/tests/event/test_service.py
+  s_c8fbb04793d0e0::t_c7cacb3730e066 40,68-71,1097-1101,1102,1106
+server/tests/meter/test_aggregation.py
+  s_c8fbb04793d0e0::t_24d1bd629833e0 13,338-349,355-358,363-364,376-416,418-424,438-472
+  h_6aa6f5c50f181e 1,350-354,359-362,365-375,417,425-437
+server/tests/reducer/test_bucket_repository.py
+  s_c8fbb04793d0e0::t_acdeba4380063f 8,22,55-63,65,98-206
+server/tests/reducer/test_redis_store.py
+  s_c8fbb04793d0e0::t_b197c3c84523b8 4,6-17,22-31,52-70,72-73,74-75,80-84,86-87,88,90-91,93-94,101,102,107-108,110-112,114-115,117-118
+server/tests/reducer/test_service.py
+  s_c8fbb04793d0e0::t_baa9bb83236216 24,46,48-50,417,432-433,439-450,454-455,456-487,558-608,618-647
+  h_6aa6f5c50f181e 488-536,538-539,540-557
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e1e81ced00c0e9ce004c92b98a2036c0bd577d3f",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  },
+  "sessions": {
+    "s_c8fbb04793d0e0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1ecba388-c0e2-4897-add9-ee0b634b2c05",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

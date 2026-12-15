@@ -1,0 +1,79 @@
+server/polar/backoffice/subscriptions/endpoints.py
+  s_18356efea935c7::t_9aeac41ec273ca 45-48,45
+  s_18356efea935c7::t_607f6a63d1e3ed 43-44
+server/polar/reducer/spec.py
+  s_18356efea935c7::t_16c5c3b01dac8f 1-126,1-75,1-16,23-26,28-32,35-72,74,77-85,80-81,85,88,93-101,93-98,103-112,106-109,114-126,117-124
+server/tests/reducer/test_service.py
+  s_18356efea935c7::t_725693354ea9cd 61-62,61,1859-1899,1859-1886,1901-1919,3249-3268,3250-3266,3268
+  h_6aa6f5c50f181e 42,44,165,605,607,778,818,843,910,1070,1458,1490,1534,1574,1650,1672,1829,1848-1850,1900,1952-1955,2292,3676,3777
+server/tests/reducer/test_spec.py
+  s_18356efea935c7::t_8f241fa8841016 1-251,1-44,1-6,7-9,12-22,26-44,46-48,50-51,53-58,60,138-143,145-147,151-152,177-180,182-186,235-236,238-240,242-245,249-251
+server/polar/billing_interval/service.py
+  s_18356efea935c7::t_2cd92562d6d074 37
+  s_18356efea935c7::t_523b24c6c7fe2d 28,32,36
+  h_6aa6f5c50f181e 26,302
+server/polar/reducer/buckets.py
+  h_6aa6f5c50f181e 1-19,21-264,270-279,281-294,296-345,346-378,379,380-386,387-421,423-426,432-490,491-492,493-494,495-503,505-544,546-565,566,567-578,579,580-594,595-606,607,608-618,619-644,645,647-661,662-710,711,712-725,726,727-730
+server/polar/reducer/service.py
+  h_6aa6f5c50f181e 4,13,15,34,41,47-54,55,81-91,95-114,155-157,292-297,299,382,394,399,401-404,431,442,470,478,542,547,608,665,669,672-674,740-742,990,1178-1184
+server/tests/event/test_service.py
+  h_6aa6f5c50f181e 1980,2014
+server/scripts/backfill_credit_reducer_buckets.py
+  h_6aa6f5c50f181e 18,62
+server/tests/scripts/test_backfill_credit_reducer_buckets.py
+  h_6aa6f5c50f181e 39,88
+server/polar/customer_meter/service.py
+  h_6aa6f5c50f181e 58,60,97,108-112,354,357-363,366,367,368-371,578,595-596,597,601-603,605,666,669,680,683,692-693,699,707-708,709-710,711-725,726,727-729,873-887,900-904,909-915,916,917-920,921,922-924,925-928,929-946,947,948
+server/polar/reducer/credit.py
+  h_6aa6f5c50f181e 1-150,152-223
+  h_6aa6f5c50f181e 151
+server/polar/event/service.py
+  h_6aa6f5c50f181e 1265-1266
+server/tests/reducer/test_credit.py
+  h_6aa6f5c50f181e 1-106,148-201
+  h_6aa6f5c50f181e 107-147
+server/polar/outpost/service.py
+  h_6aa6f5c50f181e 32,584
+server/tests/scripts/test_compensate_meter_credit_clawbacks.py
+  h_6aa6f5c50f181e 13,45
+server/polar/event/repository.py
+  h_6aa6f5c50f181e 3,14,645-657,661-664,666-681,683-684,686-691
+  h_6aa6f5c50f181e 658-660,665,682,685
+docs/openapi/2027-01.openapi.json
+  h_6aa6f5c50f181e 34919-34922
+server/polar/benefit/strategies/meter_credit/service.py
+  h_6aa6f5c50f181e 6-7,10,15,26-30,105-119,128,134-136,144-156,160-163,203,220-221,231
+  h_6aa6f5c50f181e 18,141-143
+clients/packages/client/src/v1.ts
+  h_6aa6f5c50f181e 12843-12844
+server/tests/benefit/strategies/test_meter_credit.py
+  h_6aa6f5c50f181e 5,7-8,12-15,558-697,740
+  h_6aa6f5c50f181e 2,698-739
+server/polar/benefit/strategies/meter_credit/properties.py
+  h_6aa6f5c50f181e 2-4,20
+  h_6aa6f5c50f181e 1
+server/tests/customer_meter/test_service.py
+  h_6aa6f5c50f181e 1996-2029,2152-2199
+  h_6aa6f5c50f181e 2200-2297
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9161b148e753af0a718a62e0f65bd220382df288",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  },
+  "sessions": {
+    "s_18356efea935c7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8a8d5d37-4fcf-4fa0-a44e-82c989b69b6c",
+        "model": "unknown"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

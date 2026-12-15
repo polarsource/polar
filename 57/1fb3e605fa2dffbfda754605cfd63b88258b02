@@ -1,0 +1,14 @@
+docs/features/usage-based-billing/meters.mdx
+  h_6aa6f5c50f181e 88-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "571fb3e605fa2dffbfda754605cfd63b88258b02",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

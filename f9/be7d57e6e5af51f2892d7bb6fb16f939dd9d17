@@ -1,0 +1,18 @@
+.github/workflows/test_server.yaml
+  h_6aa6f5c50f181e 37,80-86,163-165,439,454-457,472-474,484-487,490,497,502,510,526,533,541-549,552-556,566-576,577-581,582-591,594,611,620,657-667
+server/pyproject.toml
+  h_6aa6f5c50f181e 123
+server/tests/e2e/conftest.py
+  h_6aa6f5c50f181e 66,69-70,81-87,91-92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f9be7d57e6e5af51f2892d7bb6fb16f939dd9d17",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

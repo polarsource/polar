@@ -1,0 +1,25 @@
+terraform/test/tailscale.tf
+  s_12c003eb294441::t_ad3ccf4c451713 30-37
+terraform/sandbox/tailscale.tf
+  s_12c003eb294441::t_ad3ccf4c451713 23-30
+terraform/modules/ec2_tailscale/main.tf
+  s_12c003eb294441::t_72fc5fde511fa5 63-70
+terraform/production/tailscale.tf
+  s_12c003eb294441::t_ad3ccf4c451713 23-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "97c0dedb25e953c62d13005894de651ec6f748b4",
+  "prompts": {},
+  "sessions": {
+    "s_12c003eb294441": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7d44bef4-245a-40f3-9b2d-b19efcb4bf95",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

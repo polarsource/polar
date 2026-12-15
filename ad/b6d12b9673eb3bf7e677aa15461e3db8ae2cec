@@ -1,0 +1,16 @@
+server/polar/outpost/service.py
+  h_6aa6f5c50f181e 56-67,113-116,118-160,162,381-382,386-387
+server/tests/outpost/test_endpoints.py
+  h_6aa6f5c50f181e 393-481
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "adb6d12b9673eb3bf7e677aa15461e3db8ae2cec",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

@@ -1,0 +1,30 @@
+server/tests/fixtures/database.py
+  s_4b656b33dbcbfb::t_fe88eb443efaba 136-143
+.github/workflows/test_server.yaml
+  s_4b656b33dbcbfb::t_63c6add38cee03 600-610
+  s_4b656b33dbcbfb::t_52dd264ad2cf27 611-613
+  s_4b656b33dbcbfb::t_ad91bdc6bd6b6c 614-633,641-664
+server/pyproject.toml
+  s_4b656b33dbcbfb::t_e69be9ed2ccd94 142
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6d640d5fd7ae1f6184cf03713aa71f0e63f6b71a",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  },
+  "sessions": {
+    "s_4b656b33dbcbfb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "503e2f52-da95-4c19-8d50-d8187e13888b",
+        "model": "unknown"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

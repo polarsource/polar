@@ -1,0 +1,14 @@
+.github/workflows/test_server.yaml
+  h_6aa6f5c50f181e 37,80-86,163-165,439,454-457,472-474,484-487,490,497,502,510,526,533,543-545,555-580,600,609,646-656
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1bdb4940b2bf07315441c13421fbb8ad17a09892",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

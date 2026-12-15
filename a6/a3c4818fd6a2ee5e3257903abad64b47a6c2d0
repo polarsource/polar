@@ -1,0 +1,21 @@
+server/polar/app.py
+  s_35df6660855130::t_7bf9a4eb13c673 293-299,302-304
+server/tests/fixtures/base.py
+  s_35df6660855130::t_7213f6a6826159 45-48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a6a3c4818fd6a2ee5e3257903abad64b47a6c2d0",
+  "prompts": {},
+  "sessions": {
+    "s_35df6660855130": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "665aa0c9-d8c8-43a6-901a-fdfdb9f38cc2",
+        "model": "unknown"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

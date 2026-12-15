@@ -1,0 +1,25 @@
+server/emails/src/types/openapi.ts
+  s_93c4691e57c7f2::t_8e6969343ef104 2495-2500
+server/polar/organization/schemas.py
+  s_93c4691e57c7f2::t_605fd76daec8f2 281,544
+clients/packages/client/src/v1.ts
+  s_93c4691e57c7f2::t_79c07221d05c36 33700
+docs/openapi/2027-01.openapi.json
+  s_93c4691e57c7f2::t_cff25707933f4b 71260-71261
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "25bd79e3dc3fcff50ad5a087bc0d37600fbe3854",
+  "prompts": {},
+  "sessions": {
+    "s_93c4691e57c7f2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a85002ee-708e-4b85-8313-4dac129e5573",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

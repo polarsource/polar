@@ -34639,12 +34639,6 @@ export interface components {
        */
       preview_access_enabled: boolean
       /**
-       * Disputes Enabled
-       * @description If this organization has the disputes dashboard enabled
-       * @default false
-       */
-      disputes_enabled: boolean
-      /**
        * Sso Enabled
        * @description If this organization has single sign-on configuration enabled
        * @default false
@@ -34652,7 +34646,7 @@ export interface components {
       sso_enabled: boolean
       /**
        * Dispute Auto Accept Enabled
-       * @description If this organization can set a threshold below which Polar concedes disputes on its behalf. Requires `disputes_enabled`.
+       * @description If this organization can set a threshold below which Polar concedes disputes on its behalf.
        * @default false
        */
       dispute_auto_accept_enabled: boolean

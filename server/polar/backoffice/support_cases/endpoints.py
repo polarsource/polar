@@ -159,11 +159,6 @@ _DUE_OPTIONS = [
     (f"Due within {EVIDENCE_REVIEW_MARGIN.days} days", "soon"),
     ("Past due", "past_due"),
 ]
-_SELF_SERVICE_OPTIONS = [
-    ("All merchants", "all"),
-    ("Self-service", "enabled"),
-    ("No self-service", "disabled"),
-]
 _KEPT_BY_FILTERS = ("status", "assigned", "sort", "type")
 
 
@@ -179,7 +174,6 @@ def _render_filters(
     case_type: str,
     dispute_status: str,
     due: str,
-    self_service: str,
     query: str,
 ) -> None:
     due_options = _DUE_OPTIONS
@@ -191,7 +185,6 @@ def _render_filters(
     )
     selects = (
         *(dispute_selects if case_type != SupportCaseType.review_appeal else ()),
-        ("self_service", self_service, _SELF_SERVICE_OPTIONS),
     )
     with tag.form(
         method="GET",
@@ -357,7 +350,6 @@ def render_cases_table(
                                 _status_badge(is_open)
                         with tag.td():
                             waiting_on_label(
-                                organization,
                                 is_open,
                                 awaiting_platform,
                                 dispute_status,
@@ -588,7 +580,6 @@ class CaseListFilters(BaseModel):
     status: str = "open"
     assigned: str = "all"
     sort: str = "recency"
-    self_service: str = "all"
     dispute_status: str = "all"
     due: str = "all"
     q: str = ""
@@ -611,7 +602,6 @@ async def _render_case_list(
             assigned_user_id=user_session.user_id,
             viewer_user_id=user_session.user_id,
             case_type=case_type,
-            self_service=filters.self_service,
             dispute_status=filters.dispute_status,
             due=filters.due,
             query=query,
@@ -656,7 +646,6 @@ async def _render_case_list(
                 case_type=case_type,
                 dispute_status=filters.dispute_status,
                 due=filters.due,
-                self_service=filters.self_service,
                 query=query,
             )
             if rows:

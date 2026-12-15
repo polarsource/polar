@@ -44,16 +44,20 @@ const getSnippet = (
       code: `// @vercel/oidc 4.0.0 or later
 import { getVercelOidcToken } from '@vercel/oidc'
 
-const response = await fetch(${JSON.stringify(TOKEN_ENDPOINT)}, {
-  method: 'POST',
-  body: new URLSearchParams({
-    grant_type: ${JSON.stringify(GRANT_TYPE)},
-    subject_token: await getVercelOidcToken({ audience: ${JSON.stringify(audience)} }),
-    subject_token_type: ${JSON.stringify(ID_TOKEN_TYPE)},
-    resource: ${JSON.stringify(resource)},
-  }),
-})
-const { access_token: polarAccessToken } = await response.json()`,
+// Call inside a request handler: Vercel only provides the token per request
+export async function getPolarAccessToken(): Promise<string> {
+  const response = await fetch(${JSON.stringify(TOKEN_ENDPOINT)}, {
+    method: 'POST',
+    body: new URLSearchParams({
+      grant_type: ${JSON.stringify(GRANT_TYPE)},
+      subject_token: await getVercelOidcToken({ audience: ${JSON.stringify(audience)} }),
+      subject_token_type: ${JSON.stringify(ID_TOKEN_TYPE)},
+      resource: ${JSON.stringify(resource)},
+    }),
+  })
+  const { access_token } = await response.json()
+  return access_token
+}`,
     }
   }
   return {

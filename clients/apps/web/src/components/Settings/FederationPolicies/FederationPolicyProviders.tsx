@@ -54,7 +54,7 @@ export const FederationPolicyProviderCards = ({
       return (
         <label
           key={preset.value}
-          className="block w-full cursor-pointer rounded-2xl text-left has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2"
+          className={`block w-full cursor-pointer rounded-2xl text-left has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 ${preset.value === 'custom' ? 'sm:col-span-2' : ''}`}
         >
           <input
             type="radio"

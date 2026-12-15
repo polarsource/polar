@@ -216,18 +216,21 @@ const CompactRow = ({
   </>
 )
 
-// Each migration of the organization's customers, newest first. The newest
-// is open, so the page says what the last one did.
+// Each migration of the organization's customers, newest first. The linked
+// one is open, or else the newest, so the page says what the last one did.
 export const MigrationsTable = ({
   organization,
   migrations,
+  linkedMigrationId,
 }: {
   organization: schemas['Organization']
   migrations: Migration[]
+  linkedMigrationId?: string
 }) => {
   const [toggled, setToggled] = useState<Record<string, boolean>>({})
   const isExpanded = (migration: Migration) =>
-    toggled[migration.id] ?? migration.id === migrations[0]?.id
+    toggled[migration.id] ??
+    migration.id === (linkedMigrationId ?? migrations[0]?.id)
   const table = useCondensedTable({
     columns: columns(organization),
     rows: migrations,

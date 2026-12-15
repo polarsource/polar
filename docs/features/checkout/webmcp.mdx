@@ -22,7 +22,7 @@ Amounts are integers in the smallest unit of the checkout currency, as everywher
 
 The card form is a Stripe iframe on another origin, so no tool can fill it. The agent calls `focus_card_number`, then types the card number, Tab, the expiry as `MMYY`, Tab, and the CVC. It checks `payment.card_complete` with `get_checkout_state` before calling `submit_checkout`.
 
-If the card issuer asks for authentication, `submit_checkout` can end with a navigation instead of a result. The purchase is complete once the page URL ends in `/confirmation`.
+If the card issuer asks for authentication, `submit_checkout` can end with a navigation instead of a result. The purchase is complete once the page reaches the checkout's `success_url`. By default, that's the checkout URL followed by `/confirmation`.
 
 <Visibility for="agents">
   To complete a Polar checkout with WebMCP:

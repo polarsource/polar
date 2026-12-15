@@ -421,8 +421,8 @@ class SSOEnforcementRequiresConnection(OrganizationError):
 class SlugChangeLimitReached(OrganizationError):
     def __init__(self) -> None:
         super().__init__(
-            "This organization has already changed its slug. "
-            "Contact support to change it again.",
+            "You already changed your slug. "
+            "You can only change your slug once every 180 days.",
             403,
         )
 
@@ -860,7 +860,7 @@ class OrganizationService:
     ) -> OrganizationSlugState:
         repository = OrganizationRepository.from_session(session)
         editable = not (
-            organization.has_reserved_a_slug
+            organization.has_recently_reserved_a_slug
             and await repository.has_orders(organization.id)
         )
         return OrganizationSlugState(
@@ -890,7 +890,11 @@ class OrganizationService:
 
         repository = OrganizationRepository.from_session(session)
         has_orders = await repository.has_orders(organization.id)
-        if isinstance(user, User) and has_orders and organization.has_reserved_a_slug:
+        if (
+            isinstance(user, User)
+            and has_orders
+            and organization.has_recently_reserved_a_slug
+        ):
             raise SlugChangeLimitReached()
 
         existing = await repository.get_by_slug(

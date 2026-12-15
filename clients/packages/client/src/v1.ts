@@ -35683,7 +35683,7 @@ export interface components {
       slug: string | null
       /**
        * Editable
-       * @description Whether the organization can still change its slug itself.
+       * @description Whether the organization can change its slug itself right now.
        */
       editable: boolean
       /**
@@ -56277,7 +56277,7 @@ export interface operations {
           'application/json': components['schemas']['Organization']
         }
       }
-      /** @description The organization already used its self-serve change. */
+      /** @description The organization changed its slug in the last 180 days. */
       403: {
         headers: {
           [name: string]: unknown

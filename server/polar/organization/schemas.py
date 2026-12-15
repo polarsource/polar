@@ -1200,7 +1200,7 @@ class OrganizationSlugChange(Schema):
 class OrganizationSlugState(Schema):
     slug: str | None = Field(description="The current slug.")
     editable: bool = Field(
-        description="Whether the organization can still change its slug itself."
+        description="Whether the organization can change its slug itself right now."
     )
     history: list[OrganizationSlugChange] = Field(
         description="Previous slugs, oldest first."

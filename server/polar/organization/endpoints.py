@@ -301,7 +301,7 @@ async def get_slug_state(
     response_model=OrganizationSchema,
     responses={
         403: {
-            "description": "The organization already used its self-serve change.",
+            "description": "The organization changed its slug in the last 180 days.",
             "model": SlugChangeLimitReached.schema(),
         },
         404: OrganizationNotFound,

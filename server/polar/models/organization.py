@@ -572,6 +572,7 @@ FIRST_REVIEW_THRESHOLD_CENTS = 1000
 
 # How long a deleted organization keeps the slugs it reserved.
 SLUG_RESERVATION_AFTER_DELETION = timedelta(days=120)
+SLUG_CHANGE_INTERVAL = timedelta(days=180)
 
 
 class Organization(RateLimitGroupMixin, RecordModel):
@@ -1178,11 +1179,14 @@ class Organization(RateLimitGroupMixin, RecordModel):
         )
 
     @property
-    def has_reserved_a_slug(self) -> bool:
+    def has_recently_reserved_a_slug(self) -> bool:
         # A change without orders releases the old slug
         # any other change reserved it
+        cutoff = datetime.now(UTC) - SLUG_CHANGE_INTERVAL
         return any(
-            "changed_at" in entry and entry.get("released_at") != entry["changed_at"]
+            "changed_at" in entry
+            and entry.get("released_at") != entry["changed_at"]
+            and datetime.fromisoformat(entry["changed_at"]) > cutoff
             for entry in self.slug_history
         )
 

@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock
 
 import pytest
@@ -2064,6 +2064,25 @@ class TestUpdateSlug:
             f"/v1/organizations/{organization.id}/slug", json={"slug": "newer-slug"}
         )
         assert response.status_code == 403
+
+    @pytest.mark.auth
+    async def test_second_change_after_the_interval(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        user_organization: UserOrganization,
+    ) -> None:
+        await create_order(save_fixture, customer=customer)
+        changed_at = (datetime.now(UTC) - timedelta(days=181)).isoformat()
+        organization.slug_history = [{"slug": "old-slug", "changed_at": changed_at}]
+        await save_fixture(organization)
+
+        response = await client.patch(
+            f"/v1/organizations/{organization.id}/slug", json={"slug": "new-slug"}
+        )
+        assert response.status_code == 200
 
 
 @pytest.mark.anyio

@@ -15,6 +15,7 @@ from polar.config import Environment, settings
 from polar.enums import PaymentProcessor
 from polar.exceptions import PolarError
 from polar.integrations.stripe.service import stripe as stripe_service
+from polar.integrations.stripe.utils import get_shared_payment_token_mismatch
 from polar.kit.db.postgres import AsyncSession
 from polar.kit.http import SSRFBlockedError
 from polar.kit.utils import generate_uuid, utc_now
@@ -38,20 +39,39 @@ log: Logger = structlog.get_logger()
 CALLBACK_DISABLED_KEY = "callback_disabled"
 
 
-class InvalidSharedPaymentTokenCallback(PolarError):
+class SharedPaymentTokenGrantError(PolarError):
     def __init__(self, message: str) -> None:
         super().__init__(message, 400)
 
 
 class SharedPaymentTokenService:
-    async def challenge_callback(self, shared_metadata: dict[str, str]) -> None:
+    async def validate_recurring_grant(
+        self,
+        granted_token: dict[str, Any],
+        *,
+        currency: str,
+        recurring_interval: str,
+        recurring_interval_count: int,
+    ) -> None:
+        """Check the granted token can pay this subscription, and challenge its callback."""
+        mismatch = get_shared_payment_token_mismatch(
+            granted_token,
+            currency=currency,
+            recurring_interval=recurring_interval,
+            recurring_interval_count=recurring_interval_count,
+        )
+        if mismatch is not None:
+            raise SharedPaymentTokenGrantError(mismatch)
+        await self._challenge_callback(granted_token.get("shared_metadata") or {})
+
+    async def _challenge_callback(self, shared_metadata: dict[str, str]) -> None:
         if not {CALLBACK_URL_KEY, CALLBACK_SECRET_KEY} & shared_metadata.keys():
             return
         try:
             callback = SharedPaymentTokenCallback.model_validate(shared_metadata)
         except ValidationError:
             # Not chained: the validation error quotes the secret.
-            raise InvalidSharedPaymentTokenCallback(
+            raise SharedPaymentTokenGrantError(
                 "Shared payment token callback must set an HTTPS "
                 f"`{CALLBACK_URL_KEY}` and a `{CALLBACK_SECRET_KEY}` made of "
                 f"{WEBHOOK_SECRET_PREFIX} followed by 24 to 64 base64-encoded bytes."
@@ -60,7 +80,7 @@ class SharedPaymentTokenService:
         try:
             await verify_callback(str(callback.url), callback.secret, None, utc_now())
         except CallbackEndpointError as e:
-            raise InvalidSharedPaymentTokenCallback(
+            raise SharedPaymentTokenGrantError(
                 f"Shared payment token callback could not be verified: {e.message}."
             ) from e
 

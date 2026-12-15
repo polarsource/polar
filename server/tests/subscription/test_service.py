@@ -7225,6 +7225,48 @@ class TestUpdateProduct:
 
         settle_mock.assert_called_once_with(subscription, applies_at)
 
+    @pytest.mark.parametrize(
+        "proration_behavior",
+        [
+            SubscriptionProrationBehavior.invoice,
+            SubscriptionProrationBehavior.prorate,
+        ],
+    )
+    async def test_immediate_change_records_applied_update(
+        self,
+        proration_behavior: SubscriptionProrationBehavior,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        customer: Customer,
+        organization: Organization,
+        product: Product,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+        new_product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+        )
+
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            await subscription_service.update_product(
+                session,
+                ctx,
+                subscription,
+                product_id=new_product.id,
+                proration_behavior=proration_behavior,
+            )
+
+        plan_change = await SubscriptionUpdateRepository.from_session(
+            session
+        ).get_last_applied_product_change(subscription.id)
+        assert plan_change is not None
+        assert plan_change.product_id == new_product.id
+
     async def test_trial_to_equal_trial_succeeds(
         self,
         session: AsyncSession,

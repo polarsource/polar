@@ -1,3 +1,6 @@
+import json
+from typing import Any
+
 import stripe
 import structlog
 from fastapi import Depends, HTTPException, Query, Request
@@ -103,23 +106,52 @@ async def stripe_connect_refresh(
     return RedirectResponse(link.url)
 
 
+async def _read_signed_payload(request: Request, secret: str) -> tuple[bytes, str]:
+    # An empty secret verifies against an empty key, which anyone can forge.
+    # Treat it as a disabled endpoint.
+    if not secret:
+        raise HTTPException(status_code=404)
+
+    payload = await request.body()
+    sig_header = request.headers.get("Stripe-Signature")
+    if sig_header is None:
+        raise HTTPException(status_code=400)
+    return payload, sig_header
+
+
 class WebhookEventGetter:
     def __init__(self, secret: str) -> None:
         self.secret = secret
 
     async def __call__(self, request: Request) -> stripe.Event:
-        # An empty secret verifies against an empty key, which anyone can forge.
-        # Treat it as a disabled endpoint.
-        if not self.secret:
-            raise HTTPException(status_code=404)
-
-        payload = await request.body()
-        sig_header = request.headers.get("Stripe-Signature")
-        if sig_header is None:
-            raise HTTPException(status_code=400)
-
+        payload, sig_header = await _read_signed_payload(request, self.secret)
         try:
             return stripe.Webhook.construct_event(payload, sig_header, self.secret)
+        except ValueError as e:
+            raise HTTPException(status_code=400) from e
+        except stripe.SignatureVerificationError as e:
+            raise HTTPException(status_code=401) from e
+
+
+class WebhookEventNotificationGetter:
+    """
+    Thin (v2) events: `construct_event` only accepts snapshot events.
+    """
+
+    def __init__(self, secret: str) -> None:
+        self.secret = secret
+
+    async def __call__(self, request: Request) -> dict[str, Any]:
+        payload, sig_header = await _read_signed_payload(request, self.secret)
+        try:
+            decoded_payload = payload.decode("utf-8")
+            stripe.WebhookSignature.verify_header(
+                decoded_payload,
+                sig_header,
+                self.secret,
+                stripe.Webhook.DEFAULT_TOLERANCE,
+            )
+            return json.loads(decoded_payload)
         except ValueError as e:
             raise HTTPException(status_code=400) from e
         except stripe.SignatureVerificationError as e:
@@ -155,8 +187,8 @@ async def webhook_connect(
 )
 async def webhook_account_risk(
     session: AsyncSession = Depends(get_db_session),
-    event: stripe.Event = Depends(
-        WebhookEventGetter(settings.STRIPE_ACCOUNT_RISK_WEBHOOK_SECRET)
+    event: dict[str, Any] = Depends(
+        WebhookEventNotificationGetter(settings.STRIPE_ACCOUNT_RISK_WEBHOOK_SECRET)
     ),
 ) -> None:
     if is_account_risk_event(event["type"]):
@@ -164,6 +196,6 @@ async def webhook_account_risk(
             session,
             ExternalEventSource.stripe,
             "stripe.account_risk_signal",
-            event.id,
+            event["id"],
             event,
         )

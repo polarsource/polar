@@ -7,8 +7,7 @@ doesn't need any of this; see the root `AGENTS.md`.
 
 `.claude/hooks/session-start.sh` runs as a `SessionStart` hook and leaves the container ready to
 run tests and linters. It mirrors `.github/workflows/test_server.yaml` rather than `dev up`,
-because `dev up` targets interactive local development: it aborts if the Tinybird CLI install
-fails, curl-installs nvm, calls `systemctl start docker`, prompts for GitHub/Stripe, and — worst
+because `dev up` targets interactive local development: it curl-installs nvm, calls `systemctl start docker`, prompts for GitHub/Stripe, and — worst
 for an agent — swallows a failed email-renderer build, the artifact that blocks config import.
 
 It is idempotent, skips work already done, and reports failed steps in its output rather than
@@ -21,9 +20,27 @@ which leaves a shim turbo can't exec ("Exec format error" on a cache miss). The 
 that version's native binary under `~/.local/share/polar-pnpm/` and links it into
 `~/.local/bin`, ahead of the image's pnpm on `PATH`.
 
+It also starts Tinybird Local in the background, installs the `tb` CLI and writes the Tinybird
+token to `server/.env`. Without the token, every Tinybird call from the API waits for its
+timeout and dashboard pages take minutes to load. If this step fails, the hook says so in a
+note and the Tinybird tests skip themselves.
+
+The Tinybird image is large. To stop every session from downloading it, pull it in the cloud
+environment's setup script (edited in the environment settings on claude.ai/code, not in this
+repo). The setup script's result is cached for about two days when it finishes in under five
+minutes, and pulled images are part of that cache:
+
+```bash
+# Cache the Tinybird Local image. A failed pull must not fail the setup script.
+dockerd >/tmp/setup-dockerd.log 2>&1 &
+for _ in $(seq 1 60); do docker info >/dev/null 2>&1 && break; sleep 1; done
+docker pull --quiet tinybirdco/tinybird-local:latest || true
+kill %1 2>/dev/null; wait 2>/dev/null || true
+```
+
 Deliberately excluded, none of it needed for tests or linters: `dev seed`, `dev start`/tmux,
-Stripe keys or CLI, GitHub App setup, the Tinybird CLI, `dev docker`, and the web build. Redis is
-replaced by `FakeAsyncRedis` in tests, Stripe objects are fakes, and Tinybird tests self-skip.
+Stripe keys or CLI, GitHub App setup, `dev docker`, and the web build. Redis is
+replaced by `FakeAsyncRedis` in tests and Stripe objects are fakes.
 `fonts-noto-cjk` is also left out — install it only if a PDF or invoice test fails on glyphs.
 
 Two things to know when running tests here:

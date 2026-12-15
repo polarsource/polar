@@ -200,8 +200,8 @@ fi
 
 PG_OK=0
 if [ "$DOCKER_LAUNCHED" -eq 1 ] && step "docker daemon ready" ensure_dockerd; then
-  # --wait uses the healthchecks docker-compose.yml declares. Services are named because
-  # a bare `up -d` also pulls tinybird, whose tests skip themselves when it is absent.
+  # --wait uses the healthchecks the compose file declares. Tinybird is started on its own
+  # below: its image is large and must not hold up PostgreSQL.
   if step "infrastructure" "${COMPOSE[@]}" up -d --wait --wait-timeout 120 db redis minio; then
     PG_OK=1
     # `run`, not `up -d`: this container exits when the bucket script finishes, so only
@@ -213,6 +213,58 @@ if [ "$DOCKER_LAUNCHED" -eq 1 ] && step "docker daemon ready" ensure_dockerd; th
   fi
 else
   NOTES+=("Docker daemon unavailable, so PostgreSQL and MinIO are not running. Skipped the template database and the pytest warm-up; backend tests will fail until the daemon is up. See $LOG and $DOCKERD_LOG.")
+fi
+
+# With Tinybird up, its tests stop skipping and deploy the schema with `tb`, so the CLI
+# comes first. Same locked install as test_server.yaml.
+install_tinybird_cli() {
+  local project="$ROOT/.github/tinybird-test-image"
+  uv sync --frozen --no-install-project --project "$project" --python 3.11 || return 1
+  mkdir -p "$HOME/.local/bin"
+  ln -sf "$project/.venv/bin/tb" "$HOME/.local/bin/tb"
+}
+
+# The API and worker read the token from server/.env. Without it every Tinybird call
+# waits for its timeout, which makes dashboard pages take minutes to load.
+save_tinybird_token() {
+  local address token
+  address=$("${COMPOSE[@]}" port tinybird 7181) || return 1
+  token=$(curl -sf "http://$address/tokens" |
+    python3 -c "import sys, json; print(json.load(sys.stdin)['admin_token'])") || return 1
+  [ -n "$token" ] || return 1
+  grep -qF "POLAR_TINYBIRD_API_TOKEN=\"$token\"" "$ROOT/server/.env" 2>/dev/null && return 0
+
+  TINYBIRD_TOKEN="$token" uv run --no-project --with python-dotenv python - "$ROOT/dev/cli" <<'PY' || return 1
+import os
+import sys
+
+sys.path.insert(0, sys.argv[1])
+import secrets_io
+
+token = os.environ["TINYBIRD_TOKEN"]
+secrets_io.ensure_secrets_file()
+secrets_io.update_secrets(
+    {
+        "POLAR_TINYBIRD_API_TOKEN": token,
+        "POLAR_TINYBIRD_READ_TOKEN": token,
+        "POLAR_TINYBIRD_CLICKHOUSE_TOKEN": token,
+    }
+)
+PY
+  "$ROOT/dev/setup-environment"
+}
+
+setup_tinybird() {
+  install_tinybird_cli || return 1
+  "${COMPOSE[@]}" up -d --wait --wait-timeout 300 tinybird || return 1
+  save_tinybird_token
+}
+
+TINYBIRD_LOG="$TMP/polar-tinybird.log"
+TINYBIRD_PID=
+if [ "$PG_OK" -eq 1 ]; then
+  setup_tinybird >"$TINYBIRD_LOG" 2>&1 &
+  TINYBIRD_PID=$!
 fi
 
 # Lets each xdist worker clone a migrated database instead of replaying the whole alembic
@@ -247,6 +299,14 @@ fi
 # Optional: a non-zero exit means a type error in the code, not a broken environment.
 reap "warm mypy cache" "$MYPY_PID" "$MYPY_LOG" optional
 reap "pnpm install" "$PNPM_PID" "$PNPM_LOG"
+
+# Optional: without Tinybird its tests skip themselves and everything else still runs.
+if [ -n "$TINYBIRD_PID" ]; then
+  reap "tinybird" "$TINYBIRD_PID" "$TINYBIRD_LOG" optional
+  if ! grep -q '^POLAR_TINYBIRD_API_TOKEN="..*"' "$ROOT/server/.env" 2>/dev/null; then
+    NOTES+=("Tinybird is not set up, so its tests skip and dashboard pages that query it are slow or fail. See the tinybird section of $LOG.")
+  fi
+fi
 
 echo "Polar environment prepared for tests and linters. Log: $LOG"
 if [ ${#FAILURES[@]} -gt 0 ]; then

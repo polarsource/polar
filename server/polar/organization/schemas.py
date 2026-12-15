@@ -614,6 +614,21 @@ class OrganizationPublicBase(OrganizationBase):
     ]
 
 
+class OrganizationIndividualLegalEntitySchema(Schema):
+    type: Literal["individual"]
+
+
+class OrganizationCompanyLegalEntitySchema(Schema):
+    type: Literal["company"]
+    registered_name: str
+
+
+OrganizationLegalEntitySchema = Annotated[
+    OrganizationIndividualLegalEntitySchema | OrganizationCompanyLegalEntitySchema,
+    Field(discriminator="type"),
+]
+
+
 class Organization(OrganizationBase):
     email: str | None = Field(description="Public support email.")
     website: str | None = Field(description="Official website of the organization.")
@@ -669,6 +684,12 @@ class Organization(OrganizationBase):
     ]
     country: CountryAlpha2 | None = Field(
         None, description="Two-letter country code (ISO 3166-1 alpha-2)."
+    )
+    legal_entity: Annotated[
+        OrganizationLegalEntitySchema | None, Version(starting_from=V2027_01)
+    ] = Field(
+        None,
+        description="Whether the organization sells as an individual or a company.",
     )
 
     platform_id: Annotated[UUID4 | None, Version(starting_from=V2027_01)] = Field(
@@ -770,21 +791,6 @@ class OrganizationKYC(Organization):
     )
 
 
-class OrganizationIndividualLegalEntitySchema(Schema):
-    type: Literal["individual"]
-
-
-class OrganizationCompanyLegalEntitySchema(Schema):
-    type: Literal["company"]
-    registered_name: str
-
-
-OrganizationLegalEntitySchema = Annotated[
-    OrganizationIndividualLegalEntitySchema | OrganizationCompanyLegalEntitySchema,
-    Field(discriminator="type"),
-]
-
-
 class OrganizationCreate(Schema):
     name: NameInput
     slug: SlugInput | None = Field(
@@ -864,6 +870,12 @@ class OrganizationUpdate(Schema):
     )
     country: CountryAlpha2Input | None = Field(
         None, description="Two-letter country code (ISO 3166-1 alpha-2)."
+    )
+    legal_entity: Annotated[
+        Omissible[OrganizationLegalEntitySchema], Version(starting_from=V2027_01)
+    ] = Field(
+        MISSING,
+        description="Whether the organization sells as an individual or a company.",
     )
 
     feature_settings: Omissible[OrganizationFeatureSettingsUpdate] = MISSING

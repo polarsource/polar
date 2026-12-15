@@ -134,6 +134,8 @@ export const lineClampStyles = stylex.create({
 export function lineClampDeclarations(lines: number): Record<string, string> {
   if (lines <= 1) {
     return {
+      display: 'block',
+      WebkitLineClamp: 'none',
       overflow: 'hidden',
       textOverflow: 'ellipsis',
       whiteSpace: 'nowrap',

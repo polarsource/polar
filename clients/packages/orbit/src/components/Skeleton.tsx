@@ -14,6 +14,9 @@ const styles = stylex.create({
     animationDuration: '2s',
     animationTimingFunction: 'cubic-bezier(0.4, 0, 0.6, 1)',
     animationIterationCount: 'infinite',
+    '@media (prefers-reduced-motion: reduce)': {
+      animationName: 'none',
+    },
   },
 })
 

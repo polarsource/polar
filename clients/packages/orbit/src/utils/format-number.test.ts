@@ -18,4 +18,13 @@ describe('formatNumber', () => {
   it('returns non-numeric input unchanged', () => {
     expect(formatNumber('n/a', 'compact')).toBe('n/a')
   })
+  it('returns blank strings unchanged', () => {
+    expect(formatNumber('')).toBe('')
+    expect(formatNumber('  ')).toBe('  ')
+  })
+
+  it('keeps digits beyond double precision in numeric strings', () => {
+    expect(formatNumber('9007199254740993')).toBe('9,007,199,254,740,993')
+    expect(formatNumber('0.12345678901234567890')).toBe('0.123')
+  })
 })

@@ -115,4 +115,15 @@ describe('resolveTypographyStyles — lineClamp', () => {
       /@media \(min-width: 768px\) \{[^}]*-webkit-line-clamp: 3[^}]*white-space: normal/,
     )
   })
+  it("clears a smaller breakpoint's multi-line clamp when shrinking to one line", () => {
+    const { responsiveCSS } = resolveTypographyStyles(
+      { lineClamp: { base: 3, md: 1 } },
+      'scope',
+    )
+    const md = responsiveCSS?.match(
+      /@media \(min-width: 768px\) \{[^}]*\}/,
+    )?.[0]
+    expect(md).toContain('display: block')
+    expect(md).toContain('-webkit-line-clamp: none')
+  })
 })

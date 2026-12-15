@@ -11,7 +11,10 @@ export function formatNumber(
   value: number | string,
   format: NumberFormat = 'number',
 ): string {
-  const n = typeof value === 'number' ? value : Number(value)
-  if (Number.isNaN(n)) return String(value)
-  return formatters[format].format(n)
+  if (typeof value === 'number') return formatters[format].format(value)
+  const trimmed = value.trim()
+  if (trimmed === '' || Number.isNaN(Number(trimmed))) return value
+  // Intl formats numeric strings as exact decimals, so digits beyond a
+  // double's precision survive.
+  return formatters[format].format(trimmed as `${number}`)
 }

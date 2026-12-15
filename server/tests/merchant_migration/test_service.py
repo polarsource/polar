@@ -11,7 +11,6 @@ import httpx2
 import pytest
 import stripe as stripe_lib
 import time_machine
-from dateutil.relativedelta import relativedelta
 from pytest_mock import MockerFixture
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
@@ -6798,52 +6797,54 @@ class TestGetCutoverReport:
         assert migration.operation.status == MerchantMigrationOperationStatus.running
 
 
-@pytest.mark.parametrize(
-    ("period_end", "interval", "count", "anchor_day", "expected"),
-    [
-        pytest.param(
-            datetime(2027, 1, 8, tzinfo=UTC),
-            RecurringInterval.month,
-            1,
-            8,
-            datetime(2027, 1, 8, tzinfo=UTC),
-            id="still ahead",
-        ),
-        pytest.param(
-            datetime(2026, 10, 8, tzinfo=UTC),
-            RecurringInterval.month,
-            1,
-            8,
-            datetime(2027, 1, 8, tzinfo=UTC),
-            id="several renewals behind",
-        ),
-        pytest.param(
-            datetime(2026, 11, 30, tzinfo=UTC),
-            RecurringInterval.month,
-            1,
-            31,
-            datetime(2026, 12, 31, tzinfo=UTC),
-            id="keeps a month-end anchor",
-        ),
-        pytest.param(
-            datetime(2026, 9, 8, tzinfo=UTC),
-            RecurringInterval.month,
-            3,
-            8,
-            datetime(2026, 12, 8, tzinfo=UTC) + relativedelta(months=3),
-            id="quarterly",
-        ),
-    ],
-)
-def test_next_renewal(
-    period_end: datetime,
-    interval: RecurringInterval,
-    count: int,
-    anchor_day: int,
-    expected: datetime,
-) -> None:
-    now = datetime(2026, 12, 13, tzinfo=UTC)
-    assert _next_renewal(period_end, interval, count, anchor_day, now) == expected
+class TestNextRenewal:
+    @pytest.mark.parametrize(
+        ("period_end", "interval", "count", "anchor_day", "expected"),
+        [
+            pytest.param(
+                datetime(2027, 1, 8, tzinfo=UTC),
+                RecurringInterval.month,
+                1,
+                8,
+                datetime(2027, 1, 8, tzinfo=UTC),
+                id="still ahead",
+            ),
+            pytest.param(
+                datetime(2026, 10, 8, tzinfo=UTC),
+                RecurringInterval.month,
+                1,
+                8,
+                datetime(2027, 1, 8, tzinfo=UTC),
+                id="several renewals behind",
+            ),
+            pytest.param(
+                datetime(2026, 11, 30, tzinfo=UTC),
+                RecurringInterval.month,
+                1,
+                31,
+                datetime(2026, 12, 31, tzinfo=UTC),
+                id="keeps a month-end anchor",
+            ),
+            pytest.param(
+                datetime(2026, 9, 8, tzinfo=UTC),
+                RecurringInterval.month,
+                3,
+                8,
+                datetime(2027, 3, 8, tzinfo=UTC),
+                id="quarterly",
+            ),
+        ],
+    )
+    def test_rolls_forward(
+        self,
+        period_end: datetime,
+        interval: RecurringInterval,
+        count: int,
+        anchor_day: int,
+        expected: datetime,
+    ) -> None:
+        now = datetime(2026, 12, 13, tzinfo=UTC)
+        assert _next_renewal(period_end, interval, count, anchor_day, now) == expected
 
 
 @pytest.mark.anyio
@@ -6919,7 +6920,6 @@ class TestListRecordsCutover:
         product: Product,
     ) -> None:
         migration = await build_connected_migration(save_fixture, organization)
-        await save_fixture(migration)
         record = await _imported_subscription(
             save_fixture,
             migration,

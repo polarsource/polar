@@ -29,7 +29,6 @@ import {
   FederationPolicyPreset,
   getFederationPolicyPreset,
 } from './federationPolicyPresets'
-import { FederationPolicyAudienceField } from './FederationPolicyAudienceField'
 import { FederationPolicyCreated } from './FederationPolicyCreated'
 import { FederationPolicyProviderCards } from './FederationPolicyProviders'
 import { FederationPolicyScopePicker } from './FederationPolicyScopePicker'
@@ -241,11 +240,22 @@ export const FederationPolicyForm = ({
                   </FormItem>
                 )}
               />
-              <FederationPolicyAudienceField
+              <FormField
                 control={control}
-                initiallyShown={
-                  policy !== undefined && policy.audience !== CONFIG.BASE_URL
-                }
+                name="audience"
+                rules={{ required: 'Enter an audience' }}
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Audience</FormLabel>
+                    <FormControl>
+                      <Input {...field} autoComplete="off" spellCheck={false} />
+                    </FormControl>
+                    <FormDescription>
+                      Request your ID tokens for this audience.
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
               />
               <FederationPolicyStepAction>Continue</FederationPolicyStepAction>
             </Box>

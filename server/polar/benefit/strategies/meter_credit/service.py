@@ -208,12 +208,9 @@ class BenefitMeterCreditService(
             return None
 
         update_repository = SubscriptionUpdateRepository.from_session(self.session)
-        plan_change = await update_repository.get_last_applied_product_change(
-            subscription.id
-        )
+        plan_change = await update_repository.get_by_id(self.plan_change_id)
         if (
             plan_change is None
-            or plan_change.id != self.plan_change_id
             or plan_change.new_cycle_start == plan_change.applies_at
             or plan_change.applies_at < subscription.current_period_start
         ):

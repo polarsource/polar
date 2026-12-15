@@ -10,7 +10,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, NotRequired, TypedDict
 
 from polar.exceptions import PolarError
 from polar.models.organization_risk_signal import OrganizationRiskSignal
@@ -43,6 +43,18 @@ ACCOUNT_RISK_EVENT_TYPES: dict[str, OrganizationRiskSignal.Type] = {
         OrganizationRiskSignal.Type.FRAUDULENT_MERCHANT
     ),
 }
+
+
+class StripeEventNotificationRelatedObject(TypedDict):
+    id: str
+    type: str
+    url: str
+
+
+class StripeEventNotificationPayload(TypedDict):
+    id: str
+    type: str
+    related_object: NotRequired[StripeEventNotificationRelatedObject | None]
 
 
 @dataclass(frozen=True)

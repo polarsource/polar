@@ -1,5 +1,4 @@
 import json
-from typing import Any
 
 import stripe
 import structlog
@@ -22,7 +21,7 @@ from polar.payout_account.service import payout_account as payout_account_servic
 from polar.postgres import AsyncSession, get_db_session
 from polar.routing import APIRouter
 
-from .account_risk import is_account_risk_event
+from .account_risk import StripeEventNotificationPayload, is_account_risk_event
 from .service import stripe_risk_client
 
 log = structlog.get_logger()
@@ -142,7 +141,7 @@ class WebhookEventNotificationGetter:
     def __init__(self, secret: str) -> None:
         self.secret = secret
 
-    async def __call__(self, request: Request) -> dict[str, Any]:
+    async def __call__(self, request: Request) -> StripeEventNotificationPayload:
         payload, sig_header = await _read_signed_payload(request, self.secret)
         try:
             stripe_risk_client.parse_event_notification(
@@ -184,7 +183,7 @@ async def webhook_connect(
 )
 async def webhook_account_risk(
     session: AsyncSession = Depends(get_db_session),
-    event: dict[str, Any] = Depends(
+    event: StripeEventNotificationPayload = Depends(
         WebhookEventNotificationGetter(settings.STRIPE_ACCOUNT_RISK_WEBHOOK_SECRET)
     ),
 ) -> None:
@@ -194,5 +193,5 @@ async def webhook_account_risk(
             ExternalEventSource.stripe,
             "stripe.account_risk_signal",
             event["id"],
-            event,
+            dict(event),
         )

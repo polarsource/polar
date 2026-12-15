@@ -168,6 +168,8 @@ from tests.merchant_migration._helpers import (
 )
 from tests.transaction.conftest import create_transaction
 
+AGENT_CALLBACK_URL = "https://agent.example.com/polar/spt"
+
 
 def build_stripe_payment_intent(
     *,
@@ -6677,6 +6679,175 @@ class TestTriggerPayment:
             await order_service.trigger_payment(session, order, payment_method)
 
         delete_mock.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("granted_token", "stripe_error", "reason"),
+        [
+            pytest.param(
+                {"usage_limits": {"currency": "usd"}},
+                None,
+                "grant_mismatch",
+                id="grant_mismatch",
+            ),
+            pytest.param(
+                {
+                    "deactivated_at": None,
+                    "usage_limits": {
+                        "currency": "usd",
+                        "recurring": {"interval": "month", "interval_count": 1},
+                    },
+                },
+                stripe_lib.CardError("Declined.", param=None, code="card_declined"),
+                "declined",
+                id="declined",
+            ),
+            pytest.param(
+                {
+                    "deactivated_at": 1796118616,
+                    "deactivated_reason": "revoked",
+                    "usage_limits": {
+                        "currency": "usd",
+                        "recurring": {"interval": "month", "interval_count": 1},
+                    },
+                },
+                stripe_lib.InvalidRequestError("Cannot be used.", param=None),
+                "revoked",
+                id="revoked",
+            ),
+            pytest.param(
+                {
+                    "deactivated_at": None,
+                    "usage_limits": {
+                        "currency": "usd",
+                        "max_amount": 1,
+                        "recurring": {"interval": "month", "interval_count": 1},
+                    },
+                    "usage_details": {"amount_captured": {"value": 0}},
+                },
+                stripe_lib.InvalidRequestError("Cannot be used.", param=None),
+                "consumed",
+                id="over_budget",
+            ),
+        ],
+    )
+    async def test_shared_payment_token_agent_notified(
+        self,
+        granted_token: dict[str, Any],
+        stripe_error: stripe_lib.StripeError | None,
+        reason: str,
+        stripe_service_mock: MagicMock,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        enqueue_job_mock = mocker.patch(
+            "polar.shared_payment_token.service.enqueue_job"
+        )
+        payment_method = await create_payment_method(
+            save_fixture,
+            customer=customer,
+            processor_id="spt_123",
+            type=SHARED_PAYMENT_TOKEN_TYPE,
+        )
+        subscription = await create_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            payment_method=payment_method,
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=subscription,
+            status=OrderStatus.pending,
+        )
+        stripe_service_mock.get_shared_payment_granted_token.return_value = {
+            **granted_token,
+            "shared_metadata": {
+                "polar_callback_url": AGENT_CALLBACK_URL,
+                "polar_callback_secret": "whsec_" + "a" * 32,
+            },
+        }
+        stripe_service_mock.create_payment_intent_from_shared_payment_token.side_effect = stripe_error
+        mocker.patch.object(order_service, "handle_payment_failure", new=AsyncMock())
+
+        with pytest.raises(PaymentFailed):
+            await order_service.trigger_payment(session, order, payment_method)
+
+        enqueue_job_mock.assert_called_once_with(
+            "shared_payment_token.callback",
+            shared_payment_token_id="spt_123",
+            event_id=ANY,
+            timestamp=ANY,
+            data={
+                "subscription_id": str(subscription.id),
+                "order_id": str(order.id),
+                "shared_payment_token_id": "spt_123",
+                "reason": reason,
+            },
+        )
+
+    @pytest.mark.parametrize(
+        ("shared_metadata", "next_payment_attempt_at"),
+        [
+            pytest.param({}, None, id="no_callback"),
+            pytest.param(
+                {
+                    "polar_callback_url": AGENT_CALLBACK_URL,
+                    "polar_callback_secret": "whsec_" + "a" * 32,
+                },
+                datetime(2026, 12, 4, tzinfo=UTC),
+                id="dunning_retry",
+            ),
+        ],
+    )
+    async def test_shared_payment_token_agent_not_notified(
+        self,
+        shared_metadata: dict[str, str],
+        next_payment_attempt_at: datetime | None,
+        stripe_service_mock: MagicMock,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        enqueue_job_mock = mocker.patch(
+            "polar.shared_payment_token.service.enqueue_job"
+        )
+        payment_method = await create_payment_method(
+            save_fixture,
+            customer=customer,
+            processor_id="spt_123",
+            type=SHARED_PAYMENT_TOKEN_TYPE,
+        )
+        subscription = await create_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            payment_method=payment_method,
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=subscription,
+            status=OrderStatus.pending,
+            next_payment_attempt_at=next_payment_attempt_at,
+        )
+        stripe_service_mock.get_shared_payment_granted_token.return_value = {
+            "usage_limits": {"currency": "usd"},
+            "shared_metadata": shared_metadata,
+        }
+        mocker.patch.object(order_service, "handle_payment_failure", new=AsyncMock())
+
+        with pytest.raises(PaymentFailed):
+            await order_service.trigger_payment(session, order, payment_method)
+
+        enqueue_job_mock.assert_not_called()
 
     async def test_shared_payment_token_granted_for_another_interval(
         self,

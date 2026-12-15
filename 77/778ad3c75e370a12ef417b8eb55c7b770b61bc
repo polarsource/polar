@@ -1,0 +1,23 @@
+terraform/modules/vercel/main.tf
+  s_24f4f78e9a016f::t_15f726e73f0a86 33,87
+terraform/modules/vercel/terraform.tf
+  s_24f4f78e9a016f::t_15f726e73f0a86 14
+terraform/modules/vercel/migrations.tf
+  s_24f4f78e9a016f::t_15f726e73f0a86 1-144
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "77778ad3c75e370a12ef417b8eb55c7b770b61bc",
+  "prompts": {},
+  "sessions": {
+    "s_24f4f78e9a016f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27510-e7ea-7f03-a79f-bcafbeaf20cc",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

@@ -24,6 +24,7 @@ from polar.auth.permission import OrganizationPermission
 from polar.authz.service import assert_resource_permission
 from polar.authz.types import AccessibleOrganizationID
 from polar.benefit.grant.repository import BenefitGrantRepository
+from polar.benefit.grant.scope import plan_change_args
 from polar.benefit.strategies.meter_credit.properties import (
     BenefitMeterCreditProperties,
 )
@@ -2781,16 +2782,19 @@ class SubscriptionService:
                             subscription,
                             customer_id=subscription.customer_id,
                             immediate_claim=True,
+                            plan_change_id=subscription_update.id,
                         )
 
-                await self.enqueue_benefits_grants(session, subscription)
+                await self.enqueue_benefits_grants(
+                    session, subscription, plan_change_id=subscription_update.id
+                )
 
                 # Seat-based subscriptions short-circuit enqueue_benefits_grants
                 # while active, so existing claimed seats won't pick up the new
                 # product's benefits without an explicit re-sync.
                 if product.has_seat_based_price and subscription.active:
                     await seat_service.update_subscription_benefits_grants(
-                        session, subscription
+                        session, subscription, plan_change_id=subscription_update.id
                     )
 
                 # Send product change email notification
@@ -5063,6 +5067,7 @@ class SubscriptionService:
         subscription: Subscription,
         *,
         delay: int | None = None,
+        plan_change_id: uuid.UUID | None = None,
     ) -> None:
         product_repository = ProductRepository.from_session(session)
         product = await product_repository.get_by_id(subscription.product_id)
@@ -5108,6 +5113,7 @@ class SubscriptionService:
             product_id=product.id,
             subscription_id=subscription.id,
             delay=delay,
+            **plan_change_args(plan_change_id),
         )
 
     async def update_product_benefits_grants(

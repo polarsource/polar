@@ -193,9 +193,13 @@ class BenefitMeterCreditService(
         properties: BenefitMeterCreditProperties,
         subscription_id: uuid.UUID | None,
     ) -> Decimal | None:
-        """Share of the cycle left at the subscription's last plan change, when
+        """Share of the cycle left at the triggering plan change, when
         the benefit prorates and that change kept the cycle."""
-        if not properties.get("prorate", False) or subscription_id is None:
+        if (
+            not properties.get("prorate", False)
+            or subscription_id is None
+            or self.plan_change_id is None
+        ):
             return None
 
         subscription_repository = SubscriptionRepository.from_session(self.session)
@@ -209,6 +213,7 @@ class BenefitMeterCreditService(
         )
         if (
             plan_change is None
+            or plan_change.id != self.plan_change_id
             or plan_change.new_cycle_start == plan_change.applies_at
             or plan_change.applies_at < subscription.current_period_start
         ):

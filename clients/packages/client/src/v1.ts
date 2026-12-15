@@ -35619,6 +35619,8 @@ export interface components {
        * @description Whether the slug is available for a new organization.
        */
       available: boolean
+      /** @description Where the slug appears to customers. Null if the slug is invalid. */
+      preview?: components['schemas']['OrganizationSlugPreview'] | null
     }
     /** OrganizationSlugCheck */
     OrganizationSlugCheck: {
@@ -35627,6 +35629,24 @@ export interface components {
        * @description The slug to check availability for.
        */
       slug: string
+    }
+    /** OrganizationSlugPreview */
+    OrganizationSlugPreview: {
+      /**
+       * Customer Portal Url
+       * @description URL of the hosted customer portal.
+       */
+      customer_portal_url: string
+      /**
+       * Statement Descriptor
+       * @description Descriptor shown on customers' card statements.
+       */
+      statement_descriptor: string
+      /**
+       * Invoice Prefix
+       * @description Prefix of customer invoice numbers.
+       */
+      invoice_prefix: string
     }
     /** OrganizationSlugUpdate */
     OrganizationSlugUpdate: {

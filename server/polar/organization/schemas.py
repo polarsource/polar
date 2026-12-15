@@ -157,9 +157,21 @@ class OrganizationSlugCheck(Schema):
     slug: str = Field(description="The slug to check availability for.")
 
 
+class OrganizationSlugPreview(Schema):
+    customer_portal_url: str = Field(description="URL of the hosted customer portal.")
+    statement_descriptor: str = Field(
+        description="Descriptor shown on customers' card statements."
+    )
+    invoice_prefix: str = Field(description="Prefix of customer invoice numbers.")
+
+
 class OrganizationSlugAvailability(Schema):
     available: bool = Field(
         description="Whether the slug is available for a new organization."
+    )
+    preview: OrganizationSlugPreview | None = Field(
+        default=None,
+        description="Where the slug appears to customers. Null if the slug is invalid.",
     )
 
 

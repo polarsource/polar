@@ -2358,7 +2358,24 @@ class TestCheckSlugAvailability:
         )
 
         assert response.status_code == 200
-        assert response.json() == {"available": False}
+        json = response.json()
+        assert json["available"] is False
+        assert json["preview"] is not None
+
+    @pytest.mark.auth
+    async def test_preview(self, client: AsyncClient) -> None:
+        response = await client.post(
+            "/v1/organizations/check-slug",
+            json={"slug": "a-very-long-organization-slug"},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["preview"] == {
+            "customer_portal_url": f"{settings.FRONTEND_BASE_URL.rstrip('/')}"
+            "/a-very-long-organization-slug/portal",
+            "statement_descriptor": "POLAR* A-VERY-LONG-ORG",
+            "invoice_prefix": "A-VERY-LONG-ORGANIZATION-SLUG",
+        }
 
     @pytest.mark.auth
     @pytest.mark.parametrize(
@@ -2380,7 +2397,7 @@ class TestCheckSlugAvailability:
         )
 
         assert response.status_code == 200
-        assert response.json() == {"available": available}
+        assert response.json()["available"] is available
 
 
 @pytest.mark.anyio

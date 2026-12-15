@@ -251,6 +251,10 @@ def _default_dispute_settings() -> OrganizationDisputeSettings:
     }
 
 
+def build_hosted_portal_url(slug: str) -> str:
+    return f"{settings.FRONTEND_BASE_URL.rstrip('/')}/{slug}/portal"
+
+
 class OrganizationIndividualLegalEntity(TypedDict):
     type: Literal["individual"]
 
@@ -1023,9 +1027,9 @@ class Organization(RateLimitGroupMixin, RecordModel):
 
     @property
     def hosted_portal_url(self) -> str:
-        if not self.has_hosted_portal:
+        if self.slug is None or not self.has_hosted_portal:
             raise HostedPortalUnavailable()
-        return f"{settings.FRONTEND_BASE_URL.rstrip('/')}/{self.slug}/portal"
+        return build_hosted_portal_url(self.slug)
 
     @property
     def account_url(self) -> str:

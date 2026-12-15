@@ -75,6 +75,7 @@ from polar.models.organization import (
     OrganizationDisputeSettings,
     OrganizationStatus,
     SnoozeType,
+    build_hosted_portal_url,
 )
 from polar.models.organization_review import OrganizationReview
 from polar.models.transaction import TransactionType
@@ -142,6 +143,7 @@ from .schemas import (
     OrganizationReviewSubmissionBody,
     OrganizationReviewVerdict,
     OrganizationSlugAvailability,
+    OrganizationSlugPreview,
     OrganizationUpdate,
     SlugInput,
 )
@@ -150,6 +152,18 @@ from .sorting import OrganizationSortProperty
 log = structlog.get_logger()
 
 _slug_input_adapter: TypeAdapter[str] = TypeAdapter(SlugInput)
+
+
+def _build_slug_preview(slug: str) -> OrganizationSlugPreview:
+    descriptor_slug = slug[: settings.stripe_descriptor_suffix_max_length]
+    return OrganizationSlugPreview(
+        customer_portal_url=build_hosted_portal_url(slug),
+        statement_descriptor=(
+            f"{settings.STRIPE_STATEMENT_DESCRIPTOR}* {descriptor_slug}".upper()
+        ),
+        invoice_prefix=slug.upper(),
+    )
+
 
 _MIN_REVIEW_THRESHOLD = 10_000
 SNOOZE_MIN_DAYS = 1
@@ -501,10 +515,10 @@ class OrganizationService:
             return OrganizationSlugAvailability(available=False)
 
         repository = OrganizationRepository.from_session(session)
-        if await repository.slug_exists(normalized):
-            return OrganizationSlugAvailability(available=False)
-
-        return OrganizationSlugAvailability(available=True)
+        return OrganizationSlugAvailability(
+            available=not await repository.slug_exists(normalized),
+            preview=_build_slug_preview(normalized),
+        )
 
     async def create(
         self,

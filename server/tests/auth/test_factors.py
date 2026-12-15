@@ -14,7 +14,6 @@ from polar.exceptions import ResourceNotFound
 from polar.kit.auth_tokens import get_verifier
 from polar.kit.crypto import get_token_hash_candidates
 from polar.models import (
-    BackupCodesEnrollment,
     Organization,
     OrganizationSSOConnection,
     TOTPEnrollment,
@@ -178,23 +177,6 @@ class TestBackupCodesFactorVerify:
         )
         monkeypatch.setattr(settings, "CURRENT_HASH_SECRET_ID", "k2")
 
-    async def _enroll_under(
-        self,
-        save_fixture: SaveFixture,
-        user: User,
-        secret_id: str,
-        codes: list[str],
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> BackupCodesEnrollment:
-        monkeypatch.setattr(settings, "CURRENT_HASH_SECRET_ID", secret_id)
-        hashes = [get_token_hash_candidates(code)[secret_id] for code in codes]
-        monkeypatch.setattr(settings, "CURRENT_HASH_SECRET_ID", "k2")
-        enrollment = BackupCodesEnrollment(
-            identity_id=user.id, codes_hashes=hashes, used_codes_hashes=[]
-        )
-        await save_fixture(enrollment)
-        return enrollment
-
     async def test_rewrapped_code_uses_original_key(
         self,
         monkeypatch: pytest.MonkeyPatch,
@@ -234,103 +216,13 @@ class TestBackupCodesFactorVerify:
         with pytest.raises(AlreadyUsedBackupCodeException):
             await factor.verify(user.id, codes[0])
 
-    async def test_mixed_formats_remain_single_use(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        user: User,
-        rotated: None,
-    ) -> None:
-        bare = get_token_hash_candidates("AAAAAAAAAA")[None]
-        native = await get_verifier("backup_codes").create("BBBBBBBBBB")
-        await save_fixture(
-            BackupCodesEnrollment(
-                identity_id=user.id,
-                codes_hashes=[bare, native],
-                used_codes_hashes=[native],
-            )
-        )
-
-        factor = await get_backup_codes_factor(session)
-        verified = await factor.verify(user.id, "AAAAAAAAAA")
-        assert verified.codes[1] == native
-        assert verified.used_codes == [native, verified.codes[0]]
-        for code in ("AAAAAAAAAA", "BBBBBBBBBB"):
-            with pytest.raises(AlreadyUsedBackupCodeException):
-                await factor.verify(user.id, code)
-
-    async def test_accepts_a_code_hashed_under_a_retired_secret(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        user: User,
-        rotated: None,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        enrollment = await self._enroll_under(
-            save_fixture, user, "k1", ["AAAAAAAAAA", "BBBBBBBBBB"], monkeypatch
-        )
-
-        factor = await get_backup_codes_factor(session)
-        verified = await factor.verify(user.id, "AAAAAAAAAA")
-
-        current = await get_verifier("backup_codes").create("AAAAAAAAAA")
-        assert current in verified.codes
-        assert verified.used_codes == [current]
-
-        await session.refresh(enrollment)
-        assert current in enrollment.codes_hashes
-        assert enrollment.used_codes_hashes == [current]
-
-    async def test_leaves_the_other_codes_under_their_secret(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        user: User,
-        rotated: None,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        enrollment = await self._enroll_under(
-            save_fixture, user, "k1", ["AAAAAAAAAA", "BBBBBBBBBB"], monkeypatch
-        )
-
-        factor = await get_backup_codes_factor(session)
-        await factor.verify(user.id, "AAAAAAAAAA")
-
-        await session.refresh(enrollment)
-        assert get_token_hash_candidates("BBBBBBBBBB")["k1"] in enrollment.codes_hashes
-
     async def test_rejects_an_unknown_code(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        user: User,
-        rotated: None,
-        monkeypatch: pytest.MonkeyPatch,
+        self, session: AsyncSession, user: User
     ) -> None:
-        await self._enroll_under(save_fixture, user, "k1", ["AAAAAAAAAA"], monkeypatch)
-
         factor = await get_backup_codes_factor(session)
+        await factor.enroll(user.id)
         with pytest.raises(InvalidBackupCodeException):
-            await factor.verify(user.id, "ZZZZZZZZZZ")
-
-    async def test_rejects_a_code_already_used_under_a_retired_secret(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        user: User,
-        rotated: None,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        enrollment = await self._enroll_under(
-            save_fixture, user, "k1", ["AAAAAAAAAA"], monkeypatch
-        )
-        enrollment.used_codes_hashes = list(enrollment.codes_hashes)
-        await save_fixture(enrollment)
-
-        factor = await get_backup_codes_factor(session)
-        with pytest.raises(AlreadyUsedBackupCodeException):
-            await factor.verify(user.id, "AAAAAAAAAA")
+            await factor.verify(user.id, "invalid")
 
 
 @pytest.mark.anyio

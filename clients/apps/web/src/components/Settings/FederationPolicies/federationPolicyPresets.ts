@@ -16,6 +16,18 @@ export interface FederationPolicyPreset {
 
 export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
   {
+    value: 'github',
+    label: 'GitHub Actions',
+    runs: 'CI/CD workflows',
+    explainer:
+      "GitHub Actions signs every workflow's ID token with one global issuer, so there's nothing to set up on GitHub. Your workflow only needs the id-token: write permission.",
+    issuer: 'https://token.actions.githubusercontent.com',
+    subjectLabel: 'Subject',
+    subjectPlaceholder: 'repo:acme/app:environment:production',
+    subjectDescription:
+      'repo:OWNER/REPO:environment:NAME for a deployment environment, or repo:OWNER/REPO:ref:refs/heads/BRANCH for a branch.',
+  },
+  {
     value: 'aws',
     label: 'AWS',
     runs: 'EC2, Lambda, ECS',
@@ -27,18 +39,6 @@ export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
       'In IAM → Account settings, under outbound identity federation.',
     subjectLabel: 'IAM role ARN',
     subjectPlaceholder: 'arn:aws:iam::123456789012:role/billing-worker',
-  },
-  {
-    value: 'github',
-    label: 'GitHub Actions',
-    runs: 'CI/CD workflows',
-    explainer:
-      "GitHub Actions signs every workflow's ID token with one global issuer, so there's nothing to set up on GitHub. Your workflow only needs the id-token: write permission.",
-    issuer: 'https://token.actions.githubusercontent.com',
-    subjectLabel: 'Subject',
-    subjectPlaceholder: 'repo:acme/app:environment:production',
-    subjectDescription:
-      'repo:OWNER/REPO:environment:NAME for a deployment environment, or repo:OWNER/REPO:ref:refs/heads/BRANCH for a branch.',
   },
   {
     value: 'google',

@@ -215,6 +215,7 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
    * @internal
    */
   async apply(event: { type: string }): Promise<void> {
+    if (event.type !== "customer.state_changed") return;
     this.begin();
     try {
       const outpost = await this.startOutpost();

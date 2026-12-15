@@ -2,16 +2,13 @@ import uuid
 from datetime import datetime
 from typing import Annotated
 
-from apscheduler.triggers.cron import CronTrigger
 from sqlalchemy import and_, or_, select
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import selectinload
 
 from polar.event.service import event as event_service
 from polar.exceptions import PolarTaskError
 from polar.meter.repository import MeterRepository
-from polar.meter.service import meter as meter_service
-from polar.models import Event, Meter, MeterEvent
+from polar.models import Event, MeterEvent
 from polar.observability.task_logging import LoggableField
 from polar.organization.repository import OrganizationRepository
 from polar.worker import SQLAlchemyMiddleware, TaskPriority, actor, enqueue_job
@@ -30,40 +27,19 @@ class MeterDoesNotExist(MeterTaskError):
 MAX_AGE_MILLISECONDS = 5 * 60 * 1000  # 5 minutes
 
 
+# Nothing enqueues these anymore: they only complete the jobs still queued.
 @actor(
     actor_name="meter.enqueue_billing",
-    cron_trigger=CronTrigger.from_crontab("*/15 * * * *"),
     priority=TaskPriority.LOW,
     max_age=MAX_AGE_MILLISECONDS,
 )
-async def meter_enqueue_billing() -> None:
-    session = SQLAlchemyMiddleware.get()
-    await meter_service.enqueue_billing(session)
+async def meter_enqueue_billing() -> None: ...
 
 
-@actor(
-    actor_name="meter.billing_entries",
-    priority=TaskPriority.LOW,
-    max_retries=0,
-)
-async def meter_billing_entries(meter_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    session = SQLAlchemyMiddleware.get()
-    repository = MeterRepository.from_session(session)
-    # Load the watermark after acquiring the meter lock. A joinedload can return
-    # the updated meter row with a stale event from the pre-lock snapshot.
-    meter = await repository.get_by_id(
-        meter_id,
-        options=(selectinload(Meter.last_billed_event),),
-        for_update=True,
-    )
-    if meter is None:
-        raise MeterDoesNotExist(meter_id)
-
-    # Skip archived meters
-    if meter.archived_at is not None:
-        return
-
-    await meter_service.create_billing_entries(session, meter)
+@actor(actor_name="meter.billing_entries", priority=TaskPriority.LOW, max_retries=0)
+async def meter_billing_entries(
+    meter_id: Annotated[uuid.UUID, LoggableField],
+) -> None: ...
 
 
 BACKFILL_BATCH_SIZE = 1000

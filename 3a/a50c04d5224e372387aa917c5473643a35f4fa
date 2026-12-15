@@ -1,0 +1,47 @@
+server/polar/reducer/service.py
+  s_ce74558a50ea4e::t_8013c8983e5300 159,175-182
+  h_6aa6f5c50f181e 13,54,112-131,183-184,290-295,297,395,397-400,425,436,464,609,664,668
+server/tests/reducer/test_service.py
+  h_6aa6f5c50f181e 42,44,838,1485,1529,1569,1645,1824,1843-1845,1886-1889,3610
+server/tests/event/test_service.py
+  h_6aa6f5c50f181e 2014
+server/tests/scripts/test_backfill_credit_reducer_buckets.py
+  h_6aa6f5c50f181e 39,88
+server/polar/event/service.py
+  h_6aa6f5c50f181e 1265-1266
+server/tests/scripts/test_compensate_meter_credit_clawbacks.py
+  h_6aa6f5c50f181e 13,45
+server/polar/billing_interval/service.py
+  h_6aa6f5c50f181e 26,301
+server/scripts/backfill_credit_reducer_buckets.py
+  h_6aa6f5c50f181e 18,62
+server/polar/outpost/service.py
+  h_6aa6f5c50f181e 32,574
+server/tests/reducer/test_credit_service.py
+  h_6aa6f5c50f181e 1-104
+server/polar/customer_meter/service.py
+  h_6aa6f5c50f181e 58,570
+server/polar/reducer/credit_service.py
+  s_ce74558a50ea4e::t_54995e2712cec7 1-194
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3aa50c04d5224e372387aa917c5473643a35f4fa",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  },
+  "sessions": {
+    "s_ce74558a50ea4e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "654fd7dd-c1a7-4fdc-bf36-cce1364deed4",
+        "model": "unknown"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

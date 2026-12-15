@@ -180,10 +180,16 @@ export const FederationPolicyForm = ({
                   name="issuer"
                   rules={{
                     required: 'Enter the issuer URL',
-                    pattern: {
-                      value: /^https:\/\/\S+$/,
-                      message: 'Enter a URL that starts with https://',
-                    },
+                    pattern: preset.issuerPattern
+                      ? {
+                          value: preset.issuerPattern,
+                          message:
+                            'Enter the issuer URL from IAM → Account settings',
+                        }
+                      : {
+                          value: /^https:\/\/\S+$/,
+                          message: 'Enter a URL that starts with https://',
+                        },
                   }}
                   render={({ field }) => (
                     <FormItem>

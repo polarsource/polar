@@ -4,11 +4,10 @@ import { schemas, unwrap } from '@polar-sh/client'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { defaultRetry } from './retry'
 
-const invalidateFederationPoliciesQueries = (organizationId: string) => {
+const invalidateFederationPoliciesQueries = (organizationId: string) =>
   getQueryClient().invalidateQueries({
     queryKey: ['federation_policies', { organizationId }],
   })
-}
 
 export const useFederationPolicies = (organizationId: string) =>
   useQuery({
@@ -31,7 +30,7 @@ export const useCreateFederationPolicy = (organizationId: string) =>
       }),
     onSuccess: ({ error }) => {
       if (error) return
-      invalidateFederationPoliciesQueries(organizationId)
+      return invalidateFederationPoliciesQueries(organizationId)
     },
   })
 

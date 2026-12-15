@@ -40,14 +40,18 @@ export const FederationPolicyProviderCards = ({
     {FEDERATION_POLICY_PRESETS.map((preset) => {
       const active = preset.value === selected
       return (
-        <button
+        <label
           key={preset.value}
-          type="button"
-          role="radio"
-          aria-checked={active}
-          onClick={() => onPick(preset)}
-          className="block w-full cursor-pointer rounded-2xl text-left focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="block w-full cursor-pointer rounded-2xl text-left has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2"
         >
+          <input
+            type="radio"
+            name="federation-policy-provider"
+            value={preset.value}
+            checked={active}
+            onChange={() => onPick(preset)}
+            className="sr-only"
+          />
           <Box
             position="relative"
             alignItems="center"
@@ -93,7 +97,7 @@ export const FederationPolicyProviderCards = ({
               </Text>
             </Box>
           </Box>
-        </button>
+        </label>
       )
     })}
   </Box>

@@ -111,11 +111,7 @@ export const FederationPolicyScopePicker = ({
           variant="ghost"
           size="sm"
           onClick={() =>
-            onChange(
-              allSelected
-                ? value.filter((scope) => !ALL_SCOPES.includes(scope))
-                : [...new Set([...value, ...ALL_SCOPES])],
-            )
+            onChange(allSelected ? [] : [...new Set([...value, ...ALL_SCOPES])])
           }
         >
           {allSelected ? 'Clear all' : 'Select all'}

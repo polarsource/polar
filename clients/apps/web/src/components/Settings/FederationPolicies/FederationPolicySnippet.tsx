@@ -11,15 +11,20 @@ import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { FederationPolicyPreset } from './federationPolicyPresets'
 
-const ID_TOKEN_LINES: Record<FederationPolicyPreset['value'], string> = {
-  aws: `ID_TOKEN=$(aws sts get-web-identity-token --audience AUDIENCE \\
+const ID_TOKEN_LINES: Record<
+  FederationPolicyPreset['value'],
+  (audience: string) => string
+> = {
+  aws: (audience) => `ID_TOKEN=$(aws sts get-web-identity-token \\
+  --audience '${audience.replaceAll("'", "'\\''")}' \\
   --signing-algorithm RS256 --query WebIdentityToken --output text)`,
-  github: `# permissions: id-token: write
+  github: (audience) => `# permissions: id-token: write
 ID_TOKEN=$(curl -sH "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \\
-  "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=AUDIENCE" | jq -r .value)`,
-  google: `ID_TOKEN=$(curl -sH "Metadata-Flavor: Google" \\
-  "http://metadata/computeMetadata/v1/instance/service-accounts/default/identity?audience=AUDIENCE")`,
-  custom: `ID_TOKEN=<an ID token from your provider, for audience AUDIENCE>`,
+  "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=${encodeURIComponent(audience)}" | jq -r .value)`,
+  google: (audience) => `ID_TOKEN=$(curl -sH "Metadata-Flavor: Google" \\
+  "http://metadata/computeMetadata/v1/instance/service-accounts/default/identity?audience=${encodeURIComponent(audience)}")`,
+  custom: (audience) =>
+    `ID_TOKEN="<an ID token from your provider, for audience ${audience}>"`,
 }
 
 export const FederationPolicySnippet = ({
@@ -31,7 +36,7 @@ export const FederationPolicySnippet = ({
   policy: schemas['FederationPolicy']
   organizationId: string
 }) => {
-  const snippet = `${ID_TOKEN_LINES[preset.value].replaceAll('AUDIENCE', policy.audience)}
+  const snippet = `${ID_TOKEN_LINES[preset.value](policy.audience)}
 curl ${CONFIG.BASE_URL}/v1/oauth2/token \\
   -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \\
   -d subject_token=$ID_TOKEN \\

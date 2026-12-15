@@ -1,0 +1,83 @@
+sdk/generator/typescript/template/src/outpost/client.test.ts
+  s_4d899beab8cf00::t_e19db940eb2eda 11,227-231,825-834
+  s_4d899beab8cf00::t_19d0938f5eeea4 835-836
+sdk/generator/typescript/emitter.py
+  s_4d899beab8cf00::t_9a86fb5d42b889 152
+sdk/generator/typescript/template/src/auth/gcp.ts
+  s_4d899beab8cf00::t_a7daa29f9d31a0 1,3-10
+  s_4d899beab8cf00::t_2c2bbe872c7010 2
+sdk/generator/typescript/template/src/auth/auth.test.ts
+  s_4d899beab8cf00::t_41ba47cae05121 102-103
+  s_4d899beab8cf00::t_366cda3d137905 1-4,6-8,11-27,34-63,71-80,84-92,99-101,104,108-112,116-117,122-127,131-139,145-146
+  s_4d899beab8cf00::t_2c2bbe872c7010 5,9-10,28-33,64-70,81-83,93-98,105-107,113-115,118-121,128-130,140-144
+sdk/generator/typescript/template/src/portability.test.ts
+  s_4d899beab8cf00::t_e19db940eb2eda 44,50-54
+sdk/generator/typescript/template/src/auth/aws.ts
+  s_4d899beab8cf00::t_2c2bbe872c7010 2
+  s_4d899beab8cf00::t_a7daa29f9d31a0 1,3-13
+sdk/generator/typescript/template/src/auth/index.ts
+  s_4d899beab8cf00::t_2c2bbe872c7010 14-17,23-24,28-32,38-40,61-62,73-75
+  s_4d899beab8cf00::t_a7daa29f9d31a0 1-13,18-22,25-27,33-37,41-60,63-72,76-80
+sdk/generator/typescript/template/src/base.ts
+  s_4d899beab8cf00::t_41ba47cae05121 164,173,236-240,243
+  s_4d899beab8cf00::t_b1434352d23eae 1-2,126,162-163,170-172,194-196,235,241-242
+sdk/generator/typescript/template/package.json
+  s_4d899beab8cf00::t_9a86fb5d42b889 18-25,71-73,90-92,101-103
+sdk/generator/typescript/template/src/auth/vercel.ts
+  s_4d899beab8cf00::t_2c2bbe872c7010 2
+  s_4d899beab8cf00::t_a7daa29f9d31a0 1,3-7
+sdk/generator/typescript/template/tsdown.config.ts
+  s_4d899beab8cf00::t_9a86fb5d42b889 6-10
+sdk/generator/typescript/template/src/auth/github-actions.ts
+  s_4d899beab8cf00::t_a7daa29f9d31a0 1-4,7-13,16-18
+  s_4d899beab8cf00::t_2c2bbe872c7010 5-6,14-15
+sdk/generator/typescript/template/src/outpost/client.ts
+  s_4d899beab8cf00::t_41ba47cae05121 351
+  s_4d899beab8cf00::t_b1434352d23eae 762,767
+sdk/generator/typescript/template/src/outpost/telemetry.ts
+  s_4d899beab8cf00::t_b1434352d23eae 106,111,115
+sdk/typescript/package.json
+  s_4d899beab8cf00::t_610019b917f90c 39-58,252,260-261,271,277-278,282-290
+sdk/typescript/pnpm-lock.yaml
+  s_4d899beab8cf00::t_e47709d46409ed 172-174,196-201,226-289,828-851,873-883,1052-1055,1070-1081,1105-1112,1150-1152,1179-1182,1187-1189,1202-1205,1219-1222,1231-1238,1247-1250,1255-1262,1286-1293,1302-1317,1399-1401,1410-1413,1428-1436,1441-1444,1449-1456,1483-1486,1548-1558,1562-1564,1585-1588,1748-1756,1762-1769,1782-1784,1787-1932,2256-2288,2311-2324,2446-2447,2464-2471,2489-2496,2517-2520,2544-2555,2558-2559,2566-2570,2583-2586,2592-2607,2626-2627,2632-2644,2666-2674,2689-2707,2763-2764,2771-2772,2780-2787,2790-2793,2796-2801,2848-2849,2932-2939,2942-2943,2959-2960,3001,3054-3059,3065-3072,3111-3112
+sdk/typescript/src/auth/auth.test.ts
+  s_4d899beab8cf00::t_6d1165d4488db6 1-146
+sdk/typescript/src/auth/aws.ts
+  s_4d899beab8cf00::t_1af00de318e7b9 1-13
+sdk/typescript/src/auth/gcp.ts
+  s_4d899beab8cf00::t_9be88be9364523 1-10
+sdk/typescript/src/auth/github-actions.ts
+  s_4d899beab8cf00::t_e0276eb5d06eec 1-18
+sdk/typescript/src/auth/index.ts
+  s_4d899beab8cf00::t_aad46878dc0983 1-80
+sdk/typescript/src/auth/vercel.ts
+  s_4d899beab8cf00::t_09386002960306 1-7
+sdk/typescript/src/base.ts
+  s_4d899beab8cf00::t_2649bee7dd136e 1-2,117,153-155,162-165,181-183,221-229
+sdk/typescript/src/outpost/client.test.ts
+  s_4d899beab8cf00::t_7ad922b3b1e4dd 13,228-235,849-864
+sdk/typescript/src/outpost/client.ts
+  s_4d899beab8cf00::t_11b7ac2f3ea25b 355-358,785,790-796
+sdk/typescript/src/outpost/telemetry.ts
+  s_4d899beab8cf00::t_b6e5c61fa02178 106,111-121
+sdk/typescript/src/portability.test.ts
+  s_4d899beab8cf00::t_a10f6f73f01af8 44,50-54
+sdk/typescript/tsdown.config.ts
+  s_4d899beab8cf00::t_998453c61c3823 6-10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6620cf3aef076eb5891a84eb0f144b20b4f7560c",
+  "prompts": {},
+  "sessions": {
+    "s_4d899beab8cf00": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a278df-7244-7a31-b6ef-b24c3865db04",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

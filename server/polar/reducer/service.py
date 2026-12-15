@@ -1,6 +1,5 @@
-import math
 from collections import defaultdict
-from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any, assert_never
@@ -25,7 +24,6 @@ from polar.meter.aggregation import (
 from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
 from polar.models import (
     Customer,
-    CustomerMeter,
     Event,
     Meter,
     MeterReducer,
@@ -993,140 +991,6 @@ class ReducerService:
             results.append(((aggregation.func, summary), credited_units))
         return results
 
-    async def log_customer_meter_comparison(
-        self,
-        session: AsyncReadSession,
-        redis: Redis,
-        customer_meter: CustomerMeter,
-        get_late_usage: Callable[[], Awaitable[UsageSummary]],
-        get_legacy_usage: Callable[[], Awaitable[Decimal]],
-        get_usage_ingested_before: Callable[[datetime], Awaitable[UsageSummary]],
-    ) -> None:
-        customer = customer_meter.customer
-        with logfire.span(
-            "Compare customer meter with reducer",
-            organization_id=str(customer.organization_id),
-            customer_meter_id=str(customer_meter.id),
-            aggregation=str(customer_meter.meter.aggregation.func),
-        ) as span:
-            consumed_units: Decimal | None = None
-            late_usage: UsageSummary | None = None
-            consumed_units_with_late_usage: Decimal | None = None
-            legacy_consumed_units_after: Decimal | None = None
-            pre_reducer_usage: UsageSummary | None = None
-            consumed_units_with_pre_reducer_usage: Decimal | None = None
-            try:
-                async with session.begin_nested():
-                    [(usage, credited_units)] = await self._get_customer_meter_usage(
-                        session,
-                        redis,
-                        [(customer, customer_meter.meter_id)],
-                    )
-                    if usage is not None:
-                        function, summary = usage
-                        consumed_units = finalize_quantity(summary, function)
-                        # Legacy counts usage ingested since the reset, the reducer
-                        # usage timestamped since it: when they differ, merge in the
-                        # usage ingested since the reset but timestamped before it.
-                        if not math.isclose(
-                            consumed_units, customer_meter.consumed_units
-                        ):
-                            late_usage = await get_late_usage()
-                            consumed_units_with_late_usage = finalize_quantity(
-                                merge_summaries([summary, late_usage]), function
-                            )
-                            # Usage ingested since legacy's read is only in the
-                            # reducer, so read legacy again to bound it.
-                            if not math.isclose(
-                                consumed_units_with_late_usage,
-                                customer_meter.consumed_units,
-                            ):
-                                legacy_consumed_units_after = await get_legacy_usage()
-                                # Legacy also counts usage ingested before the
-                                # reducer was created, which it only has if backfilled.
-                                if not _is_between(
-                                    consumed_units_with_late_usage,
-                                    customer_meter.consumed_units,
-                                    legacy_consumed_units_after,
-                                ):
-                                    reducer = await ReducerRepository.from_session(
-                                        session
-                                    ).get_by_meter_and_kind(
-                                        customer_meter.meter_id, ReducerKind.usage
-                                    )
-                                    assert reducer is not None
-                                    pre_reducer_usage = await get_usage_ingested_before(
-                                        reducer.created_at
-                                    )
-                                    consumed_units_with_pre_reducer_usage = (
-                                        finalize_quantity(
-                                            merge_summaries(
-                                                [summary, late_usage, pre_reducer_usage]
-                                            ),
-                                            function,
-                                        )
-                                    )
-            except Exception:
-                log.exception(
-                    "Failed to compare customer meter with reducer",
-                    customer_meter_id=customer_meter.id,
-                )
-                return
-            span.set_attribute(
-                "legacy",
-                {
-                    "consumed_units": _format_units(customer_meter.consumed_units),
-                    "consumed_units_after_reducer": _format_units(
-                        legacy_consumed_units_after
-                    )
-                    if legacy_consumed_units_after is not None
-                    else None,
-                    "credited_units": _format_units(customer_meter.credited_units),
-                },
-            )
-            span.set_attribute(
-                "reducer",
-                {
-                    "consumed_units": _format_units(consumed_units)
-                    if consumed_units is not None
-                    else None,
-                    "late_events": late_usage.count if late_usage is not None else None,
-                    "consumed_units_with_late_usage": _format_units(
-                        consumed_units_with_late_usage
-                    )
-                    if consumed_units_with_late_usage is not None
-                    else None,
-                    "pre_reducer_events": pre_reducer_usage.count
-                    if pre_reducer_usage is not None
-                    else None,
-                    "consumed_units_with_pre_reducer_usage": _format_units(
-                        consumed_units_with_pre_reducer_usage
-                    )
-                    if consumed_units_with_pre_reducer_usage is not None
-                    else None,
-                    "credited_units": _format_units(credited_units)
-                    if credited_units is not None
-                    else None,
-                },
-            )
-            span.set_attribute(
-                "match",
-                consumed_units is not None
-                and credited_units is not None
-                and _is_between(
-                    consumed_units_with_pre_reducer_usage
-                    if consumed_units_with_pre_reducer_usage is not None
-                    else consumed_units_with_late_usage
-                    if consumed_units_with_late_usage is not None
-                    else consumed_units,
-                    customer_meter.consumed_units,
-                    customer_meter.consumed_units
-                    if legacy_consumed_units_after is None
-                    else legacy_consumed_units_after,
-                )
-                and math.isclose(credited_units, customer_meter.credited_units),
-            )
-
     async def _create_reducer(
         self,
         session: AsyncSession,
@@ -1179,15 +1043,6 @@ class ReducerService:
             since=since,
             boundaries=boundaries,
         )
-
-
-def _is_between(value: Decimal, bound: Decimal, other_bound: Decimal) -> bool:
-    low, high = sorted((bound, other_bound))
-    return math.isclose(value, low) or math.isclose(value, high) or low < value < high
-
-
-def _format_units(units: Decimal | int) -> str:
-    return f"{Decimal(units).normalize():f}"
 
 
 reducer = ReducerService()

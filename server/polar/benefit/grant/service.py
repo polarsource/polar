@@ -1,5 +1,6 @@
 from collections.abc import Sequence
-from typing import Literal, LiteralString, Unpack
+from datetime import datetime
+from typing import Any, Literal, LiteralString, Unpack
 from uuid import UUID
 
 import dramatiq
@@ -395,6 +396,7 @@ class BenefitGrantService:
         *,
         member: Member | None = None,
         attempt: int = 1,
+        plan_changed_at: datetime | None = None,
         **selector: Unpack[BenefitGrantSelector],
     ) -> BenefitGrant:
         log.info(
@@ -419,6 +421,7 @@ class BenefitGrantService:
                 grant.properties,
                 attempt=attempt,
                 member=member,
+                plan_changed_at=plan_changed_at,
                 **grant.scope,
             )
         except BenefitActionRequiredError as e:
@@ -473,6 +476,7 @@ class BenefitGrantService:
         *,
         member: Member | None = None,
         attempt: int = 1,
+        plan_changed_at: datetime | None = None,
         **selector: Unpack[BenefitGrantSelector],
     ) -> BenefitGrant:
         log.info(
@@ -506,6 +510,7 @@ class BenefitGrantService:
                     grant.properties,
                     attempt=attempt,
                     member=member,
+                    plan_changed_at=plan_changed_at,
                     **grant.scope,
                 )
                 grant.properties = properties
@@ -556,6 +561,7 @@ class BenefitGrantService:
         customer: Customer,
         product: Product,
         member_id: UUID | None = None,
+        plan_changed_at: datetime | None = None,
         **scope: Unpack[BenefitGrantScope],
     ) -> None:
         repository = BenefitGrantRepository.from_session(session)
@@ -641,6 +647,11 @@ class BenefitGrantService:
             return
 
         scope_args = scope_to_args(scope)
+        plan_change_args: dict[str, Any] = (
+            {"plan_changed_at": plan_changed_at.isoformat()}
+            if plan_changed_at is not None
+            else {}
+        )
         broker = dramatiq.get_broker()
         enqueue_grants_actor = broker.get_actor("benefit.enqueue_grants")
 
@@ -652,6 +663,7 @@ class BenefitGrantService:
                     customer_id=customer.id,
                     benefit_id=benefit_id,
                     member_id=member_id,
+                    **plan_change_args,
                     **scope_args,
                 )
                 for benefit_id in revoke_benefit_ids
@@ -662,6 +674,7 @@ class BenefitGrantService:
                     customer_id=customer.id,
                     grant_benefit_ids=grant_benefit_ids,
                     member_id=member_id,
+                    **plan_change_args,
                     **scope_args,
                 )
             )
@@ -672,6 +685,7 @@ class BenefitGrantService:
                 customer_id=customer.id,
                 grant_benefit_ids=grant_benefit_ids,
                 member_id=member_id,
+                **plan_change_args,
                 **scope_args,
             )
 

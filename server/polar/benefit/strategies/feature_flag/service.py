@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Any, Unpack, cast
 
 from polar.auth.models import Agent, AuthSubject
@@ -22,6 +23,7 @@ class BenefitFeatureFlagService(
         update: bool = False,
         attempt: int = 1,
         member: Member | None = None,
+        plan_changed_at: datetime | None = None,
         **scope: Unpack[BenefitGrantScopeArgs],
     ) -> BenefitGrantFeatureFlagProperties:
         return {}
@@ -45,6 +47,7 @@ class BenefitFeatureFlagService(
         *,
         attempt: int = 1,
         member: Member | None = None,
+        plan_changed_at: datetime | None = None,
         **scope: Unpack[BenefitGrantScopeArgs],
     ) -> BenefitGrantFeatureFlagProperties:
         return {}

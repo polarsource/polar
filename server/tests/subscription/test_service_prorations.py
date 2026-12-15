@@ -450,7 +450,15 @@ class TestUpdateProductProrations:
             assert billing_entries[1].currency == new_price.price_currency
             # fmt: on
 
-            enqueue_benefits_grants_mock.assert_called_once_with(session, subscription)
+            enqueue_benefits_grants_mock.assert_called_once_with(
+                session,
+                subscription,
+                plan_changed_at=(
+                    time_of_update
+                    if old_product.recurring_interval == new_product.recurring_interval
+                    else None
+                ),
+            )
 
             if (
                 old_product.recurring_interval != new_product.recurring_interval

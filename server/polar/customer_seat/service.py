@@ -974,7 +974,11 @@ class SeatService:
             index += 1
 
     async def update_subscription_benefits_grants(
-        self, session: AsyncReadSession, subscription: Subscription
+        self,
+        session: AsyncReadSession,
+        subscription: Subscription,
+        *,
+        plan_changed_at: datetime | None = None,
     ) -> None:
         """Re-sync benefit grants for claimed seats of a single subscription.
 
@@ -1000,6 +1004,11 @@ class SeatService:
                 member_id=seat.member_id,
                 subscription_id=seat.subscription_id,
                 delay=calculate_delay(index),
+                **(
+                    {"plan_changed_at": plan_changed_at.isoformat()}
+                    if plan_changed_at is not None
+                    else {}
+                ),
             )
 
 

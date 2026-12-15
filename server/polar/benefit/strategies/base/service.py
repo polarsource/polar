@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Any, Protocol, Unpack, cast
 
 from polar.auth.models import Agent, AuthSubject
@@ -99,6 +100,7 @@ class BenefitServiceProtocol[BP: BenefitProperties, BGP: BenefitGrantProperties]
         update: bool = False,
         attempt: int = 1,
         member: Member | None = None,
+        plan_changed_at: datetime | None = None,
         **scope: Unpack[BenefitGrantScopeArgs],
     ) -> BGP:
         """
@@ -114,6 +116,8 @@ class BenefitServiceProtocol[BP: BenefitProperties, BGP: BenefitGrantProperties]
             attempt: Number of times we attempted to grant the benefit.
             Useful for the worker to implement retry logic.
             member: The member the benefit is granted to, if any.
+            plan_changed_at: When the mid-cycle plan change that triggered this
+            grant happened, if the grant comes from one that kept the billing cycle.
             scope: The scope backing the grant, i.e. the `subscription_id` and/or
             `order_id` it originates from.
 
@@ -170,6 +174,7 @@ class BenefitServiceProtocol[BP: BenefitProperties, BGP: BenefitGrantProperties]
         *,
         attempt: int = 1,
         member: Member | None = None,
+        plan_changed_at: datetime | None = None,
         **scope: Unpack[BenefitGrantScopeArgs],
     ) -> BGP:
         """
@@ -181,6 +186,12 @@ class BenefitServiceProtocol[BP: BenefitProperties, BGP: BenefitGrantProperties]
             grant_properties: Stored properties for this specific benefit and customer.
             attempt: Number of times we attempted to revoke the benefit.
             Useful for the worker to implement retry logic.
+            member: The member the benefit is revoked from, if any.
+            plan_changed_at: When the mid-cycle plan change that triggered this
+            revocation happened, if the revocation comes from one that kept the
+            billing cycle.
+            scope: The scope backing the grant, i.e. the `subscription_id` and/or
+            `order_id` it originates from.
 
         Returns:
             A dictionary with data to store for this specific benefit and customer.

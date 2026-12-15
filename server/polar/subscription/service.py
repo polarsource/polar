@@ -2782,14 +2782,25 @@ class SubscriptionService:
                             immediate_claim=True,
                         )
 
-                await self.enqueue_benefits_grants(session, subscription)
+                # Credits can be prorated to the share of the cycle left, unless
+                # the change restarted the cycle.
+                plan_changed_at = (
+                    subscription_update.applies_at
+                    if not was_trialing
+                    and subscription_update.new_cycle_start
+                    != subscription_update.applies_at
+                    else None
+                )
+                await self.enqueue_benefits_grants(
+                    session, subscription, plan_changed_at=plan_changed_at
+                )
 
                 # Seat-based subscriptions short-circuit enqueue_benefits_grants
                 # while active, so existing claimed seats won't pick up the new
                 # product's benefits without an explicit re-sync.
                 if product.has_seat_based_price and subscription.active:
                     await seat_service.update_subscription_benefits_grants(
-                        session, subscription
+                        session, subscription, plan_changed_at=plan_changed_at
                     )
 
                 # Send product change email notification
@@ -5062,6 +5073,7 @@ class SubscriptionService:
         subscription: Subscription,
         *,
         delay: int | None = None,
+        plan_changed_at: datetime | None = None,
     ) -> None:
         product_repository = ProductRepository.from_session(session)
         product = await product_repository.get_by_id(subscription.product_id)
@@ -5107,6 +5119,11 @@ class SubscriptionService:
             product_id=product.id,
             subscription_id=subscription.id,
             delay=delay,
+            **(
+                {"plan_changed_at": plan_changed_at.isoformat()}
+                if plan_changed_at is not None
+                else {}
+            ),
         )
 
     async def update_product_benefits_grants(

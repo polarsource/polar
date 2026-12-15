@@ -1,5 +1,6 @@
 import contextlib
 from collections.abc import AsyncIterator
+from datetime import datetime
 from typing import TYPE_CHECKING, Any, Unpack, cast
 
 import structlog
@@ -54,6 +55,7 @@ class BenefitGitHubRepositoryService(
         update: bool = False,
         attempt: int = 1,
         member: Member | None = None,
+        plan_changed_at: datetime | None = None,
         **scope: Unpack[BenefitGrantScopeArgs],
     ) -> BenefitGrantGitHubRepositoryProperties:
         bound_logger = log.bind(
@@ -186,6 +188,7 @@ class BenefitGitHubRepositoryService(
         *,
         attempt: int = 1,
         member: Member | None = None,
+        plan_changed_at: datetime | None = None,
         **scope: Unpack[BenefitGrantScopeArgs],
     ) -> BenefitGrantGitHubRepositoryProperties:
         bound_logger = log.bind(

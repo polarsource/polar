@@ -13,10 +13,7 @@ from polar.kit.utils import utc_now
 from polar.meter.repository import MeterRepository
 from polar.models import Benefit, Customer, Member, Organization, Platform, User
 from polar.models.benefit_grant import BenefitGrantScopeArgs
-from polar.subscription.repository import (
-    SubscriptionRepository,
-    SubscriptionUpdateRepository,
-)
+from polar.subscription.repository import SubscriptionRepository
 from polar.subscription.update import calculate_time_proration
 
 from ..base.service import BenefitPropertiesValidationError, BenefitServiceProtocol
@@ -39,13 +36,14 @@ class BenefitMeterCreditService(
         update: bool = False,
         attempt: int = 1,
         member: Member | None = None,
+        plan_changed_at: datetime | None = None,
         **scope: Unpack[BenefitGrantScopeArgs],
     ) -> BenefitGrantMeterCreditProperties:
         properties = self._get_properties(benefit)
         meter_id = uuid.UUID(properties["meter_id"])
         units = properties["units"]
         proration = await self._get_plan_change_proration(
-            properties, scope.get("subscription_id")
+            properties, plan_changed_at, scope.get("subscription_id")
         )
         if proration is not None:
             units = _prorate(units, proration)
@@ -85,6 +83,7 @@ class BenefitMeterCreditService(
         *,
         attempt: int = 1,
         member: Member | None = None,
+        plan_changed_at: datetime | None = None,
         **scope: Unpack[BenefitGrantScopeArgs],
     ) -> BenefitGrantMeterCreditProperties:
         properties = self._get_properties(benefit)
@@ -110,7 +109,7 @@ class BenefitMeterCreditService(
 
         units = grant_properties.get("last_credited_units", properties["units"])
         proration = await self._get_plan_change_proration(
-            properties, scope.get("subscription_id")
+            properties, plan_changed_at, scope.get("subscription_id")
         )
         if proration is not None:
             units = min(units, _prorate(properties["units"], proration))
@@ -191,33 +190,32 @@ class BenefitMeterCreditService(
     async def _get_plan_change_proration(
         self,
         properties: BenefitMeterCreditProperties,
+        plan_changed_at: datetime | None,
         subscription_id: uuid.UUID | None,
     ) -> Decimal | None:
-        """Share of the cycle left at the subscription's last plan change, when
-        the benefit prorates and that change kept the cycle."""
-        if not properties.get("prorate", False) or subscription_id is None:
+        """Share of the cycle left at the plan change that triggered this grant or
+        revocation, when the benefit prorates."""
+        if (
+            not properties.get("prorate", False)
+            or plan_changed_at is None
+            or subscription_id is None
+        ):
             return None
 
         subscription_repository = SubscriptionRepository.from_session(self.session)
         subscription = await subscription_repository.get_by_id(subscription_id)
-        if subscription is None or not subscription.active or subscription.trialing:
-            return None
-
-        update_repository = SubscriptionUpdateRepository.from_session(self.session)
-        plan_change = await update_repository.get_last_applied_product_change(
-            subscription.id
-        )
         if (
-            plan_change is None
-            or plan_change.new_cycle_start == plan_change.applies_at
-            or plan_change.applies_at < subscription.current_period_start
+            subscription is None
+            or not subscription.active
+            or subscription.trialing
+            or plan_changed_at < subscription.current_period_start
         ):
             return None
 
         return calculate_time_proration(
             subscription.current_period_start,
             subscription.current_period_end,
-            plan_change.applies_at,
+            plan_changed_at,
         )
 
 

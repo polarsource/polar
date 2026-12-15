@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Any, Unpack, cast
 from uuid import UUID
 
@@ -68,6 +69,7 @@ class BenefitSlackSharedChannelService(
         update: bool = False,
         attempt: int = 1,
         member: Member | None = None,
+        plan_changed_at: datetime | None = None,
         **scope: Unpack[BenefitGrantScopeArgs],
     ) -> BenefitGrantSlackSharedChannelProperties:
         bound_logger = log.bind(
@@ -220,6 +222,7 @@ class BenefitSlackSharedChannelService(
         *,
         attempt: int = 1,
         member: Member | None = None,
+        plan_changed_at: datetime | None = None,
         **scope: Unpack[BenefitGrantScopeArgs],
     ) -> BenefitGrantSlackSharedChannelProperties:
         bound_logger = log.bind(

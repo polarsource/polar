@@ -1466,6 +1466,61 @@ class TestEnqueueBenefitsGrants:
             subscription_id=subscription.id,
         )
 
+    async def test_plan_change_forwards_plan_changed_at(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        benefits: list[Benefit],
+        customer: Customer,
+        subscription: Subscription,
+    ) -> None:
+        mocker.patch("polar.benefit.grant.service.group")
+        broker = mocker.patch("polar.benefit.grant.service.dramatiq.get_broker")
+        revoke_actor = MagicMock()
+        enqueue_grants_actor = MagicMock()
+        broker.return_value.get_actor.side_effect = {
+            "benefit.revoke": revoke_actor,
+            "benefit.enqueue_grants": enqueue_grants_actor,
+        }.__getitem__
+        await set_product_benefits(
+            save_fixture, product=product, benefits=[benefits[1]]
+        )
+        await create_benefit_grant(
+            save_fixture,
+            customer,
+            benefits[0],
+            granted=True,
+            member=None,
+            subscription=subscription,
+        )
+        plan_changed_at = utc_now()
+
+        await benefit_grant_service.enqueue_benefits_grants(
+            session,
+            "grant",
+            customer,
+            product,
+            plan_changed_at=plan_changed_at,
+            subscription=subscription,
+        )
+
+        revoke_actor.message.assert_called_once_with(
+            customer_id=customer.id,
+            benefit_id=benefits[0].id,
+            member_id=None,
+            plan_changed_at=plan_changed_at.isoformat(),
+            subscription_id=subscription.id,
+        )
+        enqueue_grants_actor.message.assert_called_once_with(
+            customer_id=customer.id,
+            grant_benefit_ids=[benefits[1].id],
+            member_id=None,
+            plan_changed_at=plan_changed_at.isoformat(),
+            subscription_id=subscription.id,
+        )
+
     async def test_revoke_pending_action_required_benefits(
         self,
         mocker: MockerFixture,
@@ -2985,6 +3040,7 @@ class TestRevokeBenefitWithMember:
             {},
             attempt=1,
             member=member_owner,
+            plan_changed_at=None,
             subscription_id=subscription.id,
         )
 

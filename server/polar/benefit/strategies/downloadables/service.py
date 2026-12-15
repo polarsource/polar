@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Any, Unpack, cast
 from uuid import UUID
 
@@ -77,6 +78,7 @@ class BenefitDownloadablesService(
         update: bool = False,
         attempt: int = 1,
         member: Member | None = None,
+        plan_changed_at: datetime | None = None,
         **scope: Unpack[BenefitGrantScopeArgs],
     ) -> BenefitGrantDownloadablesProperties:
         properties = self._get_properties(benefit)
@@ -129,6 +131,7 @@ class BenefitDownloadablesService(
         *,
         attempt: int = 1,
         member: Member | None = None,
+        plan_changed_at: datetime | None = None,
         **scope: Unpack[BenefitGrantScopeArgs],
     ) -> BenefitGrantDownloadablesProperties:
         await downloadable_service.revoke_for_benefit(

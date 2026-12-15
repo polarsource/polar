@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Any, Unpack, cast
 
 import httpx2
@@ -41,6 +42,7 @@ class BenefitDiscordService(
         update: bool = False,
         attempt: int = 1,
         member: Member | None = None,
+        plan_changed_at: datetime | None = None,
         **scope: Unpack[BenefitGrantScopeArgs],
     ) -> BenefitGrantDiscordProperties:
         bound_logger = log.bind(
@@ -145,6 +147,7 @@ class BenefitDiscordService(
         *,
         attempt: int = 1,
         member: Member | None = None,
+        plan_changed_at: datetime | None = None,
         **scope: Unpack[BenefitGrantScopeArgs],
     ) -> BenefitGrantDiscordProperties:
         bound_logger = log.bind(

@@ -7483,6 +7483,81 @@ class TestUpdateProduct:
         ]
         assert proration_entries == []
 
+    @pytest.mark.parametrize(
+        ("proration_behavior", "recurring_interval", "prorates_benefits"),
+        [
+            pytest.param(
+                SubscriptionProrationBehavior.prorate,
+                SubscriptionRecurringInterval.month,
+                True,
+                id="cycle kept",
+            ),
+            pytest.param(
+                SubscriptionProrationBehavior.reset,
+                SubscriptionRecurringInterval.month,
+                False,
+                id="cycle reset",
+            ),
+            pytest.param(
+                SubscriptionProrationBehavior.prorate,
+                SubscriptionRecurringInterval.year,
+                False,
+                id="interval changed",
+            ),
+        ],
+    )
+    async def test_benefits_grants_plan_changed_at(
+        self,
+        proration_behavior: SubscriptionProrationBehavior,
+        recurring_interval: SubscriptionRecurringInterval,
+        prorates_benefits: bool,
+        mocker: MockerFixture,
+        enqueue_job_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        customer: Customer,
+        organization: Organization,
+        product: Product,
+    ) -> None:
+        mocker.patch.object(
+            subscription_service, "_create_subscription_update_order", new=AsyncMock()
+        )
+        subscription = await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+        new_product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=recurring_interval,
+        )
+
+        change_time = subscription.current_period_start + timedelta(days=10)
+        with time_machine.travel(change_time, tick=False):
+            async with SubscriptionUpdateContext(
+                session, subscription, subscription_service
+            ) as ctx:
+                await subscription_service.update_product(
+                    session,
+                    ctx,
+                    subscription,
+                    product_id=new_product.id,
+                    proration_behavior=proration_behavior,
+                )
+
+        enqueue_job_mock.assert_any_call(
+            "benefit.enqueue_benefits_grants",
+            task="grant",
+            customer_id=customer.id,
+            product_id=new_product.id,
+            subscription_id=subscription.id,
+            delay=None,
+            **(
+                {"plan_changed_at": change_time.isoformat()}
+                if prorates_benefits
+                else {}
+            ),
+        )
+
     async def test_meters(
         self,
         session: AsyncSession,

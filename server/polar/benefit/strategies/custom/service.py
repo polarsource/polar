@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Any, Unpack, cast
 
 from polar.auth.models import Agent, AuthSubject
@@ -20,6 +21,7 @@ class BenefitCustomService(
         update: bool = False,
         attempt: int = 1,
         member: Member | None = None,
+        plan_changed_at: datetime | None = None,
         **scope: Unpack[BenefitGrantScopeArgs],
     ) -> BenefitGrantCustomProperties:
         return {}
@@ -43,6 +45,7 @@ class BenefitCustomService(
         *,
         attempt: int = 1,
         member: Member | None = None,
+        plan_changed_at: datetime | None = None,
         **scope: Unpack[BenefitGrantScopeArgs],
     ) -> BenefitGrantCustomProperties:
         return {}

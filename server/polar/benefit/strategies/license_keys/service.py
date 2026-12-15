@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Any, Unpack, cast
 from uuid import UUID
 
@@ -32,6 +33,7 @@ class BenefitLicenseKeysService(
         update: bool = False,
         attempt: int = 1,
         member: Member | None = None,
+        plan_changed_at: datetime | None = None,
         **scope: Unpack[BenefitGrantScopeArgs],
     ) -> BenefitGrantLicenseKeysProperties:
         current_lk_id = None
@@ -82,6 +84,7 @@ class BenefitLicenseKeysService(
         *,
         attempt: int = 1,
         member: Member | None = None,
+        plan_changed_at: datetime | None = None,
         **scope: Unpack[BenefitGrantScopeArgs],
     ) -> BenefitGrantLicenseKeysProperties:
         license_key_id = grant_properties.get("license_key_id")

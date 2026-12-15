@@ -1,6 +1,6 @@
 import datetime
 import uuid
-from typing import Annotated, Literal, Unpack
+from typing import Annotated, Any, Literal, Unpack
 
 import structlog
 from dramatiq import Retry
@@ -68,6 +68,10 @@ class OrganizationDoesNotExist(BenefitTaskError):
         super().__init__(message)
 
 
+def _parse_plan_changed_at(value: str | None) -> datetime.datetime | None:
+    return datetime.datetime.fromisoformat(value) if value is not None else None
+
+
 @actor(
     actor_name="benefit.enqueue_benefits_grants",
     priority=TaskPriority.MEDIUM,
@@ -77,6 +81,7 @@ async def enqueue_benefits_grants(
     customer_id: Annotated[uuid.UUID, LoggableField],
     product_id: Annotated[uuid.UUID, LoggableField],
     member_id: Annotated[uuid.UUID | None, LoggableField] = None,
+    plan_changed_at: Annotated[str | None, LoggableField] = None,
     **scope: Unpack[BenefitGrantScopeArgs],
 ) -> None:
     session = SQLAlchemyMiddleware.get()
@@ -102,7 +107,13 @@ async def enqueue_benefits_grants(
     resolved_scope = await resolve_scope(session, scope)
 
     await benefit_grant_service.enqueue_benefits_grants(
-        session, task, customer, product, member_id=member_id, **resolved_scope
+        session,
+        task,
+        customer,
+        product,
+        member_id=member_id,
+        plan_changed_at=_parse_plan_changed_at(plan_changed_at),
+        **resolved_scope,
     )
 
 
@@ -114,14 +125,19 @@ async def benefit_enqueue_grants(
     customer_id: Annotated[uuid.UUID, LoggableField],
     grant_benefit_ids: Annotated[list[uuid.UUID], LoggableField],
     member_id: Annotated[uuid.UUID | None, LoggableField] = None,
+    plan_changed_at: Annotated[str | None, LoggableField] = None,
     **scope: Unpack[BenefitGrantScopeArgs],
 ) -> None:
+    plan_change_args: dict[str, Any] = (
+        {"plan_changed_at": plan_changed_at} if plan_changed_at is not None else {}
+    )
     for benefit_id in grant_benefit_ids:
         enqueue_job(
             "benefit.grant",
             customer_id=customer_id,
             benefit_id=benefit_id,
             member_id=member_id,
+            **plan_change_args,
             **scope,
         )
 
@@ -134,6 +150,7 @@ async def benefit_grant(
     customer_id: Annotated[uuid.UUID, LoggableField],
     benefit_id: Annotated[uuid.UUID, LoggableField],
     member_id: Annotated[uuid.UUID | None, LoggableField] = None,
+    plan_changed_at: Annotated[str | None, LoggableField] = None,
     **scope: Unpack[BenefitGrantSelectorArgs],
 ) -> None:
     session = SQLAlchemyMiddleware.get()
@@ -178,6 +195,7 @@ async def benefit_grant(
             benefit,
             member=member,
             attempt=get_retries(),
+            plan_changed_at=_parse_plan_changed_at(plan_changed_at),
             **selector,
         )
     except BenefitRetriableError as e:
@@ -199,6 +217,7 @@ async def benefit_revoke(
     customer_id: Annotated[uuid.UUID, LoggableField],
     benefit_id: Annotated[uuid.UUID, LoggableField],
     member_id: Annotated[uuid.UUID | None, LoggableField] = None,
+    plan_changed_at: Annotated[str | None, LoggableField] = None,
     **scope: Unpack[BenefitGrantSelectorArgs],
 ) -> None:
     session = SQLAlchemyMiddleware.get()
@@ -255,6 +274,7 @@ async def benefit_revoke(
             benefit,
             member=member,
             attempt=get_retries(),
+            plan_changed_at=_parse_plan_changed_at(plan_changed_at),
             **selector,
         )
     except BenefitRetriableError as e:

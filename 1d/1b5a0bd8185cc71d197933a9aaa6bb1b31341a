@@ -1,0 +1,30 @@
+server/tests/merchant_migration/test_precheck.py
+  s_9e13508308438b::t_c830b4eae03c99 1817-1836
+server/tests/merchant_migration/test_lemon_squeezy_adapter.py
+  s_9e13508308438b::t_c830b4eae03c99 412,423
+  s_9e13508308438b::t_3937da65c1bd5a 103-107,415-418
+server/polar/merchant_migration/precheck.py
+  s_9e13508308438b::t_5c73d3e8a14c34 175-178,1595-1598,1617
+server/polar/merchant_migration/cutover.py
+  s_9e13508308438b::t_5c73d3e8a14c34 110-113,834-835
+server/polar/merchant_migration/adapters/lemon_squeezy.py
+  s_9e13508308438b::t_5c73d3e8a14c34 1066,1185-1186
+server/tests/merchant_migration/test_cutover.py
+  s_9e13508308438b::t_c830b4eae03c99 2257-2269
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1d1b5a0bd8185cc71d197933a9aaa6bb1b31341a",
+  "prompts": {},
+  "sessions": {
+    "s_9e13508308438b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bae31a87-e5bf-458b-9698-c9392ebe93b6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Petru Rares Sincraian <psincraian@outlook.com>"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+server/migrations/versions/2026-12-04-1200_drop_customer_seats_customer_id.py
+  s_cc478cefba8aef::t_082b51fb2d3477 1-47
+server/migrations/env.py
+  s_cc478cefba8aef::t_082b51fb2d3477 12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "38355e0d2099d6bebdcf32c5a16a542ada547526",
+  "prompts": {},
+  "sessions": {
+    "s_cc478cefba8aef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f159749f-db85-45ed-a3b2-a4d7524e9a20",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Petru Rares Sincraian <psincraian@outlook.com>"
+    }
+  }
+}

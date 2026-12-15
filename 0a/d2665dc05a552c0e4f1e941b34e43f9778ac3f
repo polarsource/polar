@@ -1,0 +1,43 @@
+clients/pnpm-lock.yaml
+  s_104cd18e9d1e2a::t_9a7da57b2e4ded 190-191,1007,1474,1511,1831-1832,15611,15613,19985,19993
+clients/pnpm-workspace.yaml
+  s_104cd18e9d1e2a::t_c375782de5c776 30
+docs/package.json
+  s_104cd18e9d1e2a::t_935b160b7f4611 17
+docs/pnpm-lock.yaml
+  s_104cd18e9d1e2a::t_cb89203577781e 191-192,523-524,528-529,730-731,735-736,1044,1048,1055,1267,1269,1273,1275
+lambda/image-resizer/uv.lock
+  s_104cd18e9d1e2a::t_c69c5b9808930f 75,82,84
+lambda/planetscale-audit-log/pyproject.toml
+  s_104cd18e9d1e2a::t_3a341a4549c201 6,14-15
+lambda/planetscale-audit-log/uv.lock
+  s_104cd18e9d1e2a::t_4a1bc627955ddd 75,82,84,89,95,97,616,627,629,759,763-764
+lambda/render-audit-log/pyproject.toml
+  s_104cd18e9d1e2a::t_0dae02ed7a0d71 14-15
+lambda/render-audit-log/uv.lock
+  s_104cd18e9d1e2a::t_300e8a47d9805e 89,95,97,616,627,629,896-897
+sdk/generator/pyproject.toml
+  s_104cd18e9d1e2a::t_91365a9909b6b2 18
+sdk/generator/uv.lock
+  s_104cd18e9d1e2a::t_d1beb61810f2e1 123,526,528,530-546
+server/pyproject.toml
+  s_104cd18e9d1e2a::t_a5745b9951816b 9
+server/uv.lock
+  s_104cd18e9d1e2a::t_8d6d154531a4bc 459,465,467,512,519,521,550,557,559,925-997,1002,1007-1063,1211,1222,1224,1229,1241,1243,1379,1385,1387,1745,1751,1753,1807,1816,1818,2056,2059,2074,2077,2079,2084,2088,2090,2092,2144,2158,2160,2173-2175,3119,3260,3267,3269,3411-3466,3525,3538,3540,3626,3631,3637,3639,3657,3665,3667,3672,3680,3682,3705,3707,3709,4352,4354,4356,4616-4636
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0ad2665dc05a552c0e4f1e941b34e43f9778ac3f",
+  "prompts": {},
+  "sessions": {
+    "s_104cd18e9d1e2a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a273bb-4b0d-71e1-9076-8859e7aaccfd",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

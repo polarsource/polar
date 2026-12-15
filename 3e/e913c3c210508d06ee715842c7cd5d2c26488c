@@ -1,0 +1,43 @@
+server/polar/integrations/chargeback_stop/thresholds.py
+  s_53131466be3b9a::t_f505f63326647f 1-129
+terraform/modules/render_service/variables.tf
+  s_53131466be3b9a::t_ea03585b3f3c2b 175-183
+terraform/production/environment.tf
+  s_53131466be3b9a::t_ea03585b3f3c2b 92
+terraform/production/variables.tf
+  s_53131466be3b9a::t_ea03585b3f3c2b 645-651
+server/tests/integrations/chargeback_stop/test_endpoints.py
+  s_53131466be3b9a::t_3d1f99a680bad0 10,12-13,18,64-130
+server/polar/integrations/chargeback_stop/endpoints.py
+  s_53131466be3b9a::t_be15be44004b48 82-83
+  s_53131466be3b9a::t_3d1f99a680bad0 87-89
+  s_53131466be3b9a::t_ea03585b3f3c2b 8,12-13,50,73-81,84-86,90-92
+server/.env.template
+  s_53131466be3b9a::t_ea03585b3f3c2b 80
+server/polar/integrations/chargeback_stop/schemas.py
+  s_53131466be3b9a::t_ea03585b3f3c2b 1-18
+terraform/modules/backend_environment/variables.tf
+  s_53131466be3b9a::t_ea03585b3f3c2b 82
+terraform/global/production.tf
+  s_53131466be3b9a::t_ea03585b3f3c2b 1090-1097
+server/polar/config.py
+  s_53131466be3b9a::t_ea03585b3f3c2b 498
+terraform/modules/backend_environment/main.tf
+  s_53131466be3b9a::t_ea03585b3f3c2b 100-107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3ee913c3c210508d06ee715842c7cd5d2c26488c",
+  "prompts": {},
+  "sessions": {
+    "s_53131466be3b9a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22d07-7933-7cf3-ad89-a77fc61edd60",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

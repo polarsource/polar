@@ -1,0 +1,19 @@
+server/migrations/versions/2026-12-08-1405_scope_organization_identifiers_to_platforms.py
+  s_c227a5ed0cb1f4::t_6883680d87b87c 4,16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c3c3147e3f6a08e583646d960d5d103f15c6175f",
+  "prompts": {},
+  "sessions": {
+    "s_c227a5ed0cb1f4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25505-c195-7301-ab2e-709c70218063",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

@@ -1,0 +1,65 @@
+server/polar/checkout_link/schemas.py
+  s_a7be5626e771f2::t_dac9e52487d500 179
+server/polar/checkout/schemas.py
+  s_a7be5626e771f2::t_61a4c694902e00 511
+  s_b13ca0ed847fc1::t_2496383c105dee 511
+clients/packages/client/src/v1.ts
+  s_a7be5626e771f2::t_3901b987b54b93 43623
+  s_b6bce599b552c8::t_0caad03c832875 43623
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a9d2a03ae0031aa19ecb0f5b12f9ed0fd1bdb32f",
+  "prompts": {},
+  "sessions": {
+    "s_2719051262cd49": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2075a-9e45-7011-8759-32825a1bc0e9",
+        "model": "unknown"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_8a8c5cf4d82dc7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1f4c5-980a-7fb0-87d1-d9d08beda8d9",
+        "model": "unknown"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_a7be5626e771f2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1f46f-2f11-7d20-9713-16d9c75fd0ce",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_b13ca0ed847fc1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24b53-c9a4-70e2-aadc-7da973f0c704",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_b6bce599b552c8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25a47-f99d-7c53-9f13-46bdb8a0e998",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_c399151ee78a5f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1f4ba-3ed7-7af0-a245-26e5edf581df",
+        "model": "unknown"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

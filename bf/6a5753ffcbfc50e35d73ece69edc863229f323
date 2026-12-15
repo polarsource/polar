@@ -1,0 +1,20 @@
+server/polar/subscription/repository.py
+  s_cc478cefba8aef::t_a6789c7575951d 1036-1037
+  s_cc478cefba8aef::t_7450a4368864ee 1075-1081,1084
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bf6a5753ffcbfc50e35d73ece69edc863229f323",
+  "prompts": {},
+  "sessions": {
+    "s_cc478cefba8aef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f159749f-db85-45ed-a3b2-a4d7524e9a20",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Petru Rares Sincraian <psincraian@outlook.com>"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+docs/changelog/api.mdx
+  s_7b6e1920307901::t_d88848e0a7c0c0 15-18,21-26,28-38,40-49
+  s_7b6e1920307901::t_c0a38d911f4e21 19-20,27,39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4ff8c7fae971902013b97a97124bf1a0b5cf84f3",
+  "prompts": {},
+  "sessions": {
+    "s_7b6e1920307901": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23720-be7c-7ef1-be25-43bce6162911",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

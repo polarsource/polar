@@ -1,0 +1,49 @@
+server/polar/oauth2/grants/token_exchange.py
+  s_4cee75b811a29e::t_838d3a53c3d7fc 29-31,114,130-135,138,149,198-199,203,210,212-220
+  s_4cee75b811a29e::t_ef927e1fd3ea20 169-171
+  s_4cee75b811a29e::t_aafabac7f3074e 178-179
+  s_4cee75b811a29e::t_5d5a0b288f2025 20-21,38,73,181-186
+  s_4cee75b811a29e::t_90f7319cbaabcd 1-19,23-27,34-35,37,39-52,54-72,74-86,88,90-92,94-96,105-113,115-129,136-137,139-148,150-168,172-177,180,187-197,200-201,204-209,211,221-236
+  s_4cee75b811a29e::t_ec3e2538469280 53,87,89,93,97-104,202
+  s_4cee75b811a29e::t_26b565395b23a8 22,28,32-33,36
+server/tests/oauth2/grants/test_token_exchange.py
+  s_4cee75b811a29e::t_cd3e5db372e398 343,345-353,357,361,365
+  s_4cee75b811a29e::t_838d3a53c3d7fc 56,125,127-138,181-182
+  s_4cee75b811a29e::t_ef927e1fd3ea20 101,274
+  s_4cee75b811a29e::t_da1a1fe95b7f94 1-55,57-100,102-124,126,139-180,183-273,275-342,344,354-356,358-360,362-364,366
+  s_4cee75b811a29e::t_15d6584a0b6b41 377
+  s_4cee75b811a29e::t_ec3e2538469280 367-376,378-387
+server/polar/oauth2/grants/__init__.py
+  s_4cee75b811a29e::t_aafabac7f3074e 13,34
+server/tests/fixtures/random_objects.py
+  s_4cee75b811a29e::t_9cfcaa60362ff8 50,152,298-329
+  s_4cee75b811a29e::t_c7f9fa4324f56b 330-331
+server/polar/oauth2/repository.py
+  s_4cee75b811a29e::t_838d3a53c3d7fc 136-148
+  s_4cee75b811a29e::t_5d5a0b288f2025 2,7,15,20,107-133
+  s_4cee75b811a29e::t_a1102c8419436d 134-135,149-150
+server/polar/oauth2/constants.py
+  s_4cee75b811a29e::t_ef21355d9dfe77 23-27
+server/migrations/versions/2026-12-08-1100_add_oauth2_clients_federation_policy_id.py
+  s_4cee75b811a29e::t_58e043c48c3d85 1-26,36-43,45-47,58-92
+  s_4cee75b811a29e::t_ec3e2538469280 27-35,44,48-56
+  s_4cee75b811a29e::t_d65954b43a498b 57
+server/polar/models/federation_policy.py
+  s_4cee75b811a29e::t_26b565395b23a8 8,11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b29f0f7307fcbb15893e9b98f00f81daf56aecee",
+  "prompts": {},
+  "sessions": {
+    "s_4cee75b811a29e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "22632f9d-2769-498e-aae3-ef3650276962",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

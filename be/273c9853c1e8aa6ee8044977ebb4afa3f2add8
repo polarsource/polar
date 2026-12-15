@@ -1,0 +1,19 @@
+terraform/production/tailscale.tf
+  s_c2918eb20cb84d::t_e1fb89813e9f44 28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "be273c9853c1e8aa6ee8044977ebb4afa3f2add8",
+  "prompts": {},
+  "sessions": {
+    "s_c2918eb20cb84d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22bbf-006f-76c1-b6f3-fbc6adf6b04d",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

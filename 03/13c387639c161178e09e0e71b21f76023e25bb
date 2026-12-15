@@ -1,0 +1,44 @@
+server/polar/refund/repository.py
+  s_b6bce599b552c8::t_183e1cb7b1deb4 30-32
+  s_b6bce599b552c8::t_f1d80bb0d34a16 33-41
+server/polar/refund/tasks.py
+  s_b6bce599b552c8::t_08bcf03585b8d1 33-36
+  s_b6bce599b552c8::t_65f9deadba480e 12,15,27-31,37-38
+  s_b6bce599b552c8::t_183e1cb7b1deb4 26,32
+  s_b6bce599b552c8::t_aa47564b1a4e95 39-40
+server/tests/refund/test_service.py
+  s_b6bce599b552c8::t_ea9df5976d80a4 1012-1022,1029-1030,1034-1047,1051-1052
+  s_b6bce599b552c8::t_08bcf03585b8d1 1023-1028,1031-1033,1048-1050
+  s_b6bce599b552c8::t_a7dc42b6272195 1011
+server/polar/tax/calculation/numeral.py
+  s_b6bce599b552c8::t_08bcf03585b8d1 414-416
+  s_b6bce599b552c8::t_183e1cb7b1deb4 418-421
+  s_b6bce599b552c8::t_65f9deadba480e 412-413,417,422
+server/tests/tax/calculation/test_numeral.py
+  s_b6bce599b552c8::t_08bcf03585b8d1 721-725
+  s_b6bce599b552c8::t_ea9df5976d80a4 726-729
+server/tests/refund/test_tasks.py
+  s_b6bce599b552c8::t_ea9df5976d80a4 10,50-52,57-60,69-75
+  s_b6bce599b552c8::t_08bcf03585b8d1 16-19,53-56,61-68
+  s_b6bce599b552c8::t_17c9a44fb616c3 76-77
+server/polar/refund/service.py
+  s_b6bce599b552c8::t_f1d80bb0d34a16 16,425-428,435-441,445-469,473-479,489
+  s_b6bce599b552c8::t_08bcf03585b8d1 404-408,442-444,480-488,490-493
+  s_b6bce599b552c8::t_183e1cb7b1deb4 470-472
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0313c387639c161178e09e0e71b21f76023e25bb",
+  "prompts": {},
+  "sessions": {
+    "s_b6bce599b552c8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25a47-f99d-7c53-9f13-46bdb8a0e998",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

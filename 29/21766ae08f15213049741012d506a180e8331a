@@ -1,0 +1,27 @@
+terraform/test/aws.tf
+  s_cb805e3752e8d3::t_f8ff4bdcb0544b 342
+.github/workflows/deploy.yml
+  s_cb805e3752e8d3::t_efb49101662f76 554-555
+  s_cb805e3752e8d3::t_f8ff4bdcb0544b 7-8,56,146-155,550-553,556-571,577-579,583-584
+.github/workflows/roll-ecs-test.yml
+  s_cb805e3752e8d3::t_f8ff4bdcb0544b 1-47
+.github/workflows/test_rust.yaml
+  s_cb805e3752e8d3::t_efb49101662f76 5-8,80,85
+  s_cb805e3752e8d3::t_f8ff4bdcb0544b 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2921766ae08f15213049741012d506a180e8331a",
+  "prompts": {},
+  "sessions": {
+    "s_cb805e3752e8d3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24f9f-6374-72e3-b038-bfde65e85dca",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

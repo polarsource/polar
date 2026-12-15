@@ -1,0 +1,557 @@
+server/polar/member/service.py
+  ai_agent 13,58,90,185,199,212,665
+server/polar/account/service.py
+  ai_agent 10,20
+server/polar/declarative_config/benefits.py
+  ai_agent 44
+clients/packages/oxlint-config/anti-slop-effect/rules/no-manual-effect-error-tag.ts
+  s_ca7794c912fe7d::t_329f474fd84abc 3,5,7,24-25,28-29,34,38-39,44
+server/polar/customer/auth.py
+  ai_agent 8,16,18-20,26,28-30
+clients/apps/web/src/components/Checkout/Checkout.tsx
+  ai_agent 12,255,366
+clients/packages/oxlint-config/anti-slop-effect/rules/prefer-effect-match.ts
+  s_ca7794c912fe7d::t_329f474fd84abc 20-26,28,31-37,39,48-55,61
+server/polar/declarative_config/service.py
+  ai_agent 38,115,128,142,309,364,464,689,802,915,961,1019,1151,1243
+server/polar/models/federation_policy.py
+  ai_agent 4,13,28-40,52-53,57,60-66
+clients/apps/web/src/components/Settings/AuthenticationSettings.tsx
+  ai_agent 14,273
+clients/packages/oxlint-config/anti-slop-effect/rules/no-static-effect-service-forwarders.ts
+  s_ca7794c912fe7d::t_329f474fd84abc 82-86,91,96,101,104,107,110,113-118,125,174,215,220-222,297,302,304,368,380
+server/polar/declarative_config/validation.py
+  ai_agent 843
+clients/apps/web/src/components/Benefit/MeterCredit/BenefitForm.tsx
+  ai_agent 155-176
+server/tests/oauth2/conftest.py
+  ai_agent 30,113,147-149
+server/polar/oauth2/constants.py
+  ai_agent 14,16-17
+server/polar/webhook/auth.py
+  ai_agent 6,14,16-18,24,26-28
+server/tests/auth/test_middlewares.py
+  ai_agent 38,95,120-122,610-688
+server/polar/auth/middlewares.py
+  ai_agent 14-17,37,160,234-243,258,274-278,282-293
+server/polar/payment/auth.py
+  ai_agent 8,15,17-19
+server/polar/wallet/service.py
+  ai_agent 8,21,57
+server/polar/webhook/service.py
+  ai_agent 46,125,154,169,212,255,279,292,379
+server/tests/integrations/stripe/test_payment.py
+  ai_agent 13,51,646-733
+server/tests/event/test_service.py
+  ai_agent 1020-1071
+server/polar/backoffice/organizations_v2/endpoints.py
+  ai_agent 3089-3115,3575,3595-3601,3604,3619-3630
+server/polar/backoffice/organizations_v2/views/detail_view.py
+  ai_agent 725-749
+server/polar/benefit/strategies/feature_flag/service.py
+  ai_agent 4,48,59
+server/polar/organization/resolver.py
+  ai_agent 8,26
+clients/apps/app/package.json
+  s_ca7794c912fe7d::t_328f9f7357cbd2 30,74,89,93-94,97
+server/polar/support_case/repository.py
+  ai_agent 9-17,65,73
+server/polar/benefit/auth.py
+  ai_agent 6,14,17,24,27,37,40,44,48,57,60
+server/polar/auth/models.py
+  ai_agent 16,29,31-32,74-79,90-91,125-127,136-141,203,212
+server/polar/webhook/tasks.py
+  ai_agent 2,7,17,22,35,48-50,84-88,127-132,233-258
+server/tests/subscription/test_service.py
+  ai_agent 103,3847-4019
+server/polar/authz/repository.py
+  ai_agent 9,13,78,99,101-108,135,152,157-158,160,162,167-170,176-183
+server/polar/subscription/repository.py
+  ai_agent 32,59,707,724,755-756,760,1286-1299
+clients/adapters/adapter-utils/package.json
+  s_ca7794c912fe7d::t_328f9f7357cbd2 3
+clients/adapters/adapter-utils/src/index.ts
+  s_ca7794c912fe7d::t_328f9f7357cbd2 14
+clients/apps/orbit/package.json
+  s_ca7794c912fe7d::t_328f9f7357cbd2 40
+clients/adapters/nextjs/src/customerPortal/customerPortal.ts
+  s_ca7794c912fe7d::t_328f9f7357cbd2 2,28,31-32,42-46,62-63,68,87-88,93
+server/polar/license_key/auth.py
+  ai_agent 6,10,17,23,29
+clients/pnpm-lock.yaml
+  ai_agent 368,391-392,403-404,418-419,441,447,472,475,481,506,512,518,527-528,531,533-534,537,542-543,549,551-552,570-571,577,583,588-589,720-721,765-766,772-773,775-776,784-785,788,843-844,855-856,861-862,865,928-929,1007,1022,1077-1079,1094,1100,1158,1167,1191,1194,1202-1203,1205-1206,1218,1221,1255,1264,1279,1282,1306,1312,1376,1382,1388,1413,1441,1447,1462,1468,1492,1501,1513-1514,1537-1538,1549-1550,1553,1559,1635,1641,1740,1840-1841,1844-1845,1848-1849,1852-1853,1856-1857,1860-1861,1864-1865,1868-1869,1872-1873,1876-1877,1880-1881,1884-1885,1888-1889,1892-1893,1896-1897,1900-1901,1904-1905,1912-1914,2048-2051,2437-2440,2442-2443,2531-2533,2535-2537,2539-2541,2543-2545,2548-2550,2552-2554,2556-2558,2560-2562,2564-2566,2568-2570,2572-2574,2576-2578,2580-2582,2584-2586,2588-2590,2611-2612,2617-2619,2627-2629,2645-2646,2656-2657,2659,2668-2669,2671-2672,2680-2681,2683,2692-2693,2695-2696,2704-2709,2737-2741,2745-2898,2984-2985,2990-2991,3393-3395,3399-3401,3405-3407,3446-3448,3452-3457,3508-3510,3514-3518,3522-3529,3974-3975,3978-3979,3987-3988,3996-3997,4000-4001,4028-4034,4045-4048,4053-4056,4061-4064,4069-4072,4077-4084,4089-4099,4110-4120,4126-4132,4138-4141,4146-4149,4172-4176,4216-4219,4241-4242,4424-4425,4428-4429,4621-4623,4629-4641,4651-4652,4654-4659,4661-4667,4700-4729,4738-4739,4745,4754-4755,4762,4773-4774,4777-4778,4827-4828,4833,4847-4848,4851-4852,4997-4998,5009-5010,5021-5022,5033-5034,5045-5046,5057-5058,5069-5070,5082-5083,5096-5097,5110-5111,5124-5125,5138-5139,5152-5153,5166-5167,5180-5181,5193-5194,5205-5206,5217-5218,5229-5230,5244-5248,5252-5253,5257-5258,5262-5263,5267-5268,5272-5273,5277-5278,5282-5283,5288-5289,5294-5295,5300-5301,5306-5307,5312-5313,5318-5319,5324-5325,5330-5331,5335-5337,5340-5341,5345-5346,5628-5629,5631-5632,5634-5638,5640-5644,5646-5650,5652-5740,5878-5880,5884-5886,6497-6499,7248-7250,7431-7433,7452-7456,7459-7460,7471-7472,7475-7476,7624-7625,7654-7655,7661-7662,7668-7669,7685-7686,7692-7693,7721-7722,7725-7726,7729-7730,7734,7754-7755,7762-7763,7774-7775,7778-7779,7826-7827,7829-7830,7834-7835,7839-7840,7844-7845,7849-7850,7854-7855,7946-7947,8152-8153,8155,8161-8162,8182-8183,8185,8194-8308,8318-8319,8321-8346,8416-8417,8419-8420,8427-8428,8430-8431,8478-8482,8489-8492,8496-8497,8808-8813,8818-8821,8826-8829,8890-8895,9167-9169,9173-9174,9240-9243,9250-9251,9504-9505,9539-9541,9786-9787,9790-9801,10101-10102,10113-10116,10587-10588,10723-10726,10747-10759,10928-10930,11150-11151,11158-11160,11162-11164,11166-11168,11176-11178,11181,11186-11187,11195-11197,11199-11205,11220-11223,11246-11252,11258-11261,11266-11269,11274-11276,11282-11284,11286-11288,11290-11292,11294-11300,11306-11309,11314-11317,11322-11325,11339-11342,11347-11353,11481-11482,12173-12174,12182-12183,12238-12240,12271-12272,12324-12328,12394-12396,12486-12487,12493,12596-12597,12650-12651,12654-12655,12868-12869,12873-12874,13113-13114,13190-13193,13242-13243,13425-13427,13431-13433,13437-13439,13443-13461,13758-13759,13867-13870,14330-14333,14409-14412,14461-14464,14485-14486,14541-14542,14659-14660,14662,14785-14789,14856-14857,14964-14965,14967-14972,15022-15024,15026-15027,15029-15030,15040-15041,15204-15205,15306-15307,15311-15312,15497-15499,15600,15602-15605,15608,15610-15616,15619,15622,15624-15625,15627-15629,15633,15635-15638,15641,15643-15645,15648,15651-15664,15667,15669-15673,15676-15687,15690,15692-15695,15698,15700-15705,15708,15710-15714,15717,15719-15723,15726,15728-15731,15734,15737,15739-15741,15744,15746-15750,15753,15755,15758,15760,15765-15768,15959-15965,16407,16409-16410,16413,16417,16419,16485,16487-16494,16496,16498-16502,16504,16506,16508,16510-16532,16534-16538,16540,16542,16544-16545,16547,16549-16550,16552,16554-16558,16560,16562-16563,16565,16567-16569,16571,16573-16575,16577-16579,16581,16583,16585-16586,16588,16619,16621,16627-16630,16633,16635-16636,16643,16645-16646,16657,16661,16663,16665-16669,16671,16675,16684,16690,16696,16702,16708-16710,16732-16742,16747-16761,16763-16935,16964,16967,16974,16980-16981,17050,17061,17397-17414,17433-17434,17437-17452,17524-17536,17544-17553,17672-17677,17683-17699,17716-17725,18046,18048,18050-18051,18056,18058-18059,18063,18065-18067,18069,18077,18079-18081,18083,18090,18092,18097,18124,18126,18129-18146,18148-18161,18165,18173-18174,18179,18182-18188,18193-18196,18204-18210,18215,18220-18230,18240-18254,18257-18260,18265,18271,18273-18275,18286-18297,18301,18311,18313-18320,18322,18345-18363,18373-18382,18412-18415,18501-18510,18546,18553,18698,18700-18701,18809,18820,18831,18835,18837-18838,18840-18841,18846-18848,18850,18852,18855-18856,18867,18869-18872,18874-18877,18879,18881-18882,18884-18885,18887,18889-18898,18901,18903,18906-18907,18909,18913-18920,18922-18945,18947-18949,18951,18953,18972,18975,18981-19017,19022,19024,19030-19031,19036-19037,19042,19044,19059,19061-19062,19066,19072,19076-19077,19079,19087-19088,19115,19121,19158,19161-19162,19166,19171,19176,19178,19182,19188-19189,19203,19205,19223,19232,19234,19240,19243-19244,19252,19260,19264,19267-19269,19273,19278,19296,19298-19300,19313-19314,19318,19324-19327,19333-19334,19371,19376,19378,19382-19383,19389,19392-19393,19425,19550,19556,19562,19568,19574,19580,19586,19592,19598,19604,19610,19616,19622,19628,19634,19640,19646,19652,19658,19667-19669,19672,19675,19678,19681,19684,19687,19690,19693,19696,19699,19702,19705,19708,19711,19714,19717,19719-19721,19724,19727,19864-19865,19867-19868,19870-19871,19873-19874,19876-19941,19990,19993,19999,20001,20016-20019,20022-20023,21044-21045,21221,21230-21233,21613,21615,21617,21620,21624-21627,21641,21643,21647,21651,21661-21662,21671,21675,21682,21684,21734,21744,21832-21833,21848,21850-21854,21857,21859-21860,21865-21866,21871-21872,21875,21877-21878,21881,22019,22053,22057,22062,22064-22066,22070,22072-22073,22075,22077-22078,22085-22086,22097,22099-22101,22105,22107-22110,22112-22114,22119,22123-22124,22150,22154-22155,22157,22159-22160,22170,22174-22176,22179,22182-22183,22187-22188,22198-22200,22209,22211,22213-22214,22218,22222,22224-22226,22228,22233,22235,22238,22242,22247-22248,22258,22261-22263,22266,22268,22270,22291-22311,22321,22323,22325,22343,22347,22349,22352,22355,22358,22361,22364,22376-22377,22384,22388-22389,22393,22464,22466-22467,22476,22611,22614-22616,22620-22622,22628-22629,22634,22636-22638,22641,22647,22649,22659-22721,22743-22835,22838,22840,22842-22844,22846,22853,22856-22857,22860,22863,22865-22867,22869,22878,22880,22882,22888,22897,22899,22901,22905,22907,22916,22918,22920-22938,22944,22954,22956,22958-22977,22983,22993,22995,22997,23002,23012,23014,23016,23043,23050-23054,23056,23063-23067,23069,23076-23080,23084,23086,23088,23090,23098,23100,23107,23109,23111-23112,23119,23121-23122,23132,23148-23149,23164-23165,23191,23199,23201-23210,23212,23223-23224,23227,23229-23231,23445,23507-23509,23526-23538,23549-23558,23562,23566-23569,23697-23702,23754,23774,23778,23783,23947-23948,23958-23961,23964,23966-23968,23970,24040-24041,24048,24290,24305,24313,24333,24387,24536-24549,24604,24606,24874,24886-24894,25323,25482,25610-25613,25638-25644,25851-25852,25855,25860,25866-25867,26013,26023,26026,26036,26038,26049,26052,26055,26057-26060,26066-26071,26073-26074,26081,26083-26085,26087,26089-26091,26096,26100,26103-26107,26109,26113-26120,26122,26138-26145,26149,26151-26152,26154-26156,26164,26182-26192,26201,26237,26239-26254,26263-26269,26282-26294,26298,26301-26306,26310-26312,26314-26315,26319,26323-26325,26327,26329,26331-26336,26340,26342-26351,26356,26358-26364,26367,26369,26372-26378,26387,26390,26405-26431,26444-26452,26460-26469,26477,26481,26499-26509,26517,26519-26528,26530,26534,26609,26685,26689,26691-26692,26780,26785,26798-26799,26877,26882,26887-26888,26911-26913,26922,27962,27967,27975,27980,28003,28021-28022,28033-28034,28055,28057,28059,28064-28065,28067,28071,28074,28078,28080,28082,28087-28088,28090,28094,28097,28100,28102,28104,28109-28110,28112,28116,28119,28131,28137-28140,28148-28149,28257,28294,28309,28321,28345,28350,28375-28376,28426,28431,28434,28436,28438,28440-28448,28457,28465,28472,28478,28483-28484,28491,28493-28496,28501,28503,28682,28684-28685,28753-28799,28802-28803,29010,29012,29014,29235,29239,29241,29244,29277-29283,29328,29508-29509,29512-29513,29516-29517,29520-29535,29759,30025,30029,30031,30037,30043,30047,30104,30111,30205-30206,30277,30279,30327,30657,30719,30732-30735,30808-30809,30850-30853,30870,30872,30879-30909,30919,30926,30930,30936,30947,30949-30954,31015,31031,31064,31067-31069,31085,31088,31090,31095-31096,31127,31140,31144-31145,31150-31151,31215,31225-31228,31230,31235-31260,31276,31395,31402-31403,31422,31424,31428,31441,31444,31450-31451,31455-31458,31460,31462-31473,31475,31478-31479,31481-31482,31484-31486,31488,31493,31495-31496,31500,31509,31518,31527,31536,31538-31541,31545-31571,31573,31576,31587,31592-31593,31596,31599,31602,31613,31618-31619,31622,31625,31628,31639,31644-31645,31648,31674,31690,31695,31700-31701,31709,31715-31716,31718,31721,31723-31724,31828-31835,32003
+clients/packages/client/src/v1.ts
+  ai_agent 2650-2671,13781-13785,13801-13805,13946-13950,18155-18160,18170-18171,33705-33714,34052-34066,35163-35172,35733-35737,36589-36595,40657-40667,56298-56337
+clients/apps/web/src/app/(main)/dashboard/[organization]/(header)/settings/members/MembersPage.tsx
+  ai_agent 16,243
+server/polar/feedback/schemas.py
+  ai_agent 12
+server/tests/organization/test_repository.py
+  ai_agent 306-375
+lambda/render-audit-log/pyproject.toml
+  ai_agent 6,14
+server/tests/subscription/test_endpoints.py
+  ai_agent 1622,1629,1642-1646
+clients/apps/web/src/components/Feedback/QuestionFlow.tsx
+  ai_agent 22,93,219
+server/polar/authz/policies/members.py
+  ai_agent 1,12,26
+server/tests/authz/test_endpoints.py
+  ai_agent 109-124
+clients/adapters/adapter-utils/src/member/member.ts
+  s_ca7794c912fe7d::t_328f9f7357cbd2 1-8
+clients/adapters/nuxt/CHANGELOG.md
+  s_ca7794c912fe7d::t_328f9f7357cbd2 3-13
+lambda/image-resizer/uv.lock
+  ai_agent 75,82,84,107,114,116
+server/polar/catalog_migration/service.py
+  ai_agent 19,60,84,180,202
+clients/apps/web/src/app/(main)/oauth2/authorize/components/CreateOrganizationForm.tsx
+  ai_agent 30,32
+server/tests/benefit/strategies/test_meter_credit.py
+  ai_agent 12,23,552-625
+docs/features/usage-based-billing/monitor-dashboard.mdx
+  ai_agent 1-112
+clients/apps/web/src/components/Charts/GenericChart.tsx
+  ai_agent 93-94,147-148,304,312-315,317,366,447,470,532,539-540
+server/polar/organization/auth.py
+  ai_agent 6,12,19,36-47,49-50,54,58
+server/polar/order/repository.py
+  ai_agent 28,56,333,347,561-562,566
+clients/packages/oxlint-config/anti-slop-effect/rules/prefer-tagged-error-handling.ts
+  s_ca7794c912fe7d::t_329f474fd84abc 3-4,31-34,40-42,57-58,61-62,65-77
+server/tests/benefit/grant/test_service.py
+  ai_agent 2983-2988
+server/polar/refund/auth.py
+  ai_agent 6,10,17,23,29
+server/polar/declarative_config/auth.py
+  ai_agent 8,21,23-25,29,31-33,37,40-41
+clients/apps/app/app/(authenticated)/onboarding/index.tsx
+  s_ca7794c912fe7d::t_328f9f7357cbd2 27-29
+clients/apps/web/src/components/Metrics/shareChartImage.ts
+  ai_agent 1-39
+clients/apps/web/src/components/Metrics/MetricChart.tsx
+  ai_agent 23-24,42-43,127-128
+docs/openapi/2026-10.openapi.json
+  ai_agent 414,672,779,855,5152,5236,5337,5462,5563,5663,5787,5887,5988,6088,6215,6347,6641,6722,6824,6932,7695,7783,7884,8063,8183,8488,8577,8678,8810,8919,9037,9248,9363,9489,9607,9726,9821,9916,9994,10412,10492,10719,10817,10919,11064,11166,11265,11369,11517,11704,11832,12072,12177,13035,13100,13282,13368,13471,13599,13689,14403,14489,14592,14711,15544,15816,15903,16005,16153,16253,16380,16584,16902,17006,17212,17310,17409,17728,17832,17974,18061,18162,18288,18377,18474,18727,18828,19063,19262,19347,19452,19571,19661,19754,19920,20000,20110,20220,20318,20413,20530,20625,20722,21062,21148,21251,21375,21465,21747,21850,22022,22141,22320,22448,22560,22700,22800,22922,23072,23182
+server/polar/benefit/strategies/discord/service.py
+  ai_agent 17,148,215
+server/tests/customer_portal/endpoints/test_organization.py
+  ai_agent 1-2,5,7,35-90
+server/tests/declarative_config/test_service.py
+  ai_agent 1376,3452-3463,6186-6191
+server/tests/outpost/test_endpoints.py
+  ai_agent 20,867-887
+docs/features/usage-based-billing/meters.mdx
+  ai_agent 88-89,220-221,231-234
+server/polar/subscription/export.py
+  ai_agent 16,164
+server/polar/metrics/auth.py
+  ai_agent 6,11,13-15,19,21-23
+server/polar/merchant_migration/auth.py
+  ai_agent 6,11,14,19,22
+lambda/planetscale-audit-log/pyproject.toml
+  ai_agent 6,14
+server/tests/benefit/strategies/test_github_repository.py
+  ai_agent 4-5,7-11,18-22,126-172
+server/polar/customer_meter/auth.py
+  ai_agent 8,15,22,26,30
+server/polar/subscription/endpoints.py
+  ai_agent 545-547
+server/polar/license_key/endpoints.py
+  ai_agent 252
+server/polar/merchant_migration/service.py
+  ai_agent 39,636,648,666,813,957,995,1132,1196,1386,1402,1418,1486,1557,2015,2024,2506,2542,2563,2634,2849,2965
+server/polar/payment/service.py
+  ai_agent 15,40,101
+server/polar/models/organization.py
+  ai_agent 2,567-569,625-630,830-833,1167-1186
+server/polar/product/service.py
+  ai_agent 46,114,210,227,360,498,724,827,850
+server/polar/benefit/strategies/meter_credit/properties.py
+  ai_agent 1-2,10
+server/tests/webhooks/test_tasks.py
+  ai_agent 7,9,23,26,29-30,166-372
+server/polar/oauth2/grants/token_exchange.py
+  ai_agent 4,19-23,25,33,129,131,140,163-164,167-188,191-192,201-228,233,235-236
+clients/apps/web/src/app/(checkout)/checkout/[clientSecret]/StripeEarlyInit.tsx
+  s_ca7794c912fe7d::t_328f9f7357cbd2 1-34
+server/tests/benefit/test_service.py
+  ai_agent 34,61,905-949
+server/tests/organization/test_service.py
+  ai_agent 21,36,1004-1155
+server/polar/subscription/service.py
+  ai_agent 104,642,768,789,2082-2084,2370,3458,3467,3742,3744-3751,3768
+server/polar/catalog/auth.py
+  ai_agent 6,11,13-15,19,22,27,30
+server/polar/authz/policies/__init__.py
+  ai_agent 5,9,28,35-36,43
+server/polar/member/auth.py
+  ai_agent 8,16,18-20,26,28-30
+server/polar/models/oauth2_token.py
+  ai_agent 5,15,39-45
+clients/apps/web/src/app/(main)/(website)/(landing)/company/TeamCarousel.tsx
+  s_ca7794c912fe7d::t_328f9f7357cbd2 6
+server/emails/package.json
+  ai_agent 22,25-27,29,31,34
+server/polar/integrations/slack/auth.py
+  ai_agent 6,11,14,19,22
+server/tests/fixtures/auth.py
+  ai_agent 19,53-60,67,125
+server/polar/benefit/strategies/downloadables/service.py
+  ai_agent 15,132,152
+clients/apps/web/src/components/Feedback/FeedbackModal.tsx
+  ai_agent 76
+docs/features/usage-based-billing/monitor-application.mdx
+  ai_agent 1-213
+server/polar/benefit/service.py
+  ai_agent 25,46,126,145,270,357-361,387
+server/polar/declarative_config/schemas.py
+  ai_agent 182-188,1086
+docs/openapi/2026-04.openapi.json
+  ai_agent 414,672,779,855,5152,5236,5337,5462,5563,5663,5787,5887,5988,6088,6215,6347,6641,6722,6824,6932,7695,7783,7884,8063,8183,8488,8577,8678,8810,8919,9037,9248,9363,9489,9607,9726,9821,9916,9994,10412,10492,10719,10817,10919,11064,11166,11265,11369,11517,11704,11832,12072,12177,13035,13100,13282,13368,13471,13599,13689,14403,14489,14592,14711,15544,15816,15903,16005,16153,16253,16380,16584,16902,17006,17212,17310,17409,17728,17832,17974,18061,18162,18288,18377,18474,18727,18828,19063,19262,19347,19452,19571,19661,19754,19920,20000,20110,20220,20318,20413,20530,20625,20722,21062,21148,21251,21375,21465,21747,21850,22022,22141,22320,22448,22560,22700,22800,22922,23072,23182
+server/polar/wallet/auth.py
+  ai_agent 6,11,13-15
+clients/adapters/nextjs/README.md
+  s_ca7794c912fe7d::t_328f9f7357cbd2 70-71
+server/polar/oauth2/userinfo.py
+  ai_agent 7-13,29
+server/polar/benefit/grant/service.py
+  ai_agent 34,78,210,238,319,509,930-935,966
+server/polar/integrations/plain/service.py
+  ai_agent 103-104,1495-1503,1508-1509
+server/polar/customer_portal/service/organization.py
+  ai_agent 1,34-68
+clients/packages/oxlint-config/anti-slop-effect/rules/no-manual-tag-comparison.test.ts
+  s_ca7794c912fe7d::t_329f474fd84abc 5-6,12-13,24-27,32-34
+server/polar/customer_session/service.py
+  ai_agent 21,49,66
+clients/apps/web/src/components/Benefit/BenefitDetailCells.tsx
+  ai_agent 221,247-249
+clients/adapters/nuxt/package.json
+  s_ca7794c912fe7d::t_328f9f7357cbd2 3,54,56,59,62
+server/polar/oauth2/grants/web.py
+  ai_agent 72
+server/polar/discount/auth.py
+  ai_agent 8,16,19,26,29
+server/polar/custom_field/auth.py
+  ai_agent 8,16,19,26,29
+clients/packages/oxlint-config/anti-slop-effect/shared/tagged-values.ts
+  s_ca7794c912fe7d::t_329f474fd84abc 3-4,13-25,42-43,45-46,53,55-57,59-63,70,72-73,77-98,124-132
+docs/docs.json
+  ai_agent 146,149,151,155-164,3677-3728
+clients/adapters/tanstack-start/src/customerPortal/customerPortal.test.ts
+  s_ca7794c912fe7d::t_328f9f7357cbd2 45-67
+clients/packages/oxlint-config/anti-slop-effect/rules/no-static-effect-service-forwarders.test.ts
+  s_ca7794c912fe7d::t_329f474fd84abc 21-28,59-67,140-143
+server/polar/merchant_migration/importer.py
+  ai_agent 30,398
+server/polar/benefit/strategies/slack_shared_channel/service.py
+  ai_agent 18,223,306
+server/polar/meter/service.py
+  ai_agent 58,114,174,191,218,239,340
+server/polar/organization/schemas.py
+  ai_agent 148-154,672-677,788-809,1152-1153
+server/polar/oauth2/sub_type.py
+  ai_agent 13,20,26-30,37,56-61,86-90,92-93,100-101,111,118-119
+clients/adapters/better-auth/package.json
+  s_ca7794c912fe7d::t_328f9f7357cbd2 3
+server/polar/dispute/service.py
+  ai_agent 30,104,140
+lambda/render-audit-log/uv.lock
+  ai_agent 75,82,84,89,95,97,110,117,119,892,896
+clients/packages/checkout/src/components/CheckoutForm.tsx
+  ai_agent 888,899,906-911
+server/polar/organization/legacy_schemas.py
+  ai_agent 6,10
+server/tests/fixtures/random_objects.py
+  ai_agent 301
+clients/apps/web/src/components/Feedback/constants.ts
+  ai_agent 1-2
+server/polar/event/auth.py
+  ai_agent 10,15,24,26,33,36,43,45-47,52-56,65
+server/tests/event/test_endpoints.py
+  ai_agent 9,41-44,407-451
+clients/apps/orbit/src/generated/icon-usage.json
+  s_ca7794c912fe7d::t_328f9f7357cbd2 11,35-38,52,54-57,88,90,101-105,190,218,583,587-589,768,1055,1381
+server/polar/file/auth.py
+  ai_agent 6,14,16-18,24,26-28
+server/polar/support_case/auth.py
+  ai_agent 6,11,14
+server/polar/catalog/service.py
+  ai_agent 38,362,391,446,520,536,571,1051
+clients/apps/web/src/components/Metrics/ShareChartModal.tsx
+  ai_agent 4-5,9-15,35-41,54,65-75,78-80,82-85,87-88,90-94,97-99,101-108,110-112,114,116-118,120-121,123-127,134,137,144,167-168,176-182,185-190
+docs/features/usage-based-billing/introduction.mdx
+  ai_agent 1-48
+clients/packages/oxlint-config/anti-slop-effect/rules/stream-large-files.test.ts
+  s_ca7794c912fe7d::t_329f474fd84abc 26,50
+server/migrations/versions/2026-12-11-0826_let_a_federation_policy_and_an_oauth2_.py
+  ai_agent 1-105
+server/polar/custom_field/service.py
+  ai_agent 20-27,40,65,118,131,175,258,293,302
+clients/apps/web/package.json
+  s_ca7794c912fe7d::t_328f9f7357cbd2 71,114-115
+server/polar/dispute/auth.py
+  ai_agent 6,11,13-15,19,21-23
+server/polar/authz/types.py
+  ai_agent 5,17-21
+clients/packages/cli/src/utils/billing-config/describe.ts
+  ai_agent 303
+clients/apps/web/src/components/Feedback/FeedbackForm.tsx
+  ai_agent 21
+clients/adapters/nextjs/src/customerPortal/customerPortal.test.ts
+  s_ca7794c912fe7d::t_328f9f7357cbd2 125-165
+clients/pnpm-workspace.yaml
+  ai_agent 92
+server/polar/merchant_migration/repository.py
+  ai_agent 31-38,55,164,167
+server/polar/product/auth.py
+  ai_agent 6,14,17,24,27
+clients/apps/web/src/utils/stripe.test.ts
+  ai_agent 1-60
+clients/apps/orbit/src/app/foundations/icons/page.tsx
+  s_ca7794c912fe7d::t_328f9f7357cbd2 22
+clients/apps/web/src/utils/customerPortal.ts
+  ai_agent 35-47
+clients/adapters/tanstack-start/README.md
+  s_ca7794c912fe7d::t_328f9f7357cbd2 81-82
+clients/adapters/nextjs/CHANGELOG.md
+  s_ca7794c912fe7d::t_328f9f7357cbd2 3-13
+docs/features/usage-based-billing/credits.mdx
+  ai_agent 33,43,117-122,265-266
+server/polar/authz/dependencies.py
+  ai_agent 17,33,74,88,91,106,120,157,170,206
+server/polar/checkout_link/auth.py
+  ai_agent 8,16,19,26,29
+server/polar/metrics/service.py
+  ai_agent 26,116,134,149,175,188,199,396,476,495,515
+server/tests/oauth2/grants/test_token_exchange.py
+  ai_agent 16,69-83,89,388-601
+clients/apps/web/src/components/Metrics/MetricChartBox.tsx
+  ai_agent 46-47,82-83,357-358
+server/tests/test_rate_limit.py
+  ai_agent 1-2,4,8,38-43,68,117,127-128,147,150,198-202,204-207,258-259,276-281,300,308,310-313
+clients/packages/oxlint-config/anti-slop-effect/rules/require-cause-when-narrowing.ts
+  s_ca7794c912fe7d::t_329f474fd84abc 12,174-182,223,229
+clients/package.json
+  ai_agent 22,26,31
+server/polar/file/service.py
+  ai_agent 18,52,81
+server/tests/backoffice/organizations_v2/test_endpoints.py
+  ai_agent 26,707,736,773-859
+server/polar/tax/auth.py
+  ai_agent 6,11,13
+server/polar/order/export.py
+  ai_agent 16,126
+server/polar/tax/service.py
+  ai_agent 5,21,57,86
+docs/features/usage-based-billing/event-ingestion.mdx
+  ai_agent 6,83,214,216-217,219,221,223-224,226,228,230,243-244
+server/tests/e2e/lifecycle/test_move_subscription_to_team_customer.py
+  ai_agent 1-404
+server/polar/event_type/auth.py
+  ai_agent 8,16,18-20,24,26-28
+server/polar/support_case/service.py
+  ai_agent 11,62,77
+server/polar/organization/endpoints.py
+  ai_agent 145,154,282-305,464
+server/polar/authz/policies/finance.py
+  ai_agent 1,12,26
+clients/adapters/nextjs/package.json
+  s_ca7794c912fe7d::t_328f9f7357cbd2 3
+clients/packages/oxlint-config/anti-slop-effect/rules/prefer-effect-match.test.ts
+  s_ca7794c912fe7d::t_329f474fd84abc 10-15,23-47
+clients/adapters/nuxt/test/customerPortalHandler.test.ts
+  s_ca7794c912fe7d::t_328f9f7357cbd2 1-52
+server/polar/kit/http.py
+  ai_agent 2,34,37-40,313
+server/tests/kit/test_http.py
+  ai_agent 516-520
+clients/apps/web/src/components/Metrics/useShareChartImage.ts
+  ai_agent 1-111
+clients/adapters/tanstack-start/package.json
+  s_ca7794c912fe7d::t_328f9f7357cbd2 3,46
+server/polar/meter/auth.py
+  ai_agent 8,16,18-20,26,28-30
+server/tests/checkout/test_endpoints.py
+  ai_agent 1744
+server/polar/federation_policy/repository.py
+  ai_agent 4,12,40-52,59-60,62-67,70,72,74-117,119,121
+server/polar/subscription/update.py
+  ai_agent 31,78,136,384
+server/polar/outpost/endpoints.py
+  ai_agent 14,32,43,59,63,69,75,82,87,98,105,110,114,125,129
+server/polar/license_key/repository.py
+  ai_agent 6,22,43-47,51-52,54-55,111-127
+server/tests/oauth2/service/test_oauth2_token.py
+  ai_agent 14,246-267
+server/polar/outpost/auth.py
+  ai_agent 6-7,9-11,13-14,17-18,22-42
+docs/openapi/2027-01.openapi.json
+  ai_agent 414,672,779,865,5378,5462,5563,5688,5789,5889,6013,6113,6214,6314,6441,6573,6935,7016,7118,7226,8037,8146,8247,8426,8546,8951,9050,9151,9283,9392,9510,9721,9836,9972,10090,10209,10304,10399,10477,10943,11047,11304,11402,11504,11649,11751,11850,11954,12102,12186,12192,12196,12290,12426,12530,12635,12745,13015,13120,13239,13356,14244,14309,14491,14577,14680,14808,14898,15686,15772,15882,16000,16119,16952,17298,17395,17498,17646,17746,17873,18077,18395,18499,18705,18803,18902,19221,19325,19491,19578,19679,19805,19894,19991,20244,20345,20446,20789,20921,21016,21208,21293,21398,21517,21607,21710,21876,21956,22066,22176,22274,22369,22486,22581,22678,22951,23081,23205,23344,23600,23686,23789,23913,24003,24285,24388,24560,24679,24858,24986,25098,25238,25338,25460,25610,25720,69633-69657,69713-69714,70018-70044,70047-70049,70440
+server/polar/subscription/auth.py
+  ai_agent 6,14,17,25,28
+server/polar/rate_limit.py
+  ai_agent 1,16-34,111,223
+server/polar/refund/service.py
+  ai_agent 32,134,191
+clients/packages/oxlint-config/anti-slop-effect/rules/no-manual-effect-error-tag.test.ts
+  s_ca7794c912fe7d::t_329f474fd84abc 5-6,10-15,19-31,35,39
+clients/adapters/tanstack-start/src/customerPortal/customerPortal.ts
+  s_ca7794c912fe7d::t_328f9f7357cbd2 2,6,11,17-18,35-37,41-42
+server/polar/checkout/auth.py
+  ai_agent 8,16,19,24,27
+server/emails/src/types/openapi.ts
+  ai_agent 955-958,2363-2372
+server/polar/authz/policies/organization.py
+  ai_agent 1,12
+server/migrations/versions/2026-12-10-1713_add_gin_index_on_organizations_slug_.py
+  ai_agent 1-56
+server/polar/discount/service.py
+  ai_agent 12-19,44,85,127,140,242,373,621,625
+server/emails/pnpm-lock.yaml
+  ai_agent 189-190,193-194,196-197,199-200,203,208-209,214-215,217-218,686-687,692-693,698-699,704-705,710-711,716-717,722-723,728-729,735-736,742-743,749-750,756-757,763-764,770-771,777-778,784-785,790-791,796-797,802-803,808-809,814-815,820-821,826-827,832-833,838-839,844-845,850-851,857-858,864-865,871-872,878-879,885-886,892-893,899-900,906-907,912-913,918-919,924-925,940-941,1078-1079,1086-1087,1220-1221,1794-1795,1810-1811,1904-1905,2601,2604,2607,2610,2613,2616,2619,2622,2625,2628,2631,2634,2637,2640,2643,2646,2649,2652,2655,2658,2661,2664,2667,2670,2673,2676,2679,2682,2685,2688,2691,2694,2697,2700,2703,2706,2709,2712,2728,2732,2842,2844,2848,2850,2852,2858,2937,3198,3414,3433,3469,3473-3493,3495-3513,3597,3707,3738
+server/polar/checkout/service.py
+  ai_agent 90,310,374,410,1944,2048,2127,2139,2290
+server/polar/benefit/strategies/github_repository/service.py
+  ai_agent 20,189,271,326-339,344
+clients/apps/web/src/utils/customerPortal.test.ts
+  ai_agent 2-6,53-62
+clients/apps/web/src/components/Feedback/EscalationCard.tsx
+  ai_agent 17-18,24,38,68-96
+clients/adapters/tanstack-start/CHANGELOG.md
+  s_ca7794c912fe7d::t_328f9f7357cbd2 3-13
+server/polar/organization/repository.py
+  ai_agent 232-233,238-271,422,424-429
+server/polar/benefit/strategies/custom/service.py
+  ai_agent 4,46,57
+server/scripts/move_subscription_to_team_customer.py
+  ai_agent 1-652
+server/polar/order/auth.py
+  ai_agent 13,21,23-25,31,33-35,44
+server/polar/mcp_event/service.py
+  ai_agent 19,49,96,119
+server/polar/checkout_link/service.py
+  ai_agent 31,56,114,134,197,299,311,385
+sdk/generator/pyproject.toml
+  ai_agent 18
+server/polar/benefit/strategies/meter_credit/service.py
+  ai_agent 3,14,16-20,46-51,56,88,111-116,121,132,190-225
+docs/concepts/usage.mdx
+  ai_agent 89-90,93-94
+server/polar/license_key/service.py
+  ai_agent 2,8,29,56-72,92,125,148-150,411,415-419,482
+server/polar/benefit/strategies/license_keys/service.py
+  ai_agent 9,85,121
+server/uv.lock
+  ai_agent 5-6,333,335,337,472,474,476,512,519,521,550,557,559,848-920,1002,1007-1063,1229,1241,1243,1745,1751,1753,1780,1788,1790,1807,1816,1818,2082-2142,2145,2157,2159,3256,3263,3265,3492,3502,3505,3507,3593,3603,3605,3623,3631,3633,3671,3673,3675,4573,4575,4577,4582-4602,4607,4616,4618
+clients/apps/web/src/app/(checkout)/checkout/[clientSecret]/page.tsx
+  s_ca7794c912fe7d::t_328f9f7357cbd2 18,90-106
+server/polar/backoffice/organizations_v2/forms.py
+  ai_agent 17,47
+server/tests/order/test_endpoints.py
+  ai_agent 50-63
+clients/apps/mcp/package.json
+  s_ca7794c912fe7d::t_328f9f7357cbd2 23,27,29
+server/tests/organization/test_endpoints.py
+  ai_agent 8,19,69-90,319-468,2007-2089,2365-2366
+server/polar/customer_seat/service.py
+  ai_agent 27,595
+server/polar/customer_session/auth.py
+  ai_agent 8,15,18
+sdk/generator/uv.lock
+  ai_agent 123,526,528,530-546
+server/polar/metrics/queries.py
+  ai_agent 28,41,88,101,110,144,338,349,388,435,507,570,675,684,715,747
+clients/apps/web/src/app/(main)/(website)/(landing)/company/TeamFlipbook.tsx
+  s_ca7794c912fe7d::t_328f9f7357cbd2 7
+clients/adapters/better-auth/CHANGELOG.md
+  s_ca7794c912fe7d::t_328f9f7357cbd2 3-9
+server/tests/authz/test_service.py
+  ai_agent 10-17,108-148
+server/polar/event_type/service.py
+  ai_agent 23,32,47,212
+server/tests/license_key/test_endpoints.py
+  ai_agent 19,983,1015-1025
+clients/apps/web/src/app/(checkout)/layout.tsx
+  s_ca7794c912fe7d::t_328f9f7357cbd2 7,46
+clients/apps/web/src/app/(main)/[organization]/portal/layout.tsx
+  ai_agent 5-11,37-46
+clients/packages/ingestion/package.json
+  ai_agent 100,108,112
+server/polar/event/service.py
+  ai_agent 16-22,33-37,60,132,276,328,513,558,653,719,825,897,1013,1051,1135-1137,1460-1488,1494,1511,1539-1543,1580,1590-1594,1632,1642-1646,1682
+server/polar/benefit/strategies/meter_credit/schemas.py
+  ai_agent 8,10,29,40,51
+server/polar/customer_meter/service.py
+  ai_agent 53,116,167,388,522
+server/polar/integrations/stripe/payment.py
+  ai_agent 109-114,116
+clients/adapters/adapter-utils/CHANGELOG.md
+  s_ca7794c912fe7d::t_328f9f7357cbd2 3-8
+clients/apps/web/src/components/Landing/resources/ResourceLayout.tsx
+  ai_agent 3,46
+clients/packages/cli/src/utils/billing-config/sentences.ts
+  ai_agent 262
+server/polar/oauth2/grants/authorization_code.py
+  ai_agent 286
+clients/packages/oxlint-config/anti-slop-effect/rules/stream-large-files.ts
+  s_ca7794c912fe7d::t_329f474fd84abc 76-81
+clients/adapters/nuxt/src/runtime/server/customerPortalHandler.ts
+  s_ca7794c912fe7d::t_328f9f7357cbd2 2,7,12,18-19,39-41,45-46
+clients/packages/oxlint-config/anti-slop-effect/rules/no-manual-tag-comparison.ts
+  s_ca7794c912fe7d::t_329f474fd84abc 3,5-6,24-25,28-29,35-36
+clients/packages/oxlint-config/anti-slop-effect/rules/prefer-tagged-error-handling.test.ts
+  s_ca7794c912fe7d::t_329f474fd84abc 5-6,14-19,23,27,31,35-39
+clients/packages/cli/src/utils/billing-config/describe.test.ts
+  ai_agent 201-208
+server/polar/benefit/strategies/base/service.py
+  ai_agent 5,173,215
+server/polar/order/service.py
+  ai_agent 86,425,537
+clients/packages/oxlint-config/anti-slop-effect/rules/require-cause-when-narrowing.test.ts
+  s_ca7794c912fe7d::t_329f474fd84abc 29-30,63-64,70
+clients/packages/orbit/src/icons/lucide.ts
+  ai_agent 11
+server/polar/organization/service.py
+  ai_agent 21,60,362-376,405-413,427,437-439,455,463-465,513,520-525,527-537,540-542,558-559,567-572,578-580,586-588,592-594,617-644,842-924,2404
+server/polar/customer/service.py
+  ai_agent 49,89,140,177,198,215,236
+lambda/planetscale-audit-log/uv.lock
+  ai_agent 75,82,84,89,95,97,110,117,119,759,763
+clients/apps/web/src/utils/stripe.ts
+  ai_agent 1-13,16-27
+docs/features/usage-based-billing/ingestion-strategies/llm-strategy.mdx
+  ai_agent 431
+clients/apps/web/src/components/Layout/Dashboard/DashboardNavigation.tsx
+  ai_agent 3,93
+server/polar/models/platform.py
+  ai_agent 11-14
+clients/adapters/nuxt/README.md
+  s_ca7794c912fe7d::t_328f9f7357cbd2 110-111
+server/polar/customer_seat/auth.py
+  ai_agent 6,13,15,21,23
+server/tests/integrations/plain/test_service.py
+  ai_agent 217-233
+server/polar/authz/service.py
+  ai_agent 8,12,30,44,55,63-70,73,98
+server/polar/cli/auth.py
+  ai_agent 6,14,16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "7dec0cc9bc5894e7bef14a5e0fc76a95341b420d",
+  "prompts": {},
+  "sessions": {
+    "s_ca7794c912fe7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "af6df790-2fc3-4764-a093-fa1fe8017ac2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Abris Simon <abris96@gmail.com>"
+    }
+  }
+}

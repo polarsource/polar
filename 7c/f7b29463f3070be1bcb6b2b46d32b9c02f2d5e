@@ -1,0 +1,21 @@
+server/tests/openapi.2026-04.json
+  s_e3d5c26231c95c::t_00b874f462f920 1
+server/tests/openapi.2026-10.json
+  s_e3d5c26231c95c::t_00b874f462f920 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7cf7b29463f3070be1bcb6b2b46d32b9c02f2d5e",
+  "prompts": {},
+  "sessions": {
+    "s_e3d5c26231c95c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22b6a-fb38-7f91-a378-055d3732a52e",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

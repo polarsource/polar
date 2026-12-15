@@ -1,0 +1,22 @@
+.github/workflows/test_rust.yaml
+  h_868de2c7aaf22e 1-40
+rust/Cargo.lock
+  h_868de2c7aaf22e 1-7
+rust/Cargo.toml
+  h_868de2c7aaf22e 1-3
+rust/crates/polar-postgres/Cargo.toml
+  h_868de2c7aaf22e 1-5
+rust/crates/polar-postgres/src/lib.rs
+  h_868de2c7aaf22e 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dc86454dee803af2f1f66dbeab136b6e35dff42f",
+  "prompts": {},
+  "humans": {
+    "h_868de2c7aaf22e": {
+      "author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

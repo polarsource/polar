@@ -1,0 +1,29 @@
+rust/crates/polar-redis/Cargo.toml
+  s_dc1e4a96c8a5b5::t_efef1ac4151764 1-5
+  s_10e45645e75067::t_db73356b3aceb4 6-7
+  s_10e45645e75067::t_f5dd137dd3f869 8-10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "912f2adf8226796da0fcf22dff1f5677d5f7c227",
+  "prompts": {},
+  "sessions": {
+    "s_10e45645e75067": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24582-bbfb-7942-a2da-10114e7ec8a8",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_dc1e4a96c8a5b5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24580-45d8-7610-ad8c-50e7841ba621",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

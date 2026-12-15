@@ -1,0 +1,30 @@
+server/tests/test_config.py
+  s_ee91fbae1f7ec7::t_2a80f99dc89c14 91-114
+  s_ee91fbae1f7ec7::t_b05f5409429c9a 8
+server/polar/postgres.py
+  s_ee91fbae1f7ec7::t_381564bf5f96a5 41,62,75
+server/migrations/env.py
+  s_ee91fbae1f7ec7::t_381564bf5f96a5 124,130
+server/polar/config.py
+  s_ee91fbae1f7ec7::t_aff7e6461f9331 25-28
+  s_ee91fbae1f7ec7::t_381564bf5f96a5 8,238,784-788,814-818
+  s_ee91fbae1f7ec7::t_cfb2e5fca56797 819
+server/scripts/helper.py
+  s_ee91fbae1f7ec7::t_381564bf5f96a5 70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e91c9b268081a054134502b97f989c4f93213341",
+  "prompts": {},
+  "sessions": {
+    "s_ee91fbae1f7ec7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bff58490-d2b7-4413-8be0-91366d0a4383",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

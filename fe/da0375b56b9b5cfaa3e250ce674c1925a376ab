@@ -1,0 +1,23 @@
+server/polar/logfire.py
+  s_ee91fbae1f7ec7::t_ebd75fc5b4eda8 8,38,42-43
+  s_ee91fbae1f7ec7::t_518b7edb8f2ff9 44
+server/tests/test_logfire.py
+  s_ee91fbae1f7ec7::t_9dfc82db97eaed 1,3-10,12-16
+  s_ee91fbae1f7ec7::t_cddf5c08643e01 2,11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "feda0375b56b9b5cfaa3e250ce674c1925a376ab",
+  "prompts": {},
+  "sessions": {
+    "s_ee91fbae1f7ec7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bff58490-d2b7-4413-8be0-91366d0a4383",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

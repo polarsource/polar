@@ -1,0 +1,273 @@
+clients/apps/app/auth/refreshMiddleware.test.ts
+  s_68d843b3738bad::t_b1f3fe1dca23b8 55
+clients/apps/web/instrumentation-client.ts
+  s_68d843b3738bad::t_b1f3fe1dca23b8 6,13,89
+.agents/skills/docs-writing/SKILL.md
+  s_68d843b3738bad::t_b1f3fe1dca23b8 175,182-183
+clients/apps/web/sentry.server.config.ts
+  s_68d843b3738bad::t_b1f3fe1dca23b8 6,13,23
+clients/.changeset/checkout-dependency-majors.md
+  s_68d843b3738bad::t_b1f3fe1dca23b8 1-5
+clients/apps/web/next.config.mjs
+  s_68d843b3738bad::t_b1f3fe1dca23b8 3,600-602,608-610
+clients/apps/web/package.json
+  s_68d843b3738bad::t_b1f3fe1dca23b8 38-39,51-52,72,77,80,96,98,101,103,114
+clients/apps/web/sentry.edge.config.ts
+  s_68d843b3738bad::t_b1f3fe1dca23b8 7,13
+server/polar/checkout/service.py
+  s_68d843b3738bad::t_162f8682a430ff 58-60,62-66,1320-1321,1323-1325,1438-1444,1461-1464,1501,1507-1512,1539-1542,1545,1547-1568,1635-1639,1767-1772
+clients/apps/web/src/components/Checkout/CheckoutConfirmation.test.tsx
+  s_68d843b3738bad::t_2c40c83b1777ee 62-79
+clients/apps/web/src/components/Checkout/CheckoutConfirmation.tsx
+  s_68d843b3738bad::t_b34686252fdfb0 132-134,209-213,225-226
+clients/apps/web/src/components/Events/EventSearch.tsx
+  s_68d843b3738bad::t_4408d545f4a4db 378-385,409-418
+clients/apps/web/src/components/FileUpload/index.ts
+  s_68d843b3738bad::t_dc9ed5db9f9ebc 175
+clients/apps/web/src/components/Metrics/CancellationsDistributionChart.tsx
+  s_68d843b3738bad::t_77a2b4f5a2b6e1 63-69,71-77
+clients/apps/web/src/components/Settings/OrganizationEmbedSettings.tsx
+  s_68d843b3738bad::t_f431451910ad68 2,4,13,32-34,36,44-47,50-58,60,65-66,69,71-74,144,162,172
+clients/apps/web/src/components/Shared/EntityLinkMenu.tsx
+  s_68d843b3738bad::t_f21d25fa30ee61 63-77
+clients/apps/web/src/hooks/queries/org.ts
+  s_68d843b3738bad::t_4f27b9603de922 325-354
+clients/apps/web/src/styles/globals.css
+  s_68d843b3738bad::t_5b69604b8982bf 196,200,206
+clients/apps/web/src/utils/aiTelemetry.ts
+  s_68d843b3738bad::t_185a5c3900a73b 3,43
+clients/apps/web/src/utils/sentry.ts
+  s_68d843b3738bad::t_47b8c459b1e102 1-20
+clients/apps/web/vitest.config.ts
+  s_68d843b3738bad::t_881d1734f1f661 1,56-62
+clients/apps/web/vitest.setup.ts
+  s_68d843b3738bad::t_107d555c9e14ad 43
+clients/knip.json
+  s_68d843b3738bad::t_4d9ae80c440397 2
+clients/package.json
+  s_68d843b3738bad::t_87ce009ca4213f 25,27
+clients/packages/checkout/package.json
+  s_68d843b3738bad::t_20289f6e76ad71 86,90,93
+clients/packages/checkout/src/components/CheckoutForm.tsx
+  s_68d843b3738bad::t_1194b450b47602 751
+clients/packages/checkout/src/components/CheckoutPricing.tsx
+  s_68d843b3738bad::t_3d6b01ece5eaf4 65-66
+clients/packages/checkout/src/components/ui/Input.tsx
+  s_68d843b3738bad::t_6146e3acb3da26 30,35
+clients/packages/checkout/src/components/ui/Select.tsx
+  s_68d843b3738bad::t_0aebeb7526ddac 134,187
+clients/packages/checkout/src/dist-esm.test.ts
+  s_68d843b3738bad::t_2fb2540b43bcfa 18-19,40
+clients/packages/checkout/vitest.config.ts
+  s_68d843b3738bad::t_d63645a2e82ec4 1-2,25
+clients/packages/cli/CHANGELOG.md
+  s_68d843b3738bad::t_a5a714a48f4c8c 3-19
+clients/packages/cli/package.json
+  s_68d843b3738bad::t_6a6f5e35bcdb4a 4,47,57
+clients/packages/cli/src/commands/agent/setup.ts
+  s_68d843b3738bad::t_01e56d5744bfdd 110-113
+clients/packages/cli/src/services/agent-setup/plugins.ts
+  s_68d843b3738bad::t_cf44fed94aa113 199-204
+clients/packages/cli/src/services/billing-config/api.ts
+  s_68d843b3738bad::t_9058af436b717a 122-134
+clients/packages/cli/src/services/billing-config/languages/language.ts
+  s_68d843b3738bad::t_db2c7f94676194 108
+clients/packages/cli/src/utils/billing-config/entries.ts
+  s_68d843b3738bad::t_203d4491028788 253-257
+clients/packages/cli/src/utils/run.ts
+  s_68d843b3738bad::t_8ecadb5f33007d 36-40
+clients/packages/client/package.json
+  s_68d843b3738bad::t_32249ff1a1547a 38
+clients/packages/client/src/v1.ts
+  s_68d843b3738bad::t_5f82eed3468143 2741-2778,15310-15312,22065,22115-22142,33655-33675,55397-55523
+clients/packages/config/CHANGELOG.md
+  s_68d843b3738bad::t_40f9ea7ebfa4c3 3-8
+clients/packages/config/package.json
+  s_68d843b3738bad::t_32111e1f38ec03 7
+clients/packages/i18n/package.json
+  s_68d843b3738bad::t_6b5b0fe8ee59f7 45
+clients/packages/i18n/src/locales/config/.cache.json
+  s_68d843b3738bad::t_624fadcb6f0810 207-208,415-416,623-624,831-832,1039-1040,1239-1240,1439-1440,1639-1640,1839-1840,2039-2040,2239-2240,2439-2440,2639-2640,2839-2840
+clients/packages/i18n/src/locales/de.ts
+  s_68d843b3738bad::t_c0cf113cbb2cb2 248-249
+clients/packages/i18n/src/locales/en.ts
+  s_68d843b3738bad::t_53fd2107285fed 378-379
+clients/packages/i18n/src/locales/es.ts
+  s_68d843b3738bad::t_569f8bcdb8304a 243-244
+clients/packages/i18n/src/locales/fr.ts
+  s_68d843b3738bad::t_312f80e265e82d 253-254
+clients/packages/i18n/src/locales/hu.ts
+  s_68d843b3738bad::t_827ed4c90eedf5 243-244
+clients/packages/i18n/src/locales/it.ts
+  s_68d843b3738bad::t_725376b4cbf752 245-246
+clients/packages/i18n/src/locales/ja.ts
+  s_68d843b3738bad::t_5b310de31bda7a 248
+clients/packages/i18n/src/locales/ko.ts
+  s_68d843b3738bad::t_b5dccbcac4ec96 240
+clients/packages/i18n/src/locales/nl.ts
+  s_68d843b3738bad::t_1e3177e4788a7a 246-247
+clients/packages/i18n/src/locales/pl.ts
+  s_68d843b3738bad::t_597d9d33d15bc7 254-255
+clients/packages/i18n/src/locales/pt-PT.ts
+  s_68d843b3738bad::t_5ccd8938298297 244-245
+clients/packages/i18n/src/locales/pt.ts
+  s_68d843b3738bad::t_b70498d0e808a4 244-245
+clients/packages/i18n/src/locales/sv.ts
+  s_68d843b3738bad::t_514ffc9795224a 242-243
+clients/packages/i18n/src/locales/tr.ts
+  s_68d843b3738bad::t_83598be0b3961f 246-247
+clients/packages/i18n/src/locales/zh-TW.ts
+  s_68d843b3738bad::t_3f6ba32ddf64a7 243
+clients/packages/ingestion/CHANGELOG.md
+  s_68d843b3738bad::t_5dbdc961955f8f 3-38
+clients/packages/ingestion/package.json
+  s_68d843b3738bad::t_c76c11f80500ca 3
+clients/packages/orbit/src/icons/custom.ts
+  s_68d843b3738bad::t_724ee7c02c18a8 21-32
+clients/packages/polar/CHANGELOG.md
+  s_68d843b3738bad::t_41e361c265da69 3-9
+clients/packages/polar/package.json
+  s_68d843b3738bad::t_8d0a3f20083667 8
+clients/packages/ui/package.json
+  s_68d843b3738bad::t_01db4d233b111d 45
+clients/pnpm-lock.yaml
+  s_68d843b3738bad::t_d43a74aca646d0 192-194,243-245,253-254,256-257,259-260,270-272,286-287,310-311,313-314,319-320,337-338,384-385,390-391,428,453,462,493,499,509,512,518,524,530,552,564,796,843,855,870,877,880,946,955,960-964,985,999-1000,1002-1003,1012,1060,1062-1063,1077-1078,1086-1087,1111,1128-1130,1134-1136,1139,1142,1144-1145,1150-1151,1172,1175,1181,1183-1184,1202,1210-1212,1234-1236,1244-1245,1260,1263,1275,1293,1319-1320,1344-1345,1357,1366,1374-1375,1422,1443,1460-1461,1476,1531,1567,1576,1579,1613,1649,1704-1705,3840-3845,4354-4355,4361-4364,4381-4383,4385,4387-4389,4391,4393-4395,4397,4405-4407,4409,4417-4419,4421,4429-4431,4433,4441-4446,4465-4470,4475-4721,4831-4832,4837-4838,4843-4844,4849-4850,4855-4856,4861-4862,4867-4868,4873-4874,4880-4881,4887-4888,4894-4895,4901-4902,4908-4909,4915-4916,4922-4923,4929-4930,4935-4936,4941-4942,4947-4948,6183-6198,6608-6610,6616-6618,6620-6622,6625,6736-6752,6759-6761,6763-6765,6767-6769,6771-6773,6775,6777,6780-6782,6784-6786,6788,6807-6809,6811-6815,6817-6819,6821-6823,6825-6831,6837-6839,6841-6843,6845-6847,6849-6851,6853-6855,6857-6859,6861-6863,6865-6867,6869-6871,6873-6874,6922-6924,6979-6980,6982-6983,6985-6986,6988-6989,7274-7275,7279,7354-7355,7691-7692,7695-7705,8087-8090,8137-8139,8303-8308,8811-8814,9035-9037,9245-9249,9320-9321,9902-9904,9991-9993,10003-10004,10008,10014-10015,10187-10188,10244-10246,10806-10808,10810,10812,10863-10865,11058-11059,11061,11063-11065,11632-11633,11635-11636,11638-11639,11643,11649-11650,11666-11668,11671-11673,11675-11676,11679-11680,11710-11712,12010-12011,12036-12043,12061-12062,12065-12075,12164-12175,12179-12180,12503-12504,12704-12705,12708,12710-12712,12727-12729,12731-12735,13315-13319,13400-13402,13464-13465,13817-13818,13872-13874,14003-14004,14120-14122,14126-14128,14631-14633,14665-14667,14691-14693,16227,16230,16237,17460,17536-17538,17540-17542,17545-17547,17690,17706,17710,17761,17789,17796,17798,17813,17816,17819,17832,17834,17836,17864,17902,17921,17930,17936,17938,17944,17971,17973-17974,17984,17989,17991,17999-18000,18007-18008,18069,18072-18073,18082,18089,18098,18100-18101,18108-18109,18143,18145,18151,18154-18155,18163,18171,18176-18177,18179,18204,18206,18222,18232,18239-18240,18283,18285,18290,18326,18332-18333,18345,18347-18348,18350,18352-18355,18357,18359-18361,18373,18375-18380,18388,18390-18391,18402,18404-18407,18415-18420,18443-18449,18452-18567,18624,18633,18636,18639,18642,18645,18648,18651,18654,18657,18660,18663,18666,18669,18672,18675,18678,18681,18684,18687,18817,18820,18827,20069-20078,20090,20092,20100,20380,20382-20384,20394,20396-20401,20403,20405,20408-20410,20412,20502-20513,20517,20519,20521,20523,20525,20528-20539,20541,20544,20546-20547,20549,20551,20554-20562,20564,20567-20568,20592,20594-20596,20599-20604,20606-20607,20609,20611-20612,20614,20616-20618,20624,20627-20628,20630,20632-20634,20636,20638,20640-20641,20644,20646-20647,20649,20651,20653,20655-20661,20664,20666,20668,20670,20672,20674,20677,20718,20778,20782-20783,20785-20786,20791,20794,20802,20804,20948,20955,20981,20985,20989,21044,21046,21053,21090,21093,21098,21161,21171,21243,21467,21470-21472,21476,21488,21490,21492-21493,21533,21535,21537-21539,21543-21545,21547,21559,21568,21576,21585,21592,21601,21609,21619,21627,21637,21644,21654,21683,21690,21693,21700,21703,21710,21773,21777,21782,21785,21789,21792,22093-22094,22138,22162,22369-22377,22397,22401,22868-22869,23130,23133-23135,23275-23276,23325,24068,24165,24168-24173,24179,24181-24182,24378,24463,24545,24550,25224,25227-25229,25231,25233-25235,25238-25239,25241-25242,25278,25280-25281,25283,25286,25288-25289,25291-25292,25462,25465-25466,25470,25475,26641,26643,26645,26647,26649,26663,26666-26668,26676,26679,26682,26685,26688-26690,26698,26701,26704,26706,26709-26711,26719,26722,26725,26746,26824,26888,26997,26999,27001,27003-27006,27008-27011,27028,27041,27055,27057-27059,27065,27262,27303-27350,27373,27376,27379-27401,27513-27522,27527,27529,27821,27965,27970-27971,27991,27993-27994,27996-27997,28814-28815,28943,28945-28951,29020,29350,29393,29513,29564,29567,29569,29585,29588,29625,29638,29642,29676-29680,29687-29692,29711,29723,29950,29963,30025,30027,30030,30046-30048,30052,30055,30071-30073,30077,30080,30096-30098,30125,30141,30208,30253,30255-30256,30258-30259
+clients/pnpm-workspace.yaml
+  s_68d843b3738bad::t_d4432f42a50558 31,48,51-53,57,63,71-72,74,80
+docs/agents/mcp-operations.mdx
+  s_68d843b3738bad::t_a14d40c4303fb6 6,27,39-41
+docs/docs.json
+  s_68d843b3738bad::t_6973fb216a5afe 1613-1616
+docs/features/checkout/embed-hosts.mdx
+  s_68d843b3738bad::t_62ebdeaa25d2f0 48-60
+docs/openapi/2026-04.openapi.json
+  s_68d843b3738bad::t_4de227acfb9ff2 69187-69208
+docs/openapi/2026-10.openapi.json
+  s_68d843b3738bad::t_8ccdb75571f85d 69299-69320
+docs/openapi/2027-01.openapi.json
+  s_68d843b3738bad::t_fd400e68350689 12914,12918-13240,40262,50526-50528,50647-50703,71543-71583
+sdk/generator/python/template/polar/outpost/client.py
+  s_68d843b3738bad::t_92469913c196a6 68,841-843
+sdk/generator/python/template/polar/outpost/reducer.py
+  s_68d843b3738bad::t_dafdd36a5840db 44-51
+sdk/generator/python/template/tests/outpost/test_client.py
+  s_68d843b3738bad::t_f0c01567f76ed6 846-874
+sdk/generator/typescript/template/src/outpost/client.test.ts
+  s_68d843b3738bad::t_c5f517ba2421da 574-596
+sdk/generator/typescript/template/src/outpost/client.ts
+  s_68d843b3738bad::t_60141164fdb379 46,737-738
+sdk/generator/typescript/template/src/outpost/reducer.ts
+  s_68d843b3738bad::t_dcd900a4461da4 22-24
+sdk/python/polar/outpost/client.py
+  s_68d843b3738bad::t_e0a9c696125852 68,1200-1202
+sdk/python/polar/outpost/reducer.py
+  s_68d843b3738bad::t_c56f1d6ac6afc6 44-51
+sdk/python/polar/v2027_01/inputs.py
+  s_68d843b3738bad::t_dc28fdf5783c79 669-671,1827-1845,4503
+sdk/python/polar/v2027_01/services/customer_portal/orders.py
+  s_68d843b3738bad::t_64d00889f162df 25,303-312,757-766
+sdk/python/tests/outpost/test_client.py
+  s_68d843b3738bad::t_37e43f8707908e 847-875
+sdk/typescript/src/2027-01/models.ts
+  s_68d843b3738bad::t_26f4fb1f1f675f 7248-7250,11485-11510,25391
+sdk/typescript/src/outpost/client.test.ts
+  s_68d843b3738bad::t_1c27fed0ebbdda 589-611
+sdk/typescript/src/outpost/client.ts
+  s_68d843b3738bad::t_f00b311fa2c85d 46,744-745
+sdk/typescript/src/outpost/reducer.ts
+  s_68d843b3738bad::t_a9bbd71272673c 22-24
+server/migrations/versions/2026-12-02-1200_add_payment_retry_alert_decisions.py
+  s_68d843b3738bad::t_64bf17323967db 1-82
+server/polar/checkout/schemas.py
+  s_68d843b3738bad::t_0e6904b2322384 577-579
+server/polar/customer_portal/repository/payment_method.py
+  s_68d843b3738bad::t_1f842bacea6379 12,28-29
+server/polar/customer_portal/schemas/order.py
+  s_68d843b3738bad::t_204485b12478df 112-122,132
+server/polar/customer_portal/service/customer.py
+  s_68d843b3738bad::t_0e868407e817dc 100-103
+server/polar/customer_portal/service/order.py
+  s_68d843b3738bad::t_590bd7718a3370 26,44,257-263,296-307
+server/polar/customer_portal/service/subscription.py
+  s_68d843b3738bad::t_0fed83a0d5d63c 412-414
+server/polar/integrations/stripe/service.py
+  s_68d843b3738bad::t_39fc342ecbef3e 51-53,381,383,388-396
+server/polar/integrations/stripe/utils.py
+  s_68d843b3738bad::t_6e4ca7c50db932 1-2,21-51
+server/polar/models/__init__.py
+  s_68d843b3738bad::t_1b30d8c389cd6f 100,251
+server/polar/models/payment_method.py
+  s_68d843b3738bad::t_c42315c48aa443 18-20,55-58
+server/polar/models/payment_retry_alert_decision.py
+  s_68d843b3738bad::t_9475dfb9e37c04 1-54
+server/polar/order/service.py
+  s_68d843b3738bad::t_2a366f6e3a2c9b 55,60-63,369-371,1673-1675,1682-1686,2215-2234,2245-2248,2272-2283,2288-2296,2319-2334,2356-2359,2395-2412,2443-2452,2461,2500-2503,2506-2510,2550-2553,2563-2570,2584-2589,2595-2597,2609-2639,2673-2679
+server/polar/organization/endpoints.py
+  s_68d843b3738bad::t_e248dfc807bb1b 127-128,333-397
+server/polar/organization/legacy_schemas.py
+  s_68d843b3738bad::t_f039eae22fc2c0 6,21
+server/polar/organization/schemas.py
+  s_68d843b3738bad::t_c89496bf1c41d5 594-598,678-685
+server/polar/organization/service.py
+  s_68d843b3738bad::t_5d93f7c25f2620 748-813
+server/polar/payment_method/repository.py
+  s_68d843b3738bad::t_e1d12795acf5fe 20,109-113,137,145-146
+server/polar/payment_method/service.py
+  s_68d843b3738bad::t_9b84397d969204 3,19-21,26,117-142,144-154,161-162,169,175,187-193,195,234-246,260-262,357,432-435
+server/tests/checkout/test_service.py
+  s_68d843b3738bad::t_0aa0ed94adcdd4 8141-8228,8245-8338,8395,8416-8418,8448-8469
+server/tests/customer/test_endpoints.py
+  s_68d843b3738bad::t_a46dd8e38006e6 25,1270-1289
+server/tests/customer_portal/endpoints/test_customer.py
+  s_68d843b3738bad::t_da7047506fabda 14,149-184,421-439
+server/tests/customer_portal/endpoints/test_order.py
+  s_68d843b3738bad::t_1972d5aeff9c8f 10-13,20,31,399-667
+server/tests/customer_portal/service/test_subscription.py
+  s_68d843b3738bad::t_f58b5812899f1c 38,771-808
+server/tests/integrations/stripe/test_service.py
+  s_68d843b3738bad::t_84331e5f83695d 131-166
+server/tests/order/test_service.py
+  s_68d843b3738bad::t_f79534e0711f2f 5,39-42,87,4224-4247,6537-6740,7069,7118,7165,7308,9020-9051
+server/tests/organization/test_endpoints.py
+  s_68d843b3738bad::t_a57527d8e10fac 367-391,1394-1551
+server/tests/organization/test_service.py
+  s_68d843b3738bad::t_6b1a31826ef47c 63,824,852-854,877-879
+server/tests/payment_method/test_service.py
+  s_68d843b3738bad::t_edccd2b5454e5c 11-14,18,354-430,711-754
+server/tests/test_openapi.py
+  s_68d843b3738bad::t_91de09915db6a3 146
+terraform/global/production.tf
+  s_68d843b3738bad::t_ba7ff2b2b4e6cf 872-883
+terraform/global/sandbox.tf
+  s_68d843b3738bad::t_dbbb4e8ecfef60 696-707
+terraform/modules/backend_environment/main.tf
+  s_68d843b3738bad::t_b68e7383113659 63-65
+terraform/modules/backend_environment/variables.tf
+  s_68d843b3738bad::t_fcd1da90a3e81a 59
+terraform/modules/render_service/variables.tf
+  s_68d843b3738bad::t_477db0f17643a4 172
+terraform/production/environment.tf
+  s_68d843b3738bad::t_4f7c4ed0ab3e56 68
+terraform/production/variables.tf
+  s_68d843b3738bad::t_fd81d24abe3bec 563-568
+terraform/sandbox/environment.tf
+  s_68d843b3738bad::t_f5aeba00c1cd1b 28
+terraform/sandbox/variables.tf
+  s_68d843b3738bad::t_82debd86315a35 463-468
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e323b1d5fb44147afb1e8dca02c661e2658f20db",
+  "prompts": {},
+  "sessions": {
+    "s_68d843b3738bad": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2362f-81db-7861-8def-d1fabf185956",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

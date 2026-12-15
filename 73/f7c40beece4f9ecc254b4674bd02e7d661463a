@@ -1,0 +1,30 @@
+server/polar/models/federation_policy.py
+  s_4cee75b811a29e::t_6b0f04034fe22e 7,31-33
+  s_4cee75b811a29e::t_2a19814bf3e3e6 3-4,9
+  s_4cee75b811a29e::t_ade17a353b80c6 1-2,5-6,8,10-30,34-41
+server/polar/models/__init__.py
+  s_4cee75b811a29e::t_9b5c7011bbf02e 205
+  s_4cee75b811a29e::t_c8306bdd8cfaa4 51
+server/tests/models/test_federation_policy.py
+  s_4cee75b811a29e::t_386bc009122b8f 1-3,5-13,15-36
+  s_4cee75b811a29e::t_6b0f04034fe22e 4,14
+server/migrations/versions/2026-12-08-0952_add_federation_policies.py
+  s_4cee75b811a29e::t_99df88033323d6 1-33,35-88
+  s_4cee75b811a29e::t_3d8e54597c5720 34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "73f7c40beece4f9ecc254b4674bd02e7d661463a",
+  "prompts": {},
+  "sessions": {
+    "s_4cee75b811a29e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "22632f9d-2769-498e-aae3-ef3650276962",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

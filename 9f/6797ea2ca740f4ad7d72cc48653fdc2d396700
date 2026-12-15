@@ -1,0 +1,25 @@
+server/pyproject.toml
+  s_104cd18e9d1e2a::t_d9ba506df71d7c 223
+clients/pnpm-lock.yaml
+  s_104cd18e9d1e2a::t_dd9c24bf52c202 15068
+sdk/e2e/uv.lock
+  s_104cd18e9d1e2a::t_2a6beeb81bcf3e 373
+sdk/python/uv.lock
+  s_104cd18e9d1e2a::t_607bdecd8f6afe 2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9f6797ea2ca740f4ad7d72cc48653fdc2d396700",
+  "prompts": {},
+  "sessions": {
+    "s_104cd18e9d1e2a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a273bb-4b0d-71e1-9076-8859e7aaccfd",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

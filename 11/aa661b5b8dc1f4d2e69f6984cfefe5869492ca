@@ -1,0 +1,19 @@
+server/tests/merchant_migration/test_endpoints.py
+  s_bfa04b37b9fb1e::t_85dcee113307f2 117-118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "11aa661b5b8dc1f4d2e69f6984cfefe5869492ca",
+  "prompts": {},
+  "sessions": {
+    "s_bfa04b37b9fb1e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7deee6e2-edeb-4cc6-a786-34146e84476a",
+        "model": "unknown"
+      },
+      "human_author": "Petru Rares Sincraian <psincraian@outlook.com>"
+    }
+  }
+}

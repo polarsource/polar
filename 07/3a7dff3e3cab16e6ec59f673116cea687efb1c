@@ -1,0 +1,26 @@
+terraform/test/tasks_outbox.tf
+  s_cb805e3752e8d3::t_7a9da80d83797c 41
+  s_cb805e3752e8d3::t_0056cc6d5f6245 1-40,42-56
+rust/services/tasks-outbox/Dockerfile
+  s_cb805e3752e8d3::t_455c961d0cd0d1 1-10,13-17
+  s_cb805e3752e8d3::t_f8efa1fe12d6b4 11-12
+.github/workflows/test_rust.yaml
+  s_cb805e3752e8d3::t_455c961d0cd0d1 64,66-75,79,81-84,87-89
+  s_cb805e3752e8d3::t_7a9da80d83797c 65,76-78,80,85-86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "073a7dff3e3cab16e6ec59f673116cea687efb1c",
+  "prompts": {},
+  "sessions": {
+    "s_cb805e3752e8d3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24f9f-6374-72e3-b038-bfde65e85dca",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

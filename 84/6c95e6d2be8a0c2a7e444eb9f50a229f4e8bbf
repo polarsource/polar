@@ -1,0 +1,20 @@
+clients/packages/cli/src/services/billing-config/languages/typescript/locate.ts
+  h_868de2c7aaf22e 27
+clients/packages/polar/src/generate.test.ts
+  h_868de2c7aaf22e 92-98
+clients/packages/polar/src/generate.ts
+  h_868de2c7aaf22e 90-94
+clients/packages/polar/src/schema/meter.ts
+  h_868de2c7aaf22e 85-87,199-203,255,257-259,263-267
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "846c95e6d2be8a0c2a7e444eb9f50a229f4e8bbf",
+  "prompts": {},
+  "humans": {
+    "h_868de2c7aaf22e": {
+      "author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

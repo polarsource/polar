@@ -1,0 +1,23 @@
+server/polar/reducer/tasks.py
+  s_0507c0dd357318::t_57ed10d28d379c 13-14,20,61-67
+  s_0507c0dd357318::t_343896fcec566a 60
+server/tests/reducer/test_tasks.py
+  s_0507c0dd357318::t_cff23b2f531565 2,9-10,14,54-78,82-88
+  s_0507c0dd357318::t_191e498d487ec3 79-81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "41da8583c0f33d11f5a8907876b8c0b73281e800",
+  "prompts": {},
+  "sessions": {
+    "s_0507c0dd357318": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "804e540e-84f9-47fa-934f-a89e70b14222",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

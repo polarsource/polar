@@ -35,7 +35,7 @@ from pydantic.json_schema import GenerateJsonSchema, JsonSchemaValue
 from pydantic_core import CoreSchema, PydanticOmit, core_schema
 from sqlalchemy import CHAR, Dialect, TypeDecorator
 from starlette.datastructures import Headers, MutableHeaders
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Match
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from starlette.websockets import WebSocketClose
@@ -694,19 +694,23 @@ def _create_openapi_endpoint(
     version: APIVersion,
     route_contexts: Sequence[RouteContext],
     webhooks: Sequence[BaseRoute],
-) -> Callable[[], Awaitable[JSONResponse]]:
+) -> tuple[Callable[[], bytes], Callable[[], Awaitable[Response]]]:
     @functools.cache
-    def get_schema() -> dict[str, typing.Any]:
+    def get_schema() -> bytes:
         from polar.openapi import get_openapi
 
-        return get_openapi(
-            version=version, route_contexts=route_contexts, webhooks=webhooks
+        return bytes(
+            JSONResponse(
+                get_openapi(
+                    version=version, route_contexts=route_contexts, webhooks=webhooks
+                )
+            ).body
         )
 
-    async def openapi() -> JSONResponse:
-        return JSONResponse(get_schema())
+    async def openapi() -> Response:
+        return Response(get_schema(), media_type="application/json")
 
-    return openapi
+    return get_schema, openapi
 
 
 def add_versioned_routers(
@@ -715,7 +719,7 @@ def add_versioned_routers(
     webhooks: Sequence[BaseRoute],
     versions: Iterable[APIVersion],
     default_version: APIVersion,
-) -> None:
+) -> Callable[[], bytes]:
     supported_versions = tuple(sorted(set(versions)))
     if default_version not in supported_versions:
         raise ValueError(f"Default API version {default_version} is not supported")
@@ -732,9 +736,10 @@ def add_versioned_routers(
     )
     finalize_versioned_routes(api_route_contexts, supported_versions)
 
+    schema_builders: dict[APIVersion, Callable[[], bytes]] = {}
     for version in supported_versions:
         version_route_contexts = routes_for_version(api_route_contexts, version)
-        openapi_endpoint = _create_openapi_endpoint(
+        schema_builders[version], openapi_endpoint = _create_openapi_endpoint(
             version, version_route_contexts, webhooks
         )
         app.add_api_route(
@@ -752,3 +757,5 @@ def add_versioned_routers(
                 include_in_schema=False,
                 name="openapi",
             )
+
+    return schema_builders[default_version]

@@ -1184,7 +1184,7 @@ class StripeAdapter:
         subscription_keys = self._phase_discount_keys(
             getattr(phase, "discounts", None) or [], known
         )
-        phase_items = phase["items"] if "items" in phase else []
+        phase_items = phase["items"]
         item_keys = tuple(
             self._phase_discount_keys(getattr(item, "discounts", None) or [], known)
             for item in phase_items

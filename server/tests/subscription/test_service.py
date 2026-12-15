@@ -7232,6 +7232,53 @@ class TestUpdateProduct:
 
         settle_mock.assert_called_once_with(subscription, applies_at)
 
+    @pytest.mark.parametrize(
+        "proration_behavior",
+        [
+            SubscriptionProrationBehavior.invoice,
+            SubscriptionProrationBehavior.prorate,
+        ],
+    )
+    async def test_immediate_change_records_applied_update(
+        self,
+        proration_behavior: SubscriptionProrationBehavior,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        customer: Customer,
+        organization: Organization,
+        product: Product,
+        mocker: MockerFixture,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+        new_product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+        )
+        enqueue_benefits_grants_mock = mocker.patch.object(
+            subscription_service, "enqueue_benefits_grants"
+        )
+
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            await subscription_service.update_product(
+                session,
+                ctx,
+                subscription,
+                product_id=new_product.id,
+                proration_behavior=proration_behavior,
+            )
+
+        plan_change = await SubscriptionUpdateRepository.from_session(
+            session
+        ).get_by_id(enqueue_benefits_grants_mock.call_args.kwargs["plan_change_id"])
+        assert plan_change is not None
+        assert plan_change.applied_at is not None
+        assert plan_change.product_id == new_product.id
+
     async def test_trial_to_equal_trial_succeeds(
         self,
         session: AsyncSession,
@@ -7864,6 +7911,11 @@ class TestUpdateProduct:
         call_kwargs = benefit_grant_calls[0].kwargs
         assert call_kwargs["task"] == "grant"
         assert call_kwargs["customer_id"] == seat_holder.id
+        plan_change = await SubscriptionUpdateRepository.from_session(
+            session
+        ).get_by_id(call_kwargs["plan_change_id"])
+        assert plan_change is not None
+        assert plan_change.product_id == new_seat_product.id
         assert call_kwargs["product_id"] == new_seat_product.id
         assert call_kwargs["subscription_id"] == subscription.id
 

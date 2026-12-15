@@ -105,7 +105,6 @@ async def organization_with_draft(
             account,
             feature_settings={
                 "config_as_code_enabled": True,
-                "reducer_billing_enabled": True,
             },
         )
         await session.commit()

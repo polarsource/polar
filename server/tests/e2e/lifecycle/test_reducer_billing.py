@@ -93,11 +93,7 @@ class Scenario:
         self.customer_id: str
         self.subscription_id: str
 
-    async def given_an_organization_on_reducer_billing_with_a_meter(
-        self, aggregation: Aggregation
-    ) -> None:
-        self.organization.feature_settings = {"reducer_billing_enabled": True}
-        await self.save_fixture(self.organization)
+    async def given_a_meter(self, aggregation: Aggregation) -> None:
         self.meter = await create_meter(
             self.save_fixture, organization=self.organization, aggregation=aggregation
         )
@@ -245,9 +241,7 @@ class TestAverageMeter:
     async def test_without_a_plan_switch_the_period_average_is_billed_in_full(
         self, scenario: Scenario
     ) -> None:
-        await scenario.given_an_organization_on_reducer_billing_with_a_meter(
-            average_of("tokens")
-        )
+        await scenario.given_a_meter(average_of("tokens"))
         starter = await scenario.given_a_monthly_plan("Starter", cents_per_unit=1000)
 
         await scenario.when_the_customer_subscribes(starter, at=JAN_15)
@@ -262,9 +256,7 @@ class TestAverageMeter:
     async def test_a_plan_switch_halfway_bills_each_plan_for_half_the_period(
         self, scenario: Scenario
     ) -> None:
-        await scenario.given_an_organization_on_reducer_billing_with_a_meter(
-            average_of("tokens")
-        )
+        await scenario.given_a_meter(average_of("tokens"))
         starter = await scenario.given_a_monthly_plan("Starter", cents_per_unit=1000)
         pro = await scenario.given_a_monthly_plan("Pro", cents_per_unit=2000)
 
@@ -286,9 +278,7 @@ class TestAverageMeter:
     async def test_a_plan_switch_is_prorated_against_the_period_it_happens_in(
         self, scenario: Scenario
     ) -> None:
-        await scenario.given_an_organization_on_reducer_billing_with_a_meter(
-            average_of("tokens")
-        )
+        await scenario.given_a_meter(average_of("tokens"))
         starter = await scenario.given_a_monthly_plan("Starter", cents_per_unit=1000)
         pro = await scenario.given_a_monthly_plan("Pro", cents_per_unit=2000)
 
@@ -310,9 +300,7 @@ class TestAverageMeter:
     async def test_included_units_come_off_each_plans_average_after_a_switch(
         self, scenario: Scenario
     ) -> None:
-        await scenario.given_an_organization_on_reducer_billing_with_a_meter(
-            average_of("tokens")
-        )
+        await scenario.given_a_meter(average_of("tokens"))
         starter = await scenario.given_a_monthly_plan("Starter", cents_per_unit=1000)
         pro = await scenario.given_a_monthly_plan("Pro", cents_per_unit=2000)
 
@@ -333,9 +321,7 @@ class TestAverageMeter:
     async def test_usage_arriving_late_for_a_billed_period_is_not_charged(
         self, scenario: Scenario
     ) -> None:
-        await scenario.given_an_organization_on_reducer_billing_with_a_meter(
-            average_of("tokens")
-        )
+        await scenario.given_a_meter(average_of("tokens"))
         starter = await scenario.given_a_monthly_plan("Starter", cents_per_unit=1000)
 
         await scenario.when_the_customer_subscribes(starter, at=JAN_15)
@@ -352,9 +338,7 @@ class TestAverageMeter:
     async def test_usage_arriving_late_for_a_plan_left_earlier_is_not_charged(
         self, scenario: Scenario
     ) -> None:
-        await scenario.given_an_organization_on_reducer_billing_with_a_meter(
-            average_of("tokens")
-        )
+        await scenario.given_a_meter(average_of("tokens"))
         starter = await scenario.given_a_monthly_plan("Starter", cents_per_unit=1000)
         pro = await scenario.given_a_monthly_plan("Pro", cents_per_unit=2000)
 
@@ -379,9 +363,7 @@ class TestMaxMeter:
     async def test_a_plan_switch_halfway_bills_each_plans_peak_for_half_the_period(
         self, scenario: Scenario
     ) -> None:
-        await scenario.given_an_organization_on_reducer_billing_with_a_meter(
-            max_of("tokens")
-        )
+        await scenario.given_a_meter(max_of("tokens"))
         starter = await scenario.given_a_monthly_plan("Starter", cents_per_unit=1000)
         pro = await scenario.given_a_monthly_plan("Pro", cents_per_unit=2000)
 
@@ -404,9 +386,7 @@ class TestSumMeter:
     async def test_a_plan_switch_bills_usage_at_the_plan_it_happened_on_in_full(
         self, scenario: Scenario
     ) -> None:
-        await scenario.given_an_organization_on_reducer_billing_with_a_meter(
-            sum_of("tokens")
-        )
+        await scenario.given_a_meter(sum_of("tokens"))
         starter = await scenario.given_a_monthly_plan("Starter", cents_per_unit=100)
         pro = await scenario.given_a_monthly_plan("Pro", cents_per_unit=200)
 
@@ -428,9 +408,7 @@ class TestSumMeter:
     async def test_usage_arriving_late_is_billed_at_the_plan_it_happened_on(
         self, scenario: Scenario
     ) -> None:
-        await scenario.given_an_organization_on_reducer_billing_with_a_meter(
-            sum_of("tokens")
-        )
+        await scenario.given_a_meter(sum_of("tokens"))
         starter = await scenario.given_a_monthly_plan("Starter", cents_per_unit=100)
         pro = await scenario.given_a_monthly_plan("Pro", cents_per_unit=200)
 

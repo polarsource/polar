@@ -5691,8 +5691,6 @@ class TestUpdateMeters:
         update_meters_fixtures: UpdateMetersFixture,
     ) -> None:
         meter, product, price, subscription = update_meters_fixtures
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
         reducer = await reducer_service.sync_meter(session, meter)
         now = utc_now()
         await save_fixture(

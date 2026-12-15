@@ -727,8 +727,6 @@ class ReducerService:
     ) -> None:
         """Sends Outpost the customer's snapshots of versioned meters again: the
         version the customer is billed on may have changed."""
-        if not organization.is_reducer_billing_enabled:
-            return
         reducers = await ReducerRepository.from_session(
             session
         ).get_all_active_versioned_by_organization(organization.id)

@@ -28,7 +28,6 @@ from polar.benefit.strategies.meter_credit.properties import (
     BenefitMeterCreditProperties,
 )
 from polar.billing_entry.repository import BillingEntryRepository
-from polar.billing_entry.service import MeteredLineItem
 from polar.billing_entry.service import billing_entry as billing_entry_service
 from polar.billing_interval.service import billing_interval as billing_interval_service
 from polar.checkout.eventstream import CheckoutEvent, publish_checkout_event
@@ -3826,10 +3825,7 @@ class SubscriptionService:
         for subscription_meter in subscription.meters:
             subscription_meter.reset()
 
-        if subscription.organization.is_reducer_billing_enabled:
-            await self._update_meters_from_reducers(session, redis, subscription)
-        else:
-            await self._update_meters_from_billing_entries(session, subscription)
+        await self._update_meters_from_reducers(session, redis, subscription)
 
         session.add(subscription)
         await self._after_subscription_updated(
@@ -4347,25 +4343,6 @@ class SubscriptionService:
             subscription.trial_start, product.trial_interval_count
         )
         return None if candidate_trial_end <= utc_now() else candidate_trial_end
-
-    async def _update_meters_from_billing_entries(
-        self, session: AsyncSession, subscription: Subscription
-    ) -> None:
-        async for (
-            line_item,
-            _,
-        ) in billing_entry_service.compute_pending_subscription_line_items(
-            session, subscription
-        ):
-            if not isinstance(line_item, MeteredLineItem):
-                continue
-            subscription_meter_line = subscription.get_meter(line_item.price.meter)
-            if subscription_meter_line is not None:
-                subscription_meter_line.consumed_units += Decimal(
-                    line_item.consumed_units
-                )
-                subscription_meter_line.credited_units += line_item.credited_units
-                subscription_meter_line.amount += line_item.amount
 
     async def _update_meters_from_reducers(
         self, session: AsyncSession, redis: Redis, subscription: Subscription

@@ -46,7 +46,6 @@ from polar.meter.aggregation import AggregationFunction, PropertyAggregation
 from polar.meter.filter import Filter, FilterConjunction
 from polar.models import (
     Benefit,
-    BillingEntry,
     BillingInterval,
     Customer,
     Discount,
@@ -56,7 +55,6 @@ from polar.models import (
     Organization,
     PaymentMethod,
     Product,
-    ProductPrice,
     ReducerBucket,
     Subscription,
     SubscriptionProductPrice,
@@ -5284,35 +5282,6 @@ class TestActivateImported:
         }
 
 
-async def create_event_billing_entry(
-    save_fixture: SaveFixture,
-    *,
-    customer: Customer,
-    product: Product,
-    price: ProductPrice,
-    subscription: Subscription,
-    tokens: int,
-) -> BillingEntry:
-    event = await create_event(
-        save_fixture,
-        organization=customer.organization,
-        customer=customer,
-        metadata={"tokens": tokens},
-    )
-    billing_entry = BillingEntry(
-        start_timestamp=event.timestamp,
-        end_timestamp=event.timestamp,
-        type=BillingEntryType.metered,
-        direction=BillingEntryDirection.debit,
-        customer=customer,
-        product_price=price,
-        subscription=subscription,
-        event=event,
-    )
-    await save_fixture(billing_entry)
-    return billing_entry
-
-
 type UpdateMetersFixture = tuple[Meter, Product, MeteredPrice, Subscription]
 
 
@@ -5709,7 +5678,7 @@ class TestUpdateMeters:
         assert updated_subscription_meter.credited_units == 0
         assert updated_subscription_meter.amount == 0
 
-    async def test_reducer_billing_reads_pending_reducer_usage(
+    async def test_reads_pending_reducer_usage(
         self,
         session: AsyncSession,
         redis: Redis,
@@ -5772,57 +5741,6 @@ class TestUpdateMeters:
         assert subscription_meter.consumed_units == 25
         assert subscription_meter.credited_units == 0
         assert subscription_meter.amount == 2500
-
-    async def test_basic(
-        self,
-        mocker: MockerFixture,
-        session: AsyncSession,
-        redis: Redis,
-        save_fixture: SaveFixture,
-        customer: Customer,
-        update_meters_fixtures: UpdateMetersFixture,
-    ) -> None:
-        meter, product, price, subscription = update_meters_fixtures
-        subscription_meter = subscription.meters[0]
-        entries = [
-            await create_event_billing_entry(
-                save_fixture,
-                customer=customer,
-                product=product,
-                price=price,
-                subscription=subscription,
-                tokens=10,
-            ),
-            await create_event_billing_entry(
-                save_fixture,
-                customer=customer,
-                product=product,
-                price=price,
-                subscription=subscription,
-                tokens=20,
-            ),
-            await create_event_billing_entry(
-                save_fixture,
-                customer=customer,
-                product=product,
-                price=price,
-                subscription=subscription,
-                tokens=30,
-            ),
-        ]
-
-        updated_subscription = await subscription_service.update_meters(
-            session, redis, subscription
-        )
-
-        assert len(updated_subscription.meters) == 1
-        updated_subscription_meter = updated_subscription.meters[0]
-
-        assert subscription_meter.id == updated_subscription_meter.id
-        assert updated_subscription_meter.meter == meter
-        assert updated_subscription_meter.consumed_units == 60
-        assert updated_subscription_meter.credited_units == 0
-        assert updated_subscription_meter.amount == 6000
 
 
 @pytest.mark.anyio

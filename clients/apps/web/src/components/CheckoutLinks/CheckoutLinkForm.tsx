@@ -44,6 +44,7 @@ import ProductSelect from '../Products/ProductSelect'
 import { toast } from '../Toast/use-toast'
 import { TrialConfigurationForm } from '../TrialConfiguration/TrialConfigurationForm'
 import { CheckoutLinkSeatsField } from './CheckoutLinkSeatsField'
+import { PresetDiscountStatusAlert } from './PresetDiscountStatusAlert'
 
 type CheckoutLinkCreateForm = Omit<
   schemas['CheckoutLinkCreateProducts'],
@@ -400,6 +401,12 @@ export const CheckoutLinkForm = ({
                     </Button>
                   )}
                 </div>
+                {selectedItem && (
+                  <PresetDiscountStatusAlert
+                    discount={selectedItem}
+                    products={selectedProducts ?? []}
+                  />
+                )}
                 <FormMessage />
               </FormItem>
             )

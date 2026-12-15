@@ -27393,7 +27393,7 @@ export interface components {
       audience: string
       /**
        * Subject
-       * @description Workload the ID tokens must identify: their `sub` claim.
+       * @description Exact value of the `sub` claim the issuer assigns to the workload.
        */
       subject: string
       /**
@@ -27422,12 +27422,12 @@ export interface components {
       issuer: string
       /**
        * Audience
-       * @description Audience the ID tokens must be issued for: their `aud` claim.
+       * @description Audience the ID tokens must be issued for: their `aud` claim. Defaults to the Polar API base URL.
        */
-      audience: string
+      audience?: string
       /**
        * Subject
-       * @description Workload the ID tokens must identify: their `sub` claim.
+       * @description Exact value of the `sub` claim the issuer assigns to the workload.
        */
       subject: string
       /**
@@ -27450,7 +27450,7 @@ export interface components {
       audience?: string
       /**
        * Subject
-       * @description Workload the ID tokens must identify: their `sub` claim.
+       * @description Exact value of the `sub` claim the issuer assigns to the workload.
        */
       subject?: string
       /**

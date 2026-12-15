@@ -25,6 +25,9 @@ token to `server/.env`. Without the token, every Tinybird call from the API wait
 timeout and dashboard pages take minutes to load. If this step fails, the hook says so in a
 note and the Tinybird tests skip themselves.
 
+Cloud containers have no IPv6, and ClickHouse inside Tinybird Local crash-loops without it. The
+hook adds `.claude/hooks/tinybird-cloud.compose.yml`, which turns IPv6 off for ClickHouse Keeper.
+
 The Tinybird image is large. To stop every session from downloading it, pull it in the cloud
 environment's setup script (edited in the environment settings on claude.ai/code, not in this
 repo). The setup script's result is cached for about two days when it finishes in under five

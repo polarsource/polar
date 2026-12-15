@@ -225,13 +225,22 @@ install_tinybird_cli() {
 }
 
 # The API and worker read the token from server/.env. Without it every Tinybird call
-# waits for its timeout, which makes dashboard pages take minutes to load.
+# fails. The container is healthy before /tokens answers, so the fetch is retried.
 save_tinybird_token() {
-  local address token
+  local address token=
   address=$("${COMPOSE[@]}" port tinybird 7181) || return 1
-  token=$(curl -sf "http://$address/tokens" |
-    python3 -c "import sys, json; print(json.load(sys.stdin)['admin_token'])") || return 1
-  [ -n "$token" ] || return 1
+  for _ in $(seq 1 60); do
+    token=$(curl -sf "http://$address/tokens" |
+      python3 -c "import sys, json; print(json.load(sys.stdin)['admin_token'])" 2>/dev/null) &&
+      [ -n "$token" ] && break
+    token=
+    sleep 2
+  done
+  if [ -z "$token" ]; then
+    echo "Tinybird served no token after 120s; last container log lines:"
+    "${COMPOSE[@]}" logs --tail 20 tinybird
+    return 1
+  fi
   grep -qF "POLAR_TINYBIRD_API_TOKEN=\"$token\"" "$ROOT/server/.env" 2>/dev/null && return 0
 
   TINYBIRD_TOKEN="$token" uv run --no-project --with python-dotenv python - "$ROOT/dev/cli" <<'PY' || return 1
@@ -256,7 +265,8 @@ PY
 
 setup_tinybird() {
   install_tinybird_cli || return 1
-  "${COMPOSE[@]}" up -d --wait --wait-timeout 300 tinybird || return 1
+  "${COMPOSE[@]}" -f "$ROOT/docker-compose.yml" -f "$ROOT/.claude/hooks/tinybird-cloud.compose.yml" \
+    up -d --wait --wait-timeout 300 tinybird || return 1
   save_tinybird_token
 }
 

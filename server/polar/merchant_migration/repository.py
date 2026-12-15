@@ -1329,41 +1329,22 @@ class MerchantMigrationRecordRepository(
         product's row, and stage on the row itself now. Returns the product to
         stage, or the row to return when there's nothing left to stage.
 
-        A row that already left pending can't take prices, so inactive ones it
-        doesn't hold still stage on the sibling, or their subscriptions would have
-        nothing to move from. A pending sibling folds into a row that can. An
-        imported one keeps the inactive prices it holds, so later subscriptions
-        move where earlier ones did.
+        A row that already left pending can't take prices, so prices it doesn't
+        hold still stage on a sibling, or their subscriptions would have nothing
+        to move from: an old price the source stopped, or a new one, like the
+        price Lemon Squeezy creates when a subscriber changes plan. A sibling
+        that left pending can't take them either, so they stage on the next
+        one, `:archived:2` and so on. A pending sibling folds into a row that
+        can. An imported one keeps the inactive prices it holds, so later
+        subscriptions move where earlier ones did.
         """
         sibling_source_id = f"{product.source_id}:archived"
         if existing is not None and existing.status != (
             MerchantMigrationRecordStatus.pending
         ):
-            frozen = deserialize(existing.type, existing.canonical)
-            assert isinstance(frozen, CanonicalProduct)
-            frozen_keys = {canonical_price_key(price) for price in frozen.prices}
-            stopped_prices = [
-                price
-                for price in product.prices
-                if not price.active and canonical_price_key(price) not in frozen_keys
-            ]
-            if stopped_prices:
-                await self._stage(
-                    merchant_migration,
-                    organization,
-                    replace(
-                        product,
-                        source_id=sibling_source_id,
-                        prices=stopped_prices,
-                        archived=True,
-                    ),
-                    await self.get_by_source(
-                        organization_id=organization.id,
-                        type=MerchantMigrationRecordType.product,
-                        source_id=sibling_source_id,
-                    ),
-                    merge_product_prices=True,
-                )
+            await self._stage_on_sibling(
+                merchant_migration, organization, product, existing
+            )
             return existing
 
         sibling = await self.get_by_source(
@@ -1392,6 +1373,49 @@ class MerchantMigrationRecordRepository(
             held, prices=[replace(price, active=False) for price in held.prices]
         )
         return replace(product, prices=_merged_prices(stopped, product))
+
+    async def _stage_on_sibling(
+        self,
+        merchant_migration: MerchantMigration,
+        organization: Organization,
+        product: CanonicalProduct,
+        frozen_row: MerchantMigrationRecord,
+    ) -> None:
+        frozen = deserialize(frozen_row.type, frozen_row.canonical)
+        assert isinstance(frozen, CanonicalProduct)
+        held = {canonical_price_key(price) for price in frozen.prices}
+        position = 1
+        while True:
+            prices = [
+                price
+                for price in product.prices
+                if canonical_price_key(price) not in held
+            ]
+            if not prices:
+                return
+            source_id = f"{product.source_id}:archived"
+            if position > 1:
+                source_id = f"{source_id}:{position}"
+            sibling = await self.get_by_source(
+                organization_id=organization.id,
+                type=MerchantMigrationRecordType.product,
+                source_id=source_id,
+            )
+            if sibling is None or sibling.status == (
+                MerchantMigrationRecordStatus.pending
+            ):
+                await self._stage(
+                    merchant_migration,
+                    organization,
+                    replace(product, source_id=source_id, prices=prices, archived=True),
+                    sibling,
+                    merge_product_prices=True,
+                )
+                return
+            sibling_product = deserialize(sibling.type, sibling.canonical)
+            assert isinstance(sibling_product, CanonicalProduct)
+            held.update(canonical_price_key(price) for price in sibling_product.prices)
+            position += 1
 
     @staticmethod
     def _merge_discount_code(

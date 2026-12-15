@@ -1,6 +1,7 @@
 import hashlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import IO, Any, cast
 from unittest.mock import Mock
@@ -2596,6 +2597,73 @@ class TestImportCatalog:
         assert after[PrecheckEntity.customers].imported == 0
         assert after[PrecheckEntity.products].imported == 0
         assert after[PrecheckEntity.subscriptions].ready == 1
+
+    @pytest.mark.auth
+    async def test_moves_a_subscription_on_a_price_added_after_an_earlier_import(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        earlier = await _staged_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        await _import_catalog(session, auth_subject, earlier.id)
+        records = _catalog_with_subscription()
+        product = next(
+            record for record in records if isinstance(record, CanonicalProduct)
+        )
+        product.prices = [
+            replace(product.prices[0], active=False, is_default=False),
+            CanonicalPrice(
+                source_id="price_downgrade",
+                currency="usd",
+                amount=700,
+                pricing_scheme=CanonicalPricingScheme.fixed,
+            ),
+        ]
+        subscription = next(
+            record for record in records if isinstance(record, CanonicalSubscription)
+        )
+        subscription.price_source_id = "price_downgrade"
+        later = await _staged_migration(
+            mocker, session, save_fixture, auth_subject, organization, records
+        )
+
+        items, _ = await service.list_records(
+            session,
+            auth_subject,
+            later.id,
+            entity=PrecheckEntity.subscriptions,
+            status=None,
+            pagination=PaginationParams(page=1, limit=20),
+        )
+        [item] = items
+        assert item.status == PrecheckRecordStatus.importable
+        assert (item.amount, item.currency) == (700, "usd")
+
+        await _import_catalog(session, auth_subject, later.id)
+
+        record = await MerchantMigrationRecordRepository.from_session(
+            session
+        ).get_imported_product_dependency(organization.id, "price_downgrade")
+        assert record is not None
+        assert record.source_id == "prod_1:month:1:archived"
+        assert record.target_id is not None
+        products = {
+            product.id: product for product in await _products(session, organization)
+        }
+        assert len(products) == 2
+        moved_to = products[record.target_id]
+        assert moved_to.is_archived is True
+        assert [
+            price.price_amount
+            for price in moved_to.prices
+            if isinstance(price, ProductPriceFixed)
+        ] == [700]
 
     @pytest.mark.auth
     async def test_imports_a_product_with_a_name_over_the_polar_limit(

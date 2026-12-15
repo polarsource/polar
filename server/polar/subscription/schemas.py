@@ -43,7 +43,9 @@ from polar.kit.schemas import (
     TimestampedSchema,
 )
 from polar.kit.versioning import (
+    DescriptionSuffix,
     IntegerUpTo,
+    MutuallyExclusive,
     Omissible,
     QuerySchema,
     Version,
@@ -369,7 +371,13 @@ class SubscriptionCreateCustomer(SubscriptionCreateBase):
     Create a subscription for an existing customer.
     """
 
-    customer_id: UUID4 = Field(
+    customer_id: Annotated[
+        UUID4,
+        DescriptionSuffix(
+            "Can't be combined with `external_customer_id`.",
+            starting_from=V2027_01,
+        ),
+    ] = Field(
         description="The ID of the customer to create the subscription for.",
         examples=[CUSTOMER_ID_EXAMPLE],
     )
@@ -380,7 +388,12 @@ class SubscriptionCreateExternalCustomer(SubscriptionCreateBase):
     Create a subscription for an existing customer identified by an external ID.
     """
 
-    external_customer_id: str = Field(
+    external_customer_id: Annotated[
+        str,
+        DescriptionSuffix(
+            "Can't be combined with `customer_id`.", starting_from=V2027_01
+        ),
+    ] = Field(
         description=(
             "The ID of the customer in your system to create the subscription for. "
             "It must already exist in Polar."
@@ -399,7 +412,7 @@ class SubscriptionCreateExternal(MetadataInputMixin, Schema):
         min_length=1,
         description=(
             "The ID of the customer in your system to create the subscription for. "
-            "It must already exist in Polar."
+            "It must already exist in Polar. Can't be combined with `customer_id`."
         ),
         examples=["usr_1337"],
     )
@@ -446,6 +459,9 @@ SubscriptionCreateV2027_01 = Annotated[
     | Annotated[SubscriptionCreateExternalCustomer, Tag("external_customer")]
     | Annotated[SubscriptionCreateExternal, Tag("external")],
     Discriminator(_subscription_create_discriminator),
+    MutuallyExclusive(
+        ("customer_id",), ("external_customer_id",), starting_from=V2027_01
+    ),
 ]
 
 

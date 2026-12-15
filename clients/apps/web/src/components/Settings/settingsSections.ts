@@ -11,7 +11,6 @@ export const SETTINGS_SECTIONS = {
   disputes: {
     title: 'Disputes',
     isAvailable: (organization) =>
-      !!organization.feature_settings?.disputes_enabled &&
       !!organization.feature_settings?.dispute_auto_accept_enabled,
   },
   'customer-portal': { title: 'Customer Portal' },

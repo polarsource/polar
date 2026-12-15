@@ -2579,7 +2579,6 @@ export interface components {
       sso_enabled: boolean
       /**
        * Dispute Auto Accept Enabled
-       * @description If this organization can set a threshold below which Polar concedes disputes on its behalf. Requires `disputes_enabled`.
        * @default false
        */
       dispute_auto_accept_enabled: boolean
@@ -2702,7 +2701,7 @@ export interface components {
       /** Benefit Revocation Grace Period */
       benefit_revocation_grace_period: number
       /** Trial Ended Reactivation Period */
-      trial_ended_reactivation_period?: number
+      trial_ended_reactivation_period: number
       /** Prevent Trial Abuse */
       prevent_trial_abuse: boolean
       /** Allow Customer Updates */

@@ -124,12 +124,6 @@ async def _webhook_event_send(
         )
         return
 
-    redis = RedisMiddleware.get()
-    rate_limit_key = _rate_limit_key(event.webhook_endpoint)
-    cooldown_ms = await redis.pttl(rate_limit_key)
-    if cooldown_ms > 0:
-        raise Retry(delay=cooldown_ms)
-
     bound_log = log.bind(
         id=webhook_event_id,
         type=event.type,
@@ -150,6 +144,18 @@ async def _webhook_event_send(
 
     if event.succeeded and not redeliver:
         bound_log.info("Event already succeeded, skipping")
+        return
+
+    redis = RedisMiddleware.get()
+    rate_limit_key = _rate_limit_key(event.webhook_endpoint)
+    cooldown_ms = await redis.pttl(rate_limit_key)
+    if cooldown_ms > 0:
+        enqueue_job(
+            "webhook_event.send",
+            webhook_event_id=webhook_event_id,
+            redeliver=redeliver,
+            delay=cooldown_ms,
+        )
         return
 
     earlier_pending_count = await webhook_service.count_earlier_pending_events(

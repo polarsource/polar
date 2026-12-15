@@ -246,6 +246,23 @@ class BenefitGrantRepository(
         )
         return await self.get_all(statement)
 
+    async def list_granted_and_unsuppressed_by_customers(
+        self,
+        customer_ids: Sequence[UUID],
+        *,
+        options: Options = (),
+    ) -> Sequence[BenefitGrant]:
+        statement = (
+            self.get_base_statement()
+            .where(
+                BenefitGrant.customer_id.in_(customer_ids),
+                BenefitGrant.is_granted_and_unsuppressed,
+                ~BenefitGrant.is_deleted,
+            )
+            .options(*options)
+        )
+        return await self.get_all(statement)
+
     async def get_all_by_customer(
         self,
         customer_id: UUID,

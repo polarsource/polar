@@ -4013,6 +4013,16 @@
               }
             }
           },
+          "403": {
+            "description": "The organization can't renew subscriptions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentNotReady"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -4269,6 +4279,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PaymentError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The organization can't accept this payment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentNotReady"
                 }
               }
             }
@@ -6956,7 +6976,9 @@
       "post": {
         "tags": [
           "checkouts",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Create Checkout Session",
         "description": "Create a checkout session.\n\n**Scopes**: `checkouts:write`",
@@ -7010,6 +7032,9 @@
             }
           }
         },
+        "x-tool-name": "checkouts_create",
+        "x-tool-title": "Create Checkout Session",
+        "x-tool-description": "Create a checkout session.",
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
@@ -7132,7 +7157,9 @@
       "patch": {
         "tags": [
           "checkouts",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Update Checkout Session",
         "description": "Update a checkout session.\n\n**Scopes**: `checkouts:write`",
@@ -7220,6 +7247,9 @@
             }
           }
         },
+        "x-tool-name": "checkouts_update",
+        "x-tool-title": "Update Checkout Session",
+        "x-tool-description": "Update a checkout session.",
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
@@ -8058,7 +8088,9 @@
       "post": {
         "tags": [
           "subscriptions",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Create Subscription",
         "description": "Create a subscription programmatically.\n\nSupports free products and paid products with a trial that does not require\nupfront payment setup. Paid subscriptions start with the product's configured\ntrial period. For other paid products, use the checkout flow.\n\nReference the customer by Polar ID or external ID. Reference the product by\nPolar ID, or by external ID together with an external customer ID.\n\nNo initial order will be created and no confirmation email will be sent.\n\n**Scopes**: `subscriptions:write`",
@@ -8141,11 +8173,18 @@
             }
           }
         },
+        "x-tool-name": "subscriptions_create",
+        "x-tool-title": "Create Subscription",
+        "x-tool-description": "Create a subscription programmatically.\n\nSupports free products and paid products with a trial that does not require\nupfront payment setup. Paid subscriptions start with the product's configured\ntrial period. For other paid products, use the checkout flow.\n\nReference the customer by Polar ID or external ID. Reference the product by\nPolar ID, or by external ID together with an external customer ID.\n\nNo initial order will be created and no confirmation email will be sent.",
+        "x-tool-annotations": [
+          "open_world"
+        ],
         "x-polar-allowed-subjects": [
           "Organization",
           "Platform",
           "User"
         ],
+        "x-polar-cli-api-version": "2027-01",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -10964,7 +11003,9 @@
       "post": {
         "tags": [
           "orders",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Create Order",
         "description": "Create a draft order for an off-session charge against a saved payment\nmethod. The order is created with `status=draft` and no invoice number;\ncall `POST /v1/orders/{id}/finalize` to attempt the charge.\n\nReference the customer by `customer_id` or `external_customer_id`, and the\nproduct by `product_id` or `external_product_id`.\n\nThe organization must have the `off_session_charges_enabled` feature flag.\n\n**Scopes**: `orders:write`",
@@ -11042,11 +11083,15 @@
             }
           }
         },
+        "x-tool-name": "orders_create",
+        "x-tool-title": "Create Order",
+        "x-tool-description": "Create a draft order for an off-session charge against a saved payment\nmethod. The order is created with `status=draft` and no invoice number;\ncall `POST /v1/orders/{id}/finalize` to attempt the charge.\n\nReference the customer by `customer_id` or `external_customer_id`, and the\nproduct by `product_id` or `external_product_id`.\n\nThe organization must have the `off_session_charges_enabled` feature flag.",
         "x-polar-allowed-subjects": [
           "Organization",
           "Platform",
           "User"
         ],
+        "x-polar-cli-api-version": "2027-01",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -11520,7 +11565,9 @@
       "post": {
         "tags": [
           "orders",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Finalize Order",
         "description": "Finalize a draft order and synchronously attempt an off-session charge.\n\nOn success, the order transitions to `paid` and benefit grants fire\nbefore the response returns. On failure (decline, missing payment method,\nSCA challenge), the order stays in `draft` and a 4xx error is returned.\n\nIf the charge requires customer authentication (`PaymentActionRequired`),\nsend the customer to `https://polar.sh/<org-slug>/portal/orders/<order-id>/pay`\n(`https://sandbox.polar.sh/...` in the sandbox) to authenticate and pay it in\nthe customer portal.\n\nThe request fails with 412 if the order is not in `draft` status.\n\n**Scopes**: `orders:write`",
@@ -11644,6 +11691,13 @@
             }
           }
         },
+        "x-tool-name": "orders_finalize",
+        "x-tool-title": "Finalize Order",
+        "x-tool-description": "Finalize a draft order and synchronously attempt an off-session charge.\n\nOn success, the order transitions to `paid` and benefit grants fire\nbefore the response returns. On failure (decline, missing payment method,\nSCA challenge), the order stays in `draft` and a 4xx error is returned.\n\nIf the charge requires customer authentication (`PaymentActionRequired`),\nsend the customer to `https://polar.sh/<org-slug>/portal/orders/<order-id>/pay`\n(`https://sandbox.polar.sh/...` in the sandbox) to authenticate and pay it in\nthe customer portal.\n\nThe request fails with 412 if the order is not in `draft` status.",
+        "x-tool-annotations": [
+          "destructive",
+          "open_world"
+        ],
         "x-polar-allowed-subjects": [
           "Organization",
           "Platform",
@@ -13147,7 +13201,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "anyOf": [
+                "oneOf": [
                   {
                     "$ref": "#/components/schemas/CustomerMeterCreditsIDCreate"
                   },
@@ -36795,6 +36849,11 @@
             "type": "boolean",
             "title": "Rollover"
           },
+          "prorate": {
+            "type": "boolean",
+            "title": "Prorate",
+            "default": false
+          },
           "meter_id": {
             "type": "string",
             "format": "uuid4",
@@ -36819,6 +36878,11 @@
           "rollover": {
             "type": "boolean",
             "title": "Rollover"
+          },
+          "prorate": {
+            "type": "boolean",
+            "title": "Prorate",
+            "default": false
           },
           "meter_id": {
             "type": "string",
@@ -37035,6 +37099,11 @@
           "rollover": {
             "type": "boolean",
             "title": "Rollover"
+          },
+          "prorate": {
+            "type": "boolean",
+            "title": "Prorate",
+            "default": false
           },
           "meter_id": {
             "type": "string",
@@ -41517,7 +41586,7 @@
               }
             ],
             "title": "Customer Id",
-            "description": "ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer."
+            "description": "ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer. Can't be combined with `external_customer_id`."
           },
           "is_business_customer": {
             "type": "boolean",
@@ -41535,7 +41604,7 @@
               }
             ],
             "title": "External Customer Id",
-            "description": "ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set."
+            "description": "ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set. Can't be combined with `customer_id`."
           },
           "customer_name": {
             "anyOf": [
@@ -42023,7 +42092,7 @@
               }
             ],
             "title": "Customer Id",
-            "description": "ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer."
+            "description": "ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer. Can't be combined with `external_customer_id`."
           },
           "is_business_customer": {
             "type": "boolean",
@@ -42041,7 +42110,7 @@
               }
             ],
             "title": "External Customer Id",
-            "description": "ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set."
+            "description": "ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set. Can't be combined with `customer_id`."
           },
           "customer_name": {
             "anyOf": [
@@ -49270,6 +49339,7 @@
             }
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "units",
@@ -49329,6 +49399,7 @@
             ]
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "units",
@@ -52243,7 +52314,7 @@
               }
             ],
             "title": "Member Id",
-            "description": "ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers."
+            "description": "ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers. Can't be combined with `external_member_id`."
           },
           "external_member_id": {
             "anyOf": [
@@ -52255,7 +52326,7 @@
               }
             ],
             "title": "External Member Id",
-            "description": "External ID of the member to create a session for. Alternative to `member_id`."
+            "description": "External ID of the member to create a session for. Alternative to `member_id`. Can't be combined with it. Works with either `customer_id` or `external_customer_id`: the member must belong to that customer."
           },
           "return_url": {
             "anyOf": [
@@ -52278,7 +52349,7 @@
           "external_customer_id": {
             "type": "string",
             "title": "External Customer Id",
-            "description": "External ID of the customer to create a session for."
+            "description": "External ID of the customer to create a session for. Can't be combined with `customer_id`."
           }
         },
         "type": "object",
@@ -52301,7 +52372,7 @@
               }
             ],
             "title": "Member Id",
-            "description": "ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers."
+            "description": "ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers. Can't be combined with `external_member_id`."
           },
           "external_member_id": {
             "anyOf": [
@@ -52313,7 +52384,7 @@
               }
             ],
             "title": "External Member Id",
-            "description": "External ID of the member to create a session for. Alternative to `member_id`."
+            "description": "External ID of the member to create a session for. Alternative to `member_id`. Can't be combined with it. Works with either `customer_id` or `external_customer_id`: the member must belong to that customer."
           },
           "return_url": {
             "anyOf": [
@@ -52337,7 +52408,7 @@
             "type": "string",
             "format": "uuid4",
             "title": "Customer Id",
-            "description": "ID of the customer to create a session for."
+            "description": "ID of the customer to create a session for. Can't be combined with `external_customer_id`."
           }
         },
         "type": "object",
@@ -52445,6 +52516,31 @@
               "premium_support"
             ]
           },
+          "member_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid4"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member Id",
+            "description": "The ID of the member holding this grant, or `None` for a grant to the whole customer."
+          },
+          "external_member_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Member Id",
+            "description": "The external ID of the member holding this grant, if any. `None` for a grant to the whole customer."
+          },
           "benefit_type": {
             "$ref": "#/components/schemas/BenefitType",
             "description": "The type of the benefit concerned by this grant.",
@@ -52496,6 +52592,8 @@
           "granted_at",
           "benefit_id",
           "external_benefit_id",
+          "member_id",
+          "external_member_id",
           "benefit_type",
           "benefit_metadata",
           "properties"
@@ -58439,7 +58537,7 @@
             "type": "string",
             "format": "uuid4",
             "title": "Customer Id",
-            "description": "ID of the customer in your Polar organization associated with the event."
+            "description": "ID of the customer in your Polar organization associated with the event. Can't be combined with `external_customer_id` or `external_member_id`."
           },
           "member_id": {
             "anyOf": [
@@ -58452,7 +58550,7 @@
               }
             ],
             "title": "Member Id",
-            "description": "ID of the member within the customer's organization who performed the action. Used for member-level attribution in B2B."
+            "description": "ID of the member within the customer's organization who performed the action. Used for member-level attribution in B2B. Can't be combined with `external_customer_id` or `external_member_id`."
           }
         },
         "type": "object",
@@ -58527,7 +58625,7 @@
           "external_customer_id": {
             "type": "string",
             "title": "External Customer Id",
-            "description": "ID of the customer in your system associated with the event."
+            "description": "ID of the customer in your system associated with the event. Can't be combined with `customer_id` or `member_id`."
           },
           "external_member_id": {
             "anyOf": [
@@ -58539,7 +58637,7 @@
               }
             ],
             "title": "External Member Id",
-            "description": "ID of the member in your system within the customer's organization who performed the action. Used for member-level attribution in B2B."
+            "description": "ID of the member in your system within the customer's organization who performed the action. Used for member-level attribution in B2B. Can't be combined with `customer_id` or `member_id`."
           }
         },
         "type": "object",
@@ -69352,7 +69450,7 @@
             "description": "Organization feature settings"
           },
           "subscription_settings": {
-            "$ref": "#/components/schemas/OrganizationSubscriptionSettings",
+            "$ref": "#/components/schemas/OrganizationSubscriptionSettings-Output",
             "description": "Settings related to subscriptions management"
           },
           "customer_email_settings": {
@@ -70397,7 +70495,7 @@
           "subscription_settings": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/OrganizationSubscriptionSettings"
+                "$ref": "#/components/schemas/OrganizationSubscriptionSettings-Input"
               },
               {
                 "type": "null"
@@ -70876,12 +70974,6 @@
             "description": "If this organization has issue funding enabled",
             "default": false
           },
-          "wallets_enabled": {
-            "type": "boolean",
-            "title": "Wallets Enabled",
-            "description": "If this organization has Wallets enabled",
-            "default": false
-          },
           "checkout_localization_enabled": {
             "type": "boolean",
             "title": "Checkout Localization Enabled",
@@ -70927,12 +71019,6 @@
             "description": "If this organization has preview access to new features enabled",
             "default": false
           },
-          "disputes_enabled": {
-            "type": "boolean",
-            "title": "Disputes Enabled",
-            "description": "If this organization has the disputes dashboard enabled",
-            "default": false
-          },
           "sso_enabled": {
             "type": "boolean",
             "title": "Sso Enabled",
@@ -70942,7 +71028,7 @@
           "dispute_auto_accept_enabled": {
             "type": "boolean",
             "title": "Dispute Auto Accept Enabled",
-            "description": "If this organization can set a threshold below which Polar concedes disputes on its behalf. Requires `disputes_enabled`.",
+            "description": "If this organization can set a threshold below which Polar concedes disputes on its behalf.",
             "default": false
           },
           "merchant_migration_enabled": {
@@ -71109,7 +71195,7 @@
         ],
         "title": "OrganizationStatus"
       },
-      "OrganizationSubscriptionSettings": {
+      "OrganizationSubscriptionSettings-Input": {
         "properties": {
           "allow_multiple_subscriptions": {
             "type": "boolean",
@@ -71156,6 +71242,59 @@
           "allow_multiple_subscriptions",
           "proration_behavior",
           "benefit_revocation_grace_period",
+          "prevent_trial_abuse",
+          "allow_customer_updates"
+        ],
+        "title": "OrganizationSubscriptionSettings"
+      },
+      "OrganizationSubscriptionSettings-Output": {
+        "properties": {
+          "allow_multiple_subscriptions": {
+            "type": "boolean",
+            "title": "Allow Multiple Subscriptions"
+          },
+          "proration_behavior": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "invoice",
+                  "prorate",
+                  "next_period"
+                ],
+                "title": "PublicSubscriptionProrationBehavior"
+              },
+              {
+                "type": "string",
+                "const": "auto"
+              }
+            ],
+            "title": "Proration Behavior"
+          },
+          "benefit_revocation_grace_period": {
+            "type": "integer",
+            "title": "Benefit Revocation Grace Period"
+          },
+          "trial_ended_reactivation_period": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Trial Ended Reactivation Period"
+          },
+          "prevent_trial_abuse": {
+            "type": "boolean",
+            "title": "Prevent Trial Abuse"
+          },
+          "allow_customer_updates": {
+            "type": "boolean",
+            "title": "Allow Customer Updates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "allow_multiple_subscriptions",
+          "proration_behavior",
+          "benefit_revocation_grace_period",
+          "trial_ended_reactivation_period",
           "prevent_trial_abuse",
           "allow_customer_updates"
         ],
@@ -71476,7 +71615,7 @@
             "$ref": "#/components/schemas/OrganizationFeatureSettingsUpdate"
           },
           "subscription_settings": {
-            "$ref": "#/components/schemas/OrganizationSubscriptionSettings"
+            "$ref": "#/components/schemas/OrganizationSubscriptionSettings-Input"
           },
           "customer_email_settings": {
             "$ref": "#/components/schemas/OrganizationCustomerEmailSettings"
@@ -76875,7 +77014,7 @@
             "type": "string",
             "format": "uuid4",
             "title": "Customer Id",
-            "description": "The ID of the customer to create the subscription for.",
+            "description": "The ID of the customer to create the subscription for. Can't be combined with `external_customer_id`.",
             "examples": [
               "992fae2a-2a17-4b7a-8d9e-e287cf90131b"
             ]
@@ -76923,7 +77062,7 @@
             "type": "string",
             "minLength": 1,
             "title": "External Customer Id",
-            "description": "The ID of the customer in your system to create the subscription for. It must already exist in Polar.",
+            "description": "The ID of the customer in your system to create the subscription for. It must already exist in Polar. Can't be combined with `customer_id`.",
             "examples": [
               "usr_1337"
             ]
@@ -77017,7 +77156,7 @@
           "external_customer_id": {
             "type": "string",
             "title": "External Customer Id",
-            "description": "The ID of the customer in your system to create the subscription for. It must already exist in Polar."
+            "description": "The ID of the customer in your system to create the subscription for. It must already exist in Polar. Can't be combined with `customer_id`."
           }
         },
         "type": "object",

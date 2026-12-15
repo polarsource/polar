@@ -13,6 +13,7 @@ from dramatiq import Retry
 from pydantic import Field
 from pydantic.json_schema import JsonSchemaMode
 from pytest_mock import MockerFixture
+from sqlalchemy import func, select
 from standardwebhooks.webhooks import Webhook as StandardWebhook
 
 from polar.config import settings
@@ -338,6 +339,42 @@ async def test_webhook_send(
     enqueue_job_mock.assert_called_once_with(
         "webhook_event.send", webhook_event_id=event.id
     )
+
+
+@pytest.mark.anyio
+async def test_webhook_send_stamps_events_in_order_on_the_database_clock(
+    mocker: MockerFixture,
+    session: AsyncSession,
+    save_fixture: SaveFixture,
+    enqueue_job_mock: MagicMock,
+    organization: Organization,
+    subscription: Subscription,
+) -> None:
+    mocker.patch(
+        "polar.webhook.service.utc_now", return_value=utc_now() + timedelta(days=1)
+    )
+    endpoint = WebhookEndpoint(
+        url="https://example.com/hook",
+        format=WebhookFormat.raw,
+        organization_id=organization.id,
+        **await webhook_endpoint_secret("mysecret"),
+        events=[
+            WebhookEventType.subscription_created,
+            WebhookEventType.subscription_active,
+        ],
+    )
+    await save_fixture(endpoint)
+
+    [created] = await webhook_service.send(
+        session, organization, WebhookEventType.subscription_created, subscription
+    )
+    [active] = await webhook_service.send(
+        session, organization, WebhookEventType.subscription_active, subscription
+    )
+    database_now = (await session.execute(select(func.clock_timestamp()))).scalar_one()
+
+    assert created.created_at < active.created_at <= database_now
+    assert await webhook_service.count_earlier_pending_events(session, active) == 1
 
 
 @pytest.mark.anyio

@@ -17,7 +17,7 @@ from polar.models.product_price import (
 )
 
 if TYPE_CHECKING:
-    from polar.models import Order, Product, Wallet
+    from polar.models import Order, Product
 
 
 class OrderItem(RecordModel):
@@ -128,15 +128,4 @@ class OrderItem(RecordModel):
             proration=False,
             start_timestamp=start,
             end_timestamp=end,
-        )
-
-    @classmethod
-    def from_wallet(cls, wallet: "Wallet", amount: int) -> Self:
-        label = f"Wallet Top-Up for {wallet.organization.display_name}"
-        return cls(
-            label=label,
-            amount=amount,
-            tax_amount=0,
-            net_amount=amount,
-            proration=False,
         )

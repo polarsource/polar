@@ -1007,59 +1007,6 @@ class EventRepository(RepositoryBase[Event], RepositoryIDMixin[Event, UUID]):
             )
         )
 
-    def get_by_order_item_entries_statement(
-        self, order_item_ids: Sequence[UUID]
-    ) -> Select[Event]:
-        return (
-            self.get_base_statement()
-            .join(BillingEntry, Event.id == BillingEntry.event_id)
-            .where(
-                BillingEntry.order_item_id.in_(order_item_ids),
-                Event.source == EventSource.user,
-            )
-        )
-
-    async def get_order_item_entries_identities(
-        self, order_item_ids: Sequence[UUID]
-    ) -> Sequence[tuple[UUID | None, str | None]]:
-        statement = (
-            self.get_by_order_item_entries_statement(order_item_ids)
-            .with_only_columns(Event.customer_id, Event.external_customer_id)
-            .distinct()
-        )
-        result = await self.session.execute(statement)
-        return [(row[0], row[1]) for row in result]
-
-    async def get_pending_meter_credits(
-        self,
-        subscription: UUID,
-        meter: UUID,
-        *,
-        since: datetime | None,
-        until: datetime,
-    ) -> Sequence[Event]:
-        price = with_polymorphic(
-            ProductPrice, [ProductPriceMeteredUnit, ProductPriceMeteredTiers]
-        )
-        statement = (
-            self.get_base_statement()
-            .join(BillingEntry, Event.id == BillingEntry.event_id)
-            .join(price, BillingEntry.product_price_id == price.id)
-            .where(
-                price.is_metered,
-                BillingEntry.subscription_id == subscription,
-                BillingEntry.deleted_at.is_(None),
-                BillingEntry.order_item_id.is_(None),
-                price.ProductPriceMeteredUnit.meter_id == meter,
-                BillingEntry.start_timestamp < until,
-                Event.source == EventSource.system,
-                Event.name == SystemEvent.meter_credited,
-            )
-        )
-        if since is not None:
-            statement = statement.where(BillingEntry.start_timestamp >= since)
-        return await self.get_all(statement)
-
     def get_eager_options(self) -> Options:
         return (joinedload(Event.customer), joinedload(Event.event_types))
 

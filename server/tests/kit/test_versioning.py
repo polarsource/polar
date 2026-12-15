@@ -1,5 +1,5 @@
 import dataclasses
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
 import pytest
 from fastapi import Depends, FastAPI, Query, Request
@@ -13,13 +13,17 @@ from pydantic import (
     Field,
     PlainSerializer,
     Tag,
+    TypeAdapter,
+    ValidationError,
     computed_field,
 )
 
 from polar.kit.pagination import PaginationParamsQuery
 from polar.kit.versioning import (
     APIVersion,
+    DescriptionSuffix,
     IntegerUpTo,
+    MutuallyExclusive,
     QuerySchema,
     Version,
     VersionedJsonSchema,
@@ -247,6 +251,33 @@ def test_versioned_fields_are_included_in_versioned_openapi_schema() -> None:
         == "Only available in the next API version."
     )
     assert set(next_product["required"]) == {"name", "shared_field", "next_field"}
+
+
+@pytest.mark.parametrize("api_version", [CURRENT_VERSION, NEXT_VERSION])
+def test_versioned_field_required_in_response(api_version: APIVersion) -> None:
+    class Settings(TypedDict):
+        name: str
+        period: Annotated[
+            NotRequired[int],
+            Version(starting_from=NEXT_VERSION, required_in_response=True),
+        ]
+
+    class Model(BaseModel):
+        settings: Settings
+
+    with api_version_context(api_version):
+        validation = Model.model_json_schema(mode="validation")["$defs"]["Settings"]
+        serialization = Model.model_json_schema(mode="serialization")["$defs"][
+            "Settings"
+        ]
+
+    assert validation["required"] == ["name"]
+    if api_version == NEXT_VERSION:
+        assert "period" in validation["properties"]
+        assert serialization["required"] == ["name", "period"]
+    else:
+        assert "period" not in validation["properties"]
+        assert serialization == validation
 
 
 @pytest.mark.parametrize("api_version", [CURRENT_VERSION, NEXT_VERSION])
@@ -483,3 +514,59 @@ def test_integer_up_to(
 
 def test_integer_up_to_keeps_the_value_without_a_version() -> None:
     assert Credits(units=1499.5).model_dump(mode="json") == {"units": 1499.5}
+
+
+class CustomerReference(BaseModel):
+    customer_id: Annotated[
+        str | None,
+        DescriptionSuffix(
+            "Can't be combined with `external_customer_id`.",
+            starting_from=NEXT_VERSION,
+        ),
+    ] = Field(None, description="The customer.")
+    external_customer_id: str | None = None
+
+
+CustomerReferenceInput = TypeAdapter(
+    Annotated[
+        CustomerReference,
+        MutuallyExclusive(
+            ("customer_id",), ("external_customer_id",), starting_from=NEXT_VERSION
+        ),
+    ]
+)
+
+
+@pytest.mark.parametrize(
+    ("api_version", "description"),
+    [
+        (CURRENT_VERSION, "The customer."),
+        (NEXT_VERSION, "The customer. Can't be combined with `external_customer_id`."),
+    ],
+)
+def test_description_suffix(api_version: APIVersion, description: str) -> None:
+    with api_version_context(api_version):
+        schema = CustomerReference.model_json_schema()
+    assert schema["properties"]["customer_id"]["description"] == description
+
+
+@pytest.mark.parametrize(
+    ("api_version", "data", "valid"),
+    [
+        (CURRENT_VERSION, {"customer_id": "a", "external_customer_id": "b"}, True),
+        (NEXT_VERSION, {"customer_id": "a", "external_customer_id": None}, True),
+        (NEXT_VERSION, {"customer_id": "a", "external_customer_id": "b"}, False),
+    ],
+)
+def test_mutually_exclusive(
+    api_version: APIVersion, data: dict[str, Any], valid: bool
+) -> None:
+    with api_version_context(api_version):
+        if valid:
+            CustomerReferenceInput.validate_python(data)
+        else:
+            with pytest.raises(
+                ValidationError,
+                match="customer_id and external_customer_id can't be set together",
+            ):
+                CustomerReferenceInput.validate_python(data)

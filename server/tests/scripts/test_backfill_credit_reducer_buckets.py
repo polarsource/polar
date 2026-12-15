@@ -36,7 +36,7 @@ class TestBackfillCreditReducerBuckets:
         rebuilt: bool,
     ) -> None:
         sync_credits = mocker.patch(
-            "scripts.backfill_credit_reducer_buckets.reducer_service.sync_credits"
+            "scripts.backfill_credit_reducer_buckets.credit_reducer_service.sync"
         )
         customer_meter = CustomerMeter(
             customer=customer,
@@ -85,7 +85,7 @@ class TestBackfillCreditReducerBuckets:
         meter: Meter,
     ) -> None:
         sync_credits = mocker.patch(
-            "scripts.backfill_credit_reducer_buckets.reducer_service.sync_credits"
+            "scripts.backfill_credit_reducer_buckets.credit_reducer_service.sync"
         )
         customer_meters = [
             CustomerMeter(

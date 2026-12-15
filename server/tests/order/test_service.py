@@ -89,7 +89,6 @@ from polar.models.product import ProductBillingType
 from polar.models.refund import RefundStatus
 from polar.models.subscription import SubscriptionStatus
 from polar.models.transaction import PlatformFeeType, TransactionType
-from polar.models.wallet import WalletType
 from polar.models.webhook_endpoint import WebhookEventType
 from polar.order.repository import OrderRepository
 from polar.order.schemas import OrderCreate, OrderUpdate
@@ -159,7 +158,6 @@ from tests.fixtures.random_objects import (
     create_refund,
     create_subscription,
     create_trialing_subscription,
-    create_wallet,
     create_wallet_billing,
     create_wallet_transaction,
     set_product_benefits,
@@ -3275,76 +3273,6 @@ class TestCreateTrialOrder:
         assert len(order.items) == 1
         assert order.items[0].start_timestamp == subscription.trial_start
         assert order.items[0].end_timestamp == subscription.trial_end
-
-
-@pytest.mark.anyio
-class TestCreateWalletOrder:
-    async def test_basic(
-        self,
-        enqueue_job_mock: MagicMock,
-        tax_service_mock: MagicMock,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        organization: Organization,
-    ) -> None:
-        customer = await create_customer(
-            save_fixture,
-            organization=organization,
-            billing_address=Address(country=CountryAlpha2("FR")),
-        )
-        wallet = await create_wallet(
-            save_fixture, customer=customer, type=WalletType.usage
-        )
-        wallet_transaction = await create_wallet_transaction(
-            save_fixture,
-            wallet=wallet,
-            amount=100_00,
-            tax_amount=20_00,
-            tax_breakdown=[
-                {
-                    "rate_type": "percentage",
-                    "rate": 0.2,
-                    "display_name": "Tax",
-                    "country": "US",
-                    "state": None,
-                    "subdivision": None,
-                    "amount": 20_00,
-                    "taxability_reason": TaxabilityReason.standard_rated,
-                }
-            ],
-            tax_calculation_processor_id="TAX_CALCULATION_ID",
-        )
-        payment = await create_payment(
-            save_fixture,
-            organization,
-            amount=120_00,
-            status=PaymentStatus.succeeded,
-        )
-
-        order = await order_service.create_wallet_order(
-            session, wallet_transaction, payment=payment
-        )
-
-        assert order.status == OrderStatus.paid
-        assert order.subtotal_amount == 100_00
-        assert order.tax_amount == 20_00
-        assert order.total_amount == 120_00
-        assert order.tax_breakdown is not None
-        assert len(order.tax_breakdown) == 1
-        assert order.tax_breakdown[0]["amount"] == 20_00
-        assert (
-            order.tax_breakdown[0]["taxability_reason"]
-            == TaxabilityReason.standard_rated
-        )
-
-        enqueue_job_mock.assert_any_call(
-            "order.balance", order_id=order.id, charge_id=payment.processor_id
-        )
-        assert payment.order == order
-
-        assert wallet_transaction.order == order
-
-        tax_service_mock.record.assert_called_once()
 
 
 @pytest.mark.anyio

@@ -29,7 +29,8 @@ from polar.meter.repository import MeterRepository
 from polar.models import BenefitGrant, Customer, MeterReducer, Organization, Reducer
 from polar.models.reducer import ReducerKind
 from polar.redis import Redis
-from polar.reducer.bucket_repository import get_customer_identities
+from polar.reducer.credit_service import credit_reducer as credit_reducer_service
+from polar.reducer.helpers import get_customer_identities
 from polar.reducer.repository import ReducerRepository
 from polar.reducer.service import get_reducer_bucket_start
 from polar.reducer.service import reducer as reducer_service
@@ -373,7 +374,7 @@ class OutpostService:
         version = await reducer_service.get_database_now(session)
         grants = await BenefitGrantRepository.from_session(
             session
-        ).list_granted_by_customers(
+        ).list_granted_and_unsuppressed_by_customers(
             list({customer.id for customer in customers.values() if customer}),
             options=(
                 joinedload(BenefitGrant.benefit),
@@ -385,8 +386,6 @@ class OutpostService:
             uuid.UUID, dict[tuple[uuid.UUID, uuid.UUID | None], GrantedBenefit]
         ] = {}
         for grant in grants:
-            if grant.manually_revoked_at is not None:
-                continue
             benefits.setdefault(grant.customer_id, {})[
                 (grant.benefit_id, grant.member_id)
             ] = GrantedBenefit(
@@ -572,7 +571,7 @@ class OutpostService:
         since = get_reducer_bucket_start(version - SYNCED_LOOKBACK)
         organization_id = next(iter(requested)).organization_id
         # Credits are the customer's and all in Polar: Outpost never counts any.
-        credits = await reducer_service.get_credits(
+        credits = await credit_reducer_service.get_totals(
             session,
             organization_id,
             [

@@ -5428,6 +5428,12 @@ class CustomerStateBenefitGrant:
     external_benefit_id: str | None
     """The external ID of the benefit concerned by this grant, if any. It stays the same across benefit versions."""
 
+    member_id: str | None
+    """The ID of the member holding this grant, or `None` for a grant to the whole customer."""
+
+    external_member_id: str | None
+    """The external ID of the member holding this grant, if any. `None` for a grant to the whole customer."""
+
     benefit_type: BenefitType
     """The type of the benefit concerned by this grant."""
 

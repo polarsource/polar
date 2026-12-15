@@ -160,16 +160,14 @@ class TestGetDispute:
 
     @pytest.mark.auth
     @pytest.mark.parametrize(
-        ("disputes_enabled", "due_in", "expected_due_in", "expected_past_due"),
+        ("due_in", "expected_due_in", "expected_past_due"),
         [
-            (False, timedelta(days=10), timedelta(days=10), False),
-            (True, timedelta(days=10), timedelta(days=7), False),
-            (True, timedelta(days=1), timedelta(days=-2), True),
+            (timedelta(days=10), timedelta(days=7), False),
+            (timedelta(days=1), timedelta(days=-2), True),
         ],
     )
     async def test_evidence_due_by_leaves_review_margin(
         self,
-        disputes_enabled: bool,
         due_in: timedelta,
         expected_due_in: timedelta,
         expected_past_due: bool,
@@ -180,8 +178,6 @@ class TestGetDispute:
         product: Product,
         user_organization: UserOrganization,
     ) -> None:
-        organization.feature_settings = {"disputes_enabled": disputes_enabled}
-        await save_fixture(organization)
         now = utc_now()
         order = await create_order(save_fixture, customer=customer, product=product)
         payment = await create_payment(save_fixture, organization, order=order)

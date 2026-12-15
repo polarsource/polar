@@ -521,27 +521,23 @@ class SubscriptionRepository(
         result = await self.session.execute(statement)
         return result.scalars().all()
 
-    async def exists_live_by_customer_and_product(
+    async def get_live_ids_by_customer_and_product(
         self, customer_id: UUID, product_id: UUID
-    ) -> bool:
+    ) -> Sequence[UUID]:
         # "Live" = could still bill: not canceled/unpaid/incomplete, not ended.
         dead_statuses = (
             SubscriptionStatus.revoked_statuses()
             | SubscriptionStatus.incomplete_statuses()
         )
-        statement = (
-            select(Subscription.id)
-            .where(
-                Subscription.customer_id == customer_id,
-                Subscription.product_id == product_id,
-                Subscription.status.not_in(dead_statuses),
-                Subscription.ended_at.is_(None),
-                ~Subscription.is_deleted,
-            )
-            .limit(1)
+        statement = select(Subscription.id).where(
+            Subscription.customer_id == customer_id,
+            Subscription.product_id == product_id,
+            Subscription.status.not_in(dead_statuses),
+            Subscription.ended_at.is_(None),
+            ~Subscription.is_deleted,
         )
         result = await self.session.execute(statement)
-        return result.first() is not None
+        return result.scalars().all()
 
     async def get_churn_breakdown(
         self,
@@ -1251,6 +1247,7 @@ class SubscriptionUpdateRepository(
         existing.applies_at = object.applies_at
         if object.product is not None:
             existing.product = object.product
+            existing.catalog_migration_id = object.catalog_migration_id
             existing.new_cycle_start = object.new_cycle_start
             existing.new_cycle_end = object.new_cycle_end
         if object.seats is not None:
@@ -1281,21 +1278,5 @@ class SubscriptionUpdateRepository(
             )
             .limit(1)
             .options(*options)
-        )
-        return await self.get_one_or_none(statement)
-
-    async def get_last_applied_product_change(
-        self, subscription_id: UUID
-    ) -> SubscriptionUpdate | None:
-        statement = (
-            self.get_base_statement()
-            .where(
-                SubscriptionUpdate.subscription_id == subscription_id,
-                SubscriptionUpdate.applied_at.is_not(None),
-                SubscriptionUpdate.product_id.is_not(None),
-                ~SubscriptionUpdate.is_deleted,
-            )
-            .order_by(SubscriptionUpdate.applied_at.desc())
-            .limit(1)
         )
         return await self.get_one_or_none(statement)

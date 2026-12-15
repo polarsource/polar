@@ -40,13 +40,13 @@ const CopyToClipboardInput = ({
   return (
     <div
       className={twMerge(
-        'dark:border-polar-700 dark:bg-polar-800 flex w-full flex-row items-center overflow-hidden rounded-xl border bg-white shadow-xs',
+        'dark:border-polar-700 dark:bg-polar-800 flex w-full flex-row items-center overflow-hidden rounded-xl border bg-white shadow-xs has-[input:focus]:border-gray-400 has-[input:focus]:ring-[3px] has-[input:focus]:ring-gray-400/20 dark:has-[input:focus]:border-polar-500/70 dark:has-[input:focus]:ring-polar-500/20',
         className,
       )}
     >
       <Input
         className={twMerge(
-          'dark:text-polar-400 !focus:border-transparent !focus:ring-transparent !dark:focus:border-transparent !dark:focus:ring-transparent w-full grow border-none bg-transparent text-gray-600 shadow-none! focus-visible:ring-transparent dark:bg-transparent dark:focus-visible:ring-transparent',
+          'dark:text-polar-400 w-full grow border-none bg-transparent text-gray-600 shadow-none focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 dark:bg-transparent',
           variant === 'mono' ? 'font-mono text-sm' : '',
         )}
         value={value ?? ''}

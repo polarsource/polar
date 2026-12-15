@@ -22,16 +22,15 @@ from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.product.guard import is_metered_price
 from polar.redis import Redis
-from polar.reducer.bucket_repository import (
-    CustomerIdentity,
-    ReducerBucketRepository,
-    get_customer_identities,
-)
+from polar.reducer.bucket_repository import ReducerBucketRepository
+from polar.reducer.credit_service import credit_reducer as credit_reducer_service
+from polar.reducer.helpers import finalize_quantity, get_customer_identities
 from polar.reducer.repository import ReducerRepository
-from polar.reducer.service import finalize_quantity, merge_summaries
+from polar.reducer.service import merge_summaries
 from polar.reducer.service import reducer as reducer_service
 from polar.reducer.types import (
     BucketTotals,
+    CustomerIdentity,
     MeterUsage,
     UsageWindow,
     WindowUsage,
@@ -299,7 +298,7 @@ class BillingIntervalService:
         unbilled = [group for group in groups if group[0][0] is None]
         if unbilled:
             key = (reducer.id, customer.id)
-            pending = await reducer_service.get_credits(
+            pending = await credit_reducer_service.get_totals(
                 session, reducer.organization_id, [key]
             )
             credits[max(unbilled, key=lambda group: group[1])] = max(
@@ -316,43 +315,6 @@ class BillingIntervalService:
             session
         ).get_by_subscription(subscription.id)
         return {interval.meter_id for interval in intervals}
-
-    async def bill_usage(
-        self,
-        session: AsyncSession,
-        subscription: Subscription,
-        meter_ids: Iterable[UUID],
-        *,
-        order_id: UUID,
-        cutoff: datetime,
-    ) -> dict[UUID, tuple[Decimal, Decimal]]:
-        """Marks the reducer usage the subscription owns on the meters, and its
-        credits, as billed by the order, and returns their quantities per meter.
-        Failures, including waiting on a bucket lock for longer than
-        BILL_USAGE_LOCK_TIMEOUT, are rolled back and logged, so they never affect
-        the order."""
-        meter_ids = sorted(meter_ids)
-        try:
-            async with self._settlement_windows(
-                session, subscription, meter_ids, cutoff=cutoff
-            ) as windows:
-                quantities = await reducer_service.bill(
-                    session,
-                    subscription.customer,
-                    meter_ids,
-                    order_id=order_id,
-                    windows=windows,
-                    cutoff=cutoff,
-                )
-        except Exception:
-            log.exception(
-                "Failed to bill reducer usage",
-                subscription_id=subscription.id,
-                order_id=order_id,
-                cutoff=cutoff.isoformat(),
-            )
-            quantities = {}
-        return quantities
 
     async def seal_usage(
         self,

@@ -15,7 +15,14 @@ import { PolarEventClient } from "../metering/client";
 import { UnknownMeterError } from "../metering/errors";
 import { createIngest } from "../metering/event";
 import { RedisEventQueue } from "../metering/queue/redis";
-import { Outpost, outpost, type OutpostOptions, isSampled, TELEMETRY_ENV } from "./client";
+import {
+  Outpost,
+  outpost,
+  type OutpostOptions,
+  grantsSnapshots,
+  isSampled,
+  TELEMETRY_ENV,
+} from "./client";
 import { PolarOutpostError, UnavailableRedisError } from "./errors";
 import { NotReadyError } from "./index";
 import { BUCKET_SIZE, getBucketStart, hashUniqueValue, type Reducer } from "./reducer";
@@ -28,6 +35,7 @@ import {
   WRITE_BUCKET_SCRIPT,
 } from "./scripts";
 import { consumedUnits, decodeState } from "./state";
+import stateWebhooks from "./state_webhooks.json";
 import { SAMPLE_RATE_ATTRIBUTE } from "./telemetry";
 import { startRedisServer, type RedisServer } from "./testing";
 
@@ -1445,6 +1453,42 @@ it("settles a hot bucket's events on Polar's receipt", async () => {
   expect((await outpost.meter(meter))?.consumed_units).toBe(20);
 });
 
+it("counts an event replayed into a sealed bucket once Polar acknowledges it again", async () => {
+  const outpost = await warm();
+  const event = usage("replayed", 10);
+  await outpost.track(event);
+  await outpost.onAck([event]);
+  ingested = new Set([event.external_id]);
+  snapshot = {
+    ...customer,
+    customer_id: null,
+    reducer_id: "tokens",
+    cold_until: bucket + BUCKET_SIZE,
+    version: 1791807000000001,
+    count: 1,
+    sum: 10,
+    min: 10,
+    max: 10,
+  };
+  await outpost["receiveSnapshot"]({ ...snapshot, customer_exists: true } as never, false, null);
+  await outpost.track(event);
+  expect((await outpost.meter(meter))?.consumed_units).toBe(20);
+  snapshot = { ...snapshot, version: 1791807000000002 };
+  await outpost.onAck([event]);
+  await outpost.flush();
+  expect((await outpost.meter(meter))?.consumed_units).toBe(10);
+});
+
+it("counts an event replayed into a hot bucket once Polar acknowledged it", async () => {
+  const outpost = await warm();
+  // Settled ids live until their bucket ends, on Redis's clock.
+  const event = { ...usage("replayed", 10), timestamp: new Date().toISOString() };
+  await outpost.track(event);
+  await outpost.onAck([event]);
+  await outpost.track(event);
+  expect((await outpost.meter(meter))?.consumed_units).toBe(10);
+});
+
 it.each([false, true])("rejection wins over local reduction (before apply: %s)", async (early) => {
   const outpost = await warm();
   const accepted = usage("accepted", 3);
@@ -1459,7 +1503,7 @@ it.each([false, true])("rejection wins over local reduction (before apply: %s)",
   await outpost.onRejected([refused], "permanent_error");
   await outpost.track(refused);
   expect(
-    await redis.hexists(`outpost:v1:org-1:rejected:external:alice:tokens:${bucket}`, "refused"),
+    await redis.hexists(`outpost:v1:org-1:settled:external:alice:tokens:${bucket}`, "refused"),
   ).toBe(1);
   expect((await outpost.meter(meter))?.consumed_units).toBe(8);
   expect(
@@ -2993,15 +3037,15 @@ describe("a unique reducer's state", () => {
   const identity = "external:alice:visitors";
   const key = `outpost:v1:org-1:state:${identity}`;
   const pending = `outpost:v1:org-1:pending:${identity}:${bucket}`;
-  const rejected = `outpost:v1:org-1:rejected:${identity}:${bucket}`;
+  const settled = `outpost:v1:org-1:settled:${identity}:${bucket}`;
   // What WRITE_BUCKET receives for a visitor: their unique value's hash.
   const visitor = (name: string) => `u:${hashUniqueValue(name)!.toString("hex")}`;
   const [alice, bob] = [visitor("alice"), visitor("bob")];
   const write = (value: string, externalId: string) =>
-    redis.eval(WRITE_BUCKET_SCRIPT, 3, key, pending, rejected, bucket, value, externalId);
+    redis.eval(WRITE_BUCKET_SCRIPT, 3, key, pending, settled, bucket, value, externalId);
   const confirm = (mode: "" | "reject", ...ids: string[]) =>
     mode === "reject"
-      ? redis.eval(CONFIRM_SCRIPT, 3, key, pending, rejected, mode, bucket, ids.length, ...ids)
+      ? redis.eval(CONFIRM_SCRIPT, 3, key, pending, settled, mode, bucket, ids.length, ...ids)
       : redis.eval(CONFIRM_SCRIPT, 2, key, pending, mode, bucket, ids.length, ...ids);
 
   it("counts each event under its unique value in its bucket", async () => {
@@ -3298,5 +3342,114 @@ describe("a customer's benefit grants", () => {
   it("reads a customer Polar has no snapshot of as not ready", async () => {
     await redis.hset(missing, "retry_at", "123");
     expect(await read("id:pro")).toEqual(["123", null, null, null, null, null]);
+  });
+});
+
+describe("a customer's state webhook", () => {
+  const key = "outpost:v1:org-1:grants:external:alice";
+  // The webhook's timestamp, in microseconds since the epoch.
+  const at = (microseconds: number) =>
+    new Date(Math.floor(microseconds / 1000))
+      .toISOString()
+      .replace("Z", `${String(microseconds % 1000).padStart(3, "0")}Z`);
+  const stateChanged = (
+    version: number,
+    grants: Record<string, unknown>[],
+    data: Record<string, unknown> = {},
+  ) => ({
+    ...stateWebhooks.event,
+    timestamp: at(version),
+    data: {
+      ...stateWebhooks.event.data,
+      ...data,
+      granted_benefits: grants.map((grant) => ({ ...stateWebhooks.grant, ...grant })),
+    },
+  });
+  const check = async (outpost: Outpost, benefit_id: string) =>
+    (await outpost.benefit({ ...customer, benefit_id })) !== null;
+  const pro = { id: "pro", external_id: null, member_id: null, external_member_id: null };
+
+  it.each(stateWebhooks.cases)(
+    "maps $name to its grants snapshots",
+    ({ data, grants, snapshots }) => {
+      expect(
+        grantsSnapshots({
+          ...stateChanged(0, grants, data),
+          timestamp: stateWebhooks.event.timestamp,
+        }),
+      ).toEqual(snapshots);
+    },
+  );
+
+  it("grants a benefit to a customer Outpost holds, without asking Polar", async () => {
+    benefitGrants = [];
+    const outpost = await start();
+    expect(await check(outpost, "pro")).toBe(false);
+    await outpost.apply(stateChanged(2, [{}]));
+    expect(await check(outpost, "pro")).toBe(true);
+    expect(benefitGrantsRequests).toHaveLength(1);
+  });
+
+  it("revokes a benefit at once", async () => {
+    benefitGrants = [pro];
+    const outpost = await start();
+    expect(await check(outpost, "pro")).toBe(true);
+    await outpost.apply(stateChanged(2, []));
+    expect(await check(outpost, "pro")).toBe(false);
+  });
+
+  it("ignores a state older than the one Outpost holds", async () => {
+    benefitGrants = [];
+    const outpost = await start();
+    expect(await check(outpost, "pro")).toBe(false);
+    await outpost.apply(stateChanged(3, [{}]));
+    await outpost.apply(stateChanged(2, []));
+    expect(await check(outpost, "pro")).toBe(true);
+  });
+
+  it("keeps a webhook's state over an older pulled change", async () => {
+    benefitGrants = [];
+    const outpost = await start();
+    expect(await check(outpost, "pro")).toBe(false);
+    await outpost.apply(stateChanged(3, [{}]));
+    grantChanges.push({
+      customer_id: null,
+      external_customer_id: "alice",
+      customer_exists: true,
+      version: 2,
+      benefits: [],
+    });
+    await outpost["pull"]();
+    expect(await check(outpost, "pro")).toBe(true);
+  });
+
+  it("drops the grants of a deleted customer", async () => {
+    benefitGrants = [pro];
+    const outpost = await start();
+    expect(await check(outpost, "pro")).toBe(true);
+    await outpost.apply(stateChanged(2, [{}], { deleted_at: "2026-12-10T12:00:00Z" }));
+    expect(await redis.exists(key)).toBe(0);
+    expect(await check(outpost, "pro")).toBe(false);
+  });
+
+  it("leaves a customer nobody here read to its first fetch", async () => {
+    benefitGrants = [];
+    const outpost = await start();
+    await outpost.apply(stateChanged(2, [{}]));
+    expect(await redis.exists(key)).toBe(0);
+  });
+
+  it("refuses a state sent before API version 2027-01, which lists no grant's member", async () => {
+    const outpost = await start();
+    const event = stateChanged(2, [{}]);
+    const { member_id: _, external_member_id: __, ...grant } = event.data.granted_benefits[0];
+    await expect(
+      outpost.apply({ ...event, data: { ...event.data, granted_benefits: [grant] } } as never),
+    ).rejects.toThrow("2027-01");
+  });
+
+  it("ignores any other event", async () => {
+    const outpost = await start();
+    await expect(outpost.apply({ type: "customer.updated" })).resolves.toBeUndefined();
   });
 });

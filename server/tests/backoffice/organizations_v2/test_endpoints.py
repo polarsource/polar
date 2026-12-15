@@ -9,6 +9,7 @@ from pytest_mock import MockerFixture
 
 from polar.backoffice.app import app as backoffice_app
 from polar.backoffice.dependencies import get_admin
+from polar.backoffice.notes.repository import BackofficeNoteRepository
 from polar.backoffice.organizations_v2.endpoints import _stripe_reject_reason_for_aup
 from polar.enums import PayoutAccountType
 from polar.kit.utils import utc_now
@@ -34,6 +35,14 @@ from tests.fixtures.random_objects import (
     create_organization,
     create_payout_account,
 )
+
+
+async def _notes(session: AsyncSession, organization: Organization) -> str:
+    await session.flush()
+    notes = await BackofficeNoteRepository.from_session(session).list_by_organization(
+        organization.id
+    )
+    return "\n".join(note.body for note in notes)
 
 
 @pytest.fixture
@@ -290,6 +299,31 @@ class TestBlockDialog:
 
 
 @pytest.mark.anyio
+class TestAddNote:
+    async def test_shows_the_note_with_its_author_and_links(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        organization: Organization,
+        backoffice_user: BackofficeUser,
+    ) -> None:
+        organization.internal_notes = "Earlier note"
+
+        response = await backoffice_client.post(
+            f"/organizations/{organization.id}/add-note",
+            data={
+                "note": "See https://example.com/ticket_(1) (https://example.com/ticket)."
+            },
+        )
+        assert response.status_code == 303
+
+        page = await backoffice_client.get(f"/organizations/{organization.id}")
+        assert backoffice_user.email in page.text
+        assert 'href="https://example.com/ticket_(1)"' in page.text
+        assert 'href="https://example.com/ticket"' in page.text
+        assert "Earlier note" in page.text
+
+
+@pytest.mark.anyio
 class TestResetOnboardingDialog:
     async def test_warns_that_held_payouts_are_canceled(
         self,
@@ -323,8 +357,8 @@ class TestResetOnboardingDialog:
         assert organization.status == OrganizationStatus.CREATED
         assert organization.details_submitted_at is None
         assert organization.onboarding_resubmission_requested_at is not None
-        assert organization.internal_notes is not None
-        assert backoffice_user.email in organization.internal_notes
+        notes = await _notes(session, organization)
+        assert backoffice_user.email in notes
 
     async def test_shows_error_when_organization_was_already_reset(
         self,
@@ -1079,6 +1113,31 @@ class TestListDaysInStatus:
 
 
 @pytest.mark.anyio
+class TestSnoozeDialog:
+    async def test_note_is_attributed_to_the_staff_member(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        backoffice_user: BackofficeUser,
+    ) -> None:
+        organization.status = OrganizationStatus.REVIEW
+        await save_fixture(organization)
+
+        response = await backoffice_client.post(
+            f"/organizations/{organization.id}/snooze-dialog",
+            data={"snooze_type": "time_based", "days": "3"},
+        )
+
+        assert response.status_code == 303
+        notes = await BackofficeNoteRepository.from_session(
+            session
+        ).list_by_organization(organization.id)
+        assert [note.author_id for note in notes] == [backoffice_user.id]
+
+
+@pytest.mark.anyio
 class TestListSnoozedBy:
     async def _snooze(
         self,
@@ -1141,6 +1200,40 @@ class TestListSnoozedBy:
 
         assert organization_second.display_name in theirs.text
         assert organization.display_name not in theirs.text
+
+    async def test_snoozed_tab_count_follows_the_filter(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        backoffice_user: BackofficeUser,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        colleague = BackofficeUser(email="colleague@example.com")
+        await save_fixture(colleague)
+        await self._snooze(session, save_fixture, organization, backoffice_user)
+        await self._snooze(session, save_fixture, organization_second, colleague)
+
+        everyone = await backoffice_client.get(
+            "/organizations/status-counts", params={"status": "snoozed"}
+        )
+        mine = await backoffice_client.get(
+            "/organizations/status-counts",
+            params={"status": "snoozed", "snoozed_by": "me"},
+        )
+
+        assert 'Snoozed<span class="badge badge-warning ml-2">2<' in everyone.text
+        assert 'Snoozed<span class="badge badge-warning ml-2">1<' in mine.text
+
+        filtered_table = await backoffice_client.get(
+            "/organizations/",
+            params={"status": "snoozed", "snoozed_by": "me"},
+            headers={"HX-Request": "true", "HX-Target": "org-list"},
+        )
+        assert 'id="org-status-tabs"' in filtered_table.text
+        assert 'hx-swap-oob="true"' in filtered_table.text
+        assert "snoozed_by=me" in filtered_table.text
 
     async def test_options_follow_the_deleted_filter(
         self,

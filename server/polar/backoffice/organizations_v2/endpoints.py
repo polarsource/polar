@@ -45,6 +45,7 @@ from polar.kit.pagination import count_subquery
 from polar.kit.sorting import Sorting
 from polar.models import (
     AccountCredit,
+    BackofficeNote,
     BackofficeUser,
     Organization,
     OrganizationReviewFeedback,
@@ -125,6 +126,7 @@ from polar.worker import enqueue_job
 from ..components import button, input, modal
 from ..dependencies import get_admin
 from ..layout import layout
+from ..notes.repository import BackofficeNoteRepository
 from ..responses import HXRedirectResponse
 from ..search import organization_ilike
 from ..support_cases.queries import cases_statement, open_case_organization_ids
@@ -136,13 +138,13 @@ from .analytics import (
     PaymentAnalyticsService,
 )
 from .forms import (
+    AddOrganizationInternalNoteForm,
     AddPaymentMethodDomainForm,
     OrganizationOrdersImportForm,
     UpdateAccountSettingsForm,
     UpdateCatalogLimitsForm,
     UpdateOrganizationBasicForm,
     UpdateOrganizationDetailsForm,
-    UpdateOrganizationInternalNotesForm,
     UpdateRateLimitGroupForm,
 )
 from .orders_import import orders_import_sse
@@ -515,6 +517,25 @@ async def _snoozed_by_org(
     }
 
 
+def _snoozed_by_organization_ids(
+    snoozed_by_id: uuid.UUID,
+) -> Select[uuid.UUID | None]:
+    return (
+        _current_snoozes()
+        .where(BackofficeUser.id == snoozed_by_id)
+        .with_only_columns(OrganizationReviewFeedback.organization_id)
+    )
+
+
+async def _count_open_cases(session: AsyncSession) -> int:
+    return (
+        await session.scalar(
+            select(func.count()).select_from(open_case_organization_ids().subquery())
+        )
+        or 0
+    )
+
+
 def _parse_snoozed_by(
     snoozed_by: str | None, current_user_id: uuid.UUID
 ) -> uuid.UUID | None:
@@ -835,11 +856,7 @@ async def list_organizations(
     )
     if snoozed_by_id is not None:
         stmt = stmt.where(
-            Organization.id.in_(
-                _current_snoozes()
-                .where(BackofficeUser.id == snoozed_by_id)
-                .with_only_columns(OrganizationReviewFeedback.organization_id)
-            )
+            Organization.id.in_(_snoozed_by_organization_ids(snoozed_by_id))
         )
 
     stmt = apply_deleted_filter(stmt, deleted_filter)
@@ -901,8 +918,23 @@ async def list_organizations(
     )
 
     is_htmx_table_request = request.headers.get("HX-Target") == "org-list"
+    lazy_counts_url = str(
+        request.url_for("organizations:status_counts").include_query_params(
+            **{k: v for k, v in request.query_params.items() if v}
+        )
+    )
 
     if is_htmx_table_request:
+        if is_snoozed_tab:
+            list_view.render_status_tabs(
+                request,
+                status_filter,
+                None,
+                selected_open_cases,
+                await _count_open_cases(session),
+                lazy_counts_url=lazy_counts_url,
+                oob=True,
+            )
         with list_view.render_table_only(
             request,
             organizations,
@@ -921,14 +953,7 @@ async def list_organizations(
             pass
     else:
         countries = await list_view.get_distinct_countries()
-        open_cases_count = (
-            await session.scalar(
-                select(func.count()).select_from(
-                    open_case_organization_ids().subquery()
-                )
-            )
-            or 0
-        )
+        open_cases_count = await _count_open_cases(session)
         with layout(
             request,
             [("Organizations", str(request.url))],
@@ -967,11 +992,7 @@ async def list_organizations(
                 selected_open_cases=selected_open_cases,
                 open_cases_count=open_cases_count,
                 search_too_short=search_too_short,
-                lazy_counts_url=str(
-                    request.url_for("organizations:status_counts").include_query_params(
-                        **{k: v for k, v in request.query_params.items() if v}
-                    )
-                ),
+                lazy_counts_url=lazy_counts_url,
             ):
                 pass
 
@@ -983,6 +1004,8 @@ async def status_counts(
     status: str | None = Query(None),
     q: str | None = Query(None),
     deleted: DeletedFilter | None = Query(None),
+    snoozed_by: str | None = Query(None),
+    user_session: BackofficeUserSession = Depends(get_admin),
 ) -> None:
     list_view = OrganizationListView(session)
     # Same normalization as the list: `lazy_counts_url` forwards the raw query
@@ -990,16 +1013,33 @@ async def status_counts(
     # while the list treats it as no search at all.
     q = _normalize_search(q)
     deleted_filter: DeletedFilter = deleted or ("include" if q else "exclude")
-    open_cases_count = (
-        await session.scalar(
-            select(func.count()).select_from(open_case_organization_ids().subquery())
-        )
-        or 0
+    open_cases_count = await _count_open_cases(session)
+    status_filter = _parse_status_filter(status)
+    counts = await list_view.get_status_counts(deleted_filter)
+    snoozed_by_id = (
+        _parse_snoozed_by(snoozed_by, user_session.user_id)
+        if status_filter == OrganizationStatus.SNOOZED
+        else None
     )
+    if snoozed_by_id is not None:
+        counts[OrganizationStatus.SNOOZED] = (
+            await session.scalar(
+                apply_deleted_filter(
+                    select(func.count()).where(
+                        Organization.status == OrganizationStatus.SNOOZED,
+                        Organization.id.in_(
+                            _snoozed_by_organization_ids(snoozed_by_id)
+                        ),
+                    ),
+                    deleted_filter,
+                )
+            )
+            or 0
+        )
     list_view.render_status_tabs(
         request,
-        _parse_status_filter(status),
-        await list_view.get_status_counts(deleted_filter),
+        status_filter,
+        counts,
         status == "open_cases",
         open_cases_count,
     )
@@ -1118,6 +1158,9 @@ async def get_organization_detail(
         has_open_case=has_open_case,
         has_risk_signals=has_risk_signals,
         has_flagged_names=bool(flagged_names),
+        notes=await BackofficeNoteRepository.from_session(session).list_by_organization(
+            organization_id
+        ),
     )
 
     parsed_agent_report = None
@@ -2306,7 +2349,10 @@ async def appeal_case_deny_dialog(
                     reason=reason,
                 )
                 await organization_service.add_internal_note(
-                    session, organization, "Appeal denied — see support case."
+                    session,
+                    organization,
+                    "Appeal denied — see support case.",
+                    author=user_session.user,
                 )
             except AppealCaseError as e:
                 # Discard the recorded decision so a failure can't commit it
@@ -2603,6 +2649,7 @@ async def reset_onboarding_dialog(
                 session,
                 organization,
                 reset_by=user_session.user.email,
+                author=user_session.user,
             )
         except OrganizationError as e:
             await add_toast(request, e.message, "error")
@@ -2931,6 +2978,7 @@ async def snooze_dialog(
             days=form.days,
             snooze_type=form.snooze_type,
             reason=reason,
+            author=user_session.user,
         )
 
         return HXRedirectResponse(
@@ -3365,7 +3413,7 @@ async def offboard_dialog(
             )
 
             await organization_service.set_organization_offboarding(
-                session, organization, reason=reason
+                session, organization, reason=reason, author=user_session.user
             )
 
             return HXRedirectResponse(
@@ -3442,6 +3490,7 @@ async def offboarded_dialog(
     request: Request,
     organization_id: UUID4,
     session: AsyncSession = Depends(get_db_session),
+    user_session: BackofficeUserSession = Depends(get_admin),
 ) -> HXRedirectResponse | None:
     """Manually complete offboarding: move the org to the terminal offboarded state."""
     repository = OrganizationRepository(session)
@@ -3453,7 +3502,7 @@ async def offboarded_dialog(
     if request.method == "POST":
         try:
             await organization_service.set_organization_offboarded(
-                session, organization
+                session, organization, author=user_session.user
             )
         except OrganizationError as e:
             await add_toast(request, e.message, "error")
@@ -4266,11 +4315,11 @@ async def add_note(
     request: Request,
     organization_id: UUID4,
     session: AsyncSession = Depends(get_db_session),
+    user_session: BackofficeUserSession = Depends(get_admin),
 ) -> HXRedirectResponse | None:
     """Add internal notes to an organization."""
     repository = OrganizationRepository(session)
 
-    # Fetch organization
     organization = await repository.get_by_id(organization_id, include_blocked=True)
     if not organization:
         raise HTTPException(status_code=404, detail="Organization not found")
@@ -4280,9 +4329,13 @@ async def add_note(
     if request.method == "POST":
         try:
             data = await request.form()
-            form = UpdateOrganizationInternalNotesForm.model_validate_form(data)
-            organization = await repository.update(
-                organization, update_dict=form.model_dump(exclude_none=True)
+            form = AddOrganizationInternalNoteForm.model_validate_form(data)
+            await BackofficeNoteRepository.from_session(session).create(
+                BackofficeNote(
+                    organization=organization,
+                    author=user_session.user,
+                    body=form.note,
+                )
             )
             return HXRedirectResponse(
                 request,
@@ -4297,12 +4350,11 @@ async def add_note(
         except ValidationError as e:
             validation_error = e
 
-    with modal("Add Internal Notes", open=True):
+    with modal("Add Internal Note", open=True):
         with tag.p(classes="text-sm text-base-content/60 mb-4"):
-            text("Add internal notes about this organization (admin only)")
+            text("Add an internal note about this organization (admin only)")
 
-        with UpdateOrganizationInternalNotesForm.render(
-            data=organization,
+        with AddOrganizationInternalNoteForm.render(
             validation_error=validation_error,
             hx_post=str(
                 request.url_for(
@@ -4321,77 +4373,7 @@ async def add_note(
                     type="submit",
                     variant="primary",
                 ):
-                    text("Save Notes")
-
-    return None
-
-
-@router.api_route(
-    "/{organization_id}/edit-note",
-    name="organizations:edit_note",
-    methods=["GET", "POST"],
-    response_model=None,
-)
-async def edit_note(
-    request: Request,
-    organization_id: UUID4,
-    session: AsyncSession = Depends(get_db_session),
-) -> HXRedirectResponse | None:
-    """Edit internal notes for an organization."""
-    repository = OrganizationRepository(session)
-
-    # Fetch organization
-    organization = await repository.get_by_id(organization_id, include_blocked=True)
-    if not organization:
-        raise HTTPException(status_code=404, detail="Organization not found")
-
-    validation_error = None
-
-    if request.method == "POST":
-        try:
-            data = await request.form()
-            form = UpdateOrganizationInternalNotesForm.model_validate_form(data)
-            organization = await repository.update(
-                organization, update_dict=form.model_dump(exclude_none=True)
-            )
-            return HXRedirectResponse(
-                request,
-                str(
-                    request.url_for(
-                        "organizations:detail", organization_id=organization_id
-                    )
-                ),
-                303,
-            )
-
-        except ValidationError as e:
-            validation_error = e
-
-    with modal("Edit Internal Notes", open=True):
-        with tag.p(classes="text-sm text-base-content/60 mb-4"):
-            text("Update internal notes about this organization (admin only)")
-
-        with UpdateOrganizationInternalNotesForm.render(
-            data=organization,
-            validation_error=validation_error,
-            hx_post=str(
-                request.url_for(
-                    "organizations:edit_note", organization_id=organization_id
-                )
-            ),
-            hx_target="#modal",
-            classes="space-y-4",
-        ):
-            # Action buttons
-            with tag.div(classes="modal-action pt-6 border-t border-base-200"):
-                with tag.form(method="dialog"):
-                    with button(ghost=True):
-                        text("Cancel")
-                with button(
-                    type="submit",
-                    variant="primary",
-                ):
-                    text("Save Notes")
+                    text("Add Note")
 
     return None
 
@@ -5233,6 +5215,7 @@ async def set_capability(
                 value,
                 reason=form.reason,
                 admin_email=user_session.user.email,
+                author=user_session.user,
             )
 
             action_word = "enabled" if value else "disabled"

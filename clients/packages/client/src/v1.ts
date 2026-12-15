@@ -1284,46 +1284,6 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/v1/customer-portal/wallets/': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    /**
-     * List Wallets
-     * @description List wallets of the authenticated customer.
-     */
-    get: operations['customer_portal:wallets:list']
-    put?: never
-    post?: never
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
-  '/v1/customer-portal/wallets/{id}': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    /**
-     * Get Wallet
-     * @description Get a wallet by ID for the authenticated customer.
-     */
-    get: operations['customer_portal:wallets:get']
-    put?: never
-    post?: never
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
   '/v1/customers/': {
     parameters: {
       query?: never
@@ -16742,7 +16702,7 @@ export interface components {
       allow_trial: boolean
       /**
        * Customer Id
-       * @description ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer.
+       * @description ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer. Can't be combined with `external_customer_id`.
        */
       customer_id?: string | null
       /**
@@ -16753,7 +16713,7 @@ export interface components {
       is_business_customer: boolean
       /**
        * External Customer Id
-       * @description ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set.
+       * @description ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set. Can't be combined with `customer_id`.
        */
       external_customer_id?: string | null
       /** Customer Name */
@@ -16925,7 +16885,7 @@ export interface components {
       allow_trial: boolean
       /**
        * Customer Id
-       * @description ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer.
+       * @description ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer. Can't be combined with `external_customer_id`.
        */
       customer_id?: string | null
       /**
@@ -16936,7 +16896,7 @@ export interface components {
       is_business_customer: boolean
       /**
        * External Customer Id
-       * @description ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set.
+       * @description ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set. Can't be combined with `customer_id`.
        */
       external_customer_id?: string | null
       /** Customer Name */
@@ -23791,12 +23751,12 @@ export interface components {
     CustomerSessionCustomerExternalIDCreate: {
       /**
        * Member Id
-       * @description ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers.
+       * @description ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers. Can't be combined with `external_member_id`.
        */
       member_id?: string | null
       /**
        * External Member Id
-       * @description External ID of the member to create a session for. Alternative to `member_id`.
+       * @description External ID of the member to create a session for. Alternative to `member_id`. Can't be combined with it. Works with either `customer_id` or `external_customer_id`: the member must belong to that customer.
        */
       external_member_id?: string | null
       /**
@@ -23807,7 +23767,7 @@ export interface components {
       return_url?: string | null
       /**
        * External Customer Id
-       * @description External ID of the customer to create a session for.
+       * @description External ID of the customer to create a session for. Can't be combined with `customer_id`.
        */
       external_customer_id: string
     }
@@ -23818,12 +23778,12 @@ export interface components {
     CustomerSessionCustomerIDCreate: {
       /**
        * Member Id
-       * @description ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers.
+       * @description ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers. Can't be combined with `external_member_id`.
        */
       member_id?: string | null
       /**
        * External Member Id
-       * @description External ID of the member to create a session for. Alternative to `member_id`.
+       * @description External ID of the member to create a session for. Alternative to `member_id`. Can't be combined with it. Works with either `customer_id` or `external_customer_id`: the member must belong to that customer.
        */
       external_member_id?: string | null
       /**
@@ -23835,7 +23795,7 @@ export interface components {
       /**
        * Customer Id
        * Format: uuid4
-       * @description ID of the customer to create a session for.
+       * @description ID of the customer to create a session for. Can't be combined with `external_customer_id`.
        */
       customer_id: string
     }
@@ -23961,6 +23921,16 @@ export interface components {
        * @example premium_support
        */
       external_benefit_id: string | null
+      /**
+       * Member Id
+       * @description The ID of the member holding this grant, or `None` for a grant to the whole customer.
+       */
+      member_id: string | null
+      /**
+       * External Member Id
+       * @description The external ID of the member holding this grant, if any. `None` for a grant to the whole customer.
+       */
+      external_member_id: string | null
       /**
        * @description The type of the benefit concerned by this grant.
        * @example custom
@@ -25339,60 +25309,6 @@ export interface components {
       customer_external_id: string | null
       updated_fields: components['schemas']['CustomerUpdatedFields']
     }
-    /**
-     * CustomerWallet
-     * @description A wallet represents your balance with an organization.
-     *
-     *     You can top-up your wallet and use the balance to pay for usage.
-     */
-    CustomerWallet: {
-      /**
-       * Id
-       * Format: uuid4
-       * @description The ID of the object.
-       */
-      id: string
-      /**
-       * Created At
-       * Format: date-time
-       * @description Creation timestamp of the object.
-       * @example 2026-01-01T00:00:00.000000Z
-       */
-      created_at: string
-      /**
-       * Modified At
-       * @description Last modification timestamp of the object.
-       */
-      modified_at: string | null
-      /**
-       * Customer Id
-       * Format: uuid4
-       * @description The ID of the customer that owns the wallet.
-       * @example 992fae2a-2a17-4b7a-8d9e-e287cf90131b
-       */
-      customer_id: string
-      /**
-       * Balance
-       * @description The current balance of the wallet, in cents.
-       * @example 5000
-       */
-      balance: number
-      /**
-       * Currency
-       * @description The currency of the wallet.
-       * @example usd
-       */
-      currency: string
-    }
-    /**
-     * CustomerWalletSortProperty
-     * @enum {string}
-     */
-    CustomerWalletSortProperty:
-      | 'created_at'
-      | '-created_at'
-      | 'balance'
-      | '-balance'
     /** CutoverNotStarted */
     CutoverNotStarted: {
       /**
@@ -26979,12 +26895,12 @@ export interface components {
       /**
        * Customer Id
        * Format: uuid4
-       * @description ID of the customer in your Polar organization associated with the event.
+       * @description ID of the customer in your Polar organization associated with the event. Can't be combined with `external_customer_id` or `external_member_id`.
        */
       customer_id: string
       /**
        * Member Id
-       * @description ID of the member within the customer's organization who performed the action. Used for member-level attribution in B2B.
+       * @description ID of the member within the customer's organization who performed the action. Used for member-level attribution in B2B. Can't be combined with `external_customer_id` or `external_member_id`.
        */
       member_id?: string | null
     }
@@ -27033,12 +26949,12 @@ export interface components {
       metadata?: components['schemas']['EventMetadataInput']
       /**
        * External Customer Id
-       * @description ID of the customer in your system associated with the event.
+       * @description ID of the customer in your system associated with the event. Can't be combined with `customer_id` or `member_id`.
        */
       external_customer_id: string
       /**
        * External Member Id
-       * @description ID of the member in your system within the customer's organization who performed the action. Used for member-level attribution in B2B.
+       * @description ID of the member in your system within the customer's organization who performed the action. Used for member-level attribution in B2B. Can't be combined with `customer_id` or `member_id`.
        */
       external_member_id?: string | null
     }
@@ -28976,12 +28892,6 @@ export interface components {
     ListResource_CustomerSubscription_: {
       /** Items */
       items: components['schemas']['CustomerSubscription'][]
-      pagination: components['schemas']['Pagination']
-    }
-    /** ListResource[CustomerWallet] */
-    ListResource_CustomerWallet_: {
-      /** Items */
-      items: components['schemas']['CustomerWallet'][]
       pagination: components['schemas']['Pagination']
     }
     /** ListResource[Customer] */
@@ -33441,7 +33351,7 @@ export interface components {
         | components['schemas']['OrganizationFeatureSettings']
         | null
       /** @description Settings related to subscriptions management */
-      subscription_settings: components['schemas']['OrganizationSubscriptionSettings']
+      subscription_settings: components['schemas']['OrganizationSubscriptionSettings-Output']
       /** @description Settings related to customer emails */
       customer_email_settings: components['schemas']['OrganizationCustomerEmailSettings']
       /** @description Settings related to the customer portal */
@@ -34338,7 +34248,7 @@ export interface components {
         | components['schemas']['OrganizationFeatureSettingsUpdate']
         | null
       subscription_settings?:
-        | components['schemas']['OrganizationSubscriptionSettings']
+        | components['schemas']['OrganizationSubscriptionSettings-Input']
         | null
       customer_email_settings?:
         | components['schemas']['OrganizationCustomerEmailSettings']
@@ -34694,12 +34604,6 @@ export interface components {
        */
       issue_funding_enabled: boolean
       /**
-       * Wallets Enabled
-       * @description If this organization has Wallets enabled
-       * @default false
-       */
-      wallets_enabled: boolean
-      /**
        * Checkout Localization Enabled
        * @description If this organization has checkout localization enabled
        * @default false
@@ -34735,12 +34639,6 @@ export interface components {
        */
       preview_access_enabled: boolean
       /**
-       * Disputes Enabled
-       * @description If this organization has the disputes dashboard enabled
-       * @default false
-       */
-      disputes_enabled: boolean
-      /**
        * Sso Enabled
        * @description If this organization has single sign-on configuration enabled
        * @default false
@@ -34748,7 +34646,7 @@ export interface components {
       sso_enabled: boolean
       /**
        * Dispute Auto Accept Enabled
-       * @description If this organization can set a threshold below which Polar concedes disputes on its behalf. Requires `disputes_enabled`.
+       * @description If this organization can set a threshold below which Polar concedes disputes on its behalf.
        * @default false
        */
       dispute_auto_accept_enabled: boolean
@@ -34899,7 +34797,7 @@ export interface components {
         | components['schemas']['OrganizationFeatureSettings']
         | null
       /** @description Settings related to subscriptions management */
-      subscription_settings: components['schemas']['OrganizationSubscriptionSettings']
+      subscription_settings: components['schemas']['OrganizationSubscriptionSettings-Output']
       /** @description Settings related to customer emails */
       customer_email_settings: components['schemas']['OrganizationCustomerEmailSettings']
       /** @description Settings related to the customer portal */
@@ -35899,7 +35797,7 @@ export interface components {
       applies_at: string
     }
     /** OrganizationSubscriptionSettings */
-    OrganizationSubscriptionSettings: {
+    'OrganizationSubscriptionSettings-Input': {
       /** Allow Multiple Subscriptions */
       allow_multiple_subscriptions: boolean
       /** Proration Behavior */
@@ -35908,6 +35806,21 @@ export interface components {
       benefit_revocation_grace_period: number
       /** Trial Ended Reactivation Period */
       trial_ended_reactivation_period?: number
+      /** Prevent Trial Abuse */
+      prevent_trial_abuse: boolean
+      /** Allow Customer Updates */
+      allow_customer_updates: boolean
+    }
+    /** OrganizationSubscriptionSettings */
+    'OrganizationSubscriptionSettings-Output': {
+      /** Allow Multiple Subscriptions */
+      allow_multiple_subscriptions: boolean
+      /** Proration Behavior */
+      proration_behavior: ('invoice' | 'prorate' | 'next_period') | 'auto'
+      /** Benefit Revocation Grace Period */
+      benefit_revocation_grace_period: number
+      /** Trial Ended Reactivation Period */
+      trial_ended_reactivation_period: number
       /** Prevent Trial Abuse */
       prevent_trial_abuse: boolean
       /** Allow Customer Updates */
@@ -36189,7 +36102,7 @@ export interface components {
           )
         | null
       feature_settings?: components['schemas']['OrganizationFeatureSettingsUpdate']
-      subscription_settings?: components['schemas']['OrganizationSubscriptionSettings']
+      subscription_settings?: components['schemas']['OrganizationSubscriptionSettings-Input']
       customer_email_settings?: components['schemas']['OrganizationCustomerEmailSettings']
       customer_portal_settings?: components['schemas']['OrganizationCustomerPortalSettings']
       dispute_settings?: components['schemas']['OrganizationDisputeSettingsUpdate']
@@ -36325,7 +36238,7 @@ export interface components {
         | components['schemas']['OrganizationFeatureSettings']
         | null
       /** @description Settings related to subscriptions management */
-      subscription_settings: components['schemas']['OrganizationSubscriptionSettings']
+      subscription_settings: components['schemas']['OrganizationSubscriptionSettings-Output']
       /** @description Settings related to customer emails */
       customer_email_settings: components['schemas']['OrganizationCustomerEmailSettings']
       /** @description Settings related to the customer portal */
@@ -41700,7 +41613,7 @@ export interface components {
       /**
        * Customer Id
        * Format: uuid4
-       * @description The ID of the customer to create the subscription for.
+       * @description The ID of the customer to create the subscription for. Can't be combined with `external_customer_id`.
        * @example 992fae2a-2a17-4b7a-8d9e-e287cf90131b
        */
       customer_id: string
@@ -41729,7 +41642,7 @@ export interface components {
       }
       /**
        * External Customer Id
-       * @description The ID of the customer in your system to create the subscription for. It must already exist in Polar.
+       * @description The ID of the customer in your system to create the subscription for. It must already exist in Polar. Can't be combined with `customer_id`.
        * @example usr_1337
        */
       external_customer_id: string
@@ -41780,7 +41693,7 @@ export interface components {
       currency?: components['schemas']['PresentmentCurrency']
       /**
        * External Customer Id
-       * @description The ID of the customer in your system to create the subscription for. It must already exist in Polar.
+       * @description The ID of the customer in your system to create the subscription for. It must already exist in Polar. Can't be combined with `customer_id`.
        */
       external_customer_id: string
     }
@@ -45399,7 +45312,7 @@ export interface components {
      * WalletType
      * @enum {string}
      */
-    WalletType: 'usage' | 'billing'
+    WalletType: 'billing'
     /**
      * WebhookBenefitCreatedPayload
      * @description Sent when a new benefit is created.
@@ -51882,6 +51795,15 @@ export interface operations {
           'application/json': components['schemas']['CustomerOrder']
         }
       }
+      /** @description The organization can't renew subscriptions. */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PaymentNotReady']
+        }
+      }
       /** @description Validation Error */
       422: {
         headers: {
@@ -52011,6 +51933,15 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['PaymentError']
+        }
+      }
+      /** @description The organization can't accept this payment. */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PaymentNotReady']
         }
       }
       /** @description Order not found. */
@@ -52680,83 +52611,6 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['RevokeNotAllowed']
-        }
-      }
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['HTTPValidationError']
-        }
-      }
-    }
-  }
-  'customer_portal:wallets:list': {
-    parameters: {
-      query?: {
-        /** @description Page number, defaults to 1. */
-        page?: number
-        /** @description Size of a page, defaults to 10. Maximum is 100. */
-        limit?: number
-        /** @description Sorting criterion. Several criteria can be used simultaneously and will be applied in order. Add a minus sign `-` before the criteria name to sort by descending order. */
-        sorting?: components['schemas']['CustomerWalletSortProperty'][] | null
-      }
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ListResource_CustomerWallet_']
-        }
-      }
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['HTTPValidationError']
-        }
-      }
-    }
-  }
-  'customer_portal:wallets:get': {
-    parameters: {
-      query?: never
-      header?: never
-      path: {
-        /** @description The wallet ID. */
-        id: string
-      }
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['CustomerWallet']
-        }
-      }
-      /** @description Wallet not found. */
-      404: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ResourceNotFound']
         }
       }
       /** @description Validation Error */
@@ -78960,9 +78814,6 @@ export const customerTypeValues: ReadonlyArray<
 export const customerUpdatedEventNameValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['CustomerUpdatedEvent']['name']
 > = ['customer.updated']
-export const customerWalletSortPropertyValues: ReadonlyArray<
-  FlattenedDeepRequired<components>['schemas']['CustomerWalletSortProperty']
-> = ['created_at', '-created_at', 'balance', '-balance']
 export const discountDurationValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['DiscountDuration']
 > = ['once', 'forever', 'repeating']
@@ -80252,8 +80103,11 @@ export const organizationStatusValues: ReadonlyArray<
   'offboarding',
   'offboarded',
 ]
-export const organizationSubscriptionSettingsProration_behaviorAnyOf0Values: ReadonlyArray<
-  FlattenedDeepRequired<components>['schemas']['OrganizationSubscriptionSettings']['proration_behavior']
+export const organizationSubscriptionSettingsInputProration_behaviorAnyOf0Values: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['OrganizationSubscriptionSettings-Input']['proration_behavior']
+> = ['invoice', 'prorate', 'next_period']
+export const organizationSubscriptionSettingsOutputProration_behaviorAnyOf0Values: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['OrganizationSubscriptionSettings-Output']['proration_behavior']
 > = ['invoice', 'prorate', 'next_period']
 export const organizationUpdateCountryAnyOf0Values: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OrganizationUpdate']['country']
@@ -81885,7 +81739,7 @@ export const walletSortPropertyValues: ReadonlyArray<
 > = ['created_at', '-created_at', 'balance', '-balance']
 export const walletTypeValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['WalletType']
-> = ['usage', 'billing']
+> = ['billing']
 export const webhookEndpointCreateApi_versionValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['WebhookEndpointCreate']['api_version']
 > = ['2026-04', '2026-10', '2027-01']

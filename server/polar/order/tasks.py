@@ -20,7 +20,6 @@ from polar.payment_method.repository import PaymentMethodRepository
 from polar.product.repository import ProductRepository
 from polar.subscription.repository import SubscriptionRepository
 from polar.transaction.service.balance import PaymentTransactionForChargeDoesNotExist
-from polar.wallet.repository import WalletTransactionRepository
 from polar.worker import (
     CronTrigger,
     SQLAlchemyMiddleware,
@@ -72,15 +71,6 @@ class PaymentDoesNotExist(OrderTaskError):
     def __init__(self, payment_id: uuid.UUID) -> None:
         self.payment_id = payment_id
         message = f"The payment with id {payment_id} does not exist."
-        super().__init__(message)
-
-
-class WalletTransactionDoesNotExist(OrderTaskError):
-    def __init__(self, wallet_transaction_id: uuid.UUID) -> None:
-        self.wallet_transaction_id = wallet_transaction_id
-        message = (
-            f"The wallet transaction with id {wallet_transaction_id} does not exist."
-        )
         super().__init__(message)
 
 
@@ -136,32 +126,6 @@ async def order_paid(
             raise PaymentDoesNotExist(payment_id)
 
     await order_service.handle_payment(session, order, payment)
-
-
-@actor(actor_name="order.wallet_order", priority=TaskPriority.HIGH)
-async def wallet_order(
-    wallet_transaction_id: Annotated[uuid.UUID, LoggableField],
-    payment_id: Annotated[uuid.UUID | None, LoggableField] = None,
-) -> None:
-    session = SQLAlchemyMiddleware.get()
-    repository = WalletTransactionRepository.from_session(session)
-    wallet_transaction = await repository.get_by_id(
-        wallet_transaction_id,
-        options=repository.get_eager_options(),
-        for_update=True,
-    )
-    if wallet_transaction is None:
-        raise WalletTransactionDoesNotExist(wallet_transaction_id)
-    if wallet_transaction.order_id is not None:
-        return
-
-    payment = None
-    if payment_id is not None:
-        payment = await PaymentRepository.from_session(session).get_by_id(payment_id)
-        if payment is None:
-            raise PaymentDoesNotExist(payment_id)
-
-    await order_service.create_wallet_order(session, wallet_transaction, payment)
 
 
 @actor(

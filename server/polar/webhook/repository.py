@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, cast
 from uuid import UUID
 
@@ -28,6 +28,11 @@ class WebhookEventRepository(
     RepositoryBase[WebhookEvent],
 ):
     model = WebhookEvent
+
+    async def get_database_clock(self) -> datetime:
+        """The database's wall clock: it moves within a transaction."""
+        result = await self.session.execute(select(func.clock_timestamp()))
+        return result.scalar_one()
 
     async def count_undelivered(
         self, older_than: datetime | None = None, newer_than: datetime | None = None
@@ -98,8 +103,12 @@ class WebhookEventRepository(
         )
 
     async def count_earlier_pending(
-        self, event: WebhookEvent, *, age_limit: datetime
+        self, event: WebhookEvent, *, max_age: timedelta
     ) -> int:
+        # Read the database clock first and bind the result as a parameter:
+        # `clock_timestamp()` is volatile, so inlining it in the query keeps
+        # Postgres from using the condition as an index bound.
+        age_limit = await self.get_database_clock() - max_age
         statement = (
             select(func.count(WebhookEvent.id))
             .join(

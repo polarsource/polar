@@ -1,13 +1,11 @@
 import contextlib
 import dataclasses
 import uuid
-from collections import defaultdict
 from collections.abc import AsyncGenerator, AsyncIterable, Sequence
 from datetime import datetime
 from decimal import Decimal
 from typing import Literal, cast
 
-import logfire
 import structlog
 from babel.dates import format_date
 from babel.numbers import format_decimal
@@ -21,7 +19,7 @@ from polar.kit.math import non_negative_running_sum, polar_round
 from polar.kit.utils import utc_now
 from polar.meter.aggregation import AggregationFunction
 from polar.meter.service import meter as meter_service
-from polar.models import BillingEntry, Event, Meter, OrderItem, Product, Subscription
+from polar.models import BillingEntry, Event, OrderItem, Product, Subscription
 from polar.models.billing_entry import BillingEntryDirection, BillingEntryType
 from polar.models.event import EventSource
 from polar.models.reducer import ReducerKind
@@ -33,15 +31,12 @@ from polar.product.guard import (
     is_unit_price,
 )
 from polar.product.repository import ProductPriceRepository, ProductRepository
-from polar.reducer.bucket_repository import (
-    ReducerBucketRepository,
-    get_customer_identities,
-)
+from polar.reducer.bucket_repository import ReducerBucketRepository
+from polar.reducer.helpers import get_customer_identities
 from polar.reducer.repository import ReducerRepository
 from polar.reducer.service import REDUCER_BUCKET_SIZE
 from polar.reducer.service import reducer as reducer_service
 
-from .comparison import Comparison, Quantities, compare
 from .repository import BillingEntryRepository
 from .types import BillingEntrySelector, PendingByMeter, PendingByPrice
 
@@ -100,30 +95,14 @@ class BillingEntryService:
         ],
         *,
         cutoff: datetime,
-        reducer_cutoff: datetime,
     ) -> AsyncGenerator[Sequence[OrderItem]]:
         repository = BillingEntryRepository.from_session(session)
         await repository.lock_pending_by_subscription(subscription.id)
 
         item_entries_map: dict[OrderItem, BillingEntrySelector] = {}
-        consumed_units: dict[uuid.UUID, Decimal] = defaultdict(Decimal)
-        credited_units: dict[uuid.UUID, Decimal] = defaultdict(Decimal)
-        net_units: dict[uuid.UUID, Decimal] = defaultdict(Decimal)
-        meters: dict[uuid.UUID, Meter] = {}
-        meter_order_item_ids: dict[uuid.UUID, list[uuid.UUID]] = defaultdict(list)
         async for line_item, selector in line_items:
-            order_item_id = uuid.uuid4()
-            if isinstance(line_item, MeteredLineItem):
-                meter_id = line_item.price.meter_id
-                units = Decimal(str(line_item.consumed_units))
-                consumed_units[meter_id] += units
-                credited_units[meter_id] += line_item.credited_units
-                # Each line item bills its own net units.
-                net_units[meter_id] += max(Decimal(0), units - line_item.credited_units)
-                meters[meter_id] = line_item.price.meter
-                meter_order_item_ids[meter_id].append(order_item_id)
             order_item = OrderItem(
-                id=order_item_id,
+                id=uuid.uuid4(),
                 label=line_item.label,
                 amount=line_item.amount,
                 net_amount=line_item.amount,
@@ -154,70 +133,6 @@ class BillingEntryService:
                 )
             else:
                 await repository.update_order_item_id(selector, order_item.id)
-
-        if consumed_units:
-            order_id = next(iter(item_entries_map)).order_id
-            with logfire.span(
-                "Bill and compare reducer usage",
-                organization_id=str(subscription.customer.organization_id),
-                subscription_id=str(subscription.id),
-                order_id=str(order_id),
-                cutoff=reducer_cutoff,
-            ) as span:
-                quantities = await billing_interval_service.bill_usage(
-                    session,
-                    subscription,
-                    set(consumed_units),
-                    order_id=order_id,
-                    cutoff=reducer_cutoff,
-                )
-                legacy = {
-                    meter_id: Quantities(
-                        usage=consumed_units[meter_id],
-                        credits=credited_units[meter_id],
-                        net=net,
-                    )
-                    for meter_id, net in net_units.items()
-                }
-                comparisons: dict[uuid.UUID, Comparison] = {}
-                for meter_id, (usage, credits) in quantities.items():
-                    comparisons[meter_id] = await compare(
-                        session,
-                        subscription,
-                        meters[meter_id],
-                        order_id,
-                        meter_order_item_ids[meter_id],
-                        legacy=legacy[meter_id],
-                        reducer=Quantities(
-                            usage=usage,
-                            credits=credits,
-                            net=max(Decimal(0), usage - credits),
-                        ),
-                        cutoff=reducer_cutoff,
-                    )
-                span.set_attribute(
-                    "quantities",
-                    {
-                        str(meter_id): comparisons[meter_id].to_dict()
-                        if meter_id in comparisons
-                        else {"legacy": legacy[meter_id].to_dict(), "reducer": None}
-                        for meter_id in legacy
-                    },
-                )
-                span.set_attribute(
-                    "raw_match",
-                    all(
-                        meter_id in comparisons and comparisons[meter_id].raw_match
-                        for meter_id in legacy
-                    ),
-                )
-                span.set_attribute(
-                    "match",
-                    all(
-                        meter_id in comparisons and comparisons[meter_id].match
-                        for meter_id in legacy
-                    ),
-                )
 
     @contextlib.asynccontextmanager
     async def _create_order_items_from_reducers(
@@ -254,7 +169,6 @@ class BillingEntryService:
             subscription,
             static_line_items,
             cutoff=cutoff,
-            reducer_cutoff=reducer_cutoff,
         ) as static_items:
             usage, bucket_ids_by_meter = (
                 await billing_interval_service.seal_usage(
@@ -366,10 +280,8 @@ class BillingEntryService:
             )
             assert reducer is not None
             # The buckets this order bills are sealed but not marked yet.
-            billed_by_other_order = (
-                bucket_repository.get_event_billed_by_other_order_clause(
-                    reducer, None, identities, bucket_size=REDUCER_BUCKET_SIZE
-                )
+            billed_by_other_order = bucket_repository.get_event_billed_clause(
+                reducer, identities, bucket_size=REDUCER_BUCKET_SIZE
             )
             legacy_units: dict[uuid.UUID, Decimal] = {}
             for price_id in await repository.get_pending_metered_price_ids(
@@ -550,7 +462,6 @@ class BillingEntryService:
                 session, subscription, include_metered=include_metered, cutoff=cutoff
             ),
             cutoff=cutoff,
-            reducer_cutoff=reducer_cutoff or cutoff,
         )
 
     def create_metered_order_items_from_pending(
@@ -584,7 +495,6 @@ class BillingEntryService:
                 session, subscription, cutoff=cutoff, price_ids=price_ids
             ),
             cutoff=cutoff,
-            reducer_cutoff=cutoff,
         )
 
     async def compute_pending_subscription_line_items(

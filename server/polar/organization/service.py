@@ -52,6 +52,7 @@ from polar.member.repository import MemberRepository
 from polar.member.service import member_service
 from polar.models import (
     Agent,
+    BackofficeNote,
     BackofficeUser,
     Customer,
     Organization,
@@ -212,16 +213,15 @@ def _email_domain_matches_website(email_domain: str, website_domain: str) -> boo
 
 
 def _append_internal_note(
-    organization: Organization, message: str, *, reason: str | None = None
+    session: AsyncSession,
+    organization: Organization,
+    message: str,
+    *,
+    reason: str | None = None,
+    author: BackofficeUser | None = None,
 ) -> None:
-    timestamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
-    note = f"[{timestamp}] {message}"
-    if reason:
-        note += f"\nReason: {reason}"
-    if organization.internal_notes:
-        organization.internal_notes = f"{organization.internal_notes}\n\n{note}"
-    else:
-        organization.internal_notes = note
+    body = f"{message}\nReason: {reason}" if reason else message
+    session.add(BackofficeNote(organization=organization, author=author, body=body))
 
 
 def _payout_account_missing(payout_account: PayoutAccount | None) -> str | None:
@@ -1044,6 +1044,7 @@ class OrganizationService:
         organization: Organization,
         *,
         reset_by: str,
+        author: BackofficeUser | None = None,
     ) -> Organization:
         await session.refresh(organization, with_for_update=True)
 
@@ -1080,10 +1081,12 @@ class OrganizationService:
         )
 
         _append_internal_note(
+            session,
             organization,
             "Onboarding reset from "
             f"{previous_status.get_display_name()} to Created by {reset_by}. "
             "The organization must review and resubmit its information.",
+            author=author,
         )
         session.add(organization)
         log.info(
@@ -1736,6 +1739,7 @@ class OrganizationService:
         note: str,
         reason: str | None,
         next_review_threshold: int | None = None,
+        author: BackofficeUser | None = None,
     ) -> OrganizationStatus:
         """Synchronously transition a DENIED/BLOCKED org to ACTIVE or CREATED.
 
@@ -1761,7 +1765,9 @@ class OrganizationService:
 
         self.set_status(organization, target_status)
         organization.next_review_threshold = next_review_threshold
-        _append_internal_note(organization, full_note, reason=reason)
+        _append_internal_note(
+            session, organization, full_note, reason=reason, author=author
+        )
 
         if organization.initially_reviewed_at is None:
             organization.initially_reviewed_at = datetime.now(UTC)
@@ -1833,6 +1839,7 @@ class OrganizationService:
             note=note,
             reason=None if internal_note is not None else reason,
             next_review_threshold=next_review_threshold,
+            author=staff_user,
         )
         log.info(
             "organization.backoffice_approve.activated"
@@ -1844,10 +1851,15 @@ class OrganizationService:
         return organization
 
     async def add_internal_note(
-        self, session: AsyncSession, organization: Organization, message: str
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        message: str,
+        *,
+        author: BackofficeUser | None = None,
     ) -> None:
         """Append a timestamped, admin-only internal note (append-only)."""
-        _append_internal_note(organization, message)
+        _append_internal_note(session, organization, message, author=author)
         session.add(organization)
 
     async def handle_ongoing_review_verdict(
@@ -1906,6 +1918,7 @@ class OrganizationService:
         days: int,
         snooze_type: SnoozeType,
         reason: str | None = None,
+        author: BackofficeUser | None = None,
     ) -> Organization:
         """Snooze an organization under review for ``days`` days.
 
@@ -1941,10 +1954,12 @@ class OrganizationService:
             else "re-review on next sale afterwards"
         )
         _append_internal_note(
+            session,
             organization,
             f"Organization snoozed (#{organization.snooze_count}) "
             f"for {days} day(s) — {trigger}.",
             reason=reason,
+            author=author,
         )
         session.add(organization)
         return organization
@@ -2076,7 +2091,11 @@ class OrganizationService:
         return organizations
 
     async def set_organization_offboarded(
-        self, session: AsyncSession, organization: Organization
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        *,
+        author: BackofficeUser | None = None,
     ) -> Organization:
         """Manually transition an offboarding org to the terminal offboarded state.
 
@@ -2090,15 +2109,23 @@ class OrganizationService:
                 403,
             )
         self._transition_to_offboarded(
-            session, organization, "Manually offboarded from the backoffice."
+            session,
+            organization,
+            "Manually offboarded from the backoffice.",
+            author=author,
         )
         return organization
 
     def _transition_to_offboarded(
-        self, session: AsyncSession, organization: Organization, note: str
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        note: str,
+        *,
+        author: BackofficeUser | None = None,
     ) -> None:
         self.set_status(organization, OrganizationStatus.OFFBOARDED)
-        _append_internal_note(organization, note)
+        _append_internal_note(session, organization, note, author=author)
         session.add(organization)
         enqueue_job("organization.offboarded", organization_id=organization.id)
 
@@ -2361,6 +2388,7 @@ class OrganizationService:
         organization: Organization,
         *,
         reason: str | None = None,
+        author: BackofficeUser | None = None,
     ) -> Organization:
         if organization.status not in (
             OrganizationStatus.REVIEW,
@@ -2372,7 +2400,11 @@ class OrganizationService:
             )
         self.set_status(organization, OrganizationStatus.OFFBOARDING)
         _append_internal_note(
-            organization, "Organization set to offboarding.", reason=reason
+            session,
+            organization,
+            "Organization set to offboarding.",
+            reason=reason,
+            author=author,
         )
         session.add(organization)
         self._enqueue_cancel_pending_payouts(organization)
@@ -2974,6 +3006,7 @@ class OrganizationService:
         *,
         reason: str,
         admin_email: str | None = None,
+        author: BackofficeUser | None = None,
     ) -> Organization:
         """Override a single capability on an organization.
 
@@ -2992,9 +3025,11 @@ class OrganizationService:
         action = "enabled" if value else "disabled"
         by = f" by {admin_email}" if admin_email else ""
         _append_internal_note(
+            session,
             organization,
             f"Capability '{capability}' {action}{by}",
             reason=reason,
+            author=author,
         )
         if capability == "checkout_payments":
             organization_domain_service.on_organization_checkout_payments_changed(

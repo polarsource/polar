@@ -148,6 +148,7 @@ def all_api_versions() -> Generator[None]:
 class _VersionRange:
     starting_from: APIVersion | None = None
     up_to: APIVersion | None = None
+    required_in_response: bool = False
 
     def __post_init__(self) -> None:
         if self.starting_from is None and self.up_to is None:
@@ -190,7 +191,10 @@ def _versioned_field_is_required(
     | core_schema.TypedDictField,
     total: bool,
 ) -> bool:
-    if isinstance(field.get("serialization_exclude_if"), _VersionRange):
+    version_range = field.get("serialization_exclude_if")
+    if isinstance(version_range, _VersionRange):
+        if version_range.required_in_response and self.mode == "serialization":
+            return True
         field = field.copy()
         field.pop("serialization_exclude_if")
     return _original_field_is_required(self, field, total)
@@ -223,8 +227,18 @@ def Version(
     *,
     starting_from: APIVersion | None = None,
     up_to: APIVersion | None = None,
+    required_in_response: bool = False,
 ) -> FieldInfo:
-    version_range = _VersionRange(starting_from=starting_from, up_to=up_to)
+    """Limit a field to a range of API versions.
+
+    `required_in_response` marks an optional input field as always present in
+    responses, so the response schema lists it as required.
+    """
+    version_range = _VersionRange(
+        starting_from=starting_from,
+        up_to=up_to,
+        required_in_response=required_in_response,
+    )
 
     field_info = Field(exclude_if=version_range)
     field_info.metadata.append(version_range)
@@ -328,6 +342,54 @@ _omissible = _Omissible(
 _OmissibleValue = typing.TypeVar("_OmissibleValue")
 # An implicit alias keeps fields inline in OpenAPI.
 Omissible: typing.TypeAlias = typing.Annotated[_OmissibleValue | MISSING, _omissible]  # noqa: UP040
+
+
+class MutuallyExclusive:
+    """Reject input setting fields from more than one group, from an API version.
+
+    Each group lists the fields referencing entities the same way, e.g. by Polar
+    ID or by external ID. Fields set to `None` count as unset.
+    """
+
+    def __init__(self, *groups: tuple[str, ...], starting_from: APIVersion) -> None:
+        self.groups = groups
+        self.version_range = _VersionRange(starting_from=starting_from)
+
+    def __get_pydantic_core_schema__(
+        self, source_type: typing.Any, handler: GetCoreSchemaHandler
+    ) -> CoreSchema:
+        return core_schema.no_info_before_validator_function(
+            self._validate, handler(source_type)
+        )
+
+    def _validate(self, value: typing.Any) -> typing.Any:
+        version = _ACTIVE_API_VERSION.get()
+        if (
+            version is None
+            or not self.version_range.includes(version)
+            or not isinstance(value, dict)
+        ):
+            return value
+        set_fields = [
+            next(key for key in group if value.get(key) is not None)
+            for group in self.groups
+            if any(value.get(key) is not None for key in group)
+        ]
+        if len(set_fields) > 1:
+            raise ValueError(f"{' and '.join(set_fields)} can't be set together")
+        return value
+
+
+def DescriptionSuffix(suffix: str, *, starting_from: APIVersion) -> FieldInfo:
+    """Append a sentence to a field description, from an API version."""
+    version_range = _VersionRange(starting_from=starting_from)
+
+    def append_suffix(schema: dict[str, typing.Any]) -> None:
+        version = _ACTIVE_API_VERSION.get()
+        if version is not None and version_range.includes(version):
+            schema["description"] = f"{schema['description']} {suffix}"
+
+    return Field(json_schema_extra=append_suffix)
 
 
 def _iter_model_classes(

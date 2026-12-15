@@ -1,4 +1,5 @@
 from typing import Any, Protocol, Unpack, cast
+from uuid import UUID
 
 from polar.auth.models import Agent, AuthSubject
 from polar.exceptions import PolarError, PolarRequestValidationError, ValidationError
@@ -82,13 +83,17 @@ class BenefitServiceProtocol[BP: BenefitProperties, BGP: BenefitGrantProperties]
 
     session: AsyncSession
     redis: Redis
+    plan_change_id: UUID | None
 
     should_revoke_individually: bool = False
     grant_follows_versions: bool = False
 
-    def __init__(self, session: AsyncSession, redis: Redis) -> None:
+    def __init__(
+        self, session: AsyncSession, redis: Redis, *, plan_change_id: UUID | None = None
+    ) -> None:
         self.session = session
         self.redis = redis
+        self.plan_change_id = plan_change_id
 
     async def grant(
         self,

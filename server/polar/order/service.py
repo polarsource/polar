@@ -89,7 +89,6 @@ from polar.models import (
     Subscription,
     Transaction,
     User,
-    WalletTransaction,
 )
 from polar.models.discount import DiscountDuration, DiscountType
 from polar.models.order import OrderBillingReasonInternal, OrderStatus
@@ -133,7 +132,6 @@ from polar.tax.calculation import (
     CalculationExpiredError,
     InvalidTaxIDError,
     TaxCalculationLogicalError,
-    TaxCode,
 )
 from polar.tax.calculation import tax_calculation as tax_calculation_service
 from polar.tax.calculation.base import UnsupportedCountryError
@@ -145,7 +143,6 @@ from polar.transaction.service.balance import (
 from polar.transaction.service.platform_fee import (
     platform_fee_transaction as platform_fee_transaction_service,
 )
-from polar.wallet.repository import WalletTransactionRepository
 from polar.wallet.service import wallet as wallet_service
 from polar.webhook.service import webhook as webhook_service
 from polar.worker import enqueue_job, make_bulk_job_delay_calculator
@@ -1623,7 +1620,7 @@ class OrderService:
             charge = self._get_intent_charge(payment_intent)
             order = await self._assign_invoice_number(session, order)
             payment = await payment_service.upsert_from_stripe_charge(
-                session, charge, organization, None, None, order
+                session, charge, organization, None, order
             )
             order = await self.handle_payment(session, order, payment)
 
@@ -2037,97 +2034,6 @@ class OrderService:
 
         if checkout is not None:
             subscription.update_net_amount_from(checkout)
-
-        await self._on_order_created(session, order)
-
-        return order
-
-    async def create_wallet_order(
-        self,
-        session: AsyncSession,
-        wallet_transaction: WalletTransaction,
-        payment: Payment | None,
-    ) -> Order:
-        wallet = wallet_transaction.wallet
-        items: list[OrderItem] = [
-            OrderItem.from_wallet(wallet, wallet_transaction.amount)
-        ]
-
-        customer = wallet.customer
-        billing_address = customer.billing_address
-
-        subtotal_amount = sum(item.amount for item in items)
-
-        invoice_number = await organization_service.get_next_invoice_number(
-            session, wallet.organization, wallet.customer
-        )
-
-        repository = OrderRepository.from_session(session)
-        order = await repository.create(
-            Order(
-                status=OrderStatus.paid,
-                subtotal_amount=subtotal_amount,
-                discount_amount=0,
-                tax_amount=wallet_transaction.tax_amount or 0,
-                net_amount=subtotal_amount,
-                applied_balance_amount=0,
-                currency=wallet.currency,
-                billing_reason=OrderBillingReasonInternal.purchase,
-                billing_name=customer.billing_name,
-                billing_address=billing_address,
-                tax_id=customer.tax_id,
-                tax_breakdown=wallet_transaction.tax_breakdown,
-                invoice_number=invoice_number,
-                organization=wallet.organization,
-                customer=customer,
-                items=items,
-                product=None,
-                discount=None,
-                subscription=None,
-                checkout=None,
-            ),
-            flush=True,
-        )
-
-        # Link payment and balance transaction to the order
-        if payment is not None:
-            payment_repository = PaymentRepository.from_session(session)
-            assert payment.amount == order.total_amount
-            await payment_repository.update(payment, update_dict={"order": order})
-            enqueue_job(
-                "order.balance", order_id=order.id, charge_id=payment.processor_id
-            )
-
-        # Link wallet transaction to the order
-        wallet_transaction_repository = WalletTransactionRepository.from_session(
-            session
-        )
-        await wallet_transaction_repository.update(
-            wallet_transaction, update_dict={"order": order}
-        )
-
-        # Record tax transaction
-        if wallet_transaction.tax_calculation_processor_id is not None:
-            assert wallet_transaction.tax_processor is not None
-            assert order.billing_address is not None
-            transaction_id, tax_processor = await tax_calculation_service.record(
-                wallet_transaction.tax_processor,
-                wallet_transaction.tax_calculation_processor_id,
-                amount=order.net_amount,
-                tax_amount=order.tax_amount,
-                currency=order.currency,
-                address=order.billing_address,
-                tax_code=TaxCode.general_electronically_supplied_services,
-                reference=str(order.id),
-                transaction_date=order.created_at,
-            )
-            await repository.update(
-                order,
-                update_dict={
-                    "tax_processor": tax_processor,
-                    "tax_transaction_processor_id": transaction_id,
-                },
-            )
 
         await self._on_order_created(session, order)
 

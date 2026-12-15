@@ -1,0 +1,23 @@
+server/polar/kit/http.py
+  s_b88b403cf76dae::t_5df1beecc83dd5 2,34,37-40
+server/polar/webhook/tasks.py
+  s_b88b403cf76dae::t_69b838ea16f9fe 2,7,17,22,35,48-50,84-88,127-132,233-259
+server/tests/kit/test_http.py
+  s_b88b403cf76dae::t_98dbc2bed02368 516-520
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ec9a6f59f2449a8d2bbd997b8965811b2e8a5067",
+  "prompts": {},
+  "sessions": {
+    "s_b88b403cf76dae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7d5771b3-fd17-4951-87e0-7b5250009f24",
+        "model": "unknown"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+.github/workflows/env_vars_check.yaml
+  h_6aa6f5c50f181e 1-104
+.github/workflows/test_server.yaml
+  h_6aa6f5c50f181e 6-8,11-13
+.github/workflows/test_server_skip.yaml
+  h_6aa6f5c50f181e 1-73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bfb81cf734d2b6889991668a46ebe685bd546889",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

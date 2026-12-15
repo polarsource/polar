@@ -1,0 +1,30 @@
+docs/concepts/usage.mdx
+  h_6aa6f5c50f181e 89-90,93-94
+docs/docs.json
+  h_6aa6f5c50f181e 145,148,150,154-163
+docs/features/usage-based-billing/credits.mdx
+  h_6aa6f5c50f181e 257-258
+docs/features/usage-based-billing/event-ingestion.mdx
+  h_6aa6f5c50f181e 6,83,233-234
+docs/features/usage-based-billing/ingestion-strategies/llm-strategy.mdx
+  h_6aa6f5c50f181e 177
+docs/features/usage-based-billing/introduction.mdx
+  h_6aa6f5c50f181e 1-57
+docs/features/usage-based-billing/meters.mdx
+  h_6aa6f5c50f181e 220-221,231-234
+docs/features/usage-based-billing/monitor-application.mdx
+  h_6aa6f5c50f181e 1-202
+docs/features/usage-based-billing/monitor-dashboard.mdx
+  h_6aa6f5c50f181e 1-112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "863a766fe736501756183ae91530e2b539c7cbab",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

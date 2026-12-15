@@ -1,0 +1,24 @@
+server/tests/auth/sso/test_flow.py
+  h_6aa6f5c50f181e 45
+server/tests/credit_note/test_render.py
+  h_6aa6f5c50f181e 10,18-24,33,52,80,103-110
+server/tests/e2e/conftest.py
+  h_6aa6f5c50f181e 124
+server/tests/integrations/polar/test_endpoints.py
+  h_6aa6f5c50f181e 15-16
+server/tests/test_app.py
+  h_6aa6f5c50f181e 2,44,85-87,101-103
+server/tests/worker/test_asyncio_watchdog.py
+  h_6aa6f5c50f181e 13-15,18,21-22,30-32,34,39,46-54,57-60,62,67-68,72,79-82,84-85,91-92,96,110-111,115,125-128,130-131,136-137,143,157-160,163,165,170-171,177,186-189,196-197,202-203,207-210,212,219-222,224-225,230-231,237-246,248,260-263,265-266,271-272,278,280,285-288,295-296,301-302,313,315,320-323,330-331,337-338,348,352,358,361-364,366-367,372-373,377-380,382,384
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4d61f3e2554e7110e2b5be423197a94e48a220ae",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

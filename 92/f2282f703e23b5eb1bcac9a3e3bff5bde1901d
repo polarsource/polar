@@ -1,0 +1,21 @@
+server/migrations/versions/2026-12-03-0847_add_reducer_bucket_hashes.py
+  s_c8fbb04793d0e0::t_a43786dd7804a7 1-41
+server/polar/models/reducer_bucket.py
+  s_c8fbb04793d0e0::t_a43786dd7804a7 19,95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "92f2282f703e23b5eb1bcac9a3e3bff5bde1901d",
+  "prompts": {},
+  "sessions": {
+    "s_c8fbb04793d0e0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1ecba388-c0e2-4897-add9-ee0b634b2c05",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

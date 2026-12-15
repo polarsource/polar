@@ -1,0 +1,23 @@
+server/polar/reducer/service.py
+  s_ce74558a50ea4e::t_baa020477b2275 2
+server/polar/customer_meter/service.py
+  s_ce74558a50ea4e::t_27f73767524c30 252
+server/tests/customer_meter/test_service.py
+  s_ce74558a50ea4e::t_43e77ce39311af 1854
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "959d8a3e90519605e7116f0a350ac0f03b678942",
+  "prompts": {},
+  "sessions": {
+    "s_ce74558a50ea4e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "654fd7dd-c1a7-4fdc-bf36-cce1364deed4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

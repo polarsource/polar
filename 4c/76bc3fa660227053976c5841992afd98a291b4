@@ -1,0 +1,19 @@
+server/tests/fixtures/database.py
+  s_360c1732dd31f0::t_44c5c03432686e 35,42,51,68,87,100-105,157
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4c76bc3fa660227053976c5841992afd98a291b4",
+  "prompts": {},
+  "sessions": {
+    "s_360c1732dd31f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1007ad7b-d1ee-4d83-b1fa-6000f95f788e",
+        "model": "unknown"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

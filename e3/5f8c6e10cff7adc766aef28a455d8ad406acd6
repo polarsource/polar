@@ -1,0 +1,18 @@
+server/polar/customer_meter/service.py
+  h_6aa6f5c50f181e 43,603,606,793-795,804,830-855,863-871,880-885,978-980,982,984-985
+server/polar/event/repository.py
+  h_6aa6f5c50f181e 634-636,638,640,656-688
+server/tests/customer_meter/test_service.py
+  h_6aa6f5c50f181e 31,1545-1648
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e35f8c6e10cff7adc766aef28a455d8ad406acd6",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

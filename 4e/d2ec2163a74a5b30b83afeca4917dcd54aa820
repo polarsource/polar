@@ -1,0 +1,21 @@
+server/tests/metrics/test_service.py
+  s_5345a414cdbcc1::t_3f92d77e174950 53,5732-5807
+server/polar/metrics/queries.py
+  s_5345a414cdbcc1::t_a6d5a3cf6c63d9 876-879
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4ed2ec2163a74a5b30b83afeca4917dcd54aa820",
+  "prompts": {},
+  "sessions": {
+    "s_5345a414cdbcc1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a69b987b-24dd-46ef-9367-39c77346520d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

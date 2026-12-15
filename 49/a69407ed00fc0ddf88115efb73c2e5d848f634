@@ -1,0 +1,16 @@
+server/polar/redis.py
+  h_6aa6f5c50f181e 39-52,92-105
+server/tests/test_redis.py
+  h_6aa6f5c50f181e 80-103,139-162
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "49a69407ed00fc0ddf88115efb73c2e5d848f634",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

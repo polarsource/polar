@@ -1,0 +1,20 @@
+server/polar/customer_meter/service.py
+  s_ce74558a50ea4e::t_42369f991833a8 183,190,255,268,322,341,536-537,554,664,812-827,875-880,882
+  s_ce74558a50ea4e::t_c8e4c469924ad4 181-182,196
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "71f110ae7a37e27df5f59b209217d51e4f6ccd87",
+  "prompts": {},
+  "sessions": {
+    "s_ce74558a50ea4e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "654fd7dd-c1a7-4fdc-bf36-cce1364deed4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

@@ -1,0 +1,43 @@
+server/polar/reducer/repository.py
+  s_671eeec3e393d2::t_39ef6624c7565f 43-54
+server/tests/meter/test_service.py
+  s_671eeec3e393d2::t_d75aa53e2d24e5 1625-1698
+  s_671eeec3e393d2::t_dda33697eab0f6 56,69
+server/polar/reducer/service.py
+  s_671eeec3e393d2::t_3b0b2fb6631fb5 1793-1814
+  s_671eeec3e393d2::t_0c29135ec04ccb 3-10,19,24
+  s_671eeec3e393d2::t_ad8c7f3e36e120 808-810
+  s_671eeec3e393d2::t_07d59c83d840b8 804-807,811-873
+server/tests/meter/test_endpoints.py
+  s_671eeec3e393d2::t_7c6aa3a4e3c3d9 229-237,239,241-252,255-260,270-274,276-281,288
+  s_671eeec3e393d2::t_e0eb9af6f10351 8,15-16,22,25,238,240,253-254,261-269,275,282-287,289-296
+  s_671eeec3e393d2::t_ceb242e0f9325f 297
+server/polar/meter/service.py
+  s_671eeec3e393d2::t_72c9f36f0fee7c 655,662-678,681,699,708,717-725,727-730,732-737,739-747,749-750,753-757,767-769,771-783,785-786
+  s_671eeec3e393d2::t_79fc6ccd808a4e 607,738,751-752,759-764,770,784,787
+  s_671eeec3e393d2::t_0dd7826c9d43df 562,564-606,608-619,624,628-644,647-648
+  s_671eeec3e393d2::t_7b92343e701843 201-206
+  s_671eeec3e393d2::t_a1ffcec3a00c76 649-654,656-661
+  s_671eeec3e393d2::t_ad8c7f3e36e120 10,13,63,70,620-623,625-627
+server/polar/reducer/bucket_repository.py
+  s_671eeec3e393d2::t_b4fe64e699d83b 190-210
+  s_671eeec3e393d2::t_3989f147e0857b 1,46
+  s_671eeec3e393d2::t_27b4005e3e915c 1227-1271,1275-1325
+  s_671eeec3e393d2::t_ad8c7f3e36e120 14,1272-1274
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1d48964b3736af72913705e0ea2c844b3284fbf2",
+  "prompts": {},
+  "sessions": {
+    "s_671eeec3e393d2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2fb523b9-dc6e-4c4f-8e74-29ed7299f41f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}

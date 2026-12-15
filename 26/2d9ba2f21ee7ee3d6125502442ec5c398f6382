@@ -1,0 +1,14 @@
+server/tests/order/test_service.py
+  h_6aa6f5c50f181e 4428,4526,4539
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "262d9ba2f21ee7ee3d6125502442ec5c398f6382",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

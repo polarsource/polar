@@ -1,0 +1,35 @@
+.github/workflows/test_server.yaml
+  s_360c1732dd31f0::t_c0e63716a64a83 617-618
+server/polar/__init__.py
+  s_e642f9ceaffa9c::t_dffec301d79b34 24-32
+server/polar/worker/_httpx.py
+  s_360c1732dd31f0::t_dc2c886f14f3fc 25-26
+server/polar/worker/_sqlalchemy.py
+  s_e642f9ceaffa9c::t_8728eb72ef31f7 94-95
+server/polar/worker/_sqs.py
+  s_e642f9ceaffa9c::t_4274164102d269 24-25,85-88,346,348,350
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ab35b95761f4fbc9ee9d1b1f14870927384644b7",
+  "prompts": {},
+  "sessions": {
+    "s_360c1732dd31f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1007ad7b-d1ee-4d83-b1fa-6000f95f788e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    },
+    "s_e642f9ceaffa9c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b9735407-fc21-4551-9e09-ca6425b5c1d7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

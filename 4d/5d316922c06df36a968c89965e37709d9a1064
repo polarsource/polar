@@ -1,0 +1,56 @@
+server/tests/reducer/test_service.py
+  s_18356efea935c7::t_725693354ea9cd 61-62,3188-3207
+  h_6aa6f5c50f181e 42,44,165,605,607,778,818,843,910,1070,1458,1490,1534,1574,1650,1672,1829,1848-1850,1891-1894,2231,3615,3716
+server/polar/billing_interval/service.py
+  s_18356efea935c7::t_2cd92562d6d074 37
+  s_18356efea935c7::t_523b24c6c7fe2d 28,32,36
+  h_6aa6f5c50f181e 26,302
+server/polar/backoffice/subscriptions/endpoints.py
+  s_18356efea935c7::t_9aeac41ec273ca 45-48
+  s_18356efea935c7::t_607f6a63d1e3ed 43-44
+server/tests/reducer/test_types.py
+  s_18356efea935c7::t_8f241fa8841016 1-4,5-6,8-9,12-13,20,22-25,27-29,30-225
+server/polar/reducer/service.py
+  h_6aa6f5c50f181e 4,13,15,35,42,48-55,56,99-109,113-132,173-175,310-315,317,398,410,415,417-420,445,456,484,492,563,568,629,684,688,691-693,759-761,1006,1194-1200
+server/tests/event/test_service.py
+  h_6aa6f5c50f181e 1980,2014
+server/polar/reducer/buckets.py
+  h_6aa6f5c50f181e 1-14,16-20,22-264,265-274,275-288,290-372,374-412,413-416,417-440,442-455,456-474,477-478,480-484,486-504,505-523,525-605,607-623,625-708
+server/tests/scripts/test_backfill_credit_reducer_buckets.py
+  h_6aa6f5c50f181e 39,88
+server/polar/reducer/credit.py
+  h_6aa6f5c50f181e 1-194
+server/tests/reducer/test_credit.py
+  h_6aa6f5c50f181e 1-103
+server/scripts/backfill_credit_reducer_buckets.py
+  h_6aa6f5c50f181e 18,62
+server/polar/outpost/service.py
+  h_6aa6f5c50f181e 32,576
+server/tests/scripts/test_compensate_meter_credit_clawbacks.py
+  h_6aa6f5c50f181e 13,45
+server/polar/customer_meter/service.py
+  h_6aa6f5c50f181e 58,570
+server/polar/event/service.py
+  h_6aa6f5c50f181e 1265-1266
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4d5d316922c06df36a968c89965e37709d9a1064",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  },
+  "sessions": {
+    "s_18356efea935c7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8a8d5d37-4fcf-4fa0-a44e-82c989b69b6c",
+        "model": "unknown"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

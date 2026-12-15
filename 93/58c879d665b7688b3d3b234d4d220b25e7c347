@@ -1,0 +1,27 @@
+server/pyproject.toml
+  s_4b656b33dbcbfb::t_e69be9ed2ccd94 142
+server/scripts/pytest_shards.py
+  s_4b656b33dbcbfb::t_04d8ebcab8b919 37-75,87-95
+server/tests/fixtures/database.py
+  s_4b656b33dbcbfb::t_fe88eb443efaba 136-143
+server/tests/scripts/test_run_pytest_shard.py
+  s_4b656b33dbcbfb::t_9dde729334c035 1-83
+.github/workflows/test_server.yaml
+  s_4b656b33dbcbfb::t_63c6add38cee03 600-604,611
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9358c879d665b7688b3d3b234d4d220b25e7c347",
+  "prompts": {},
+  "sessions": {
+    "s_4b656b33dbcbfb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "503e2f52-da95-4c19-8d50-d8187e13888b",
+        "model": "unknown"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

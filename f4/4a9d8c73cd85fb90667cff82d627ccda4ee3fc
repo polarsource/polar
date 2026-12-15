@@ -1,0 +1,14 @@
+server/tests/conftest.py
+  h_6aa6f5c50f181e 62-65,69-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f44a9d8c73cd85fb90667cff82d627ccda4ee3fc",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

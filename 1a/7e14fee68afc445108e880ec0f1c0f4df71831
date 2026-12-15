@@ -1,0 +1,44 @@
+server/tests/order/test_tasks.py
+  s_ce74558a50ea4e::t_468db368041646 237
+server/tests/e2e/lifecycle/test_meter_cycle.py
+  s_ce74558a50ea4e::t_c1ec0867851aa8 21,69
+  s_ce74558a50ea4e::t_bf8fc2de516bde 33,96,106
+server/tests/e2e/lifecycle/test_trial_metered_cancel.py
+  s_ce74558a50ea4e::t_c1ec0867851aa8 15-16,41-42,79,82,85-86,179,184,202
+  s_ce74558a50ea4e::t_bf8fc2de516bde 28,198-199,211
+server/tests/billing_entry/test_service.py
+  s_ce74558a50ea4e::t_afe8422b836585 1172
+  s_ce74558a50ea4e::t_622d26aaaae061 1193
+  s_ce74558a50ea4e::t_468db368041646 324,326-327,329-332,334,338-339,348-358,361-363,366-368,528-529,1160-1171,1173-1192,1194-1196,1202,1215-1216
+  s_ce74558a50ea4e::t_b397162214c42c 320,322-323,1197-1201,1203-1214,1250
+server/tests/order/test_service.py
+  s_ce74558a50ea4e::t_c1ec0867851aa8 62,78,119-124,127-128,1468,1485-1492,1494-1495,2341,2353,2380,2390-2391
+  s_ce74558a50ea4e::t_e88a2f4dbd2582 70
+  s_ce74558a50ea4e::t_468db368041646 1462-1467,1469-1484,1493,2330,3047,3079,3118,3164,3204
+  s_ce74558a50ea4e::t_f5d6009a8a5547 1496-1497
+server/polar/billing_entry/service.py
+  s_ce74558a50ea4e::t_ab0cca0280b92d 64,71,75,80-81,93,97-98,105,113-114,122-124,131-132,428-429,448,465
+  s_ce74558a50ea4e::t_8957611e392bce 7,17,20
+  s_ce74558a50ea4e::t_6da18ed42ddf78 406,410,412-413,415-416,433,436-437
+  s_ce74558a50ea4e::t_88601603920ef8 439
+server/polar/order/tasks.py
+  s_ce74558a50ea4e::t_622d26aaaae061 174,177-178
+server/polar/subscription/service.py
+  s_ce74558a50ea4e::t_ab0cca0280b92d 4381
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1a7e14fee68afc445108e880ec0f1c0f4df71831",
+  "prompts": {},
+  "sessions": {
+    "s_ce74558a50ea4e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "654fd7dd-c1a7-4fdc-bf36-cce1364deed4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

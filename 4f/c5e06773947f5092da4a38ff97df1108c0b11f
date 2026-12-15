@@ -1,0 +1,16 @@
+server/tests/event/test_endpoints.py
+  h_6aa6f5c50f181e 295,303,311
+server/tests/fixtures/tinybird.py
+  h_6aa6f5c50f181e 5,107-108,111,120-132,134-135,137,141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4fc5e06773947f5092da4a38ff97df1108c0b11f",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

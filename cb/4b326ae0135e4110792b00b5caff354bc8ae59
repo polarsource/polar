@@ -1,0 +1,14 @@
+server/tests/fixtures/worker.py
+  h_6aa6f5c50f181e 1-2,48-86,93-97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cb4b326ae0135e4110792b00b5caff354bc8ae59",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

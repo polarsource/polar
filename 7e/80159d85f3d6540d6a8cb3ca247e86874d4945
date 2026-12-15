@@ -1,0 +1,35 @@
+.github/workflows/terraform_drift.yaml
+  s_9ef25e4c3f0dd8::t_382a658f4e2d1c 69
+.github/workflows/terraform.yaml
+  s_9ef25e4c3f0dd8::t_be6677fa4a3a0c 33-34
+terraform/global/.terraform.lock.hcl
+  s_9ef25e4c3f0dd8::t_1e28e458abf2d9 1-75
+terraform/identity/.terraform.lock.hcl
+  s_9ef25e4c3f0dd8::t_2250d692c0fa53 1-28
+terraform/organization/.terraform.lock.hcl
+  s_9ef25e4c3f0dd8::t_85ebae1c39b362 1-47
+terraform/production/.terraform.lock.hcl
+  s_9ef25e4c3f0dd8::t_c27858744c5a0d 1-188
+terraform/sandbox/.terraform.lock.hcl
+  s_9ef25e4c3f0dd8::t_6d01eb4a3d9a9c 1-188
+terraform/security/.terraform.lock.hcl
+  s_9ef25e4c3f0dd8::t_8f17ba09cf7f61 1-51
+terraform/test/.terraform.lock.hcl
+  s_9ef25e4c3f0dd8::t_34e95d1e0206ed 1-188
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7e80159d85f3d6540d6a8cb3ca247e86874d4945",
+  "prompts": {},
+  "sessions": {
+    "s_9ef25e4c3f0dd8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "00dd4e3f-2e6b-49f5-a4ef-aa8997461546",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

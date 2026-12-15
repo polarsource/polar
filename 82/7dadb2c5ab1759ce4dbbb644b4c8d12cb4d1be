@@ -1,0 +1,19 @@
+.github/workflows/test_server.yaml
+  s_01caa4a8ec90dd::t_33a479652d4586 540-541
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "827dadb2c5ab1759ce4dbbb644b4c8d12cb4d1be",
+  "prompts": {},
+  "sessions": {
+    "s_01caa4a8ec90dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ff5c68d-b8a4-4f68-8521-eb38412b2107",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

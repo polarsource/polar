@@ -1,0 +1,39 @@
+server/polar/billing_interval/repository.py
+  s_d348ac46f9b983::t_ed6839dd5bd575 39-41
+  s_d348ac46f9b983::t_9ef81bc7983817 7,10,26-38
+server/polar/reducer/bucket_repository.py
+  s_d348ac46f9b983::t_9ef81bc7983817 296-312
+server/tests/backoffice/subscriptions/test_endpoints.py
+  s_d348ac46f9b983::t_5e2f6f689611c8 3,13-18,20-21,23,81-113
+  s_d348ac46f9b983::t_55ce654e680e98 4,19,31,115-170
+  s_d348ac46f9b983::t_efa635d2b4b9c6 114
+  s_d348ac46f9b983::t_10ed09f79d10db 171-172
+server/polar/backoffice/subscriptions/endpoints.py
+  s_d348ac46f9b983::t_779fddda2c92c5 278
+  s_d348ac46f9b983::t_5670ba3304d703 576
+  s_d348ac46f9b983::t_a28e6e8a49596d 1,3,5,7,9,11,20,24,26,31-32,37,42-49,187,192-195,575,776
+  s_d348ac46f9b983::t_c18c690cbca445 177,303,305,308-309,326,378,382-383,425-427
+  s_d348ac46f9b983::t_c68c374d759b32 142,146-148,155,188-191,196-200,202-206,224,258-262,264-272,279,281-289,297,300-302
+  s_d348ac46f9b983::t_639647678e086b 752-769
+  s_d348ac46f9b983::t_a43a4473f609d3 770-772,775
+  s_d348ac46f9b983::t_342a3e080511b6 6,8,143-145,149-154,156-176,179-186,201,207-223,225-257,263,273-277,280,290-296,298-299,304,306-307,310-325,327-377,379-381,384-424,773-774,777-781
+  s_d348ac46f9b983::t_6a435fa6bd6990 56
+  s_d348ac46f9b983::t_a3f0858eec38ca 30,36
+  s_d348ac46f9b983::t_b44d52ca563927 178
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0fe474060bca550dd0279b1578fc5c8dcdbc6b17",
+  "prompts": {},
+  "sessions": {
+    "s_d348ac46f9b983": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0452d49c-b49c-49ce-8d8f-7d61f2819a60",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}

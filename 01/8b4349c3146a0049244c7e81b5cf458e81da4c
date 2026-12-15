@@ -1,0 +1,21 @@
+server/tests/organization/test_service.py
+  s_4b900f7f24bebc::t_46b3c924fbce3a 219-222,314
+server/polar/organization/service.py
+  s_4b900f7f24bebc::t_98397bcdd470d7 503
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "018b4349c3146a0049244c7e81b5cf458e81da4c",
+  "prompts": {},
+  "sessions": {
+    "s_4b900f7f24bebc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "733fbd39-983e-4005-bb41-81f2e386d6fa",
+        "model": "unknown"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

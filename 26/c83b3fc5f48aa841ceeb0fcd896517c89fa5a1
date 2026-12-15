@@ -1,0 +1,20 @@
+server/scripts/enable_reducer_billing_flag.py
+  s_64e509575846fb::t_5d97113a866667 76,78,85,87
+  s_64e509575846fb::t_6bae08d0c448d0 86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "26c83b3fc5f48aa841ceeb0fcd896517c89fa5a1",
+  "prompts": {},
+  "sessions": {
+    "s_64e509575846fb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "aaf3cd48-bb95-404f-bb80-b3e1f993b5ed",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

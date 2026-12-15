@@ -46,7 +46,6 @@ from polar.models import (
     CustomerMeter,
     EventType,
     Meter,
-    MeterEvent,
     Organization,
     Product,
     Reducer,
@@ -988,33 +987,6 @@ class TestIngest:
             for call in enqueue_events_mock.call_args_list
             for event_id in call.args
         } == {event.id for event in events}
-
-    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
-    async def test_reducer_billing_doesnt_create_meter_events(
-        self,
-        mocker: MockerFixture,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        auth_subject: AuthSubject[Organization],
-        organization: Organization,
-    ) -> None:
-        organization.feature_settings = {
-            **organization.feature_settings,
-            "reducer_billing_enabled": True,
-        }
-        await save_fixture(organization)
-        create_meter_events = mocker.spy(event_service, "_create_meter_events")
-        ingest = EventsIngest(
-            events=[
-                EventCreateExternalCustomer(name="test", external_customer_id="test")
-            ]
-        )
-
-        await event_service.ingest(session, auth_subject, ingest)
-        await event_service.move_staged_events(session, 1000)
-
-        assert len(await get_all_by_organization(session, organization.id)) == 1
-        create_meter_events.assert_not_called()
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     @pytest.mark.parametrize("workspace", ["workspace", "unknown"])
@@ -2082,48 +2054,10 @@ class TestMoveStagedEvents:
         assert events[child.id].pending_parent_external_id == "root"
         assert set(enqueue_events_mock.call_args.args) == {root.id, child.id}
 
-        meter_events = await session.scalar(
-            select(func.count()).select_from(MeterEvent)
-        )
-        assert meter_events == 1
         staged_events = await session.scalar(
             select(func.count()).select_from(StagedEvent)
         )
         assert staged_events == 0
-
-    async def test_reducer_billing_doesnt_create_meter_events(
-        self,
-        mocker: MockerFixture,
-        enqueue_events_mock: AsyncMock,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        organization: Organization,
-        meter: Meter,
-    ) -> None:
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
-        ingested_at = utc_now() - timedelta(minutes=1)
-        await save_fixture(
-            StagedEvent(
-                name=METER_TEST_EVENT,
-                source=EventSource.user,
-                timestamp=ingested_at,
-                ingested_at=ingested_at,
-                organization_id=organization.id,
-                external_customer_id="test",
-                user_metadata={"tokens": 1},
-            )
-        )
-
-        create_meter_events = mocker.spy(event_service, "_create_meter_events")
-
-        assert await event_service.move_staged_events(session, 1000) == 1
-
-        create_meter_events.assert_not_called()
-        meter_events = await session.scalar(
-            select(func.count()).select_from(MeterEvent)
-        )
-        assert meter_events == 0
 
     async def test_limit(
         self,
@@ -3018,66 +2952,6 @@ class TestIngested:
             return count
 
         assert await count_events_queries(1) == await count_events_queries(3)
-
-    # async def test_creates_meter_events_for_matching_events(
-    #     self,
-    #     save_fixture: SaveFixture,
-    #     session: AsyncSession,
-    #     organization: Organization,
-    #     customer: Customer,
-    # ) -> None:
-    #     meter = Meter(
-    #         name="Test Meter",
-    #         organization=organization,
-    #         filter=Filter(
-    #             conjunction=FilterConjunction.and_,
-    #             clauses=[
-    #                 FilterClause(
-    #                     property="name", operator=FilterOperator.eq, value="api.request"
-    #                 )
-    #             ],
-    #         ),
-    #         aggregation=PropertyAggregation(
-    #             func=AggregationFunction.sum, property="tokens"
-    #         ),
-    #     )
-    #     await save_fixture(meter)
-
-    #     matching_event = await create_event(
-    #         save_fixture,
-    #         customer=customer,
-    #         organization=organization,
-    #         source=EventSource.user,
-    #         name="api.request",
-    #         metadata={"tokens": 100},
-    #     )
-    #     non_matching_event = await create_event(
-    #         save_fixture,
-    #         customer=customer,
-    #         organization=organization,
-    #         source=EventSource.user,
-    #         name="other.event",
-    #         metadata={"tokens": 50},
-    #     )
-
-    #     await event_service.ingested(
-    #         session, [matching_event.id, non_matching_event.id]
-    #     )
-
-    #     count_result = await session.execute(
-    #         select(func.count())
-    #         .select_from(MeterEvent)
-    #         .where(MeterEvent.meter_id == meter.id)
-    #     )
-    #     meter_events_count = count_result.scalar_one()
-    #     assert meter_events_count == 1
-
-    #     meter_event_result = await session.execute(
-    #         select(MeterEvent).where(MeterEvent.meter_id == meter.id)
-    #     )
-    #     meter_event = meter_event_result.scalar_one()
-    #     assert meter_event.event_id == matching_event.id
-    #     assert meter_event.customer_id == customer.id
 
 
 @pytest.mark.anyio

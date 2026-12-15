@@ -66,8 +66,10 @@ def _resource(organization_id: uuid.UUID) -> str:
     return settings.generate_external_url(f"/v1/organizations/{organization_id}")
 
 
-def _external_resource(external_id: str) -> str:
-    return settings.generate_external_url(f"/v1/organizations/external/{external_id}")
+def _external_resource(platform_id: uuid.UUID, external_id: str) -> str:
+    return settings.generate_external_url(
+        f"/v1/platforms/{platform_id}/organizations/external/{external_id}"
+    )
 
 
 def _platform_resource(platform_id: uuid.UUID) -> str:
@@ -350,6 +352,8 @@ class TestTokenExchangeGrant:
         [
             "https://example.com/v1/organizations/05c75984-1375-4716-b002-06738ddcba82",
             settings.generate_external_url("/v1/organizations/not-a-uuid"),
+            settings.generate_external_url("/v1/organizations/external/acme"),
+            _external_resource(uuid.UUID(int=0), ""),
         ],
     )
     async def test_invalid_resource(
@@ -548,6 +552,7 @@ class TestPlatformTokenExchange:
         save_fixture: SaveFixture,
         sync_session: Session,
         organization: Organization,
+        platform: Platform,
         platform_federation_policy: FederationPolicy,
     ) -> None:
         organization.external_id = "acme"
@@ -555,7 +560,10 @@ class TestPlatformTokenExchange:
 
         response = await client.post(
             "/v1/oauth2/token",
-            data=_data(platform_federation_policy, resource=_external_resource("acme")),
+            data=_data(
+                platform_federation_policy,
+                resource=_external_resource(platform.id, "acme"),
+            ),
         )
 
         assert response.status_code == 200
@@ -571,6 +579,7 @@ class TestPlatformTokenExchange:
         client: AsyncClient,
         save_fixture: SaveFixture,
         organization_second: Organization,
+        platform: Platform,
         platform_federation_policy: FederationPolicy,
     ) -> None:
         organization_second.platform = Platform(name="Other Platform")
@@ -579,7 +588,31 @@ class TestPlatformTokenExchange:
 
         response = await client.post(
             "/v1/oauth2/token",
-            data=_data(platform_federation_policy, resource=_external_resource("acme")),
+            data=_data(
+                platform_federation_policy,
+                resource=_external_resource(platform.id, "acme"),
+            ),
+        )
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "invalid_request"
+
+    async def test_wrong_platform_for_external_id(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        platform_federation_policy: FederationPolicy,
+    ) -> None:
+        organization.external_id = "acme"
+        await save_fixture(organization)
+
+        response = await client.post(
+            "/v1/oauth2/token",
+            data=_data(
+                platform_federation_policy,
+                resource=_external_resource(uuid.uuid4(), "acme"),
+            ),
         )
 
         assert response.status_code == 400
@@ -598,7 +631,9 @@ class TestPlatformTokenExchange:
 
         response = await client.post(
             "/v1/oauth2/token",
-            data=_data(federation_policy, resource=_external_resource("acme")),
+            data=_data(
+                federation_policy, resource=_external_resource(platform.id, "acme")
+            ),
         )
 
         assert response.status_code == 400

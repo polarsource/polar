@@ -164,9 +164,11 @@ ensure_pnpm() {
   fi
   prefix="$HOME/.local/share/polar-pnpm/$version"
 
+  # Asked from clients/: pnpm reports the version pinned by the nearest package.json, and
+  # the repo root pins a different one.
   current=$(readlink -f "$(command -v pnpm)" 2>/dev/null)
   if [ -n "$current" ] && [ "$(head -c 4 "$current")" = $'\x7fELF' ] &&
-    [ "$("$current" --version 2>/dev/null)" = "$version" ]; then
+    [ "$(cd "$ROOT/clients" && "$current" --version 2>/dev/null)" = "$version" ]; then
     return 0
   fi
 

@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import IO, Any, cast
 from unittest.mock import Mock
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import dramatiq
 import httpx2
@@ -32,6 +32,7 @@ from polar.kit import encryption
 from polar.kit.encryption import LocalKeyProvider
 from polar.kit.pagination import PaginationParams
 from polar.kit.utils import utc_now
+from polar.merchant_migration import card_mapping_import
 from polar.merchant_migration.adapters.base import ExtractionPage
 from polar.merchant_migration.adapters.lemon_squeezy import (
     LemonSqueezyAdapter,
@@ -60,6 +61,10 @@ from polar.merchant_migration.canonical import (
     PaymentMethodAssessment,
     deserialize,
     serialize,
+)
+from polar.merchant_migration.card_mapping_import import (
+    CardMappingImportFile,
+    CardMappingImportStatus,
 )
 from polar.merchant_migration.card_status import MerchantMigrationCardStatus
 from polar.merchant_migration.cards import (
@@ -105,6 +110,7 @@ from polar.merchant_migration.service import (
     MigrationOperationInProgress,
     MissingStripeScopes,
     OrganizationNotOnboarded,
+    PaymentMethodMappingImport,
     SourceAccountAlreadyMigrated,
     SourceAccountNotMigratable,
     SourceKeyModeMismatch,
@@ -158,6 +164,7 @@ from polar.product.service import product as product_service
 from polar.redis import Redis
 from polar.subscription.repository import SubscriptionRepository
 from polar.tax.tax_id import TaxIDFormat
+from polar.worker import SQLAlchemyMiddleware
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     create_benefit_grant,
@@ -4772,7 +4779,7 @@ class TestImportPaymentMethodMappings:
             session, migration, _LEMON_SQUEEZY_MAPPING
         )
 
-        assert unknown == 0
+        assert unknown == PaymentMethodMappingImport()
         assert customer.stripe_customer_id == "cus_paid_on_polar"
         get_payment_method.assert_not_called()
 
@@ -4989,7 +4996,50 @@ class TestImportPaymentMethodMappings:
             ),
         )
 
-        assert unknown == 1
+        assert unknown == PaymentMethodMappingImport(unknown_customers=1)
+
+    async def test_tells_customers_left_out_of_the_migration_from_unknown_ones(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await build_connected_migration(save_fixture, organization)
+        await imported_customer(
+            save_fixture, migration, organization, source_id="cus_1"
+        )
+        await save_fixture(
+            MerchantMigrationRecord(
+                merchant_migration=migration,
+                organization=organization,
+                type=MerchantMigrationRecordType.customer,
+                status=MerchantMigrationRecordStatus.pending,
+                source_id="cus_past_buyer",
+                canonical=serialize(
+                    CanonicalCustomer(
+                        source_id="cus_past_buyer",
+                        email="past@example.com",
+                        name=None,
+                        country=None,
+                    )
+                ),
+            )
+        )
+
+        skipped = await service.import_payment_method_mappings(
+            session,
+            migration,
+            (
+                b"customer_id_old,source_id_old,customer_id_new,source_id_new\n"
+                b"cus_1,,cus_1,\n"
+                b"cus_past_buyer,,cus_past_buyer,\n"
+                b"cus_later,,cus_later,\n"
+            ),
+        )
+
+        assert skipped == PaymentMethodMappingImport(
+            not_migrated_customers=1, unknown_customers=1
+        )
 
     async def test_lemon_squeezy_accepts_customers_it_did_not_import(
         self,
@@ -5020,7 +5070,7 @@ class TestImportPaymentMethodMappings:
             ),
         )
 
-        assert unknown == 1
+        assert unknown == PaymentMethodMappingImport(unknown_customers=1)
 
     async def test_rejects_a_lemon_squeezy_mapping_for_another_merchant(
         self,
@@ -7748,3 +7798,43 @@ class TestExecuteBenefits:
             await service.execute_benefits(
                 session, redis, migration.id, _run(migration)
             )
+
+
+@pytest.mark.anyio
+class TestRunCardMappingImport:
+    async def test_fails_a_file_whose_contents_expired(
+        self, session: AsyncSession, redis: Redis
+    ) -> None:
+        import_id = await card_mapping_import.create(
+            redis, [(CardMappingImportFile("mapping.csv", uuid4(), "Acme"), b"")]
+        )
+        await card_mapping_import.delete_contents(redis, import_id, 0)
+
+        await service.run_card_mapping_import(
+            redis, import_id, 0, transaction=SQLAlchemyMiddleware.transaction
+        )
+
+        file = await card_mapping_import.get_file(redis, import_id, 0)
+        assert file is not None
+        assert file.status == CardMappingImportStatus.failed
+        assert file.message is not None
+        assert "expired" in file.message
+
+    async def test_fails_the_file_on_an_unexpected_error(
+        self, mocker: MockerFixture, session: AsyncSession, redis: Redis
+    ) -> None:
+        mocker.patch.object(
+            service, "_import_card_mapping", side_effect=RuntimeError("boom")
+        )
+        import_id = await card_mapping_import.create(
+            redis, [(CardMappingImportFile("mapping.csv", uuid4(), "Acme"), b"x")]
+        )
+
+        with pytest.raises(RuntimeError):
+            await service.run_card_mapping_import(
+                redis, import_id, 0, transaction=SQLAlchemyMiddleware.transaction
+            )
+
+        file = await card_mapping_import.get_file(redis, import_id, 0)
+        assert file is not None
+        assert file.status == CardMappingImportStatus.failed

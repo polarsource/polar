@@ -65,7 +65,7 @@ from polar.user_organization.service import (
 )
 from polar.worker import can_retry, enqueue_job
 
-from . import pan_transfer
+from . import card_mapping_import, pan_transfer
 from .adapters import LemonSqueezyAdapter, PaginatedSourceAdapter, StripeAdapter
 from .benefits import MigrationBenefits, list_proposals, staged_sources
 from .canonical import (
@@ -456,6 +456,17 @@ def _ensure_no_active_operation(migration: MerchantMigration) -> None:
             if operation.is_stalled()
             else MigrationOperationInProgress()
         )
+
+
+@dataclass(frozen=True)
+class PaymentMethodMappingImport:
+    """Customers in the mapping whose cards were skipped. Not migrated ones were
+    extracted but left out, like a past buyer when only subscriptions move.
+    Unknown ones aren't in the source data at all, like someone who signed up
+    after the extraction."""
+
+    not_migrated_customers: int = 0
+    unknown_customers: int = 0
 
 
 @dataclass(frozen=True)
@@ -1702,7 +1713,7 @@ class MerchantMigrationService:
         session: AsyncSession,
         migration: MerchantMigration,
         contents: bytes,
-    ) -> int:
+    ) -> PaymentMethodMappingImport:
         mapping_file = parse_payment_method_mapping_csv(contents)
         if not mapping_file.customer_ids:
             raise PaymentMethodMappingCSVError("The mapping has no customers.")
@@ -1729,7 +1740,14 @@ class MerchantMigrationService:
         await self._rewrite_staged_payment_methods(
             session, migration.id, payment_methods
         )
-        return len(mapping_file.customer_ids - customer_ids.keys())
+        skipped = mapping_file.customer_ids - customer_ids.keys()
+        not_migrated = await MerchantMigrationRecordRepository.from_session(
+            session
+        ).get_extracted_copied_stripe_customer_ids(migration.organization_id, skipped)
+        return PaymentMethodMappingImport(
+            not_migrated_customers=len(not_migrated),
+            unknown_customers=len(skipped - not_migrated),
+        )
 
     async def _mapped_customer_ids(
         self,
@@ -1869,6 +1887,126 @@ class MerchantMigrationService:
             note=_MAPPING_ARRIVED_FIRST,
         )
         await self._advance_checklist(session, migration, steps)
+
+    async def start_card_mapping_import(
+        self,
+        redis: Redis,
+        files: Sequence[tuple[card_mapping_import.CardMappingImportFile, bytes]],
+    ) -> UUID:
+        """Queue one job per mapping file. Checking every card with Stripe takes
+        minutes for a large batch, longer than a request may run."""
+        import_id = await card_mapping_import.create(redis, files)
+        for index in range(len(files)):
+            enqueue_job(
+                "merchant_migration.import_card_mapping",
+                import_id=import_id,
+                index=index,
+            )
+        return import_id
+
+    async def run_card_mapping_import(
+        self,
+        redis: Redis,
+        import_id: UUID,
+        index: int,
+        *,
+        transaction: SnapshotSession,
+    ) -> None:
+        """Import one queued file in its own transaction, so its progress only
+        says imported once the import is committed."""
+        file = await card_mapping_import.get_file(redis, import_id, index)
+        if file is None or file.status.finished:
+            return
+        contents = await card_mapping_import.get_contents(redis, import_id, index)
+        if contents is None:
+            await card_mapping_import.save_file(
+                redis,
+                import_id,
+                index,
+                file.with_status(
+                    card_mapping_import.CardMappingImportStatus.failed,
+                    "The file expired before it was imported. Upload it again.",
+                ),
+            )
+            return
+        await card_mapping_import.save_file(
+            redis,
+            import_id,
+            index,
+            file.with_status(card_mapping_import.CardMappingImportStatus.running),
+        )
+        try:
+            async with transaction() as session:
+                try:
+                    async with session.begin_nested():
+                        skipped = await self._import_card_mapping(
+                            session, file, contents
+                        )
+                except (
+                    PaymentMethodMappingCSVError,
+                    MerchantMigrationError,
+                    stripe_lib.StripeError,
+                ) as e:
+                    outcome = file.with_status(
+                        card_mapping_import.CardMappingImportStatus.failed, str(e)
+                    )
+                else:
+                    outcome = file.with_status(
+                        card_mapping_import.CardMappingImportStatus.imported,
+                        not_migrated_customers=skipped.not_migrated_customers,
+                        unknown_customers=skipped.unknown_customers,
+                    )
+        except BaseException:
+            await card_mapping_import.save_file(
+                redis,
+                import_id,
+                index,
+                file.with_status(
+                    card_mapping_import.CardMappingImportStatus.failed,
+                    "The import failed unexpectedly. Try this file again.",
+                ),
+            )
+            raise
+        await card_mapping_import.save_file(redis, import_id, index, outcome)
+        await card_mapping_import.delete_contents(redis, import_id, index)
+
+    async def _import_card_mapping(
+        self,
+        session: AsyncSession,
+        file: card_mapping_import.CardMappingImportFile,
+        contents: bytes,
+    ) -> PaymentMethodMappingImport:
+        """Check the cards with Stripe before locking the migration: that takes
+        minutes for a large file, and the lock would hold back every other
+        write to it meanwhile."""
+        repository = MerchantMigrationRepository.from_session(session)
+        migration = await repository.get_by_id(file.migration_id)
+        self._check_awaiting_stripe_copy(migration)
+        assert migration is not None
+        skipped = await self.import_payment_method_mappings(
+            session, migration, contents
+        )
+        await repository.refresh_for_update(migration)
+        self._check_awaiting_stripe_copy(migration)
+        current = pan_transfer.current(migration.pan_transfer_steps)
+        if current is not None and current.key != pan_transfer.STEP_STRIPE_COPY:
+            await self.catch_up_to_stripe_copy(
+                session, migration, request_id=file.request_id
+            )
+        await self.complete_pan_step_as_ops(
+            session, migration, pan_transfer.STEP_STRIPE_COPY, inputs={}
+        )
+        return skipped
+
+    def _check_awaiting_stripe_copy(self, migration: MerchantMigration | None) -> None:
+        if (
+            migration is None
+            or migration.step in MERCHANT_MIGRATION_FINISHED_STEPS
+            or not pan_transfer.reaches_stripe_copy(migration.pan_transfer_steps)
+        ):
+            raise PaymentMethodMappingCSVError(
+                "The migration is no longer waiting on its Stripe copy."
+            )
 
     async def _link_mapped_payment_methods(
         self,

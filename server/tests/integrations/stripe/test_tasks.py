@@ -1,6 +1,8 @@
 import uuid
-from unittest.mock import AsyncMock
+from datetime import UTC, datetime
+from unittest.mock import ANY, AsyncMock
 
+import dramatiq
 import pytest
 import stripe as stripe_lib
 from dramatiq import Retry
@@ -24,6 +26,7 @@ from polar.models import (
     User,
 )
 from polar.models.organization import OrganizationStatus
+from polar.models.payment_method import SHARED_PAYMENT_TOKEN_TYPE
 from polar.organization.repository import OrganizationRepository
 from polar.payment_method.repository import PaymentMethodRepository
 from polar.postgres import AsyncSession
@@ -567,3 +570,90 @@ class TestPaymentMethodAutomaticallyUpdated:
         await payment_method_automatically_updated(uuid.uuid4())
 
         upsert_mock.assert_not_called()
+
+
+@pytest.mark.anyio
+class TestSharedPaymentGrantedTokenDeactivated:
+    @pytest.mark.parametrize(
+        ("deactivated_reason", "ended_at", "notified"),
+        [
+            pytest.param("revoked", None, True, id="revoked"),
+            pytest.param("expired", None, True, id="expired"),
+            pytest.param("consumed", None, True, id="consumed"),
+            pytest.param("resolved", None, False, id="resolved"),
+            pytest.param(
+                "revoked",
+                datetime(2026, 12, 1, tzinfo=UTC),
+                False,
+                id="ended_subscription",
+            ),
+        ],
+    )
+    async def test_notifies_agent(
+        self,
+        deactivated_reason: str,
+        ended_at: datetime | None,
+        notified: bool,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        customer: Customer,
+        organization: Organization,
+    ) -> None:
+        enqueue_job_mock = mocker.patch(
+            "polar.shared_payment_token.service.enqueue_job"
+        )
+        payment_method = await create_payment_method(
+            save_fixture,
+            customer,
+            processor_id="spt_123",
+            type=SHARED_PAYMENT_TOKEN_TYPE,
+        )
+        product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+        )
+        subscription = await create_active_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            payment_method=payment_method,
+            ended_at=ended_at,
+        )
+        patch_stripe_event(
+            mocker,
+            stripe_lib.StripeObject.construct_from(
+                {
+                    "id": "spt_123",
+                    "object": "shared_payment.granted_token",
+                    "deactivated_at": 1796208828,
+                    "deactivated_reason": deactivated_reason,
+                    "shared_metadata": {
+                        "polar_callback_url": "https://agent.example.com/polar/spt",
+                        "polar_callback_secret": "whsec_" + "a" * 32,
+                    },
+                },
+                None,
+            ),
+        )
+
+        task = dramatiq.get_broker().get_actor(
+            "stripe.webhook.shared_payment.granted_token.deactivated"
+        )
+        await task(uuid.uuid4())
+
+        if not notified:
+            enqueue_job_mock.assert_not_called()
+            return
+        enqueue_job_mock.assert_called_once_with(
+            "shared_payment_token.callback",
+            shared_payment_token_id="spt_123",
+            event_id=ANY,
+            timestamp=ANY,
+            data={
+                "subscription_id": str(subscription.id),
+                "order_id": None,
+                "shared_payment_token_id": "spt_123",
+                "reason": deactivated_reason,
+            },
+        )

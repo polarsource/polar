@@ -76,15 +76,31 @@ async def _create_migration(
     *,
     step: MerchantMigrationStep = MerchantMigrationStep.source_setup,
     steps: list[PanTransferStep] | None = None,
+    source_platform: MerchantMigrationSourcePlatform = (
+        MerchantMigrationSourcePlatform.stripe
+    ),
+    source_credentials: dict[str, str] | None = None,
 ) -> MerchantMigration:
     migration = MerchantMigration(
         organization=organization,
-        source_platform=MerchantMigrationSourcePlatform.stripe,
+        source_platform=source_platform,
+        source_credentials=source_credentials or {},
         step=step,
         pan_transfer_steps=steps or [],
     )
     await save_fixture(migration)
     return migration
+
+
+async def _lemon_squeezy_migration(
+    save_fixture: SaveFixture, organization: Organization
+) -> MerchantMigration:
+    return await _create_migration(
+        save_fixture,
+        organization,
+        source_platform=MerchantMigrationSourcePlatform.lemon_squeezy,
+        source_credentials={"api_key_encrypted": "key", "store_id": "1"},
+    )
 
 
 def _advance_to(key: str) -> list[PanTransferStep]:
@@ -668,13 +684,11 @@ class TestPastPurchases:
         save_fixture: SaveFixture,
         organization: Organization,
     ) -> None:
-        migration = await _create_migration(save_fixture, organization)
-        response = await backoffice_client.get(f"/merchant-migrations/{migration.id}")
+        stripe = await _create_migration(save_fixture, organization)
+        response = await backoffice_client.get(f"/merchant-migrations/{stripe.id}")
         assert "Grant past purchases again" not in response.text
 
-        migration.source_platform = MerchantMigrationSourcePlatform.lemon_squeezy
-        migration.source_credentials = {"api_key_encrypted": "key", "store_id": "1"}
-        await save_fixture(migration)
+        migration = await _lemon_squeezy_migration(save_fixture, organization)
         response = await backoffice_client.get(f"/merchant-migrations/{migration.id}")
         assert "Grant past purchases again" in response.text
 
@@ -686,10 +700,7 @@ class TestPastPurchases:
         organization: Organization,
     ) -> None:
         enqueue_job = mocker.patch("polar.merchant_migration.service.enqueue_job")
-        migration = await _create_migration(save_fixture, organization)
-        migration.source_platform = MerchantMigrationSourcePlatform.lemon_squeezy
-        migration.source_credentials = {"api_key_encrypted": "key", "store_id": "1"}
-        await save_fixture(migration)
+        migration = await _lemon_squeezy_migration(save_fixture, organization)
 
         await _post_action(
             backoffice_client, f"/merchant-migrations/{migration.id}/past-purchases"

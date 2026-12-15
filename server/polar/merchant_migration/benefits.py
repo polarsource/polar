@@ -240,16 +240,19 @@ class MigrationBenefits:
         return False
 
     async def grant_purchases(
-        self, selected: Collection[str], first_page: int
+        self, selected: Collection[str] | None, first_page: int
     ) -> int | None:
         """Give one-time buyers the benefits of what they bought, keeping their
         license key, ``PURCHASE_PAGES_PER_RUN`` order pages from ``first_page``
         on. Returns the page to go on from, None once done. A rerun is safe:
-        an existing grant is skipped."""
+        an existing grant is skipped. ``selected`` None means every created
+        benefit."""
         benefits_by_variant: dict[str, list[Benefit]] = {}
         key_benefits_by_product: dict[str, list[Benefit]] = {}
         for proposal in await self.proposals():
-            if proposal.created is None or proposal.source.source_id not in selected:
+            if proposal.created is None or (
+                selected is not None and proposal.source.source_id not in selected
+            ):
                 continue
             for variant_id in proposal.source.product_source_ids:
                 benefits_by_variant.setdefault(variant_id, []).append(proposal.created)
@@ -276,11 +279,8 @@ class MigrationBenefits:
         purchase: CanonicalPurchase,
         key_benefits_by_product: dict[str, list[Benefit]],
     ) -> list[Benefit]:
-        """The license key benefit of the product a deleted variant belonged
-        to, so its buyers keep their key. Only a key moves: a deleted
-        variant's files and links can't be read anymore. None when the
-        product gives keys under several settings, as the variant's own are
-        unknown."""
+        """The product's license key benefit, for a purchase of a deleted
+        variant, whose own settings, files and links can't be read anymore."""
         if purchase.license_key is None or purchase.source_product_id is None:
             return []
         benefits = key_benefits_by_product.get(purchase.source_product_id, [])

@@ -834,7 +834,7 @@ async def grant_past_purchases(
 ) -> HXRedirectResponse:
     migration = await _get_migration(session, id)
     try:
-        await merchant_migration_service.queue_past_purchases(session, migration.id)
+        merchant_migration_service.queue_past_purchases(migration)
     except MerchantMigrationError as error:
         await add_toast(request, error.message, "error")
     else:

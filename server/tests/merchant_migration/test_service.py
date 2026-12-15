@@ -7009,46 +7009,33 @@ class TestPastPurchases:
         migration = await _lemon_squeezy_imported_migration(
             mocker, session, save_fixture, auth_subject, organization
         )
-        adapter = _benefits_adapter(mocker)
-        mocker.patch("polar.merchant_migration.service.enqueue_job")
+        _benefits_adapter(
+            mocker,
+            purchases=[
+                CanonicalPurchase(
+                    source_id="order_1",
+                    product_source_id="variant_lifetime",
+                    email="bob@example.com",
+                    name="Bob",
+                    license_key=CanonicalLicenseKey(key="KEY-BOB", activations=[]),
+                )
+            ],
+        )
+        enqueue = mocker.patch("polar.merchant_migration.service.enqueue_job")
         mocker.patch("polar.benefit.grant.service.enqueue_job")
         mocker.patch("polar.merchant_migration.benefits.enqueue_job")
         await service.set_up_benefits(
             session,
             auth_subject,
             migration.id,
-            MerchantMigrationBenefitsCreate(
-                ids=["1:license_keys:3:1:year"], grant_past_purchases=True
-            ),
+            MerchantMigrationBenefitsCreate(ids=["1:license_keys:3:1:year"]),
         )
         for _ in range(5):
             await service.execute_benefits(
                 session, redis, migration.id, _run(migration)
             )
-        adapter.list_purchases = mocker.AsyncMock(
-            return_value=(
-                [
-                    CanonicalPurchase(
-                        source_id="order_1",
-                        product_source_id="variant_deleted",
-                        source_product_id="3",
-                        email="bob@example.com",
-                        name="Bob",
-                        license_key=CanonicalLicenseKey(key="KEY-BOB", activations=[]),
-                    )
-                ],
-                False,
-            )
-        )
-        adapter.variant_exists = mocker.AsyncMock(return_value=False)
-        enqueue = mocker.patch("polar.merchant_migration.service.enqueue_job")
+        enqueue.reset_mock()
 
-        await service.queue_past_purchases(session, migration.id)
-        enqueue.assert_called_once_with(
-            "merchant_migration.grant_past_purchases",
-            merchant_migration_id=migration.id,
-            page=1,
-        )
         await service.execute_past_purchases(session, redis, migration.id, 1)
 
         benefit = await BenefitRepository.from_session(
@@ -7062,15 +7049,15 @@ class TestPastPurchases:
         )
         [grant] = result.scalars().all()
         assert dict(grant.properties) == {"user_provided_key": "KEY-BOB"}
-        enqueue.assert_called_once()
+        enqueue.assert_not_called()
 
-    async def test_needs_the_source_key(
-        self, session: AsyncSession, benefits_only_migration: MerchantMigration
+    def test_needs_the_source_key(
+        self, benefits_only_migration: MerchantMigration
     ) -> None:
         benefits_only_migration.source_credentials = {"store_id": "1"}
 
         with pytest.raises(SourceNotConnected):
-            await service.queue_past_purchases(session, benefits_only_migration.id)
+            service.queue_past_purchases(benefits_only_migration)
 
 
 @pytest.fixture

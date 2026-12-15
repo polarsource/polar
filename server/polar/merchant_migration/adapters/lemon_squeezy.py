@@ -986,9 +986,11 @@ class LemonSqueezyAdapter:
         from the store's variants, so no benefit lists it."""
         if variant_id not in self._variant_exists:
             response = await self._request("GET", f"/variants/{variant_id}")
-            if response.status_code != 404:
+            if response.status_code == 404:
+                self._variant_exists[variant_id] = False
+            else:
                 response.raise_for_status()
-            self._variant_exists[variant_id] = response.status_code != 404
+                self._variant_exists[variant_id] = True
         return self._variant_exists[variant_id]
 
     def _is_subscription_order(self, item: dict[str, Any]) -> bool:

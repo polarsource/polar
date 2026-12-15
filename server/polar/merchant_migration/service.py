@@ -1282,14 +1282,7 @@ class MerchantMigrationService:
         selected = set(cursor.get("benefit_ids", []))
         try:
             async with session.begin_nested():
-                organization = await self._get_organization(session, migration)
-                benefits = MigrationBenefits(
-                    session,
-                    redis,
-                    migration,
-                    organization,
-                    await self._benefits_adapter(migration),
-                )
+                benefits = await self._migration_benefits(session, redis, migration)
                 more = await benefits.create_next(selected)
                 if not more and cursor.get("grant_past_purchases"):
                     next_page = await benefits.grant_purchases(
@@ -1373,18 +1366,9 @@ class MerchantMigrationService:
         if not migration.source_credentials.get("api_key_encrypted"):
             raise SourceNotConnected()
 
-    async def queue_past_purchases(
-        self, session: AsyncReadSession, migration_id: UUID
-    ) -> None:
-        """Grant past one-time buyers the migration's benefits again, for ops,
-        like after a fix in how orders map to benefits. Buyers already granted
-        are skipped, and no buyer is emailed. Needs the source key, which a
-        finished migration no longer has."""
-        migration = await MerchantMigrationRepository.from_session(session).get_by_id(
-            migration_id
-        )
-        if migration is None:
-            raise MerchantMigrationNotFound()
+    def queue_past_purchases(self, migration: MerchantMigration) -> None:
+        """Queue granting past one-time buyers the created benefits again.
+        Buyers already granted are skipped."""
         self._assert_benefits_source(migration)
         operation = migration.operation
         if (
@@ -1398,26 +1382,13 @@ class MerchantMigrationService:
     async def execute_past_purchases(
         self, session: AsyncSession, redis: Redis, migration_id: UUID, page: int
     ) -> None:
-        """Grant one run of order pages from ``page`` on, with every benefit
-        the migration created, then queue the next run."""
         migration = await self._load(session, migration_id)
         if migration is None or not migration.source_credentials.get(
             "api_key_encrypted"
         ):
             return
-        benefits = MigrationBenefits(
-            session,
-            redis,
-            migration,
-            await self._get_organization(session, migration),
-            await self._benefits_adapter(migration),
-        )
-        created = {
-            proposal.source.source_id
-            for proposal in await benefits.proposals()
-            if proposal.created is not None
-        }
-        next_page = await benefits.grant_purchases(created, page)
+        benefits = await self._migration_benefits(session, redis, migration)
+        next_page = await benefits.grant_purchases(None, page)
         if next_page is not None:
             enqueue_job(
                 _PAST_PURCHASES_TASK, merchant_migration_id=migration.id, page=next_page
@@ -1426,6 +1397,17 @@ class MerchantMigrationService:
         log.info(
             "merchant_migration.past_purchases_granted",
             merchant_migration_id=migration.id,
+        )
+
+    async def _migration_benefits(
+        self, session: AsyncSession, redis: Redis, migration: MerchantMigration
+    ) -> MigrationBenefits:
+        return MigrationBenefits(
+            session,
+            redis,
+            migration,
+            await self._get_organization(session, migration),
+            await self._benefits_adapter(migration),
         )
 
     async def _benefits_adapter(

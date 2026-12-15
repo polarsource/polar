@@ -1,5 +1,4 @@
 import typing
-import uuid
 from datetime import UTC, datetime
 
 from fastapi import Depends, Request, Response
@@ -7,95 +6,30 @@ from reauth.authentication_session import (
     AuthenticationSession as AuthenticationSessionDataclass,
 )
 from reauth.authentication_session import (
-    AuthenticationSessionService as AuthenticationSessionServiceBase,
-)
-from reauth.authentication_session import (
     ExpiredSessionException,
     InvalidSessionTokenException,
 )
 from reauth.factors import FactorBase
-from sqlalchemy import delete, select, update
+from reauth.integrations.sqlalchemy.authentication_session import (
+    SQLAlchemyAuthenticationSessionService,
+)
 
 from polar.auth.authentication_session import InvalidAuthenticationSession
+from polar.auth.repository import auth_table
 from polar.config import settings
-from polar.kit.crypto import get_legacy_secret
+from polar.kit.auth_tokens import get_token_provider
 from polar.kit.http import is_localhost
 from polar.models import CustomerSessionAuthenticationSession
 from polar.postgres import AsyncSession, get_db_session
 
 from .factors import get_factors
 
-TOKEN_PREFIX = "polar_customer_auth_session_"
+TOKEN_PREFIX = "polar_customer_auth_session_v2_"
 
 
-class CustomerSessionAuthenticationSessionService(AuthenticationSessionServiceBase):
-    def __init__(
-        self, session: AsyncSession, factors: set[FactorBase[typing.Any]]
-    ) -> None:
-        self.session = session
-        super().__init__(
-            hash_secret=get_legacy_secret(),
-            factors=factors,
-            token_prefix=TOKEN_PREFIX,
-            lifetime=settings.AUTHENTICATION_SESSION_TTL,
-        )
-
-    async def insert(
-        self, authentication_session: AuthenticationSessionDataclass
-    ) -> uuid.UUID:
-        authentication_session_orm = CustomerSessionAuthenticationSession(
-            token_hash=authentication_session.token_hash,
-            expires_at=authentication_session.expires_at,
-            step=authentication_session.step,
-            authentication_method_references=authentication_session.amr,
-            used_factors=authentication_session.used_factors,
-            context=authentication_session.context,
-            identity_id=authentication_session.identity_id,
-        )
-        self.session.add(authentication_session_orm)
-        await self.session.flush()
-        return authentication_session_orm.id
-
-    async def get_by_token_hash(
-        self, token_hash: str
-    ) -> AuthenticationSessionDataclass | None:
-        statement = select(CustomerSessionAuthenticationSession).where(
-            CustomerSessionAuthenticationSession.token_hash == token_hash
-        )
-        result = await self.session.execute(statement)
-        authentication_session = result.scalar_one_or_none()
-        if authentication_session is None:
-            return None
-        return authentication_session.to_dataclass()
-
-    async def update(
-        self, authentication_session: AuthenticationSessionDataclass
-    ) -> None:
-        statement = (
-            update(CustomerSessionAuthenticationSession)
-            .where(CustomerSessionAuthenticationSession.id == authentication_session.id)
-            .values(
-                token_hash=authentication_session.token_hash,
-                expires_at=authentication_session.expires_at,
-                step=authentication_session.step,
-                authentication_method_references=authentication_session.amr,
-                used_factors=authentication_session.used_factors,
-                context=authentication_session.context,
-                identity_id=authentication_session.identity_id,
-            )
-        )
-        await self.session.execute(statement)
-        await self.session.flush()
-
-    async def delete(
-        self, authentication_session: AuthenticationSessionDataclass
-    ) -> None:
-        statement = delete(CustomerSessionAuthenticationSession).where(
-            CustomerSessionAuthenticationSession.id == authentication_session.id
-        )
-        await self.session.execute(statement)
-        await self.session.flush()
-
+class CustomerSessionAuthenticationSessionService(
+    SQLAlchemyAuthenticationSessionService
+):
     async def set_cookie(
         self, request: Request, response: Response, value: str, expires_at: int
     ) -> None:
@@ -116,7 +50,13 @@ async def get_authentication_session_service(
     session: AsyncSession = Depends(get_db_session),
     factors: set[FactorBase[typing.Any]] = Depends(get_factors),
 ) -> CustomerSessionAuthenticationSessionService:
-    return CustomerSessionAuthenticationSessionService(session, factors)
+    return CustomerSessionAuthenticationSessionService(
+        await session.connection(),
+        auth_table(CustomerSessionAuthenticationSession),
+        token_provider=get_token_provider(TOKEN_PREFIX),
+        factors=factors,
+        lifetime=settings.AUTHENTICATION_SESSION_TTL,
+    )
 
 
 async def get_authentication_session(

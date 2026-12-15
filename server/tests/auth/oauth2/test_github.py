@@ -18,7 +18,7 @@ class TestGitHubGetEmail:
         oauth_account: OAuth2Account,
         verified: bool,
     ) -> None:
-        factor = GitHubFactor(session, OAuth2StateService(session))
+        factor = GitHubFactor(session, OAuth2StateService(await session.connection()))
         oauth_account.provider = "github"
         mocker.patch.object(
             factor,

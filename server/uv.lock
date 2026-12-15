@@ -3049,7 +3049,7 @@ dependencies = [
     { name = "python-multipart" },
     { name = "python-slugify" },
     { name = "python-stdnum" },
-    { name = "reauth" },
+    { name = "reauth", extra = ["sqlalchemy"] },
     { name = "redis", extra = ["hiredis"] },
     { name = "safe-redirect-url" },
     { name = "sentry-sdk", extra = ["fastapi", "sqlalchemy"] },
@@ -3149,7 +3149,7 @@ requires-dist = [
     { name = "python-multipart", specifier = ">=0.0.32" },
     { name = "python-slugify", specifier = ">=8.0.2" },
     { name = "python-stdnum", specifier = ">=2.1" },
-    { name = "reauth", specifier = "==0.5.0" },
+    { name = "reauth", extras = ["sqlalchemy"], specifier = "==0.6.1" },
     { name = "redis", extras = ["hiredis"], specifier = ">=5.0.4" },
     { name = "safe-redirect-url", specifier = ">=0.1.1" },
     { name = "sentry-sdk", extras = ["fastapi", "sqlalchemy"], specifier = ">=2.64.0" },
@@ -4043,7 +4043,7 @@ wheels = [
 
 [[package]]
 name = "reauth"
-version = "0.5.0"
+version = "0.6.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
@@ -4051,9 +4051,14 @@ dependencies = [
     { name = "httpx" },
     { name = "pyjwt" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/9e/b7/e37af892f2ea305c8e5456bb598ea6e441fc8c88007ee138565927ac183c/reauth-0.5.0.tar.gz", hash = "sha256:6dac0570b5c3b34abadfe9f7894ffbd3c09ae62c69cf73131c30bb5c797d62e2", size = 575522, upload-time = "2026-10-27T10:00:00.401Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/28/07/b6a0a68c6336c03947278681ac064546c242e613b7f2a242803eba32cd0d/reauth-0.6.1.tar.gz", hash = "sha256:d214c0b0c569f43d3b57233097790de0f1f795f49511d8ba02453283b1c3059d", size = 914313, upload-time = "2026-12-15T13:57:21.611Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/be/5c/b4ec3f3b5049ea3f490ff870396838c376876ba693fb2a94da592dc4654b/reauth-0.5.0-py3-none-any.whl", hash = "sha256:8310d52a989a8611a5b4dbfd07e7024b0df1c4c92b3ae968a1555debb4713a24", size = 44533, upload-time = "2026-10-27T09:59:58.943Z" },
+    { url = "https://files.pythonhosted.org/packages/9a/1c/fe4ca414933e35cc240fec5adcee1e71de32d26db10a6bba7960c44d8ccb/reauth-0.6.1-py3-none-any.whl", hash = "sha256:e33262c5fafe5bbd139f99c3177e7a705db0d82f6f1ad42c438b72469ee0e0fd", size = 87976, upload-time = "2026-12-15T13:57:20.518Z" },
+]
+
+[package.optional-dependencies]
+sqlalchemy = [
+    { name = "sqlalchemy", extra = ["asyncio"] },
 ]
 
 [[package]]

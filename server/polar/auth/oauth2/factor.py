@@ -36,7 +36,9 @@ class OAuth2FactorMixin:
             OAuthAccount.platform == self.IDENTIFIER,
             OAuthAccount.user_id == identity_id,
         )
-        result = await self.session.execute(statement)
+        result = await self.session.execute(
+            statement.with_for_update().execution_options(populate_existing=True)
+        )
         enrollment_orm = result.scalar_one_or_none()
         if enrollment_orm is None:
             return None
@@ -98,7 +100,9 @@ class OAuth2FactorMixin:
             OAuthAccount.platform == provider,
             OAuthAccount.account_id == account_id,
         )
-        result = await self.session.execute(statement)
+        result = await self.session.execute(
+            statement.with_for_update().execution_options(populate_existing=True)
+        )
         enrollment_orm = result.scalar_one_or_none()
         if enrollment_orm is None:
             return None

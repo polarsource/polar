@@ -8,14 +8,15 @@ because importing those takes about two seconds and this runs while someone wait
 """
 
 import asyncio
+import secrets
+import string
 from typing import Any
 
 import typer
-from reauth.crypto import generate_code_hash_pair
 from sqlalchemy import Row, text
 
 from polar.config import settings
-from polar.kit.crypto import get_legacy_secret
+from polar.kit.auth_tokens import get_verifier
 from polar.kit.db.postgres import create_async_sessionmaker  # lint-skip: dry-run
 from polar.kit.utils import utc_now
 from polar.postgres import AsyncSession, create_async_engine
@@ -26,11 +27,11 @@ cli = typer.Typer()
 REPLACE_NEWEST_PENDING_CODE = text(
     """
     UPDATE email_otps
-    SET code_hash = :code_hash
+    SET code_verifier = :code_verifier
     WHERE id = (
         SELECT id
         FROM email_otps
-        WHERE expires_at > :now
+        WHERE expires_at > :now AND code_verifier IS NOT NULL
           AND (CAST(:email AS VARCHAR) IS NULL OR email = :email)
         ORDER BY created_at DESC
         LIMIT 1
@@ -43,12 +44,18 @@ REPLACE_NEWEST_PENDING_CODE = text(
 async def issue_login_code(
     session: AsyncSession, email: str | None = None
 ) -> tuple[Row[Any], str] | None:
-    code, code_hash = generate_code_hash_pair(
-        secret=get_legacy_secret(), length=settings.EMAIL_OTP_CODE_LENGTH
+    code = "".join(
+        secrets.choice(string.ascii_uppercase + string.digits)
+        for _ in range(settings.EMAIL_OTP_CODE_LENGTH)
     )
+    code_verifier = await get_verifier("email_otp").create(code)
     result = await session.execute(
         REPLACE_NEWEST_PENDING_CODE,
-        {"code_hash": code_hash, "now": int(utc_now().timestamp()), "email": email},
+        {
+            "code_verifier": code_verifier,
+            "now": int(utc_now().timestamp()),
+            "email": email,
+        },
     )
     email_otp = result.one_or_none()
     if email_otp is None:

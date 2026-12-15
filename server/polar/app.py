@@ -24,6 +24,7 @@ from polar.checkout_link.app import app as checkout_link_redirect_app
 from polar.config import Environment, settings
 from polar.exception_handlers import add_exception_handlers
 from polar.health.endpoints import router as health_router
+from polar.kit.auth_tokens import get_verifier
 from polar.kit.cors import CORSConfig, CORSMatcherMiddleware, Scope
 from polar.kit.db.postgres import (
     AsyncEngine,
@@ -33,7 +34,6 @@ from polar.kit.db.postgres import (
     create_async_sessionmaker,
     create_sync_sessionmaker,
 )
-from polar.kit.hash_secrets import get_hash_secrets
 from polar.kit.http import HSTSMiddleware
 from polar.kit.versioning import VERSION_HEADER, add_versioned_routers
 from polar.logfire import (
@@ -139,8 +139,8 @@ async def lifespan(
     log.info("Starting Polar API")
 
     # Fail the deploy on a misconfigured secret
-    hash_secrets = get_hash_secrets()
-    log.info("hash_secrets_loaded", current_secret_id=hash_secrets.current_id)
+    verifier = get_verifier("email_otp")
+    log.info("hash_secrets_loaded", current_secret_id=verifier.current_key_id)
 
     # Start memory profiler (if configured)
     profiler_enabled = start_memory_profiler()

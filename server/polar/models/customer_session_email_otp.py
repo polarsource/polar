@@ -1,7 +1,6 @@
 from uuid import UUID
 
-from reauth.factors.email_otp import EmailOTP as EmailOTPDataclass
-from sqlalchemy import CHAR, BigInteger, ForeignKey, Index, String, Text, Uuid, text
+from sqlalchemy import BigInteger, ForeignKey, Index, String, Text, Uuid, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from polar.kit.db.models import RecordModel
@@ -20,7 +19,6 @@ class CustomerSessionEmailOTP(RecordModel):
     )
 
     code_verifier: Mapped[str | None] = mapped_column(Text)
-    code_hash: Mapped[str] = mapped_column(CHAR(64), nullable=True)
     expires_at: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
     email: Mapped[str] = mapped_column(String(320), nullable=False)
 
@@ -34,13 +32,3 @@ class CustomerSessionEmailOTP(RecordModel):
         nullable=False,
         index=True,
     )
-
-    def to_dataclass(self) -> EmailOTPDataclass:
-        return EmailOTPDataclass(
-            id=self.id,
-            code_hash=self.code_hash,
-            expires_at=self.expires_at,
-            email=self.email,
-            identity_id=self.identity_id,
-            authentication_session_id=self.authentication_session_id,
-        )

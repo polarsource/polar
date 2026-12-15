@@ -187,6 +187,47 @@ class TestWebhookEventSend:
 
         assert await redis.ttl(_rate_limit_key(webhook_endpoint_organization)) == 120
 
+    async def test_rate_limited_until_max_deliveries_fails_permanently(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        http_mocks: dict[tuple[str, str], Mock],
+        webhook_endpoint_organization: WebhookEndpoint,
+        save_fixture: SaveFixture,
+        enqueue_job_mock: MagicMock,
+    ) -> None:
+        event = WebhookEvent(
+            webhook_endpoint=webhook_endpoint_organization,
+            type=WebhookEventType.customer_created,
+            api_version=CURRENT_API_VERSION,
+            payload='{"foo":"bar"}',
+        )
+        await save_fixture(event)
+        route = http_mocks["POST", webhook_endpoint_organization.url] = Mock(
+            return_value=httpx2.Response(429, headers={"Retry-After": "30"})
+        )
+        rate_limit_key = _rate_limit_key(webhook_endpoint_organization)
+
+        for _ in range(settings.WEBHOOK_MAX_RETRIES - 1):
+            await redis.delete(rate_limit_key)
+            with pytest.raises(Retry):
+                await _webhook_event_send(session, webhook_event_id=event.id)
+
+        await redis.delete(rate_limit_key)
+        await _webhook_event_send(session, webhook_event_id=event.id)
+
+        assert route.call_count == settings.WEBHOOK_MAX_RETRIES
+        delivery_repository = WebhookDeliveryRepository.from_session(session)
+        deliveries = await delivery_repository.get_all_by_event(event.id)
+        assert len(deliveries) == settings.WEBHOOK_MAX_RETRIES
+        assert all(d.succeeded is False and d.http_code == 429 for d in deliveries)
+        assert event.succeeded is False
+        enqueue_job_mock.assert_called_once_with(
+            "webhook_event.failed",
+            webhook_event_id=event.id,
+            webhook_endpoint_id=webhook_endpoint_organization.id,
+        )
+
     async def test_cooldown_reenqueues_without_sending_or_retrying(
         self,
         session: AsyncSession,

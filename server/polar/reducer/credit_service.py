@@ -136,11 +136,10 @@ class CreditReducerService:
         customer: Customer,
         meter_ids: Sequence[UUID],
         *,
-        order_id: UUID | None,
         cutoff: datetime,
     ) -> tuple[dict[UUID, Decimal], dict[UUID, list[UUID]]]:
-        """Seals and optionally marks as billed credits in `[latest_reset(< cutoff),
-        cutoff)` for each meter's credit reducer."""
+        """Seals the credits in `[latest_reset(< cutoff), cutoff)` for each meter's
+        credit reducer, and returns them with the ids of their buckets."""
         reducer_repository = ReducerRepository.from_session(session)
         event_repository = EventRepository.from_session(session)
         credits: dict[UUID, Decimal] = {}
@@ -162,15 +161,10 @@ class CreditReducerService:
                 since=since,
                 until=cutoff,
             )
-            billed, credit_bucket_ids = await buckets.bill_buckets(
-                session,
-                [credit_reducer],
-                customer,
-                order_id=order_id,
-                since=since,
-                until=cutoff,
+            unbilled, credit_bucket_ids = await buckets.get_unbilled(
+                session, [credit_reducer], customer, since=since, until=cutoff
             )
-            credits[meter_id] = billed[credit_reducer.id]
+            credits[meter_id] = unbilled[credit_reducer.id]
             bucket_ids[meter_id].extend(credit_bucket_ids)
         return credits, bucket_ids
 

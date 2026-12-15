@@ -6902,15 +6902,21 @@ class TestListRecordsCutover:
 
     @pytest.mark.auth
     @pytest.mark.parametrize(
-        ("cancel_at_period_end", "expected"),
+        ("cancel_at_period_end", "cancel_at", "expected"),
         [
-            (False, datetime(2027, 1, 8, tzinfo=UTC)),
-            (True, datetime(2026, 12, 8, tzinfo=UTC)),
+            (False, None, datetime(2027, 1, 8, tzinfo=UTC)),
+            (True, None, datetime(2026, 12, 8, tzinfo=UTC)),
+            (
+                False,
+                datetime(2026, 12, 20, tzinfo=UTC),
+                datetime(2026, 12, 8, tzinfo=UTC),
+            ),
         ],
     )
     async def test_rolls_a_past_renewal_forward(
         self,
         cancel_at_period_end: bool,
+        cancel_at: datetime | None,
         expected: datetime,
         session: AsyncSession,
         save_fixture: SaveFixture,
@@ -6932,6 +6938,7 @@ class TestListRecordsCutover:
         staged.current_period_start = datetime(2026, 11, 8, tzinfo=UTC)
         staged.current_period_end = datetime(2026, 12, 8, tzinfo=UTC)
         staged.cancel_at_period_end = cancel_at_period_end
+        staged.cancel_at = cancel_at
         record.canonical = serialize(staged)
         await save_fixture(record)
 

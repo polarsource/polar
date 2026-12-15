@@ -6,7 +6,12 @@ export function RenewsHeader() {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Box display="inline-flex" alignItems="center" columnGap="xs">
+        <Box
+          display="inline-flex"
+          alignItems="center"
+          columnGap="xs"
+          tabIndex={0}
+        >
           <Text variant="caption" color="muted">
             Renews
           </Text>

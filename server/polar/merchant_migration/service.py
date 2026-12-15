@@ -3231,15 +3231,20 @@ class MerchantMigrationService:
             staged.cancel_at_period_end
             or recurring_interval is None
             or recurring_interval not in RecurringInterval
+            or recurring_interval_count is None
+            or recurring_interval_count < 1
         ):
             return staged.current_period_end
-        return _next_renewal(
+        renewal = _next_renewal(
             staged.current_period_end,
             RecurringInterval(recurring_interval),
-            recurring_interval_count or 1,
+            recurring_interval_count,
             staged.anchor_day or staged.current_period_end.day,
             utc_now(),
         )
+        if staged.cancel_at is not None and staged.cancel_at <= renewal:
+            return staged.current_period_end
+        return renewal
 
     async def _stage_records(
         self,

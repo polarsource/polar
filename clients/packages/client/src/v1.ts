@@ -35620,7 +35620,7 @@ export interface components {
        */
       available: boolean
       /** @description Where the slug appears to customers. Null if the slug is invalid. */
-      preview?: components['schemas']['OrganizationSlugPreview'] | null
+      preview: components['schemas']['OrganizationSlugPreview'] | null
     }
     /** OrganizationSlugCheck */
     OrganizationSlugCheck: {

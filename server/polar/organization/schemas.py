@@ -170,7 +170,6 @@ class OrganizationSlugAvailability(Schema):
         description="Whether the slug is available for a new organization."
     )
     preview: OrganizationSlugPreview | None = Field(
-        default=None,
         description="Where the slug appears to customers. Null if the slug is invalid.",
     )
 

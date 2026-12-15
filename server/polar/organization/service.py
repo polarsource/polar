@@ -512,7 +512,7 @@ class OrganizationService:
         try:
             normalized = _slug_input_adapter.validate_python(slug)
         except PydanticValidationError:
-            return OrganizationSlugAvailability(available=False)
+            return OrganizationSlugAvailability(available=False, preview=None)
 
         repository = OrganizationRepository.from_session(session)
         return OrganizationSlugAvailability(

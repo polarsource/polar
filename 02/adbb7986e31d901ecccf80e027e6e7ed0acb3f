@@ -1,0 +1,24 @@
+server/polar/oauth2/grants/token_exchange.py
+  s_4d899beab8cf00::t_67d04e4c5d0369 2,116,133,135,153,244,255,262
+  s_4d899beab8cf00::t_96a24601d570ef 257-261,263-264
+server/polar/oauth2/repository.py
+  s_4d899beab8cf00::t_9f762f2cdab080 110,115,117
+server/tests/oauth2/grants/test_token_exchange.py
+  s_4d899beab8cf00::t_2ad08f84318884 46,57,200,202-205,207-208
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "02adbb7986e31d901ecccf80e027e6e7ed0acb3f",
+  "prompts": {},
+  "sessions": {
+    "s_4d899beab8cf00": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a278df-7244-7a31-b6ef-b24c3865db04",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

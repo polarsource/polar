@@ -234,6 +234,7 @@ class TestCreate:
         assert organization.feature_settings == {
             "meter_cycling_enabled": True,
             "reducer_billing_enabled": True,
+            "disputes_enabled": True,
         }
 
         user_organization = await user_organization_service.get_by_user_and_org(
@@ -327,6 +328,7 @@ class TestCreate:
             "checkout_localization_enabled": True,
             "meter_cycling_enabled": True,
             "reducer_billing_enabled": True,
+            "disputes_enabled": True,
         }
 
     @pytest.mark.auth

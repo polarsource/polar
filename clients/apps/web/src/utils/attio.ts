@@ -47,17 +47,28 @@ const request = async <T>(
   return body as T
 }
 
+// Attio rejects hostnames without a recognised public suffix, so skip values
+// like `localhost`, bare words or IP addresses instead of failing the submission.
+const DOMAIN_REGEX =
+  /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:[a-z]{2,}|xn--[a-z0-9-]+)$/
+
 const extractDomain = (rawWebsite: string): string | null => {
   if (!rawWebsite) return null
   try {
     const url = new URL(
       rawWebsite.startsWith('http') ? rawWebsite : `https://${rawWebsite}`,
     )
-    return url.hostname.replace(/^www\./, '')
+    const domain = url.hostname.replace(/^www\./, '')
+    return DOMAIN_REGEX.test(domain) ? domain : null
   } catch {
     return null
   }
 }
+
+const isDomainValidationError = (error: unknown): boolean =>
+  error instanceof AttioError &&
+  error.status === 400 &&
+  JSON.stringify(error.body).includes('\\"domains\\"')
 
 interface UpsertCompanyInput {
   name: string
@@ -79,16 +90,31 @@ export const upsertCompany = async (
     values.description = input.description
   }
 
-  const path = domain
-    ? '/objects/companies/records?matching_attribute=domains'
-    : '/objects/companies/records'
-  const method = domain ? 'PUT' : 'POST'
+  const createCompany = (values: Record<string, unknown>) =>
+    request<AttioResponse<AttioRecord>>('/objects/companies/records', {
+      method: 'POST',
+      body: JSON.stringify({ data: { values } }),
+    })
 
-  const result = await request<AttioResponse<AttioRecord>>(path, {
-    method,
-    body: JSON.stringify({ data: { values } }),
-  })
-  return result.data
+  if (!domain) {
+    return (await createCompany(values)).data
+  }
+
+  try {
+    const result = await request<AttioResponse<AttioRecord>>(
+      '/objects/companies/records?matching_attribute=domains',
+      { method: 'PUT', body: JSON.stringify({ data: { values } }) },
+    )
+    return result.data
+  } catch (error) {
+    // A domain Attio doesn't accept shouldn't block the application: create
+    // the company without it.
+    if (!isDomainValidationError(error)) {
+      throw error
+    }
+    const { domains: _domains, ...valuesWithoutDomains } = values
+    return (await createCompany(valuesWithoutDomains)).data
+  }
 }
 
 const LINKEDIN_PROFILE_REGEX =

@@ -185,7 +185,7 @@ def _parse_violated_aup_section(
 
 
 # Deceptive or infringing sections (scams, counterfeits, piracy, malware, theft)
-# map to Stripe's "fraud" reason. Every other section maps to "terms_of_service".
+# map to Stripe's "fraud_other" reason. Every other section maps to "terms_of_service".
 _FRAUD_AUP_SECTIONS: set[AUPSection] = {
     AUPSection.INTELLECTUAL_PROPERTY_INFRINGEMENT,
     AUPSection.UNAUTHORIZED_DATA_ACCESS,
@@ -207,7 +207,7 @@ _FRAUD_AUP_SECTIONS: set[AUPSection] = {
 
 
 def _stripe_reject_reason_for_aup(section: AUPSection) -> StripeAccountRejectReason:
-    return "fraud" if section in _FRAUD_AUP_SECTIONS else "terms_of_service"
+    return "fraud_other" if section in _FRAUD_AUP_SECTIONS else "terms_of_service"
 
 
 def _render_violated_aup_section_field(
@@ -261,7 +261,7 @@ def _prefill_aup_section(report: ReviewAgentReport | None) -> str | None:
 # Values are the only ones Stripe's Account.reject API accepts.
 _STRIPE_REJECT_REASON_OPTIONS: list[tuple[str, str]] = [
     ("Violates Stripe AUP / ToS", "terms_of_service"),
-    ("Fraudulent", "fraud"),
+    ("Fraudulent", "fraud_other"),
     ("Other", "other"),
 ]
 _STRIPE_REJECT_REASONS = {value for _, value in _STRIPE_REJECT_REASON_OPTIONS}

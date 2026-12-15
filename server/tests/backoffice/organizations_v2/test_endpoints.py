@@ -74,7 +74,7 @@ class TestStripeRejectReasonForAup:
         ],
     )
     def test_fraud_sections(self, section: AUPSection) -> None:
-        assert _stripe_reject_reason_for_aup(section) == "fraud"
+        assert _stripe_reject_reason_for_aup(section) == "fraud_other"
 
     @pytest.mark.parametrize(
         "section",
@@ -93,7 +93,7 @@ class TestStripeRejectReasonForAup:
         # An AUP violation never implies "other" (risk of delinquency).
         for section in AUPSection:
             assert _stripe_reject_reason_for_aup(section) in {
-                "fraud",
+                "fraud_other",
                 "terms_of_service",
             }
 
@@ -206,7 +206,7 @@ class TestDenyDialog:
                 "override_reason": "Crypto trading bot",
                 "violated_aup_section": "trading_financial",
                 "disable_stripe_account": "on",
-                "stripe_reject_reason": "fraud",
+                "stripe_reject_reason": "fraud_other",
             },
         )
 
@@ -214,7 +214,7 @@ class TestDenyDialog:
         enqueue_job_mock.assert_any_call(
             "payout_account.reject_stripe_account",
             payout_account_id=stripe_payout_account.id,
-            reason="fraud",
+            reason="fraud_other",
         )
 
         current = await OrganizationReviewRepository.from_session(

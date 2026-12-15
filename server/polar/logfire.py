@@ -2,7 +2,7 @@ import os
 from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, Any, Literal, cast
 
-import httpx
+import httpx2
 import logfire
 from fastapi import FastAPI, Request, WebSocket
 from logfire._internal.http_transport import LogfireHTTPAdapter
@@ -275,9 +275,12 @@ def configure_logfire(service_name: Literal["server", "worker"]) -> None:
     )
 
 
-def instrument_httpx(client: httpx.AsyncClient | httpx.Client | None = None) -> None:
+def instrument_httpx(
+    client: httpx2.AsyncClient | httpx2.Client | None = None,
+) -> None:
     if client:
-        HTTPXClientInstrumentor().instrument_client(client)
+        # The instrumentor's stubs only name httpx types, but it wraps httpx2 clients.
+        HTTPX2ClientInstrumentor().instrument_client(cast(Any, client))
     else:
         HTTPX2ClientInstrumentor().instrument()
         HTTPXClientInstrumentor().instrument()

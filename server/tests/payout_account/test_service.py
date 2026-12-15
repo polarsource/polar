@@ -485,11 +485,11 @@ class TestRejectStripeAccount:
         stripe_service_mock.account_exists.return_value = True  # type: ignore[attr-defined]
 
         await payout_account_service.reject_stripe_account(
-            session, payout_account.id, "fraud"
+            session, payout_account.id, "fraud_other"
         )
 
         stripe_service_mock.reject_account.assert_called_once_with(  # type: ignore[attr-defined]
-            payout_account.stripe_id, "fraud"
+            payout_account.stripe_id, "fraud_other"
         )
 
     async def test_skips_when_stripe_account_missing(

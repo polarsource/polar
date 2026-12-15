@@ -1465,9 +1465,9 @@ class CheckoutService:
                                     checkout_confirm.confirmation_token_id
                                     is not MISSING
                                 )
-                                payment_intent_params["payment_method_types"] = (
-                                    checkout.payment_method_types
-                                )
+                                payment_intent_params[
+                                    "allowed_payment_method_types"
+                                ] = checkout.payment_method_types
                                 if checkout.should_save_payment_method:
                                     payment_intent_params["setup_future_usage"] = (
                                         "off_session"
@@ -1482,7 +1482,7 @@ class CheckoutService:
                             assert isinstance(checkout_confirm, CheckoutConfirmStripe)
                             assert checkout_confirm.confirmation_token_id is not MISSING
                             setup_intent_params: SetupIntentCreateParams = {
-                                "payment_method_types": checkout.payment_method_types,
+                                "allowed_payment_method_types": checkout.payment_method_types,
                                 "confirm": True,
                                 "confirmation_token": checkout_confirm.confirmation_token_id,
                                 "customer": stripe_customer_id,

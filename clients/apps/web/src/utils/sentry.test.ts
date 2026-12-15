@@ -25,7 +25,7 @@ describe('isInjectedScriptError', () => {
       ['app:///inpage.js', 'app:///_next/static/chunks/abc.js'],
       false,
     ],
-    ['Stripe.js', ['app:///dahlia/stripe.js'], false],
+    ['Stripe.js', ['app:///endive/stripe.js'], false],
     ['inline script in our page', ['app:///checkout/polar_c_abc'], false],
     ['frame without a filename', [undefined], false],
     ['no frames', [], false],

@@ -37,7 +37,7 @@ export default function EmbedRootLayout({
         />
         <link
           rel="preload"
-          href="https://js.stripe.com/dahlia/stripe.js"
+          href="https://js.stripe.com/endive/stripe.js"
           as="script"
         />
         <link

@@ -1,5 +1,5 @@
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
 from polar.integrations.stripe.service import StripeAccountRejectReason
 from polar.observability.task_logging import LoggableField
@@ -14,7 +14,7 @@ from .service import payout_account as payout_account_service
 )
 async def reject_stripe_account(
     payout_account_id: Annotated[uuid.UUID, LoggableField],
-    reason: Annotated[StripeAccountRejectReason, LoggableField],
+    reason: Annotated[StripeAccountRejectReason | Literal["fraud"], LoggableField],
 ) -> None:
     """Reject the Stripe connected account for a denied or blocked organization.
 
@@ -22,6 +22,9 @@ async def reject_stripe_account(
     reviewer opts in from the backoffice. Rejection is permanent on Stripe, so
     read from the primary session to avoid a replica-lag miss dropping it.
     """
+    # Jobs enqueued before the Endive upgrade carry the removed "fraud" reason.
+    if reason == "fraud":
+        reason = "fraud_other"
     session = SQLAlchemyMiddleware.get()
     await payout_account_service.reject_stripe_account(
         session, payout_account_id, reason

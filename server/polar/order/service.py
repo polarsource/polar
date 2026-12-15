@@ -2191,7 +2191,7 @@ class OrderService:
                 # Without explicit types, Stripe uses the account's default payment
                 # method configuration, which can drift from PAYMENT_METHOD_RULES.
                 if not payment_method.is_shared_payment_token:
-                    payment_intent_params["payment_method_types"] = [
+                    payment_intent_params["allowed_payment_method_types"] = [
                         payment_method.type
                     ]
 
@@ -2467,7 +2467,9 @@ class OrderService:
                 if saved_payment_method is not None:
                     intent_params["payment_method"] = saved_payment_method.processor_id
                     del intent_params["automatic_payment_methods"]
-                    intent_params["payment_method_types"] = [saved_payment_method.type]
+                    intent_params["allowed_payment_method_types"] = [
+                        saved_payment_method.type
+                    ]
                 elif shared_payment_token_id is not None:
                     metadata[STRIPE_METADATA_SHARED_PAYMENT_TOKEN] = (
                         shared_payment_token_id

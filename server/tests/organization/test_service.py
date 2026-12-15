@@ -1930,13 +1930,13 @@ class TestBlockOrganization:
         enqueue_job_mock = mocker.patch("polar.organization.service.enqueue_job")
 
         await organization_service.block_organization(
-            session, organization, stripe_reject_reason="fraud"
+            session, organization, stripe_reject_reason="fraud_other"
         )
 
         enqueue_job_mock.assert_any_call(
             "payout_account.reject_stripe_account",
             payout_account_id=stripe_payout_account.id,
-            reason="fraud",
+            reason="fraud_other",
         )
 
 

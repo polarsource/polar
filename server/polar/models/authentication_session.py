@@ -6,7 +6,7 @@ from reauth.authentication_session import (
     AuthenticationSession as AuthenticationSessionDataclass,
 )
 from reauth.crypto import TokenHash
-from sqlalchemy import CHAR, BigInteger, ForeignKey, SmallInteger, Uuid
+from sqlalchemy import CHAR, BigInteger, ForeignKey, SmallInteger, Text, Uuid
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -16,7 +16,9 @@ from polar.kit.db.models import RecordModel
 class AuthenticationSession(RecordModel):
     __tablename__ = "authentication_sessions"
 
-    token_hash: Mapped[TokenHash] = mapped_column(CHAR(64), nullable=False, unique=True)
+    token_hash: Mapped[TokenHash] = mapped_column(CHAR(64), nullable=True, unique=True)
+    token_identifier: Mapped[str | None] = mapped_column(Text, unique=True, index=True)
+    token_verifier: Mapped[str | None] = mapped_column(Text)
     expires_at: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
     step: Mapped[int] = mapped_column(SmallInteger(), nullable=False)
     authentication_method_references: Mapped[list[AuthenticationMethodReference]] = (

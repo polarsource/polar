@@ -3,7 +3,7 @@ from uuid import UUID
 
 from reauth.crypto import TokenHash
 from reauth.factors.oauth2.state import OAuth2State as OAuth2StateDataclass
-from sqlalchemy import CHAR, BigInteger, ForeignKey, String, Uuid
+from sqlalchemy import CHAR, BigInteger, ForeignKey, String, Text, Uuid
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -13,7 +13,9 @@ from polar.kit.db.models import RecordModel
 class OAuth2State(RecordModel):
     __tablename__ = "oauth2_states"
 
-    state_hash: Mapped[TokenHash] = mapped_column(CHAR(64), nullable=False, unique=True)
+    state_hash: Mapped[TokenHash] = mapped_column(CHAR(64), nullable=True, unique=True)
+    token_identifier: Mapped[str | None] = mapped_column(Text, unique=True, index=True)
+    token_verifier: Mapped[str | None] = mapped_column(Text)
     provider: Mapped[str] = mapped_column(String(), nullable=False)
     code_verifier: Mapped[str | None] = mapped_column(String(), nullable=True)
     nonce: Mapped[str | None] = mapped_column(String(), nullable=True)

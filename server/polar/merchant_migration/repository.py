@@ -275,6 +275,11 @@ class MerchantMigrationRecordRepository(
 ):
     model = MerchantMigrationRecord
 
+    async def lock_imported_product_prices(self, product_id: UUID) -> None:
+        await pg_advisory_xact_lock(
+            self.session, "merchant_migration.imported_price", product_id
+        )
+
     async def get_subscriptions_imported_from_other_sources(
         self,
         organization_id: UUID,

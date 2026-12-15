@@ -19,7 +19,6 @@ from polar.discount.schemas import DiscountFixedCreate, DiscountPercentageCreate
 from polar.discount.service import discount as discount_service
 from polar.enums import SubscriptionRecurringInterval
 from polar.kit.address import Address, CountryAlpha2
-from polar.kit.db.locking import pg_advisory_xact_lock
 from polar.kit.db.postgres import AsyncSession
 from polar.models import (
     Customer,
@@ -216,9 +215,9 @@ async def find_or_add_imported_price(
         canonical_product, canonical_price
     ):
         return None
-    await pg_advisory_xact_lock(
-        session, "merchant_migration.imported_price", product.id
-    )
+    await MerchantMigrationRecordRepository.from_session(
+        session
+    ).lock_imported_product_prices(product.id)
     await session.refresh(product, ["all_prices"])
     price = _price_at_amount(product, canonical_price)
     if price is None:

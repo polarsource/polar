@@ -398,51 +398,47 @@ const OrganizationProfileSettings: React.FC<
           e.preventDefault()
         }}
       >
-        <Box flexDirection="column" rowGap="2xl">
-          <SettingsGroup title="Identifiers">
-            <SettingsGroupItem
-              title="Organization ID"
-              description="Unique identifier for your organization"
-            >
-              <FormControl>
-                <CopyToClipboardInput
-                  value={organization.id}
-                  variant="mono"
-                  onCopy={() => {
-                    toast({
-                      title: 'Copied To Clipboard',
-                      description: `Organization ID was copied to clipboard`,
-                    })
-                  }}
-                />
-              </FormControl>
-            </SettingsGroupItem>
-            <SettingsGroupItem
-              title="Organization Slug"
-              description="Used for Customer Portal, Transaction Statements, etc."
-            >
-              <FormControl>
-                <CopyToClipboardInput
-                  value={organization.slug ?? ''}
-                  onCopy={() => {
-                    toast({
-                      title: 'Copied To Clipboard',
-                      description: `Organization Slug was copied to clipboard`,
-                    })
-                  }}
-                />
-              </FormControl>
-            </SettingsGroupItem>
-          </SettingsGroup>
-          <SettingsGroup title="Profile">
-            <Box flexDirection="column" padding="xl">
-              <OrganizationDetailsForm
-                organization={organization}
-                readOnly={readOnly}
+        <SettingsGroup title="Profile">
+          <SettingsGroupItem
+            title="Organization ID"
+            description="Unique identifier for your organization"
+          >
+            <FormControl>
+              <CopyToClipboardInput
+                value={organization.id}
+                variant="mono"
+                onCopy={() => {
+                  toast({
+                    title: 'Copied To Clipboard',
+                    description: `Organization ID was copied to clipboard`,
+                  })
+                }}
               />
-            </Box>
-          </SettingsGroup>
-        </Box>
+            </FormControl>
+          </SettingsGroupItem>
+          <SettingsGroupItem
+            title="Organization Slug"
+            description="Used for Customer Portal, Transaction Statements, etc."
+          >
+            <FormControl>
+              <CopyToClipboardInput
+                value={organization.slug ?? ''}
+                onCopy={() => {
+                  toast({
+                    title: 'Copied To Clipboard',
+                    description: `Organization Slug was copied to clipboard`,
+                  })
+                }}
+              />
+            </FormControl>
+          </SettingsGroupItem>
+          <Box flexDirection="column" padding="xl">
+            <OrganizationDetailsForm
+              organization={organization}
+              readOnly={readOnly}
+            />
+          </Box>
+        </SettingsGroup>
       </form>
     </Form>
   )

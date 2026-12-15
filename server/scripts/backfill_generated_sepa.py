@@ -160,10 +160,10 @@ async def recover_order(
     matching = [
         intent
         async for intent in intents.auto_paging_iter()
-        if intent.metadata.get("order_id") == str(order.id)
+        if getattr(intent.metadata, "order_id", None) == str(order.id)
         or (
             order.checkout_id is not None
-            and intent.metadata.get("checkout_id") == str(order.checkout_id)
+            and getattr(intent.metadata, "checkout_id", None) == str(order.checkout_id)
         )
     ]
     for intent in matching:

@@ -126,7 +126,9 @@ async def payment_intent_succeeded(
         payment_intent = cast(stripe_lib.PaymentIntent, event.stripe_data.data.object)
 
         # Handle retry payments - save credit card and update subscription payment method
-        if payment_intent.metadata and payment_intent.metadata.get("order_id"):
+        if payment_intent.metadata and getattr(
+            payment_intent.metadata, "order_id", None
+        ):
             try:
                 order = await payment.resolve_order(session, payment_intent, None)
             except payment.OrderDoesNotExist as e:

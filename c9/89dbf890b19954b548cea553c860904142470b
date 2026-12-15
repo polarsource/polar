@@ -1,0 +1,21 @@
+server/tests/subscription/test_service.py
+  s_63e991f4c39ddf::t_f59361600ca10d 7052-7082
+server/polar/subscription/service.py
+  s_63e991f4c39ddf::t_afa768d7539f90 2797,5225
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c989dbf890b19954b548cea553c860904142470b",
+  "prompts": {},
+  "sessions": {
+    "s_63e991f4c39ddf": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a278b5-2b85-7f51-8aab-41092c887248",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

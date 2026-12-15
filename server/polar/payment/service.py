@@ -150,7 +150,7 @@ class PaymentService:
             risk_level = charge.outcome.risk_level
             if risk_level is not None and risk_level != "not_assessed":
                 payment.risk_level = risk_level
-                payment.risk_score = charge.outcome.get("risk_score")
+                payment.risk_score = getattr(charge.outcome, "risk_score", None)
 
         payment.trigger = trigger
         payment.checkout = checkout

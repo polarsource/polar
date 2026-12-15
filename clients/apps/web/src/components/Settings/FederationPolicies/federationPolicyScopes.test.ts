@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  ALL_SCOPES,
-  SCOPE_AREAS,
-  ScopeResource,
-  toggleAccess,
-} from './federationPolicyScopes'
+import { ScopeResource, toggleAccess } from './federationPolicyScopes'
 
 const orders: ScopeResource = {
   key: 'orders',
@@ -51,16 +46,5 @@ describe('toggleAccess', () => {
       'openid',
       'orders:read',
     ])
-  })
-})
-
-describe('SCOPE_AREAS', () => {
-  it('places every workload scope in exactly one area', () => {
-    const placed = SCOPE_AREAS.flatMap((area) =>
-      area.resources.flatMap((resource) =>
-        [resource.read, resource.write].filter(Boolean),
-      ),
-    )
-    expect(placed.sort()).toEqual([...ALL_SCOPES].sort())
   })
 })

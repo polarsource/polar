@@ -8,7 +8,6 @@ import type {
 import {
   HTTPValidationError,
   InsufficientScopeError,
-  RateLimitExceeded,
   ResourceNotFound,
   Unauthorized,
 } from "../../errors";
@@ -28,7 +27,6 @@ export const listCustomerMeters = (client: ClientBase) => {
    * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
    * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -60,7 +58,6 @@ export const listCustomerMeters = (client: ClientBase) => {
       401: Unauthorized,
       403: InsufficientScopeError,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -78,7 +75,6 @@ export const listCustomerMeters = (client: ClientBase) => {
  * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
  * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
  * @throws {HTTPValidationError} Validation Error
- * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListCustomerMeters = (client: ClientBase) => {
   return async function* (
@@ -124,7 +120,6 @@ export const getCustomerMeters = (client: ClientBase) => {
    * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Customer meter not found.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<CustomerCustomerMeter> => {
     const pathParams = {
@@ -144,7 +139,6 @@ export const getCustomerMeters = (client: ClientBase) => {
       403: InsufficientScopeError,
       404: ResourceNotFound,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };

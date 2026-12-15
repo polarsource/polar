@@ -1,7 +1,13 @@
 import { Buffer } from "node:buffer";
 import { Webhook } from "standardwebhooks";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { ClientBase, PolarClientError, PolarNetworkError, resolveBaseUrl } from "./base";
+import {
+  ClientBase,
+  PolarClientError,
+  PolarNetworkError,
+  PolarRateLimitError,
+  resolveBaseUrl,
+} from "./base";
 
 import type { EventInput, EventMetadataInput } from "./metering/event";
 
@@ -493,6 +499,44 @@ describe("parseResponse", () => {
       );
     },
   );
+
+  class NotFoundError extends PolarClientError {}
+
+  test.each([
+    ["an HTML body", "<html>Not Found</html>"],
+    ["an empty body", null],
+  ])("raises a PolarClientError for a declared error with %s", async (_, body) => {
+    const response = new Response(body, { status: 404 });
+
+    const error = await client
+      .parseResponse(response, "json", { 404: NotFoundError })
+      .catch((error: unknown) => error);
+
+    expect(error).toBeInstanceOf(PolarClientError);
+    expect(error).not.toBeInstanceOf(NotFoundError);
+  });
+
+  test("raises the declared error for a JSON body", async () => {
+    const response = new Response('{"error":"NotFound","detail":"Gone"}', { status: 404 });
+
+    await expect(
+      client.parseResponse(response, "json", { 404: NotFoundError }),
+    ).rejects.toThrow(NotFoundError);
+  });
+
+  test.each([
+    ["without Retry-After", {}, null],
+    ["with Retry-After", { "Retry-After": "3" }, 3],
+  ])("raises a rate limit error for a 429 %s", async (_, headers, retryAfter) => {
+    const response = new Response(null, { status: 429, headers });
+
+    const error = await client
+      .parseResponse(response, "json", { 429: NotFoundError })
+      .catch((error: unknown) => error);
+
+    expect(error).toBeInstanceOf(PolarRateLimitError);
+    expect((error as PolarRateLimitError).retryAfter).toBe(retryAfter);
+  });
 });
 
 const event = { name: "usage", external_customer_id: "alice" };

@@ -17,7 +17,6 @@ from polar.v2027_01.errors import (
     Forbidden,
     HTTPValidationError,
     InvalidRequestedOrganization,
-    RateLimitExceeded,
     RequestBodyTooLarge,
     ResourceNotFound,
     Unauthorized,
@@ -74,7 +73,6 @@ class CustomerMetersSync(SyncServiceBase):
             Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -102,7 +100,6 @@ class CustomerMetersSync(SyncServiceBase):
             401: Unauthorized,
             403: Forbidden,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, ListResourceCustomerMeter, method_errors)
 
@@ -146,7 +143,6 @@ class CustomerMetersSync(SyncServiceBase):
             Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -193,7 +189,6 @@ class CustomerMetersSync(SyncServiceBase):
             Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Customer meter not found.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -215,7 +210,6 @@ class CustomerMetersSync(SyncServiceBase):
             403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerMeter, method_errors)
 
@@ -266,7 +260,6 @@ class CustomerMetersSync(SyncServiceBase):
             CustomerMetersCredits409Error: The external_id is already used by a different event, or the external customer ID matches customers in several accessible organizations.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -288,7 +281,6 @@ class CustomerMetersSync(SyncServiceBase):
             409: CustomerMetersCredits409Error,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, MeterCreditEvent, method_errors)
 
@@ -321,7 +313,6 @@ class CustomerMetersSync(SyncServiceBase):
             ResourceNotFound: Manual credit not found.
             CustomerMeterCreditNotReversible: The credit can't be reversed, or the customer meter is being updated: retry shortly.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -344,7 +335,6 @@ class CustomerMetersSync(SyncServiceBase):
             404: ResourceNotFound,
             409: CustomerMeterCreditNotReversible,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, MeterCreditEvent, method_errors)
 
@@ -387,7 +377,6 @@ class CustomerMetersAsync(AsyncServiceBase):
             Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -415,7 +404,6 @@ class CustomerMetersAsync(AsyncServiceBase):
             401: Unauthorized,
             403: Forbidden,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, ListResourceCustomerMeter, method_errors)
 
@@ -459,7 +447,6 @@ class CustomerMetersAsync(AsyncServiceBase):
             Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -507,7 +494,6 @@ class CustomerMetersAsync(AsyncServiceBase):
             Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Customer meter not found.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -529,7 +515,6 @@ class CustomerMetersAsync(AsyncServiceBase):
             403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerMeter, method_errors)
 
@@ -580,7 +565,6 @@ class CustomerMetersAsync(AsyncServiceBase):
             CustomerMetersCredits409Error: The external_id is already used by a different event, or the external customer ID matches customers in several accessible organizations.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -602,7 +586,6 @@ class CustomerMetersAsync(AsyncServiceBase):
             409: CustomerMetersCredits409Error,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, MeterCreditEvent, method_errors)
 
@@ -635,7 +618,6 @@ class CustomerMetersAsync(AsyncServiceBase):
             ResourceNotFound: Manual credit not found.
             CustomerMeterCreditNotReversible: The credit can't be reversed, or the customer meter is being updated: retry shortly.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -658,6 +640,5 @@ class CustomerMetersAsync(AsyncServiceBase):
             404: ResourceNotFound,
             409: CustomerMeterCreditNotReversible,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, MeterCreditEvent, method_errors)

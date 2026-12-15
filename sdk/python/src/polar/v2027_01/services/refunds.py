@@ -13,7 +13,6 @@ from polar.v2027_01.errors import (
     Forbidden,
     HTTPValidationError,
     InvalidRequestedOrganization,
-    RateLimitExceeded,
     RefundPaymentAlreadyRefundedByStripe,
     RefundsCreate403Error,
     RequestBodyTooLarge,
@@ -73,7 +72,6 @@ class RefundsSync(SyncServiceBase):
             Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -103,7 +101,6 @@ class RefundsSync(SyncServiceBase):
             401: Unauthorized,
             403: Forbidden,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, ListResourceRefund, method_errors)
 
@@ -151,7 +148,6 @@ class RefundsSync(SyncServiceBase):
             Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -201,7 +197,6 @@ class RefundsSync(SyncServiceBase):
             RefundPaymentAlreadyRefundedByStripe: Stripe already refunded the payment at its own expense.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -223,7 +218,6 @@ class RefundsSync(SyncServiceBase):
             409: RefundPaymentAlreadyRefundedByStripe,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, Refund, method_errors)
 
@@ -270,7 +264,6 @@ class RefundsAsync(AsyncServiceBase):
             Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -300,7 +293,6 @@ class RefundsAsync(AsyncServiceBase):
             401: Unauthorized,
             403: Forbidden,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, ListResourceRefund, method_errors)
 
@@ -348,7 +340,6 @@ class RefundsAsync(AsyncServiceBase):
             Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -399,7 +390,6 @@ class RefundsAsync(AsyncServiceBase):
             RefundPaymentAlreadyRefundedByStripe: Stripe already refunded the payment at its own expense.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -421,6 +411,5 @@ class RefundsAsync(AsyncServiceBase):
             409: RefundPaymentAlreadyRefundedByStripe,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, Refund, method_errors)

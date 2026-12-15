@@ -13,7 +13,6 @@ import {
   Forbidden,
   HTTPValidationError,
   InvalidRequestedOrganization,
-  RateLimitExceeded,
   RequestBodyTooLarge,
   Unauthorized,
 } from "../errors";
@@ -34,7 +33,6 @@ export const listEventTypes = (client: ClientBase) => {
    * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -77,7 +75,6 @@ export const listEventTypes = (client: ClientBase) => {
       401: Unauthorized,
       403: Forbidden,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -96,7 +93,6 @@ export const listEventTypes = (client: ClientBase) => {
  * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
  * @throws {Forbidden} The access token doesn't grant access to this operation.
  * @throws {HTTPValidationError} Validation Error
- * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListEventTypes = (client: ClientBase) => {
   return async function* (
@@ -150,7 +146,6 @@ export const updateEventTypes = (client: ClientBase) => {
    * @throws {EventTypesUpdate404Error} Not Found
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -176,7 +171,6 @@ export const updateEventTypes = (client: ClientBase) => {
       404: EventTypesUpdate404Error,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };

@@ -16,7 +16,6 @@ import {
   OrganizationsCreate403Error,
   OrganizationsUpdate403Error,
   OrganizationsUpdate409Error,
-  RateLimitExceeded,
   RequestBodyTooLarge,
   ResourceNotFound,
   Unauthorized,
@@ -38,7 +37,6 @@ export const listOrganizations = (client: ClientBase) => {
    * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -69,7 +67,6 @@ export const listOrganizations = (client: ClientBase) => {
       401: Unauthorized,
       403: Forbidden,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -88,7 +85,6 @@ export const listOrganizations = (client: ClientBase) => {
  * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
  * @throws {Forbidden} The access token doesn't grant access to this operation.
  * @throws {HTTPValidationError} Validation Error
- * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListOrganizations = (client: ClientBase) => {
   return async function* (
@@ -134,7 +130,6 @@ export const createOrganizations = (client: ClientBase) => {
    * @throws {OrganizationsCreate403Error} Forbidden
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     body: OrganizationCreate,
@@ -156,7 +151,6 @@ export const createOrganizations = (client: ClientBase) => {
       403: OrganizationsCreate403Error,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -177,7 +171,6 @@ export const getOrganizations = (client: ClientBase) => {
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Organization not found.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<Organization> => {
     const pathParams = {
@@ -198,7 +191,6 @@ export const getOrganizations = (client: ClientBase) => {
       403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -222,7 +214,6 @@ export const updateOrganizations = (client: ClientBase) => {
    * @throws {OrganizationsUpdate409Error} Cannot enforce SSO without an enabled connection and a verified domain.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -249,7 +240,6 @@ export const updateOrganizations = (client: ClientBase) => {
       409: OrganizationsUpdate409Error,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -270,7 +260,6 @@ export const listEmbedHostsOrganizations = (client: ClientBase) => {
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Organization not found.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<OrganizationEmbedHosts> => {
     const pathParams = {
@@ -291,7 +280,6 @@ export const listEmbedHostsOrganizations = (client: ClientBase) => {
       403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -316,7 +304,6 @@ export const addEmbedHostsOrganizations = (client: ClientBase) => {
    * @throws {ResourceNotFound} Organization not found.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -342,7 +329,6 @@ export const addEmbedHostsOrganizations = (client: ClientBase) => {
       404: ResourceNotFound,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -366,7 +352,6 @@ export const removeEmbedHostOrganizations = (client: ClientBase) => {
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Organization not found.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -395,7 +380,6 @@ export const removeEmbedHostOrganizations = (client: ClientBase) => {
       403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };

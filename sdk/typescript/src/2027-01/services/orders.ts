@@ -28,7 +28,6 @@ import {
   OrdersCreate403Error,
   OrdersFinalize402Error,
   OrdersFinalize403Error,
-  RateLimitExceeded,
   RequestBodyTooLarge,
   ResourceNotFound,
   Unauthorized,
@@ -50,7 +49,6 @@ export const listOrders = <R extends References = NoConfig>(client: ClientBase) 
    * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -104,7 +102,6 @@ export const listOrders = <R extends References = NoConfig>(client: ClientBase) 
       401: Unauthorized,
       403: Forbidden,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -123,7 +120,6 @@ export const listOrders = <R extends References = NoConfig>(client: ClientBase) 
  * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
  * @throws {Forbidden} The access token doesn't grant access to this operation.
  * @throws {HTTPValidationError} Validation Error
- * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListOrders = <R extends References = NoConfig>(client: ClientBase) => {
   return async function* (
@@ -192,7 +188,6 @@ export const createOrders = <R extends References = NoConfig>(client: ClientBase
    * @throws {OrdersCreate403Error} Off-session charges are not enabled for this organization.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     body:
@@ -212,7 +207,6 @@ export const createOrders = <R extends References = NoConfig>(client: ClientBase
       403: OrdersCreate403Error,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -232,7 +226,6 @@ export const exportOrders = <R extends References = NoConfig>(client: ClientBase
    * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -274,7 +267,6 @@ export const exportOrders = <R extends References = NoConfig>(client: ClientBase
       401: Unauthorized,
       403: Forbidden,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -295,7 +287,6 @@ export const getOrders = (client: ClientBase) => {
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Order not found.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<Order> => {
     const pathParams = {
@@ -316,7 +307,6 @@ export const getOrders = (client: ClientBase) => {
       403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -339,7 +329,6 @@ export const updateOrders = (client: ClientBase) => {
    * @throws {ResourceNotFound} Order not found.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, body: OrderUpdate, requestOptions?: RequestOptions): Promise<Order> => {
     const pathParams = {
@@ -355,7 +344,6 @@ export const updateOrders = (client: ClientBase) => {
       404: ResourceNotFound,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -391,7 +379,6 @@ export const finalizeOrders = (client: ClientBase) => {
    * @throws {OrderNotDraft} The order is not in `draft` status.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -419,7 +406,6 @@ export const finalizeOrders = (client: ClientBase) => {
       412: OrderNotDraft,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -440,7 +426,6 @@ export const invoiceOrders = (client: ClientBase) => {
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Order not found.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<OrderInvoice> => {
     const pathParams = {
@@ -461,7 +446,6 @@ export const invoiceOrders = (client: ClientBase) => {
       403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -483,7 +467,6 @@ export const generateInvoiceOrders = (client: ClientBase) => {
    * @throws {ResourceNotFound} Order not found.
    * @throws {OrderNotEligibleForInvoice} Order is not eligible for invoice generation (invalid status).
    * @throws {MissingInvoiceBillingDetails} Order is missing billing name or address.
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<unknown> => {
     const pathParams = {
@@ -505,7 +488,6 @@ export const generateInvoiceOrders = (client: ClientBase) => {
       404: ResourceNotFound,
       409: OrderNotEligibleForInvoice,
       422: MissingInvoiceBillingDetails,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -526,7 +508,6 @@ export const receiptOrders = (client: ClientBase) => {
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Order not found.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<OrderReceipt> => {
     const pathParams = {
@@ -547,7 +528,6 @@ export const receiptOrders = (client: ClientBase) => {
       403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };

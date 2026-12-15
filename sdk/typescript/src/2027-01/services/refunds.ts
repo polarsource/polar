@@ -5,7 +5,6 @@ import {
   Forbidden,
   HTTPValidationError,
   InvalidRequestedOrganization,
-  RateLimitExceeded,
   RefundPaymentAlreadyRefundedByStripe,
   RefundsCreate403Error,
   RequestBodyTooLarge,
@@ -28,7 +27,6 @@ export const listRefunds = (client: ClientBase) => {
    * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -65,7 +63,6 @@ export const listRefunds = (client: ClientBase) => {
       401: Unauthorized,
       403: Forbidden,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -84,7 +81,6 @@ export const listRefunds = (client: ClientBase) => {
  * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
  * @throws {Forbidden} The access token doesn't grant access to this operation.
  * @throws {HTTPValidationError} Validation Error
- * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListRefunds = (client: ClientBase) => {
   return async function* (
@@ -137,7 +133,6 @@ export const createRefunds = (client: ClientBase) => {
    * @throws {RefundPaymentAlreadyRefundedByStripe} Stripe already refunded the payment at its own expense.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (body: RefundCreate, requestOptions?: RequestOptions): Promise<Refund> => {
     const pathParams = {};
@@ -151,7 +146,6 @@ export const createRefunds = (client: ClientBase) => {
       409: RefundPaymentAlreadyRefundedByStripe,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };

@@ -995,6 +995,9 @@ def _get_success_response_schema_raw(
 
 RESPONSES_REF_PREFIX = "#/components/responses/"
 
+# The SDKs raise their own rate limit error for a 429 without a body.
+RATE_LIMIT_STATUS_CODE = 429
+
 type ErrorResponseRaw = tuple[
     int, ResponseType, op.Schema | op.Reference | None, str | None, str | None
 ]
@@ -1346,6 +1349,11 @@ def _generate_ir_version(
                     description,
                     component_name,
                 ) in error_responses_raw:
+                    if (
+                        status_code == RATE_LIMIT_STATUS_CODE
+                        and error_response_type == "none"
+                    ):
+                        continue
                     type = None
                     name = component_name or to_pascal_case(
                         f"{'_'.join(service_key)}_{method_name}_{status_code}_error"

@@ -2524,47 +2524,10 @@
             }
           },
           "401": {
-            "description": "Authentication required",
-            "headers": {
-              "WWW-Authenticate": {
-                "description": "The authentication scheme and the reason of the failure.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/Unauthorized"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InvalidTokenError"
-                    }
-                  ]
-                }
-              }
-            }
+            "description": "Authentication required"
           },
           "403": {
-            "description": "Not permitted",
-            "headers": {
-              "WWW-Authenticate": {
-                "description": "The authentication scheme and the reason of the failure.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InsufficientScopeError"
-                }
-              }
-            }
+            "description": "Not permitted"
           },
           "404": {
             "description": "Subscription or order not found"
@@ -2643,47 +2606,10 @@
             "description": "No available seats or customer already has a seat"
           },
           "401": {
-            "description": "Authentication required",
-            "headers": {
-              "WWW-Authenticate": {
-                "description": "The authentication scheme and the reason of the failure.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/Unauthorized"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InvalidTokenError"
-                    }
-                  ]
-                }
-              }
-            }
+            "description": "Authentication required"
           },
           "403": {
-            "description": "Not permitted",
-            "headers": {
-              "WWW-Authenticate": {
-                "description": "The authentication scheme and the reason of the failure.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InsufficientScopeError"
-                }
-              }
-            }
+            "description": "Not permitted"
           },
           "404": {
             "description": "Subscription, order, or customer not found"
@@ -2762,47 +2688,10 @@
             }
           },
           "401": {
-            "description": "Authentication required",
-            "headers": {
-              "WWW-Authenticate": {
-                "description": "The authentication scheme and the reason of the failure.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/Unauthorized"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InvalidTokenError"
-                    }
-                  ]
-                }
-              }
-            }
+            "description": "Authentication required"
           },
           "403": {
-            "description": "Not permitted",
-            "headers": {
-              "WWW-Authenticate": {
-                "description": "The authentication scheme and the reason of the failure.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InsufficientScopeError"
-                }
-              }
-            }
+            "description": "Not permitted"
           },
           "404": {
             "description": "Seat not found"
@@ -2881,47 +2770,10 @@
             "description": "Seat is not pending or already claimed"
           },
           "401": {
-            "description": "Authentication required",
-            "headers": {
-              "WWW-Authenticate": {
-                "description": "The authentication scheme and the reason of the failure.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/Unauthorized"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InvalidTokenError"
-                    }
-                  ]
-                }
-              }
-            }
+            "description": "Authentication required"
           },
           "403": {
-            "description": "Not permitted",
-            "headers": {
-              "WWW-Authenticate": {
-                "description": "The authentication scheme and the reason of the failure.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InsufficientScopeError"
-                }
-              }
-            }
+            "description": "Not permitted"
           },
           "404": {
             "description": "Seat not found"
@@ -3016,29 +2868,7 @@
             }
           },
           "401": {
-            "description": "Authentication required",
-            "headers": {
-              "WWW-Authenticate": {
-                "description": "The authentication scheme and the reason of the failure.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/Unauthorized"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InvalidTokenError"
-                    }
-                  ]
-                }
-              }
-            }
+            "description": "Authentication required"
           },
           "403": {
             "$ref": "#/components/responses/InsufficientScopeError"
@@ -3946,47 +3776,10 @@
             }
           },
           "401": {
-            "description": "Authentication required",
-            "headers": {
-              "WWW-Authenticate": {
-                "description": "The authentication scheme and the reason of the failure.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/Unauthorized"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InvalidTokenError"
-                    }
-                  ]
-                }
-              }
-            }
+            "description": "Authentication required"
           },
           "403": {
-            "description": "Not permitted - requires owner or billing manager role",
-            "headers": {
-              "WWW-Authenticate": {
-                "description": "The authentication scheme and the reason of the failure.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InsufficientScopeError"
-                }
-              }
-            }
+            "description": "Not permitted - requires owner or billing manager role"
           },
           "422": {
             "description": "Validation Error",
@@ -4060,47 +3853,10 @@
             "description": "Invalid request or member already exists."
           },
           "401": {
-            "description": "Authentication required",
-            "headers": {
-              "WWW-Authenticate": {
-                "description": "The authentication scheme and the reason of the failure.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/Unauthorized"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InvalidTokenError"
-                    }
-                  ]
-                }
-              }
-            }
+            "description": "Authentication required"
           },
           "403": {
-            "description": "Not permitted - requires owner or billing manager role",
-            "headers": {
-              "WWW-Authenticate": {
-                "description": "The authentication scheme and the reason of the failure.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InsufficientScopeError"
-                }
-              }
-            }
+            "description": "Not permitted - requires owner or billing manager role"
           },
           "413": {
             "$ref": "#/components/responses/RequestBodyTooLarge"
@@ -4185,47 +3941,10 @@
             "description": "Invalid role change."
           },
           "401": {
-            "description": "Authentication required",
-            "headers": {
-              "WWW-Authenticate": {
-                "description": "The authentication scheme and the reason of the failure.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/Unauthorized"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InvalidTokenError"
-                    }
-                  ]
-                }
-              }
-            }
+            "description": "Authentication required"
           },
           "403": {
-            "description": "Not permitted - requires owner or billing manager role",
-            "headers": {
-              "WWW-Authenticate": {
-                "description": "The authentication scheme and the reason of the failure.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InsufficientScopeError"
-                }
-              }
-            }
+            "description": "Not permitted - requires owner or billing manager role"
           },
           "404": {
             "description": "Member not found."
@@ -4294,47 +4013,10 @@
             "description": "Cannot remove the only owner."
           },
           "401": {
-            "description": "Authentication required",
-            "headers": {
-              "WWW-Authenticate": {
-                "description": "The authentication scheme and the reason of the failure.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/Unauthorized"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InvalidTokenError"
-                    }
-                  ]
-                }
-              }
-            }
+            "description": "Authentication required"
           },
           "403": {
-            "description": "Not permitted - requires owner or billing manager role",
-            "headers": {
-              "WWW-Authenticate": {
-                "description": "The authentication scheme and the reason of the failure.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InsufficientScopeError"
-                }
-              }
-            }
+            "description": "Not permitted - requires owner or billing manager role"
           },
           "404": {
             "description": "Member not found."
@@ -25052,64 +24734,13 @@
             }
           },
           "400": {
-            "description": "No available seats or customer already has a seat",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvalidRequestedOrganization"
-                }
-              }
-            }
+            "description": "No available seats or customer already has a seat"
           },
           "401": {
-            "description": "Authentication required",
-            "headers": {
-              "WWW-Authenticate": {
-                "description": "The authentication scheme and the reason of the failure.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/Unauthorized"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InvalidTokenError"
-                    }
-                  ]
-                }
-              }
-            }
+            "description": "Authentication required"
           },
           "403": {
-            "description": "Not permitted",
-            "headers": {
-              "WWW-Authenticate": {
-                "description": "The authentication scheme and the reason of the failure.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/InsufficientScopeError"
-                    },
-                    {
-                      "$ref": "#/components/schemas/RequestedOrganizationNotAccessible"
-                    }
-                  ]
-                }
-              }
-            }
+            "description": "Not permitted"
           },
           "404": {
             "description": "Subscription, order, or customer not found"
@@ -25231,54 +24862,10 @@
             "$ref": "#/components/responses/InvalidRequestedOrganization"
           },
           "401": {
-            "description": "Authentication required",
-            "headers": {
-              "WWW-Authenticate": {
-                "description": "The authentication scheme and the reason of the failure.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/Unauthorized"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InvalidTokenError"
-                    }
-                  ]
-                }
-              }
-            }
+            "description": "Authentication required"
           },
           "403": {
-            "description": "Not permitted",
-            "headers": {
-              "WWW-Authenticate": {
-                "description": "The authentication scheme and the reason of the failure.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/InsufficientScopeError"
-                    },
-                    {
-                      "$ref": "#/components/schemas/RequestedOrganizationNotAccessible"
-                    }
-                  ]
-                }
-              }
-            }
+            "description": "Not permitted"
           },
           "404": {
             "description": "Subscription or order not found"
@@ -25376,54 +24963,10 @@
             "$ref": "#/components/responses/InvalidRequestedOrganization"
           },
           "401": {
-            "description": "Authentication required",
-            "headers": {
-              "WWW-Authenticate": {
-                "description": "The authentication scheme and the reason of the failure.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/Unauthorized"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InvalidTokenError"
-                    }
-                  ]
-                }
-              }
-            }
+            "description": "Authentication required"
           },
           "403": {
-            "description": "Not permitted",
-            "headers": {
-              "WWW-Authenticate": {
-                "description": "The authentication scheme and the reason of the failure.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/InsufficientScopeError"
-                    },
-                    {
-                      "$ref": "#/components/schemas/RequestedOrganizationNotAccessible"
-                    }
-                  ]
-                }
-              }
-            }
+            "description": "Not permitted"
           },
           "404": {
             "description": "Seat not found"
@@ -25518,64 +25061,13 @@
             }
           },
           "400": {
-            "description": "Seat is not pending or already claimed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvalidRequestedOrganization"
-                }
-              }
-            }
+            "description": "Seat is not pending or already claimed"
           },
           "401": {
-            "description": "Authentication required",
-            "headers": {
-              "WWW-Authenticate": {
-                "description": "The authentication scheme and the reason of the failure.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/Unauthorized"
-                    },
-                    {
-                      "$ref": "#/components/schemas/InvalidTokenError"
-                    }
-                  ]
-                }
-              }
-            }
+            "description": "Authentication required"
           },
           "403": {
-            "description": "Not permitted",
-            "headers": {
-              "WWW-Authenticate": {
-                "description": "The authentication scheme and the reason of the failure.",
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/InsufficientScopeError"
-                    },
-                    {
-                      "$ref": "#/components/schemas/RequestedOrganizationNotAccessible"
-                    }
-                  ]
-                }
-              }
-            }
+            "description": "Not permitted"
           },
           "404": {
             "description": "Seat not found"

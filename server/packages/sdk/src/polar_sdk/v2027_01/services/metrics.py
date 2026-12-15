@@ -10,7 +10,6 @@ from polar_sdk.v2027_01.errors import (
     Forbidden,
     HTTPValidationError,
     InvalidRequestedOrganization,
-    RateLimitExceeded,
     Unauthorized,
 )
 from polar_sdk.v2027_01.literals import (
@@ -68,7 +67,6 @@ class MetricsSync(SyncServiceBase):
             Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -98,7 +96,6 @@ class MetricsSync(SyncServiceBase):
             401: Unauthorized,
             403: Forbidden,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, MetricsResponse, method_errors)
 
@@ -122,7 +119,6 @@ class MetricsSync(SyncServiceBase):
             InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
             Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             Forbidden: The access token doesn't grant access to this operation.
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -140,7 +136,6 @@ class MetricsSync(SyncServiceBase):
             400: InvalidRequestedOrganization,
             401: Unauthorized,
             403: Forbidden,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, MetricsLimits, method_errors)
 
@@ -189,7 +184,6 @@ class MetricsAsync(AsyncServiceBase):
             Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -219,7 +213,6 @@ class MetricsAsync(AsyncServiceBase):
             401: Unauthorized,
             403: Forbidden,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, MetricsResponse, method_errors)
 
@@ -243,7 +236,6 @@ class MetricsAsync(AsyncServiceBase):
             InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
             Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             Forbidden: The access token doesn't grant access to this operation.
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -261,6 +253,5 @@ class MetricsAsync(AsyncServiceBase):
             400: InvalidRequestedOrganization,
             401: Unauthorized,
             403: Forbidden,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, MetricsLimits, method_errors)

@@ -15,7 +15,6 @@ import {
   Forbidden,
   HTTPValidationError,
   InvalidRequestedOrganization,
-  RateLimitExceeded,
   RequestBodyTooLarge,
   ResourceNotFound,
   Unauthorized,
@@ -37,7 +36,6 @@ export const listBenefitGrants = <R extends References = NoConfig>(client: Clien
    * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -85,7 +83,6 @@ export const listBenefitGrants = <R extends References = NoConfig>(client: Clien
       401: Unauthorized,
       403: Forbidden,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -104,7 +101,6 @@ export const listBenefitGrants = <R extends References = NoConfig>(client: Clien
  * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
  * @throws {Forbidden} The access token doesn't grant access to this operation.
  * @throws {HTTPValidationError} Validation Error
- * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListBenefitGrants = <R extends References = NoConfig>(client: ClientBase) => {
   return async function* (
@@ -168,7 +164,6 @@ export const createBenefitGrants = <R extends References = NoConfig>(client: Cli
    * @throws {BenefitGrantAlreadyExists} Conflict
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     body: BenefitGrantCreate | BenefitGrantCreateExternal<R>,
@@ -191,7 +186,6 @@ export const createBenefitGrants = <R extends References = NoConfig>(client: Cli
       409: BenefitGrantAlreadyExists,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -217,7 +211,6 @@ export const revokeBenefitGrants = (client: ClientBase) => {
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Not Found
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<BenefitGrant> => {
     const pathParams = {
@@ -238,7 +231,6 @@ export const revokeBenefitGrants = (client: ClientBase) => {
       403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -266,7 +258,6 @@ export const updateBenefitGrants = (client: ClientBase) => {
    * @throws {BenefitGrantAlreadyExists} Conflict
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -293,7 +284,6 @@ export const updateBenefitGrants = (client: ClientBase) => {
       409: BenefitGrantAlreadyExists,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };

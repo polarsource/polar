@@ -17,7 +17,6 @@ from polar_sdk.v2027_01.errors import (
     Forbidden,
     HTTPValidationError,
     InvalidRequestedOrganization,
-    RateLimitExceeded,
     RequestBodyTooLarge,
     ResourceNotFound,
     Unauthorized,
@@ -67,7 +66,6 @@ class FilesSync(SyncServiceBase):
             Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -91,7 +89,6 @@ class FilesSync(SyncServiceBase):
             401: Unauthorized,
             403: Forbidden,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, ListResourceFileRead, method_errors)
 
@@ -127,7 +124,6 @@ class FilesSync(SyncServiceBase):
             Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -206,7 +202,6 @@ class FilesSync(SyncServiceBase):
             Forbidden: The access token doesn't grant access to this operation.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -227,7 +222,6 @@ class FilesSync(SyncServiceBase):
             403: Forbidden,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, FileUpload, method_errors)
 
@@ -258,7 +252,6 @@ class FilesSync(SyncServiceBase):
             ResourceNotFound: File not found.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -282,7 +275,6 @@ class FilesSync(SyncServiceBase):
             404: ResourceNotFound,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, FileRead, method_errors)
 
@@ -310,7 +302,6 @@ class FilesSync(SyncServiceBase):
             FilesDelete403Error: You don't have the permission to delete this file.
             ResourceNotFound: File not found.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -332,7 +323,6 @@ class FilesSync(SyncServiceBase):
             403: FilesDelete403Error,
             404: ResourceNotFound,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_none(response, method_errors)
 
@@ -363,7 +353,6 @@ class FilesSync(SyncServiceBase):
             ResourceNotFound: File not found.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -387,7 +376,6 @@ class FilesSync(SyncServiceBase):
             404: ResourceNotFound,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, FileRead, method_errors)
 
@@ -422,7 +410,6 @@ class FilesAsync(AsyncServiceBase):
             Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -446,7 +433,6 @@ class FilesAsync(AsyncServiceBase):
             401: Unauthorized,
             403: Forbidden,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, ListResourceFileRead, method_errors)
 
@@ -482,7 +468,6 @@ class FilesAsync(AsyncServiceBase):
             Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -562,7 +547,6 @@ class FilesAsync(AsyncServiceBase):
             Forbidden: The access token doesn't grant access to this operation.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -583,7 +567,6 @@ class FilesAsync(AsyncServiceBase):
             403: Forbidden,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, FileUpload, method_errors)
 
@@ -614,7 +597,6 @@ class FilesAsync(AsyncServiceBase):
             ResourceNotFound: File not found.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -638,7 +620,6 @@ class FilesAsync(AsyncServiceBase):
             404: ResourceNotFound,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, FileRead, method_errors)
 
@@ -666,7 +647,6 @@ class FilesAsync(AsyncServiceBase):
             FilesDelete403Error: You don't have the permission to delete this file.
             ResourceNotFound: File not found.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -688,7 +668,6 @@ class FilesAsync(AsyncServiceBase):
             403: FilesDelete403Error,
             404: ResourceNotFound,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_none(response, method_errors)
 
@@ -719,7 +698,6 @@ class FilesAsync(AsyncServiceBase):
             ResourceNotFound: File not found.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -743,6 +721,5 @@ class FilesAsync(AsyncServiceBase):
             404: ResourceNotFound,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, FileRead, method_errors)

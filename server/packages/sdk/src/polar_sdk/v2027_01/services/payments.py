@@ -13,7 +13,6 @@ from polar_sdk.v2027_01.errors import (
     Forbidden,
     HTTPValidationError,
     InvalidRequestedOrganization,
-    RateLimitExceeded,
     ResourceNotFound,
     Unauthorized,
 )
@@ -69,7 +68,6 @@ class PaymentsSync(SyncServiceBase):
             Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -99,7 +97,6 @@ class PaymentsSync(SyncServiceBase):
             401: Unauthorized,
             403: Forbidden,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, ListResourcePayment, method_errors)
 
@@ -147,7 +144,6 @@ class PaymentsSync(SyncServiceBase):
             Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -196,7 +192,6 @@ class PaymentsSync(SyncServiceBase):
             Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Payment not found.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -218,7 +213,6 @@ class PaymentsSync(SyncServiceBase):
             403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, Payment, method_errors)
 
@@ -265,7 +259,6 @@ class PaymentsAsync(AsyncServiceBase):
             Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -295,7 +288,6 @@ class PaymentsAsync(AsyncServiceBase):
             401: Unauthorized,
             403: Forbidden,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, ListResourcePayment, method_errors)
 
@@ -343,7 +335,6 @@ class PaymentsAsync(AsyncServiceBase):
             Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -393,7 +384,6 @@ class PaymentsAsync(AsyncServiceBase):
             Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Payment not found.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -415,6 +405,5 @@ class PaymentsAsync(AsyncServiceBase):
             403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, Payment, method_errors)

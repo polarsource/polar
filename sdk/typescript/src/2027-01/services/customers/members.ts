@@ -15,7 +15,6 @@ import {
   Forbidden,
   HTTPValidationError,
   InvalidRequestedOrganization,
-  RateLimitExceeded,
   RequestBodyTooLarge,
   ResourceNotFound,
   Unauthorized,
@@ -39,7 +38,6 @@ export const listMembers = (client: ClientBase) => {
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Customer not found.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -74,7 +72,6 @@ export const listMembers = (client: ClientBase) => {
       403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -95,7 +92,6 @@ export const listMembers = (client: ClientBase) => {
  * @throws {Forbidden} The access token doesn't grant access to this operation.
  * @throws {ResourceNotFound} Customer not found.
  * @throws {HTTPValidationError} Validation Error
- * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListMembers = (client: ClientBase) => {
   return async function* (
@@ -147,7 +143,6 @@ export const createMembers = (client: ClientBase) => {
    * @throws {ResourceNotFound} Customer not found.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -173,7 +168,6 @@ export const createMembers = (client: ClientBase) => {
       404: ResourceNotFound,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -196,7 +190,6 @@ export const listExternalMembers = (client: ClientBase) => {
    * @throws {ResourceNotFound} Customer not found.
    * @throws {AmbiguousExternalCustomerID} The external customer ID matches customers in several accessible organizations.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     external_id: string,
@@ -232,7 +225,6 @@ export const listExternalMembers = (client: ClientBase) => {
       404: ResourceNotFound,
       409: AmbiguousExternalCustomerID,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -254,7 +246,6 @@ export const listExternalMembers = (client: ClientBase) => {
  * @throws {ResourceNotFound} Customer not found.
  * @throws {AmbiguousExternalCustomerID} The external customer ID matches customers in several accessible organizations.
  * @throws {HTTPValidationError} Validation Error
- * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListExternalMembers = (client: ClientBase) => {
   return async function* (
@@ -308,7 +299,6 @@ export const createExternalMembers = (client: ClientBase) => {
    * @throws {AmbiguousExternalCustomerID} The external customer ID matches customers in several accessible organizations.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     external_id_path: string,
@@ -335,7 +325,6 @@ export const createExternalMembers = (client: ClientBase) => {
       409: AmbiguousExternalCustomerID,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -357,7 +346,6 @@ export const getMembers = (client: ClientBase) => {
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Member not found.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -383,7 +371,6 @@ export const getMembers = (client: ClientBase) => {
       403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -405,7 +392,6 @@ export const deleteMembers = (client: ClientBase) => {
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Member not found.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, member_id: string, requestOptions?: RequestOptions): Promise<void> => {
     const pathParams = {
@@ -427,7 +413,6 @@ export const deleteMembers = (client: ClientBase) => {
       403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -453,7 +438,6 @@ export const updateMembers = (client: ClientBase) => {
    * @throws {ResourceNotFound} Member not found.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -481,7 +465,6 @@ export const updateMembers = (client: ClientBase) => {
       404: ResourceNotFound,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -504,7 +487,6 @@ export const getExternalMembers = (client: ClientBase) => {
    * @throws {ResourceNotFound} Member not found.
    * @throws {AmbiguousExternalCustomerID} The external customer ID matches customers in several accessible organizations.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     external_id: string,
@@ -531,7 +513,6 @@ export const getExternalMembers = (client: ClientBase) => {
       404: ResourceNotFound,
       409: AmbiguousExternalCustomerID,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -554,7 +535,6 @@ export const deleteExternalMembers = (client: ClientBase) => {
    * @throws {ResourceNotFound} Member not found.
    * @throws {AmbiguousExternalCustomerID} The external customer ID matches customers in several accessible organizations.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     external_id: string,
@@ -581,7 +561,6 @@ export const deleteExternalMembers = (client: ClientBase) => {
       404: ResourceNotFound,
       409: AmbiguousExternalCustomerID,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -606,7 +585,6 @@ export const updateExternalMembers = (client: ClientBase) => {
    * @throws {AmbiguousExternalCustomerID} The external customer ID matches customers in several accessible organizations.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     external_id: string,
@@ -635,7 +613,6 @@ export const updateExternalMembers = (client: ClientBase) => {
       409: AmbiguousExternalCustomerID,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };

@@ -112,18 +112,6 @@ export class HTTPValidationError extends PolarClientError<HTTPValidationErrorMod
   }
 }
 /**
- * Too many requests. Wait for the number of seconds in `Retry-After`.
- */
-export class RateLimitExceeded extends PolarClientError<null> {
-  constructor(
-    public readonly statusCode: 429,
-    public readonly error: null,
-  ) {
-    super(statusCode, error);
-    this.name = "RateLimitExceeded";
-  }
-}
-/**
  * Event not found.
  */
 export class ResourceNotFound extends PolarClientError<ResourceNotFoundModel> {
@@ -267,15 +255,25 @@ export class CustomerPortalCustomersVerifyEmailUpdate422Error extends PolarClien
 /**
  * Authentication required
  */
-export class CustomerPortalSeatsListSeats401Error extends PolarClientError<
-  UnauthorizedModel | InvalidTokenErrorModel
-> {
+export class CustomerPortalSeatsListSeats401Error extends PolarClientError<null> {
   constructor(
     public readonly statusCode: 401,
-    public readonly error: UnauthorizedModel | InvalidTokenErrorModel,
+    public readonly error: null,
   ) {
     super(statusCode, error);
     this.name = "CustomerPortalSeatsListSeats401Error";
+  }
+}
+/**
+ * Not permitted
+ */
+export class CustomerPortalSeatsListSeats403Error extends PolarClientError<null> {
+  constructor(
+    public readonly statusCode: 403,
+    public readonly error: null,
+  ) {
+    super(statusCode, error);
+    this.name = "CustomerPortalSeatsListSeats403Error";
   }
 }
 /**
@@ -305,15 +303,25 @@ export class CustomerPortalSeatsAssignSeat400Error extends PolarClientError<null
 /**
  * Authentication required
  */
-export class CustomerPortalSeatsAssignSeat401Error extends PolarClientError<
-  UnauthorizedModel | InvalidTokenErrorModel
-> {
+export class CustomerPortalSeatsAssignSeat401Error extends PolarClientError<null> {
   constructor(
     public readonly statusCode: 401,
-    public readonly error: UnauthorizedModel | InvalidTokenErrorModel,
+    public readonly error: null,
   ) {
     super(statusCode, error);
     this.name = "CustomerPortalSeatsAssignSeat401Error";
+  }
+}
+/**
+ * Not permitted
+ */
+export class CustomerPortalSeatsAssignSeat403Error extends PolarClientError<null> {
+  constructor(
+    public readonly statusCode: 403,
+    public readonly error: null,
+  ) {
+    super(statusCode, error);
+    this.name = "CustomerPortalSeatsAssignSeat403Error";
   }
 }
 /**
@@ -331,15 +339,25 @@ export class CustomerPortalSeatsAssignSeat404Error extends PolarClientError<null
 /**
  * Authentication required
  */
-export class CustomerPortalSeatsRevokeSeat401Error extends PolarClientError<
-  UnauthorizedModel | InvalidTokenErrorModel
-> {
+export class CustomerPortalSeatsRevokeSeat401Error extends PolarClientError<null> {
   constructor(
     public readonly statusCode: 401,
-    public readonly error: UnauthorizedModel | InvalidTokenErrorModel,
+    public readonly error: null,
   ) {
     super(statusCode, error);
     this.name = "CustomerPortalSeatsRevokeSeat401Error";
+  }
+}
+/**
+ * Not permitted
+ */
+export class CustomerPortalSeatsRevokeSeat403Error extends PolarClientError<null> {
+  constructor(
+    public readonly statusCode: 403,
+    public readonly error: null,
+  ) {
+    super(statusCode, error);
+    this.name = "CustomerPortalSeatsRevokeSeat403Error";
   }
 }
 /**
@@ -369,15 +387,25 @@ export class CustomerPortalSeatsResendInvitation400Error extends PolarClientErro
 /**
  * Authentication required
  */
-export class CustomerPortalSeatsResendInvitation401Error extends PolarClientError<
-  UnauthorizedModel | InvalidTokenErrorModel
-> {
+export class CustomerPortalSeatsResendInvitation401Error extends PolarClientError<null> {
   constructor(
     public readonly statusCode: 401,
-    public readonly error: UnauthorizedModel | InvalidTokenErrorModel,
+    public readonly error: null,
   ) {
     super(statusCode, error);
     this.name = "CustomerPortalSeatsResendInvitation401Error";
+  }
+}
+/**
+ * Not permitted
+ */
+export class CustomerPortalSeatsResendInvitation403Error extends PolarClientError<null> {
+  constructor(
+    public readonly statusCode: 403,
+    public readonly error: null,
+  ) {
+    super(statusCode, error);
+    this.name = "CustomerPortalSeatsResendInvitation403Error";
   }
 }
 /**
@@ -395,12 +423,10 @@ export class CustomerPortalSeatsResendInvitation404Error extends PolarClientErro
 /**
  * Authentication required
  */
-export class CustomerPortalSeatsListClaimedSubscriptions401Error extends PolarClientError<
-  UnauthorizedModel | InvalidTokenErrorModel
-> {
+export class CustomerPortalSeatsListClaimedSubscriptions401Error extends PolarClientError<null> {
   constructor(
     public readonly statusCode: 401,
-    public readonly error: UnauthorizedModel | InvalidTokenErrorModel,
+    public readonly error: null,
   ) {
     super(statusCode, error);
     this.name = "CustomerPortalSeatsListClaimedSubscriptions401Error";
@@ -445,15 +471,25 @@ export class NotPermitted extends PolarClientError<NotPermittedModel> {
 /**
  * Authentication required
  */
-export class CustomerPortalMembersListMembers401Error extends PolarClientError<
-  UnauthorizedModel | InvalidTokenErrorModel
-> {
+export class CustomerPortalMembersListMembers401Error extends PolarClientError<null> {
   constructor(
     public readonly statusCode: 401,
-    public readonly error: UnauthorizedModel | InvalidTokenErrorModel,
+    public readonly error: null,
   ) {
     super(statusCode, error);
     this.name = "CustomerPortalMembersListMembers401Error";
+  }
+}
+/**
+ * Not permitted - requires owner or billing manager role
+ */
+export class CustomerPortalMembersListMembers403Error extends PolarClientError<null> {
+  constructor(
+    public readonly statusCode: 403,
+    public readonly error: null,
+  ) {
+    super(statusCode, error);
+    this.name = "CustomerPortalMembersListMembers403Error";
   }
 }
 /**
@@ -471,15 +507,25 @@ export class CustomerPortalMembersAddMember400Error extends PolarClientError<nul
 /**
  * Authentication required
  */
-export class CustomerPortalMembersAddMember401Error extends PolarClientError<
-  UnauthorizedModel | InvalidTokenErrorModel
-> {
+export class CustomerPortalMembersAddMember401Error extends PolarClientError<null> {
   constructor(
     public readonly statusCode: 401,
-    public readonly error: UnauthorizedModel | InvalidTokenErrorModel,
+    public readonly error: null,
   ) {
     super(statusCode, error);
     this.name = "CustomerPortalMembersAddMember401Error";
+  }
+}
+/**
+ * Not permitted - requires owner or billing manager role
+ */
+export class CustomerPortalMembersAddMember403Error extends PolarClientError<null> {
+  constructor(
+    public readonly statusCode: 403,
+    public readonly error: null,
+  ) {
+    super(statusCode, error);
+    this.name = "CustomerPortalMembersAddMember403Error";
   }
 }
 /**
@@ -497,15 +543,25 @@ export class CustomerPortalMembersRemoveMember400Error extends PolarClientError<
 /**
  * Authentication required
  */
-export class CustomerPortalMembersRemoveMember401Error extends PolarClientError<
-  UnauthorizedModel | InvalidTokenErrorModel
-> {
+export class CustomerPortalMembersRemoveMember401Error extends PolarClientError<null> {
   constructor(
     public readonly statusCode: 401,
-    public readonly error: UnauthorizedModel | InvalidTokenErrorModel,
+    public readonly error: null,
   ) {
     super(statusCode, error);
     this.name = "CustomerPortalMembersRemoveMember401Error";
+  }
+}
+/**
+ * Not permitted - requires owner or billing manager role
+ */
+export class CustomerPortalMembersRemoveMember403Error extends PolarClientError<null> {
+  constructor(
+    public readonly statusCode: 403,
+    public readonly error: null,
+  ) {
+    super(statusCode, error);
+    this.name = "CustomerPortalMembersRemoveMember403Error";
   }
 }
 /**
@@ -535,15 +591,25 @@ export class CustomerPortalMembersUpdateMember400Error extends PolarClientError<
 /**
  * Authentication required
  */
-export class CustomerPortalMembersUpdateMember401Error extends PolarClientError<
-  UnauthorizedModel | InvalidTokenErrorModel
-> {
+export class CustomerPortalMembersUpdateMember401Error extends PolarClientError<null> {
   constructor(
     public readonly statusCode: 401,
-    public readonly error: UnauthorizedModel | InvalidTokenErrorModel,
+    public readonly error: null,
   ) {
     super(statusCode, error);
     this.name = "CustomerPortalMembersUpdateMember401Error";
+  }
+}
+/**
+ * Not permitted - requires owner or billing manager role
+ */
+export class CustomerPortalMembersUpdateMember403Error extends PolarClientError<null> {
+  constructor(
+    public readonly statusCode: 403,
+    public readonly error: null,
+  ) {
+    super(statusCode, error);
+    this.name = "CustomerPortalMembersUpdateMember403Error";
   }
 }
 /**
@@ -1545,12 +1611,10 @@ export class FilesUpdate403Error extends PolarClientError<
 /**
  * Authentication required
  */
-export class CustomerSeatsListSeats401Error extends PolarClientError<
-  UnauthorizedModel | InvalidTokenErrorModel
-> {
+export class CustomerSeatsListSeats401Error extends PolarClientError<null> {
   constructor(
     public readonly statusCode: 401,
-    public readonly error: UnauthorizedModel | InvalidTokenErrorModel,
+    public readonly error: null,
   ) {
     super(statusCode, error);
     this.name = "CustomerSeatsListSeats401Error";
@@ -1559,12 +1623,10 @@ export class CustomerSeatsListSeats401Error extends PolarClientError<
 /**
  * Not permitted
  */
-export class CustomerSeatsListSeats403Error extends PolarClientError<
-  InsufficientScopeErrorModel | RequestedOrganizationNotAccessibleModel
-> {
+export class CustomerSeatsListSeats403Error extends PolarClientError<null> {
   constructor(
     public readonly statusCode: 403,
-    public readonly error: InsufficientScopeErrorModel | RequestedOrganizationNotAccessibleModel,
+    public readonly error: null,
   ) {
     super(statusCode, error);
     this.name = "CustomerSeatsListSeats403Error";
@@ -1583,14 +1645,24 @@ export class CustomerSeatsListSeats404Error extends PolarClientError<null> {
   }
 }
 /**
+ * No available seats or customer already has a seat
+ */
+export class CustomerSeatsAssignSeat400Error extends PolarClientError<null> {
+  constructor(
+    public readonly statusCode: 400,
+    public readonly error: null,
+  ) {
+    super(statusCode, error);
+    this.name = "CustomerSeatsAssignSeat400Error";
+  }
+}
+/**
  * Authentication required
  */
-export class CustomerSeatsAssignSeat401Error extends PolarClientError<
-  UnauthorizedModel | InvalidTokenErrorModel
-> {
+export class CustomerSeatsAssignSeat401Error extends PolarClientError<null> {
   constructor(
     public readonly statusCode: 401,
-    public readonly error: UnauthorizedModel | InvalidTokenErrorModel,
+    public readonly error: null,
   ) {
     super(statusCode, error);
     this.name = "CustomerSeatsAssignSeat401Error";
@@ -1599,12 +1671,10 @@ export class CustomerSeatsAssignSeat401Error extends PolarClientError<
 /**
  * Not permitted
  */
-export class CustomerSeatsAssignSeat403Error extends PolarClientError<
-  InsufficientScopeErrorModel | RequestedOrganizationNotAccessibleModel
-> {
+export class CustomerSeatsAssignSeat403Error extends PolarClientError<null> {
   constructor(
     public readonly statusCode: 403,
-    public readonly error: InsufficientScopeErrorModel | RequestedOrganizationNotAccessibleModel,
+    public readonly error: null,
   ) {
     super(statusCode, error);
     this.name = "CustomerSeatsAssignSeat403Error";
@@ -1625,12 +1695,10 @@ export class CustomerSeatsAssignSeat404Error extends PolarClientError<null> {
 /**
  * Authentication required
  */
-export class CustomerSeatsRevokeSeat401Error extends PolarClientError<
-  UnauthorizedModel | InvalidTokenErrorModel
-> {
+export class CustomerSeatsRevokeSeat401Error extends PolarClientError<null> {
   constructor(
     public readonly statusCode: 401,
-    public readonly error: UnauthorizedModel | InvalidTokenErrorModel,
+    public readonly error: null,
   ) {
     super(statusCode, error);
     this.name = "CustomerSeatsRevokeSeat401Error";
@@ -1639,12 +1707,10 @@ export class CustomerSeatsRevokeSeat401Error extends PolarClientError<
 /**
  * Not permitted
  */
-export class CustomerSeatsRevokeSeat403Error extends PolarClientError<
-  InsufficientScopeErrorModel | RequestedOrganizationNotAccessibleModel
-> {
+export class CustomerSeatsRevokeSeat403Error extends PolarClientError<null> {
   constructor(
     public readonly statusCode: 403,
-    public readonly error: InsufficientScopeErrorModel | RequestedOrganizationNotAccessibleModel,
+    public readonly error: null,
   ) {
     super(statusCode, error);
     this.name = "CustomerSeatsRevokeSeat403Error";
@@ -1663,14 +1729,24 @@ export class CustomerSeatsRevokeSeat404Error extends PolarClientError<null> {
   }
 }
 /**
+ * Seat is not pending or already claimed
+ */
+export class CustomerSeatsResendInvitation400Error extends PolarClientError<null> {
+  constructor(
+    public readonly statusCode: 400,
+    public readonly error: null,
+  ) {
+    super(statusCode, error);
+    this.name = "CustomerSeatsResendInvitation400Error";
+  }
+}
+/**
  * Authentication required
  */
-export class CustomerSeatsResendInvitation401Error extends PolarClientError<
-  UnauthorizedModel | InvalidTokenErrorModel
-> {
+export class CustomerSeatsResendInvitation401Error extends PolarClientError<null> {
   constructor(
     public readonly statusCode: 401,
-    public readonly error: UnauthorizedModel | InvalidTokenErrorModel,
+    public readonly error: null,
   ) {
     super(statusCode, error);
     this.name = "CustomerSeatsResendInvitation401Error";
@@ -1679,12 +1755,10 @@ export class CustomerSeatsResendInvitation401Error extends PolarClientError<
 /**
  * Not permitted
  */
-export class CustomerSeatsResendInvitation403Error extends PolarClientError<
-  InsufficientScopeErrorModel | RequestedOrganizationNotAccessibleModel
-> {
+export class CustomerSeatsResendInvitation403Error extends PolarClientError<null> {
   constructor(
     public readonly statusCode: 403,
-    public readonly error: InsufficientScopeErrorModel | RequestedOrganizationNotAccessibleModel,
+    public readonly error: null,
   ) {
     super(statusCode, error);
     this.name = "CustomerSeatsResendInvitation403Error";

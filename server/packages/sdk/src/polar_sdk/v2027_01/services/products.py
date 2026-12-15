@@ -19,7 +19,6 @@ from polar_sdk.v2027_01.errors import (
     ProductsDelete403Error,
     ProductsUpdate403Error,
     ProductsUpdateBenefits403Error,
-    RateLimitExceeded,
     RequestBodyTooLarge,
     ResourceNotFound,
     Unauthorized,
@@ -94,7 +93,6 @@ class ProductsSync(SyncServiceBase):
             Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -129,7 +127,6 @@ class ProductsSync(SyncServiceBase):
             401: Unauthorized,
             403: Forbidden,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, ListResourceProduct, method_errors)
 
@@ -187,7 +184,6 @@ class ProductsSync(SyncServiceBase):
             Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -259,7 +255,6 @@ class ProductsSync(SyncServiceBase):
             ProductsCreate403Error: Organization product limit reached.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -280,7 +275,6 @@ class ProductsSync(SyncServiceBase):
             403: ProductsCreate403Error,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, Product, method_errors)
 
@@ -308,7 +302,6 @@ class ProductsSync(SyncServiceBase):
             Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Product not found.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -330,7 +323,6 @@ class ProductsSync(SyncServiceBase):
             403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, Product, method_errors)
 
@@ -362,7 +354,6 @@ class ProductsSync(SyncServiceBase):
             ResourceNotFound: Product not found.
             ProductNotDeletable: Product is in use and cannot be deleted.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -385,7 +376,6 @@ class ProductsSync(SyncServiceBase):
             404: ResourceNotFound,
             409: ProductNotDeletable,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_none(response, method_errors)
 
@@ -416,7 +406,6 @@ class ProductsSync(SyncServiceBase):
             ResourceNotFound: Product not found.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -440,7 +429,6 @@ class ProductsSync(SyncServiceBase):
             404: ResourceNotFound,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, Product, method_errors)
 
@@ -471,7 +459,6 @@ class ProductsSync(SyncServiceBase):
             ResourceNotFound: Product not found.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -495,7 +482,6 @@ class ProductsSync(SyncServiceBase):
             404: ResourceNotFound,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, Product, method_errors)
 
@@ -552,7 +538,6 @@ class ProductsAsync(AsyncServiceBase):
             Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -587,7 +572,6 @@ class ProductsAsync(AsyncServiceBase):
             401: Unauthorized,
             403: Forbidden,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, ListResourceProduct, method_errors)
 
@@ -645,7 +629,6 @@ class ProductsAsync(AsyncServiceBase):
             Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -718,7 +701,6 @@ class ProductsAsync(AsyncServiceBase):
             ProductsCreate403Error: Organization product limit reached.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -739,7 +721,6 @@ class ProductsAsync(AsyncServiceBase):
             403: ProductsCreate403Error,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, Product, method_errors)
 
@@ -767,7 +748,6 @@ class ProductsAsync(AsyncServiceBase):
             Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Product not found.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -789,7 +769,6 @@ class ProductsAsync(AsyncServiceBase):
             403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, Product, method_errors)
 
@@ -821,7 +800,6 @@ class ProductsAsync(AsyncServiceBase):
             ResourceNotFound: Product not found.
             ProductNotDeletable: Product is in use and cannot be deleted.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -844,7 +822,6 @@ class ProductsAsync(AsyncServiceBase):
             404: ResourceNotFound,
             409: ProductNotDeletable,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_none(response, method_errors)
 
@@ -875,7 +852,6 @@ class ProductsAsync(AsyncServiceBase):
             ResourceNotFound: Product not found.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -899,7 +875,6 @@ class ProductsAsync(AsyncServiceBase):
             404: ResourceNotFound,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, Product, method_errors)
 
@@ -930,7 +905,6 @@ class ProductsAsync(AsyncServiceBase):
             ResourceNotFound: Product not found.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -954,6 +928,5 @@ class ProductsAsync(AsyncServiceBase):
             404: ResourceNotFound,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, Product, method_errors)

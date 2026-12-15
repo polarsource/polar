@@ -16,7 +16,6 @@ from polar.v2027_01.errors import (
     OrganizationsCreate403Error,
     OrganizationsUpdate403Error,
     OrganizationsUpdate409Error,
-    RateLimitExceeded,
     RequestBodyTooLarge,
     ResourceNotFound,
     Unauthorized,
@@ -66,7 +65,6 @@ class OrganizationsSync(SyncServiceBase):
             Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -90,7 +88,6 @@ class OrganizationsSync(SyncServiceBase):
             401: Unauthorized,
             403: Forbidden,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, ListResourceOrganization, method_errors)
 
@@ -126,7 +123,6 @@ class OrganizationsSync(SyncServiceBase):
             Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -169,7 +165,6 @@ class OrganizationsSync(SyncServiceBase):
             OrganizationsCreate403Error: Forbidden
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -190,7 +185,6 @@ class OrganizationsSync(SyncServiceBase):
             403: OrganizationsCreate403Error,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, Organization, method_errors)
 
@@ -218,7 +212,6 @@ class OrganizationsSync(SyncServiceBase):
             Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Organization not found.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -240,7 +233,6 @@ class OrganizationsSync(SyncServiceBase):
             403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, Organization, method_errors)
 
@@ -272,7 +264,6 @@ class OrganizationsSync(SyncServiceBase):
             OrganizationsUpdate409Error: Cannot enforce SSO without an enabled connection and a verified domain.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -297,7 +288,6 @@ class OrganizationsSync(SyncServiceBase):
             409: OrganizationsUpdate409Error,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, Organization, method_errors)
 
@@ -325,7 +315,6 @@ class OrganizationsSync(SyncServiceBase):
             Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Organization not found.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -347,7 +336,6 @@ class OrganizationsSync(SyncServiceBase):
             403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, OrganizationEmbedHosts, method_errors)
 
@@ -380,7 +368,6 @@ class OrganizationsSync(SyncServiceBase):
             ResourceNotFound: Organization not found.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -404,7 +391,6 @@ class OrganizationsSync(SyncServiceBase):
             404: ResourceNotFound,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, OrganizationEmbedHosts, method_errors)
 
@@ -436,7 +422,6 @@ class OrganizationsSync(SyncServiceBase):
             Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Organization not found.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -460,7 +445,6 @@ class OrganizationsSync(SyncServiceBase):
             403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, OrganizationEmbedHosts, method_errors)
 
@@ -495,7 +479,6 @@ class OrganizationsAsync(AsyncServiceBase):
             Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -519,7 +502,6 @@ class OrganizationsAsync(AsyncServiceBase):
             401: Unauthorized,
             403: Forbidden,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, ListResourceOrganization, method_errors)
 
@@ -555,7 +537,6 @@ class OrganizationsAsync(AsyncServiceBase):
             Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -599,7 +580,6 @@ class OrganizationsAsync(AsyncServiceBase):
             OrganizationsCreate403Error: Forbidden
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -620,7 +600,6 @@ class OrganizationsAsync(AsyncServiceBase):
             403: OrganizationsCreate403Error,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, Organization, method_errors)
 
@@ -648,7 +627,6 @@ class OrganizationsAsync(AsyncServiceBase):
             Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Organization not found.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -670,7 +648,6 @@ class OrganizationsAsync(AsyncServiceBase):
             403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, Organization, method_errors)
 
@@ -702,7 +679,6 @@ class OrganizationsAsync(AsyncServiceBase):
             OrganizationsUpdate409Error: Cannot enforce SSO without an enabled connection and a verified domain.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -727,7 +703,6 @@ class OrganizationsAsync(AsyncServiceBase):
             409: OrganizationsUpdate409Error,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, Organization, method_errors)
 
@@ -755,7 +730,6 @@ class OrganizationsAsync(AsyncServiceBase):
             Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Organization not found.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -777,7 +751,6 @@ class OrganizationsAsync(AsyncServiceBase):
             403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, OrganizationEmbedHosts, method_errors)
 
@@ -810,7 +783,6 @@ class OrganizationsAsync(AsyncServiceBase):
             ResourceNotFound: Organization not found.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -834,7 +806,6 @@ class OrganizationsAsync(AsyncServiceBase):
             404: ResourceNotFound,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, OrganizationEmbedHosts, method_errors)
 
@@ -866,7 +837,6 @@ class OrganizationsAsync(AsyncServiceBase):
             Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Organization not found.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -890,6 +860,5 @@ class OrganizationsAsync(AsyncServiceBase):
             403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, OrganizationEmbedHosts, method_errors)

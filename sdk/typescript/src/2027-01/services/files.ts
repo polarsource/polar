@@ -15,7 +15,6 @@ import {
   Forbidden,
   HTTPValidationError,
   InvalidRequestedOrganization,
-  RateLimitExceeded,
   RequestBodyTooLarge,
   ResourceNotFound,
   Unauthorized,
@@ -37,7 +36,6 @@ export const listFiles = (client: ClientBase) => {
    * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -62,7 +60,6 @@ export const listFiles = (client: ClientBase) => {
       401: Unauthorized,
       403: Forbidden,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -81,7 +78,6 @@ export const listFiles = (client: ClientBase) => {
  * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
  * @throws {Forbidden} The access token doesn't grant access to this operation.
  * @throws {HTTPValidationError} Validation Error
- * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListFiles = (client: ClientBase) => {
   return async function* (
@@ -127,7 +123,6 @@ export const createFiles = (client: ClientBase) => {
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (body: FileCreate, requestOptions?: RequestOptions): Promise<FileUpload> => {
     const pathParams = {};
@@ -140,7 +135,6 @@ export const createFiles = (client: ClientBase) => {
       403: Forbidden,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -163,7 +157,6 @@ export const uploadedFiles = (client: ClientBase) => {
    * @throws {ResourceNotFound} File not found.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id_path: string,
@@ -189,7 +182,6 @@ export const uploadedFiles = (client: ClientBase) => {
       404: ResourceNotFound,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -210,7 +202,6 @@ export const deleteFiles = (client: ClientBase) => {
    * @throws {FilesDelete403Error} You don't have the permission to delete this file.
    * @throws {ResourceNotFound} File not found.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<void> => {
     const pathParams = {
@@ -231,7 +222,6 @@ export const deleteFiles = (client: ClientBase) => {
       403: FilesDelete403Error,
       404: ResourceNotFound,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -254,7 +244,6 @@ export const updateFiles = (client: ClientBase) => {
    * @throws {ResourceNotFound} File not found.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -274,7 +263,6 @@ export const updateFiles = (client: ClientBase) => {
       404: ResourceNotFound,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };

@@ -20,7 +20,6 @@ import {
   ProductsDelete403Error,
   ProductsUpdate403Error,
   ProductsUpdateBenefits403Error,
-  RateLimitExceeded,
   RequestBodyTooLarge,
   ResourceNotFound,
   Unauthorized,
@@ -42,7 +41,6 @@ export const listProducts = (client: ClientBase) => {
    * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -89,7 +87,6 @@ export const listProducts = (client: ClientBase) => {
       401: Unauthorized,
       403: Forbidden,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -108,7 +105,6 @@ export const listProducts = (client: ClientBase) => {
  * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
  * @throws {Forbidden} The access token doesn't grant access to this operation.
  * @throws {HTTPValidationError} Validation Error
- * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListProducts = (client: ClientBase) => {
   return async function* (
@@ -165,7 +161,6 @@ export const createProducts = (client: ClientBase) => {
    * @throws {ProductsCreate403Error} Organization product limit reached.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (body: ProductCreate, requestOptions?: RequestOptions): Promise<Product> => {
     const pathParams = {};
@@ -178,7 +173,6 @@ export const createProducts = (client: ClientBase) => {
       403: ProductsCreate403Error,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -199,7 +193,6 @@ export const getProducts = (client: ClientBase) => {
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Product not found.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<Product> => {
     const pathParams = {
@@ -220,7 +213,6 @@ export const getProducts = (client: ClientBase) => {
       403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -245,7 +237,6 @@ export const deleteProducts = (client: ClientBase) => {
    * @throws {ResourceNotFound} Product not found.
    * @throws {ProductNotDeletable} Product is in use and cannot be deleted.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<void> => {
     const pathParams = {
@@ -267,7 +258,6 @@ export const deleteProducts = (client: ClientBase) => {
       404: ResourceNotFound,
       409: ProductNotDeletable,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -290,7 +280,6 @@ export const updateProducts = (client: ClientBase) => {
    * @throws {ResourceNotFound} Product not found.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -316,7 +305,6 @@ export const updateProducts = (client: ClientBase) => {
       404: ResourceNotFound,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -339,7 +327,6 @@ export const updateBenefitsProducts = (client: ClientBase) => {
    * @throws {ResourceNotFound} Product not found.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -365,7 +352,6 @@ export const updateBenefitsProducts = (client: ClientBase) => {
       404: ResourceNotFound,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };

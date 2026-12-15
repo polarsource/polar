@@ -419,9 +419,11 @@ def add_common_error_responses(
     versions declare them. Without a version, none are declared.
 
     A shared response is referenced from `#/components/responses`. When the
-    endpoint already declares the status code, it keeps its own description and
-    the shared schemas are added to its own, if any: the response then documents
-    both. A declaration whose schemas are all shared is replaced by the reference.
+    endpoint already declares the status code with a schema, it keeps its own
+    description and the shared schemas are added to its own: the response then
+    documents both. A declaration whose schemas are all shared is replaced by
+    the reference. A declaration without a schema is left as is: the endpoint
+    returns a body it doesn't document, which the shared schemas would misdescribe.
     """
     components = openapi_schema.setdefault("components", {})
     component_schemas: dict[str, Any] = components.setdefault("schemas", {})
@@ -448,6 +450,8 @@ def add_common_error_responses(
 
                 status_code = str(common.status_code)
                 response = responses.get(status_code)
+                if response is not None and "content" not in response:
+                    continue
                 if response is not None and not _repeats_common_schemas(
                     response, common
                 ):

@@ -537,10 +537,7 @@ class TestCommonErrorResponses:
         responses = get_common_error_schema(router)["paths"]["/v1/widgets/"]["get"][
             "responses"
         ]
-        assert responses["403"]["description"] == "Widget locked."
-        assert responses["403"]["content"]["application/json"]["schema"] == {
-            "$ref": "#/components/schemas/InsufficientScopeError"
-        }
+        assert responses["403"] == {"description": "Widget locked."}
 
     def test_anonymous_allowed(self) -> None:
         router = APIRouter(prefix="/v1/widgets", tags=["widgets", APITag.public])

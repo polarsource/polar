@@ -17,7 +17,6 @@ from polar.v2027_01.errors import (
     Forbidden,
     HTTPValidationError,
     InvalidRequestedOrganization,
-    RateLimitExceeded,
     RequestBodyTooLarge,
     ResourceNotFound,
     Unauthorized,
@@ -69,7 +68,6 @@ class MembersSync(SyncServiceBase):
             Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Customer not found.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -96,7 +94,6 @@ class MembersSync(SyncServiceBase):
             403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, ListResourceMember, method_errors)
 
@@ -135,7 +132,6 @@ class MembersSync(SyncServiceBase):
             Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Customer not found.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -185,7 +181,6 @@ class MembersSync(SyncServiceBase):
             ResourceNotFound: Customer not found.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -209,7 +204,6 @@ class MembersSync(SyncServiceBase):
             404: ResourceNotFound,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, Member, method_errors)
 
@@ -246,7 +240,6 @@ class MembersSync(SyncServiceBase):
             ResourceNotFound: Customer not found.
             AmbiguousExternalCustomerID: The external customer ID matches customers in several accessible organizations.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -274,7 +267,6 @@ class MembersSync(SyncServiceBase):
             404: ResourceNotFound,
             409: AmbiguousExternalCustomerID,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, ListResourceMember, method_errors)
 
@@ -314,7 +306,6 @@ class MembersSync(SyncServiceBase):
             ResourceNotFound: Customer not found.
             AmbiguousExternalCustomerID: The external customer ID matches customers in several accessible organizations.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -362,7 +353,6 @@ class MembersSync(SyncServiceBase):
             AmbiguousExternalCustomerID: The external customer ID matches customers in several accessible organizations.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -387,7 +377,6 @@ class MembersSync(SyncServiceBase):
             409: AmbiguousExternalCustomerID,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, Member, method_errors)
 
@@ -417,7 +406,6 @@ class MembersSync(SyncServiceBase):
             Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Member not found.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -440,7 +428,6 @@ class MembersSync(SyncServiceBase):
             403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, Member, method_errors)
 
@@ -470,7 +457,6 @@ class MembersSync(SyncServiceBase):
             Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Member not found.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -493,7 +479,6 @@ class MembersSync(SyncServiceBase):
             403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_none(response, method_errors)
 
@@ -528,7 +513,6 @@ class MembersSync(SyncServiceBase):
             ResourceNotFound: Member not found.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -553,7 +537,6 @@ class MembersSync(SyncServiceBase):
             404: ResourceNotFound,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, Member, method_errors)
 
@@ -584,7 +567,6 @@ class MembersSync(SyncServiceBase):
             ResourceNotFound: Member not found.
             AmbiguousExternalCustomerID: The external customer ID matches customers in several accessible organizations.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -608,7 +590,6 @@ class MembersSync(SyncServiceBase):
             404: ResourceNotFound,
             409: AmbiguousExternalCustomerID,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, Member, method_errors)
 
@@ -639,7 +620,6 @@ class MembersSync(SyncServiceBase):
             ResourceNotFound: Member not found.
             AmbiguousExternalCustomerID: The external customer ID matches customers in several accessible organizations.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -663,7 +643,6 @@ class MembersSync(SyncServiceBase):
             404: ResourceNotFound,
             409: AmbiguousExternalCustomerID,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_none(response, method_errors)
 
@@ -697,7 +676,6 @@ class MembersSync(SyncServiceBase):
             AmbiguousExternalCustomerID: The external customer ID matches customers in several accessible organizations.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -723,7 +701,6 @@ class MembersSync(SyncServiceBase):
             409: AmbiguousExternalCustomerID,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, Member, method_errors)
 
@@ -761,7 +738,6 @@ class MembersAsync(AsyncServiceBase):
             Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Customer not found.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -788,7 +764,6 @@ class MembersAsync(AsyncServiceBase):
             403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, ListResourceMember, method_errors)
 
@@ -827,7 +802,6 @@ class MembersAsync(AsyncServiceBase):
             Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Customer not found.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -878,7 +852,6 @@ class MembersAsync(AsyncServiceBase):
             ResourceNotFound: Customer not found.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -902,7 +875,6 @@ class MembersAsync(AsyncServiceBase):
             404: ResourceNotFound,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, Member, method_errors)
 
@@ -939,7 +911,6 @@ class MembersAsync(AsyncServiceBase):
             ResourceNotFound: Customer not found.
             AmbiguousExternalCustomerID: The external customer ID matches customers in several accessible organizations.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -967,7 +938,6 @@ class MembersAsync(AsyncServiceBase):
             404: ResourceNotFound,
             409: AmbiguousExternalCustomerID,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, ListResourceMember, method_errors)
 
@@ -1007,7 +977,6 @@ class MembersAsync(AsyncServiceBase):
             ResourceNotFound: Customer not found.
             AmbiguousExternalCustomerID: The external customer ID matches customers in several accessible organizations.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -1056,7 +1025,6 @@ class MembersAsync(AsyncServiceBase):
             AmbiguousExternalCustomerID: The external customer ID matches customers in several accessible organizations.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -1081,7 +1049,6 @@ class MembersAsync(AsyncServiceBase):
             409: AmbiguousExternalCustomerID,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, Member, method_errors)
 
@@ -1111,7 +1078,6 @@ class MembersAsync(AsyncServiceBase):
             Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Member not found.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -1134,7 +1100,6 @@ class MembersAsync(AsyncServiceBase):
             403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, Member, method_errors)
 
@@ -1164,7 +1129,6 @@ class MembersAsync(AsyncServiceBase):
             Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Member not found.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -1187,7 +1151,6 @@ class MembersAsync(AsyncServiceBase):
             403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_none(response, method_errors)
 
@@ -1222,7 +1185,6 @@ class MembersAsync(AsyncServiceBase):
             ResourceNotFound: Member not found.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -1247,7 +1209,6 @@ class MembersAsync(AsyncServiceBase):
             404: ResourceNotFound,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, Member, method_errors)
 
@@ -1278,7 +1239,6 @@ class MembersAsync(AsyncServiceBase):
             ResourceNotFound: Member not found.
             AmbiguousExternalCustomerID: The external customer ID matches customers in several accessible organizations.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -1302,7 +1262,6 @@ class MembersAsync(AsyncServiceBase):
             404: ResourceNotFound,
             409: AmbiguousExternalCustomerID,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, Member, method_errors)
 
@@ -1333,7 +1292,6 @@ class MembersAsync(AsyncServiceBase):
             ResourceNotFound: Member not found.
             AmbiguousExternalCustomerID: The external customer ID matches customers in several accessible organizations.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -1357,7 +1315,6 @@ class MembersAsync(AsyncServiceBase):
             404: ResourceNotFound,
             409: AmbiguousExternalCustomerID,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_none(response, method_errors)
 
@@ -1391,7 +1348,6 @@ class MembersAsync(AsyncServiceBase):
             AmbiguousExternalCustomerID: The external customer ID matches customers in several accessible organizations.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -1417,6 +1373,5 @@ class MembersAsync(AsyncServiceBase):
             409: AmbiguousExternalCustomerID,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, Member, method_errors)

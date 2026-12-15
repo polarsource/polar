@@ -25,7 +25,6 @@ import {
   InvalidRequestedOrganization,
   InvalidTokenError,
   NotPermitted,
-  RateLimitExceeded,
   RequestBodyTooLarge,
   ResourceNotFound,
   Unauthorized,
@@ -47,7 +46,6 @@ export const listCheckouts = <R extends References = NoConfig>(client: ClientBas
    * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -97,7 +95,6 @@ export const listCheckouts = <R extends References = NoConfig>(client: ClientBas
       401: Unauthorized,
       403: Forbidden,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -116,7 +113,6 @@ export const listCheckouts = <R extends References = NoConfig>(client: ClientBas
  * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
  * @throws {Forbidden} The access token doesn't grant access to this operation.
  * @throws {HTTPValidationError} Validation Error
- * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListCheckouts = <R extends References = NoConfig>(client: ClientBase) => {
   return async function* (
@@ -173,7 +169,6 @@ export const createCheckouts = <R extends References = NoConfig>(client: ClientB
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (body: CheckoutCreate<R>, requestOptions?: RequestOptions): Promise<Checkout> => {
     const pathParams = {};
@@ -186,7 +181,6 @@ export const createCheckouts = <R extends References = NoConfig>(client: ClientB
       403: Forbidden,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -207,7 +201,6 @@ export const getCheckouts = (client: ClientBase) => {
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Checkout session not found.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<Checkout> => {
     const pathParams = {
@@ -228,7 +221,6 @@ export const getCheckouts = (client: ClientBase) => {
       403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -251,7 +243,6 @@ export const updateCheckouts = <R extends References = NoConfig>(client: ClientB
    * @throws {ResourceNotFound} Checkout session not found.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -277,7 +268,6 @@ export const updateCheckouts = <R extends References = NoConfig>(client: ClientB
       404: ResourceNotFound,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -295,7 +285,6 @@ export const clientGetCheckouts = (client: ClientBase) => {
    * @throws {ResourceNotFound} Checkout session not found.
    * @throws {ExpiredCheckoutError} The checkout session is expired.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     client_secret: string,
@@ -318,7 +307,6 @@ export const clientGetCheckouts = (client: ClientBase) => {
       404: ResourceNotFound,
       410: ExpiredCheckoutError,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -339,7 +327,6 @@ export const clientUpdateCheckouts = <R extends References = NoConfig>(client: C
    * @throws {ExpiredCheckoutError} The checkout session is expired.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     client_secret: string,
@@ -365,7 +352,6 @@ export const clientUpdateCheckouts = <R extends References = NoConfig>(client: C
       410: ExpiredCheckoutError,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -390,7 +376,6 @@ export const clientConfirmCheckouts = <R extends References = NoConfig>(client: 
    * @throws {ExpiredCheckoutError} The checkout session is expired.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     client_secret: string,
@@ -418,7 +403,6 @@ export const clientConfirmCheckouts = <R extends References = NoConfig>(client: 
       410: ExpiredCheckoutError,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };

@@ -10,7 +10,6 @@ import {
   CustomerSessionsCreate403Error,
   HTTPValidationError,
   InvalidRequestedOrganization,
-  RateLimitExceeded,
   RequestBodyTooLarge,
   Unauthorized,
 } from "../errors";
@@ -36,7 +35,6 @@ export const createCustomerSessions = (client: ClientBase) => {
    * @throws {AmbiguousExternalCustomerID} The external customer ID matches customers in several accessible organizations.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     body: CustomerSessionCustomerIDCreate | CustomerSessionCustomerExternalIDCreate,
@@ -59,7 +57,6 @@ export const createCustomerSessions = (client: ClientBase) => {
       409: AmbiguousExternalCustomerID,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };

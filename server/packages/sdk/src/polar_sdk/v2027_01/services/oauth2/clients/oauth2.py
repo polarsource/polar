@@ -17,7 +17,6 @@ from polar_sdk.v2027_01.errors import (
     Oauth2ClientsOauth2DeleteClient403Error,
     Oauth2ClientsOauth2GetClient403Error,
     Oauth2ClientsOauth2UpdateClient403Error,
-    RateLimitExceeded,
     RequestBodyTooLarge,
 )
 from polar_sdk.v2027_01.inputs import (
@@ -49,7 +48,6 @@ class Oauth2Sync(SyncServiceBase):
             Oauth2ClientsOauth2CreateClient403Error: The access token doesn't grant access to this operation.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -70,7 +68,6 @@ class Oauth2Sync(SyncServiceBase):
             403: Oauth2ClientsOauth2CreateClient403Error,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, typing.Any, method_errors)
 
@@ -95,7 +92,6 @@ class Oauth2Sync(SyncServiceBase):
             InvalidTokenError: The access token is expired, revoked or invalid.
             Oauth2ClientsOauth2GetClient403Error: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -116,7 +112,6 @@ class Oauth2Sync(SyncServiceBase):
             401: InvalidTokenError,
             403: Oauth2ClientsOauth2GetClient403Error,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, typing.Any, method_errors)
 
@@ -144,7 +139,6 @@ class Oauth2Sync(SyncServiceBase):
             Oauth2ClientsOauth2UpdateClient403Error: The access token doesn't grant access to this operation.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -167,7 +161,6 @@ class Oauth2Sync(SyncServiceBase):
             403: Oauth2ClientsOauth2UpdateClient403Error,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, typing.Any, method_errors)
 
@@ -192,7 +185,6 @@ class Oauth2Sync(SyncServiceBase):
             InvalidTokenError: The access token is expired, revoked or invalid.
             Oauth2ClientsOauth2DeleteClient403Error: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -213,7 +205,6 @@ class Oauth2Sync(SyncServiceBase):
             401: InvalidTokenError,
             403: Oauth2ClientsOauth2DeleteClient403Error,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_none(response, method_errors)
 
@@ -241,7 +232,6 @@ class Oauth2Async(AsyncServiceBase):
             Oauth2ClientsOauth2CreateClient403Error: The access token doesn't grant access to this operation.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -262,7 +252,6 @@ class Oauth2Async(AsyncServiceBase):
             403: Oauth2ClientsOauth2CreateClient403Error,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, typing.Any, method_errors)
 
@@ -287,7 +276,6 @@ class Oauth2Async(AsyncServiceBase):
             InvalidTokenError: The access token is expired, revoked or invalid.
             Oauth2ClientsOauth2GetClient403Error: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -308,7 +296,6 @@ class Oauth2Async(AsyncServiceBase):
             401: InvalidTokenError,
             403: Oauth2ClientsOauth2GetClient403Error,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, typing.Any, method_errors)
 
@@ -336,7 +323,6 @@ class Oauth2Async(AsyncServiceBase):
             Oauth2ClientsOauth2UpdateClient403Error: The access token doesn't grant access to this operation.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -359,7 +345,6 @@ class Oauth2Async(AsyncServiceBase):
             403: Oauth2ClientsOauth2UpdateClient403Error,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, typing.Any, method_errors)
 
@@ -384,7 +369,6 @@ class Oauth2Async(AsyncServiceBase):
             InvalidTokenError: The access token is expired, revoked or invalid.
             Oauth2ClientsOauth2DeleteClient403Error: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -405,6 +389,5 @@ class Oauth2Async(AsyncServiceBase):
             401: InvalidTokenError,
             403: Oauth2ClientsOauth2DeleteClient403Error,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_none(response, method_errors)

@@ -56,6 +56,14 @@ interface QueryParams {
 const networkError = (error: unknown): PolarNetworkError =>
   new PolarNetworkError(error instanceof Error ? error.message : String(error));
 
+const parseJSON = (text: string): { value: unknown } | undefined => {
+  try {
+    return { value: JSON.parse(text) };
+  } catch {
+    return undefined;
+  }
+};
+
 // The request's timeout and signal still apply while the body arrives.
 const readText = async (response: Response): Promise<string> => {
   try {
@@ -252,10 +260,12 @@ export class ClientBase {
     if (statusCode >= 400 && statusCode < 500) {
       if (statusCode === 429) {
         const retryAfter = response.headers.get("Retry-After");
-        if (!retryAfter && errors?.[statusCode]) {
-          const ErrorClass = errors[statusCode];
-          const errorData = JSON.parse(await readText(response));
-          throw new ErrorClass(statusCode, errorData);
+        const ErrorClass = errors?.[statusCode];
+        if (!retryAfter && ErrorClass) {
+          const errorData = parseJSON(await readText(response));
+          if (errorData !== undefined) {
+            throw new ErrorClass(statusCode, errorData.value);
+          }
         }
         throw new PolarRateLimitError(
           statusCode,
@@ -264,8 +274,13 @@ export class ClientBase {
       }
       if (errors?.[statusCode]) {
         const ErrorClass = errors[statusCode];
-        const errorData = JSON.parse(await readText(response));
-        throw new ErrorClass(statusCode, errorData);
+        const text = await readText(response);
+        const errorData = parseJSON(text);
+        // A proxy page, or an empty body.
+        if (errorData === undefined) {
+          throw new PolarClientError(statusCode, text || "Client error");
+        }
+        throw new ErrorClass(statusCode, errorData.value);
       } else {
         const text = await response.text().catch(() => "");
         throw new PolarClientError(statusCode, text || "Client error");

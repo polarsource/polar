@@ -16,7 +16,6 @@ import {
   OrganizationDomainsList403Error,
   OrganizationDomainsVerify400Error,
   OrganizationDomainsVerify403Error,
-  RateLimitExceeded,
   RequestBodyTooLarge,
   ResourceNotFound,
   Unauthorized,
@@ -40,7 +39,6 @@ export const listOrganizationDomains = (client: ClientBase) => {
    * @throws {OrganizationDomainsList403Error} You don't have the permission to manage the organization.
    * @throws {ResourceNotFound} Organization not found.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -71,7 +69,6 @@ export const listOrganizationDomains = (client: ClientBase) => {
       403: OrganizationDomainsList403Error,
       404: ResourceNotFound,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -92,7 +89,6 @@ export const listOrganizationDomains = (client: ClientBase) => {
  * @throws {OrganizationDomainsList403Error} You don't have the permission to manage the organization.
  * @throws {ResourceNotFound} Organization not found.
  * @throws {HTTPValidationError} Validation Error
- * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListOrganizationDomains = (client: ClientBase) => {
   return async function* (
@@ -147,7 +143,6 @@ export const createOrganizationDomains = (client: ClientBase) => {
    * @throws {OrganizationDomainAlreadyExists} The domain is already added to this organization.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -174,7 +169,6 @@ export const createOrganizationDomains = (client: ClientBase) => {
       409: OrganizationDomainAlreadyExists,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -200,7 +194,6 @@ export const deleteOrganizationDomains = (client: ClientBase) => {
    * @throws {ResourceNotFound} Organization or domain not found.
    * @throws {OrganizationDomainRequiredBySSO} The organization enforces SSO and this is its last verified domain.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (domain_id: string, id: string, requestOptions?: RequestOptions): Promise<void> => {
     const pathParams = {
@@ -223,7 +216,6 @@ export const deleteOrganizationDomains = (client: ClientBase) => {
       404: ResourceNotFound,
       409: OrganizationDomainRequiredBySSO,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -251,7 +243,6 @@ export const verifyOrganizationDomains = (client: ClientBase) => {
    * @throws {ResourceNotFound} Organization or domain not found.
    * @throws {OrganizationDomainVerifiedElsewhere} Another organization already verified the domain.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     domain_id: string,
@@ -278,7 +269,6 @@ export const verifyOrganizationDomains = (client: ClientBase) => {
       404: ResourceNotFound,
       409: OrganizationDomainVerifiedElsewhere,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };

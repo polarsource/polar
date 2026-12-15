@@ -224,15 +224,6 @@ class HTTPValidationError(PolarClientError):
         super().__init__(status_code, error)
 
 
-class RateLimitExceeded(PolarClientError):
-    error_type = None
-    error: None
-
-    def __init__(self, status_code: int, error: None) -> None:
-        self.error = error
-        super().__init__(status_code, error)
-
-
 class ResourceNotFound(PolarClientError):
     error_type = ResourceNotFoundModel
     error: ResourceNotFoundModel
@@ -355,12 +346,19 @@ class CustomerPortalCustomersVerifyEmailUpdate422Error(PolarClientError):
 
 
 class CustomerPortalSeatsListSeats401Error(PolarClientError):
-    error_type = UnauthorizedModel | InvalidTokenErrorModel
-    error: UnauthorizedModel | InvalidTokenErrorModel
+    error_type = None
+    error: None
 
-    def __init__(
-        self, status_code: int, error: UnauthorizedModel | InvalidTokenErrorModel
-    ) -> None:
+    def __init__(self, status_code: int, error: None) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
+class CustomerPortalSeatsListSeats403Error(PolarClientError):
+    error_type = None
+    error: None
+
+    def __init__(self, status_code: int, error: None) -> None:
         self.error = error
         super().__init__(status_code, error)
 
@@ -384,12 +382,19 @@ class CustomerPortalSeatsAssignSeat400Error(PolarClientError):
 
 
 class CustomerPortalSeatsAssignSeat401Error(PolarClientError):
-    error_type = UnauthorizedModel | InvalidTokenErrorModel
-    error: UnauthorizedModel | InvalidTokenErrorModel
+    error_type = None
+    error: None
 
-    def __init__(
-        self, status_code: int, error: UnauthorizedModel | InvalidTokenErrorModel
-    ) -> None:
+    def __init__(self, status_code: int, error: None) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
+class CustomerPortalSeatsAssignSeat403Error(PolarClientError):
+    error_type = None
+    error: None
+
+    def __init__(self, status_code: int, error: None) -> None:
         self.error = error
         super().__init__(status_code, error)
 
@@ -404,12 +409,19 @@ class CustomerPortalSeatsAssignSeat404Error(PolarClientError):
 
 
 class CustomerPortalSeatsRevokeSeat401Error(PolarClientError):
-    error_type = UnauthorizedModel | InvalidTokenErrorModel
-    error: UnauthorizedModel | InvalidTokenErrorModel
+    error_type = None
+    error: None
 
-    def __init__(
-        self, status_code: int, error: UnauthorizedModel | InvalidTokenErrorModel
-    ) -> None:
+    def __init__(self, status_code: int, error: None) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
+class CustomerPortalSeatsRevokeSeat403Error(PolarClientError):
+    error_type = None
+    error: None
+
+    def __init__(self, status_code: int, error: None) -> None:
         self.error = error
         super().__init__(status_code, error)
 
@@ -433,12 +445,19 @@ class CustomerPortalSeatsResendInvitation400Error(PolarClientError):
 
 
 class CustomerPortalSeatsResendInvitation401Error(PolarClientError):
-    error_type = UnauthorizedModel | InvalidTokenErrorModel
-    error: UnauthorizedModel | InvalidTokenErrorModel
+    error_type = None
+    error: None
 
-    def __init__(
-        self, status_code: int, error: UnauthorizedModel | InvalidTokenErrorModel
-    ) -> None:
+    def __init__(self, status_code: int, error: None) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
+class CustomerPortalSeatsResendInvitation403Error(PolarClientError):
+    error_type = None
+    error: None
+
+    def __init__(self, status_code: int, error: None) -> None:
         self.error = error
         super().__init__(status_code, error)
 
@@ -453,12 +472,10 @@ class CustomerPortalSeatsResendInvitation404Error(PolarClientError):
 
 
 class CustomerPortalSeatsListClaimedSubscriptions401Error(PolarClientError):
-    error_type = UnauthorizedModel | InvalidTokenErrorModel
-    error: UnauthorizedModel | InvalidTokenErrorModel
+    error_type = None
+    error: None
 
-    def __init__(
-        self, status_code: int, error: UnauthorizedModel | InvalidTokenErrorModel
-    ) -> None:
+    def __init__(self, status_code: int, error: None) -> None:
         self.error = error
         super().__init__(status_code, error)
 
@@ -491,12 +508,19 @@ class NotPermitted(PolarClientError):
 
 
 class CustomerPortalMembersListMembers401Error(PolarClientError):
-    error_type = UnauthorizedModel | InvalidTokenErrorModel
-    error: UnauthorizedModel | InvalidTokenErrorModel
+    error_type = None
+    error: None
 
-    def __init__(
-        self, status_code: int, error: UnauthorizedModel | InvalidTokenErrorModel
-    ) -> None:
+    def __init__(self, status_code: int, error: None) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
+class CustomerPortalMembersListMembers403Error(PolarClientError):
+    error_type = None
+    error: None
+
+    def __init__(self, status_code: int, error: None) -> None:
         self.error = error
         super().__init__(status_code, error)
 
@@ -511,12 +535,19 @@ class CustomerPortalMembersAddMember400Error(PolarClientError):
 
 
 class CustomerPortalMembersAddMember401Error(PolarClientError):
-    error_type = UnauthorizedModel | InvalidTokenErrorModel
-    error: UnauthorizedModel | InvalidTokenErrorModel
+    error_type = None
+    error: None
 
-    def __init__(
-        self, status_code: int, error: UnauthorizedModel | InvalidTokenErrorModel
-    ) -> None:
+    def __init__(self, status_code: int, error: None) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
+class CustomerPortalMembersAddMember403Error(PolarClientError):
+    error_type = None
+    error: None
+
+    def __init__(self, status_code: int, error: None) -> None:
         self.error = error
         super().__init__(status_code, error)
 
@@ -531,12 +562,19 @@ class CustomerPortalMembersRemoveMember400Error(PolarClientError):
 
 
 class CustomerPortalMembersRemoveMember401Error(PolarClientError):
-    error_type = UnauthorizedModel | InvalidTokenErrorModel
-    error: UnauthorizedModel | InvalidTokenErrorModel
+    error_type = None
+    error: None
 
-    def __init__(
-        self, status_code: int, error: UnauthorizedModel | InvalidTokenErrorModel
-    ) -> None:
+    def __init__(self, status_code: int, error: None) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
+class CustomerPortalMembersRemoveMember403Error(PolarClientError):
+    error_type = None
+    error: None
+
+    def __init__(self, status_code: int, error: None) -> None:
         self.error = error
         super().__init__(status_code, error)
 
@@ -560,12 +598,19 @@ class CustomerPortalMembersUpdateMember400Error(PolarClientError):
 
 
 class CustomerPortalMembersUpdateMember401Error(PolarClientError):
-    error_type = UnauthorizedModel | InvalidTokenErrorModel
-    error: UnauthorizedModel | InvalidTokenErrorModel
+    error_type = None
+    error: None
 
-    def __init__(
-        self, status_code: int, error: UnauthorizedModel | InvalidTokenErrorModel
-    ) -> None:
+    def __init__(self, status_code: int, error: None) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
+class CustomerPortalMembersUpdateMember403Error(PolarClientError):
+    error_type = None
+    error: None
+
+    def __init__(self, status_code: int, error: None) -> None:
         self.error = error
         super().__init__(status_code, error)
 
@@ -1641,25 +1686,19 @@ class FilesUpdate403Error(PolarClientError):
 
 
 class CustomerSeatsListSeats401Error(PolarClientError):
-    error_type = UnauthorizedModel | InvalidTokenErrorModel
-    error: UnauthorizedModel | InvalidTokenErrorModel
+    error_type = None
+    error: None
 
-    def __init__(
-        self, status_code: int, error: UnauthorizedModel | InvalidTokenErrorModel
-    ) -> None:
+    def __init__(self, status_code: int, error: None) -> None:
         self.error = error
         super().__init__(status_code, error)
 
 
 class CustomerSeatsListSeats403Error(PolarClientError):
-    error_type = InsufficientScopeErrorModel | RequestedOrganizationNotAccessibleModel
-    error: InsufficientScopeErrorModel | RequestedOrganizationNotAccessibleModel
+    error_type = None
+    error: None
 
-    def __init__(
-        self,
-        status_code: int,
-        error: InsufficientScopeErrorModel | RequestedOrganizationNotAccessibleModel,
-    ) -> None:
+    def __init__(self, status_code: int, error: None) -> None:
         self.error = error
         super().__init__(status_code, error)
 
@@ -1673,26 +1712,29 @@ class CustomerSeatsListSeats404Error(PolarClientError):
         super().__init__(status_code, error)
 
 
-class CustomerSeatsAssignSeat401Error(PolarClientError):
-    error_type = UnauthorizedModel | InvalidTokenErrorModel
-    error: UnauthorizedModel | InvalidTokenErrorModel
+class CustomerSeatsAssignSeat400Error(PolarClientError):
+    error_type = None
+    error: None
 
-    def __init__(
-        self, status_code: int, error: UnauthorizedModel | InvalidTokenErrorModel
-    ) -> None:
+    def __init__(self, status_code: int, error: None) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
+class CustomerSeatsAssignSeat401Error(PolarClientError):
+    error_type = None
+    error: None
+
+    def __init__(self, status_code: int, error: None) -> None:
         self.error = error
         super().__init__(status_code, error)
 
 
 class CustomerSeatsAssignSeat403Error(PolarClientError):
-    error_type = InsufficientScopeErrorModel | RequestedOrganizationNotAccessibleModel
-    error: InsufficientScopeErrorModel | RequestedOrganizationNotAccessibleModel
+    error_type = None
+    error: None
 
-    def __init__(
-        self,
-        status_code: int,
-        error: InsufficientScopeErrorModel | RequestedOrganizationNotAccessibleModel,
-    ) -> None:
+    def __init__(self, status_code: int, error: None) -> None:
         self.error = error
         super().__init__(status_code, error)
 
@@ -1707,25 +1749,19 @@ class CustomerSeatsAssignSeat404Error(PolarClientError):
 
 
 class CustomerSeatsRevokeSeat401Error(PolarClientError):
-    error_type = UnauthorizedModel | InvalidTokenErrorModel
-    error: UnauthorizedModel | InvalidTokenErrorModel
+    error_type = None
+    error: None
 
-    def __init__(
-        self, status_code: int, error: UnauthorizedModel | InvalidTokenErrorModel
-    ) -> None:
+    def __init__(self, status_code: int, error: None) -> None:
         self.error = error
         super().__init__(status_code, error)
 
 
 class CustomerSeatsRevokeSeat403Error(PolarClientError):
-    error_type = InsufficientScopeErrorModel | RequestedOrganizationNotAccessibleModel
-    error: InsufficientScopeErrorModel | RequestedOrganizationNotAccessibleModel
+    error_type = None
+    error: None
 
-    def __init__(
-        self,
-        status_code: int,
-        error: InsufficientScopeErrorModel | RequestedOrganizationNotAccessibleModel,
-    ) -> None:
+    def __init__(self, status_code: int, error: None) -> None:
         self.error = error
         super().__init__(status_code, error)
 
@@ -1739,26 +1775,29 @@ class CustomerSeatsRevokeSeat404Error(PolarClientError):
         super().__init__(status_code, error)
 
 
-class CustomerSeatsResendInvitation401Error(PolarClientError):
-    error_type = UnauthorizedModel | InvalidTokenErrorModel
-    error: UnauthorizedModel | InvalidTokenErrorModel
+class CustomerSeatsResendInvitation400Error(PolarClientError):
+    error_type = None
+    error: None
 
-    def __init__(
-        self, status_code: int, error: UnauthorizedModel | InvalidTokenErrorModel
-    ) -> None:
+    def __init__(self, status_code: int, error: None) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
+class CustomerSeatsResendInvitation401Error(PolarClientError):
+    error_type = None
+    error: None
+
+    def __init__(self, status_code: int, error: None) -> None:
         self.error = error
         super().__init__(status_code, error)
 
 
 class CustomerSeatsResendInvitation403Error(PolarClientError):
-    error_type = InsufficientScopeErrorModel | RequestedOrganizationNotAccessibleModel
-    error: InsufficientScopeErrorModel | RequestedOrganizationNotAccessibleModel
+    error_type = None
+    error: None
 
-    def __init__(
-        self,
-        status_code: int,
-        error: InsufficientScopeErrorModel | RequestedOrganizationNotAccessibleModel,
-    ) -> None:
+    def __init__(self, status_code: int, error: None) -> None:
         self.error = error
         super().__init__(status_code, error)
 

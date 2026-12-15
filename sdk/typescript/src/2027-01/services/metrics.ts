@@ -12,7 +12,6 @@ import {
   Forbidden,
   HTTPValidationError,
   InvalidRequestedOrganization,
-  RateLimitExceeded,
   Unauthorized,
 } from "../errors";
 
@@ -34,7 +33,6 @@ export const getMetrics = <R extends References = NoConfig>(client: ClientBase) 
    * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query: {
@@ -74,7 +72,6 @@ export const getMetrics = <R extends References = NoConfig>(client: ClientBase) 
       401: Unauthorized,
       403: Forbidden,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -92,7 +89,6 @@ export const limitsMetrics = (client: ClientBase) => {
    * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
    * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
    * @throws {Forbidden} The access token doesn't grant access to this operation.
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (requestOptions?: RequestOptions): Promise<MetricsLimits> => {
     const pathParams = {};
@@ -109,7 +105,6 @@ export const limitsMetrics = (client: ClientBase) => {
       400: InvalidRequestedOrganization,
       401: Unauthorized,
       403: Forbidden,
-      429: RateLimitExceeded,
     });
   };
 };

@@ -1,12 +1,7 @@
 import type { ClientBase, RequestOptions } from "../../../base";
 import type { DownloadableRead, ListResourceDownloadableRead } from "../../models";
 
-import {
-  HTTPValidationError,
-  InsufficientScopeError,
-  RateLimitExceeded,
-  Unauthorized,
-} from "../../errors";
+import { HTTPValidationError, InsufficientScopeError, Unauthorized } from "../../errors";
 
 export const listDownloadables = (client: ClientBase) => {
   /**
@@ -21,7 +16,6 @@ export const listDownloadables = (client: ClientBase) => {
    * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
    * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -49,7 +43,6 @@ export const listDownloadables = (client: ClientBase) => {
       401: Unauthorized,
       403: InsufficientScopeError,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -65,7 +58,6 @@ export const listDownloadables = (client: ClientBase) => {
  * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
  * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
  * @throws {HTTPValidationError} Validation Error
- * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListDownloadables = (client: ClientBase) => {
   return async function* (

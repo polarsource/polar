@@ -13,7 +13,6 @@ from polar_sdk.v2027_01.errors import (
     InvalidRequestedOrganization,
     InvalidTokenError,
     Oauth2Authorize403Error,
-    RateLimitExceeded,
     RequestBodyTooLarge,
     RequestedOrganizationNotAccessible,
     Unauthorized,
@@ -63,7 +62,6 @@ class Oauth2Sync(SyncServiceBase):
             InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
             InvalidTokenError: The access token is expired, revoked or invalid.
             Oauth2Authorize403Error: The access token doesn't grant access to this operation.
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -81,7 +79,6 @@ class Oauth2Sync(SyncServiceBase):
             400: InvalidRequestedOrganization,
             401: InvalidTokenError,
             403: Oauth2Authorize403Error,
-            429: RateLimitExceeded,
         }
         return parse_response_json(
             response,
@@ -114,7 +111,6 @@ class Oauth2Sync(SyncServiceBase):
 
         Raises:
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -130,7 +126,6 @@ class Oauth2Sync(SyncServiceBase):
         response = self.client.send_request(request)
         method_errors = {
             413: RequestBodyTooLarge,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, TokenResponse, method_errors)
 
@@ -150,7 +145,6 @@ class Oauth2Sync(SyncServiceBase):
 
         Raises:
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -166,7 +160,6 @@ class Oauth2Sync(SyncServiceBase):
         response = self.client.send_request(request)
         method_errors = {
             413: RequestBodyTooLarge,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, RevokeTokenResponse, method_errors)
 
@@ -186,7 +179,6 @@ class Oauth2Sync(SyncServiceBase):
 
         Raises:
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -202,7 +194,6 @@ class Oauth2Sync(SyncServiceBase):
         response = self.client.send_request(request)
         method_errors = {
             413: RequestBodyTooLarge,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, IntrospectTokenResponse, method_errors)
 
@@ -224,7 +215,6 @@ class Oauth2Sync(SyncServiceBase):
             InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
             Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             RequestedOrganizationNotAccessible: The access token doesn't grant access to this operation.
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -242,7 +232,6 @@ class Oauth2Sync(SyncServiceBase):
             400: InvalidRequestedOrganization,
             401: Unauthorized,
             403: RequestedOrganizationNotAccessible,
-            429: RateLimitExceeded,
         }
         return parse_response_json(
             response, UserInfoUser | UserInfoOrganization, method_errors
@@ -281,7 +270,6 @@ class Oauth2Async(AsyncServiceBase):
             InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
             InvalidTokenError: The access token is expired, revoked or invalid.
             Oauth2Authorize403Error: The access token doesn't grant access to this operation.
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -299,7 +287,6 @@ class Oauth2Async(AsyncServiceBase):
             400: InvalidRequestedOrganization,
             401: InvalidTokenError,
             403: Oauth2Authorize403Error,
-            429: RateLimitExceeded,
         }
         return parse_response_json(
             response,
@@ -332,7 +319,6 @@ class Oauth2Async(AsyncServiceBase):
 
         Raises:
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -348,7 +334,6 @@ class Oauth2Async(AsyncServiceBase):
         response = await self.client.send_request(request)
         method_errors = {
             413: RequestBodyTooLarge,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, TokenResponse, method_errors)
 
@@ -368,7 +353,6 @@ class Oauth2Async(AsyncServiceBase):
 
         Raises:
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -384,7 +368,6 @@ class Oauth2Async(AsyncServiceBase):
         response = await self.client.send_request(request)
         method_errors = {
             413: RequestBodyTooLarge,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, RevokeTokenResponse, method_errors)
 
@@ -404,7 +387,6 @@ class Oauth2Async(AsyncServiceBase):
 
         Raises:
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -420,7 +402,6 @@ class Oauth2Async(AsyncServiceBase):
         response = await self.client.send_request(request)
         method_errors = {
             413: RequestBodyTooLarge,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, IntrospectTokenResponse, method_errors)
 
@@ -442,7 +423,6 @@ class Oauth2Async(AsyncServiceBase):
             InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
             Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             RequestedOrganizationNotAccessible: The access token doesn't grant access to this operation.
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -460,7 +440,6 @@ class Oauth2Async(AsyncServiceBase):
             400: InvalidRequestedOrganization,
             401: Unauthorized,
             403: RequestedOrganizationNotAccessible,
-            429: RateLimitExceeded,
         }
         return parse_response_json(
             response, UserInfoUser | UserInfoOrganization, method_errors

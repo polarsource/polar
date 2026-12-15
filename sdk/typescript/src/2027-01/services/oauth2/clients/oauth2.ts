@@ -9,7 +9,6 @@ import {
   Oauth2ClientsOauth2DeleteClient403Error,
   Oauth2ClientsOauth2GetClient403Error,
   Oauth2ClientsOauth2UpdateClient403Error,
-  RateLimitExceeded,
   RequestBodyTooLarge,
 } from "../../../errors";
 
@@ -28,7 +27,6 @@ export const createClientOauth2 = (client: ClientBase) => {
    * @throws {Oauth2ClientsOauth2CreateClient403Error} The access token doesn't grant access to this operation.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     body: OAuth2ClientConfiguration,
@@ -50,7 +48,6 @@ export const createClientOauth2 = (client: ClientBase) => {
       403: Oauth2ClientsOauth2CreateClient403Error,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -68,7 +65,6 @@ export const getClientOauth2 = (client: ClientBase) => {
    * @throws {InvalidTokenError} The access token is expired, revoked or invalid.
    * @throws {Oauth2ClientsOauth2GetClient403Error} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (client_id: string, requestOptions?: RequestOptions): Promise<unknown> => {
     const pathParams = {
@@ -88,7 +84,6 @@ export const getClientOauth2 = (client: ClientBase) => {
       401: InvalidTokenError,
       403: Oauth2ClientsOauth2GetClient403Error,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -108,7 +103,6 @@ export const updateClientOauth2 = (client: ClientBase) => {
    * @throws {Oauth2ClientsOauth2UpdateClient403Error} The access token doesn't grant access to this operation.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     client_id_path: string,
@@ -133,7 +127,6 @@ export const updateClientOauth2 = (client: ClientBase) => {
       403: Oauth2ClientsOauth2UpdateClient403Error,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -151,7 +144,6 @@ export const deleteClientOauth2 = (client: ClientBase) => {
    * @throws {InvalidTokenError} The access token is expired, revoked or invalid.
    * @throws {Oauth2ClientsOauth2DeleteClient403Error} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (client_id: string, requestOptions?: RequestOptions): Promise<void> => {
     const pathParams = {
@@ -171,7 +163,6 @@ export const deleteClientOauth2 = (client: ClientBase) => {
       401: InvalidTokenError,
       403: Oauth2ClientsOauth2DeleteClient403Error,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };

@@ -12,11 +12,15 @@ History up to [1.0.0-alpha.22] is available in the existing GitHub releases.
 
 ### Added
 
-- 2027-01: operations declare the errors the API returns before reaching them. Authenticated operations throw `Unauthorized` (401) when the access token is missing, expired or invalid, with an `InvalidTokenError` body for the latter two; operations that also accept anonymous requests throw `InvalidTokenError` (401). They throw `InsufficientScopeError`, `RequestedOrganizationNotAccessible` or `Forbidden` (either of the two) (403), and `InvalidRequestedOrganization` (400) when the `Polar-Organization` header is malformed. Operations with a request body throw `RequestBodyTooLarge` (413), and every operation declares `RateLimitExceeded` (429). Rate-limited requests keep throwing `PolarRateLimitError`, with `retryAfter` (`retry_after` in Python).
+- 2027-01: operations declare the errors the API returns before reaching them. Authenticated operations throw `Unauthorized` (401) when the access token is missing, expired or invalid, with an `InvalidTokenError` body for the latter two; operations that also accept anonymous requests throw `InvalidTokenError` (401). They throw `InsufficientScopeError`, `RequestedOrganizationNotAccessible` or `Forbidden` (either of the two) (403), and `InvalidRequestedOrganization` (400) when the `Polar-Organization` header is malformed. Operations with a request body throw `RequestBodyTooLarge` (413). Rate-limited requests keep throwing `PolarRateLimitError`.
 
 ### Changed
 
-- 2027-01: when an operation declared its own error for a status that also gets a shared one, that status now throws a per-operation error, such as `OrdersCreate403Error`, whose body is any of them. This replaces `NotPermitted`, `PaymentNotReady`, `HostedPortalUnavailable`, `RotateNotPermitted` and `BadRequest` on some operations, and `AlreadyCanceledSubscription`, `CannotCreateOrganizationError`, `CustomerNotReady`, `OffSessionChargesNotEnabled`, `OrganizationDomainVerificationFailed` and `RefundedAlready` everywhere. The seats and members operations of the customer portal throw `InsufficientScopeError` instead of their per-operation 403 errors, and `customerSeats.assignSeat` and `customerSeats.resendInvitation` (`customer_seats.assign_seat` and `customer_seats.resend_invitation` in Python) throw `InvalidRequestedOrganization` instead of their per-operation 400 errors.
+- 2027-01: when an operation declared its own error for a status that also gets a shared one, that status now throws a per-operation error, such as `OrdersCreate403Error`, whose body is any of them. This replaces `NotPermitted`, `PaymentNotReady`, `HostedPortalUnavailable`, `RotateNotPermitted` and `BadRequest` on some operations, and `AlreadyCanceledSubscription`, `CannotCreateOrganizationError`, `CustomerNotReady`, `OffSessionChargesNotEnabled`, `OrganizationDomainVerificationFailed` and `RefundedAlready` everywhere.
+
+### Fixed
+
+- An error response whose body isn't JSON, such as a proxy's HTML page, or doesn't match the error the operation declares for its status, throws `PolarClientError` with the raw body. It used to throw a JSON parsing error, or `PolarDeserializationError` in Python. A 429 without a JSON body always throws `PolarRateLimitError`.
 
 ## [1.6.0] - 2026-12-07
 

@@ -8,7 +8,6 @@ from polar.base import (
 )
 from polar.v2027_01.errors import (
     HTTPValidationError,
-    RateLimitExceeded,
     ResourceNotFound,
 )
 from polar.v2027_01.outputs import (
@@ -36,7 +35,6 @@ class OrganizationsSync(SyncServiceBase):
         Raises:
             ResourceNotFound: Organization not found.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -55,7 +53,6 @@ class OrganizationsSync(SyncServiceBase):
         method_errors = {
             404: ResourceNotFound,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerOrganizationData, method_errors)
 
@@ -80,7 +77,6 @@ class OrganizationsAsync(AsyncServiceBase):
         Raises:
             ResourceNotFound: Organization not found.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -99,6 +95,5 @@ class OrganizationsAsync(AsyncServiceBase):
         method_errors = {
             404: ResourceNotFound,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerOrganizationData, method_errors)

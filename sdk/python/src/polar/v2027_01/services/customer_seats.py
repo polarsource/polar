@@ -9,6 +9,7 @@ from polar.base import (
     parse_response_json,
 )
 from polar.v2027_01.errors import (
+    CustomerSeatsAssignSeat400Error,
     CustomerSeatsAssignSeat401Error,
     CustomerSeatsAssignSeat403Error,
     CustomerSeatsAssignSeat404Error,
@@ -20,6 +21,7 @@ from polar.v2027_01.errors import (
     CustomerSeatsListSeats401Error,
     CustomerSeatsListSeats403Error,
     CustomerSeatsListSeats404Error,
+    CustomerSeatsResendInvitation400Error,
     CustomerSeatsResendInvitation401Error,
     CustomerSeatsResendInvitation403Error,
     CustomerSeatsResendInvitation404Error,
@@ -28,7 +30,6 @@ from polar.v2027_01.errors import (
     CustomerSeatsRevokeSeat404Error,
     HTTPValidationError,
     InvalidRequestedOrganization,
-    RateLimitExceeded,
     RequestBodyTooLarge,
 )
 from polar.v2027_01.inputs import (
@@ -70,7 +71,6 @@ class CustomerSeatsSync(SyncServiceBase):
             CustomerSeatsListSeats403Error: Not permitted
             CustomerSeatsListSeats404Error: Subscription or order not found
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -93,7 +93,6 @@ class CustomerSeatsSync(SyncServiceBase):
             403: CustomerSeatsListSeats403Error,
             404: CustomerSeatsListSeats404Error,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, SeatsList, method_errors)
 
@@ -116,13 +115,12 @@ class CustomerSeatsSync(SyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
-            InvalidRequestedOrganization: No available seats or customer already has a seat
+            CustomerSeatsAssignSeat400Error: No available seats or customer already has a seat
             CustomerSeatsAssignSeat401Error: Authentication required
             CustomerSeatsAssignSeat403Error: Not permitted
             CustomerSeatsAssignSeat404Error: Subscription, order, or customer not found
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -138,13 +136,12 @@ class CustomerSeatsSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
-            400: InvalidRequestedOrganization,
+            400: CustomerSeatsAssignSeat400Error,
             401: CustomerSeatsAssignSeat401Error,
             403: CustomerSeatsAssignSeat403Error,
             404: CustomerSeatsAssignSeat404Error,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerSeat, method_errors)
 
@@ -172,7 +169,6 @@ class CustomerSeatsSync(SyncServiceBase):
             CustomerSeatsRevokeSeat403Error: Not permitted
             CustomerSeatsRevokeSeat404Error: Seat not found
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -194,7 +190,6 @@ class CustomerSeatsSync(SyncServiceBase):
             403: CustomerSeatsRevokeSeat403Error,
             404: CustomerSeatsRevokeSeat404Error,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerSeat, method_errors)
 
@@ -217,12 +212,11 @@ class CustomerSeatsSync(SyncServiceBase):
 
 
         Raises:
-            InvalidRequestedOrganization: Seat is not pending or already claimed
+            CustomerSeatsResendInvitation400Error: Seat is not pending or already claimed
             CustomerSeatsResendInvitation401Error: Authentication required
             CustomerSeatsResendInvitation403Error: Not permitted
             CustomerSeatsResendInvitation404Error: Seat not found
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -239,12 +233,11 @@ class CustomerSeatsSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
-            400: InvalidRequestedOrganization,
+            400: CustomerSeatsResendInvitation400Error,
             401: CustomerSeatsResendInvitation401Error,
             403: CustomerSeatsResendInvitation403Error,
             404: CustomerSeatsResendInvitation404Error,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerSeat, method_errors)
 
@@ -269,7 +262,6 @@ class CustomerSeatsSync(SyncServiceBase):
             CustomerSeatsGetClaimInfo403Error: Seat-based pricing not enabled for organization
             CustomerSeatsGetClaimInfo404Error: Seat not found
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -290,7 +282,6 @@ class CustomerSeatsSync(SyncServiceBase):
             403: CustomerSeatsGetClaimInfo403Error,
             404: CustomerSeatsGetClaimInfo404Error,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, SeatClaimInfo, method_errors)
 
@@ -315,7 +306,6 @@ class CustomerSeatsSync(SyncServiceBase):
             CustomerSeatsClaimSeat403Error: Seat-based pricing not enabled for organization
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -335,7 +325,6 @@ class CustomerSeatsSync(SyncServiceBase):
             403: CustomerSeatsClaimSeat403Error,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerSeatClaimResponse, method_errors)
 
@@ -367,7 +356,6 @@ class CustomerSeatsAsync(AsyncServiceBase):
             CustomerSeatsListSeats403Error: Not permitted
             CustomerSeatsListSeats404Error: Subscription or order not found
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -390,7 +378,6 @@ class CustomerSeatsAsync(AsyncServiceBase):
             403: CustomerSeatsListSeats403Error,
             404: CustomerSeatsListSeats404Error,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, SeatsList, method_errors)
 
@@ -413,13 +400,12 @@ class CustomerSeatsAsync(AsyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
-            InvalidRequestedOrganization: No available seats or customer already has a seat
+            CustomerSeatsAssignSeat400Error: No available seats or customer already has a seat
             CustomerSeatsAssignSeat401Error: Authentication required
             CustomerSeatsAssignSeat403Error: Not permitted
             CustomerSeatsAssignSeat404Error: Subscription, order, or customer not found
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -435,13 +421,12 @@ class CustomerSeatsAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
-            400: InvalidRequestedOrganization,
+            400: CustomerSeatsAssignSeat400Error,
             401: CustomerSeatsAssignSeat401Error,
             403: CustomerSeatsAssignSeat403Error,
             404: CustomerSeatsAssignSeat404Error,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerSeat, method_errors)
 
@@ -469,7 +454,6 @@ class CustomerSeatsAsync(AsyncServiceBase):
             CustomerSeatsRevokeSeat403Error: Not permitted
             CustomerSeatsRevokeSeat404Error: Seat not found
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -491,7 +475,6 @@ class CustomerSeatsAsync(AsyncServiceBase):
             403: CustomerSeatsRevokeSeat403Error,
             404: CustomerSeatsRevokeSeat404Error,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerSeat, method_errors)
 
@@ -514,12 +497,11 @@ class CustomerSeatsAsync(AsyncServiceBase):
 
 
         Raises:
-            InvalidRequestedOrganization: Seat is not pending or already claimed
+            CustomerSeatsResendInvitation400Error: Seat is not pending or already claimed
             CustomerSeatsResendInvitation401Error: Authentication required
             CustomerSeatsResendInvitation403Error: Not permitted
             CustomerSeatsResendInvitation404Error: Seat not found
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -536,12 +518,11 @@ class CustomerSeatsAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
-            400: InvalidRequestedOrganization,
+            400: CustomerSeatsResendInvitation400Error,
             401: CustomerSeatsResendInvitation401Error,
             403: CustomerSeatsResendInvitation403Error,
             404: CustomerSeatsResendInvitation404Error,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerSeat, method_errors)
 
@@ -566,7 +547,6 @@ class CustomerSeatsAsync(AsyncServiceBase):
             CustomerSeatsGetClaimInfo403Error: Seat-based pricing not enabled for organization
             CustomerSeatsGetClaimInfo404Error: Seat not found
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -587,7 +567,6 @@ class CustomerSeatsAsync(AsyncServiceBase):
             403: CustomerSeatsGetClaimInfo403Error,
             404: CustomerSeatsGetClaimInfo404Error,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, SeatClaimInfo, method_errors)
 
@@ -612,7 +591,6 @@ class CustomerSeatsAsync(AsyncServiceBase):
             CustomerSeatsClaimSeat403Error: Seat-based pricing not enabled for organization
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -632,6 +610,5 @@ class CustomerSeatsAsync(AsyncServiceBase):
             403: CustomerSeatsClaimSeat403Error,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerSeatClaimResponse, method_errors)

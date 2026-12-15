@@ -18,7 +18,6 @@ import {
   Forbidden,
   HTTPValidationError,
   InvalidRequestedOrganization,
-  RateLimitExceeded,
   RequestBodyTooLarge,
   ResourceNotFound,
   Unauthorized,
@@ -40,7 +39,6 @@ export const listMeters = (client: ClientBase) => {
    * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -77,7 +75,6 @@ export const listMeters = (client: ClientBase) => {
       401: Unauthorized,
       403: Forbidden,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -96,7 +93,6 @@ export const listMeters = (client: ClientBase) => {
  * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
  * @throws {Forbidden} The access token doesn't grant access to this operation.
  * @throws {HTTPValidationError} Validation Error
- * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListMeters = (client: ClientBase) => {
   return async function* (
@@ -148,7 +144,6 @@ export const createMeters = (client: ClientBase) => {
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (body: MeterCreate, requestOptions?: RequestOptions): Promise<Meter> => {
     const pathParams = {};
@@ -161,7 +156,6 @@ export const createMeters = (client: ClientBase) => {
       403: Forbidden,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -183,7 +177,6 @@ export const getExternalMeters = (client: ClientBase) => {
    * @throws {ResourceNotFound} Meter not found.
    * @throws {AmbiguousExternalMeterID} The external ID matches meters in several accessible organizations.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (external_id: string, requestOptions?: RequestOptions): Promise<Meter> => {
     const pathParams = {
@@ -205,7 +198,6 @@ export const getExternalMeters = (client: ClientBase) => {
       404: ResourceNotFound,
       409: AmbiguousExternalMeterID,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -226,7 +218,6 @@ export const getMeters = (client: ClientBase) => {
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Meter not found.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<Meter> => {
     const pathParams = {
@@ -247,7 +238,6 @@ export const getMeters = (client: ClientBase) => {
       403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -270,7 +260,6 @@ export const updateMeters = (client: ClientBase) => {
    * @throws {ResourceNotFound} Meter not found.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, body: MeterUpdate, requestOptions?: RequestOptions): Promise<Meter> => {
     const pathParams = {
@@ -286,7 +275,6 @@ export const updateMeters = (client: ClientBase) => {
       404: ResourceNotFound,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -308,7 +296,6 @@ export const quantitiesMeters = (client: ClientBase) => {
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Meter not found.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -351,7 +338,6 @@ export const quantitiesMeters = (client: ClientBase) => {
       403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };

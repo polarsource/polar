@@ -729,26 +729,31 @@ def _handle_errors(
         raise PolarServerError(status_code, response.text)
 
     if response.is_client_error:
+        error_class = (errors or {}).get(status_code)
         if status_code == 429:
             retry_after = response.headers.get("Retry-After")
-            if retry_after is not None or (errors or {}).get(429) is None:
+            if (
+                retry_after is not None
+                or error_class is None
+                or error_class.error_type is None
+            ):
                 raise PolarRateLimitError(
                     429, int(retry_after) if retry_after is not None else None
                 )
-        try:
-            error_class = (errors or {})[status_code]
-            match error_class.error_type:
-                case None:
-                    raise error_class(status_code, None)
-                case builtins.str:
-                    raise error_class(status_code, response.text)
-                case _:
-                    raise error_class(
-                        status_code,
-                        deserialize(response.json(), error_class.error_type),
-                    )
-        except KeyError:
+        if error_class is None:
             raise PolarClientError(status_code, response.text)
+        match error_class.error_type:
+            case None:
+                raise error_class(status_code, None)
+            case builtins.str:
+                raise error_class(status_code, response.text)
+            case _:
+                # A proxy page, or an error the operation doesn't declare.
+                try:
+                    error = deserialize(response.json(), error_class.error_type)
+                except (ValueError, PolarDeserializationError):
+                    raise PolarClientError(status_code, response.text) from None
+                raise error_class(status_code, error)
 
 
 def parse_response_json(

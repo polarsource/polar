@@ -21,7 +21,6 @@ import {
   InsufficientScopeError,
   PaymentMethodInUseByActiveSubscription,
   PaymentMethodSetupFailed,
-  RateLimitExceeded,
   RequestBodyTooLarge,
   ResourceNotFound,
   Unauthorized,
@@ -40,7 +39,6 @@ export const getCustomers = (client: ClientBase) => {
    * @throws {PolarServerError} When the server returns a 5xx error
    * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
    * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (requestOptions?: RequestOptions): Promise<CustomerPortalCustomer> => {
     const pathParams = {};
@@ -56,7 +54,6 @@ export const getCustomers = (client: ClientBase) => {
     return client.parseResponse<CustomerPortalCustomer>(response, "json", {
       401: Unauthorized,
       403: InsufficientScopeError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -74,7 +71,6 @@ export const updateCustomers = (client: ClientBase) => {
    * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     body: CustomerPortalCustomerUpdate,
@@ -95,7 +91,6 @@ export const updateCustomers = (client: ClientBase) => {
       403: InsufficientScopeError,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -112,7 +107,6 @@ export const listPaymentMethodsCustomers = (client: ClientBase) => {
    * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
    * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -138,7 +132,6 @@ export const listPaymentMethodsCustomers = (client: ClientBase) => {
       401: Unauthorized,
       403: InsufficientScopeError,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -154,7 +147,6 @@ export const listPaymentMethodsCustomers = (client: ClientBase) => {
  * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
  * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
  * @throws {HTTPValidationError} Validation Error
- * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListPaymentMethodsCustomers = (client: ClientBase) => {
   return async function* (
@@ -199,7 +191,6 @@ export const addPaymentMethodCustomers = (client: ClientBase) => {
    * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     body: CustomerPaymentMethodCreate,
@@ -221,7 +212,6 @@ export const addPaymentMethodCustomers = (client: ClientBase) => {
       403: InsufficientScopeError,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -239,7 +229,6 @@ export const confirmPaymentMethodCustomers = (client: ClientBase) => {
    * @throws {CustomerPortalCustomersConfirmPaymentMethod403Error} Customer is not ready to confirm a payment method.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     body: CustomerPaymentMethodConfirm,
@@ -260,7 +249,6 @@ export const confirmPaymentMethodCustomers = (client: ClientBase) => {
       403: CustomerPortalCustomersConfirmPaymentMethod403Error,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -279,7 +267,6 @@ export const deletePaymentMethodCustomers = (client: ClientBase) => {
    * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Payment method not found.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<void> => {
     const pathParams = {
@@ -300,7 +287,6 @@ export const deletePaymentMethodCustomers = (client: ClientBase) => {
       403: InsufficientScopeError,
       404: ResourceNotFound,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -318,7 +304,6 @@ export const requestEmailUpdateCustomers = (client: ClientBase) => {
    * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     body: CustomerEmailUpdateRequest,
@@ -339,7 +324,6 @@ export const requestEmailUpdateCustomers = (client: ClientBase) => {
       403: InsufficientScopeError,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -355,7 +339,6 @@ export const checkEmailUpdateCustomers = (client: ClientBase) => {
    * @throws {PolarServerError} When the server returns a 5xx error
    * @throws {CustomerPortalCustomersCheckEmailUpdate401Error} Invalid or expired verification token.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query: {
@@ -378,7 +361,6 @@ export const checkEmailUpdateCustomers = (client: ClientBase) => {
     return client.parseResponse<void>(response, "none", {
       401: CustomerPortalCustomersCheckEmailUpdate401Error,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -395,7 +377,6 @@ export const verifyEmailUpdateCustomers = (client: ClientBase) => {
    * @throws {CustomerPortalCustomersVerifyEmailUpdate401Error} Invalid or expired verification token.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {CustomerPortalCustomersVerifyEmailUpdate422Error} Email address is already in use.
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     body: CustomerEmailUpdateVerifyRequest,
@@ -415,7 +396,6 @@ export const verifyEmailUpdateCustomers = (client: ClientBase) => {
       401: CustomerPortalCustomersVerifyEmailUpdate401Error,
       413: RequestBodyTooLarge,
       422: CustomerPortalCustomersVerifyEmailUpdate422Error,
-      429: RateLimitExceeded,
     });
   };
 };

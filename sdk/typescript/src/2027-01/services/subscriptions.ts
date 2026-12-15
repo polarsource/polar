@@ -17,7 +17,6 @@ import {
   Forbidden,
   HTTPValidationError,
   InvalidRequestedOrganization,
-  RateLimitExceeded,
   RequestBodyTooLarge,
   ResourceNotFound,
   SubscriptionLocked,
@@ -45,7 +44,6 @@ export const listSubscriptions = <R extends References = NoConfig>(client: Clien
    * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -112,7 +110,6 @@ export const listSubscriptions = <R extends References = NoConfig>(client: Clien
       401: Unauthorized,
       403: Forbidden,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -131,7 +128,6 @@ export const listSubscriptions = <R extends References = NoConfig>(client: Clien
  * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
  * @throws {Forbidden} The access token doesn't grant access to this operation.
  * @throws {HTTPValidationError} Validation Error
- * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListSubscriptions = <R extends References = NoConfig>(client: ClientBase) => {
   return async function* (
@@ -211,7 +207,6 @@ export const createSubscriptions = <R extends References = NoConfig>(client: Cli
    * @throws {SubscriptionsCreate409Error} Conflict
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     body:
@@ -237,7 +232,6 @@ export const createSubscriptions = <R extends References = NoConfig>(client: Cli
       409: SubscriptionsCreate409Error,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -258,7 +252,6 @@ export const getSubscriptions = (client: ClientBase) => {
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Subscription not found.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<Subscription> => {
     const pathParams = {
@@ -279,7 +272,6 @@ export const getSubscriptions = (client: ClientBase) => {
       403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -301,7 +293,6 @@ export const revokeSubscriptions = (client: ClientBase) => {
    * @throws {ResourceNotFound} Subscription not found.
    * @throws {SubscriptionLocked} Subscription is pending an update.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<Subscription> => {
     const pathParams = {
@@ -323,7 +314,6 @@ export const revokeSubscriptions = (client: ClientBase) => {
       404: ResourceNotFound,
       409: SubscriptionLocked,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -348,7 +338,6 @@ export const updateSubscriptions = <R extends References = NoConfig>(client: Cli
    * @throws {SubscriptionsUpdate409Error} Subscription is pending an update, or is not scheduled to be canceled.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -376,7 +365,6 @@ export const updateSubscriptions = <R extends References = NoConfig>(client: Cli
       409: SubscriptionsUpdate409Error,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };

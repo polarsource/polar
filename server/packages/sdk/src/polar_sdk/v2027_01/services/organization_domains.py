@@ -20,7 +20,6 @@ from polar_sdk.v2027_01.errors import (
     OrganizationDomainsVerify400Error,
     OrganizationDomainsVerify403Error,
     OrganizationDomainVerifiedElsewhere,
-    RateLimitExceeded,
     RequestBodyTooLarge,
     ResourceNotFound,
     Unauthorized,
@@ -63,7 +62,6 @@ class OrganizationDomainsSync(SyncServiceBase):
             OrganizationDomainsList403Error: You don't have the permission to manage the organization.
             ResourceNotFound: Organization not found.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -88,7 +86,6 @@ class OrganizationDomainsSync(SyncServiceBase):
             403: OrganizationDomainsList403Error,
             404: ResourceNotFound,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(
             response, ListResourceOrganizationDomain, method_errors
@@ -125,7 +122,6 @@ class OrganizationDomainsSync(SyncServiceBase):
             OrganizationDomainsList403Error: You don't have the permission to manage the organization.
             ResourceNotFound: Organization not found.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -174,7 +170,6 @@ class OrganizationDomainsSync(SyncServiceBase):
             OrganizationDomainAlreadyExists: The domain is already added to this organization.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -199,7 +194,6 @@ class OrganizationDomainsSync(SyncServiceBase):
             409: OrganizationDomainAlreadyExists,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, OrganizationDomain, method_errors)
 
@@ -233,7 +227,6 @@ class OrganizationDomainsSync(SyncServiceBase):
             ResourceNotFound: Organization or domain not found.
             OrganizationDomainRequiredBySSO: The organization enforces SSO and this is its last verified domain.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -257,7 +250,6 @@ class OrganizationDomainsSync(SyncServiceBase):
             404: ResourceNotFound,
             409: OrganizationDomainRequiredBySSO,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_none(response, method_errors)
 
@@ -293,7 +285,6 @@ class OrganizationDomainsSync(SyncServiceBase):
             ResourceNotFound: Organization or domain not found.
             OrganizationDomainVerifiedElsewhere: Another organization already verified the domain.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -317,7 +308,6 @@ class OrganizationDomainsSync(SyncServiceBase):
             404: ResourceNotFound,
             409: OrganizationDomainVerifiedElsewhere,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, OrganizationDomain, method_errors)
 
@@ -351,7 +341,6 @@ class OrganizationDomainsAsync(AsyncServiceBase):
             OrganizationDomainsList403Error: You don't have the permission to manage the organization.
             ResourceNotFound: Organization not found.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -376,7 +365,6 @@ class OrganizationDomainsAsync(AsyncServiceBase):
             403: OrganizationDomainsList403Error,
             404: ResourceNotFound,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(
             response, ListResourceOrganizationDomain, method_errors
@@ -413,7 +401,6 @@ class OrganizationDomainsAsync(AsyncServiceBase):
             OrganizationDomainsList403Error: You don't have the permission to manage the organization.
             ResourceNotFound: Organization not found.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -463,7 +450,6 @@ class OrganizationDomainsAsync(AsyncServiceBase):
             OrganizationDomainAlreadyExists: The domain is already added to this organization.
             RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -488,7 +474,6 @@ class OrganizationDomainsAsync(AsyncServiceBase):
             409: OrganizationDomainAlreadyExists,
             413: RequestBodyTooLarge,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, OrganizationDomain, method_errors)
 
@@ -522,7 +507,6 @@ class OrganizationDomainsAsync(AsyncServiceBase):
             ResourceNotFound: Organization or domain not found.
             OrganizationDomainRequiredBySSO: The organization enforces SSO and this is its last verified domain.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -546,7 +530,6 @@ class OrganizationDomainsAsync(AsyncServiceBase):
             404: ResourceNotFound,
             409: OrganizationDomainRequiredBySSO,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_none(response, method_errors)
 
@@ -582,7 +565,6 @@ class OrganizationDomainsAsync(AsyncServiceBase):
             ResourceNotFound: Organization or domain not found.
             OrganizationDomainVerifiedElsewhere: Another organization already verified the domain.
             HTTPValidationError: Validation Error
-            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -606,6 +588,5 @@ class OrganizationDomainsAsync(AsyncServiceBase):
             404: ResourceNotFound,
             409: OrganizationDomainVerifiedElsewhere,
             422: HTTPValidationError,
-            429: RateLimitExceeded,
         }
         return parse_response_json(response, OrganizationDomain, method_errors)

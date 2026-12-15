@@ -17,7 +17,6 @@ import {
   Forbidden,
   HTTPValidationError,
   InvalidRequestedOrganization,
-  RateLimitExceeded,
   RequestBodyTooLarge,
   ResourceNotFound,
   Unauthorized,
@@ -39,7 +38,6 @@ export const listCustomerMeters = <R extends References = NoConfig>(client: Clie
    * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -78,7 +76,6 @@ export const listCustomerMeters = <R extends References = NoConfig>(client: Clie
       401: Unauthorized,
       403: Forbidden,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -97,7 +94,6 @@ export const listCustomerMeters = <R extends References = NoConfig>(client: Clie
  * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
  * @throws {Forbidden} The access token doesn't grant access to this operation.
  * @throws {HTTPValidationError} Validation Error
- * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListCustomerMeters = <R extends References = NoConfig>(client: ClientBase) => {
   return async function* (
@@ -150,7 +146,6 @@ export const getCustomerMeters = (client: ClientBase) => {
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Customer meter not found.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<CustomerMeter> => {
     const pathParams = {
@@ -171,7 +166,6 @@ export const getCustomerMeters = (client: ClientBase) => {
       403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -197,7 +191,6 @@ export const creditsCustomerMeters = <R extends References = NoConfig>(client: C
    * @throws {CustomerMetersCredits409Error} The external_id is already used by a different event, or the external customer ID matches customers in several accessible organizations.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     body: CustomerMeterCreditsIDCreate | CustomerMeterCreditsExternalIDCreate<R>,
@@ -220,7 +213,6 @@ export const creditsCustomerMeters = <R extends References = NoConfig>(client: C
       409: CustomerMetersCredits409Error,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -246,7 +238,6 @@ export const reverseCreditCustomerMeters = (client: ClientBase) => {
    * @throws {ResourceNotFound} Manual credit not found.
    * @throws {CustomerMeterCreditNotReversible} The credit can't be reversed, or the customer meter is being updated: retry shortly.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<MeterCreditEvent> => {
     const pathParams = {
@@ -268,7 +259,6 @@ export const reverseCreditCustomerMeters = (client: ClientBase) => {
       404: ResourceNotFound,
       409: CustomerMeterCreditNotReversible,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };

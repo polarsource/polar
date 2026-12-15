@@ -11,7 +11,6 @@ import {
   CustomerPortalBenefitGrantsUpdate403Error,
   HTTPValidationError,
   InsufficientScopeError,
-  RateLimitExceeded,
   RequestBodyTooLarge,
   ResourceNotFound,
   Unauthorized,
@@ -32,7 +31,6 @@ export const listBenefitGrants = (client: ClientBase) => {
    * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
    * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -74,7 +72,6 @@ export const listBenefitGrants = (client: ClientBase) => {
       401: Unauthorized,
       403: InsufficientScopeError,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -92,7 +89,6 @@ export const listBenefitGrants = (client: ClientBase) => {
  * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
  * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
  * @throws {HTTPValidationError} Validation Error
- * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListBenefitGrants = (client: ClientBase) => {
   return async function* (
@@ -143,7 +139,6 @@ export const getBenefitGrants = (client: ClientBase) => {
    * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Benefit grant not found.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<CustomerBenefitGrant> => {
     const pathParams = {
@@ -163,7 +158,6 @@ export const getBenefitGrants = (client: ClientBase) => {
       403: InsufficientScopeError,
       404: ResourceNotFound,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -185,7 +179,6 @@ export const updateBenefitGrants = (client: ClientBase) => {
    * @throws {ResourceNotFound} Benefit grant not found.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -210,7 +203,6 @@ export const updateBenefitGrants = (client: ClientBase) => {
       404: ResourceNotFound,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };

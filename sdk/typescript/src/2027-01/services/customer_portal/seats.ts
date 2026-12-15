@@ -10,18 +10,21 @@ import type {
 import {
   CustomerPortalSeatsAssignSeat400Error,
   CustomerPortalSeatsAssignSeat401Error,
+  CustomerPortalSeatsAssignSeat403Error,
   CustomerPortalSeatsAssignSeat404Error,
   CustomerPortalSeatsListClaimedSubscriptions401Error,
   CustomerPortalSeatsListSeats401Error,
+  CustomerPortalSeatsListSeats403Error,
   CustomerPortalSeatsListSeats404Error,
   CustomerPortalSeatsResendInvitation400Error,
   CustomerPortalSeatsResendInvitation401Error,
+  CustomerPortalSeatsResendInvitation403Error,
   CustomerPortalSeatsResendInvitation404Error,
   CustomerPortalSeatsRevokeSeat401Error,
+  CustomerPortalSeatsRevokeSeat403Error,
   CustomerPortalSeatsRevokeSeat404Error,
   HTTPValidationError,
   InsufficientScopeError,
-  RateLimitExceeded,
   RequestBodyTooLarge,
 } from "../../errors";
 
@@ -36,10 +39,9 @@ export const listSeatsSeats = (client: ClientBase) => {
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
    * @throws {CustomerPortalSeatsListSeats401Error} Authentication required
-   * @throws {InsufficientScopeError} Not permitted
+   * @throws {CustomerPortalSeatsListSeats403Error} Not permitted
    * @throws {CustomerPortalSeatsListSeats404Error} Subscription or order not found
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -63,10 +65,9 @@ export const listSeatsSeats = (client: ClientBase) => {
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<SeatsList>(response, "json", {
       401: CustomerPortalSeatsListSeats401Error,
-      403: InsufficientScopeError,
+      403: CustomerPortalSeatsListSeats403Error,
       404: CustomerPortalSeatsListSeats404Error,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -81,11 +82,10 @@ export const assignSeatSeats = (client: ClientBase) => {
    * @throws {PolarServerError} When the server returns a 5xx error
    * @throws {CustomerPortalSeatsAssignSeat400Error} No available seats or customer already has a seat
    * @throws {CustomerPortalSeatsAssignSeat401Error} Authentication required
-   * @throws {InsufficientScopeError} Not permitted
+   * @throws {CustomerPortalSeatsAssignSeat403Error} Not permitted
    * @throws {CustomerPortalSeatsAssignSeat404Error} Subscription, order, or customer not found
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     body: CustomerSeatAssign,
@@ -104,11 +104,10 @@ export const assignSeatSeats = (client: ClientBase) => {
     return client.parseResponse<CustomerSeat>(response, "json", {
       400: CustomerPortalSeatsAssignSeat400Error,
       401: CustomerPortalSeatsAssignSeat401Error,
-      403: InsufficientScopeError,
+      403: CustomerPortalSeatsAssignSeat403Error,
       404: CustomerPortalSeatsAssignSeat404Error,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -122,10 +121,9 @@ export const revokeSeatSeats = (client: ClientBase) => {
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
    * @throws {CustomerPortalSeatsRevokeSeat401Error} Authentication required
-   * @throws {InsufficientScopeError} Not permitted
+   * @throws {CustomerPortalSeatsRevokeSeat403Error} Not permitted
    * @throws {CustomerPortalSeatsRevokeSeat404Error} Seat not found
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (seat_id: string, requestOptions?: RequestOptions): Promise<CustomerSeat> => {
     const pathParams = {
@@ -142,10 +140,9 @@ export const revokeSeatSeats = (client: ClientBase) => {
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<CustomerSeat>(response, "json", {
       401: CustomerPortalSeatsRevokeSeat401Error,
-      403: InsufficientScopeError,
+      403: CustomerPortalSeatsRevokeSeat403Error,
       404: CustomerPortalSeatsRevokeSeat404Error,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -160,10 +157,9 @@ export const resendInvitationSeats = (client: ClientBase) => {
    * @throws {PolarServerError} When the server returns a 5xx error
    * @throws {CustomerPortalSeatsResendInvitation400Error} Seat is not pending or already claimed
    * @throws {CustomerPortalSeatsResendInvitation401Error} Authentication required
-   * @throws {InsufficientScopeError} Not permitted
+   * @throws {CustomerPortalSeatsResendInvitation403Error} Not permitted
    * @throws {CustomerPortalSeatsResendInvitation404Error} Seat not found
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (seat_id: string, requestOptions?: RequestOptions): Promise<CustomerSeat> => {
     const pathParams = {
@@ -181,10 +177,9 @@ export const resendInvitationSeats = (client: ClientBase) => {
     return client.parseResponse<CustomerSeat>(response, "json", {
       400: CustomerPortalSeatsResendInvitation400Error,
       401: CustomerPortalSeatsResendInvitation401Error,
-      403: InsufficientScopeError,
+      403: CustomerPortalSeatsResendInvitation403Error,
       404: CustomerPortalSeatsResendInvitation404Error,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -203,7 +198,6 @@ export const listClaimedSubscriptionsSeats = (client: ClientBase) => {
    * @throws {CustomerPortalSeatsListClaimedSubscriptions401Error} Authentication required
    * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -229,7 +223,6 @@ export const listClaimedSubscriptionsSeats = (client: ClientBase) => {
       401: CustomerPortalSeatsListClaimedSubscriptions401Error,
       403: InsufficientScopeError,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -247,7 +240,6 @@ export const listClaimedSubscriptionsSeats = (client: ClientBase) => {
  * @throws {CustomerPortalSeatsListClaimedSubscriptions401Error} Authentication required
  * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
  * @throws {HTTPValidationError} Validation Error
- * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListClaimedSubscriptionsSeats = (client: ClientBase) => {
   return async function* (

@@ -22,6 +22,7 @@ from polar import PolarClientError, PolarDeserializationError, deserialize
 from polar.base import (
     _OPEN_ENUM,
     AsyncClientBase,
+    PolarRateLimitError,
     SyncClientBase,
     _DiscriminatedUnionProvider,
     _Discriminator,
@@ -480,6 +481,54 @@ def test_parse_response_json_empty_body() -> None:
     response = httpx2.Response(202, headers={"Content-Type": "application/json"})
 
     assert parse_response_json(response) is None
+
+
+@dataclasses.dataclass
+class NotFound:
+    error: typing.Literal["NotFound"]
+    detail: str
+
+
+class NotFoundError(PolarClientError):
+    error_type = NotFound
+
+
+class NoBodyError(PolarClientError):
+    error_type = None
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx2.Response(404, text="<html>Not Found</html>"),
+        httpx2.Response(404, json={"error": "ResourceNotFound", "detail": "Gone"}),
+    ],
+)
+def test_parse_response_json_undeclared_error_body(response: httpx2.Response) -> None:
+    with pytest.raises(PolarClientError) as exc_info:
+        parse_response_json(response, errors={404: NotFoundError})
+
+    assert type(exc_info.value) is PolarClientError
+    assert exc_info.value.error == response.text
+
+
+def test_parse_response_json_declared_error_body() -> None:
+    response = httpx2.Response(404, json={"error": "NotFound", "detail": "Gone"})
+
+    with pytest.raises(NotFoundError) as exc_info:
+        parse_response_json(response, errors={404: NotFoundError})
+
+    assert exc_info.value.error == NotFound(error="NotFound", detail="Gone")
+
+
+@pytest.mark.parametrize("headers", [{}, {"Retry-After": "3"}])
+def test_parse_response_json_rate_limit_without_body(headers: dict[str, str]) -> None:
+    response = httpx2.Response(429, headers=headers)
+
+    with pytest.raises(PolarRateLimitError) as exc_info:
+        parse_response_json(response, errors={429: NoBodyError})
+
+    assert exc_info.value.retry_after == (3 if headers else None)
 
 
 OrderStatus: typing.TypeAlias = typing.Annotated[

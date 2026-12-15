@@ -23,7 +23,6 @@ import {
   LicenseKeysRotate400Error,
   LicenseKeysUpdate403Error,
   LicenseKeysValidate400Error,
-  RateLimitExceeded,
   RequestBodyTooLarge,
   ResourceNotFound,
   Unauthorized,
@@ -46,7 +45,6 @@ export const listLicenseKeys = (client: ClientBase) => {
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} License key not found.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -80,7 +78,6 @@ export const listLicenseKeys = (client: ClientBase) => {
       403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -100,7 +97,6 @@ export const listLicenseKeys = (client: ClientBase) => {
  * @throws {Forbidden} The access token doesn't grant access to this operation.
  * @throws {ResourceNotFound} License key not found.
  * @throws {HTTPValidationError} Validation Error
- * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListLicenseKeys = (client: ClientBase) => {
   return async function* (
@@ -147,7 +143,6 @@ export const getLicenseKeys = (client: ClientBase) => {
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} License key not found.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -171,7 +166,6 @@ export const getLicenseKeys = (client: ClientBase) => {
       403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -194,7 +188,6 @@ export const updateLicenseKeys = (client: ClientBase) => {
    * @throws {ResourceNotFound} License key not found.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -220,7 +213,6 @@ export const updateLicenseKeys = (client: ClientBase) => {
       404: ResourceNotFound,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -245,7 +237,6 @@ export const rotateLicenseKeys = (client: ClientBase) => {
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} License key not found.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<RotatedLicenseKey> => {
     const pathParams = {
@@ -266,7 +257,6 @@ export const rotateLicenseKeys = (client: ClientBase) => {
       403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -288,7 +278,6 @@ export const getActivationLicenseKeys = (client: ClientBase) => {
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} License key or activation not found, or activation does not belong to the license key.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -314,7 +303,6 @@ export const getActivationLicenseKeys = (client: ClientBase) => {
       403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -336,7 +324,6 @@ export const validateLicenseKeys = <R extends References = NoConfig>(client: Cli
    * @throws {ResourceNotFound} License key not found, revoked, disabled, or expired, or the supplied activation is missing or does not match, or the conditions, benefit, or customer do not match.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     body: LicenseKeyValidate<R>,
@@ -359,7 +346,6 @@ export const validateLicenseKeys = <R extends References = NoConfig>(client: Cli
       404: ResourceNotFound,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -381,7 +367,6 @@ export const activateLicenseKeys = (client: ClientBase) => {
    * @throws {ResourceNotFound} License key not found.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     body: LicenseKeyActivate,
@@ -404,7 +389,6 @@ export const activateLicenseKeys = (client: ClientBase) => {
       404: ResourceNotFound,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -426,7 +410,6 @@ export const deactivateLicenseKeys = (client: ClientBase) => {
    * @throws {ResourceNotFound} License key or activation not found, or activation does not belong to the license key.
    * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (body: LicenseKeyDeactivate, requestOptions?: RequestOptions): Promise<void> => {
     const pathParams = {};
@@ -446,7 +429,6 @@ export const deactivateLicenseKeys = (client: ClientBase) => {
       404: ResourceNotFound,
       413: RequestBodyTooLarge,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };

@@ -6,7 +6,6 @@ import {
   Forbidden,
   HTTPValidationError,
   InvalidRequestedOrganization,
-  RateLimitExceeded,
   ResourceNotFound,
   Unauthorized,
 } from "../errors";
@@ -27,7 +26,6 @@ export const listDisputes = (client: ClientBase) => {
    * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -56,7 +54,6 @@ export const listDisputes = (client: ClientBase) => {
       401: Unauthorized,
       403: Forbidden,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -75,7 +72,6 @@ export const listDisputes = (client: ClientBase) => {
  * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
  * @throws {Forbidden} The access token doesn't grant access to this operation.
  * @throws {HTTPValidationError} Validation Error
- * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListDisputes = (client: ClientBase) => {
   return async function* (
@@ -123,7 +119,6 @@ export const getDisputes = (client: ClientBase) => {
    * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Dispute not found.
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<Dispute> => {
     const pathParams = {
@@ -144,7 +139,6 @@ export const getDisputes = (client: ClientBase) => {
       403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };
@@ -169,7 +163,6 @@ export const acceptDisputes = (client: ClientBase) => {
    * @throws {ResourceNotFound} Dispute not found.
    * @throws {DisputeNotOpenError} Conflict
    * @throws {HTTPValidationError} Validation Error
-   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<Dispute> => {
     const pathParams = {
@@ -191,7 +184,6 @@ export const acceptDisputes = (client: ClientBase) => {
       404: ResourceNotFound,
       409: DisputeNotOpenError,
       422: HTTPValidationError,
-      429: RateLimitExceeded,
     });
   };
 };

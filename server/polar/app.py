@@ -1,3 +1,4 @@
+import asyncio
 import contextlib
 import functools
 import gc
@@ -133,6 +134,21 @@ class State(TypedDict):
     ip_geolocation_client: ip_geolocation.IPGeolocationClient | None
 
 
+async def open_pool_connections(engine: AsyncEngine) -> None:
+    connections = await asyncio.gather(
+        *(engine.connect().start() for _ in range(settings.DATABASE_POOL_SIZE)),
+        return_exceptions=True,
+    )
+    errors = [c for c in connections if isinstance(c, BaseException)]
+    if errors:
+        log.warning(
+            "database_pool_warm_up_failed", failed=len(errors), error=str(errors[0])
+        )
+    for connection in connections:
+        if not isinstance(connection, BaseException):
+            await connection.close()
+
+
 @contextlib.asynccontextmanager
 async def lifespan(
     app: FastAPI, *, database_driver: AsyncDriver = "asyncpg"
@@ -189,6 +205,9 @@ async def lifespan(
 
     app.state.build_openapi_schema()
     configure_mappers()
+    await open_pool_connections(async_engine)
+    if async_read_engine is not async_engine:
+        await open_pool_connections(async_read_engine)
 
     log.info("Polar API started")
 

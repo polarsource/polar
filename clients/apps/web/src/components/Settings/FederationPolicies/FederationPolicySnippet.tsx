@@ -27,6 +27,9 @@ ID_TOKEN=$(curl -sH "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \\
     `ID_TOKEN="<an ID token from your provider, for audience ${audience}>"`,
 }
 
+export const FEDERATION_POLICY_SNIPPET_HINT =
+  'Run this in your workload, then send $POLAR_ACCESS_TOKEN as a Bearer token to the Polar API. It lasts an hour, and each ID token works once, so fetch a fresh one every time.'
+
 export const FederationPolicySnippet = ({
   preset,
   policy,
@@ -37,11 +40,12 @@ export const FederationPolicySnippet = ({
   organizationId: string
 }) => {
   const snippet = `${ID_TOKEN_LINES[preset.value](policy.audience)}
-curl ${CONFIG.BASE_URL}/v1/oauth2/token \\
+POLAR_ACCESS_TOKEN=$(curl -s ${CONFIG.BASE_URL}/v1/oauth2/token \\
   -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \\
   -d subject_token=$ID_TOKEN \\
   -d subject_token_type=urn:ietf:params:oauth:token-type:id_token \\
-  -d resource=${CONFIG.BASE_URL}/v1/organizations/${organizationId}`
+  -d resource=${CONFIG.BASE_URL}/v1/organizations/${organizationId} \\
+  | jq -r .access_token)`
 
   return (
     <Box

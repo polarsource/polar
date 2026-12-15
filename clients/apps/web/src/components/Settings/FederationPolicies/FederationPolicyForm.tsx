@@ -10,6 +10,7 @@ import {
   isSessionNotFreshError,
   setValidationErrors,
 } from '@/utils/api/errors'
+import { CONFIG } from '@/utils/config'
 import { schemas } from '@polar-sh/client'
 import { Input, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
@@ -28,6 +29,7 @@ import {
   FederationPolicyPreset,
   getFederationPolicyPreset,
 } from './federationPolicyPresets'
+import { FederationPolicyAudienceField } from './FederationPolicyAudienceField'
 import { FederationPolicyCreated } from './FederationPolicyCreated'
 import { FederationPolicyProviderCards } from './FederationPolicyProviders'
 import { FederationPolicyScopePicker } from './FederationPolicyScopePicker'
@@ -63,7 +65,7 @@ export const FederationPolicyForm = ({
     defaultValues: {
       issuer: policy?.issuer ?? preset.issuer ?? '',
       subject: policy?.subject ?? '',
-      audience: policy?.audience ?? 'polar',
+      audience: policy?.audience ?? CONFIG.BASE_URL,
       scopes: (policy?.scopes ?? []) as schemas['AvailableScope'][],
     },
   })
@@ -239,22 +241,11 @@ export const FederationPolicyForm = ({
                   </FormItem>
                 )}
               />
-              <FormField
+              <FederationPolicyAudienceField
                 control={control}
-                name="audience"
-                rules={{ required: 'Enter an audience' }}
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Audience</FormLabel>
-                    <FormControl>
-                      <Input {...field} autoComplete="off" />
-                    </FormControl>
-                    <FormDescription>
-                      Request your ID tokens for this audience.
-                    </FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
+                initiallyShown={
+                  policy !== undefined && policy.audience !== CONFIG.BASE_URL
+                }
               />
               <FederationPolicyStepAction>Continue</FederationPolicyStepAction>
             </Box>

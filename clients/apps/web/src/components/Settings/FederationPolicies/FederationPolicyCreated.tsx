@@ -7,7 +7,10 @@ import { Check } from '@polar-sh/orbit/icons'
 import { FederationPolicyPreset } from './federationPolicyPresets'
 import { FederationPolicyProviderIcon } from './FederationPolicyProviders'
 import { formatScopeCount } from './federationPolicyScopes'
-import { FederationPolicySnippet } from './FederationPolicySnippet'
+import {
+  FEDERATION_POLICY_SNIPPET_HINT,
+  FederationPolicySnippet,
+} from './FederationPolicySnippet'
 import {
   FederationPolicyStepAction,
   STEP_REVEAL_CLASS_NAME,
@@ -85,8 +88,7 @@ export const FederationPolicyCreated = ({
       <Box flexDirection="column" gap="s">
         <Text variant="title">Get an access token</Text>
         <Text variant="caption" color="muted">
-          Run this in your workload. The access token lasts an hour, and each ID
-          token works once, so fetch a fresh one every time.
+          {FEDERATION_POLICY_SNIPPET_HINT}
         </Text>
       </Box>
       <FederationPolicySnippet

@@ -7,7 +7,7 @@ import {
   isSessionNotFreshError,
 } from '@/utils/api/errors'
 import { schemas } from '@polar-sh/client'
-import { Button, InlineModal, Text } from '@polar-sh/orbit'
+import { Button, InlineModal, InlineModalHeader, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { EllipsisVertical } from '@polar-sh/orbit/icons'
 import {
@@ -22,6 +22,10 @@ import { getFederationPolicyPreset } from './federationPolicyPresets'
 import { FederationPolicyModal } from './FederationPolicyModal'
 import { FederationPolicyProviderIcon } from './FederationPolicyProviders'
 import { formatScopeCount } from './federationPolicyScopes'
+import {
+  FEDERATION_POLICY_SNIPPET_HINT,
+  FederationPolicySnippet,
+} from './FederationPolicySnippet'
 
 export const FederationPolicyRow = ({
   organization,
@@ -34,6 +38,11 @@ export const FederationPolicyRow = ({
     isShown: editModalShown,
     show: showEditModal,
     hide: hideEditModal,
+  } = useModal()
+  const {
+    isShown: snippetModalShown,
+    show: showSnippetModal,
+    hide: hideSnippetModal,
   } = useModal()
   const {
     isShown: deleteModalShown,
@@ -92,6 +101,9 @@ export const FederationPolicyRow = ({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={showSnippetModal}>
+              Show snippet
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={showEditModal}>Edit</DropdownMenuItem>
             <DropdownMenuItem onClick={showDeleteModal}>
               Delete
@@ -106,6 +118,32 @@ export const FederationPolicyRow = ({
         title="Delete federation policy"
         description="This workload stops getting new access tokens. Any it already has keep working until they expire, within the hour."
         destructive
+      />
+      <InlineModal
+        isShown={snippetModalShown}
+        hide={hideSnippetModal}
+        modalContent={
+          <>
+            <InlineModalHeader hide={hideSnippetModal}>
+              <Text variant="heading-xxs" as="h2">
+                Get an access token
+              </Text>
+            </InlineModalHeader>
+            <Box
+              flexDirection="column"
+              gap="l"
+              paddingHorizontal="2xl"
+              paddingBottom="2xl"
+            >
+              <Text color="muted">{FEDERATION_POLICY_SNIPPET_HINT}</Text>
+              <FederationPolicySnippet
+                preset={preset}
+                policy={policy}
+                organizationId={organization.id}
+              />
+            </Box>
+          </>
+        }
       />
       <InlineModal
         isShown={editModalShown}

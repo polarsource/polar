@@ -60,6 +60,15 @@ class GitHubRepositoryRefreshTokenError(GitHubError):
         super().__init__(message, 401)
 
 
+class GitHubRepositoryBenefitInvalidAccessToken(GitHubError):
+    def __init__(self) -> None:
+        message = (
+            "Your GitHub access token is no longer valid. "
+            "Please reconnect your account."
+        )
+        super().__init__(message, 401)
+
+
 class GitHubRepositoryBenefitNoAccess(GitHubError):
     def __init__(self) -> None:
         message = (
@@ -211,6 +220,8 @@ class GitHubRepositoryBenefitUserService:
                 response_status=e.response.status_code,
                 error_type=type(e).__name__,
             )
+            if e.response.status_code == 401:
+                raise GitHubRepositoryBenefitInvalidAccessToken() from e
             raise
 
         return installations
@@ -343,7 +354,7 @@ class GitHubRepositoryBenefitUserService:
                         response_status=e.response.status_code,
                         error_type=type(e).__name__,
                     )
-                    raise
+                    raise GitHubRepositoryBenefitInvalidAccessToken() from e
 
         return res
 

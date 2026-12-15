@@ -374,7 +374,7 @@ def grants_snapshots(event: typing.Any) -> list[GrantsSnapshot]:
         for grant in customer.granted_benefits
     ]
     # The webhook's timestamp, on Polar's database clock like a pulled snapshot's version.
-    timestamp = datetime.datetime.fromisoformat(event.timestamp)
+    timestamp: datetime.datetime = datetime.datetime.fromisoformat(event.timestamp)
     version = (timestamp - EPOCH) // datetime.timedelta(microseconds=1)
     identities: list[tuple[str | None, str | None]] = [(customer.id, None)]
     if customer.external_id is not None:

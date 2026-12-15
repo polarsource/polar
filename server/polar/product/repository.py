@@ -537,6 +537,14 @@ class ProductRepository(
         )
         return await self.get_one_or_none(statement)
 
+    async def exists_by_id(self, id: UUID) -> bool:
+        """Whether `get_by_id` would find the product, without loading it."""
+        statement = select(Product.id).where(
+            Product.id == id, Product.deleted_at.is_(None)
+        )
+        result = await self.session.execute(statement)
+        return result.scalar_one_or_none() is not None
+
     def get_eager_options(self) -> Options:
         return (
             joinedload(Product.organization),

@@ -1,12 +1,14 @@
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
 from httpx2 import AsyncClient
 from polar_currency import PresentmentCurrency
 from pytest_mock import MockerFixture
+from sqlalchemy import event as sqlalchemy_event
 
 from polar.auth.scope import Scope
 from polar.enums import (
@@ -1381,6 +1383,56 @@ class TestSubscriptionUpdateCancel:
         assert response.status_code == 200
         updated_subscription = response.json()
         assert updated_subscription["status"] == SubscriptionStatus.past_due
+
+    @pytest.mark.auth
+    @pytest.mark.parametrize(
+        ("body", "expected_statements"),
+        [
+            ({"cancel_at_period_end": True}, 26),
+            ({"revoke": True}, 35),
+            (None, 35),
+        ],
+    )
+    async def test_query_count(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        product: Product,
+        customer: Customer,
+        body: dict[str, bool] | None,
+        expected_statements: int,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            started_at=datetime(2023, 1, 1, tzinfo=UTC),
+        )
+
+        statements = 0
+
+        def count_statement(*args: Any) -> None:
+            nonlocal statements
+            statements += 1
+
+        bind = session.sync_session.bind
+        assert bind is not None
+        sqlalchemy_event.listen(bind, "before_cursor_execute", count_statement)
+        try:
+            if body is None:
+                response = await client.delete(f"/v1/subscriptions/{subscription.id}")
+            else:
+                response = await client.patch(
+                    f"/v1/subscriptions/{subscription.id}", json=body
+                )
+        finally:
+            sqlalchemy_event.remove(bind, "before_cursor_execute", count_statement)
+
+        assert response.status_code == 200
+        # Side effects reuse the subscription loaded and locked by the endpoint
+        assert statements == expected_statements
 
 
 @pytest.mark.anyio

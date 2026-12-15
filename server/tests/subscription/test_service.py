@@ -3779,7 +3779,7 @@ class TestRevoke:
         assert updated_subscription.ended_at == frozen_time
 
         enqueue_benefits_grants_mock.assert_called_once_with(
-            session, updated_subscription
+            session, updated_subscription, eager_loaded=False
         )
 
         # Verify that the void pending orders task is enqueued

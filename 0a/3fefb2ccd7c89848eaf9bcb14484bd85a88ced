@@ -1,0 +1,21 @@
+server/polar/kit/auth_tokens.py
+  s_3bf7590468322b::t_28ca7d0a5c3c88 5,30,35
+server/tests/auth/test_factors.py
+  s_3bf7590468322b::t_28ca7d0a5c3c88 198-221,262
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0a3fefb2ccd7c89848eaf9bcb14484bd85a88ced",
+  "prompts": {},
+  "sessions": {
+    "s_3bf7590468322b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a279e5-710b-7730-8182-886bda4da008",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

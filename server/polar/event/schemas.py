@@ -73,7 +73,13 @@ from polar.kit.schemas import (
     SetSchemaReference,
 )
 from polar.kit.time_queries import TimeInterval
-from polar.kit.versioning import QuerySchema, Version, VersionedJsonSchema
+from polar.kit.versioning import (
+    DescriptionSuffix,
+    MutuallyExclusive,
+    QuerySchema,
+    Version,
+    VersionedJsonSchema,
+)
 from polar.meter.filter import Filter
 from polar.meter.schemas import MeterID
 from polar.models.event import EventSource
@@ -287,13 +293,23 @@ class EventCreateBase(Schema):
     )
 
 
+_POLAR_ID_EXCLUSIVE = DescriptionSuffix(
+    "Can't be combined with `external_customer_id` or `external_member_id`.",
+    starting_from=V2027_01,
+)
+_EXTERNAL_ID_EXCLUSIVE = DescriptionSuffix(
+    "Can't be combined with `customer_id` or `member_id`.",
+    starting_from=V2027_01,
+)
+
+
 class EventCreateCustomer(EventCreateBase):
-    customer_id: UUID4 = Field(
+    customer_id: Annotated[UUID4, _POLAR_ID_EXCLUSIVE] = Field(
         description=(
             "ID of the customer in your Polar organization associated with the event."
         )
     )
-    member_id: UUID4 | None = Field(
+    member_id: Annotated[UUID4 | None, _POLAR_ID_EXCLUSIVE] = Field(
         default=None,
         description=(
             "ID of the member within the customer's organization "
@@ -303,10 +319,10 @@ class EventCreateCustomer(EventCreateBase):
 
 
 class EventCreateExternalCustomer(EventCreateBase):
-    external_customer_id: str = Field(
+    external_customer_id: Annotated[str, _EXTERNAL_ID_EXCLUSIVE] = Field(
         description="ID of the customer in your system associated with the event."
     )
-    external_member_id: str | None = Field(
+    external_member_id: Annotated[str | None, _EXTERNAL_ID_EXCLUSIVE] = Field(
         default=None,
         description=(
             "ID of the member in your system within the customer's organization "
@@ -319,7 +335,16 @@ EventCreate = EventCreateCustomer | EventCreateExternalCustomer
 
 
 class EventsIngest(Schema):
-    events: list[EventCreate] = Field(description="List of events to ingest.")
+    events: list[
+        Annotated[
+            EventCreate,
+            MutuallyExclusive(
+                ("customer_id", "member_id"),
+                ("external_customer_id", "external_member_id"),
+                starting_from=V2027_01,
+            ),
+        ]
+    ] = Field(description="List of events to ingest.")
 
 
 class EventsIngestResponse(Schema):

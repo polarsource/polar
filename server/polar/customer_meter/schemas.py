@@ -1,7 +1,7 @@
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Path
-from pydantic import UUID4, Field
+from pydantic import UUID4, ConfigDict, Discriminator, Field, Tag
 
 from polar.customer.schemas.customer import CustomerID
 from polar.customer.schemas.customer import CustomerResponse as Customer
@@ -75,6 +75,8 @@ class CustomerMeterCreditsCreateBase(Schema):
 class CustomerMeterCreditsIDCreate(CustomerMeterCreditsCreateBase):
     """Schema to manually grant credits on a customer meter using Polar IDs."""
 
+    model_config = ConfigDict(extra="forbid")
+
     customer_id: UUID4 = Field(
         description="The ID of the customer.", examples=[CUSTOMER_ID_EXAMPLE]
     )
@@ -86,6 +88,8 @@ class CustomerMeterCreditsIDCreate(CustomerMeterCreditsCreateBase):
 class CustomerMeterCreditsExternalIDCreate(CustomerMeterCreditsCreateBase):
     """Schema to manually grant credits on a customer meter using external IDs."""
 
+    model_config = ConfigDict(extra="forbid")
+
     external_customer_id: str = Field(
         description="The external ID of the customer.", examples=["usr_1337"]
     )
@@ -96,9 +100,18 @@ class CustomerMeterCreditsExternalIDCreate(CustomerMeterCreditsCreateBase):
     )
 
 
-CustomerMeterCreditsCreate = (
-    CustomerMeterCreditsIDCreate | CustomerMeterCreditsExternalIDCreate
-)
+def _customer_meter_credits_create_discriminator(v: Any) -> str:
+    if isinstance(v, dict):
+        external = "external_customer_id" in v or "external_meter_id" in v
+        return "external" if external else "id"
+    return "external" if isinstance(v, CustomerMeterCreditsExternalIDCreate) else "id"
+
+
+CustomerMeterCreditsCreate = Annotated[
+    Annotated[CustomerMeterCreditsIDCreate, Tag("id")]
+    | Annotated[CustomerMeterCreditsExternalIDCreate, Tag("external")],
+    Discriminator(_customer_meter_credits_create_discriminator),
+]
 
 
 class CustomerMeterListParams(QuerySchema):

@@ -18,6 +18,7 @@ from polar.config import settings
 from polar.enums import SubscriptionRecurringInterval, TaxBehavior, TaxProcessor
 from polar.integrations.stripe.service import StripeService
 from polar.kit.utils import utc_now
+from polar.kit.versioning import APIVersion
 from polar.kit.visibility import Visibility
 from polar.models import (
     Checkout,
@@ -38,7 +39,7 @@ from polar.models.user_organization import OrganizationRole
 from polar.postgres import AsyncSession
 from polar.tax.calculation import TaxCalculationService
 from polar.tax.calculation.base import TaxabilityReason
-from polar.version import V2027_01
+from polar.version import V2026_10, V2027_01
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
@@ -509,6 +510,43 @@ class TestCreateCheckout:
         json = response.json()
         assert json["external_customer_id"] == "external_customer_id_value"
         assert json["customer_external_id"] == "external_customer_id_value"
+
+    @pytest.mark.api_version(V2026_10, V2027_01)
+    @pytest.mark.auth(AuthSubjectFixture(scopes={Scope.checkouts_write}))
+    @pytest.mark.parametrize(
+        "external_customer_id_param", ["external_customer_id", "customer_external_id"]
+    )
+    async def test_customer_id_and_external_customer_id(
+        self,
+        api_prefix: str,
+        external_customer_id_param: str,
+        api_version: APIVersion,
+        client: AsyncClient,
+        product: Product,
+        user_organization: UserOrganization,
+        save_fixture: SaveFixture,
+        customer_external_id: Customer,
+    ) -> None:
+        customer_external_id.stripe_customer_id = None
+        await save_fixture(customer_external_id)
+
+        response = await client.post(
+            f"{api_prefix}/",
+            json={
+                "products": [str(product.id)],
+                "customer_id": str(customer_external_id.id),
+                external_customer_id_param: customer_external_id.external_id,
+            },
+        )
+
+        if api_version == V2027_01:
+            assert response.status_code == 422
+            assert (
+                f"customer_id and {external_customer_id_param}"
+                in response.json()["detail"][0]["msg"]
+            )
+        else:
+            assert response.status_code == 201
 
     @pytest.mark.auth(AuthSubjectFixture(scopes={Scope.checkouts_write}))
     async def test_return_url(

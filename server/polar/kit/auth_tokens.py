@@ -2,11 +2,11 @@ import hmac
 
 from reauth.tokens import ChecksummedTokenProvider, HMACTokenVerifier
 
-from polar.kit.crypto import get_token_hash, get_token_hash_candidates
+from polar.kit.crypto import get_token_hash_candidates
 from polar.kit.hash_secrets import LEGACY_STAGE, get_hash_secrets
 
 
-def get_verifier(purpose: str) -> HMACTokenVerifier:
+def get_verifier_keys(purpose: str) -> tuple[str, dict[str, bytes]]:
     secrets = get_hash_secrets()
     keys = {LEGACY_STAGE: secrets.legacy, **secrets.secrets}
     current_id = secrets.current_id or LEGACY_STAGE
@@ -21,10 +21,15 @@ def get_verifier(purpose: str) -> HMACTokenVerifier:
             for key_id, key in keys.items()
             if len(key.encode()) >= 32
         }
-        if legacy.keys() & derived.keys():
+        if any(key_id.startswith("raw-") for key_id in derived):
             raise ValueError("Conflicting backup code key IDs")
         derived.update(legacy)
-    return HMACTokenVerifier(current_key_id=current_id, keys=derived)
+    return current_id, derived
+
+
+def get_verifier(purpose: str) -> HMACTokenVerifier:
+    current_id, keys = get_verifier_keys(purpose)
+    return HMACTokenVerifier(current_key_id=current_id, keys=keys)
 
 
 def get_token_provider(prefix: str) -> ChecksummedTokenProvider:
@@ -36,12 +41,12 @@ class BackupCodeVerifier:
         self.verifier = get_verifier("backup_codes")
 
     async def create(self, secret: str) -> str:
-        # Keep new enrollments readable until all 0.5 workers have drained.
-        return get_token_hash(secret)
+        return await self.verifier.create(secret)
 
     async def verify_and_update(
         self, secret: str, verifier: str
     ) -> tuple[bool, str | None]:
+        # Legacy codes are bare digests or key_id$digest.
         if verifier.count("$") > 1:
             return await self.verifier.verify_and_update(secret, verifier)
 

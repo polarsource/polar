@@ -210,6 +210,30 @@ class TestBackupCodesFactorVerify:
             await verifier.create(code),
         )
 
+    async def test_new_enrollment_survives_key_rotation(
+        self,
+        session: AsyncSession,
+        user: User,
+        rotated: None,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(settings, "CURRENT_HASH_SECRET_ID", "k1")
+        factor = await get_backup_codes_factor(session)
+        codes, enrollment = await factor.enroll(user.id)
+        assert enrollment.codes[0] == await get_verifier("backup_codes").create(
+            codes[0]
+        )
+
+        monkeypatch.setattr(settings, "CURRENT_HASH_SECRET_ID", "k2")
+        factor = await get_backup_codes_factor(session)
+        verified = await factor.verify(user.id, codes[0])
+
+        current = await get_verifier("backup_codes").create(codes[0])
+        assert verified.codes == [current, *enrollment.codes[1:]]
+        assert verified.used_codes == [current]
+        with pytest.raises(AlreadyUsedBackupCodeException):
+            await factor.verify(user.id, codes[0])
+
     async def test_mixed_formats_remain_single_use(
         self,
         save_fixture: SaveFixture,
@@ -250,7 +274,7 @@ class TestBackupCodesFactorVerify:
         factor = await get_backup_codes_factor(session)
         verified = await factor.verify(user.id, "AAAAAAAAAA")
 
-        current = get_token_hash_candidates("AAAAAAAAAA")["k2"]
+        current = await get_verifier("backup_codes").create("AAAAAAAAAA")
         assert current in verified.codes
         assert verified.used_codes == [current]
 

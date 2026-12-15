@@ -1,0 +1,23 @@
+server/tests/reducer/test_tasks.py
+  s_ce74558a50ea4e::t_e804bf7a0cee34 55,79-81
+server/tests/reducer/test_service.py
+  s_ce74558a50ea4e::t_e804bf7a0cee34 3430-3438
+server/polar/reducer/tasks.py
+  s_ce74558a50ea4e::t_e804bf7a0cee34 60-63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "323bcb0102cd1e34e75f75ca47cefa53bec4665c",
+  "prompts": {},
+  "sessions": {
+    "s_ce74558a50ea4e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "654fd7dd-c1a7-4fdc-bf36-cce1364deed4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

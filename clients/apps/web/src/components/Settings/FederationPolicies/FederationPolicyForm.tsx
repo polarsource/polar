@@ -188,7 +188,8 @@ export const FederationPolicyForm = ({
                       ? {
                           value: preset.issuerPattern,
                           message:
-                            'Enter the issuer URL from IAM → Account settings',
+                            preset.issuerPatternMessage ??
+                            'Enter the issuer URL',
                         }
                       : {
                           value: /^https:\/\/\S+$/,
@@ -246,20 +247,27 @@ export const FederationPolicyForm = ({
               <FormField
                 control={control}
                 name="audience"
+                rules={{
+                  required: preset.audience
+                    ? 'Enter the Application (client) ID'
+                    : false,
+                }}
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Audience</FormLabel>
                     <FormControl>
                       <Input
                         {...field}
-                        placeholder={CONFIG.BASE_URL}
+                        placeholder={
+                          preset.audience?.placeholder ?? CONFIG.BASE_URL
+                        }
                         autoComplete="off"
                         spellCheck={false}
                       />
                     </FormControl>
                     <FormDescription>
-                      Request your ID tokens for this audience. Leave it empty
-                      to use the Polar API URL.
+                      {preset.audience?.description ??
+                        'Request your ID tokens for this audience. Leave it empty to use the Polar API URL.'}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>

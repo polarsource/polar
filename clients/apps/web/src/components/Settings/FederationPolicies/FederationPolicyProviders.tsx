@@ -2,6 +2,7 @@
 
 import GitHubIcon from '@/components/Icons/GitHubIcon'
 import { Text } from '@polar-sh/orbit'
+import type { SVGProps } from 'react'
 import { Box } from '@polar-sh/orbit/Box'
 import { CircleCheck, Cloud, Globe, Server } from '@polar-sh/orbit/icons'
 import {
@@ -9,6 +10,23 @@ import {
   FederationPolicyPreset,
 } from './federationPolicyPresets'
 
+const VercelIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...props} viewBox="0 0 24 24" fill="currentColor">
+    <path d="M12 2 23 21H1z" />
+  </svg>
+)
+
+const MicrosoftIcon = (props: SVGProps<SVGSVGElement>) => (
+  <svg {...props} viewBox="0 0 24 24" fill="currentColor">
+    <path d="M2 2h9.5v9.5H2zM12.5 2H22v9.5h-9.5zM2 12.5h9.5V22H2zM12.5 12.5H22V22h-9.5z" />
+  </svg>
+)
+
+const BRAND_ICONS = {
+  github: GitHubIcon,
+  vercel: VercelIcon,
+  azure: MicrosoftIcon,
+}
 const ICONS = { aws: Server, google: Cloud, custom: Globe }
 
 export const FederationPolicyProviderIcon = ({
@@ -16,8 +34,13 @@ export const FederationPolicyProviderIcon = ({
 }: {
   preset: FederationPolicyPreset
 }) => {
-  if (preset.value === 'github') {
-    return <GitHubIcon width={16} height={16} aria-hidden="true" />
+  if (
+    preset.value === 'github' ||
+    preset.value === 'vercel' ||
+    preset.value === 'azure'
+  ) {
+    const BrandIcon = BRAND_ICONS[preset.value]
+    return <BrandIcon width={16} height={16} aria-hidden="true" />
   }
   const Icon = ICONS[preset.value]
   return <Icon size={16} aria-hidden="true" />

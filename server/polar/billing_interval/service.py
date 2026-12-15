@@ -317,43 +317,6 @@ class BillingIntervalService:
         ).get_by_subscription(subscription.id)
         return {interval.meter_id for interval in intervals}
 
-    async def bill_usage(
-        self,
-        session: AsyncSession,
-        subscription: Subscription,
-        meter_ids: Iterable[UUID],
-        *,
-        order_id: UUID,
-        cutoff: datetime,
-    ) -> dict[UUID, tuple[Decimal, Decimal]]:
-        """Marks the reducer usage the subscription owns on the meters, and its
-        credits, as billed by the order, and returns their quantities per meter.
-        Failures, including waiting on a bucket lock for longer than
-        BILL_USAGE_LOCK_TIMEOUT, are rolled back and logged, so they never affect
-        the order."""
-        meter_ids = sorted(meter_ids)
-        try:
-            async with self._settlement_windows(
-                session, subscription, meter_ids, cutoff=cutoff
-            ) as windows:
-                quantities = await reducer_service.bill(
-                    session,
-                    subscription.customer,
-                    meter_ids,
-                    order_id=order_id,
-                    windows=windows,
-                    cutoff=cutoff,
-                )
-        except Exception:
-            log.exception(
-                "Failed to bill reducer usage",
-                subscription_id=subscription.id,
-                order_id=order_id,
-                cutoff=cutoff.isoformat(),
-            )
-            quantities = {}
-        return quantities
-
     async def seal_usage(
         self,
         session: AsyncSession,

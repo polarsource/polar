@@ -13,6 +13,7 @@ class PaymentMethodRule:
     reusable: bool = True
     amount_limits: dict[str, tuple[int, int]] = field(default_factory=dict)
     recurring_amount_limits: dict[str, tuple[int, int]] = field(default_factory=dict)
+    default_amount_limits: tuple[int, int] | None = None
 
     def is_available(
         self,
@@ -35,8 +36,9 @@ class PaymentMethodRule:
             if mode == "subscription" and currency in self.recurring_amount_limits
             else self.amount_limits
         )
-        if currency in amount_limits:
-            minimum, maximum = amount_limits[currency]
+        limits = amount_limits.get(currency, self.default_amount_limits)
+        if limits is not None:
+            minimum, maximum = limits
             if not minimum <= amount <= maximum:
                 return False
         return True
@@ -48,7 +50,12 @@ GREATER_CHINA = frozenset({"CN", "HK", "MO"})
 
 PAYMENT_METHOD_RULES: dict[str, PaymentMethodRule] = {
     "card": PaymentMethodRule(),
-    "link": PaymentMethodRule(),
+    # Stripe rejects the whole intent with amount_too_large when `link` is listed
+    # above these, even though cards accept the amount.
+    "link": PaymentMethodRule(
+        amount_limits={"idr": (0, 999_999_999)},
+        default_amount_limits=(0, 99_999_999),
+    ),
     "amazon_pay": PaymentMethodRule(
         countries=frozenset({"US", "DE"}),
         currencies=frozenset({"usd"}),

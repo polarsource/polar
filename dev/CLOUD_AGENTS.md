@@ -28,18 +28,10 @@ note and the Tinybird tests skip themselves.
 Cloud containers have no IPv6, and ClickHouse inside Tinybird Local crash-loops without it. The
 hook adds `.claude/hooks/tinybird-cloud.compose.yml`, which turns IPv6 off for ClickHouse Keeper.
 
-The Tinybird image is large. To stop every session from downloading it, pull it in the cloud
-environment's setup script (edited in the environment settings on claude.ai/code, not in this
-repo). The setup script's result is cached for about two days when it finishes in under five
-minutes, and pulled images are part of that cache:
-
-```bash
-# Cache the Tinybird Local image. A failed pull must not fail the setup script.
-dockerd >/tmp/setup-dockerd.log 2>&1 &
-for _ in $(seq 1 60); do docker info >/dev/null 2>&1 && break; sleep 1; done
-docker pull --quiet tinybirdco/tinybird-local:latest || true
-kill %1 2>/dev/null; wait 2>/dev/null || true
-```
+The Tinybird image is large. The cloud environment's setup script pulls it together with the
+other service images (its `IMAGES` list), so sessions start from a snapshot that already has
+it. That script is edited in the environment's admin settings on claude.ai/code, not in this
+repo. If the image is missing from the snapshot, the hook pulls it instead.
 
 Deliberately excluded, none of it needed for tests or linters: `dev seed`, `dev start`/tmux,
 Stripe keys or CLI, GitHub App setup, `dev docker`, and the web build. Redis is

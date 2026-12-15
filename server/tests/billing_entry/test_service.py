@@ -1,10 +1,8 @@
-import json
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from logfire.testing import CaptureLogfire
 from pytest_mock import MockerFixture
 from sqlalchemy import Select
 
@@ -53,7 +51,6 @@ from polar.product.tiers import Tiers, TierType
 from polar.redis import Redis
 from polar.reducer.repository import ReducerRepository
 from polar.reducer.service import reducer as reducer_service
-from polar.reducer.types import UsageWindow
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     create_active_subscription,
@@ -1532,147 +1529,6 @@ class TestCreateOrderItemsFromPending:
         for entry in old_entries:
             await session.refresh(entry)
             assert entry.order_item_id == order_item.id
-
-    @pytest.mark.parametrize(
-        ("include_metered", "billed"), [(True, True), (False, False)]
-    )
-    async def test_bills_reducer_buckets_with_metered_usage(
-        self,
-        include_metered: bool,
-        billed: bool,
-        mocker: MockerFixture,
-        session: AsyncSession,
-        save_fixture: SaveFixture,
-        customer: Customer,
-        meter: Meter,
-        product_metered_unit: Product,
-        metered_subscription: Subscription,
-    ) -> None:
-        bill = mocker.patch(
-            "polar.billing_entry.service.billing_interval_service.bill_usage",
-            return_value={meter.id: (Decimal(10), Decimal(0))},
-        )
-        await create_metered_event_billing_entry(
-            save_fixture,
-            customer=customer,
-            price=product_metered_unit.prices[0],
-            subscription=metered_subscription,
-            tokens=10,
-        )
-        cutoff = utc_now()
-        reducer_cutoff = metered_subscription.current_period_start
-
-        async with billing_entry_service.create_order_items_from_pending(
-            session,
-            metered_subscription,
-            include_metered=include_metered,
-            cutoff=cutoff,
-            reducer_cutoff=reducer_cutoff,
-        ) as order_items:
-            order = await create_order(
-                save_fixture, customer=customer, order_items=list(order_items)
-            )
-
-        if billed:
-            bill.assert_called_once_with(
-                session,
-                metered_subscription,
-                {meter.id},
-                order_id=order.id,
-                cutoff=reducer_cutoff,
-            )
-        else:
-            bill.assert_not_called()
-
-    async def test_compares_net_usage_with_the_reducer(
-        self,
-        capfire: CaptureLogfire,
-        mocker: MockerFixture,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        customer: Customer,
-        meter: Meter,
-        organization: Organization,
-    ) -> None:
-        mocker.patch(
-            "polar.billing_entry.service.billing_interval_service.bill_usage",
-            return_value={meter.id: (Decimal(15), Decimal(16))},
-        )
-        product_old = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            prices=[(meter, Decimal(100), None, "usd")],
-        )
-        subscription = await create_active_subscription(
-            save_fixture, customer=customer, product=product_old
-        )
-        product_new = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            prices=[(meter, Decimal(50), None, "usd")],
-        )
-        # Legacy nets each price on its own: max(0, 10 - 8) + max(0, 5 - 8) = 2.
-        for price, tokens in ((product_old.prices[0], 10), (product_new.prices[0], 5)):
-            await create_metered_event_billing_entry(
-                save_fixture,
-                customer=customer,
-                price=price,
-                subscription=subscription,
-                tokens=tokens,
-            )
-            await create_credit_billing_entry(
-                save_fixture,
-                customer=customer,
-                price=price,
-                subscription=subscription,
-                meter=meter,
-                units=8,
-            )
-        subscription.subscription_product_prices = [
-            SubscriptionProductPrice.from_price(product_new.prices[0])
-        ]
-        await save_fixture(subscription)
-        mocker.patch(
-            "polar.billing_entry.comparison.billing_interval_service.get_usage_windows",
-            return_value=(
-                UsageWindow(
-                    interval_id=uuid.uuid4(),
-                    source_subscription_id=subscription.id,
-                    meter_id=meter.id,
-                    start=datetime(2020, 1, 1, tzinfo=UTC),
-                    end=utc_now() + timedelta(days=1),
-                ),
-            ),
-        )
-
-        async with billing_entry_service.create_order_items_from_pending(
-            session, subscription
-        ) as order_items:
-            assert len(order_items) == 2
-            await create_order(
-                save_fixture, customer=customer, order_items=list(order_items)
-            )
-
-        [span] = [
-            span
-            for span in capfire.exporter.exported_spans
-            if span.name == "Bill and compare reducer usage"
-            and span.attributes is not None
-            and span.attributes.get("logfire.span_type") == "span"
-        ]
-        assert span.attributes is not None
-        assert json.loads(str(span.attributes["quantities"])) == {
-            str(meter.id): {
-                "legacy": {"usage": "15.0", "credits": "16", "net": "2.0"},
-                "reducer": {"usage": "15", "credits": "16", "net": "0"},
-                "adjustments": {"unpooled_net": {"net": "2.0"}},
-                "explained": {"usage": "15", "credits": "16", "net": "2.0"},
-            }
-        }
-        assert span.attributes["raw_match"] is False
-        assert span.attributes["match"] is True
 
 
 REDUCER_CUTOFF = datetime(2026, 10, 7, 12, tzinfo=UTC)

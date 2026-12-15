@@ -1,0 +1,25 @@
+server/tests/billing_interval/test_service_usage_windows.py
+  s_ce74558a50ea4e::t_4dff3ea41d40d1 109
+  s_ce74558a50ea4e::t_40377e60267e92 77-78,100-101,104-108,134-136,138-139,142-144
+  s_ce74558a50ea4e::t_b87d7058af01cb 110,113,130,147
+server/polar/billing_entry/service.py
+  s_ce74558a50ea4e::t_f7e8795bc3966d 22,107,285-286
+server/polar/reducer/bucket_repository.py
+  s_ce74558a50ea4e::t_5402c910d1a0c8 1416,1423-1424,1432
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "51fac75c20c909bd146189ff56baa4bcd39c41a3",
+  "prompts": {},
+  "sessions": {
+    "s_ce74558a50ea4e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "654fd7dd-c1a7-4fdc-bf36-cce1364deed4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

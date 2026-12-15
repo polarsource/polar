@@ -21,6 +21,7 @@ from polar.kit.utils import generate_uuid, utc_now
 from polar.logging import Logger
 from polar.mcp_event.service import CallbackEndpointError, verify_callback
 from polar.payment_method.repository import PaymentMethodRepository
+from polar.subscription.repository import SubscriptionRepository
 from polar.webhook.constants import MCP_WEBHOOK_MAX_DELIVERIES, WEBHOOK_SECRET_PREFIX
 from polar.webhook.tasks import sign_webhook
 from polar.worker import HTTPXMiddleware, enqueue_job, get_retries
@@ -89,6 +90,28 @@ class SharedPaymentTokenService:
                 "reason": reason,
             },
         )
+
+    async def notify_deactivated(
+        self, session: AsyncSession, granted_token: dict[str, Any]
+    ) -> None:
+        """Notify the agent for each subscription its deactivated token still pays."""
+        payment_method_repository = PaymentMethodRepository.from_session(session)
+        subscription_repository = SubscriptionRepository.from_session(session)
+        for payment_method in await payment_method_repository.get_all_by_processor_id(
+            PaymentProcessor.stripe, granted_token["id"]
+        ):
+            for (
+                subscription
+            ) in await subscription_repository.list_requiring_payment_method(
+                payment_method.id
+            ):
+                self.notify_token_required(
+                    granted_token,
+                    shared_payment_token_id=granted_token["id"],
+                    subscription_id=subscription.id,
+                    order_id=None,
+                    reason=granted_token["deactivated_reason"],
+                )
 
     async def send_callback(
         self,

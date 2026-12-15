@@ -2,7 +2,6 @@ import uuid
 from datetime import UTC, datetime
 from unittest.mock import ANY, AsyncMock
 
-import dramatiq
 import pytest
 import stripe as stripe_lib
 from dramatiq import Retry
@@ -17,6 +16,7 @@ from polar.integrations.stripe.tasks import (
     payment_intent_succeeded,
     payment_method_automatically_updated,
     payment_method_detached,
+    shared_payment_granted_token_deactivated,
 )
 from polar.models import (
     Customer,
@@ -637,10 +637,7 @@ class TestSharedPaymentGrantedTokenDeactivated:
             ),
         )
 
-        task = dramatiq.get_broker().get_actor(
-            "stripe.webhook.shared_payment.granted_token.deactivated"
-        )
-        await task(uuid.uuid4())
+        await shared_payment_granted_token_deactivated(uuid.uuid4())
 
         if not notified:
             enqueue_job_mock.assert_not_called()

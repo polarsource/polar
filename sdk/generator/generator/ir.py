@@ -993,16 +993,25 @@ def _get_success_response_schema_raw(
     return "none", None
 
 
+RESPONSES_REF_PREFIX = "#/components/responses/"
+
+type ErrorResponseRaw = tuple[
+    int, ResponseType, op.Schema | op.Reference | None, str | None, str | None
+]
+
+
 def _get_error_responses_raw(
     operation: op.Operation, spec: op.OpenAPI
-) -> list[tuple[int, ResponseType, op.Schema | op.Reference | None, str | None]]:
-    """Return (status_code, schema_or_ref, response_type, description) for all non-2xx responses."""
+) -> list[ErrorResponseRaw]:
+    """
+    Return (status_code, response_type, schema_or_ref, description, component_name)
+    for all non-2xx responses. `component_name` is the name of the shared response
+    in `#/components/responses` the operation references, if any.
+    """
     if operation.responses is None:
         return []
 
-    results: list[
-        tuple[int, ResponseType, op.Schema | op.Reference | None, str | None]
-    ] = []
+    results: list[ErrorResponseRaw] = []
     for status_code_str, response_or_ref in operation.responses.items():
         if status_code_str.startswith("2"):
             continue
@@ -1011,11 +1020,19 @@ def _get_error_responses_raw(
         except ValueError:
             continue  # Skip "default", "4XX" wildcards, etc.
 
+        component_name = (
+            response_or_ref.ref.removeprefix(RESPONSES_REF_PREFIX)
+            if isinstance(response_or_ref, op.Reference)
+            and response_or_ref.ref.startswith(RESPONSES_REF_PREFIX)
+            else None
+        )
         response = _resolve_reference(response_or_ref, spec)
 
         response_type, schema = _get_response_type_schema(response.content)
 
-        results.append((status_code, response_type, schema, response.description))
+        results.append(
+            (status_code, response_type, schema, response.description, component_name)
+        )
 
     return sorted(results, key=lambda x: x[0])
 
@@ -1327,9 +1344,10 @@ def _generate_ir_version(
                     error_response_type,
                     schema_raw,
                     description,
+                    component_name,
                 ) in error_responses_raw:
                     type = None
-                    name = to_pascal_case(
+                    name = component_name or to_pascal_case(
                         f"{'_'.join(service_key)}_{method_name}_{status_code}_error"
                     )
                     if schema_raw is not None:
@@ -1341,7 +1359,11 @@ def _generate_ir_version(
                             output_names,
                             normalize_model_name=normalize_model_name,
                         )
-                    if type is not None and isinstance(type, ModelRef):
+                    if (
+                        component_name is None
+                        and type is not None
+                        and isinstance(type, ModelRef)
+                    ):
                         name = type.name
 
                     errors.append(

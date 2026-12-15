@@ -1,21 +1,28 @@
 import pathlib
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import pytest
 from fastapi import APIRouter as _APIRouter
-from fastapi import Query
+from fastapi import Depends, Query
 from fastapi.openapi.utils import get_openapi
 from httpx2 import AsyncClient
 from openapi_kit.diff import compare
 from openapi_kit.parser import OpenAPIParser
 from pydantic import Field
 
+from polar.auth.dependencies import Authenticator
+from polar.auth.models import Anonymous, AuthSubject, Customer, Organization, User
+from polar.auth.scope import Scope
+from polar.exceptions import NotPermitted, Unauthorized
 from polar.kit.schemas import Schema
 from polar.kit.versioning import APIVersion
 from polar.openapi import (
+    AUTHENTICATION_EXTENSION,
     CLI_API_VERSION,
+    COMMON_ERROR_RESPONSES_SINCE,
     VERSIONING_POLICY_URL,
     APITag,
+    add_common_error_responses,
     add_destructive_tool_annotations,
     destructive,
     destructive_when_equals,
@@ -394,3 +401,186 @@ async def test_cli_api_version_markers_target_next(client: AsyncClient) -> None:
         f"{', '.join(sorted(stale))} still have a cli_api_version() marker for a "
         "version that isn't Next anymore. Remove it."
     )
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "version",
+    [
+        param
+        for version, param in OPENAPI_VERSION_PARAMS.items()
+        if version >= COMMON_ERROR_RESPONSES_SINCE
+    ],
+)
+async def test_operations_declare_common_error_responses(
+    version: APIVersion, client: AsyncClient
+) -> None:
+    response = await client.get(f"{version}/openapi.json")
+    assert response.status_code == 200
+
+    missing: list[str] = []
+    for path, path_item in response.json()["paths"].items():
+        for method, operation in path_item.items():
+            expected: set[str] = set()
+            if operation.get("security"):
+                expected |= {"401", "403"}
+            if path.startswith("/v1/"):
+                expected.add("429")
+            if "requestBody" in operation:
+                expected.add("413")
+            if absent := expected - set(operation["responses"]):
+                missing.append(f"{method.upper()} {path}: {sorted(absent)}")
+            assert AUTHENTICATION_EXTENSION not in operation
+
+    assert not missing, (
+        "These operations don't declare the errors returned by authentication, "
+        "rate limiting or the request body size limit. If the endpoint "
+        "authenticates through a new dependency, teach "
+        "`polar.auth.routing.AuthErrorsAPIRoute` about it:\n" + "\n".join(missing)
+    )
+
+
+def get_common_error_schema(
+    router: _APIRouter, version: APIVersion = V2027_01
+) -> dict[str, Any]:
+    return add_common_error_responses(
+        get_openapi(title="Widgets", version="1", routes=router.routes), version
+    )
+
+
+class TestCommonErrorResponses:
+    def test_authenticated_with_scopes(self) -> None:
+        router = APIRouter(prefix="/v1/widgets", tags=["widgets", APITag.public])
+        authenticator = Authenticator(
+            allowed_subjects={User, Organization}, required_scopes={Scope.orders_read}
+        )
+
+        @router.post("/")
+        async def create(
+            body: WidgetCreate,
+            auth_subject: Annotated[
+                AuthSubject[User | Organization], Depends(authenticator)
+            ],
+        ) -> None: ...
+
+        schema = get_common_error_schema(router)
+        responses = schema["paths"]["/v1/widgets/"]["post"]["responses"]
+        assert {
+            status_code: response.get("$ref")
+            for status_code, response in responses.items()
+            if status_code.startswith("4") and status_code != "422"
+        } == {
+            "400": "#/components/responses/InvalidRequestedOrganization",
+            "401": "#/components/responses/Unauthorized",
+            "403": "#/components/responses/Forbidden",
+            "413": "#/components/responses/RequestBodyTooLarge",
+            "429": "#/components/responses/RateLimitExceeded",
+        }
+        assert schema["components"]["responses"]["Forbidden"]["content"][
+            "application/json"
+        ]["schema"] == {
+            "anyOf": [
+                {"$ref": "#/components/schemas/InsufficientScopeError"},
+                {"$ref": "#/components/schemas/RequestedOrganizationNotAccessible"},
+            ]
+        }
+        assert {
+            "InsufficientScopeError",
+            "InvalidRequestedOrganization",
+            "InvalidTokenError",
+            "RequestBodyTooLarge",
+            "RequestedOrganizationNotAccessible",
+            "Unauthorized",
+        } <= set(schema["components"]["schemas"])
+
+    def test_merges_the_endpoint_declaration(self) -> None:
+        router = APIRouter(prefix="/v1/widgets", tags=["widgets", APITag.public])
+        authenticator = Authenticator(
+            allowed_subjects={Customer}, required_scopes={Scope.orders_read}
+        )
+
+        @router.get(
+            "/",
+            responses={
+                401: {"model": Unauthorized.schema()},
+                403: {"description": "Widget locked.", "model": NotPermitted.schema()},
+            },
+        )
+        async def list(
+            auth_subject: Annotated[AuthSubject[Customer], Depends(authenticator)],
+        ) -> None: ...
+
+        responses = get_common_error_schema(router)["paths"]["/v1/widgets/"]["get"][
+            "responses"
+        ]
+        assert "400" not in responses
+        assert responses["401"] == {"$ref": "#/components/responses/Unauthorized"}
+        assert responses["403"]["description"] == "Widget locked."
+        assert responses["403"]["content"]["application/json"]["schema"] == {
+            "anyOf": [
+                {"$ref": "#/components/schemas/NotPermitted"},
+                {"$ref": "#/components/schemas/InsufficientScopeError"},
+            ]
+        }
+
+    def test_keeps_an_endpoint_declaration_without_schema(self) -> None:
+        router = APIRouter(prefix="/v1/widgets", tags=["widgets", APITag.public])
+        authenticator = Authenticator(
+            allowed_subjects={Customer}, required_scopes={Scope.orders_read}
+        )
+
+        @router.get("/", responses={403: {"description": "Widget locked."}})
+        async def list(
+            auth_subject: Annotated[AuthSubject[Customer], Depends(authenticator)],
+        ) -> None: ...
+
+        responses = get_common_error_schema(router)["paths"]["/v1/widgets/"]["get"][
+            "responses"
+        ]
+        assert responses["403"]["description"] == "Widget locked."
+        assert responses["403"]["content"]["application/json"]["schema"] == {
+            "$ref": "#/components/schemas/InsufficientScopeError"
+        }
+
+    def test_anonymous_allowed(self) -> None:
+        router = APIRouter(prefix="/v1/widgets", tags=["widgets", APITag.public])
+        authenticator = Authenticator(allowed_subjects={Anonymous, Customer})
+
+        @router.get("/")
+        async def list(
+            auth_subject: Annotated[
+                AuthSubject[Anonymous | Customer], Depends(authenticator)
+            ],
+        ) -> None: ...
+
+        responses = get_common_error_schema(router)["paths"]["/v1/widgets/"]["get"][
+            "responses"
+        ]
+        assert responses["401"] == {"$ref": "#/components/responses/InvalidTokenError"}
+        assert "403" not in responses
+
+    def test_unauthenticated(self) -> None:
+        router = APIRouter(prefix="/v1/widgets", tags=["widgets", APITag.public])
+
+        @router.get("/")
+        async def list() -> None: ...
+
+        responses = get_common_error_schema(router)["paths"]["/v1/widgets/"]["get"][
+            "responses"
+        ]
+        assert set(responses) == {"200", "429"}
+
+    def test_released_version(self) -> None:
+        router = APIRouter(prefix="/v1/widgets", tags=["widgets", APITag.public])
+        authenticator = Authenticator(allowed_subjects={User})
+
+        @router.get("/")
+        async def list(
+            auth_subject: Annotated[AuthSubject[User], Depends(authenticator)],
+        ) -> None: ...
+
+        schema = get_common_error_schema(router, V2026_10)
+        operation = schema["paths"]["/v1/widgets/"]["get"]
+        assert set(operation["responses"]) == {"200"}
+        assert AUTHENTICATION_EXTENSION not in operation
+        assert "responses" not in schema["components"]

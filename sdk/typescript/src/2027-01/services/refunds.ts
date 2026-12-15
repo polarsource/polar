@@ -2,9 +2,14 @@ import type { ClientBase, RequestOptions } from "../../base";
 import type { ListResourceRefund, Refund, RefundCreate, RefundSortProperty } from "../models";
 
 import {
+  Forbidden,
   HTTPValidationError,
+  InvalidRequestedOrganization,
+  RateLimitExceeded,
   RefundPaymentAlreadyRefundedByStripe,
-  RefundedAlready,
+  RefundsCreate403Error,
+  RequestBodyTooLarge,
+  Unauthorized,
 } from "../errors";
 
 export const listRefunds = (client: ClientBase) => {
@@ -19,7 +24,11 @@ export const listRefunds = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -52,7 +61,11 @@ export const listRefunds = (client: ClientBase) => {
     const request = client.buildRequest("GET", "/v1/refunds/", pathParams, queryParams, undefined);
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<ListResourceRefund>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -67,7 +80,11 @@ export const listRefunds = (client: ClientBase) => {
  * @throws {PolarNetworkError} When a network error occurs
  * @throws {PolarRateLimitError} When the rate limit is exceeded
  * @throws {PolarServerError} When the server returns a 5xx error
+ * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+ * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+ * @throws {Forbidden} The access token doesn't grant access to this operation.
  * @throws {HTTPValidationError} Validation Error
+ * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListRefunds = (client: ClientBase) => {
   return async function* (
@@ -114,9 +131,13 @@ export const createRefunds = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
-   * @throws {RefundedAlready} Order is already fully refunded.
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {RefundsCreate403Error} Order is already fully refunded.
    * @throws {RefundPaymentAlreadyRefundedByStripe} Stripe already refunded the payment at its own expense.
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (body: RefundCreate, requestOptions?: RequestOptions): Promise<Refund> => {
     const pathParams = {};
@@ -124,9 +145,13 @@ export const createRefunds = (client: ClientBase) => {
     const request = client.buildRequest("POST", "/v1/refunds/", pathParams, queryParams, body);
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<Refund>(response, "json", {
-      403: RefundedAlready,
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: RefundsCreate403Error,
       409: RefundPaymentAlreadyRefundedByStripe,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };

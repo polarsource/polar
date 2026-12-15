@@ -10,9 +10,15 @@ import type {
 
 import {
   AmbiguousExternalCustomerID,
+  CustomersMembersCreate403Error,
+  CustomersMembersCreateExternal403Error,
+  Forbidden,
   HTTPValidationError,
-  NotPermitted,
+  InvalidRequestedOrganization,
+  RateLimitExceeded,
+  RequestBodyTooLarge,
   ResourceNotFound,
+  Unauthorized,
 } from "../../errors";
 
 export const listMembers = (client: ClientBase) => {
@@ -28,8 +34,12 @@ export const listMembers = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Customer not found.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -59,8 +69,12 @@ export const listMembers = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<ListResourceMember>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -76,8 +90,12 @@ export const listMembers = (client: ClientBase) => {
  * @throws {PolarNetworkError} When a network error occurs
  * @throws {PolarRateLimitError} When the rate limit is exceeded
  * @throws {PolarServerError} When the server returns a 5xx error
+ * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+ * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+ * @throws {Forbidden} The access token doesn't grant access to this operation.
  * @throws {ResourceNotFound} Customer not found.
  * @throws {HTTPValidationError} Validation Error
+ * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListMembers = (client: ClientBase) => {
   return async function* (
@@ -123,9 +141,13 @@ export const createMembers = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
-   * @throws {NotPermitted} Not permitted to add members.
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {CustomersMembersCreate403Error} Not permitted to add members.
    * @throws {ResourceNotFound} Customer not found.
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -145,9 +167,13 @@ export const createMembers = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<Member>(response, "json", {
-      403: NotPermitted,
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: CustomersMembersCreate403Error,
       404: ResourceNotFound,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -164,9 +190,13 @@ export const listExternalMembers = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Customer not found.
    * @throws {AmbiguousExternalCustomerID} The external customer ID matches customers in several accessible organizations.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     external_id: string,
@@ -196,9 +226,13 @@ export const listExternalMembers = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<ListResourceMember>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
       404: ResourceNotFound,
       409: AmbiguousExternalCustomerID,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -214,9 +248,13 @@ export const listExternalMembers = (client: ClientBase) => {
  * @throws {PolarNetworkError} When a network error occurs
  * @throws {PolarRateLimitError} When the rate limit is exceeded
  * @throws {PolarServerError} When the server returns a 5xx error
+ * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+ * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+ * @throws {Forbidden} The access token doesn't grant access to this operation.
  * @throws {ResourceNotFound} Customer not found.
  * @throws {AmbiguousExternalCustomerID} The external customer ID matches customers in several accessible organizations.
  * @throws {HTTPValidationError} Validation Error
+ * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListExternalMembers = (client: ClientBase) => {
   return async function* (
@@ -263,10 +301,14 @@ export const createExternalMembers = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
-   * @throws {NotPermitted} Not permitted to add members.
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {CustomersMembersCreateExternal403Error} Not permitted to add members.
    * @throws {ResourceNotFound} Customer not found.
    * @throws {AmbiguousExternalCustomerID} The external customer ID matches customers in several accessible organizations.
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     external_id_path: string,
@@ -286,10 +328,14 @@ export const createExternalMembers = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<Member>(response, "json", {
-      403: NotPermitted,
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: CustomersMembersCreateExternal403Error,
       404: ResourceNotFound,
       409: AmbiguousExternalCustomerID,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -306,8 +352,12 @@ export const getMembers = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Member not found.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -328,8 +378,12 @@ export const getMembers = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<Member>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -346,8 +400,12 @@ export const deleteMembers = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Member not found.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, member_id: string, requestOptions?: RequestOptions): Promise<void> => {
     const pathParams = {
@@ -364,8 +422,12 @@ export const deleteMembers = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<void>(response, "none", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -385,8 +447,13 @@ export const updateMembers = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Member not found.
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -408,8 +475,13 @@ export const updateMembers = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<Member>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
       404: ResourceNotFound,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -426,9 +498,13 @@ export const getExternalMembers = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Member not found.
    * @throws {AmbiguousExternalCustomerID} The external customer ID matches customers in several accessible organizations.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     external_id: string,
@@ -449,9 +525,13 @@ export const getExternalMembers = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<Member>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
       404: ResourceNotFound,
       409: AmbiguousExternalCustomerID,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -468,9 +548,13 @@ export const deleteExternalMembers = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Member not found.
    * @throws {AmbiguousExternalCustomerID} The external customer ID matches customers in several accessible organizations.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     external_id: string,
@@ -491,9 +575,13 @@ export const deleteExternalMembers = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<void>(response, "none", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
       404: ResourceNotFound,
       409: AmbiguousExternalCustomerID,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -511,9 +599,14 @@ export const updateExternalMembers = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Member not found.
    * @throws {AmbiguousExternalCustomerID} The external customer ID matches customers in several accessible organizations.
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     external_id: string,
@@ -535,9 +628,14 @@ export const updateExternalMembers = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<Member>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
       404: ResourceNotFound,
       409: AmbiguousExternalCustomerID,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };

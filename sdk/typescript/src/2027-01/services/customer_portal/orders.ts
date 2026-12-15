@@ -13,13 +13,19 @@ import type {
 } from "../../models";
 
 import {
+  CustomerPortalOrdersCreate403Error,
+  CustomerPortalOrdersPay403Error,
   CustomerPortalOrdersPay409Error,
   HTTPValidationError,
+  InsufficientScopeError,
   ManualRetryLimitExceeded,
   MissingInvoiceBillingDetails,
   OrderNotEligibleForInvoice,
   PaymentError,
+  RateLimitExceeded,
+  RequestBodyTooLarge,
   ResourceNotFound,
+  Unauthorized,
 } from "../../errors";
 
 export const listOrders = (client: ClientBase) => {
@@ -32,7 +38,10 @@ export const listOrders = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -67,7 +76,10 @@ export const listOrders = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<ListResourceCustomerOrder>(response, "json", {
+      401: Unauthorized,
+      403: InsufficientScopeError,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -80,7 +92,10 @@ export const listOrders = (client: ClientBase) => {
  * @throws {PolarNetworkError} When a network error occurs
  * @throws {PolarRateLimitError} When the rate limit is exceeded
  * @throws {PolarServerError} When the server returns a 5xx error
+ * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+ * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
  * @throws {HTTPValidationError} Validation Error
+ * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListOrders = (client: ClientBase) => {
   return async function* (
@@ -123,7 +138,11 @@ export const createOrders = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {CustomerPortalOrdersCreate403Error} The organization can't renew subscriptions.
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     body: CustomerOrderCreate,
@@ -140,7 +159,11 @@ export const createOrders = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<CustomerOrder>(response, "json", {
+      401: Unauthorized,
+      403: CustomerPortalOrdersCreate403Error,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -154,8 +177,11 @@ export const getOrders = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Order not found.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<CustomerOrder> => {
     const pathParams = {
@@ -171,8 +197,11 @@ export const getOrders = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<CustomerOrder>(response, "json", {
+      401: Unauthorized,
+      403: InsufficientScopeError,
       404: ResourceNotFound,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -187,8 +216,12 @@ export const updateOrders = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Order not found.
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -208,8 +241,12 @@ export const updateOrders = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<CustomerOrder>(response, "json", {
+      401: Unauthorized,
+      403: InsufficientScopeError,
       404: ResourceNotFound,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -224,9 +261,12 @@ export const payOrders = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
    * @throws {PaymentError} Payment failed.
+   * @throws {CustomerPortalOrdersPay403Error} The organization can't accept this payment.
    * @throws {ResourceNotFound} Order not found.
    * @throws {CustomerPortalOrdersPay409Error} Order is not eligible for retry or payment is already in progress.
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
    * @throws {ManualRetryLimitExceeded} Manual retry limit exceeded.
    */
@@ -248,9 +288,12 @@ export const payOrders = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<CustomerOrder>(response, "json", {
+      401: Unauthorized,
       402: PaymentError,
+      403: CustomerPortalOrdersPay403Error,
       404: ResourceNotFound,
       409: CustomerPortalOrdersPay409Error,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
       429: ManualRetryLimitExceeded,
     });
@@ -266,8 +309,11 @@ export const invoiceOrders = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Order not found.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<CustomerOrderInvoice> => {
     const pathParams = {
@@ -283,8 +329,11 @@ export const invoiceOrders = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<CustomerOrderInvoice>(response, "json", {
+      401: Unauthorized,
+      403: InsufficientScopeError,
       404: ResourceNotFound,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -298,9 +347,12 @@ export const generateInvoiceOrders = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Order not found.
    * @throws {OrderNotEligibleForInvoice} Order is not eligible for invoice generation (invalid status).
    * @throws {MissingInvoiceBillingDetails} Order is missing billing name or address.
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<unknown> => {
     const pathParams = {
@@ -316,9 +368,12 @@ export const generateInvoiceOrders = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<unknown>(response, "json", {
+      401: Unauthorized,
+      403: InsufficientScopeError,
       404: ResourceNotFound,
       409: OrderNotEligibleForInvoice,
       422: MissingInvoiceBillingDetails,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -332,8 +387,11 @@ export const receiptOrders = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Order not found.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<CustomerOrderReceipt> => {
     const pathParams = {
@@ -349,8 +407,11 @@ export const receiptOrders = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<CustomerOrderReceipt>(response, "json", {
+      401: Unauthorized,
+      403: InsufficientScopeError,
       404: ResourceNotFound,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };

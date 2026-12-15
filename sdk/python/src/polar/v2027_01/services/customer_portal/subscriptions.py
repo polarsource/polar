@@ -10,12 +10,16 @@ from polar.base import (
     parse_response_json,
 )
 from polar.v2027_01.errors import (
-    AlreadyCanceledSubscription,
+    CustomerPortalSubscriptionsCancel403Error,
     CustomerPortalSubscriptionsUpdate403Error,
     CustomerPortalSubscriptionsUpdate409Error,
     HTTPValidationError,
+    InsufficientScopeError,
     PaymentFailed,
+    RateLimitExceeded,
+    RequestBodyTooLarge,
     ResourceNotFound,
+    Unauthorized,
 )
 from polar.v2027_01.inputs import (
     CustomerSubscriptionCancel,
@@ -67,7 +71,10 @@ class SubscriptionsSync(SyncServiceBase):
 
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -89,7 +96,10 @@ class SubscriptionsSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            401: Unauthorized,
+            403: InsufficientScopeError,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(
             response, ListResourceCustomerSubscription, method_errors
@@ -129,7 +139,10 @@ class SubscriptionsSync(SyncServiceBase):
             A generator that yields items of type CustomerSubscription.
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -169,8 +182,11 @@ class SubscriptionsSync(SyncServiceBase):
 
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             ResourceNotFound: Customer subscription was not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -187,8 +203,11 @@ class SubscriptionsSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            401: Unauthorized,
+            403: InsufficientScopeError,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerSubscription, method_errors)
 
@@ -209,9 +228,11 @@ class SubscriptionsSync(SyncServiceBase):
 
 
         Raises:
-            AlreadyCanceledSubscription: Customer subscription is already canceled or will be at the end of the period, or the user lacks billing permissions.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            CustomerPortalSubscriptionsCancel403Error: Customer subscription is already canceled or will be at the end of the period, or the user lacks billing permissions.
             ResourceNotFound: Customer subscription was not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -228,9 +249,11 @@ class SubscriptionsSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
-            403: AlreadyCanceledSubscription,
+            401: Unauthorized,
+            403: CustomerPortalSubscriptionsCancel403Error,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerSubscription, method_errors)
 
@@ -323,11 +346,14 @@ class SubscriptionsSync(SyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             PaymentFailed: Payment required to apply the subscription update.
             CustomerPortalSubscriptionsUpdate403Error: Customer subscription is already canceled or will be at the end of the period, the user lacks billing permissions, or pausing/resuming is not enabled for the organization.
             ResourceNotFound: Customer subscription was not found.
             CustomerPortalSubscriptionsUpdate409Error: The subscription has no payment method to charge, or is not scheduled to be canceled.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -345,11 +371,14 @@ class SubscriptionsSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            401: Unauthorized,
             402: PaymentFailed,
             403: CustomerPortalSubscriptionsUpdate403Error,
             404: ResourceNotFound,
             409: CustomerPortalSubscriptionsUpdate409Error,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerSubscription, method_errors)
 
@@ -386,7 +415,10 @@ class SubscriptionsAsync(AsyncServiceBase):
 
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -408,7 +440,10 @@ class SubscriptionsAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            401: Unauthorized,
+            403: InsufficientScopeError,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(
             response, ListResourceCustomerSubscription, method_errors
@@ -448,7 +483,10 @@ class SubscriptionsAsync(AsyncServiceBase):
             An async generator that yields items of type CustomerSubscription.
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -489,8 +527,11 @@ class SubscriptionsAsync(AsyncServiceBase):
 
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             ResourceNotFound: Customer subscription was not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -507,8 +548,11 @@ class SubscriptionsAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            401: Unauthorized,
+            403: InsufficientScopeError,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerSubscription, method_errors)
 
@@ -529,9 +573,11 @@ class SubscriptionsAsync(AsyncServiceBase):
 
 
         Raises:
-            AlreadyCanceledSubscription: Customer subscription is already canceled or will be at the end of the period, or the user lacks billing permissions.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            CustomerPortalSubscriptionsCancel403Error: Customer subscription is already canceled or will be at the end of the period, or the user lacks billing permissions.
             ResourceNotFound: Customer subscription was not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -548,9 +594,11 @@ class SubscriptionsAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
-            403: AlreadyCanceledSubscription,
+            401: Unauthorized,
+            403: CustomerPortalSubscriptionsCancel403Error,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerSubscription, method_errors)
 
@@ -643,11 +691,14 @@ class SubscriptionsAsync(AsyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
             PaymentFailed: Payment required to apply the subscription update.
             CustomerPortalSubscriptionsUpdate403Error: Customer subscription is already canceled or will be at the end of the period, the user lacks billing permissions, or pausing/resuming is not enabled for the organization.
             ResourceNotFound: Customer subscription was not found.
             CustomerPortalSubscriptionsUpdate409Error: The subscription has no payment method to charge, or is not scheduled to be canceled.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -665,10 +716,13 @@ class SubscriptionsAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            401: Unauthorized,
             402: PaymentFailed,
             403: CustomerPortalSubscriptionsUpdate403Error,
             404: ResourceNotFound,
             409: CustomerPortalSubscriptionsUpdate409Error,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerSubscription, method_errors)

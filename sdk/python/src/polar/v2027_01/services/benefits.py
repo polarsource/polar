@@ -11,9 +11,15 @@ from polar.base import (
     parse_response_none,
 )
 from polar.v2027_01.errors import (
+    BenefitsCreate403Error,
+    BenefitsDelete403Error,
+    Forbidden,
     HTTPValidationError,
-    NotPermitted,
+    InvalidRequestedOrganization,
+    RateLimitExceeded,
+    RequestBodyTooLarge,
     ResourceNotFound,
+    Unauthorized,
 )
 from polar.v2027_01.inputs import (
     BenefitCustomCreate,
@@ -91,7 +97,11 @@ class BenefitsSync(SyncServiceBase):
 
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -119,7 +129,11 @@ class BenefitsSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, ListResourceBenefit, method_errors)
 
@@ -167,7 +181,11 @@ class BenefitsSync(SyncServiceBase):
             A generator that yields items of type Benefit.
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -285,8 +303,12 @@ class BenefitsSync(SyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
-            NotPermitted: Organization benefit limit reached.
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            BenefitsCreate403Error: Organization benefit limit reached.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -302,8 +324,12 @@ class BenefitsSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
-            403: NotPermitted,
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: BenefitsCreate403Error,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, Benefit, method_errors)
 
@@ -326,8 +352,12 @@ class BenefitsSync(SyncServiceBase):
 
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Benefit not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -344,8 +374,12 @@ class BenefitsSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, Benefit, method_errors)
 
@@ -372,9 +406,12 @@ class BenefitsSync(SyncServiceBase):
 
 
         Raises:
-            NotPermitted: This benefit is not deletable.
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            BenefitsDelete403Error: This benefit is not deletable.
             ResourceNotFound: Benefit not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -391,9 +428,12 @@ class BenefitsSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
-            403: NotPermitted,
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: BenefitsDelete403Error,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_none(response, method_errors)
 
@@ -498,8 +538,13 @@ class BenefitsSync(SyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Benefit not found.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -517,8 +562,13 @@ class BenefitsSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             404: ResourceNotFound,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, Benefit, method_errors)
 
@@ -545,8 +595,12 @@ class BenefitsSync(SyncServiceBase):
 
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Benefit not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -566,8 +620,12 @@ class BenefitsSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(
             response, ListResourceBenefitDownloadableFile, method_errors
@@ -599,8 +657,12 @@ class BenefitsSync(SyncServiceBase):
             A generator that yields items of type BenefitDownloadableFile.
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Benefit not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -649,8 +711,12 @@ class BenefitsSync(SyncServiceBase):
 
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Benefit not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -673,8 +739,12 @@ class BenefitsSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, ListResourceBenefitGrant, method_errors)
 
@@ -712,8 +782,12 @@ class BenefitsSync(SyncServiceBase):
             A generator that yields items of type BenefitGrant.
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Benefit not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -777,7 +851,11 @@ class BenefitsAsync(AsyncServiceBase):
 
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -805,7 +883,11 @@ class BenefitsAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, ListResourceBenefit, method_errors)
 
@@ -853,7 +935,11 @@ class BenefitsAsync(AsyncServiceBase):
             An async generator that yields items of type Benefit.
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -972,8 +1058,12 @@ class BenefitsAsync(AsyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
-            NotPermitted: Organization benefit limit reached.
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            BenefitsCreate403Error: Organization benefit limit reached.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -989,8 +1079,12 @@ class BenefitsAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
-            403: NotPermitted,
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: BenefitsCreate403Error,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, Benefit, method_errors)
 
@@ -1013,8 +1107,12 @@ class BenefitsAsync(AsyncServiceBase):
 
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Benefit not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -1031,8 +1129,12 @@ class BenefitsAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, Benefit, method_errors)
 
@@ -1059,9 +1161,12 @@ class BenefitsAsync(AsyncServiceBase):
 
 
         Raises:
-            NotPermitted: This benefit is not deletable.
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            BenefitsDelete403Error: This benefit is not deletable.
             ResourceNotFound: Benefit not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -1078,9 +1183,12 @@ class BenefitsAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
-            403: NotPermitted,
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: BenefitsDelete403Error,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_none(response, method_errors)
 
@@ -1185,8 +1293,13 @@ class BenefitsAsync(AsyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Benefit not found.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -1204,8 +1317,13 @@ class BenefitsAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             404: ResourceNotFound,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, Benefit, method_errors)
 
@@ -1232,8 +1350,12 @@ class BenefitsAsync(AsyncServiceBase):
 
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Benefit not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -1253,8 +1375,12 @@ class BenefitsAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(
             response, ListResourceBenefitDownloadableFile, method_errors
@@ -1286,8 +1412,12 @@ class BenefitsAsync(AsyncServiceBase):
             An async generator that yields items of type BenefitDownloadableFile.
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Benefit not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -1337,8 +1467,12 @@ class BenefitsAsync(AsyncServiceBase):
 
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Benefit not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -1361,8 +1495,12 @@ class BenefitsAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, ListResourceBenefitGrant, method_errors)
 
@@ -1400,8 +1538,12 @@ class BenefitsAsync(AsyncServiceBase):
             An async generator that yields items of type BenefitGrant.
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Benefit not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.

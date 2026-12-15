@@ -9,7 +9,6 @@ import type {
 } from "../models";
 
 import {
-  CustomerSeatsAssignSeat400Error,
   CustomerSeatsAssignSeat401Error,
   CustomerSeatsAssignSeat403Error,
   CustomerSeatsAssignSeat404Error,
@@ -21,7 +20,6 @@ import {
   CustomerSeatsListSeats401Error,
   CustomerSeatsListSeats403Error,
   CustomerSeatsListSeats404Error,
-  CustomerSeatsResendInvitation400Error,
   CustomerSeatsResendInvitation401Error,
   CustomerSeatsResendInvitation403Error,
   CustomerSeatsResendInvitation404Error,
@@ -29,6 +27,9 @@ import {
   CustomerSeatsRevokeSeat403Error,
   CustomerSeatsRevokeSeat404Error,
   HTTPValidationError,
+  InvalidRequestedOrganization,
+  RateLimitExceeded,
+  RequestBodyTooLarge,
 } from "../errors";
 
 export const listSeatsCustomerSeats = (client: ClientBase) => {
@@ -43,10 +44,12 @@ export const listSeatsCustomerSeats = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
    * @throws {CustomerSeatsListSeats401Error} Authentication required
    * @throws {CustomerSeatsListSeats403Error} Not permitted
    * @throws {CustomerSeatsListSeats404Error} Subscription or order not found
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -69,10 +72,12 @@ export const listSeatsCustomerSeats = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<SeatsList>(response, "json", {
+      400: InvalidRequestedOrganization,
       401: CustomerSeatsListSeats401Error,
       403: CustomerSeatsListSeats403Error,
       404: CustomerSeatsListSeats404Error,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -88,11 +93,13 @@ export const assignSeatCustomerSeats = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
-   * @throws {CustomerSeatsAssignSeat400Error} No available seats or customer already has a seat
+   * @throws {InvalidRequestedOrganization} No available seats or customer already has a seat
    * @throws {CustomerSeatsAssignSeat401Error} Authentication required
    * @throws {CustomerSeatsAssignSeat403Error} Not permitted
    * @throws {CustomerSeatsAssignSeat404Error} Subscription, order, or customer not found
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (body: SeatAssign, requestOptions?: RequestOptions): Promise<CustomerSeat> => {
     const pathParams = {};
@@ -106,11 +113,13 @@ export const assignSeatCustomerSeats = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<CustomerSeat>(response, "json", {
-      400: CustomerSeatsAssignSeat400Error,
+      400: InvalidRequestedOrganization,
       401: CustomerSeatsAssignSeat401Error,
       403: CustomerSeatsAssignSeat403Error,
       404: CustomerSeatsAssignSeat404Error,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -126,10 +135,12 @@ export const revokeSeatCustomerSeats = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
    * @throws {CustomerSeatsRevokeSeat401Error} Authentication required
    * @throws {CustomerSeatsRevokeSeat403Error} Not permitted
    * @throws {CustomerSeatsRevokeSeat404Error} Seat not found
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (seat_id: string, requestOptions?: RequestOptions): Promise<CustomerSeat> => {
     const pathParams = {
@@ -145,10 +156,12 @@ export const revokeSeatCustomerSeats = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<CustomerSeat>(response, "json", {
+      400: InvalidRequestedOrganization,
       401: CustomerSeatsRevokeSeat401Error,
       403: CustomerSeatsRevokeSeat403Error,
       404: CustomerSeatsRevokeSeat404Error,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -164,11 +177,12 @@ export const resendInvitationCustomerSeats = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
-   * @throws {CustomerSeatsResendInvitation400Error} Seat is not pending or already claimed
+   * @throws {InvalidRequestedOrganization} Seat is not pending or already claimed
    * @throws {CustomerSeatsResendInvitation401Error} Authentication required
    * @throws {CustomerSeatsResendInvitation403Error} Not permitted
    * @throws {CustomerSeatsResendInvitation404Error} Seat not found
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (seat_id: string, requestOptions?: RequestOptions): Promise<CustomerSeat> => {
     const pathParams = {
@@ -184,11 +198,12 @@ export const resendInvitationCustomerSeats = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<CustomerSeat>(response, "json", {
-      400: CustomerSeatsResendInvitation400Error,
+      400: InvalidRequestedOrganization,
       401: CustomerSeatsResendInvitation401Error,
       403: CustomerSeatsResendInvitation403Error,
       404: CustomerSeatsResendInvitation404Error,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -206,6 +221,7 @@ export const getClaimInfoCustomerSeats = (client: ClientBase) => {
    * @throws {CustomerSeatsGetClaimInfo403Error} Seat-based pricing not enabled for organization
    * @throws {CustomerSeatsGetClaimInfo404Error} Seat not found
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     invitation_token: string,
@@ -228,6 +244,7 @@ export const getClaimInfoCustomerSeats = (client: ClientBase) => {
       403: CustomerSeatsGetClaimInfo403Error,
       404: CustomerSeatsGetClaimInfo404Error,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -243,7 +260,9 @@ export const claimSeatCustomerSeats = (client: ClientBase) => {
    * @throws {PolarServerError} When the server returns a 5xx error
    * @throws {CustomerSeatsClaimSeat400Error} Invalid, expired, or already claimed token
    * @throws {CustomerSeatsClaimSeat403Error} Seat-based pricing not enabled for organization
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     body: SeatClaim,
@@ -262,7 +281,9 @@ export const claimSeatCustomerSeats = (client: ClientBase) => {
     return client.parseResponse<CustomerSeatClaimResponse>(response, "json", {
       400: CustomerSeatsClaimSeat400Error,
       403: CustomerSeatsClaimSeat403Error,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };

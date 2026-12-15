@@ -11,6 +11,9 @@ from polar_sdk.base import (
 )
 from polar_sdk.v2027_01.errors import (
     HTTPValidationError,
+    InsufficientScopeError,
+    RateLimitExceeded,
+    Unauthorized,
 )
 from polar_sdk.v2027_01.outputs import (
     DownloadableRead,
@@ -40,7 +43,10 @@ class DownloadablesSync(SyncServiceBase):
 
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -59,7 +65,10 @@ class DownloadablesSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            401: Unauthorized,
+            403: InsufficientScopeError,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(
             response, ListResourceDownloadableRead, method_errors
@@ -89,7 +98,10 @@ class DownloadablesSync(SyncServiceBase):
             A generator that yields items of type DownloadableRead.
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -130,7 +142,10 @@ class DownloadablesAsync(AsyncServiceBase):
 
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -149,7 +164,10 @@ class DownloadablesAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            401: Unauthorized,
+            403: InsufficientScopeError,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(
             response, ListResourceDownloadableRead, method_errors
@@ -179,7 +197,10 @@ class DownloadablesAsync(AsyncServiceBase):
             An async generator that yields items of type DownloadableRead.
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.

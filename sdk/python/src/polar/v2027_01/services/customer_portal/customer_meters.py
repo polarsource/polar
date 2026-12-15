@@ -11,7 +11,10 @@ from polar.base import (
 )
 from polar.v2027_01.errors import (
     HTTPValidationError,
+    InsufficientScopeError,
+    RateLimitExceeded,
     ResourceNotFound,
+    Unauthorized,
 )
 from polar.v2027_01.literals import (
     CustomerCustomerMeterSortProperty,
@@ -52,7 +55,10 @@ class CustomerMetersSync(SyncServiceBase):
 
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -73,7 +79,10 @@ class CustomerMetersSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            401: Unauthorized,
+            403: InsufficientScopeError,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(
             response, ListResourceCustomerCustomerMeter, method_errors
@@ -111,7 +120,10 @@ class CustomerMetersSync(SyncServiceBase):
             A generator that yields items of type CustomerCustomerMeter.
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -150,8 +162,11 @@ class CustomerMetersSync(SyncServiceBase):
 
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             ResourceNotFound: Customer meter not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -168,8 +183,11 @@ class CustomerMetersSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            401: Unauthorized,
+            403: InsufficientScopeError,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerCustomerMeter, method_errors)
 
@@ -204,7 +222,10 @@ class CustomerMetersAsync(AsyncServiceBase):
 
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -225,7 +246,10 @@ class CustomerMetersAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            401: Unauthorized,
+            403: InsufficientScopeError,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(
             response, ListResourceCustomerCustomerMeter, method_errors
@@ -263,7 +287,10 @@ class CustomerMetersAsync(AsyncServiceBase):
             An async generator that yields items of type CustomerCustomerMeter.
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -303,8 +330,11 @@ class CustomerMetersAsync(AsyncServiceBase):
 
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             ResourceNotFound: Customer meter not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -321,7 +351,10 @@ class CustomerMetersAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            401: Unauthorized,
+            403: InsufficientScopeError,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerCustomerMeter, method_errors)

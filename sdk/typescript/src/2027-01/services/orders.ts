@@ -19,14 +19,19 @@ import type {
 } from "../models";
 
 import {
+  Forbidden,
   HTTPValidationError,
+  InvalidRequestedOrganization,
   MissingInvoiceBillingDetails,
-  OffSessionChargesNotEnabled,
   OrderNotDraft,
   OrderNotEligibleForInvoice,
+  OrdersCreate403Error,
   OrdersFinalize402Error,
   OrdersFinalize403Error,
+  RateLimitExceeded,
+  RequestBodyTooLarge,
   ResourceNotFound,
+  Unauthorized,
 } from "../errors";
 
 export const listOrders = <R extends References = NoConfig>(client: ClientBase) => {
@@ -41,7 +46,11 @@ export const listOrders = <R extends References = NoConfig>(client: ClientBase) 
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -91,7 +100,11 @@ export const listOrders = <R extends References = NoConfig>(client: ClientBase) 
     const request = client.buildRequest("GET", "/v1/orders/", pathParams, queryParams, undefined);
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<ListResourceOrder>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -106,7 +119,11 @@ export const listOrders = <R extends References = NoConfig>(client: ClientBase) 
  * @throws {PolarNetworkError} When a network error occurs
  * @throws {PolarRateLimitError} When the rate limit is exceeded
  * @throws {PolarServerError} When the server returns a 5xx error
+ * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+ * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+ * @throws {Forbidden} The access token doesn't grant access to this operation.
  * @throws {HTTPValidationError} Validation Error
+ * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListOrders = <R extends References = NoConfig>(client: ClientBase) => {
   return async function* (
@@ -170,8 +187,12 @@ export const createOrders = <R extends References = NoConfig>(client: ClientBase
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
-   * @throws {OffSessionChargesNotEnabled} Off-session charges are not enabled for this organization.
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {OrdersCreate403Error} Off-session charges are not enabled for this organization.
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     body:
@@ -186,8 +207,12 @@ export const createOrders = <R extends References = NoConfig>(client: ClientBase
     const request = client.buildRequest("POST", "/v1/orders/", pathParams, queryParams, body);
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<Order>(response, "json", {
-      403: OffSessionChargesNotEnabled,
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: OrdersCreate403Error,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -203,7 +228,11 @@ export const exportOrders = <R extends References = NoConfig>(client: ClientBase
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -241,7 +270,11 @@ export const exportOrders = <R extends References = NoConfig>(client: ClientBase
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<string>(response, "text", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -257,8 +290,12 @@ export const getOrders = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Order not found.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<Order> => {
     const pathParams = {
@@ -274,8 +311,12 @@ export const getOrders = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<Order>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -292,8 +333,13 @@ export const updateOrders = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Order not found.
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, body: OrderUpdate, requestOptions?: RequestOptions): Promise<Order> => {
     const pathParams = {
@@ -303,8 +349,13 @@ export const updateOrders = (client: ClientBase) => {
     const request = client.buildRequest("PATCH", "/v1/orders/{id}", pathParams, queryParams, body);
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<Order>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
       404: ResourceNotFound,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -332,11 +383,15 @@ export const finalizeOrders = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
    * @throws {OrdersFinalize402Error} The charge failed, or requires customer authentication (e.g. a 3DS challenge) that can't be completed off-session.
    * @throws {OrdersFinalize403Error} Off-session charges are not enabled for this organization, or its account can't currently accept payments.
    * @throws {ResourceNotFound} Order not found.
    * @throws {OrderNotDraft} The order is not in `draft` status.
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -356,11 +411,15 @@ export const finalizeOrders = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<Order>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
       402: OrdersFinalize402Error,
       403: OrdersFinalize403Error,
       404: ResourceNotFound,
       412: OrderNotDraft,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -376,8 +435,12 @@ export const invoiceOrders = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Order not found.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<OrderInvoice> => {
     const pathParams = {
@@ -393,8 +456,12 @@ export const invoiceOrders = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<OrderInvoice>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -410,9 +477,13 @@ export const generateInvoiceOrders = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Order not found.
    * @throws {OrderNotEligibleForInvoice} Order is not eligible for invoice generation (invalid status).
    * @throws {MissingInvoiceBillingDetails} Order is missing billing name or address.
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<unknown> => {
     const pathParams = {
@@ -428,9 +499,13 @@ export const generateInvoiceOrders = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<unknown>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
       404: ResourceNotFound,
       409: OrderNotEligibleForInvoice,
       422: MissingInvoiceBillingDetails,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -446,8 +521,12 @@ export const receiptOrders = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Order not found.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<OrderReceipt> => {
     const pathParams = {
@@ -463,8 +542,12 @@ export const receiptOrders = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<OrderReceipt>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };

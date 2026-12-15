@@ -15,7 +15,10 @@ import type {
 import {
   BadRequest,
   HTTPValidationError,
+  InsufficientScopeError,
   NotPermitted,
+  RateLimitExceeded,
+  RequestBodyTooLarge,
   ResourceNotFound,
   RotateNotPermitted,
   Unauthorized,
@@ -31,9 +34,11 @@ export const listLicenseKeys = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
-   * @throws {Unauthorized} Not authorized to manage license key.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} License key not found.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -59,8 +64,10 @@ export const listLicenseKeys = (client: ClientBase) => {
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<ListResourceLicenseKeyRead>(response, "json", {
       401: Unauthorized,
+      403: InsufficientScopeError,
       404: ResourceNotFound,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -73,9 +80,11 @@ export const listLicenseKeys = (client: ClientBase) => {
  * @throws {PolarNetworkError} When a network error occurs
  * @throws {PolarRateLimitError} When the rate limit is exceeded
  * @throws {PolarServerError} When the server returns a 5xx error
- * @throws {Unauthorized} Not authorized to manage license key.
+ * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+ * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
  * @throws {ResourceNotFound} License key not found.
  * @throws {HTTPValidationError} Validation Error
+ * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListLicenseKeys = (client: ClientBase) => {
   return async function* (
@@ -115,8 +124,11 @@ export const getLicenseKeys = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} License key not found.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -135,8 +147,11 @@ export const getLicenseKeys = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<LicenseKeyWithActivations>(response, "json", {
+      401: Unauthorized,
+      403: InsufficientScopeError,
       404: ResourceNotFound,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -157,9 +172,11 @@ export const rotateLicenseKeys = (client: ClientBase) => {
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
    * @throws {RotateNotPermitted} License key cannot be rotated in its current status. Allowed statuses: disabled, granted.
-   * @throws {Unauthorized} Not authorized to manage license key.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} License key not found.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<RotatedLicenseKey> => {
     const pathParams = {
@@ -177,8 +194,10 @@ export const rotateLicenseKeys = (client: ClientBase) => {
     return client.parseResponse<RotatedLicenseKey>(response, "json", {
       400: RotateNotPermitted,
       401: Unauthorized,
+      403: InsufficientScopeError,
       404: ResourceNotFound,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -199,7 +218,9 @@ export const validateLicenseKeys = <R extends References = NoConfig>(client: Cli
    * @throws {PolarServerError} When the server returns a 5xx error
    * @throws {BadRequest} The requested usage increment exceeds the license key's remaining usage allowance.
    * @throws {ResourceNotFound} License key not found, revoked, disabled, or expired, or the supplied activation is missing or does not match, or the conditions, benefit, or customer do not match.
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     body: LicenseKeyValidate<R>,
@@ -218,7 +239,9 @@ export const validateLicenseKeys = <R extends References = NoConfig>(client: Cli
     return client.parseResponse<ValidatedLicenseKey>(response, "json", {
       400: BadRequest,
       404: ResourceNotFound,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -239,7 +262,9 @@ export const activateLicenseKeys = (client: ClientBase) => {
    * @throws {PolarServerError} When the server returns a 5xx error
    * @throws {NotPermitted} License key is revoked, disabled, or expired, does not support activations, or has reached its activation limit. Use /validate for licenses without activations.
    * @throws {ResourceNotFound} License key not found.
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     body: LicenseKeyActivate,
@@ -258,7 +283,9 @@ export const activateLicenseKeys = (client: ClientBase) => {
     return client.parseResponse<LicenseKeyActivationCreated>(response, "json", {
       403: NotPermitted,
       404: ResourceNotFound,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -278,7 +305,9 @@ export const deactivateLicenseKeys = (client: ClientBase) => {
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
    * @throws {ResourceNotFound} License key or activation not found, or activation does not belong to the license key.
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (body: LicenseKeyDeactivate, requestOptions?: RequestOptions): Promise<void> => {
     const pathParams = {};
@@ -293,7 +322,9 @@ export const deactivateLicenseKeys = (client: ClientBase) => {
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<void>(response, "none", {
       404: ResourceNotFound,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };

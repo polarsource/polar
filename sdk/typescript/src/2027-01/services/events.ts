@@ -13,7 +13,16 @@ import type {
   MetadataQuery,
 } from "../models";
 
-import { HTTPValidationError, NotPermitted, ResourceNotFound } from "../errors";
+import {
+  EventsIngest403Error,
+  Forbidden,
+  HTTPValidationError,
+  InvalidRequestedOrganization,
+  RateLimitExceeded,
+  RequestBodyTooLarge,
+  ResourceNotFound,
+  Unauthorized,
+} from "../errors";
 
 export const listEvents = (client: ClientBase) => {
   /**
@@ -27,7 +36,11 @@ export const listEvents = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -75,7 +88,11 @@ export const listEvents = (client: ClientBase) => {
       response,
       "json",
       {
+        400: InvalidRequestedOrganization,
+        401: Unauthorized,
+        403: Forbidden,
         422: HTTPValidationError,
+        429: RateLimitExceeded,
       },
     );
   };
@@ -92,7 +109,11 @@ export const listNamesEvents = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -127,7 +148,11 @@ export const listNamesEvents = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<ListResourceEventName>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -142,7 +167,11 @@ export const listNamesEvents = (client: ClientBase) => {
  * @throws {PolarNetworkError} When a network error occurs
  * @throws {PolarRateLimitError} When the rate limit is exceeded
  * @throws {PolarServerError} When the server returns a 5xx error
+ * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+ * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+ * @throws {Forbidden} The access token doesn't grant access to this operation.
  * @throws {HTTPValidationError} Validation Error
+ * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListNamesEvents = (client: ClientBase) => {
   return async function* (
@@ -187,8 +216,12 @@ export const getEvents = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Event not found.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<Event> => {
     const pathParams = {
@@ -204,8 +237,12 @@ export const getEvents = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<Event>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -221,8 +258,12 @@ export const ingestEvents = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
-   * @throws {NotPermitted} Forbidden
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {EventsIngest403Error} Forbidden
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     body: EventsIngest,
@@ -233,8 +274,12 @@ export const ingestEvents = (client: ClientBase) => {
     const request = client.buildRequest("POST", "/v1/events/ingest", pathParams, queryParams, body);
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<EventsIngestResponse>(response, "json", {
-      403: NotPermitted,
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: EventsIngest403Error,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };

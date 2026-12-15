@@ -7,7 +7,15 @@ import type {
   ListResourceCustomerBenefitGrant,
 } from "../../models";
 
-import { HTTPValidationError, NotPermitted, ResourceNotFound } from "../../errors";
+import {
+  CustomerPortalBenefitGrantsUpdate403Error,
+  HTTPValidationError,
+  InsufficientScopeError,
+  RateLimitExceeded,
+  RequestBodyTooLarge,
+  ResourceNotFound,
+  Unauthorized,
+} from "../../errors";
 
 export const listBenefitGrants = (client: ClientBase) => {
   /**
@@ -21,7 +29,10 @@ export const listBenefitGrants = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -60,7 +71,10 @@ export const listBenefitGrants = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<ListResourceCustomerBenefitGrant>(response, "json", {
+      401: Unauthorized,
+      403: InsufficientScopeError,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -75,7 +89,10 @@ export const listBenefitGrants = (client: ClientBase) => {
  * @throws {PolarNetworkError} When a network error occurs
  * @throws {PolarRateLimitError} When the rate limit is exceeded
  * @throws {PolarServerError} When the server returns a 5xx error
+ * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+ * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
  * @throws {HTTPValidationError} Validation Error
+ * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListBenefitGrants = (client: ClientBase) => {
   return async function* (
@@ -122,8 +139,11 @@ export const getBenefitGrants = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Benefit grant not found.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<CustomerBenefitGrant> => {
     const pathParams = {
@@ -139,8 +159,11 @@ export const getBenefitGrants = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<CustomerBenefitGrant>(response, "json", {
+      401: Unauthorized,
+      403: InsufficientScopeError,
       404: ResourceNotFound,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -157,9 +180,12 @@ export const updateBenefitGrants = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
-   * @throws {NotPermitted} The benefit grant is revoked and cannot be updated.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {CustomerPortalBenefitGrantsUpdate403Error} The benefit grant is revoked and cannot be updated.
    * @throws {ResourceNotFound} Benefit grant not found.
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -179,9 +205,12 @@ export const updateBenefitGrants = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<CustomerBenefitGrant>(response, "json", {
-      403: NotPermitted,
+      401: Unauthorized,
+      403: CustomerPortalBenefitGrantsUpdate403Error,
       404: ResourceNotFound,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };

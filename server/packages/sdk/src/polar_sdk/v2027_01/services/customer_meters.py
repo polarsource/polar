@@ -11,10 +11,16 @@ from polar_sdk.base import (
 )
 from polar_sdk.v2027_01.errors import (
     CustomerMeterCreditNotReversible,
+    CustomerMetersCredits403Error,
     CustomerMetersCredits409Error,
+    CustomerMetersReverseCredit403Error,
+    Forbidden,
     HTTPValidationError,
-    NotPermitted,
+    InvalidRequestedOrganization,
+    RateLimitExceeded,
+    RequestBodyTooLarge,
     ResourceNotFound,
+    Unauthorized,
 )
 from polar_sdk.v2027_01.inputs import (
     CustomerMeterCreditsExternalIDCreate,
@@ -64,7 +70,11 @@ class CustomerMetersSync(SyncServiceBase):
 
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -88,7 +98,11 @@ class CustomerMetersSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, ListResourceCustomerMeter, method_errors)
 
@@ -128,7 +142,11 @@ class CustomerMetersSync(SyncServiceBase):
             A generator that yields items of type CustomerMeter.
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -170,8 +188,12 @@ class CustomerMetersSync(SyncServiceBase):
 
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Customer meter not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -188,8 +210,12 @@ class CustomerMetersSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerMeter, method_errors)
 
@@ -234,9 +260,13 @@ class CustomerMetersSync(SyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
-            NotPermitted: You don't have permission to manage customers.
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            CustomerMetersCredits403Error: You don't have permission to manage customers.
             CustomerMetersCredits409Error: The external_id is already used by a different event, or the external customer ID matches customers in several accessible organizations.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -252,9 +282,13 @@ class CustomerMetersSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
-            403: NotPermitted,
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: CustomerMetersCredits403Error,
             409: CustomerMetersCredits409Error,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, MeterCreditEvent, method_errors)
 
@@ -281,10 +315,13 @@ class CustomerMetersSync(SyncServiceBase):
 
 
         Raises:
-            NotPermitted: You don't have permission to manage customers.
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            CustomerMetersReverseCredit403Error: You don't have permission to manage customers.
             ResourceNotFound: Manual credit not found.
             CustomerMeterCreditNotReversible: The credit can't be reversed, or the customer meter is being updated: retry shortly.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -301,10 +338,13 @@ class CustomerMetersSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
-            403: NotPermitted,
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: CustomerMetersReverseCredit403Error,
             404: ResourceNotFound,
             409: CustomerMeterCreditNotReversible,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, MeterCreditEvent, method_errors)
 
@@ -343,7 +383,11 @@ class CustomerMetersAsync(AsyncServiceBase):
 
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -367,7 +411,11 @@ class CustomerMetersAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, ListResourceCustomerMeter, method_errors)
 
@@ -407,7 +455,11 @@ class CustomerMetersAsync(AsyncServiceBase):
             An async generator that yields items of type CustomerMeter.
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -450,8 +502,12 @@ class CustomerMetersAsync(AsyncServiceBase):
 
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Customer meter not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -468,8 +524,12 @@ class CustomerMetersAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerMeter, method_errors)
 
@@ -514,9 +574,13 @@ class CustomerMetersAsync(AsyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
-            NotPermitted: You don't have permission to manage customers.
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            CustomerMetersCredits403Error: You don't have permission to manage customers.
             CustomerMetersCredits409Error: The external_id is already used by a different event, or the external customer ID matches customers in several accessible organizations.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -532,9 +596,13 @@ class CustomerMetersAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
-            403: NotPermitted,
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: CustomerMetersCredits403Error,
             409: CustomerMetersCredits409Error,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, MeterCreditEvent, method_errors)
 
@@ -561,10 +629,13 @@ class CustomerMetersAsync(AsyncServiceBase):
 
 
         Raises:
-            NotPermitted: You don't have permission to manage customers.
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            CustomerMetersReverseCredit403Error: You don't have permission to manage customers.
             ResourceNotFound: Manual credit not found.
             CustomerMeterCreditNotReversible: The credit can't be reversed, or the customer meter is being updated: retry shortly.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -581,9 +652,12 @@ class CustomerMetersAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
-            403: NotPermitted,
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: CustomerMetersReverseCredit403Error,
             404: ResourceNotFound,
             409: CustomerMeterCreditNotReversible,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, MeterCreditEvent, method_errors)

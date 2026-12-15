@@ -12,9 +12,15 @@ from polar_sdk.base import (
 )
 from polar_sdk.v2027_01.errors import (
     AmbiguousExternalCustomerID,
+    CustomersMembersCreate403Error,
+    CustomersMembersCreateExternal403Error,
+    Forbidden,
     HTTPValidationError,
-    NotPermitted,
+    InvalidRequestedOrganization,
+    RateLimitExceeded,
+    RequestBodyTooLarge,
     ResourceNotFound,
+    Unauthorized,
 )
 from polar_sdk.v2027_01.inputs import (
     MemberCreateFromCustomer,
@@ -58,8 +64,12 @@ class MembersSync(SyncServiceBase):
 
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Customer not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -81,8 +91,12 @@ class MembersSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, ListResourceMember, method_errors)
 
@@ -116,8 +130,12 @@ class MembersSync(SyncServiceBase):
             A generator that yields items of type Member.
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Customer not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -161,9 +179,13 @@ class MembersSync(SyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
-            NotPermitted: Not permitted to add members.
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            CustomersMembersCreate403Error: Not permitted to add members.
             ResourceNotFound: Customer not found.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -181,9 +203,13 @@ class MembersSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
-            403: NotPermitted,
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: CustomersMembersCreate403Error,
             404: ResourceNotFound,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, Member, method_errors)
 
@@ -214,9 +240,13 @@ class MembersSync(SyncServiceBase):
 
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Customer not found.
             AmbiguousExternalCustomerID: The external customer ID matches customers in several accessible organizations.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -238,9 +268,13 @@ class MembersSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             404: ResourceNotFound,
             409: AmbiguousExternalCustomerID,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, ListResourceMember, method_errors)
 
@@ -274,9 +308,13 @@ class MembersSync(SyncServiceBase):
             A generator that yields items of type Member.
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Customer not found.
             AmbiguousExternalCustomerID: The external customer ID matches customers in several accessible organizations.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -317,10 +355,14 @@ class MembersSync(SyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
-            NotPermitted: Not permitted to add members.
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            CustomersMembersCreateExternal403Error: Not permitted to add members.
             ResourceNotFound: Customer not found.
             AmbiguousExternalCustomerID: The external customer ID matches customers in several accessible organizations.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -338,10 +380,14 @@ class MembersSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
-            403: NotPermitted,
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: CustomersMembersCreateExternal403Error,
             404: ResourceNotFound,
             409: AmbiguousExternalCustomerID,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, Member, method_errors)
 
@@ -366,8 +412,12 @@ class MembersSync(SyncServiceBase):
 
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Member not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -385,8 +435,12 @@ class MembersSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, Member, method_errors)
 
@@ -411,8 +465,12 @@ class MembersSync(SyncServiceBase):
 
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Member not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -430,8 +488,12 @@ class MembersSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_none(response, method_errors)
 
@@ -460,8 +522,13 @@ class MembersSync(SyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Member not found.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -480,8 +547,13 @@ class MembersSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             404: ResourceNotFound,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, Member, method_errors)
 
@@ -506,9 +578,13 @@ class MembersSync(SyncServiceBase):
 
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Member not found.
             AmbiguousExternalCustomerID: The external customer ID matches customers in several accessible organizations.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -526,9 +602,13 @@ class MembersSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             404: ResourceNotFound,
             409: AmbiguousExternalCustomerID,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, Member, method_errors)
 
@@ -553,9 +633,13 @@ class MembersSync(SyncServiceBase):
 
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Member not found.
             AmbiguousExternalCustomerID: The external customer ID matches customers in several accessible organizations.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -573,9 +657,13 @@ class MembersSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             404: ResourceNotFound,
             409: AmbiguousExternalCustomerID,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_none(response, method_errors)
 
@@ -602,9 +690,14 @@ class MembersSync(SyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Member not found.
             AmbiguousExternalCustomerID: The external customer ID matches customers in several accessible organizations.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -623,9 +716,14 @@ class MembersSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             404: ResourceNotFound,
             409: AmbiguousExternalCustomerID,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, Member, method_errors)
 
@@ -658,8 +756,12 @@ class MembersAsync(AsyncServiceBase):
 
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Customer not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -681,8 +783,12 @@ class MembersAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, ListResourceMember, method_errors)
 
@@ -716,8 +822,12 @@ class MembersAsync(AsyncServiceBase):
             An async generator that yields items of type Member.
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Customer not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -762,9 +872,13 @@ class MembersAsync(AsyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
-            NotPermitted: Not permitted to add members.
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            CustomersMembersCreate403Error: Not permitted to add members.
             ResourceNotFound: Customer not found.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -782,9 +896,13 @@ class MembersAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
-            403: NotPermitted,
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: CustomersMembersCreate403Error,
             404: ResourceNotFound,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, Member, method_errors)
 
@@ -815,9 +933,13 @@ class MembersAsync(AsyncServiceBase):
 
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Customer not found.
             AmbiguousExternalCustomerID: The external customer ID matches customers in several accessible organizations.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -839,9 +961,13 @@ class MembersAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             404: ResourceNotFound,
             409: AmbiguousExternalCustomerID,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, ListResourceMember, method_errors)
 
@@ -875,9 +1001,13 @@ class MembersAsync(AsyncServiceBase):
             An async generator that yields items of type Member.
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Customer not found.
             AmbiguousExternalCustomerID: The external customer ID matches customers in several accessible organizations.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -919,10 +1049,14 @@ class MembersAsync(AsyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
-            NotPermitted: Not permitted to add members.
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            CustomersMembersCreateExternal403Error: Not permitted to add members.
             ResourceNotFound: Customer not found.
             AmbiguousExternalCustomerID: The external customer ID matches customers in several accessible organizations.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -940,10 +1074,14 @@ class MembersAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
-            403: NotPermitted,
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: CustomersMembersCreateExternal403Error,
             404: ResourceNotFound,
             409: AmbiguousExternalCustomerID,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, Member, method_errors)
 
@@ -968,8 +1106,12 @@ class MembersAsync(AsyncServiceBase):
 
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Member not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -987,8 +1129,12 @@ class MembersAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, Member, method_errors)
 
@@ -1013,8 +1159,12 @@ class MembersAsync(AsyncServiceBase):
 
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Member not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -1032,8 +1182,12 @@ class MembersAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_none(response, method_errors)
 
@@ -1062,8 +1216,13 @@ class MembersAsync(AsyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Member not found.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -1082,8 +1241,13 @@ class MembersAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             404: ResourceNotFound,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, Member, method_errors)
 
@@ -1108,9 +1272,13 @@ class MembersAsync(AsyncServiceBase):
 
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Member not found.
             AmbiguousExternalCustomerID: The external customer ID matches customers in several accessible organizations.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -1128,9 +1296,13 @@ class MembersAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             404: ResourceNotFound,
             409: AmbiguousExternalCustomerID,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, Member, method_errors)
 
@@ -1155,9 +1327,13 @@ class MembersAsync(AsyncServiceBase):
 
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Member not found.
             AmbiguousExternalCustomerID: The external customer ID matches customers in several accessible organizations.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -1175,9 +1351,13 @@ class MembersAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             404: ResourceNotFound,
             409: AmbiguousExternalCustomerID,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_none(response, method_errors)
 
@@ -1204,9 +1384,14 @@ class MembersAsync(AsyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             ResourceNotFound: Member not found.
             AmbiguousExternalCustomerID: The external customer ID matches customers in several accessible organizations.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -1225,8 +1410,13 @@ class MembersAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             404: ResourceNotFound,
             409: AmbiguousExternalCustomerID,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, Member, method_errors)

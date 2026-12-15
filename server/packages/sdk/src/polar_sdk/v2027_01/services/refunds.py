@@ -10,9 +10,14 @@ from polar_sdk.base import (
     parse_response_json,
 )
 from polar_sdk.v2027_01.errors import (
+    Forbidden,
     HTTPValidationError,
-    RefundedAlready,
+    InvalidRequestedOrganization,
+    RateLimitExceeded,
     RefundPaymentAlreadyRefundedByStripe,
+    RefundsCreate403Error,
+    RequestBodyTooLarge,
+    Unauthorized,
 )
 from polar_sdk.v2027_01.inputs import (
     RefundCreate,
@@ -64,7 +69,11 @@ class RefundsSync(SyncServiceBase):
 
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -90,7 +99,11 @@ class RefundsSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, ListResourceRefund, method_errors)
 
@@ -134,7 +147,11 @@ class RefundsSync(SyncServiceBase):
             A generator that yields items of type Refund.
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -178,9 +195,13 @@ class RefundsSync(SyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
-            RefundedAlready: Order is already fully refunded.
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            RefundsCreate403Error: Order is already fully refunded.
             RefundPaymentAlreadyRefundedByStripe: Stripe already refunded the payment at its own expense.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -196,9 +217,13 @@ class RefundsSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
-            403: RefundedAlready,
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: RefundsCreate403Error,
             409: RefundPaymentAlreadyRefundedByStripe,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, Refund, method_errors)
 
@@ -241,7 +266,11 @@ class RefundsAsync(AsyncServiceBase):
 
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -267,7 +296,11 @@ class RefundsAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: Forbidden,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, ListResourceRefund, method_errors)
 
@@ -311,7 +344,11 @@ class RefundsAsync(AsyncServiceBase):
             An async generator that yields items of type Refund.
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            Forbidden: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -356,9 +393,13 @@ class RefundsAsync(AsyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
-            RefundedAlready: Order is already fully refunded.
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            RefundsCreate403Error: Order is already fully refunded.
             RefundPaymentAlreadyRefundedByStripe: Stripe already refunded the payment at its own expense.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -374,8 +415,12 @@ class RefundsAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
-            403: RefundedAlready,
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: RefundsCreate403Error,
             409: RefundPaymentAlreadyRefundedByStripe,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, Refund, method_errors)

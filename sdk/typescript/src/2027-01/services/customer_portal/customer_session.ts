@@ -1,6 +1,8 @@
 import type { ClientBase, RequestOptions } from "../../../base";
 import type { CustomerCustomerSession, PortalAuthenticatedUser } from "../../models";
 
+import { InsufficientScopeError, RateLimitExceeded, Unauthorized } from "../../errors";
+
 export const introspectCustomerSession = (client: ClientBase) => {
   /**
    * Introspect the current session and return its information.
@@ -12,6 +14,9 @@ export const introspectCustomerSession = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (requestOptions?: RequestOptions): Promise<CustomerCustomerSession> => {
     const pathParams = {};
@@ -24,7 +29,11 @@ export const introspectCustomerSession = (client: ClientBase) => {
       undefined,
     );
     const response = await client.sendRequest(request, requestOptions);
-    return client.parseResponse<CustomerCustomerSession>(response, "json", {});
+    return client.parseResponse<CustomerCustomerSession>(response, "json", {
+      401: Unauthorized,
+      403: InsufficientScopeError,
+      429: RateLimitExceeded,
+    });
   };
 };
 export const getAuthenticatedUserCustomerSession = (client: ClientBase) => {
@@ -38,6 +47,9 @@ export const getAuthenticatedUserCustomerSession = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (requestOptions?: RequestOptions): Promise<PortalAuthenticatedUser> => {
     const pathParams = {};
@@ -50,7 +62,11 @@ export const getAuthenticatedUserCustomerSession = (client: ClientBase) => {
       undefined,
     );
     const response = await client.sendRequest(request, requestOptions);
-    return client.parseResponse<PortalAuthenticatedUser>(response, "json", {});
+    return client.parseResponse<PortalAuthenticatedUser>(response, "json", {
+      401: Unauthorized,
+      403: InsufficientScopeError,
+      429: RateLimitExceeded,
+    });
   };
 };
 

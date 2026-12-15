@@ -10,9 +10,13 @@ from polar.base import (
     parse_response_json,
 )
 from polar.v2027_01.errors import (
+    CustomerPortalBenefitGrantsUpdate403Error,
     HTTPValidationError,
-    NotPermitted,
+    InsufficientScopeError,
+    RateLimitExceeded,
+    RequestBodyTooLarge,
     ResourceNotFound,
+    Unauthorized,
 )
 from polar.v2027_01.inputs import (
     CustomerBenefitGrantCustomUpdate,
@@ -75,7 +79,10 @@ class BenefitGrantsSync(SyncServiceBase):
 
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -101,7 +108,10 @@ class BenefitGrantsSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            401: Unauthorized,
+            403: InsufficientScopeError,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(
             response, ListResourceCustomerBenefitGrant, method_errors
@@ -150,7 +160,10 @@ class BenefitGrantsSync(SyncServiceBase):
             A generator that yields items of type CustomerBenefitGrant.
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -194,8 +207,11 @@ class BenefitGrantsSync(SyncServiceBase):
 
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             ResourceNotFound: Benefit grant not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -212,8 +228,11 @@ class BenefitGrantsSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            401: Unauthorized,
+            403: InsufficientScopeError,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerBenefitGrant, method_errors)
 
@@ -318,9 +337,12 @@ class BenefitGrantsSync(SyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
-            NotPermitted: The benefit grant is revoked and cannot be updated.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            CustomerPortalBenefitGrantsUpdate403Error: The benefit grant is revoked and cannot be updated.
             ResourceNotFound: Benefit grant not found.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -338,9 +360,12 @@ class BenefitGrantsSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
-            403: NotPermitted,
+            401: Unauthorized,
+            403: CustomerPortalBenefitGrantsUpdate403Error,
             404: ResourceNotFound,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerBenefitGrant, method_errors)
 
@@ -386,7 +411,10 @@ class BenefitGrantsAsync(AsyncServiceBase):
 
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -412,7 +440,10 @@ class BenefitGrantsAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            401: Unauthorized,
+            403: InsufficientScopeError,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(
             response, ListResourceCustomerBenefitGrant, method_errors
@@ -461,7 +492,10 @@ class BenefitGrantsAsync(AsyncServiceBase):
             An async generator that yields items of type CustomerBenefitGrant.
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -506,8 +540,11 @@ class BenefitGrantsAsync(AsyncServiceBase):
 
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             ResourceNotFound: Benefit grant not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -524,8 +561,11 @@ class BenefitGrantsAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            401: Unauthorized,
+            403: InsufficientScopeError,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerBenefitGrant, method_errors)
 
@@ -630,9 +670,12 @@ class BenefitGrantsAsync(AsyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
-            NotPermitted: The benefit grant is revoked and cannot be updated.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            CustomerPortalBenefitGrantsUpdate403Error: The benefit grant is revoked and cannot be updated.
             ResourceNotFound: Benefit grant not found.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -650,8 +693,11 @@ class BenefitGrantsAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
-            403: NotPermitted,
+            401: Unauthorized,
+            403: CustomerPortalBenefitGrantsUpdate403Error,
             404: ResourceNotFound,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerBenefitGrant, method_errors)

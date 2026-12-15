@@ -14,6 +14,7 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from polar.exceptions import RequestBodyTooLarge
 from polar.kit.db.postgres import AsyncSessionMaker
 from polar.kit.signer import SigningKeys, load_signing_keys, signing_keys_context
 from polar.logging import ClientContext, CorrelationID, Logger
@@ -299,14 +300,12 @@ class MaxBodySizeMiddleware:
         else:
             try:
                 if int(content_length) > self.limit:
+                    error = RequestBodyTooLarge(self.limit)
                     await self._send_error(
                         send,
-                        status=413,
-                        error="RequestBodyTooLarge",
-                        detail=(
-                            "Request body exceeded the maximum allowed size "
-                            f"of {self.limit} bytes."
-                        ),
+                        status=error.status_code,
+                        error=type(error).__name__,
+                        detail=error.message,
                     )
                     return
             except ValueError:

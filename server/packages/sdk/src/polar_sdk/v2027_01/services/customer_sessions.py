@@ -10,7 +10,12 @@ from polar_sdk.base import (
 )
 from polar_sdk.v2027_01.errors import (
     AmbiguousExternalCustomerID,
+    CustomerSessionsCreate403Error,
     HTTPValidationError,
+    InvalidRequestedOrganization,
+    RateLimitExceeded,
+    RequestBodyTooLarge,
+    Unauthorized,
 )
 from polar_sdk.v2027_01.inputs import (
     CustomerSessionCustomerExternalIDCreate,
@@ -62,8 +67,13 @@ class CustomerSessionsSync(SyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            CustomerSessionsCreate403Error: Hosted portal unavailable.
             AmbiguousExternalCustomerID: The external customer ID matches customers in several accessible organizations.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -79,8 +89,13 @@ class CustomerSessionsSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: CustomerSessionsCreate403Error,
             409: AmbiguousExternalCustomerID,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerSession, method_errors)
 
@@ -126,8 +141,13 @@ class CustomerSessionsAsync(AsyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            CustomerSessionsCreate403Error: Hosted portal unavailable.
             AmbiguousExternalCustomerID: The external customer ID matches customers in several accessible organizations.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -143,7 +163,12 @@ class CustomerSessionsAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: CustomerSessionsCreate403Error,
             409: AmbiguousExternalCustomerID,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerSession, method_errors)

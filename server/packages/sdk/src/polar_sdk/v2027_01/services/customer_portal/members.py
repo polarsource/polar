@@ -12,18 +12,17 @@ from polar_sdk.base import (
 from polar_sdk.v2027_01.errors import (
     CustomerPortalMembersAddMember400Error,
     CustomerPortalMembersAddMember401Error,
-    CustomerPortalMembersAddMember403Error,
     CustomerPortalMembersListMembers401Error,
-    CustomerPortalMembersListMembers403Error,
     CustomerPortalMembersRemoveMember400Error,
     CustomerPortalMembersRemoveMember401Error,
-    CustomerPortalMembersRemoveMember403Error,
     CustomerPortalMembersRemoveMember404Error,
     CustomerPortalMembersUpdateMember400Error,
     CustomerPortalMembersUpdateMember401Error,
-    CustomerPortalMembersUpdateMember403Error,
     CustomerPortalMembersUpdateMember404Error,
     HTTPValidationError,
+    InsufficientScopeError,
+    RateLimitExceeded,
+    RequestBodyTooLarge,
 )
 from polar_sdk.v2027_01.inputs import (
     CustomerPortalMemberCreate,
@@ -58,8 +57,9 @@ class MembersSync(SyncServiceBase):
 
         Raises:
             CustomerPortalMembersListMembers401Error: Authentication required
-            CustomerPortalMembersListMembers403Error: Not permitted - requires owner or billing manager role
+            InsufficientScopeError: Not permitted - requires owner or billing manager role
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -78,8 +78,9 @@ class MembersSync(SyncServiceBase):
         response = self.client.send_request(request)
         method_errors = {
             401: CustomerPortalMembersListMembers401Error,
-            403: CustomerPortalMembersListMembers403Error,
+            403: InsufficientScopeError,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(
             response, ListResourceCustomerPortalMember, method_errors
@@ -110,8 +111,9 @@ class MembersSync(SyncServiceBase):
 
         Raises:
             CustomerPortalMembersListMembers401Error: Authentication required
-            CustomerPortalMembersListMembers403Error: Not permitted - requires owner or billing manager role
+            InsufficientScopeError: Not permitted - requires owner or billing manager role
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -153,8 +155,10 @@ class MembersSync(SyncServiceBase):
         Raises:
             CustomerPortalMembersAddMember400Error: Invalid request or member already exists.
             CustomerPortalMembersAddMember401Error: Authentication required
-            CustomerPortalMembersAddMember403Error: Not permitted - requires owner or billing manager role
+            InsufficientScopeError: Not permitted - requires owner or billing manager role
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -172,8 +176,10 @@ class MembersSync(SyncServiceBase):
         method_errors = {
             400: CustomerPortalMembersAddMember400Error,
             401: CustomerPortalMembersAddMember401Error,
-            403: CustomerPortalMembersAddMember403Error,
+            403: InsufficientScopeError,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerPortalMember, method_errors)
 
@@ -202,9 +208,10 @@ class MembersSync(SyncServiceBase):
         Raises:
             CustomerPortalMembersRemoveMember400Error: Cannot remove the only owner.
             CustomerPortalMembersRemoveMember401Error: Authentication required
-            CustomerPortalMembersRemoveMember403Error: Not permitted - requires owner or billing manager role
+            InsufficientScopeError: Not permitted - requires owner or billing manager role
             CustomerPortalMembersRemoveMember404Error: Member not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -223,9 +230,10 @@ class MembersSync(SyncServiceBase):
         method_errors = {
             400: CustomerPortalMembersRemoveMember400Error,
             401: CustomerPortalMembersRemoveMember401Error,
-            403: CustomerPortalMembersRemoveMember403Error,
+            403: InsufficientScopeError,
             404: CustomerPortalMembersRemoveMember404Error,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_none(response, method_errors)
 
@@ -256,9 +264,11 @@ class MembersSync(SyncServiceBase):
         Raises:
             CustomerPortalMembersUpdateMember400Error: Invalid role change.
             CustomerPortalMembersUpdateMember401Error: Authentication required
-            CustomerPortalMembersUpdateMember403Error: Not permitted - requires owner or billing manager role
+            InsufficientScopeError: Not permitted - requires owner or billing manager role
             CustomerPortalMembersUpdateMember404Error: Member not found.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -278,9 +288,11 @@ class MembersSync(SyncServiceBase):
         method_errors = {
             400: CustomerPortalMembersUpdateMember400Error,
             401: CustomerPortalMembersUpdateMember401Error,
-            403: CustomerPortalMembersUpdateMember403Error,
+            403: InsufficientScopeError,
             404: CustomerPortalMembersUpdateMember404Error,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerPortalMember, method_errors)
 
@@ -308,8 +320,9 @@ class MembersAsync(AsyncServiceBase):
 
         Raises:
             CustomerPortalMembersListMembers401Error: Authentication required
-            CustomerPortalMembersListMembers403Error: Not permitted - requires owner or billing manager role
+            InsufficientScopeError: Not permitted - requires owner or billing manager role
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -328,8 +341,9 @@ class MembersAsync(AsyncServiceBase):
         response = await self.client.send_request(request)
         method_errors = {
             401: CustomerPortalMembersListMembers401Error,
-            403: CustomerPortalMembersListMembers403Error,
+            403: InsufficientScopeError,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(
             response, ListResourceCustomerPortalMember, method_errors
@@ -360,8 +374,9 @@ class MembersAsync(AsyncServiceBase):
 
         Raises:
             CustomerPortalMembersListMembers401Error: Authentication required
-            CustomerPortalMembersListMembers403Error: Not permitted - requires owner or billing manager role
+            InsufficientScopeError: Not permitted - requires owner or billing manager role
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -404,8 +419,10 @@ class MembersAsync(AsyncServiceBase):
         Raises:
             CustomerPortalMembersAddMember400Error: Invalid request or member already exists.
             CustomerPortalMembersAddMember401Error: Authentication required
-            CustomerPortalMembersAddMember403Error: Not permitted - requires owner or billing manager role
+            InsufficientScopeError: Not permitted - requires owner or billing manager role
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -423,8 +440,10 @@ class MembersAsync(AsyncServiceBase):
         method_errors = {
             400: CustomerPortalMembersAddMember400Error,
             401: CustomerPortalMembersAddMember401Error,
-            403: CustomerPortalMembersAddMember403Error,
+            403: InsufficientScopeError,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerPortalMember, method_errors)
 
@@ -453,9 +472,10 @@ class MembersAsync(AsyncServiceBase):
         Raises:
             CustomerPortalMembersRemoveMember400Error: Cannot remove the only owner.
             CustomerPortalMembersRemoveMember401Error: Authentication required
-            CustomerPortalMembersRemoveMember403Error: Not permitted - requires owner or billing manager role
+            InsufficientScopeError: Not permitted - requires owner or billing manager role
             CustomerPortalMembersRemoveMember404Error: Member not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -474,9 +494,10 @@ class MembersAsync(AsyncServiceBase):
         method_errors = {
             400: CustomerPortalMembersRemoveMember400Error,
             401: CustomerPortalMembersRemoveMember401Error,
-            403: CustomerPortalMembersRemoveMember403Error,
+            403: InsufficientScopeError,
             404: CustomerPortalMembersRemoveMember404Error,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_none(response, method_errors)
 
@@ -507,9 +528,11 @@ class MembersAsync(AsyncServiceBase):
         Raises:
             CustomerPortalMembersUpdateMember400Error: Invalid role change.
             CustomerPortalMembersUpdateMember401Error: Authentication required
-            CustomerPortalMembersUpdateMember403Error: Not permitted - requires owner or billing manager role
+            InsufficientScopeError: Not permitted - requires owner or billing manager role
             CustomerPortalMembersUpdateMember404Error: Member not found.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -529,8 +552,10 @@ class MembersAsync(AsyncServiceBase):
         method_errors = {
             400: CustomerPortalMembersUpdateMember400Error,
             401: CustomerPortalMembersUpdateMember401Error,
-            403: CustomerPortalMembersUpdateMember403Error,
+            403: InsufficientScopeError,
             404: CustomerPortalMembersUpdateMember404Error,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerPortalMember, method_errors)

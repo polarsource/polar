@@ -1,10 +1,34 @@
+from typing import ClassVar, Literal
+
 from authlib.oauth2.rfc6750 import InvalidTokenError as _InvalidTokenError
+from pydantic import BaseModel, Field, create_model
 
 from polar.config import settings
 from polar.exceptions import get_resource_metadata_attribute
 
 
-class InvalidTokenError(_InvalidTokenError):
+class _BearerTokenError(_InvalidTokenError):
+    """
+    A bearer token error, returned as `{"error": ..., "error_description": ...}`
+    with a `WWW-Authenticate` header (RFC 6750).
+    """
+
+    _schema: ClassVar[type[BaseModel] | None] = None
+
+    @classmethod
+    def schema(cls) -> type[BaseModel]:
+        if (schema := cls.__dict__.get("_schema")) is not None:
+            return schema
+        error_literal = Literal[cls.error]  # type: ignore
+        cls._schema = create_model(
+            cls.__name__,
+            error=(error_literal, Field(examples=[cls.error])),
+            error_description=(str, ...),
+        )
+        return cls._schema
+
+
+class InvalidTokenError(_BearerTokenError):
     def __init__(
         self,
         description: str | None = None,
@@ -20,7 +44,7 @@ class InvalidTokenError(_InvalidTokenError):
         )
 
 
-class InsufficientScopeError(_InvalidTokenError):
+class InsufficientScopeError(_BearerTokenError):
     """The request requires higher privileges than provided by the
     access token. The resource server SHOULD respond with the HTTP
     403 (Forbidden) status code and MAY include the "scope"

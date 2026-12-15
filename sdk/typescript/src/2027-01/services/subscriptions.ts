@@ -14,14 +14,19 @@ import type {
 } from "../models";
 
 import {
-  AlreadyCanceledSubscription,
+  Forbidden,
   HTTPValidationError,
+  InvalidRequestedOrganization,
+  RateLimitExceeded,
+  RequestBodyTooLarge,
   ResourceNotFound,
   SubscriptionLocked,
   SubscriptionsCreate409Error,
+  SubscriptionsRevoke403Error,
   SubscriptionsUpdate402Error,
   SubscriptionsUpdate403Error,
   SubscriptionsUpdate409Error,
+  Unauthorized,
 } from "../errors";
 
 export const listSubscriptions = <R extends References = NoConfig>(client: ClientBase) => {
@@ -36,7 +41,11 @@ export const listSubscriptions = <R extends References = NoConfig>(client: Clien
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -99,7 +108,11 @@ export const listSubscriptions = <R extends References = NoConfig>(client: Clien
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<ListResourceSubscription>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -114,7 +127,11 @@ export const listSubscriptions = <R extends References = NoConfig>(client: Clien
  * @throws {PolarNetworkError} When a network error occurs
  * @throws {PolarRateLimitError} When the rate limit is exceeded
  * @throws {PolarServerError} When the server returns a 5xx error
+ * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+ * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+ * @throws {Forbidden} The access token doesn't grant access to this operation.
  * @throws {HTTPValidationError} Validation Error
+ * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListSubscriptions = <R extends References = NoConfig>(client: ClientBase) => {
   return async function* (
@@ -188,8 +205,13 @@ export const createSubscriptions = <R extends References = NoConfig>(client: Cli
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {SubscriptionsCreate409Error} Conflict
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     body:
@@ -209,8 +231,13 @@ export const createSubscriptions = <R extends References = NoConfig>(client: Cli
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<Subscription>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
       409: SubscriptionsCreate409Error,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -226,8 +253,12 @@ export const getSubscriptions = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Subscription not found.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<Subscription> => {
     const pathParams = {
@@ -243,8 +274,12 @@ export const getSubscriptions = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<Subscription>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -260,10 +295,13 @@ export const revokeSubscriptions = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
-   * @throws {AlreadyCanceledSubscription} This subscription is already revoked.
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {SubscriptionsRevoke403Error} This subscription is already revoked.
    * @throws {ResourceNotFound} Subscription not found.
    * @throws {SubscriptionLocked} Subscription is pending an update.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<Subscription> => {
     const pathParams = {
@@ -279,10 +317,13 @@ export const revokeSubscriptions = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<Subscription>(response, "json", {
-      403: AlreadyCanceledSubscription,
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: SubscriptionsRevoke403Error,
       404: ResourceNotFound,
       409: SubscriptionLocked,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -299,11 +340,15 @@ export const updateSubscriptions = <R extends References = NoConfig>(client: Cli
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
    * @throws {SubscriptionsUpdate402Error} The charge failed, or requires customer authentication that can't be completed off-session.
    * @throws {SubscriptionsUpdate403Error} Subscription is already canceled or will be at the end of the period, is not active, or the organization is not ready to renew subscriptions.
    * @throws {ResourceNotFound} Subscription not found.
    * @throws {SubscriptionsUpdate409Error} Subscription is pending an update, or is not scheduled to be canceled.
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -323,11 +368,15 @@ export const updateSubscriptions = <R extends References = NoConfig>(client: Cli
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<Subscription>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
       402: SubscriptionsUpdate402Error,
       403: SubscriptionsUpdate403Error,
       404: ResourceNotFound,
       409: SubscriptionsUpdate409Error,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };

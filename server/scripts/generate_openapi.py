@@ -18,7 +18,9 @@ from polar.kit.versioning import (
 from polar.version import CURRENT_API_VERSION, VERSIONS
 
 
-def generate_schemas(versions: list[APIVersion]) -> dict[str, dict[str, Any]]:
+def generate_schemas(
+    versions: list[APIVersion], *, common_error_responses: bool = True
+) -> dict[str, dict[str, Any]]:
     from polar.api import router
     from polar.openapi import get_openapi
     from polar.webhook.webhooks import get_webhook_routes
@@ -30,6 +32,7 @@ def generate_schemas(versions: list[APIVersion]) -> dict[str, dict[str, Any]]:
             version,
             routes_for_version(route_contexts, version),
             get_webhook_routes(),
+            common_error_responses=common_error_responses,
         )
         for version in versions
     }
@@ -46,6 +49,15 @@ if __name__ == "__main__":
         default=CURRENT_API_VERSION,
     )
     generate_parser.add_argument("--private", action="store_true")
+    generate_parser.add_argument(
+        "--without-common-error-responses",
+        action="store_true",
+        help=(
+            "Don't declare the authentication, rate limit and request body size "
+            "errors every operation can return. The dashboard's client reads "
+            "`detail` on every error, which these errors don't all have."
+        ),
+    )
     commands.add_parser("versions", help="List available API versions")
     commands.add_parser(
         "generate-all",
@@ -72,6 +84,9 @@ if __name__ == "__main__":
     else:
         os.environ["POLAR_ENV"] = "testing"
 
-    schema = generate_schemas([arguments.version])[str(arguments.version)]
+    schema = generate_schemas(
+        [arguments.version],
+        common_error_responses=not arguments.without_common_error_responses,
+    )[str(arguments.version)]
     json.dump(schema, sys.stdout)
     sys.stdout.flush()

@@ -20,9 +20,15 @@ import {
   CheckoutsClientUpdate403Error,
   CheckoutsUpdate403Error,
   ExpiredCheckoutError,
+  Forbidden,
   HTTPValidationError,
+  InvalidRequestedOrganization,
+  InvalidTokenError,
   NotPermitted,
+  RateLimitExceeded,
+  RequestBodyTooLarge,
   ResourceNotFound,
+  Unauthorized,
 } from "../errors";
 
 export const listCheckouts = <R extends References = NoConfig>(client: ClientBase) => {
@@ -37,7 +43,11 @@ export const listCheckouts = <R extends References = NoConfig>(client: ClientBas
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -83,7 +93,11 @@ export const listCheckouts = <R extends References = NoConfig>(client: ClientBas
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<ListResourceCheckout>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -98,7 +112,11 @@ export const listCheckouts = <R extends References = NoConfig>(client: ClientBas
  * @throws {PolarNetworkError} When a network error occurs
  * @throws {PolarRateLimitError} When the rate limit is exceeded
  * @throws {PolarServerError} When the server returns a 5xx error
+ * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+ * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+ * @throws {Forbidden} The access token doesn't grant access to this operation.
  * @throws {HTTPValidationError} Validation Error
+ * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListCheckouts = <R extends References = NoConfig>(client: ClientBase) => {
   return async function* (
@@ -150,7 +168,12 @@ export const createCheckouts = <R extends References = NoConfig>(client: ClientB
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (body: CheckoutCreate<R>, requestOptions?: RequestOptions): Promise<Checkout> => {
     const pathParams = {};
@@ -158,7 +181,12 @@ export const createCheckouts = <R extends References = NoConfig>(client: ClientB
     const request = client.buildRequest("POST", "/v1/checkouts/", pathParams, queryParams, body);
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<Checkout>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -174,8 +202,12 @@ export const getCheckouts = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Checkout session not found.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<Checkout> => {
     const pathParams = {
@@ -191,8 +223,12 @@ export const getCheckouts = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<Checkout>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -209,9 +245,13 @@ export const updateCheckouts = <R extends References = NoConfig>(client: ClientB
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
    * @throws {CheckoutsUpdate403Error} The checkout is expired, the customer already has an active subscription, or the organization is not ready to accept payments.
    * @throws {ResourceNotFound} Checkout session not found.
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -231,9 +271,13 @@ export const updateCheckouts = <R extends References = NoConfig>(client: ClientB
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<Checkout>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
       403: CheckoutsUpdate403Error,
       404: ResourceNotFound,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -251,6 +295,7 @@ export const clientGetCheckouts = (client: ClientBase) => {
    * @throws {ResourceNotFound} Checkout session not found.
    * @throws {ExpiredCheckoutError} The checkout session is expired.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     client_secret: string,
@@ -273,6 +318,7 @@ export const clientGetCheckouts = (client: ClientBase) => {
       404: ResourceNotFound,
       410: ExpiredCheckoutError,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -291,7 +337,9 @@ export const clientUpdateCheckouts = <R extends References = NoConfig>(client: C
    * @throws {ResourceNotFound} Checkout session not found.
    * @throws {CheckoutLocked} The checkout session is being processed.
    * @throws {ExpiredCheckoutError} The checkout session is expired.
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     client_secret: string,
@@ -315,7 +363,9 @@ export const clientUpdateCheckouts = <R extends References = NoConfig>(client: C
       404: ResourceNotFound,
       409: CheckoutLocked,
       410: ExpiredCheckoutError,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -333,11 +383,14 @@ export const clientConfirmCheckouts = <R extends References = NoConfig>(client: 
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
    * @throws {CheckoutsClientConfirm400Error} The payment failed or the shared payment token was rejected.
+   * @throws {InvalidTokenError} The access token is expired, revoked or invalid.
    * @throws {CheckoutsClientConfirm403Error} The checkout is expired, the customer already has an active subscription, or the organization is not ready to accept payments.
    * @throws {ResourceNotFound} Checkout session not found.
    * @throws {CheckoutLocked} The checkout session is being processed.
    * @throws {ExpiredCheckoutError} The checkout session is expired.
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     client_secret: string,
@@ -358,11 +411,14 @@ export const clientConfirmCheckouts = <R extends References = NoConfig>(client: 
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<CheckoutPublicConfirmed>(response, "json", {
       400: CheckoutsClientConfirm400Error,
+      401: InvalidTokenError,
       403: CheckoutsClientConfirm403Error,
       404: ResourceNotFound,
       409: CheckoutLocked,
       410: ExpiredCheckoutError,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };

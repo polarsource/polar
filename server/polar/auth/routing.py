@@ -1,11 +1,26 @@
 import inspect
 import typing
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 
+from fastapi.dependencies.models import Dependant
 from fastapi.params import Depends
 from fastapi.routing import APIRoute
 
-from polar.auth.dependencies import _Authenticator
+from polar.auth.dependencies import (
+    _Authenticator,
+    _web_user,
+    _web_user_or_anonymous,
+)
+from polar.auth.models import (
+    Agent,
+    Anonymous,
+    Organization,
+    Platform,
+    SubjectType,
+    User,
+)
+from polar.oauth2.dependencies import get_token
+from polar.openapi import AUTHENTICATION_EXTENSION, AuthenticationErrors
 
 
 def _find_authenticator(dependency: typing.Any) -> _Authenticator | None:
@@ -85,4 +100,70 @@ class DocumentedAuthSubjectAPIRoute(APIRoute):
         super().__init__(path, endpoint, **kwargs)
 
 
-__all__ = ["DocumentedAuthSubjectAPIRoute"]
+def _iter_dependency_calls(dependant: Dependant) -> Iterator[typing.Any]:
+    for dependency in dependant.dependencies:
+        yield dependency.call
+        yield from _iter_dependency_calls(dependency)
+
+
+_ORGANIZATION_HEADER_SUBJECTS: set[SubjectType] = {Platform, User, Organization, Agent}
+_WEB_SESSION_DEPENDENCIES: set[Callable[..., typing.Any]] = {
+    _web_user,
+    _web_user_or_anonymous,
+}
+
+
+_GET_TOKEN_ERRORS: AuthenticationErrors = {
+    "anonymous": False,
+    "scopes": False,
+    "organization_header": True,
+    "web_session": False,
+}
+
+
+def _get_authentication_errors(
+    calls: list[typing.Any],
+) -> AuthenticationErrors | None:
+    authenticators = [call for call in calls if isinstance(call, _Authenticator)]
+    if not authenticators:
+        return _GET_TOKEN_ERRORS if get_token in calls else None
+    return {
+        "anonymous": all(
+            Anonymous in authenticator.allowed_subjects
+            for authenticator in authenticators
+        ),
+        "scopes": any(
+            authenticator.required_scopes for authenticator in authenticators
+        ),
+        "organization_header": any(
+            authenticator.allowed_subjects & _ORGANIZATION_HEADER_SUBJECTS
+            for authenticator in authenticators
+        ),
+        "web_session": any(call in _WEB_SESSION_DEPENDENCIES for call in calls),
+    }
+
+
+class AuthErrorsAPIRoute(APIRoute):
+    """
+    A subclass of `APIRoute` that records, under `AUTHENTICATION_EXTENSION`, how
+    the authentication dependencies of the endpoint can reject a request.
+
+    `polar.openapi.add_common_error_responses` turns it into the 400, 401 and 403
+    responses of the operation when the OpenAPI schema is generated.
+    """
+
+    def __init__(
+        self, path: str, endpoint: Callable[..., typing.Any], **kwargs: typing.Any
+    ) -> None:
+        super().__init__(path, endpoint, **kwargs)
+        authentication = _get_authentication_errors(
+            list(_iter_dependency_calls(self.dependant))
+        )
+        if authentication is not None:
+            self.openapi_extra = {
+                **(self.openapi_extra or {}),
+                AUTHENTICATION_EXTENSION: authentication,
+            }
+
+
+__all__ = ["AuthErrorsAPIRoute", "DocumentedAuthSubjectAPIRoute"]

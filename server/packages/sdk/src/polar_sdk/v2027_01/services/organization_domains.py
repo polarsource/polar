@@ -11,12 +11,19 @@ from polar_sdk.base import (
 )
 from polar_sdk.v2027_01.errors import (
     HTTPValidationError,
-    NotPermitted,
+    InvalidRequestedOrganization,
     OrganizationDomainAlreadyExists,
     OrganizationDomainRequiredBySSO,
-    OrganizationDomainVerificationFailed,
+    OrganizationDomainsCreate403Error,
+    OrganizationDomainsDelete403Error,
+    OrganizationDomainsList403Error,
+    OrganizationDomainsVerify400Error,
+    OrganizationDomainsVerify403Error,
     OrganizationDomainVerifiedElsewhere,
+    RateLimitExceeded,
+    RequestBodyTooLarge,
     ResourceNotFound,
+    Unauthorized,
 )
 from polar_sdk.v2027_01.inputs import (
     OrganizationDomainCreate,
@@ -51,9 +58,12 @@ class OrganizationDomainsSync(SyncServiceBase):
 
 
         Raises:
-            NotPermitted: You don't have the permission to manage the organization.
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            OrganizationDomainsList403Error: You don't have the permission to manage the organization.
             ResourceNotFound: Organization not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -73,9 +83,12 @@ class OrganizationDomainsSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
-            403: NotPermitted,
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: OrganizationDomainsList403Error,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(
             response, ListResourceOrganizationDomain, method_errors
@@ -107,9 +120,12 @@ class OrganizationDomainsSync(SyncServiceBase):
             A generator that yields items of type OrganizationDomain.
 
         Raises:
-            NotPermitted: You don't have the permission to manage the organization.
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            OrganizationDomainsList403Error: You don't have the permission to manage the organization.
             ResourceNotFound: Organization not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -151,10 +167,14 @@ class OrganizationDomainsSync(SyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
-            NotPermitted: You don't have the permission to manage the organization.
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            OrganizationDomainsCreate403Error: You don't have the permission to manage the organization.
             ResourceNotFound: Organization not found.
             OrganizationDomainAlreadyExists: The domain is already added to this organization.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -172,10 +192,14 @@ class OrganizationDomainsSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
-            403: NotPermitted,
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: OrganizationDomainsCreate403Error,
             404: ResourceNotFound,
             409: OrganizationDomainAlreadyExists,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, OrganizationDomain, method_errors)
 
@@ -203,10 +227,13 @@ class OrganizationDomainsSync(SyncServiceBase):
 
 
         Raises:
-            NotPermitted: You don't have the permission to manage the organization.
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            OrganizationDomainsDelete403Error: You don't have the permission to manage the organization.
             ResourceNotFound: Organization or domain not found.
             OrganizationDomainRequiredBySSO: The organization enforces SSO and this is its last verified domain.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -224,10 +251,13 @@ class OrganizationDomainsSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
-            403: NotPermitted,
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: OrganizationDomainsDelete403Error,
             404: ResourceNotFound,
             409: OrganizationDomainRequiredBySSO,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_none(response, method_errors)
 
@@ -257,11 +287,13 @@ class OrganizationDomainsSync(SyncServiceBase):
 
 
         Raises:
-            OrganizationDomainVerificationFailed: The DNS TXT record was not found.
-            NotPermitted: You don't have the permission to manage the organization.
+            OrganizationDomainsVerify400Error: The DNS TXT record was not found.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            OrganizationDomainsVerify403Error: You don't have the permission to manage the organization.
             ResourceNotFound: Organization or domain not found.
             OrganizationDomainVerifiedElsewhere: Another organization already verified the domain.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -279,11 +311,13 @@ class OrganizationDomainsSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
-            400: OrganizationDomainVerificationFailed,
-            403: NotPermitted,
+            400: OrganizationDomainsVerify400Error,
+            401: Unauthorized,
+            403: OrganizationDomainsVerify403Error,
             404: ResourceNotFound,
             409: OrganizationDomainVerifiedElsewhere,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, OrganizationDomain, method_errors)
 
@@ -312,9 +346,12 @@ class OrganizationDomainsAsync(AsyncServiceBase):
 
 
         Raises:
-            NotPermitted: You don't have the permission to manage the organization.
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            OrganizationDomainsList403Error: You don't have the permission to manage the organization.
             ResourceNotFound: Organization not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -334,9 +371,12 @@ class OrganizationDomainsAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
-            403: NotPermitted,
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: OrganizationDomainsList403Error,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(
             response, ListResourceOrganizationDomain, method_errors
@@ -368,9 +408,12 @@ class OrganizationDomainsAsync(AsyncServiceBase):
             An async generator that yields items of type OrganizationDomain.
 
         Raises:
-            NotPermitted: You don't have the permission to manage the organization.
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            OrganizationDomainsList403Error: You don't have the permission to manage the organization.
             ResourceNotFound: Organization not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -413,10 +456,14 @@ class OrganizationDomainsAsync(AsyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
-            NotPermitted: You don't have the permission to manage the organization.
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            OrganizationDomainsCreate403Error: You don't have the permission to manage the organization.
             ResourceNotFound: Organization not found.
             OrganizationDomainAlreadyExists: The domain is already added to this organization.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -434,10 +481,14 @@ class OrganizationDomainsAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
-            403: NotPermitted,
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: OrganizationDomainsCreate403Error,
             404: ResourceNotFound,
             409: OrganizationDomainAlreadyExists,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, OrganizationDomain, method_errors)
 
@@ -465,10 +516,13 @@ class OrganizationDomainsAsync(AsyncServiceBase):
 
 
         Raises:
-            NotPermitted: You don't have the permission to manage the organization.
+            InvalidRequestedOrganization: The `Polar-Organization` header is malformed.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            OrganizationDomainsDelete403Error: You don't have the permission to manage the organization.
             ResourceNotFound: Organization or domain not found.
             OrganizationDomainRequiredBySSO: The organization enforces SSO and this is its last verified domain.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -486,10 +540,13 @@ class OrganizationDomainsAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
-            403: NotPermitted,
+            400: InvalidRequestedOrganization,
+            401: Unauthorized,
+            403: OrganizationDomainsDelete403Error,
             404: ResourceNotFound,
             409: OrganizationDomainRequiredBySSO,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_none(response, method_errors)
 
@@ -519,11 +576,13 @@ class OrganizationDomainsAsync(AsyncServiceBase):
 
 
         Raises:
-            OrganizationDomainVerificationFailed: The DNS TXT record was not found.
-            NotPermitted: You don't have the permission to manage the organization.
+            OrganizationDomainsVerify400Error: The DNS TXT record was not found.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            OrganizationDomainsVerify403Error: You don't have the permission to manage the organization.
             ResourceNotFound: Organization or domain not found.
             OrganizationDomainVerifiedElsewhere: Another organization already verified the domain.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -541,10 +600,12 @@ class OrganizationDomainsAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
-            400: OrganizationDomainVerificationFailed,
-            403: NotPermitted,
+            400: OrganizationDomainsVerify400Error,
+            401: Unauthorized,
+            403: OrganizationDomainsVerify403Error,
             404: ResourceNotFound,
             409: OrganizationDomainVerifiedElsewhere,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, OrganizationDomain, method_errors)

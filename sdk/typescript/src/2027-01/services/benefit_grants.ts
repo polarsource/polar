@@ -11,9 +11,14 @@ import type {
 
 import {
   BenefitGrantAlreadyExists,
+  BenefitGrantsUpdate403Error,
+  Forbidden,
   HTTPValidationError,
-  NotPermitted,
+  InvalidRequestedOrganization,
+  RateLimitExceeded,
+  RequestBodyTooLarge,
   ResourceNotFound,
+  Unauthorized,
 } from "../errors";
 
 export const listBenefitGrants = <R extends References = NoConfig>(client: ClientBase) => {
@@ -28,7 +33,11 @@ export const listBenefitGrants = <R extends References = NoConfig>(client: Clien
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -72,7 +81,11 @@ export const listBenefitGrants = <R extends References = NoConfig>(client: Clien
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<ListResourceBenefitGrant>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -87,7 +100,11 @@ export const listBenefitGrants = <R extends References = NoConfig>(client: Clien
  * @throws {PolarNetworkError} When a network error occurs
  * @throws {PolarRateLimitError} When the rate limit is exceeded
  * @throws {PolarServerError} When the server returns a 5xx error
+ * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+ * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+ * @throws {Forbidden} The access token doesn't grant access to this operation.
  * @throws {HTTPValidationError} Validation Error
+ * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListBenefitGrants = <R extends References = NoConfig>(client: ClientBase) => {
   return async function* (
@@ -145,8 +162,13 @@ export const createBenefitGrants = <R extends References = NoConfig>(client: Cli
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {BenefitGrantAlreadyExists} Conflict
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     body: BenefitGrantCreate | BenefitGrantCreateExternal<R>,
@@ -163,8 +185,13 @@ export const createBenefitGrants = <R extends References = NoConfig>(client: Cli
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<BenefitGrant>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
       409: BenefitGrantAlreadyExists,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -185,8 +212,12 @@ export const revokeBenefitGrants = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Not Found
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<BenefitGrant> => {
     const pathParams = {
@@ -202,8 +233,12 @@ export const revokeBenefitGrants = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<BenefitGrant>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -224,10 +259,14 @@ export const updateBenefitGrants = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
-   * @throws {NotPermitted} Forbidden
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {BenefitGrantsUpdate403Error} Forbidden
    * @throws {ResourceNotFound} Not Found
    * @throws {BenefitGrantAlreadyExists} Conflict
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -247,10 +286,14 @@ export const updateBenefitGrants = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<BenefitGrant>(response, "json", {
-      403: NotPermitted,
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: BenefitGrantsUpdate403Error,
       404: ResourceNotFound,
       409: BenefitGrantAlreadyExists,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };

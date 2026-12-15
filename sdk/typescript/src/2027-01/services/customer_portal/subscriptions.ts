@@ -7,12 +7,16 @@ import type {
 } from "../../models";
 
 import {
-  AlreadyCanceledSubscription,
+  CustomerPortalSubscriptionsCancel403Error,
   CustomerPortalSubscriptionsUpdate403Error,
   CustomerPortalSubscriptionsUpdate409Error,
   HTTPValidationError,
+  InsufficientScopeError,
   PaymentFailed,
+  RateLimitExceeded,
+  RequestBodyTooLarge,
   ResourceNotFound,
+  Unauthorized,
 } from "../../errors";
 
 export const listSubscriptions = (client: ClientBase) => {
@@ -27,7 +31,10 @@ export const listSubscriptions = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -58,7 +65,10 @@ export const listSubscriptions = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<ListResourceCustomerSubscription>(response, "json", {
+      401: Unauthorized,
+      403: InsufficientScopeError,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -73,7 +83,10 @@ export const listSubscriptions = (client: ClientBase) => {
  * @throws {PolarNetworkError} When a network error occurs
  * @throws {PolarRateLimitError} When the rate limit is exceeded
  * @throws {PolarServerError} When the server returns a 5xx error
+ * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+ * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
  * @throws {HTTPValidationError} Validation Error
+ * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListSubscriptions = (client: ClientBase) => {
   return async function* (
@@ -116,8 +129,11 @@ export const getSubscriptions = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Customer subscription was not found.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<CustomerSubscription> => {
     const pathParams = {
@@ -133,8 +149,11 @@ export const getSubscriptions = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<CustomerSubscription>(response, "json", {
+      401: Unauthorized,
+      403: InsufficientScopeError,
       404: ResourceNotFound,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -148,9 +167,11 @@ export const cancelSubscriptions = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
-   * @throws {AlreadyCanceledSubscription} Customer subscription is already canceled or will be at the end of the period, or the user lacks billing permissions.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {CustomerPortalSubscriptionsCancel403Error} Customer subscription is already canceled or will be at the end of the period, or the user lacks billing permissions.
    * @throws {ResourceNotFound} Customer subscription was not found.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<CustomerSubscription> => {
     const pathParams = {
@@ -166,9 +187,11 @@ export const cancelSubscriptions = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<CustomerSubscription>(response, "json", {
-      403: AlreadyCanceledSubscription,
+      401: Unauthorized,
+      403: CustomerPortalSubscriptionsCancel403Error,
       404: ResourceNotFound,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -183,11 +206,14 @@ export const updateSubscriptions = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
    * @throws {PaymentFailed} Payment required to apply the subscription update.
    * @throws {CustomerPortalSubscriptionsUpdate403Error} Customer subscription is already canceled or will be at the end of the period, the user lacks billing permissions, or pausing/resuming is not enabled for the organization.
    * @throws {ResourceNotFound} Customer subscription was not found.
    * @throws {CustomerPortalSubscriptionsUpdate409Error} The subscription has no payment method to charge, or is not scheduled to be canceled.
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -207,11 +233,14 @@ export const updateSubscriptions = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<CustomerSubscription>(response, "json", {
+      401: Unauthorized,
       402: PaymentFailed,
       403: CustomerPortalSubscriptionsUpdate403Error,
       404: ResourceNotFound,
       409: CustomerPortalSubscriptionsUpdate409Error,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };

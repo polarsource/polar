@@ -10,14 +10,18 @@ from polar.base import (
     parse_response_none,
 )
 from polar.v2027_01.errors import (
-    CustomerNotReady,
     CustomerPortalCustomersCheckEmailUpdate401Error,
+    CustomerPortalCustomersConfirmPaymentMethod403Error,
     CustomerPortalCustomersVerifyEmailUpdate401Error,
     CustomerPortalCustomersVerifyEmailUpdate422Error,
     HTTPValidationError,
+    InsufficientScopeError,
     PaymentMethodInUseByActiveSubscription,
     PaymentMethodSetupFailed,
+    RateLimitExceeded,
+    RequestBodyTooLarge,
     ResourceNotFound,
+    Unauthorized,
 )
 from polar.v2027_01.inputs import (
     CustomerEmailUpdateRequest,
@@ -53,6 +57,9 @@ class CustomersSync(SyncServiceBase):
 
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -66,7 +73,12 @@ class CustomersSync(SyncServiceBase):
             request_access_token=request_access_token,
         )
         response = self.client.send_request(request)
-        return parse_response_json(response, CustomerPortalCustomer)
+        method_errors = {
+            401: Unauthorized,
+            403: InsufficientScopeError,
+            429: RateLimitExceeded,
+        }
+        return parse_response_json(response, CustomerPortalCustomer, method_errors)
 
     def update(
         self,
@@ -85,7 +97,11 @@ class CustomersSync(SyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -101,7 +117,11 @@ class CustomersSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            401: Unauthorized,
+            403: InsufficientScopeError,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerPortalCustomer, method_errors)
 
@@ -124,7 +144,10 @@ class CustomersSync(SyncServiceBase):
 
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -142,7 +165,10 @@ class CustomersSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            401: Unauthorized,
+            403: InsufficientScopeError,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(
             response, ListResourceCustomerPaymentMethod, method_errors
@@ -170,7 +196,10 @@ class CustomersSync(SyncServiceBase):
             A generator that yields items of type CustomerPaymentMethod.
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -205,7 +234,11 @@ class CustomersSync(SyncServiceBase):
 
         Raises:
             PaymentMethodSetupFailed: The card was declined while setting up the payment method.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -222,7 +255,11 @@ class CustomersSync(SyncServiceBase):
         response = self.client.send_request(request)
         method_errors = {
             400: PaymentMethodSetupFailed,
+            401: Unauthorized,
+            403: InsufficientScopeError,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(
             response, CustomerPaymentMethodCreateResponse, method_errors
@@ -245,8 +282,11 @@ class CustomersSync(SyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
-            CustomerNotReady: Customer is not ready to confirm a payment method.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            CustomerPortalCustomersConfirmPaymentMethod403Error: Customer is not ready to confirm a payment method.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -262,8 +302,11 @@ class CustomersSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
-            403: CustomerNotReady,
+            401: Unauthorized,
+            403: CustomerPortalCustomersConfirmPaymentMethod403Error,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(
             response, CustomerPaymentMethodCreateResponse, method_errors
@@ -287,8 +330,11 @@ class CustomersSync(SyncServiceBase):
 
         Raises:
             PaymentMethodInUseByActiveSubscription: Payment method is still needed to bill a subscription.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             ResourceNotFound: Payment method not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -306,8 +352,11 @@ class CustomersSync(SyncServiceBase):
         response = self.client.send_request(request)
         method_errors = {
             400: PaymentMethodInUseByActiveSubscription,
+            401: Unauthorized,
+            403: InsufficientScopeError,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_none(response, method_errors)
 
@@ -328,7 +377,11 @@ class CustomersSync(SyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -344,7 +397,11 @@ class CustomersSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            401: Unauthorized,
+            403: InsufficientScopeError,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, typing.Any, method_errors)
 
@@ -367,6 +424,7 @@ class CustomersSync(SyncServiceBase):
         Raises:
             CustomerPortalCustomersCheckEmailUpdate401Error: Invalid or expired verification token.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -385,6 +443,7 @@ class CustomersSync(SyncServiceBase):
         method_errors = {
             401: CustomerPortalCustomersCheckEmailUpdate401Error,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_none(response, method_errors)
 
@@ -406,7 +465,9 @@ class CustomersSync(SyncServiceBase):
 
         Raises:
             CustomerPortalCustomersVerifyEmailUpdate401Error: Invalid or expired verification token.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             CustomerPortalCustomersVerifyEmailUpdate422Error: Email address is already in use.
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -423,7 +484,9 @@ class CustomersSync(SyncServiceBase):
         response = self.client.send_request(request)
         method_errors = {
             401: CustomerPortalCustomersVerifyEmailUpdate401Error,
+            413: RequestBodyTooLarge,
             422: CustomerPortalCustomersVerifyEmailUpdate422Error,
+            429: RateLimitExceeded,
         }
         return parse_response_json(
             response, CustomerEmailUpdateVerifyResponse, method_errors
@@ -448,6 +511,9 @@ class CustomersAsync(AsyncServiceBase):
 
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -461,7 +527,12 @@ class CustomersAsync(AsyncServiceBase):
             request_access_token=request_access_token,
         )
         response = await self.client.send_request(request)
-        return parse_response_json(response, CustomerPortalCustomer)
+        method_errors = {
+            401: Unauthorized,
+            403: InsufficientScopeError,
+            429: RateLimitExceeded,
+        }
+        return parse_response_json(response, CustomerPortalCustomer, method_errors)
 
     async def update(
         self,
@@ -480,7 +551,11 @@ class CustomersAsync(AsyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -496,7 +571,11 @@ class CustomersAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            401: Unauthorized,
+            403: InsufficientScopeError,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, CustomerPortalCustomer, method_errors)
 
@@ -519,7 +598,10 @@ class CustomersAsync(AsyncServiceBase):
 
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -537,7 +619,10 @@ class CustomersAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            401: Unauthorized,
+            403: InsufficientScopeError,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(
             response, ListResourceCustomerPaymentMethod, method_errors
@@ -565,7 +650,10 @@ class CustomersAsync(AsyncServiceBase):
             An async generator that yields items of type CustomerPaymentMethod.
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -601,7 +689,11 @@ class CustomersAsync(AsyncServiceBase):
 
         Raises:
             PaymentMethodSetupFailed: The card was declined while setting up the payment method.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -618,7 +710,11 @@ class CustomersAsync(AsyncServiceBase):
         response = await self.client.send_request(request)
         method_errors = {
             400: PaymentMethodSetupFailed,
+            401: Unauthorized,
+            403: InsufficientScopeError,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(
             response, CustomerPaymentMethodCreateResponse, method_errors
@@ -641,8 +737,11 @@ class CustomersAsync(AsyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
-            CustomerNotReady: Customer is not ready to confirm a payment method.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            CustomerPortalCustomersConfirmPaymentMethod403Error: Customer is not ready to confirm a payment method.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -658,8 +757,11 @@ class CustomersAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
-            403: CustomerNotReady,
+            401: Unauthorized,
+            403: CustomerPortalCustomersConfirmPaymentMethod403Error,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(
             response, CustomerPaymentMethodCreateResponse, method_errors
@@ -683,8 +785,11 @@ class CustomersAsync(AsyncServiceBase):
 
         Raises:
             PaymentMethodInUseByActiveSubscription: Payment method is still needed to bill a subscription.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             ResourceNotFound: Payment method not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -702,8 +807,11 @@ class CustomersAsync(AsyncServiceBase):
         response = await self.client.send_request(request)
         method_errors = {
             400: PaymentMethodInUseByActiveSubscription,
+            401: Unauthorized,
+            403: InsufficientScopeError,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_none(response, method_errors)
 
@@ -724,7 +832,11 @@ class CustomersAsync(AsyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -740,7 +852,11 @@ class CustomersAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            401: Unauthorized,
+            403: InsufficientScopeError,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, typing.Any, method_errors)
 
@@ -763,6 +879,7 @@ class CustomersAsync(AsyncServiceBase):
         Raises:
             CustomerPortalCustomersCheckEmailUpdate401Error: Invalid or expired verification token.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -781,6 +898,7 @@ class CustomersAsync(AsyncServiceBase):
         method_errors = {
             401: CustomerPortalCustomersCheckEmailUpdate401Error,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_none(response, method_errors)
 
@@ -802,7 +920,9 @@ class CustomersAsync(AsyncServiceBase):
 
         Raises:
             CustomerPortalCustomersVerifyEmailUpdate401Error: Invalid or expired verification token.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             CustomerPortalCustomersVerifyEmailUpdate422Error: Email address is already in use.
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -819,7 +939,9 @@ class CustomersAsync(AsyncServiceBase):
         response = await self.client.send_request(request)
         method_errors = {
             401: CustomerPortalCustomersVerifyEmailUpdate401Error,
+            413: RequestBodyTooLarge,
             422: CustomerPortalCustomersVerifyEmailUpdate422Error,
+            429: RateLimitExceeded,
         }
         return parse_response_json(
             response, CustomerEmailUpdateVerifyResponse, method_errors

@@ -12,7 +12,10 @@ from polar_sdk.base import (
 from polar_sdk.v2027_01.errors import (
     BadRequest,
     HTTPValidationError,
+    InsufficientScopeError,
     NotPermitted,
+    RateLimitExceeded,
+    RequestBodyTooLarge,
     ResourceNotFound,
     RotateNotPermitted,
     Unauthorized,
@@ -54,9 +57,11 @@ class LicenseKeysSync(SyncServiceBase):
 
 
         Raises:
-            Unauthorized: Not authorized to manage license key.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             ResourceNotFound: License key not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -76,8 +81,10 @@ class LicenseKeysSync(SyncServiceBase):
         response = self.client.send_request(request)
         method_errors = {
             401: Unauthorized,
+            403: InsufficientScopeError,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, ListResourceLicenseKeyRead, method_errors)
 
@@ -105,9 +112,11 @@ class LicenseKeysSync(SyncServiceBase):
             A generator that yields items of type LicenseKeyRead.
 
         Raises:
-            Unauthorized: Not authorized to manage license key.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             ResourceNotFound: License key not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -144,8 +153,11 @@ class LicenseKeysSync(SyncServiceBase):
 
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             ResourceNotFound: License key not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -162,8 +174,11 @@ class LicenseKeysSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            401: Unauthorized,
+            403: InsufficientScopeError,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, LicenseKeyWithActivations, method_errors)
 
@@ -191,9 +206,11 @@ class LicenseKeysSync(SyncServiceBase):
 
         Raises:
             RotateNotPermitted: License key cannot be rotated in its current status. Allowed statuses: disabled, granted.
-            Unauthorized: Not authorized to manage license key.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             ResourceNotFound: License key not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -212,8 +229,10 @@ class LicenseKeysSync(SyncServiceBase):
         method_errors = {
             400: RotateNotPermitted,
             401: Unauthorized,
+            403: InsufficientScopeError,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, RotatedLicenseKey, method_errors)
 
@@ -241,7 +260,9 @@ class LicenseKeysSync(SyncServiceBase):
         Raises:
             BadRequest: The requested usage increment exceeds the license key's remaining usage allowance.
             ResourceNotFound: License key not found, revoked, disabled, or expired, or the supplied activation is missing or does not match, or the conditions, benefit, or customer do not match.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -259,7 +280,9 @@ class LicenseKeysSync(SyncServiceBase):
         method_errors = {
             400: BadRequest,
             404: ResourceNotFound,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, ValidatedLicenseKey, method_errors)
 
@@ -287,7 +310,9 @@ class LicenseKeysSync(SyncServiceBase):
         Raises:
             NotPermitted: License key is revoked, disabled, or expired, does not support activations, or has reached its activation limit. Use /validate for licenses without activations.
             ResourceNotFound: License key not found.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -305,7 +330,9 @@ class LicenseKeysSync(SyncServiceBase):
         method_errors = {
             403: NotPermitted,
             404: ResourceNotFound,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, LicenseKeyActivationCreated, method_errors)
 
@@ -332,7 +359,9 @@ class LicenseKeysSync(SyncServiceBase):
 
         Raises:
             ResourceNotFound: License key or activation not found, or activation does not belong to the license key.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -349,7 +378,9 @@ class LicenseKeysSync(SyncServiceBase):
         response = self.client.send_request(request)
         method_errors = {
             404: ResourceNotFound,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_none(response, method_errors)
 
@@ -376,9 +407,11 @@ class LicenseKeysAsync(AsyncServiceBase):
 
 
         Raises:
-            Unauthorized: Not authorized to manage license key.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             ResourceNotFound: License key not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -398,8 +431,10 @@ class LicenseKeysAsync(AsyncServiceBase):
         response = await self.client.send_request(request)
         method_errors = {
             401: Unauthorized,
+            403: InsufficientScopeError,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, ListResourceLicenseKeyRead, method_errors)
 
@@ -427,9 +462,11 @@ class LicenseKeysAsync(AsyncServiceBase):
             An async generator that yields items of type LicenseKeyRead.
 
         Raises:
-            Unauthorized: Not authorized to manage license key.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             ResourceNotFound: License key not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -467,8 +504,11 @@ class LicenseKeysAsync(AsyncServiceBase):
 
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             ResourceNotFound: License key not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -485,8 +525,11 @@ class LicenseKeysAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            401: Unauthorized,
+            403: InsufficientScopeError,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, LicenseKeyWithActivations, method_errors)
 
@@ -514,9 +557,11 @@ class LicenseKeysAsync(AsyncServiceBase):
 
         Raises:
             RotateNotPermitted: License key cannot be rotated in its current status. Allowed statuses: disabled, granted.
-            Unauthorized: Not authorized to manage license key.
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
             ResourceNotFound: License key not found.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -535,8 +580,10 @@ class LicenseKeysAsync(AsyncServiceBase):
         method_errors = {
             400: RotateNotPermitted,
             401: Unauthorized,
+            403: InsufficientScopeError,
             404: ResourceNotFound,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, RotatedLicenseKey, method_errors)
 
@@ -564,7 +611,9 @@ class LicenseKeysAsync(AsyncServiceBase):
         Raises:
             BadRequest: The requested usage increment exceeds the license key's remaining usage allowance.
             ResourceNotFound: License key not found, revoked, disabled, or expired, or the supplied activation is missing or does not match, or the conditions, benefit, or customer do not match.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -582,7 +631,9 @@ class LicenseKeysAsync(AsyncServiceBase):
         method_errors = {
             400: BadRequest,
             404: ResourceNotFound,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, ValidatedLicenseKey, method_errors)
 
@@ -610,7 +661,9 @@ class LicenseKeysAsync(AsyncServiceBase):
         Raises:
             NotPermitted: License key is revoked, disabled, or expired, does not support activations, or has reached its activation limit. Use /validate for licenses without activations.
             ResourceNotFound: License key not found.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -628,7 +681,9 @@ class LicenseKeysAsync(AsyncServiceBase):
         method_errors = {
             403: NotPermitted,
             404: ResourceNotFound,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_json(response, LicenseKeyActivationCreated, method_errors)
 
@@ -655,7 +710,9 @@ class LicenseKeysAsync(AsyncServiceBase):
 
         Raises:
             ResourceNotFound: License key or activation not found, or activation does not belong to the license key.
+            RequestBodyTooLarge: The request body exceeds the maximum allowed size.
             HTTPValidationError: Validation Error
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -672,6 +729,8 @@ class LicenseKeysAsync(AsyncServiceBase):
         response = await self.client.send_request(request)
         method_errors = {
             404: ResourceNotFound,
+            413: RequestBodyTooLarge,
             422: HTTPValidationError,
+            429: RateLimitExceeded,
         }
         return parse_response_none(response, method_errors)

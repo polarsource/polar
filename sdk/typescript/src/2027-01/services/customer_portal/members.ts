@@ -9,18 +9,17 @@ import type {
 import {
   CustomerPortalMembersAddMember400Error,
   CustomerPortalMembersAddMember401Error,
-  CustomerPortalMembersAddMember403Error,
   CustomerPortalMembersListMembers401Error,
-  CustomerPortalMembersListMembers403Error,
   CustomerPortalMembersRemoveMember400Error,
   CustomerPortalMembersRemoveMember401Error,
-  CustomerPortalMembersRemoveMember403Error,
   CustomerPortalMembersRemoveMember404Error,
   CustomerPortalMembersUpdateMember400Error,
   CustomerPortalMembersUpdateMember401Error,
-  CustomerPortalMembersUpdateMember403Error,
   CustomerPortalMembersUpdateMember404Error,
   HTTPValidationError,
+  InsufficientScopeError,
+  RateLimitExceeded,
+  RequestBodyTooLarge,
 } from "../../errors";
 
 export const listMembersMembers = (client: ClientBase) => {
@@ -36,8 +35,9 @@ export const listMembersMembers = (client: ClientBase) => {
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
    * @throws {CustomerPortalMembersListMembers401Error} Authentication required
-   * @throws {CustomerPortalMembersListMembers403Error} Not permitted - requires owner or billing manager role
+   * @throws {InsufficientScopeError} Not permitted - requires owner or billing manager role
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -61,8 +61,9 @@ export const listMembersMembers = (client: ClientBase) => {
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<ListResourceCustomerPortalMember>(response, "json", {
       401: CustomerPortalMembersListMembers401Error,
-      403: CustomerPortalMembersListMembers403Error,
+      403: InsufficientScopeError,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -78,8 +79,9 @@ export const listMembersMembers = (client: ClientBase) => {
  * @throws {PolarRateLimitError} When the rate limit is exceeded
  * @throws {PolarServerError} When the server returns a 5xx error
  * @throws {CustomerPortalMembersListMembers401Error} Authentication required
- * @throws {CustomerPortalMembersListMembers403Error} Not permitted - requires owner or billing manager role
+ * @throws {InsufficientScopeError} Not permitted - requires owner or billing manager role
  * @throws {HTTPValidationError} Validation Error
+ * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListMembersMembers = (client: ClientBase) => {
   return async function* (
@@ -124,8 +126,10 @@ export const addMemberMembers = (client: ClientBase) => {
    * @throws {PolarServerError} When the server returns a 5xx error
    * @throws {CustomerPortalMembersAddMember400Error} Invalid request or member already exists.
    * @throws {CustomerPortalMembersAddMember401Error} Authentication required
-   * @throws {CustomerPortalMembersAddMember403Error} Not permitted - requires owner or billing manager role
+   * @throws {InsufficientScopeError} Not permitted - requires owner or billing manager role
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     body: CustomerPortalMemberCreate,
@@ -144,8 +148,10 @@ export const addMemberMembers = (client: ClientBase) => {
     return client.parseResponse<CustomerPortalMember>(response, "json", {
       400: CustomerPortalMembersAddMember400Error,
       401: CustomerPortalMembersAddMember401Error,
-      403: CustomerPortalMembersAddMember403Error,
+      403: InsufficientScopeError,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -167,9 +173,10 @@ export const removeMemberMembers = (client: ClientBase) => {
    * @throws {PolarServerError} When the server returns a 5xx error
    * @throws {CustomerPortalMembersRemoveMember400Error} Cannot remove the only owner.
    * @throws {CustomerPortalMembersRemoveMember401Error} Authentication required
-   * @throws {CustomerPortalMembersRemoveMember403Error} Not permitted - requires owner or billing manager role
+   * @throws {InsufficientScopeError} Not permitted - requires owner or billing manager role
    * @throws {CustomerPortalMembersRemoveMember404Error} Member not found.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<void> => {
     const pathParams = {
@@ -187,9 +194,10 @@ export const removeMemberMembers = (client: ClientBase) => {
     return client.parseResponse<void>(response, "none", {
       400: CustomerPortalMembersRemoveMember400Error,
       401: CustomerPortalMembersRemoveMember401Error,
-      403: CustomerPortalMembersRemoveMember403Error,
+      403: InsufficientScopeError,
       404: CustomerPortalMembersRemoveMember404Error,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -212,9 +220,11 @@ export const updateMemberMembers = (client: ClientBase) => {
    * @throws {PolarServerError} When the server returns a 5xx error
    * @throws {CustomerPortalMembersUpdateMember400Error} Invalid role change.
    * @throws {CustomerPortalMembersUpdateMember401Error} Authentication required
-   * @throws {CustomerPortalMembersUpdateMember403Error} Not permitted - requires owner or billing manager role
+   * @throws {InsufficientScopeError} Not permitted - requires owner or billing manager role
    * @throws {CustomerPortalMembersUpdateMember404Error} Member not found.
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -236,9 +246,11 @@ export const updateMemberMembers = (client: ClientBase) => {
     return client.parseResponse<CustomerPortalMember>(response, "json", {
       400: CustomerPortalMembersUpdateMember400Error,
       401: CustomerPortalMembersUpdateMember401Error,
-      403: CustomerPortalMembersUpdateMember403Error,
+      403: InsufficientScopeError,
       404: CustomerPortalMembersUpdateMember404Error,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };

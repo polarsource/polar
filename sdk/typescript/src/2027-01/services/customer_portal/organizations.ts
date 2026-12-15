@@ -1,7 +1,7 @@
 import type { ClientBase, RequestOptions } from "../../../base";
 import type { CustomerOrganizationData } from "../../models";
 
-import { HTTPValidationError, ResourceNotFound } from "../../errors";
+import { HTTPValidationError, RateLimitExceeded, ResourceNotFound } from "../../errors";
 
 export const getOrganizations = (client: ClientBase) => {
   /**
@@ -15,6 +15,7 @@ export const getOrganizations = (client: ClientBase) => {
    * @throws {PolarServerError} When the server returns a 5xx error
    * @throws {ResourceNotFound} Organization not found.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     slug: string,
@@ -35,6 +36,7 @@ export const getOrganizations = (client: ClientBase) => {
     return client.parseResponse<CustomerOrganizationData>(response, "json", {
       404: ResourceNotFound,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };

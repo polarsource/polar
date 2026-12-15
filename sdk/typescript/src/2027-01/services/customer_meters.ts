@@ -11,10 +11,16 @@ import type {
 
 import {
   CustomerMeterCreditNotReversible,
+  CustomerMetersCredits403Error,
   CustomerMetersCredits409Error,
+  CustomerMetersReverseCredit403Error,
+  Forbidden,
   HTTPValidationError,
-  NotPermitted,
+  InvalidRequestedOrganization,
+  RateLimitExceeded,
+  RequestBodyTooLarge,
   ResourceNotFound,
+  Unauthorized,
 } from "../errors";
 
 export const listCustomerMeters = <R extends References = NoConfig>(client: ClientBase) => {
@@ -29,7 +35,11 @@ export const listCustomerMeters = <R extends References = NoConfig>(client: Clie
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -64,7 +74,11 @@ export const listCustomerMeters = <R extends References = NoConfig>(client: Clie
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<ListResourceCustomerMeter>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -79,7 +93,11 @@ export const listCustomerMeters = <R extends References = NoConfig>(client: Clie
  * @throws {PolarNetworkError} When a network error occurs
  * @throws {PolarRateLimitError} When the rate limit is exceeded
  * @throws {PolarServerError} When the server returns a 5xx error
+ * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+ * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+ * @throws {Forbidden} The access token doesn't grant access to this operation.
  * @throws {HTTPValidationError} Validation Error
+ * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListCustomerMeters = <R extends References = NoConfig>(client: ClientBase) => {
   return async function* (
@@ -127,8 +145,12 @@ export const getCustomerMeters = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {ResourceNotFound} Customer meter not found.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<CustomerMeter> => {
     const pathParams = {
@@ -144,8 +166,12 @@ export const getCustomerMeters = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<CustomerMeter>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
       404: ResourceNotFound,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -165,9 +191,13 @@ export const creditsCustomerMeters = <R extends References = NoConfig>(client: C
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
-   * @throws {NotPermitted} You don't have permission to manage customers.
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {CustomerMetersCredits403Error} You don't have permission to manage customers.
    * @throws {CustomerMetersCredits409Error} The external_id is already used by a different event, or the external customer ID matches customers in several accessible organizations.
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     body: CustomerMeterCreditsIDCreate | CustomerMeterCreditsExternalIDCreate<R>,
@@ -184,9 +214,13 @@ export const creditsCustomerMeters = <R extends References = NoConfig>(client: C
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<MeterCreditEvent>(response, "json", {
-      403: NotPermitted,
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: CustomerMetersCredits403Error,
       409: CustomerMetersCredits409Error,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -206,10 +240,13 @@ export const reverseCreditCustomerMeters = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
-   * @throws {NotPermitted} You don't have permission to manage customers.
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {CustomerMetersReverseCredit403Error} You don't have permission to manage customers.
    * @throws {ResourceNotFound} Manual credit not found.
    * @throws {CustomerMeterCreditNotReversible} The credit can't be reversed, or the customer meter is being updated: retry shortly.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (id: string, requestOptions?: RequestOptions): Promise<MeterCreditEvent> => {
     const pathParams = {
@@ -225,10 +262,13 @@ export const reverseCreditCustomerMeters = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<MeterCreditEvent>(response, "json", {
-      403: NotPermitted,
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: CustomerMetersReverseCredit403Error,
       404: ResourceNotFound,
       409: CustomerMeterCreditNotReversible,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };

@@ -40,8 +40,8 @@ class PolarError(Exception):
 
     @classmethod
     def schema(cls) -> type[BaseModel]:
-        if cls._schema is not None:
-            return cls._schema
+        if (schema := cls.__dict__.get("_schema")) is not None:
+            return schema
 
         error_literal = Literal[cls.__name__]  # type: ignore
 
@@ -140,6 +140,13 @@ class ResourceUnavailable(PolarError):
 class ResourceAlreadyExists(PolarError):
     def __init__(self, message: str = "Already exists", status_code: int = 409) -> None:
         super().__init__(message, status_code)
+
+
+class RequestBodyTooLarge(PolarError):
+    def __init__(self, limit: int) -> None:
+        super().__init__(
+            f"Request body exceeded the maximum allowed size of {limit} bytes.", 413
+        )
 
 
 class PaymentNotReady(PolarError):

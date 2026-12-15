@@ -1,7 +1,12 @@
 import type { ClientBase, RequestOptions } from "../../../base";
 import type { DownloadableRead, ListResourceDownloadableRead } from "../../models";
 
-import { HTTPValidationError } from "../../errors";
+import {
+  HTTPValidationError,
+  InsufficientScopeError,
+  RateLimitExceeded,
+  Unauthorized,
+} from "../../errors";
 
 export const listDownloadables = (client: ClientBase) => {
   /**
@@ -13,7 +18,10 @@ export const listDownloadables = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query?: {
@@ -38,7 +46,10 @@ export const listDownloadables = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<ListResourceDownloadableRead>(response, "json", {
+      401: Unauthorized,
+      403: InsufficientScopeError,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -51,7 +62,10 @@ export const listDownloadables = (client: ClientBase) => {
  * @throws {PolarNetworkError} When a network error occurs
  * @throws {PolarRateLimitError} When the rate limit is exceeded
  * @throws {PolarServerError} When the server returns a 5xx error
+ * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+ * @throws {InsufficientScopeError} The access token doesn't grant access to this operation.
  * @throws {HTTPValidationError} Validation Error
+ * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListDownloadables = (client: ClientBase) => {
   return async function* (

@@ -7,12 +7,19 @@ import type {
 
 import {
   HTTPValidationError,
-  NotPermitted,
+  InvalidRequestedOrganization,
   OrganizationDomainAlreadyExists,
   OrganizationDomainRequiredBySSO,
-  OrganizationDomainVerificationFailed,
   OrganizationDomainVerifiedElsewhere,
+  OrganizationDomainsCreate403Error,
+  OrganizationDomainsDelete403Error,
+  OrganizationDomainsList403Error,
+  OrganizationDomainsVerify400Error,
+  OrganizationDomainsVerify403Error,
+  RateLimitExceeded,
+  RequestBodyTooLarge,
   ResourceNotFound,
+  Unauthorized,
 } from "../errors";
 
 export const listOrganizationDomains = (client: ClientBase) => {
@@ -28,9 +35,12 @@ export const listOrganizationDomains = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
-   * @throws {NotPermitted} You don't have the permission to manage the organization.
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {OrganizationDomainsList403Error} You don't have the permission to manage the organization.
    * @throws {ResourceNotFound} Organization not found.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -56,9 +66,12 @@ export const listOrganizationDomains = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<ListResourceOrganizationDomain>(response, "json", {
-      403: NotPermitted,
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: OrganizationDomainsList403Error,
       404: ResourceNotFound,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -74,9 +87,12 @@ export const listOrganizationDomains = (client: ClientBase) => {
  * @throws {PolarNetworkError} When a network error occurs
  * @throws {PolarRateLimitError} When the rate limit is exceeded
  * @throws {PolarServerError} When the server returns a 5xx error
- * @throws {NotPermitted} You don't have the permission to manage the organization.
+ * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+ * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+ * @throws {OrganizationDomainsList403Error} You don't have the permission to manage the organization.
  * @throws {ResourceNotFound} Organization not found.
  * @throws {HTTPValidationError} Validation Error
+ * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
  */
 export const iterListOrganizationDomains = (client: ClientBase) => {
   return async function* (
@@ -124,10 +140,14 @@ export const createOrganizationDomains = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
-   * @throws {NotPermitted} You don't have the permission to manage the organization.
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {OrganizationDomainsCreate403Error} You don't have the permission to manage the organization.
    * @throws {ResourceNotFound} Organization not found.
    * @throws {OrganizationDomainAlreadyExists} The domain is already added to this organization.
+   * @throws {RequestBodyTooLarge} The request body exceeds the maximum allowed size.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     id: string,
@@ -147,10 +167,14 @@ export const createOrganizationDomains = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<OrganizationDomain>(response, "json", {
-      403: NotPermitted,
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: OrganizationDomainsCreate403Error,
       404: ResourceNotFound,
       409: OrganizationDomainAlreadyExists,
+      413: RequestBodyTooLarge,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -170,10 +194,13 @@ export const deleteOrganizationDomains = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
-   * @throws {NotPermitted} You don't have the permission to manage the organization.
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {OrganizationDomainsDelete403Error} You don't have the permission to manage the organization.
    * @throws {ResourceNotFound} Organization or domain not found.
    * @throws {OrganizationDomainRequiredBySSO} The organization enforces SSO and this is its last verified domain.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (domain_id: string, id: string, requestOptions?: RequestOptions): Promise<void> => {
     const pathParams = {
@@ -190,10 +217,13 @@ export const deleteOrganizationDomains = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<void>(response, "none", {
-      403: NotPermitted,
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: OrganizationDomainsDelete403Error,
       404: ResourceNotFound,
       409: OrganizationDomainRequiredBySSO,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -215,11 +245,13 @@ export const verifyOrganizationDomains = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
-   * @throws {OrganizationDomainVerificationFailed} The DNS TXT record was not found.
-   * @throws {NotPermitted} You don't have the permission to manage the organization.
+   * @throws {OrganizationDomainsVerify400Error} The DNS TXT record was not found.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {OrganizationDomainsVerify403Error} You don't have the permission to manage the organization.
    * @throws {ResourceNotFound} Organization or domain not found.
    * @throws {OrganizationDomainVerifiedElsewhere} Another organization already verified the domain.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     domain_id: string,
@@ -240,11 +272,13 @@ export const verifyOrganizationDomains = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<OrganizationDomain>(response, "json", {
-      400: OrganizationDomainVerificationFailed,
-      403: NotPermitted,
+      400: OrganizationDomainsVerify400Error,
+      401: Unauthorized,
+      403: OrganizationDomainsVerify403Error,
       404: ResourceNotFound,
       409: OrganizationDomainVerifiedElsewhere,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };

@@ -2893,6 +2893,80 @@ def test_field_keeps_a_description_declared_beside_a_reference() -> None:
     assert api.input_models[0].fields[0].description == "The visibility of the widget."
 
 
+def test_error_referencing_a_shared_response_takes_its_name() -> None:
+    spec = op.OpenAPI.model_validate(
+        {
+            "openapi": "3.1.0",
+            "info": {"title": "Test API", "version": "2026-10"},
+            "paths": {
+                "/widgets": {
+                    "get": {
+                        "operationId": "widgets:list",
+                        "responses": {
+                            "204": {"description": "Success"},
+                            "401": {"$ref": "#/components/responses/Unauthorized"},
+                            "403": {
+                                "description": "Forbidden",
+                                "content": {
+                                    "application/json": {
+                                        "schema": {
+                                            "anyOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/NotPermitted"
+                                                },
+                                                {
+                                                    "$ref": "#/components/schemas/InvalidToken"
+                                                },
+                                            ]
+                                        }
+                                    }
+                                },
+                            },
+                            "429": {"$ref": "#/components/responses/RateLimitExceeded"},
+                        },
+                    }
+                }
+            },
+            "components": {
+                "schemas": {
+                    "NotPermitted": {
+                        "type": "object",
+                        "properties": {"detail": {"type": "string"}},
+                    },
+                    "InvalidToken": {
+                        "type": "object",
+                        "properties": {"error_description": {"type": "string"}},
+                    },
+                },
+                "responses": {
+                    "Unauthorized": {
+                        "description": "Unauthorized",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {"$ref": "#/components/schemas/NotPermitted"},
+                                        {"$ref": "#/components/schemas/InvalidToken"},
+                                    ]
+                                }
+                            }
+                        },
+                    },
+                    "RateLimitExceeded": {"description": "Too many requests"},
+                },
+            },
+        }
+    )
+
+    method = generate_ir(spec).versions[0].services[0].methods[0]
+
+    assert [(error.status_code, error.name) for error in method.errors] == [
+        (401, "Unauthorized"),
+        (403, "WidgetsList403Error"),
+        (429, "RateLimitExceeded"),
+    ]
+
+
 def test_reference_to_a_named_primitive_keeps_the_primitive() -> None:
     spec = op.OpenAPI.model_validate(
         {

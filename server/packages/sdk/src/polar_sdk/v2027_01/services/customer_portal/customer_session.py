@@ -6,6 +6,11 @@ from polar_sdk.base import (
     SyncServiceBase,
     parse_response_json,
 )
+from polar_sdk.v2027_01.errors import (
+    InsufficientScopeError,
+    RateLimitExceeded,
+    Unauthorized,
+)
 from polar_sdk.v2027_01.outputs import (
     CustomerCustomerSession,
     PortalAuthenticatedUser,
@@ -30,6 +35,9 @@ class CustomerSessionSync(SyncServiceBase):
 
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -43,7 +51,12 @@ class CustomerSessionSync(SyncServiceBase):
             request_access_token=request_access_token,
         )
         response = self.client.send_request(request)
-        return parse_response_json(response, CustomerCustomerSession)
+        method_errors = {
+            401: Unauthorized,
+            403: InsufficientScopeError,
+            429: RateLimitExceeded,
+        }
+        return parse_response_json(response, CustomerCustomerSession, method_errors)
 
     def get_authenticated_user(
         self,
@@ -62,6 +75,9 @@ class CustomerSessionSync(SyncServiceBase):
 
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -75,7 +91,12 @@ class CustomerSessionSync(SyncServiceBase):
             request_access_token=request_access_token,
         )
         response = self.client.send_request(request)
-        return parse_response_json(response, PortalAuthenticatedUser)
+        method_errors = {
+            401: Unauthorized,
+            403: InsufficientScopeError,
+            429: RateLimitExceeded,
+        }
+        return parse_response_json(response, PortalAuthenticatedUser, method_errors)
 
 
 class CustomerSessionAsync(AsyncServiceBase):
@@ -96,6 +117,9 @@ class CustomerSessionAsync(AsyncServiceBase):
 
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -109,7 +133,12 @@ class CustomerSessionAsync(AsyncServiceBase):
             request_access_token=request_access_token,
         )
         response = await self.client.send_request(request)
-        return parse_response_json(response, CustomerCustomerSession)
+        method_errors = {
+            401: Unauthorized,
+            403: InsufficientScopeError,
+            429: RateLimitExceeded,
+        }
+        return parse_response_json(response, CustomerCustomerSession, method_errors)
 
     async def get_authenticated_user(
         self,
@@ -128,6 +157,9 @@ class CustomerSessionAsync(AsyncServiceBase):
 
 
         Raises:
+            Unauthorized: No access token was provided, or it is expired, revoked or invalid.
+            InsufficientScopeError: The access token doesn't grant access to this operation.
+            RateLimitExceeded: Too many requests. Wait for the number of seconds in `Retry-After`.
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
             PolarServerError: Raised when the server returns a 5xx error response.
@@ -141,4 +173,9 @@ class CustomerSessionAsync(AsyncServiceBase):
             request_access_token=request_access_token,
         )
         response = await self.client.send_request(request)
-        return parse_response_json(response, PortalAuthenticatedUser)
+        method_errors = {
+            401: Unauthorized,
+            403: InsufficientScopeError,
+            429: RateLimitExceeded,
+        }
+        return parse_response_json(response, PortalAuthenticatedUser, method_errors)

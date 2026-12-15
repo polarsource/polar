@@ -1,4 +1,4 @@
-from polar.auth.routing import DocumentedAuthSubjectAPIRoute
+from polar.auth.routing import AuthErrorsAPIRoute, DocumentedAuthSubjectAPIRoute
 from polar.kit.routing import (
     IncludedInSchemaAPIRoute,
     PaginationAPIRoute,
@@ -16,6 +16,7 @@ class APIRoute(
     ToolAPIRoute,
     DocumentedAuthSubjectAPIRoute,
     PaginationAPIRoute,
+    AuthErrorsAPIRoute,
 ):
     pass
 

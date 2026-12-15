@@ -33,7 +33,6 @@ from polar.v2027_01.literals import (
     OrderBillingReason,
     OrderStatus,
     OrganizationPaymentUnavailableReason,
-    OrganizationSocialPlatforms,
     OrganizationStatus,
     PaymentProcessor,
     PaymentStatus,
@@ -145,11 +144,14 @@ class AttachedCustomField:
 
 @dataclasses.dataclass(kw_only=True, slots=True)
 class AuthorizeOrganization:
+    display_name: str
+    """Organization name for display, falling back to the slug and then the ID."""
+
     id: str
 
-    slug: str
+    slug: str | None
 
-    name: str
+    name: str | None
 
     avatar_url: str | None
 
@@ -2440,6 +2442,8 @@ class BenefitMeterCreditProperties:
 
     rollover: bool
 
+    prorate: bool = False
+
     meter_id: str
 
 
@@ -2527,6 +2531,8 @@ class BenefitMeterCreditSubscriberProperties:
     units: int
 
     rollover: bool
+
+    prorate: bool = False
 
     meter_id: str
 
@@ -2722,11 +2728,14 @@ class BenefitSubscriberOrganization:
     id: str
     """The ID of the object."""
 
-    name: str
+    display_name: str
+    """Organization name for display, falling back to the slug and then the ID."""
+
+    name: str | None
     """Organization name shown in checkout, customer portal, emails etc."""
 
-    slug: str
-    """Unique organization slug in checkout, customer portal and credit card statements."""
+    slug: str | None
+    """Organization slug used in checkout, the customer portal and card statements."""
 
     avatar_url: str | None
     """Avatar URL shown in checkout, customer portal, emails etc."""
@@ -3401,11 +3410,14 @@ class CheckoutOrganization:
     id: str
     """The ID of the object."""
 
-    name: str
+    display_name: str
+    """Organization name for display, falling back to the slug and then the ID."""
+
+    name: str | None
     """Organization name shown in checkout, customer portal, emails etc."""
 
-    slug: str
-    """Unique organization slug in checkout, customer portal and credit card statements."""
+    slug: str | None
+    """Organization slug used in checkout, the customer portal and card statements."""
 
     avatar_url: str | None
     """Avatar URL shown in checkout, customer portal, emails etc."""
@@ -3415,6 +3427,9 @@ class CheckoutOrganization:
 
     allow_customer_updates: bool
     """Whether customers can update their subscriptions from the customer portal."""
+
+    has_hosted_portal: bool
+    """Whether this organization has a Polar-hosted customer portal."""
 
     payment_ready: bool
     """Whether the organization can accept payments."""
@@ -4567,7 +4582,7 @@ class CustomerCustomerMeter:
     consumed_units: float
     """The number of consumed units."""
 
-    credited_units: int
+    credited_units: float
     """The number of credited units."""
 
     balance: float
@@ -4736,7 +4751,7 @@ class CustomerMeter:
     consumed_units: float
     """The number of consumed units."""
 
-    credited_units: int
+    credited_units: float
     """The number of credited units."""
 
     balance: float
@@ -5059,11 +5074,14 @@ class CustomerOrganization:
     id: str
     """The ID of the object."""
 
-    name: str
+    display_name: str
+    """Organization name for display, falling back to the slug and then the ID."""
+
+    name: str | None
     """Organization name shown in checkout, customer portal, emails etc."""
 
-    slug: str
-    """Unique organization slug in checkout, customer portal and credit card statements."""
+    slug: str | None
+    """Organization slug used in checkout, the customer portal and card statements."""
 
     avatar_url: str | None
     """Avatar URL shown in checkout, customer portal, emails etc."""
@@ -5540,7 +5558,7 @@ class CustomerStateMeter:
     consumed_units: float
     """The number of consumed units."""
 
-    credited_units: int
+    credited_units: float
     """The number of credited units."""
 
     balance: float
@@ -5635,7 +5653,7 @@ class CustomerStateSubscriptionMeter:
     consumed_units: float
     """The number of consumed units so far in this billing period."""
 
-    credited_units: int
+    credited_units: float
     """The number of credited units so far in this billing period."""
 
     amount: int
@@ -5833,7 +5851,7 @@ class CustomerSubscriptionMeter:
     consumed_units: float
     """The number of consumed units so far in this billing period."""
 
-    credited_units: int
+    credited_units: float
     """The number of credited units so far in this billing period."""
 
     amount: int
@@ -6986,10 +7004,24 @@ class HTTPValidationError:
 
 
 @dataclasses.dataclass(kw_only=True, slots=True)
+class HostedPortalUnavailable:
+    error: typing.Literal["HostedPortalUnavailable"]
+
+    detail: str
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
 class InactiveSubscription:
     error: typing.Literal["InactiveSubscription"]
 
     detail: str
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
+class InsufficientScopeError:
+    error: typing.Literal["insufficient_scope"]
+
+    error_description: str
 
 
 @dataclasses.dataclass(kw_only=True, slots=True)
@@ -7015,6 +7047,20 @@ class IntrospectTokenResponse:
     exp: int
 
     iat: int
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
+class InvalidRequestedOrganization:
+    error: typing.Literal["InvalidRequestedOrganization"]
+
+    detail: str
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
+class InvalidTokenError:
+    error: typing.Literal["invalid_token"]
+
+    error_description: str
 
 
 @dataclasses.dataclass(kw_only=True, slots=True)
@@ -7757,11 +7803,13 @@ class MeterCreditEvent:
 class MeterCreditedMetadata:
     meter_id: str
 
-    units: int
+    units: float
 
     rollover: bool
 
-    reason: typing.Literal["benefit", "manual", "meter_version_change"] = "benefit"
+    reason: typing.Literal["benefit", "manual", "meter_version_change", "overdraft"] = (
+        "benefit"
+    )
 
     from_meter_id: str | None = None
 
@@ -8952,11 +9000,14 @@ class Organization:
     id: str
     """The ID of the object."""
 
-    name: str
+    display_name: str
+    """Organization name for display, falling back to the slug and then the ID."""
+
+    name: str | None
     """Organization name shown in checkout, customer portal, emails etc."""
 
-    slug: str
-    """Unique organization slug in checkout, customer portal and credit card statements."""
+    slug: str | None
+    """Organization slug used in checkout, the customer portal and card statements."""
 
     avatar_url: str | None
     """Avatar URL shown in checkout, customer portal, emails etc."""
@@ -8972,9 +9023,6 @@ class Organization:
 
     website: str | None
     """Official website of the organization."""
-
-    socials: list[OrganizationSocialLink]
-    """Links to social profiles."""
 
     status: OrganizationStatus
     """Current organization status"""
@@ -8997,7 +9045,7 @@ class Organization:
     feature_settings: OrganizationFeatureSettings | None
     """Organization feature settings"""
 
-    subscription_settings: OrganizationSubscriptionSettings
+    subscription_settings: OrganizationSubscriptionSettingsOutput
     """Settings related to subscriptions management"""
 
     customer_email_settings: OrganizationCustomerEmailSettings
@@ -9011,6 +9059,12 @@ class Organization:
 
     country: CountryAlpha2 | None = None
     """Two-letter country code (ISO 3166-1 alpha-2)."""
+
+    platform_id: str | None
+    """ID of the platform that manages the organization."""
+
+    external_id: str | None
+    """ID of the organization in its platform's system."""
 
     account_id: str | None
     """ID of the transactions account."""
@@ -9193,9 +9247,6 @@ class OrganizationFeatureSettings:
     issue_funding_enabled: bool = False
     """If this organization has issue funding enabled"""
 
-    wallets_enabled: bool = False
-    """If this organization has Wallets enabled"""
-
     checkout_localization_enabled: bool = False
     """If this organization has checkout localization enabled"""
 
@@ -9244,23 +9295,14 @@ class OrganizationNotReadyForPayments:
 
 
 @dataclasses.dataclass(kw_only=True, slots=True)
-class OrganizationSocialLink:
-    platform: OrganizationSocialPlatforms
-    """The social platform of the URL"""
-
-    url: str
-    """The URL to the organization profile"""
-
-
-@dataclasses.dataclass(kw_only=True, slots=True)
-class OrganizationSubscriptionSettings:
+class OrganizationSubscriptionSettingsOutput:
     allow_multiple_subscriptions: bool
 
     proration_behavior: PublicSubscriptionProrationBehavior | typing.Literal["auto"]
 
     benefit_revocation_grace_period: int
 
-    trial_ended_reactivation_period: int | None = None
+    trial_ended_reactivation_period: int
 
     prevent_trial_abuse: bool
 
@@ -9966,6 +10008,20 @@ class RefundedAlready:
 
 
 @dataclasses.dataclass(kw_only=True, slots=True)
+class RequestBodyTooLarge:
+    error: typing.Literal["RequestBodyTooLarge"]
+
+    detail: str
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
+class RequestedOrganizationNotAccessible:
+    error: typing.Literal["RequestedOrganizationNotAccessible"]
+
+    detail: str
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
 class ResourceNotFound:
     error: typing.Literal["ResourceNotFound"]
 
@@ -10088,10 +10144,10 @@ class SeatClaimInfo:
     product_id: str
     """ID of the product"""
 
-    organization_name: str
+    organization_name: str | None
     """Name of the organization"""
 
-    organization_slug: str
+    organization_slug: str | None
     """Slug of the organization"""
 
     customer_email: str
@@ -10564,7 +10620,7 @@ class SubscriptionMeter:
     consumed_units: float
     """The number of consumed units so far in this billing period."""
 
-    credited_units: int
+    credited_units: float
     """The number of credited units so far in this billing period."""
 
     amount: int

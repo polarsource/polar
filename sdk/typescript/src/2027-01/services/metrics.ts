@@ -8,7 +8,13 @@ import type {
   Timezone,
 } from "../models";
 
-import { HTTPValidationError } from "../errors";
+import {
+  Forbidden,
+  HTTPValidationError,
+  InvalidRequestedOrganization,
+  RateLimitExceeded,
+  Unauthorized,
+} from "../errors";
 
 export const getMetrics = <R extends References = NoConfig>(client: ClientBase) => {
   /**
@@ -24,7 +30,11 @@ export const getMetrics = <R extends References = NoConfig>(client: ClientBase) 
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
    * @throws {HTTPValidationError} Validation Error
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (
     query: {
@@ -60,7 +70,11 @@ export const getMetrics = <R extends References = NoConfig>(client: ClientBase) 
     const request = client.buildRequest("GET", "/v1/metrics/", pathParams, queryParams, undefined);
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<MetricsResponse>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
       422: HTTPValidationError,
+      429: RateLimitExceeded,
     });
   };
 };
@@ -75,6 +89,10 @@ export const limitsMetrics = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {InvalidRequestedOrganization} The `Polar-Organization` header is malformed.
+   * @throws {Unauthorized} No access token was provided, or it is expired, revoked or invalid.
+   * @throws {Forbidden} The access token doesn't grant access to this operation.
+   * @throws {RateLimitExceeded} Too many requests. Wait for the number of seconds in `Retry-After`.
    */
   return async (requestOptions?: RequestOptions): Promise<MetricsLimits> => {
     const pathParams = {};
@@ -87,7 +105,12 @@ export const limitsMetrics = (client: ClientBase) => {
       undefined,
     );
     const response = await client.sendRequest(request, requestOptions);
-    return client.parseResponse<MetricsLimits>(response, "json", {});
+    return client.parseResponse<MetricsLimits>(response, "json", {
+      400: InvalidRequestedOrganization,
+      401: Unauthorized,
+      403: Forbidden,
+      429: RateLimitExceeded,
+    });
   };
 };
 

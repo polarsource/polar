@@ -11,12 +11,14 @@ import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { FederationPolicyPreset } from './federationPolicyPresets'
 
+const shellQuote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`
+
 const ID_TOKEN_LINES: Record<
   Exclude<FederationPolicyPreset['value'], 'vercel'>,
   (audience: string) => string
 > = {
   aws: (audience) => `ID_TOKEN=$(aws sts get-web-identity-token \\
-  --audience '${audience.replaceAll("'", "'\\''")}' \\
+  --audience ${shellQuote(audience)} \\
   --signing-algorithm RS256 --query WebIdentityToken --output text)`,
   github: (audience) => `# permissions: id-token: write
 ID_TOKEN=$(curl -sH "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \\
@@ -24,7 +26,7 @@ ID_TOKEN=$(curl -sH "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \\
   google: (audience) => `ID_TOKEN=$(curl -sH "Metadata-Flavor: Google" \\
   "http://metadata/computeMetadata/v1/instance/service-accounts/default/identity?audience=${encodeURIComponent(audience)}")`,
   custom: (audience) =>
-    `ID_TOKEN="<an ID token from your provider, for audience ${audience}>"`,
+    `ID_TOKEN=${shellQuote(`<an ID token from your provider, for audience ${audience}>`)}`,
 }
 
 const TOKEN_ENDPOINT = `${CONFIG.BASE_URL}/v1/oauth2/token`

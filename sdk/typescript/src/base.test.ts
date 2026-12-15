@@ -1,3 +1,5 @@
+import { Buffer } from "node:buffer";
+import { Webhook } from "standardwebhooks";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import type { ActorInput } from "./metering/actor";
@@ -10,6 +12,7 @@ import { ClientBase, PolarClientError, PolarNetworkError, resolveBaseUrl } from 
 import { InvalidEventError, UnknownMeterError } from "./metering/errors";
 import { Outpost, outpost } from "./outpost/client";
 import { NotReadyError, UnavailableRedisError } from "./outpost/errors";
+import stateWebhooks from "./outpost/state_webhooks.json";
 
 test("reads a meter by external ID", async () => {
   const fetch = vi
@@ -166,6 +169,71 @@ test("checks a benefit from Outpost, and with Polar's grants while Outpost is no
   } finally {
     await polar.close();
   }
+});
+
+describe("a validated webhook event", () => {
+  const body = JSON.stringify(stateWebhooks.event);
+  const signedHeaders = (signed = body) => {
+    const timestamp = new Date();
+    const secret = Buffer.from("secret", "utf8").toString("base64");
+    return {
+      "Webhook-Id": "webhook-1",
+      "Webhook-Timestamp": String(Math.floor(timestamp.getTime() / 1000)),
+      "Webhook-Signature": new Webhook(secret).sign("webhook-1", timestamp, signed),
+    };
+  };
+
+  test("goes through Outpost, and is dropped while Redis is out of reach", async () => {
+    vi.spyOn(Outpost.prototype, "start").mockImplementation(async function (this: Outpost) {
+      return this;
+    });
+    vi.spyOn(Outpost.prototype, "close").mockResolvedValue(undefined);
+    const apply = vi
+      .spyOn(Outpost.prototype, "apply")
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new UnavailableRedisError());
+    const polar = createJanuaryClient({
+      accessToken: "token",
+      eventQueue: null,
+      outpost: outpost({ redis: "redis://localhost" }),
+    });
+    try {
+      const event = await polar.validateEvent(body, signedHeaders(), "secret");
+      expect(apply).toHaveBeenCalledWith(event);
+      await expect(polar.validateEvent(body, signedHeaders(), "secret")).resolves.toEqual(event);
+    } finally {
+      await polar.close();
+    }
+  });
+
+  test("goes nowhere when Outpost is off", async () => {
+    const apply = vi.spyOn(Outpost.prototype, "apply");
+    const polar = createJanuaryClient({ accessToken: "token", eventQueue: null });
+    try {
+      const event = await polar.validateEvent(body, signedHeaders(), "secret");
+      expect(event.type).toBe("customer.state_changed");
+      expect(apply).not.toHaveBeenCalled();
+    } finally {
+      await polar.close();
+    }
+  });
+
+  test("leaves Outpost stopped for any other event", async () => {
+    const start = vi.spyOn(Outpost.prototype, "start");
+    const other = JSON.stringify({ ...stateWebhooks.event, type: "customer.updated" });
+    const polar = createJanuaryClient({
+      accessToken: "token",
+      eventQueue: null,
+      outpost: outpost({ redis: "redis://localhost" }),
+    });
+    try {
+      const event = await polar.validateEvent(other, signedHeaders(other), "secret");
+      expect(event.type).toBe("customer.updated");
+      expect(start).not.toHaveBeenCalled();
+    } finally {
+      await polar.close();
+    }
+  });
 });
 
 import { createPolar as createOctoberClient } from "./2026-10";

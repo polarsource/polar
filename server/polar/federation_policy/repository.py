@@ -79,6 +79,7 @@ def get_matching_organization_policies(
 def get_matching_external_organization_policies(
     session: Session,
     *,
+    platform_id: UUID,
     external_id: str,
     issuer: str,
     subject: str,
@@ -90,6 +91,7 @@ def get_matching_external_organization_policies(
         .join(Organization, FederationPolicy.platform_id == Organization.platform_id)
         .join(FederationPolicy.oauth2_client)
         .where(
+            Organization.platform_id == platform_id,
             Organization.external_id == external_id,
             Organization.can_authenticate,
             *_matches_subject_token(issuer, subject, audiences),

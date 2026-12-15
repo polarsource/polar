@@ -38,6 +38,7 @@ import { createProductsService } from "./services/products";
 import { createRefundsService } from "./services/refunds";
 import { createSubscriptionsService } from "./services/subscriptions";
 import { createWebhooksService } from "./services/webhooks";
+import { validateEvent } from "./webhooks";
 
 export type Environment = "production" | "sandbox";
 
@@ -162,6 +163,22 @@ export function createPolar<Config extends HasCatalogReferences | undefined = un
     meter: (input: CustomerSelector & MeterSelector<CatalogReferencesOf<Config>>) =>
       events.meter(input),
     benefit: (input: ActorInput & BenefitSelector) => events.benefit(input),
+    /**
+     * Verify a raw Polar webhook request and return its typed payload, like `validateEvent`.
+     * With Outpost, a `customer.state_changed` also updates the customer's benefits before the
+     * next pull; while Redis is out of reach, the pull catches up.
+     *
+     * @throws TypeError if a `customer.state_changed` comes from an API version before 2027-01.
+     */
+    validateEvent: async (
+      body: string | Uint8Array,
+      headers: Record<string, string>,
+      secret: string,
+    ) => {
+      const event = await validateEvent(body, headers, secret);
+      await events.apply(event);
+      return event;
+    },
     flush: events.flush.bind(events),
     close: events.close.bind(events),
   };

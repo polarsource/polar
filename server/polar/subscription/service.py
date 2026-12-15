@@ -2794,7 +2794,7 @@ class SubscriptionService:
 
                 # Send product change email notification
                 await self.send_subscription_updated_email(
-                    session, subscription, product, proration_behavior
+                    session, subscription, proration_behavior
                 )
 
             if resolved_discount is not None:
@@ -5212,7 +5212,6 @@ class SubscriptionService:
         self,
         session: AsyncSession,
         subscription: Subscription,
-        new_product: Product,
         proration_behavior: SubscriptionProrationBehavior,
     ) -> None:
         # Don't send email if invoicing immediately
@@ -5220,12 +5219,10 @@ class SubscriptionService:
         if proration_behavior == SubscriptionProrationBehavior.invoice:
             return
 
-        subject = f"Your subscription has changed to {new_product.name}"
-
         return await self._send_customer_email(
             session,
             subscription,
-            subject_template=subject,
+            subject_template="Your subscription has changed to {product.name}",
             template_name="subscription_updated",
             extra_context={
                 "order": None,

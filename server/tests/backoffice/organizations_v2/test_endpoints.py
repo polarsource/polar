@@ -1201,6 +1201,40 @@ class TestListSnoozedBy:
         assert organization_second.display_name in theirs.text
         assert organization.display_name not in theirs.text
 
+    async def test_snoozed_tab_count_follows_the_filter(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        backoffice_user: BackofficeUser,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        colleague = BackofficeUser(email="colleague@example.com")
+        await save_fixture(colleague)
+        await self._snooze(session, save_fixture, organization, backoffice_user)
+        await self._snooze(session, save_fixture, organization_second, colleague)
+
+        everyone = await backoffice_client.get(
+            "/organizations/status-counts", params={"status": "snoozed"}
+        )
+        mine = await backoffice_client.get(
+            "/organizations/status-counts",
+            params={"status": "snoozed", "snoozed_by": "me"},
+        )
+
+        assert 'Snoozed<span class="badge badge-warning ml-2">2<' in everyone.text
+        assert 'Snoozed<span class="badge badge-warning ml-2">1<' in mine.text
+
+        filtered_table = await backoffice_client.get(
+            "/organizations/",
+            params={"status": "snoozed", "snoozed_by": "me"},
+            headers={"HX-Request": "true", "HX-Target": "org-list"},
+        )
+        assert 'id="org-status-tabs"' in filtered_table.text
+        assert 'hx-swap-oob="true"' in filtered_table.text
+        assert "snoozed_by=me" in filtered_table.text
+
     async def test_options_follow_the_deleted_filter(
         self,
         backoffice_client: httpx2.AsyncClient,

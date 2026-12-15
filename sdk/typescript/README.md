@@ -304,6 +304,15 @@ operation rejects. The next operation on that client retries startup.
 Call `await actor.warmup()` to warm the customer's state across all configured Outpost
 reducers before reading a meter.
 
+Check webhook requests with `polar.validateEvent()`. A `customer.state_changed` then
+updates the customer's benefits in Outpost at once, rather than at the next pull, up to 30
+seconds later. The webhook endpoint and the `polar` client must use API version 2027-01 or
+later. While Redis is out of reach, the pull catches up.
+
+```typescript
+const event = await polar.validateEvent(body, headers, webhookSecret);
+```
+
 ### Choose a queue
 
 The client uses a `MemoryEventQueue` by default and opens it on the first `track()` or

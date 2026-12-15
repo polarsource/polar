@@ -257,6 +257,15 @@ async with PolarAsync(token, outpost={"redis": "redis://localhost:6379"}) as pol
     usage = await actor.meter(meter_id="meter_uuid")
 ```
 
+Check webhook requests with `polar.validate_event()`. A `customer.state_changed` then
+updates the customer's benefits in Outpost at once, rather than at the next pull, up to 30
+seconds later. The webhook endpoint and the `polar` client must use API version 2027-01 or
+later. While Redis is out of reach, the pull catches up.
+
+```python
+event = await polar.validate_event(body, headers, webhook_secret)
+```
+
 Pass a `RedisEventQueue` as `event_queue` with Outpost: an event Outpost counted must
 survive until Polar has it, which the in-memory queue does not guarantee. Use a different
 queue stream for each Polar environment and organization. When Outpost and the

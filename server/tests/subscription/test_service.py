@@ -7049,6 +7049,37 @@ class TestUpdate:
 
 @pytest.mark.anyio
 class TestUpdateProduct:
+    async def test_email_subject_preserves_product_name(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        customer: Customer,
+        product: Product,
+        product_second: Product,
+        enqueue_email_mock: MagicMock,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+        product_second.name = "Pro {{Beta}}"
+        await save_fixture(product_second)
+
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            await subscription_service.update_product(
+                session,
+                ctx,
+                subscription,
+                product_id=product_second.id,
+                proration_behavior=SubscriptionProrationBehavior.prorate,
+            )
+
+        enqueue_email_mock.assert_called_once()
+        assert enqueue_email_mock.call_args.kwargs["subject"] == (
+            "Your subscription has changed to Pro {{Beta}}"
+        )
+
     @pytest.mark.parametrize(
         ("proration_behavior", "expects_previous_product"),
         [

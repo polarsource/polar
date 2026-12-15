@@ -78,7 +78,11 @@ import {
   userSelectStyles,
   visibilityStyles,
 } from './box-styles'
-import { textAlignStyles } from './text-styles'
+import {
+  overflowWrapStyles,
+  textAlignStyles,
+  whiteSpaceStyles,
+} from './text-styles'
 import type {
   BoxStyleProps,
   OffsetValue,
@@ -356,6 +360,8 @@ const BOX_STYLE_PROP_MAP: Record<keyof BoxStyleProps, true> = {
   visibility: true,
   userSelect: true,
   textAlign: true,
+  whiteSpace: true,
+  overflowWrap: true,
 }
 
 export const BOX_STYLE_PROP_KEYS = new Set<string>(
@@ -703,6 +709,13 @@ export function resolveBoxStyles(
   addTokenProp(visibilityStyles, 'visibility', props.visibility, (v) => v)
   addTokenProp(userSelectStyles, 'user-select', props.userSelect, (v) => v)
   addTokenProp(textAlignStyles, 'text-align', props.textAlign, (v) => v)
+  addTokenProp(whiteSpaceStyles, 'white-space', props.whiteSpace, (v) => v)
+  addTokenProp(
+    overflowWrapStyles,
+    'overflow-wrap',
+    props.overflowWrap,
+    (v) => v,
+  )
 
   // --- Build scoped CSS for breakpoint + pseudo-state values ---
   const bpKeys = Object.keys(breakpointStyles)

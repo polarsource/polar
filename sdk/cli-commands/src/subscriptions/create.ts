@@ -167,13 +167,13 @@ export const command = Command.make(
       customer_id: Flag.String('customer-id').pipe(
         Flag.optional,
         Flag.withDescription(
-          'The ID of the customer to create the subscription for.',
+          "The ID of the customer to create the subscription for. Can't be combined with `external_customer_id`.",
         ),
       ),
       external_customer_id: Flag.String('external-customer-id').pipe(
         Flag.optional,
         Flag.withDescription(
-          'The ID of the customer in your system to create the subscription for. It must already exist in Polar.',
+          "The ID of the customer in your system to create the subscription for. It must already exist in Polar. Can't be combined with `customer_id`.",
         ),
       ),
       external_product_id: Flag.String('external-product-id').pipe(

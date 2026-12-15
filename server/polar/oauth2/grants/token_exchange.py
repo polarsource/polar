@@ -160,35 +160,38 @@ class TokenExchangeGrant(BaseGrant, TokenEndpointMixin):
             self.TOKEN_RESPONSE_HEADER,
         )
 
-    def _get_target(self, resource: str | None) -> tuple[SubType, UUID | str]:
-        """The target's ID, or an organization's external ID."""
+    def _get_target(self, resource: str | None) -> tuple[SubType, UUID, str | None]:
+        """The token subject type, resource UUID and optional external ID."""
         if not resource:
             raise InvalidRequestError("Missing 'resource' in request.")
         organizations = settings.generate_external_url("/v1/organizations/")
-        external = settings.generate_external_url("/v1/organizations/external/")
         platforms = settings.generate_external_url("/v1/platforms/")
-        if resource.startswith(external) and (
-            external_id := resource.removeprefix(external)
-        ):
-            return SubType.organization, external_id
         for sub_type, prefix in (
             (SubType.organization, organizations),
             (SubType.platform, platforms),
         ):
             if resource.startswith(prefix):
+                target = resource.removeprefix(prefix)
                 try:
-                    return sub_type, UUID(resource.removeprefix(prefix))
+                    if sub_type == SubType.platform:
+                        platform_id, _, external_id = target.partition(
+                            "/organizations/external/"
+                        )
+                        if external_id:
+                            return SubType.organization, UUID(platform_id), external_id
+                    return sub_type, UUID(target), None
                 except ValueError:
                     break
         raise InvalidTargetError(
             description=(
                 f"'resource' must be {organizations}{{organization_id}}, "
-                f"{external}{{external_id}} or {platforms}{{platform_id}}."
+                f"{platforms}{{platform_id}} or "
+                f"{platforms}{{platform_id}}/organizations/external/{{external_id}}."
             )
         )
 
     def _get_policy(
-        self, target: tuple[SubType, UUID | str], subject_token: str
+        self, target: tuple[SubType, UUID, str | None], subject_token: str
     ) -> tuple[FederationPolicy, SubTypeValue]:
         try:
             claims = jwt.decode(subject_token, options={"verify_signature": False})
@@ -199,13 +202,14 @@ class TokenExchangeGrant(BaseGrant, TokenEndpointMixin):
         if not isinstance(issuer, str) or not isinstance(subject, str):
             raise InvalidRequestError("The subject token has no issuer or subject.")
         claimed_audiences = audience if isinstance(audience, list) else [audience]
-        sub_type, target_id = target
+        sub_type, target_id, external_id = target
         audiences = [a for a in claimed_audiences if isinstance(a, str)]
         policies: Sequence[tuple[FederationPolicy, Organization | Platform]]
-        if isinstance(target_id, str):
+        if external_id is not None:
             policies = get_matching_external_organization_policies(
                 self.server.session,
-                external_id=target_id,
+                platform_id=target_id,
+                external_id=external_id,
                 issuer=issuer,
                 subject=subject,
                 audiences=audiences,

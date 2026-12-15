@@ -425,6 +425,7 @@ class OrganizationListView:
         selected_open_cases: bool,
         open_cases_count: int,
         lazy_counts_url: str | None = None,
+        oob: bool = False,
     ) -> None:
         def count_of(status: OrganizationStatus) -> int | None:
             if status_counts is None:
@@ -522,6 +523,9 @@ class OrganizationListView:
             ),
         ]
 
+        attributes: dict[str, Any] = {"id": "org-status-tabs"}
+        if oob:
+            attributes["hx_swap_oob"] = "true"
         if status_counts is None:
             with tab_nav(
                 tabs,
@@ -529,10 +533,11 @@ class OrganizationListView:
                 hx_trigger="load",
                 hx_target="this",
                 hx_swap="outerHTML",
+                **attributes,
             ):
                 pass
         else:
-            with tab_nav(tabs):
+            with tab_nav(tabs, **attributes):
                 pass
 
     @contextlib.contextmanager

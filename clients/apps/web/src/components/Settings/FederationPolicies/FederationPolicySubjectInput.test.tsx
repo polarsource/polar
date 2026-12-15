@@ -42,3 +42,21 @@ it('builds the GitHub subject only once both fields are filled', () => {
     'repo:acme/app:environment:production',
   )
 })
+
+it('reads a subject with immutable owner and repository IDs', () => {
+  render(
+    <FederationPolicySubjectInput
+      preset={github}
+      value="repo:acme@1234/app@5678:environment:production"
+      onChange={vi.fn()}
+    />,
+  )
+  expect(screen.getByLabelText('Repository')).toHaveProperty(
+    'value',
+    'acme@1234/app@5678',
+  )
+  expect(screen.getByLabelText('Environment')).toHaveProperty(
+    'value',
+    'production',
+  )
+})

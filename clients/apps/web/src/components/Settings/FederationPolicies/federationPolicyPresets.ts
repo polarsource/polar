@@ -29,9 +29,9 @@ export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
       "GitHub Actions signs every workflow's ID token with one global issuer, so there's nothing to set up on GitHub. Your workflow only needs the id-token: write permission.",
     issuer: 'https://token.actions.githubusercontent.com',
     subjectLabel: 'Subject',
-    subjectPlaceholder: 'repo:acme/app:environment:production',
+    subjectPlaceholder: 'repo:acme@1234/app@5678:environment:production',
     subjectDescription:
-      'repo:OWNER/REPO:environment:NAME for a deployment environment, or repo:OWNER/REPO:ref:refs/heads/BRANCH for a branch.',
+      'repo:OWNER@ID/REPO@ID:environment:NAME for a deployment environment, or repo:OWNER@ID/REPO@ID:ref:refs/heads/BRANCH for a branch. Repositories created before July 2026 use OWNER/REPO.',
   },
   {
     value: 'vercel',

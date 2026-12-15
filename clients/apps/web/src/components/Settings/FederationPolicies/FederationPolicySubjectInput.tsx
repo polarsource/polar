@@ -9,7 +9,10 @@ import {
   Text,
 } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { useState } from 'react'
+import { toast } from '@/components/Toast/use-toast'
+import { useSafeCopy } from '@/hooks/clipboard'
+import { Copy } from '@polar-sh/orbit/icons'
+import { ReactNode, useState } from 'react'
 import { FederationPolicyPreset } from './federationPolicyPresets'
 
 type RefKind = 'environment' | 'branch'
@@ -50,17 +53,49 @@ const Placeholder = ({
     </Text>
   )
 
+const REPOSITORY_ID_COMMAND = `gh api repos/OWNER/REPO --jq '"\\(.owner.login)@\\(.owner.id)/\\(.name)@\\(.id)"'`
+
+const CopyRepositoryIdCommand = () => {
+  const safeCopy = useSafeCopy(toast)
+  return (
+    <button
+      type="button"
+      className="cursor-pointer"
+      title={REPOSITORY_ID_COMMAND}
+      onClick={async () => {
+        await safeCopy(REPOSITORY_ID_COMMAND)
+        toast({ title: 'Command copied' })
+      }}
+    >
+      <Box
+        as="span"
+        display="inline-flex"
+        alignItems="center"
+        gap="xs"
+        color={{ base: 'text-secondary', hover: 'text-primary' }}
+      >
+        <Copy size={12} aria-hidden="true" />
+        <Text as="span" variant="caption" color="inherit">
+          Copy gh command
+        </Text>
+      </Box>
+    </button>
+  )
+}
+
 const LabeledInput = ({
   id,
   label,
   value,
   placeholder,
+  description,
   onChange,
 }: {
   id: string
   label: string
   value: string
   placeholder: string
+  description?: ReactNode
   onChange: (value: string) => void
 }) => (
   <Box flexDirection="column" gap="xs">
@@ -75,6 +110,7 @@ const LabeledInput = ({
       autoComplete="off"
       spellCheck={false}
     />
+    {description}
   </Box>
 )
 
@@ -121,7 +157,15 @@ export const FederationPolicySubjectInput = ({
         id="federation-policy-path"
         label="Repository"
         value={parts.path}
-        placeholder="acme/storefront"
+        placeholder="acme@1234/storefront@5678"
+        description={
+          <Box alignItems="center" gap="m" flexWrap="wrap">
+            <Text variant="caption" color="muted">
+              New repositories use OWNER@ID/REPO@ID.
+            </Text>
+            <CopyRepositoryIdCommand />
+          </Box>
+        }
         onChange={(path) => update({ path })}
       />
       <Box flexDirection="column" gap="xs">

@@ -1,4 +1,5 @@
 import json
+from typing import NotRequired, TypedDict
 
 import stripe
 import structlog
@@ -21,7 +22,7 @@ from polar.payout_account.service import payout_account as payout_account_servic
 from polar.postgres import AsyncSession, get_db_session
 from polar.routing import APIRouter
 
-from .account_risk import StripeEventNotificationPayload, is_account_risk_event
+from .account_risk import is_account_risk_event
 from .service import stripe_risk_client
 
 log = structlog.get_logger()
@@ -131,6 +132,18 @@ class WebhookEventGetter:
             raise HTTPException(status_code=400) from e
         except stripe.SignatureVerificationError as e:
             raise HTTPException(status_code=401) from e
+
+
+class StripeEventNotificationRelatedObject(TypedDict):
+    id: str
+    type: str
+    url: str
+
+
+class StripeEventNotificationPayload(TypedDict):
+    id: str
+    type: str
+    related_object: NotRequired[StripeEventNotificationRelatedObject | None]
 
 
 class WebhookEventNotificationGetter:

@@ -11,7 +11,7 @@ import asyncio
 import hashlib
 import mimetypes
 import tempfile
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import IO, cast
@@ -134,6 +134,7 @@ async def list_proposals(
             organization_id, [benefit_external_id(source) for source in sources]
         )
     }
+    sources = _not_covered_by_created(sources, created)
     variant_ids = {
         variant_id for source in sources for variant_id in source.product_source_ids
     }
@@ -159,6 +160,29 @@ async def list_proposals(
             created=created.get(benefit_external_id(source)),
         )
         for source in sources
+    ]
+
+
+def _not_covered_by_created(
+    sources: Sequence[CanonicalBenefit], created: Mapping[str | None, Benefit]
+) -> list[CanonicalBenefit]:
+    """Leave out a benefit whose variants a created one of its kind already
+    gives. The grouping changed after that one was created, and offering both
+    would put two license keys on the same product."""
+    covered = {
+        (source.kind, variant_id)
+        for source in sources
+        if benefit_external_id(source) in created
+        for variant_id in source.product_source_ids
+    }
+    return [
+        source
+        for source in sources
+        if benefit_external_id(source) in created
+        or not any(
+            (source.kind, variant_id) in covered
+            for variant_id in source.product_source_ids
+        )
     ]
 
 

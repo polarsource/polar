@@ -46,6 +46,53 @@ The client uses the production environment by default. To use the sandbox, pass
 Keep organization access tokens on the server and never expose them in browser or client-side
 code.
 
+## Workload Identity Federation (WIF)
+
+Use your workload's OpenID Connect (OIDC) identity to call Polar without storing a long-lived
+Polar access token. On the first request, the SDK exchanges an ID token for a short-lived
+Polar access token. Reuse the client to share its in-memory cache. The SDK refreshes the
+token on demand as it approaches expiration.
+
+Create a federation policy in Polar for your workload and grant it the scopes it needs.
+
+The audience (`aud`) defaults to the Polar API base URL, `https://api.polar.sh` in production
+or `https://sandbox-api.polar.sh` in the sandbox. If you set a custom `audience` in the
+policy, pass the same value to the SDK.
+
+For example, to list products from GitHub Actions, grant the workflow job `id-token: write`
+and allow `products:read` in the federation policy.
+
+```typescript
+import { createPolar } from "@polar-sh/sdk/2026-10";
+import { workloadIdentity } from "@polar-sh/sdk/auth";
+import { githubActions } from "@polar-sh/sdk/auth/github-actions";
+
+const polar = createPolar({
+  accessToken: workloadIdentity({
+    organizationId: "your_organization_id",
+    provider: githubActions(),
+  }),
+});
+
+const products = await polar.products.list();
+console.log(products.items);
+```
+
+Import the provider you use and install its optional dependency.
+
+| Provider          | Import from                         | Installation                   |
+| ----------------- | ----------------------------------- | ------------------------------ |
+| `githubActions()` | `@polar-sh/sdk/auth/github-actions` | Included in `@polar-sh/sdk`    |
+| `aws()`           | `@polar-sh/sdk/auth/aws`            | `pnpm add @aws-sdk/client-sts` |
+| `gcp()`           | `@polar-sh/sdk/auth/gcp`            | `pnpm add google-auth-library` |
+| `vercel()`        | `@polar-sh/sdk/auth/vercel`         | `pnpm add @vercel/oidc`        |
+
+For a custom provider, pass a sync or async function that takes the audience and returns
+a fresh OIDC ID token with a unique `jti` claim.
+
+To authenticate as a platform, replace `organizationId` with `platformId`. To authenticate
+as one of its organizations by external ID, pass both `platformId` and `organizationExternalId`.
+
 ## Request Timeouts
 
 Set the default timeout for all requests when creating the client. Timeout values are expressed

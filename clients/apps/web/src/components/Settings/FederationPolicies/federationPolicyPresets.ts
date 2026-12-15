@@ -3,7 +3,8 @@ type FederationPolicyPresetValue = 'aws' | 'github' | 'google' | 'custom'
 export interface FederationPolicyPreset {
   value: FederationPolicyPresetValue
   label: string
-  shortLabel: string
+  runs: string
+  explainer: string
   issuer?: string
   issuerPattern?: RegExp
   issuerPlaceholder?: string
@@ -17,7 +18,9 @@ export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
   {
     value: 'aws',
     label: 'AWS',
-    shortLabel: 'AWS',
+    runs: 'EC2, Lambda, ECS',
+    explainer:
+      'Each AWS account has its own issuer. Turn on outbound identity federation under IAM → Account settings, then paste the issuer URL it shows.',
     issuerPattern: /^https:\/\/[0-9a-f-]+\.tokens\.sts\.global\.api\.aws$/,
     issuerPlaceholder: 'https://abc12345-….tokens.sts.global.api.aws',
     issuerDescription:
@@ -28,7 +31,9 @@ export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
   {
     value: 'github',
     label: 'GitHub Actions',
-    shortLabel: 'GitHub',
+    runs: 'CI/CD workflows',
+    explainer:
+      "GitHub Actions signs every workflow's ID token with one global issuer, so there's nothing to set up on GitHub. Your workflow only needs the id-token: write permission.",
     issuer: 'https://token.actions.githubusercontent.com',
     subjectLabel: 'Subject',
     subjectPlaceholder: 'repo:acme/app:environment:production',
@@ -38,7 +43,9 @@ export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
   {
     value: 'google',
     label: 'Google Cloud',
-    shortLabel: 'Google Cloud',
+    runs: 'GKE, Cloud Run, GCE',
+    explainer:
+      'Google signs ID tokens for every service account with one global issuer. Your workload fetches them from the metadata server.',
     issuer: 'https://accounts.google.com',
     subjectLabel: 'Service account ID',
     subjectPlaceholder: '112233445566778899000',
@@ -47,8 +54,10 @@ export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
   },
   {
     value: 'custom',
-    label: 'Other OIDC provider',
-    shortLabel: 'Other OIDC',
+    label: 'Custom OIDC',
+    runs: 'Bring your own issuer',
+    explainer:
+      'Any provider that publishes OIDC discovery works, such as a Kubernetes cluster or your own identity service. Its issuer must match the iss claim exactly.',
     issuerPlaceholder: 'https://oidc.example.com',
     issuerDescription: 'Must match the iss claim of your ID tokens exactly.',
     subjectLabel: 'Subject',

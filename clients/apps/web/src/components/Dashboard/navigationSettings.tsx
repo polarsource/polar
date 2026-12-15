@@ -6,6 +6,7 @@ import {
 import { schemas } from '@polar-sh/client'
 import {
   CircleUserRound,
+  Cloud,
   CodeXml,
   CreditCard,
   Download,
@@ -108,6 +109,7 @@ const settingsGroupsList = (
       title: 'Developers',
       routes: [
         section('access-tokens', <Key size="1em" />),
+        section('workload-identity', <Cloud size="1em" />),
         {
           id: 'settings-webhooks',
           title: 'Webhooks',

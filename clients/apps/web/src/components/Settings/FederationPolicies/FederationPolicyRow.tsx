@@ -21,6 +21,7 @@ import { useModal } from '../../Modal/useModal'
 import { getFederationPolicyPreset } from './federationPolicyPresets'
 import { FederationPolicyModal } from './FederationPolicyModal'
 import { FederationPolicyProviderIcon } from './FederationPolicyProviders'
+import { formatScopeCount } from './federationPolicyScopes'
 
 export const FederationPolicyRow = ({
   organization,
@@ -51,7 +52,6 @@ export const FederationPolicyRow = ({
     }
   }
 
-  const scopeCount = policy.scopes.length
   const preset = getFederationPolicyPreset(policy.issuer)
 
   return (
@@ -76,7 +76,7 @@ export const FederationPolicyRow = ({
             </Text>
             <Text variant="caption" color="muted" truncate>
               {preset.value === 'custom' ? policy.issuer : preset.label} ·{' '}
-              {scopeCount} {scopeCount === 1 ? 'scope' : 'scopes'}
+              {formatScopeCount(policy.scopes.length)}
             </Text>
           </Box>
         </Box>

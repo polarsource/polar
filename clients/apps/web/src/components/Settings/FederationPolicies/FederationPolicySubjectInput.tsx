@@ -1,6 +1,13 @@
 'use client'
 
-import { Input, SegmentedControl, Text } from '@polar-sh/orbit'
+import {
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  Text,
+} from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { useState } from 'react'
 import { FederationPolicyPreset } from './federationPolicyPresets'
@@ -29,6 +36,19 @@ const parseSubject = (subject: string): SubjectParts | null => {
   const branch = /^repo:([^:]+):ref:refs\/heads\/(.+)$/.exec(subject)
   return branch ? { path: branch[1], kind: 'branch', name: branch[2] } : null
 }
+
+const Placeholder = ({
+  value,
+  placeholder,
+}: {
+  value: string
+  placeholder: string
+}) =>
+  value || (
+    <Text as="span" variant="caption" monospace color="muted">
+      {placeholder}
+    </Text>
+  )
 
 const LabeledInput = ({
   id,
@@ -104,25 +124,48 @@ export const FederationPolicySubjectInput = ({
         placeholder="acme/storefront"
         onChange={(path) => update({ path })}
       />
-      <SegmentedControl
-        options={[
-          { value: 'environment', label: 'Environment' },
-          { value: 'branch', label: 'Branch' },
-        ]}
-        value={parts.kind}
-        onChange={(kind) => update({ kind })}
-      />
-      <LabeledInput
-        id="federation-policy-ref"
-        label={byEnvironment ? 'Environment' : 'Branch'}
-        value={parts.name}
-        placeholder={byEnvironment ? 'production' : 'main'}
-        onChange={(name) => update({ name })}
-      />
       <Box flexDirection="column" gap="xs">
-        <Text color="muted">Trusts ID tokens with exactly this subject</Text>
-        <Text monospace truncate title={value}>
-          {value || '—'}
+        <Text variant="title">Runs from</Text>
+        <Box gap="s">
+          <Select
+            value={parts.kind}
+            onValueChange={(kind) => update({ kind: kind as RefKind })}
+          >
+            <SelectTrigger className="w-36" aria-label="Runs from">
+              {byEnvironment ? 'Environment' : 'Branch'}
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="environment">Environment</SelectItem>
+              <SelectItem value="branch">Branch</SelectItem>
+            </SelectContent>
+          </Select>
+          <Box flex={1} minWidth={0}>
+            <Input
+              aria-label={byEnvironment ? 'Environment' : 'Branch'}
+              value={parts.name}
+              placeholder={byEnvironment ? 'production' : 'main'}
+              onChange={(event) => update({ name: event.target.value })}
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </Box>
+        </Box>
+      </Box>
+      <Box
+        paddingHorizontal="m"
+        paddingVertical="s"
+        borderRadius="m"
+        backgroundColor="background-secondary"
+        overflow="hidden"
+      >
+        <Text variant="caption" monospace truncate title={value || undefined}>
+          repo:
+          <Placeholder value={parts.path} placeholder="owner/repo" />
+          {byEnvironment ? ':environment:' : ':ref:refs/heads/'}
+          <Placeholder
+            value={parts.name}
+            placeholder={byEnvironment ? 'name' : 'branch'}
+          />
         </Text>
       </Box>
     </Box>

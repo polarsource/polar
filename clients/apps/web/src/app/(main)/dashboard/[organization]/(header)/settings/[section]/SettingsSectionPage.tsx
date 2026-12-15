@@ -120,10 +120,13 @@ const SectionContent = ({
       return readOnly ? (
         <AccessRestricted message="You don't have permission to manage access tokens for this organization. Ask an admin if you need access." />
       ) : (
-        <>
-          <OrganizationAccessTokensSettings organization={organization} />
-          <FederationPoliciesSettings organization={organization} />
-        </>
+        <OrganizationAccessTokensSettings organization={organization} />
+      )
+    case 'workload-identity':
+      return readOnly ? (
+        <AccessRestricted message="You don't have permission to manage workload identity for this organization. Ask an admin if you need access." />
+      ) : (
+        <FederationPoliciesSettings organization={organization} />
       )
     case 'features':
       return (

@@ -39,36 +39,35 @@ curl ${CONFIG.BASE_URL}/v1/oauth2/token \\
   -d resource=${CONFIG.BASE_URL}/v1/organizations/${organizationId}`
 
   return (
-    <Box flexDirection="column" gap="l">
-      <Text color="muted">
-        Run this in your workload to get a Polar access token. It lasts an hour,
-        and each ID token works once, so fetch a fresh one every time.
-      </Text>
+    <Box
+      flexDirection="column"
+      borderRadius="l"
+      borderWidth={1}
+      borderStyle="solid"
+      borderColor="border-primary"
+      overflow="hidden"
+    >
       <Box
-        flexDirection="column"
-        borderRadius="l"
-        borderWidth={1}
+        alignItems="center"
+        justifyContent="between"
+        gap="m"
+        paddingHorizontal="l"
+        paddingVertical="s"
+        borderBottomWidth={1}
         borderStyle="solid"
-        borderColor="border-primary"
-        overflow="hidden"
+        borderColor="border-secondary"
+        backgroundColor="background-secondary"
       >
-        <Box
-          alignItems="center"
-          justifyContent="between"
-          paddingHorizontal="l"
-          paddingVertical="m"
-        >
-          <Text variant="caption" color="muted">
-            {preset.label}
-          </Text>
-          <CopyButton value={snippet} label="Copy snippet" />
-        </Box>
-        <div className="overflow-x-auto px-4 pb-4 font-mono text-[13px] leading-relaxed">
-          <SyntaxHighlighterProvider>
-            <SyntaxHighlighterClient lang="bash" code={snippet} />
-          </SyntaxHighlighterProvider>
-        </div>
+        <Text variant="caption" color="muted">
+          {preset.label}
+        </Text>
+        <CopyButton value={snippet} label="Copy snippet" />
       </Box>
+      <div className="px-4 py-3 font-mono text-xs leading-relaxed [&_pre]:break-all [&_pre]:whitespace-pre-wrap">
+        <SyntaxHighlighterProvider>
+          <SyntaxHighlighterClient lang="bash" code={snippet} />
+        </SyntaxHighlighterProvider>
+      </div>
     </Box>
   )
 }

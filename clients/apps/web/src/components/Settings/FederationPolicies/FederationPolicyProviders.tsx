@@ -1,74 +1,100 @@
 'use client'
 
+import GitHubIcon from '@/components/Icons/GitHubIcon'
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { Cloud, Github, Globe, Server } from '@polar-sh/orbit/icons'
+import { CircleCheck, Cloud, Globe, Server } from '@polar-sh/orbit/icons'
 import {
   FEDERATION_POLICY_PRESETS,
   FederationPolicyPreset,
 } from './federationPolicyPresets'
 
-const ICONS = {
-  aws: Server,
-  github: Github,
-  google: Cloud,
-  custom: Globe,
-}
+const ICONS = { aws: Server, google: Cloud, custom: Globe }
 
 export const FederationPolicyProviderIcon = ({
   preset,
 }: {
   preset: FederationPolicyPreset
 }) => {
+  if (preset.value === 'github') {
+    return <GitHubIcon width={16} height={16} aria-hidden="true" />
+  }
   const Icon = ICONS[preset.value]
   return <Icon size={16} aria-hidden="true" />
 }
 
-export const FederationPolicyProviderTiles = ({
+export const FederationPolicyProviderCards = ({
   selected,
   onPick,
 }: {
-  selected?: FederationPolicyPreset['value']
+  selected: FederationPolicyPreset['value']
   onPick: (preset: FederationPolicyPreset) => void
 }) => (
-  <Box display="grid" gridTemplateColumns="repeat(4, 1fr)" gap="s">
-    {FEDERATION_POLICY_PRESETS.map((preset) => (
-      <button
-        key={preset.value}
-        type="button"
-        title={preset.issuer}
-        aria-pressed={selected === preset.value}
-        onClick={() => onPick(preset)}
-        className="block w-full cursor-pointer rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2"
-      >
-        <Box
-          flexDirection="column"
-          alignItems="center"
-          gap="s"
-          paddingVertical="l"
-          paddingHorizontal="s"
-          borderRadius="l"
-          borderWidth={1}
-          borderStyle="solid"
-          borderColor="border-primary"
-          backgroundColor={{
-            base:
-              selected === preset.value
-                ? 'background-secondary'
-                : 'background-card',
-            hover: 'background-secondary',
-          }}
-          transform={{ active: 'scale(0.98)' }}
-          transitionProperty="common"
-          transitionDuration="fast"
-          ease="decelerate"
+  <Box
+    display="grid"
+    gridTemplateColumns={{ base: '1fr', sm: 'repeat(2, minmax(0, 1fr))' }}
+    gap="s"
+    role="radiogroup"
+    aria-label="Identity provider"
+  >
+    {FEDERATION_POLICY_PRESETS.map((preset) => {
+      const active = preset.value === selected
+      return (
+        <button
+          key={preset.value}
+          type="button"
+          role="radio"
+          aria-checked={active}
+          onClick={() => onPick(preset)}
+          className="block w-full cursor-pointer rounded-2xl text-left focus-visible:outline-2 focus-visible:outline-offset-2"
         >
-          <FederationPolicyProviderIcon preset={preset} />
-          <Text variant="caption" align="center">
-            {preset.shortLabel}
-          </Text>
-        </Box>
-      </button>
-    ))}
+          <Box
+            position="relative"
+            alignItems="center"
+            gap="m"
+            height="100%"
+            padding="m"
+            borderRadius="l"
+            borderWidth={1}
+            borderStyle="solid"
+            borderColor={active ? 'border-primary' : 'border-secondary'}
+            backgroundColor={{
+              base: active ? 'background-secondary' : 'background-primary',
+              hover: 'background-secondary',
+            }}
+            transform={{ active: 'scale(0.98)' }}
+            transitionProperty="common"
+            transitionDuration="fast"
+            ease="decelerate"
+          >
+            {active && (
+              <Box position="absolute" top={10} right={10}>
+                <CircleCheck size={14} aria-hidden="true" />
+              </Box>
+            )}
+            <Box
+              width={32}
+              height={32}
+              flexShrink={0}
+              alignItems="center"
+              justifyContent="center"
+              borderRadius="m"
+              borderWidth={1}
+              borderStyle="solid"
+              borderColor="border-primary"
+              backgroundColor="background-primary"
+            >
+              <FederationPolicyProviderIcon preset={preset} />
+            </Box>
+            <Box flexDirection="column" gap="xs" minWidth={0}>
+              <Text variant="title">{preset.label}</Text>
+              <Text variant="caption" color="muted">
+                {preset.runs}
+              </Text>
+            </Box>
+          </Box>
+        </button>
+      )
+    })}
   </Box>
 )

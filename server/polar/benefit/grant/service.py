@@ -42,7 +42,7 @@ from polar.organization.resolver import get_payload_organization
 from polar.outpost.stream import enqueue as enqueue_outpost_event
 from polar.postgres import AsyncSession
 from polar.redis import Redis
-from polar.reducer.bucket_repository import get_customer_identities
+from polar.reducer.helpers import get_customer_identities
 from polar.subscription.repository import SubscriptionRepository
 from polar.webhook.service import webhook as webhook_service
 from polar.worker import can_retry, enqueue_job

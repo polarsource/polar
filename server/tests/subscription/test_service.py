@@ -7240,6 +7240,7 @@ class TestUpdateProduct:
         customer: Customer,
         organization: Organization,
         product: Product,
+        mocker: MockerFixture,
     ) -> None:
         subscription = await create_active_subscription(
             save_fixture, product=product, customer=customer
@@ -7248,6 +7249,9 @@ class TestUpdateProduct:
             save_fixture,
             organization=organization,
             recurring_interval=SubscriptionRecurringInterval.month,
+        )
+        enqueue_benefits_grants_mock = mocker.patch.object(
+            subscription_service, "enqueue_benefits_grants"
         )
 
         async with SubscriptionUpdateContext(
@@ -7263,8 +7267,9 @@ class TestUpdateProduct:
 
         plan_change = await SubscriptionUpdateRepository.from_session(
             session
-        ).get_last_applied_product_change(subscription.id)
+        ).get_by_id(enqueue_benefits_grants_mock.call_args.kwargs["plan_change_id"])
         assert plan_change is not None
+        assert plan_change.applied_at is not None
         assert plan_change.product_id == new_product.id
 
     async def test_trial_to_equal_trial_succeeds(
@@ -7901,9 +7906,9 @@ class TestUpdateProduct:
         assert call_kwargs["customer_id"] == seat_holder.id
         plan_change = await SubscriptionUpdateRepository.from_session(
             session
-        ).get_last_applied_product_change(subscription.id)
+        ).get_by_id(call_kwargs["plan_change_id"])
         assert plan_change is not None
-        assert call_kwargs["plan_change_id"] == plan_change.id
+        assert plan_change.product_id == new_seat_product.id
         assert call_kwargs["product_id"] == new_seat_product.id
         assert call_kwargs["subscription_id"] == subscription.id
 

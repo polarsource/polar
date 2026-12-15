@@ -635,6 +635,64 @@ class TestProrateMeterCredit:
         assert customer_meter is not None
         assert customer_meter.credited_units == expected_credited_units
 
+    async def test_superseded_plan_change_still_prorates(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+        product_second: Product,
+    ) -> None:
+        now = utc_now()
+        subscription = await create_active_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            current_period_start=now - timedelta(days=15),
+            current_period_end=now + timedelta(days=15),
+        )
+        first_change, second_change = (
+            SubscriptionUpdate(
+                subscription=subscription,
+                product=new_product,
+                applies_at=applies_at,
+                applied_at=applies_at,
+                new_cycle_start=subscription.current_period_start,
+                proration_behavior=SubscriptionProrationBehavior.prorate,
+            )
+            for new_product, applies_at in (
+                (product_second, now - timedelta(days=5)),
+                (product, now),
+            )
+        )
+        await save_fixture(first_change)
+        await save_fixture(second_change)
+        meter = await create_meter(save_fixture, organization=organization)
+        benefit = await create_benefit(
+            save_fixture,
+            organization=organization,
+            type=BenefitType.meter_credit,
+            properties={
+                "meter_id": str(meter.id),
+                "units": 1000,
+                "rollover": False,
+                "prorate": True,
+            },
+        )
+
+        grant = await benefit_grant_service.grant_benefit(
+            session,
+            redis,
+            customer,
+            benefit,
+            subscription=subscription,
+            plan_change_id=first_change.id,
+        )
+
+        assert grant.properties.get("last_credited_units") == 667
+
     async def test_later_seat_gets_and_returns_full_credits(
         self,
         session: AsyncSession,

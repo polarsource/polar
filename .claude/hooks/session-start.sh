@@ -3,7 +3,16 @@
 # Mirrors .github/workflows/test_server.yaml rather than `dev up`, which is built for
 # interactive local development. No `set -e`: steps are advisory and the summary reports
 # failures, so one broken step never blocks the session.
+#
+# Three modes:
+#   (no argument)  the SessionStart hook. Does the quick steps, starts the services in the
+#                  background and returns, so sessions that need no services never wait.
+#   --services     the background part: Docker, PostgreSQL, Redis, MinIO, Tinybird, the
+#                  test template database and the frontend install.
+#   --wait         blocks until the background part is done and prints its result. Run it
+#                  before backend tests, frontend commands or starting the app.
 set -uo pipefail
+MODE="${1:-}"
 
 if [ "${CLAUDE_CODE_REMOTE:-}" != "true" ]; then
   exit 0
@@ -19,7 +28,36 @@ COMPOSE=(docker compose --project-directory "$ROOT" --env-file "$ROOT/.env")
 # uv needs ~/.local/bin first; /usr/local/bin is appended because its node symlink is
 # older than the one already on PATH and the workspace does not support it.
 export PATH="$HOME/.local/bin:$PATH:/usr/local/bin"
-: > "$LOG"
+SELF="$ROOT/.claude/hooks/session-start.sh"
+STATUS="$TMP/polar-services.status"
+SUMMARY="$TMP/polar-services.summary"
+SERVICES_PIDFILE="$TMP/polar-services.pid"
+TEMPLATE_READY="$TMP/polar-template-db.ready"
+
+if [ "$MODE" = "--wait" ]; then
+  if [ ! -f "$STATUS" ]; then
+    echo "The background setup was never started. Run: $SELF"
+    exit 1
+  fi
+  for _ in $(seq 1 900); do
+    [ "$(cat "$STATUS" 2>/dev/null)" = "starting" ] || break
+    if ! kill -0 "$(cat "$SERVICES_PIDFILE" 2>/dev/null)" 2>/dev/null; then
+      # It may have finished between the two checks.
+      [ "$(cat "$STATUS" 2>/dev/null)" = "starting" ] && echo died >"$STATUS"
+      break
+    fi
+    sleep 1
+  done
+  cat "$SUMMARY" 2>/dev/null
+  case "$(cat "$STATUS" 2>/dev/null)" in
+    ready) exit 0 ;;
+    starting) echo "The background setup is still running after 15 minutes. See $LOG." ;;
+    died) echo "The background setup stopped before it finished. See $LOG, then run: $SELF" ;;
+  esac
+  exit 1
+fi
+
+[ "$MODE" = "--services" ] || : > "$LOG"
 
 FAILURES=()
 NOTES=()
@@ -129,28 +167,6 @@ ensure_dockerd() {
   return 1
 }
 
-DOCKER_LAUNCHED=0
-step "docker daemon" launch_dockerd && DOCKER_LAUNCHED=1
-
-# Compose needs the workspace .env for PostgreSQL and MinIO.
-if [ ! -f "$ROOT/.env" ] || [ ! -f "$ROOT/server/.env" ] ||
-  [ ! -f "$ROOT/clients/apps/web/.env.local" ]; then
-  step "env files" "$ROOT/dev/setup-environment"
-fi
-
-# The image pull and the frontend install share nothing with the Python setup, so they
-# run underneath it. The pull waits for the daemon inside the job to keep that overlap.
-PULL_LOG="$TMP/polar-compose-pull.log"
-PULL_PID=
-pull_images() {
-  wait_dockerd || return 1
-  "${COMPOSE[@]}" pull --quiet db redis minio minio-setup
-}
-if [ "$DOCKER_LAUNCHED" -eq 1 ]; then
-  pull_images >"$PULL_LOG" 2>&1 &
-  PULL_PID=$!
-fi
-
 # pnpm 12 is a native binary that its postinstall swaps in for a shebang-less shim. The
 # image's older pnpm switches to the packageManager version without running that
 # postinstall, so on a turbo cache miss every task fails with "Exec format error".
@@ -180,6 +196,14 @@ ensure_pnpm() {
   ln -sf "$prefix/bin/pnpx" "$HOME/.local/bin/pnpx"
 }
 
+report() {
+  if [ ${#FAILURES[@]} -gt 0 ]; then
+    echo "Setup steps that FAILED: ${FAILURES[*]}"
+    echo "Check $LOG before trusting a test run."
+  fi
+  for note in ${NOTES+"${NOTES[@]}"}; do echo "Note: $note"; done
+}
+
 # The docs tell agents to run `dev` and `just`. The environment's setup script installs
 # just; this catches a container where it is missing. A symlink would break `dev`, which
 # finds the CLI next to its own path.
@@ -189,14 +213,6 @@ link_dev_tools() {
   chmod +x "$HOME/.local/bin/dev"
   command -v just >/dev/null 2>&1 || uv tool install rust-just
 }
-step "dev tools" link_dev_tools
-
-PNPM_LOG="$TMP/polar-pnpm-install.log"
-{ ensure_pnpm && pnpm --dir "$ROOT/clients" install --frozen-lockfile; } >"$PNPM_LOG" 2>&1 &
-PNPM_PID=$!
-
-# --dev carries pytest, mypy, ruff, fakeredis and xdist.
-step "uv sync" uv sync --dev --frozen --directory "$ROOT/server"
 
 # The other import-blocking artifact. polar.config only checks that the path exists, so
 # fall back to the stub test_sdk.yaml already relies on rather than leaving it unimportable.
@@ -211,13 +227,75 @@ build_email_renderer() {
   done
   return 1
 }
-if [ ! -s "$ROOT/server/emails/bin/react-email-pkg" ]; then
-  if ! step "email renderer" build_email_renderer; then
-    mkdir -p "$ROOT/server/emails/bin"
-    touch "$ROOT/server/emails/bin/react-email-pkg"
-    NOTES+=("Email renderer build failed; stubbed the binary so polar.config imports. Tests that actually render an email will fail -- run 'uv run task emails' in server/ to fix.")
+
+if [ "$MODE" != "--services" ]; then
+  # Compose needs the workspace .env for PostgreSQL and MinIO.
+  if [ ! -f "$ROOT/.env" ] || [ ! -f "$ROOT/server/.env" ] ||
+    [ ! -f "$ROOT/clients/apps/web/.env.local" ]; then
+    step "env files" "$ROOT/dev/setup-environment"
   fi
+
+  step "dev tools" link_dev_tools
+
+  # --dev carries pytest, mypy, ruff, fakeredis and xdist.
+  step "uv sync" uv sync --dev --frozen --directory "$ROOT/server"
+
+  if [ ! -s "$ROOT/server/emails/bin/react-email-pkg" ]; then
+    if ! step "email renderer" build_email_renderer; then
+      mkdir -p "$ROOT/server/emails/bin"
+      touch "$ROOT/server/emails/bin/react-email-pkg"
+      NOTES+=("Email renderer build failed; stubbed the binary so polar.config imports. Tests that actually render an email will fail -- run 'uv run task emails' in server/ to fix.")
+    fi
+  fi
+
+  # The background part builds the template database. The line is a test, not a plain export,
+  # so the variable only appears once the template exists.
+  # At most once: the env file outlives a single run and would grow unboundedly.
+  if [ -n "${CLAUDE_ENV_FILE:-}" ] &&
+    ! grep -q POLAR_TEST_DATABASE_TEMPLATE "$CLAUDE_ENV_FILE" 2>/dev/null; then
+    echo "if [ -f \"$TEMPLATE_READY\" ]; then export POLAR_TEST_DATABASE_TEMPLATE=\"polar_test\"; fi" \
+      >> "$CLAUDE_ENV_FILE"
+  fi
+
+  # A resumed session may still have the background part running; one is enough.
+  if ! { [ "$(cat "$STATUS" 2>/dev/null)" = "starting" ] &&
+    kill -0 "$(cat "$SERVICES_PIDFILE" 2>/dev/null)" 2>/dev/null; }; then
+    echo starting >"$STATUS"
+    : >"$SUMMARY"
+    rm -f "$TEMPLATE_READY"
+    setsid nohup "$SELF" --services >>"$LOG" 2>&1 </dev/null &
+    echo $! >"$SERVICES_PIDFILE"
+  fi
+
+  echo "Polar environment: Python tools are ready. Log: $LOG"
+  echo "Docker, PostgreSQL, Redis, MinIO, Tinybird, the test database and the frontend install" \
+    "are starting in the background and take about a minute."
+  echo "Before backend tests, frontend commands or starting the app, run: $SELF --wait"
+  report
+  echo "If a PDF or invoice test fails on missing CJK glyphs:" \
+    "apt-get install -y --no-install-recommends fonts-noto-cjk"
+  exit 0
 fi
+
+DOCKER_LAUNCHED=0
+step "docker daemon" launch_dockerd && DOCKER_LAUNCHED=1
+
+# The image pull and the frontend install share nothing with the Python setup, so they
+# run underneath it. The pull waits for the daemon inside the job to keep that overlap.
+PULL_LOG="$TMP/polar-compose-pull.log"
+PULL_PID=
+pull_images() {
+  wait_dockerd || return 1
+  "${COMPOSE[@]}" pull --quiet db redis minio minio-setup
+}
+if [ "$DOCKER_LAUNCHED" -eq 1 ]; then
+  pull_images >"$PULL_LOG" 2>&1 &
+  PULL_PID=$!
+fi
+
+PNPM_LOG="$TMP/polar-pnpm-install.log"
+{ ensure_pnpm && pnpm --dir "$ROOT/clients" install --frozen-lockfile; } >"$PNPM_LOG" 2>&1 &
+PNPM_PID=$!
 
 # Pre-warming only, so a Docker Hub 429 must not read as a broken environment.
 [ -n "$PULL_PID" ] && reap "image pull" "$PULL_PID" "$PULL_LOG" optional
@@ -310,11 +388,7 @@ build_template_db() {
 if [ "$PG_OK" -eq 1 ] && step "test template db" build_template_db; then
   # Exported in-process too, so the warm-up below clones rather than re-migrating.
   export POLAR_TEST_DATABASE_TEMPLATE="polar_test"
-  # At most once: the env file outlives a single run and would grow unboundedly.
-  if [ -n "${CLAUDE_ENV_FILE:-}" ] &&
-    ! grep -q POLAR_TEST_DATABASE_TEMPLATE "$CLAUDE_ENV_FILE" 2>/dev/null; then
-    echo 'export POLAR_TEST_DATABASE_TEMPLATE="polar_test"' >> "$CLAUDE_ENV_FILE"
-  fi
+  touch "$TEMPLATE_READY"
   NOTES+=("POLAR_TEST_DATABASE_TEMPLATE=polar_test is set, so pytest clones a pre-migrated database per xdist worker. If you ADD a migration this session, re-run 'POLAR_ENV=testing uv run task db_migrate' in server/ to refresh the template, or the cloned schema will be stale.")
 fi
 
@@ -341,11 +415,12 @@ if [ -n "$TINYBIRD_PID" ]; then
   fi
 fi
 
-echo "Polar environment prepared for tests and linters. Log: $LOG"
-if [ ${#FAILURES[@]} -gt 0 ]; then
-  echo "Setup steps that FAILED: ${FAILURES[*]}"
-  echo "Check $LOG before trusting a test run."
-fi
-for note in ${NOTES+"${NOTES[@]}"}; do echo "Note: $note"; done
-echo "If a PDF or invoice test fails on missing CJK glyphs:" \
-  "apt-get install -y --no-install-recommends fonts-noto-cjk"
+{
+  if [ ${#FAILURES[@]} -eq 0 ]; then
+    echo "Polar services are ready for tests and the app. Log: $LOG"
+  else
+    echo "Polar services did not all start. Log: $LOG"
+  fi
+  report
+} >"$SUMMARY"
+if [ ${#FAILURES[@]} -gt 0 ]; then echo failed >"$STATUS"; else echo ready >"$STATUS"; fi

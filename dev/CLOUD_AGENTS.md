@@ -5,13 +5,26 @@ doesn't need any of this; see the root `AGENTS.md`.
 
 ## Claude Code on the web
 
-`.claude/hooks/session-start.sh` runs as a `SessionStart` hook and leaves the container ready to
+`.claude/hooks/session-start.sh` runs as a `SessionStart` hook and prepares the container to
 run tests and linters. It mirrors `.github/workflows/test_server.yaml` rather than `dev up`,
 because `dev up` targets interactive local development: it curl-installs nvm, calls
 `systemctl start docker`, prompts for GitHub/Stripe, and — worst for an agent — swallows a
 failed email-renderer build, the artifact that blocks config import.
 
-It is idempotent, skips work already done, and reports failed steps in its output rather than
+Many sessions never need the services, so the hook does not wait for them. It syncs the
+Python environment, puts `dev` and `just` on `PATH` and returns in a few seconds. Backend
+lint and typecheck work right away. Docker, PostgreSQL, Redis, MinIO, Tinybird, the test
+template database and the frontend `pnpm install` start in the background and take about a
+minute. **Before backend tests, frontend commands or starting the app, run:**
+
+```bash
+.claude/hooks/session-start.sh --wait
+```
+
+It blocks until the background part is done, prints what failed, and exits non-zero if
+something did. It returns at once when everything is already up.
+
+The hook is idempotent, skips work already done, and reports failed steps in its output rather than
 aborting. It fires on session start and resume, not on every compaction. Read the script for
 what it does; its log is `polar-session-start.log` in `$TMPDIR` (`/tmp` unless overridden), and
 the Docker daemon's is `polar-dockerd.log` next to it.
@@ -47,10 +60,11 @@ When running tests here: an unscoped `pnpm test` runs every turbo task at concur
 `apps/web` that pass in isolation. If you see them, scope with `--filter` or pass
 `--concurrency=2`.
 
-The hook puts `dev` and `just` on `PATH`. It does not start the app. To look at a page, start
-the app detached, because `dev start` attaches to tmux:
+The hook does not start the app. To look at a page, start the app detached, because
+`dev start` attaches to tmux:
 
 ```bash
+.claude/hooks/session-start.sh --wait
 dev db migrate && dev seed
 for service in api worker web; do
   setsid nohup dev "$service" >"/tmp/polar-$service.log" 2>&1 </dev/null &

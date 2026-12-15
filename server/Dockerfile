@@ -2,7 +2,7 @@
 FROM ghcr.io/astral-sh/uv:0.13.4 AS uv
 
 # Keep the published containerboot helper; install client and daemon from release archives.
-FROM tailscale/tailscale:v1.104.2 AS tailscale
+FROM tailscale/tailscale:v1.106.6 AS tailscale
 ARG TARGETARCH
 ARG TAILSCALE_VERSION
 RUN version="${TAILSCALE_VERSION:?Set the TAILSCALE_VERSION build argument}" \

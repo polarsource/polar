@@ -2614,7 +2614,13 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    get?: never
+    /**
+     * Get Organization Slug State
+     * @description Get an organization's slug, its previous slugs and whether it can change it.
+     *
+     *     **Scopes**: `organizations:read` `organizations:write`
+     */
+    get: operations['organizations:get_slug_state']
     put?: never
     post?: never
     delete?: never
@@ -35622,6 +35628,26 @@ export interface components {
       /** @description Where the slug appears to customers. Null if the slug is invalid. */
       preview: components['schemas']['OrganizationSlugPreview'] | null
     }
+    /** OrganizationSlugChange */
+    OrganizationSlugChange: {
+      /**
+       * Slug
+       * @description The slug before the change.
+       */
+      slug: string
+      /**
+       * Changed At
+       * Format: date-time
+       * @description When the slug was changed.
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      changed_at: string
+      /**
+       * Released At
+       * @description When the previous slug became available to other organizations. Null while the organization still reserves it.
+       */
+      released_at: string | null
+    }
     /** OrganizationSlugCheck */
     OrganizationSlugCheck: {
       /**
@@ -35647,6 +35673,24 @@ export interface components {
        * @description Prefix of customer invoice numbers.
        */
       invoice_prefix: string
+    }
+    /** OrganizationSlugState */
+    OrganizationSlugState: {
+      /**
+       * Slug
+       * @description The current slug.
+       */
+      slug: string | null
+      /**
+       * Editable
+       * @description Whether the organization can still change its slug itself.
+       */
+      editable: boolean
+      /**
+       * History
+       * @description Previous slugs, oldest first.
+       */
+      history: components['schemas']['OrganizationSlugChange'][]
     }
     /** OrganizationSlugUpdate */
     OrganizationSlugUpdate: {
@@ -56156,6 +56200,46 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['PayoutAccountAlreadyLinked']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'organizations:get_slug_state': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OrganizationSlugState']
+        }
+      }
+      /** @description Organization not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
         }
       }
       /** @description Validation Error */

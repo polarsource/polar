@@ -2067,6 +2067,55 @@ class TestUpdateSlug:
 
 
 @pytest.mark.anyio
+class TestGetSlugState:
+    @pytest.mark.auth
+    async def test_change_without_orders(
+        self,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        old_slug = organization.slug
+        await client.patch(
+            f"/v1/organizations/{organization.id}/slug", json={"slug": "new-slug"}
+        )
+
+        response = await client.get(f"/v1/organizations/{organization.id}/slug")
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["slug"] == "new-slug"
+        assert json["editable"] is True
+        [change] = json["history"]
+        assert change["slug"] == old_slug
+        assert change["released_at"] == change["changed_at"]
+
+    @pytest.mark.auth
+    async def test_change_after_an_order(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        user_organization: UserOrganization,
+    ) -> None:
+        await create_order(save_fixture, customer=customer)
+        old_slug = organization.slug
+        await client.patch(
+            f"/v1/organizations/{organization.id}/slug", json={"slug": "new-slug"}
+        )
+
+        response = await client.get(f"/v1/organizations/{organization.id}/slug")
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["editable"] is False
+        [change] = json["history"]
+        assert change["slug"] == old_slug
+        assert change["released_at"] is None
+
+
+@pytest.mark.anyio
 class TestDeleteOrganization:
     async def test_anonymous(
         self, client: AsyncClient, organization: Organization

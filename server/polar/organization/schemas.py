@@ -1186,5 +1186,26 @@ class OrganizationSlugUpdate(Schema):
     slug: SlugInput
 
 
+class OrganizationSlugChange(Schema):
+    slug: str = Field(description="The slug before the change.")
+    changed_at: datetime = Field(description="When the slug was changed.")
+    released_at: datetime | None = Field(
+        description=(
+            "When the previous slug became available to other organizations. "
+            "Null while the organization still reserves it."
+        )
+    )
+
+
+class OrganizationSlugState(Schema):
+    slug: str | None = Field(description="The current slug.")
+    editable: bool = Field(
+        description="Whether the organization can still change its slug itself."
+    )
+    history: list[OrganizationSlugChange] = Field(
+        description="Previous slugs, oldest first."
+    )
+
+
 class OrganizationListParams(QuerySchema):
     slug: str | None = Field(None, description="Filter by slug.")

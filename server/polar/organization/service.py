@@ -143,7 +143,9 @@ from .schemas import (
     OrganizationReviewSubmissionBody,
     OrganizationReviewVerdict,
     OrganizationSlugAvailability,
+    OrganizationSlugChange,
     OrganizationSlugPreview,
+    OrganizationSlugState,
     OrganizationUpdate,
     SlugInput,
 )
@@ -852,6 +854,28 @@ class OrganizationService:
 
         await self._after_update(session, organization)
         return organization
+
+    async def get_slug_state(
+        self, session: AsyncReadSession, organization: Organization
+    ) -> OrganizationSlugState:
+        repository = OrganizationRepository.from_session(session)
+        editable = not (
+            organization.has_reserved_a_slug
+            and await repository.has_orders(organization.id)
+        )
+        return OrganizationSlugState(
+            slug=organization.slug,
+            editable=editable,
+            history=[
+                OrganizationSlugChange(
+                    slug=entry["slug"],
+                    changed_at=entry["changed_at"],
+                    released_at=entry.get("released_at"),
+                )
+                for entry in organization.slug_history
+                if "changed_at" in entry
+            ],
+        )
 
     async def update_slug(
         self,

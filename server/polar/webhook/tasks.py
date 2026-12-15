@@ -128,7 +128,13 @@ async def _webhook_event_send(
     rate_limit_key = _rate_limit_key(event.webhook_endpoint)
     cooldown_ms = await redis.pttl(rate_limit_key)
     if cooldown_ms > 0:
-        raise Retry(delay=cooldown_ms)
+        enqueue_job(
+            "webhook_event.send",
+            webhook_event_id=webhook_event_id,
+            redeliver=redeliver,
+            delay=cooldown_ms,
+        )
+        return
 
     bound_log = log.bind(
         id=webhook_event_id,

@@ -187,13 +187,14 @@ class TestWebhookEventSend:
 
         assert await redis.ttl(_rate_limit_key(webhook_endpoint_organization)) == 120
 
-    async def test_cooldown_defers_without_sending(
+    async def test_cooldown_reenqueues_without_sending_or_retrying(
         self,
         session: AsyncSession,
         redis: Redis,
         http_mocks: dict[tuple[str, str], Mock],
         webhook_endpoint_organization: WebhookEndpoint,
         save_fixture: SaveFixture,
+        enqueue_job_mock: MagicMock,
     ) -> None:
         event = WebhookEvent(
             webhook_endpoint=webhook_endpoint_organization,
@@ -207,12 +208,14 @@ class TestWebhookEventSend:
         )
         await redis.set(_rate_limit_key(webhook_endpoint_organization), 1, ex=60)
 
-        with pytest.raises(Retry) as exc_info:
-            await _webhook_event_send(session, webhook_event_id=event.id)
+        await _webhook_event_send(session, webhook_event_id=event.id, redeliver=True)
 
-        delay = exc_info.value.delay
-        assert delay is not None
-        assert 0 < delay <= 60_000
+        enqueue_job_mock.assert_called_once()
+        args, kwargs = enqueue_job_mock.call_args
+        assert args == ("webhook_event.send",)
+        assert kwargs["webhook_event_id"] == event.id
+        assert kwargs["redeliver"] is True
+        assert 0 < kwargs["delay"] <= 60_000
         route.assert_not_called()
         delivery_repository = WebhookDeliveryRepository.from_session(session)
         assert await delivery_repository.count_by_event(event.id) == 0

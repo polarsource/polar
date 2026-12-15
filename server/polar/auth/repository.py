@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from uuid import UUID
 
 from sqlalchemy import Table, delete, update
@@ -7,13 +8,35 @@ from polar.kit.db.models import RecordModel
 from polar.kit.repository import RepositoryBase, RepositoryTokenHashMixin
 from polar.kit.repository.base import RepositoryIDMixin
 from polar.kit.utils import utc_now
-from polar.models import AuthenticationSession, EmailOTP, OAuth2State, UserSession
+from polar.models import (
+    AuthenticationSession,
+    BackupCodesEnrollment,
+    EmailOTP,
+    OAuth2State,
+    UserSession,
+)
 
 
 def auth_table(model: type[RecordModel]) -> Table:
     table = model.__table__
     assert isinstance(table, Table)
     return table
+
+
+class BackupCodesEnrollmentRepository(RepositoryBase[BackupCodesEnrollment]):
+    model = BackupCodesEnrollment
+
+    async def get_batch(
+        self, after: UUID | None, limit: int, *, for_update: bool
+    ) -> Sequence[BackupCodesEnrollment]:
+        statement = self.get_base_statement().order_by(self.model.id).limit(limit)
+        if after is not None:
+            statement = statement.where(self.model.id > after)
+        if for_update:
+            statement = statement.with_for_update().execution_options(
+                populate_existing=True
+            )
+        return await self.get_all(statement)
 
 
 class EmailOTPRepository(RepositoryBase[EmailOTP], RepositoryIDMixin[EmailOTP, UUID]):

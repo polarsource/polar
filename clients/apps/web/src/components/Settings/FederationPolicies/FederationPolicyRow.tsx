@@ -102,7 +102,7 @@ export const FederationPolicyRow = ({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onClick={showSnippetModal}>
-              Show snippet
+              Connect workload
             </DropdownMenuItem>
             <DropdownMenuItem onClick={showEditModal}>Edit</DropdownMenuItem>
             <DropdownMenuItem onClick={showDeleteModal}>
@@ -126,7 +126,7 @@ export const FederationPolicyRow = ({
           <>
             <InlineModalHeader hide={hideSnippetModal}>
               <Text variant="heading-xxs" as="h2">
-                Get an access token
+                Connect workload
               </Text>
             </InlineModalHeader>
             <Box

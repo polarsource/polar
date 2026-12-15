@@ -4333,7 +4333,7 @@ async def test_warms_a_known_customer_over_eleven_reducers_in_one_command(
     configuration: dict[str, typing.Any],
     snapshots: dict[str, dict[str, typing.Any]],
 ) -> None:
-    url, _ = redis_connection
+    url, redis = redis_connection
     usage, credit = configuration["reducers"]
     configuration["reducers"] = [
         {**usage, "id": f"tokens-{index}", "meters": [_meter(f"meter-{index}")]}
@@ -4347,6 +4347,11 @@ async def test_warms_a_known_customer_over_eleven_reducers_in_one_command(
     async with Outpost(url, client=polar_client) as outpost:
         await outpost.actor(external_customer_id="bob")
         await outpost.actor(external_customer_id="alice")
+        # The cold fetch lets go of its lock after the reads it served returned.
+        with anyio.fail_after(1):
+            while await redis.exists(outpost._cold_lock_key):
+                await anyio.sleep(0.01)
+        await anyio.wait_all_tasks_blocked()
         assert await _cost(
             redis_commands, lambda: outpost.actor(external_customer_id="alice")
         ) == {"evalsha": 1}

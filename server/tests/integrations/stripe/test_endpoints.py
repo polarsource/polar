@@ -233,12 +233,15 @@ def _signed_request(body: bytes, secret: str, timestamp: int) -> Request:
 
 @pytest.mark.anyio
 class TestWebhookEventNotificationGetter:
-    async def test_signed_thin_event_returns_payload(self) -> None:
+    async def test_signed_thin_event_returns_notification(self) -> None:
         request = _signed_request(
             json.dumps(THIN_EVENT).encode(), "whsec_test", int(time.time())
         )
 
-        assert await WebhookEventNotificationGetter("whsec_test")(request) == THIN_EVENT
+        notification = await WebhookEventNotificationGetter("whsec_test")(request)
+
+        assert notification.id == THIN_EVENT["id"]
+        assert notification.type == THIN_EVENT["type"]
 
     async def test_expired_timestamp_returns_401(self) -> None:
         request = _signed_request(

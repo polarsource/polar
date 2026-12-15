@@ -1,11 +1,11 @@
 import json
-from typing import NotRequired, TypedDict
 
 import stripe
 import structlog
 from fastapi import Depends, HTTPException, Query, Request
 from pydantic import UUID4
 from starlette.responses import RedirectResponse
+from stripe.v2.core import EventNotification
 
 from polar.auth.dependencies import WebUserOrAnonymous
 from polar.auth.models import is_user
@@ -134,18 +134,6 @@ class WebhookEventGetter:
             raise HTTPException(status_code=401) from e
 
 
-class StripeEventNotificationRelatedObject(TypedDict):
-    id: str
-    type: str
-    url: str
-
-
-class StripeEventNotificationPayload(TypedDict):
-    id: str
-    type: str
-    related_object: NotRequired[StripeEventNotificationRelatedObject | None]
-
-
 class WebhookEventNotificationGetter:
     """
     Thin (v2) events: `construct_event` only accepts snapshot events.
@@ -154,17 +142,16 @@ class WebhookEventNotificationGetter:
     def __init__(self, secret: str) -> None:
         self.secret = secret
 
-    async def __call__(self, request: Request) -> StripeEventNotificationPayload:
+    async def __call__(self, request: Request) -> EventNotification:
         payload, sig_header = await _read_signed_payload(request, self.secret)
         try:
-            stripe_risk_client.parse_event_notification(
+            return stripe_risk_client.parse_event_notification(
                 payload, sig_header, self.secret
             )
         except (ValueError, KeyError, TypeError) as e:
             raise HTTPException(status_code=400) from e
         except stripe.SignatureVerificationError as e:
             raise HTTPException(status_code=401) from e
-        return json.loads(payload)
 
 
 @router.post("/webhook", status_code=202, name="integrations.stripe.webhook")
@@ -195,16 +182,17 @@ async def webhook_connect(
     name="integrations.stripe.webhook_account_risk",
 )
 async def webhook_account_risk(
+    request: Request,
     session: AsyncSession = Depends(get_db_session),
-    event: StripeEventNotificationPayload = Depends(
+    event: EventNotification = Depends(
         WebhookEventNotificationGetter(settings.STRIPE_ACCOUNT_RISK_WEBHOOK_SECRET)
     ),
 ) -> None:
-    if is_account_risk_event(event["type"]):
+    if is_account_risk_event(event.type):
         await external_event_service.enqueue(
             session,
             ExternalEventSource.stripe,
             "stripe.account_risk_signal",
-            event["id"],
-            dict(event),
+            event.id,
+            json.loads(await request.body()),
         )

@@ -202,7 +202,13 @@ THIN_EVENT = {
     "id": "evt_test",
     "object": "v2.core.event",
     "type": "v2.signals.account_signal.fraudulent_merchant_ready",
-    "related_object": {"id": "acctsig_test"},
+    "created": "2026-01-01T00:00:00.000Z",
+    "livemode": False,
+    "related_object": {
+        "id": "acctsig_test",
+        "type": "v2.signals.account_signal",
+        "url": "/v2/signals/account_signals/acctsig_test",
+    },
 }
 
 
@@ -242,6 +248,13 @@ class TestWebhookEventNotificationGetter:
         with pytest.raises(HTTPException) as exc_info:
             await WebhookEventNotificationGetter("whsec_test")(request)
         assert exc_info.value.status_code == 401
+
+    async def test_signed_payload_without_event_fields_returns_400(self) -> None:
+        request = _signed_request(b"{}", "whsec_test", int(time.time()))
+
+        with pytest.raises(HTTPException) as exc_info:
+            await WebhookEventNotificationGetter("whsec_test")(request)
+        assert exc_info.value.status_code == 400
 
     async def test_invalid_signature_returns_401(self) -> None:
         async def receive() -> dict[str, object]:

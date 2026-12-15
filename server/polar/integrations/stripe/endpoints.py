@@ -23,6 +23,7 @@ from polar.postgres import AsyncSession, get_db_session
 from polar.routing import APIRouter
 
 from .account_risk import is_account_risk_event
+from .service import stripe_risk_client
 
 log = structlog.get_logger()
 
@@ -144,18 +145,14 @@ class WebhookEventNotificationGetter:
     async def __call__(self, request: Request) -> dict[str, Any]:
         payload, sig_header = await _read_signed_payload(request, self.secret)
         try:
-            decoded_payload = payload.decode("utf-8")
-            stripe.WebhookSignature.verify_header(
-                decoded_payload,
-                sig_header,
-                self.secret,
-                stripe.Webhook.DEFAULT_TOLERANCE,
+            stripe_risk_client.parse_event_notification(
+                payload, sig_header, self.secret
             )
-            return json.loads(decoded_payload)
-        except ValueError as e:
+        except (ValueError, KeyError, TypeError) as e:
             raise HTTPException(status_code=400) from e
         except stripe.SignatureVerificationError as e:
             raise HTTPException(status_code=401) from e
+        return json.loads(payload)
 
 
 @router.post("/webhook", status_code=202, name="integrations.stripe.webhook")

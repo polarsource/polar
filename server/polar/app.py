@@ -186,6 +186,8 @@ async def lifespan(
         )
         ip_geolocation_client = None
 
+    app.state.build_openapi_schema()
+
     log.info("Polar API started")
 
     if settings.is_sandbox():
@@ -290,7 +292,7 @@ def create_app(
     if settings.CHECKOUT_LINK_HOST is not None:
         app.host(settings.CHECKOUT_LINK_HOST, checkout_link_redirect_app)
 
-    add_versioned_routers(
+    app.state.build_openapi_schema = add_versioned_routers(
         app,
         api_router,
         get_webhook_routes(),

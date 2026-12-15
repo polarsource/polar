@@ -17,7 +17,10 @@ from pydantic import (
     ValidationError,
     computed_field,
 )
+from pytest_mock import MockerFixture
+from starlette.responses import JSONResponse
 
+import polar.openapi
 from polar.kit.pagination import PaginationParamsQuery
 from polar.kit.versioning import (
     APIVersion,
@@ -117,6 +120,41 @@ class TestVersionedQueryModels:
             if api_version == NEXT_VERSION
             else {"query", "enabled", "page", "limit"}
         )
+
+
+class TestOpenAPIEndpoint:
+    @pytest.mark.parametrize("api_version", [CURRENT_VERSION, NEXT_VERSION])
+    def test_serves_encoded_schema(
+        self, query_client: TestClient, mocker: MockerFixture, api_version: APIVersion
+    ) -> None:
+        get_openapi_spy = mocker.spy(polar.openapi, "get_openapi")
+
+        response = query_client.get(f"/{api_version}/openapi.json")
+
+        assert response.status_code == 200
+        assert response.headers["content-type"] == "application/json"
+        assert response.content == JSONResponse(get_openapi_spy.spy_return).body
+
+    def test_default_schema_builder_warms_cache(self, mocker: MockerFixture) -> None:
+        get_openapi_spy = mocker.spy(polar.openapi, "get_openapi")
+        app = FastAPI(openapi_url=None)
+        router = APIRouter(tags=[APITag.public])
+
+        @router.get("/items")
+        async def items(limit: int) -> list[int]:
+            return list(range(limit))
+
+        build_default_schema = add_versioned_routers(
+            app, router, [], [CURRENT_VERSION, NEXT_VERSION], CURRENT_VERSION
+        )
+
+        schema = build_default_schema()
+        client = TestClient(app)
+
+        assert client.get("/openapi.json").content == schema
+        assert client.get(f"/{CURRENT_VERSION}/openapi.json").content == schema
+        get_openapi_spy.assert_called_once()
+        assert get_openapi_spy.call_args.kwargs["version"] == CURRENT_VERSION
 
 
 class VersionedProduct(BaseModel):

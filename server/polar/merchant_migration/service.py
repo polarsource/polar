@@ -24,6 +24,7 @@ from polar.email.schemas import (
     MerchantMigrationSwitchReadyProps,
 )
 from polar.email.sender import enqueue_email_template
+from polar.enums import RecurringInterval
 from polar.exceptions import NotPermitted, PolarError
 from polar.kit.address import Address
 from polar.kit.db.postgres import AsyncSession
@@ -517,6 +518,19 @@ def _staged_subscription(
     except KeyError, TypeError, ValueError:
         return None
     return staged if isinstance(staged, CanonicalSubscription) else None
+
+
+def _next_renewal(
+    period_end: datetime,
+    interval: RecurringInterval,
+    interval_count: int,
+    anchor_day: int,
+    now: datetime,
+) -> datetime:
+    renewal = period_end
+    while renewal <= now:
+        renewal = interval.get_next_period(renewal, anchor_day, interval_count)
+    return renewal
 
 
 def _subscription_discount_imported(
@@ -3181,7 +3195,9 @@ class MerchantMigrationService:
             if entity == PrecheckEntity.subscriptions:
                 item.cutover_status = record.cutover_status
                 item.cutover_error = record.cutover_error
-                item.renews_at = self._staged_renews_at(record)
+                item.renews_at = self._staged_renews_at(
+                    record, item.recurring_interval, item.recurring_interval_count
+                )
                 subscription = _staged_subscription(record)
                 item.dependencies_imported = (
                     record.status == MerchantMigrationRecordStatus.imported
@@ -3199,11 +3215,36 @@ class MerchantMigrationService:
                     )
                 )
 
-    def _staged_renews_at(self, record: MerchantMigrationRecord) -> datetime | None:
-        """When the source subscription renews, as captured at import. Best-effort:
-        an unreadable blob just leaves the column blank."""
+    def _staged_renews_at(
+        self,
+        record: MerchantMigrationRecord,
+        recurring_interval: str | None,
+        recurring_interval_count: int | None,
+    ) -> datetime | None:
+        """When the source subscription next renews. The source kept renewing
+        after the import, so a staged date that has passed is rolled forward by
+        the plan's interval. Best-effort: an unreadable blob leaves it blank."""
         staged = _staged_subscription(record)
-        return staged.current_period_end if staged is not None else None
+        if staged is None or staged.current_period_end is None:
+            return None
+        if (
+            staged.cancel_at_period_end
+            or recurring_interval is None
+            or recurring_interval not in RecurringInterval
+            or recurring_interval_count is None
+            or recurring_interval_count < 1
+        ):
+            return staged.current_period_end
+        renewal = _next_renewal(
+            staged.current_period_end,
+            RecurringInterval(recurring_interval),
+            recurring_interval_count,
+            staged.anchor_day or staged.current_period_end.day,
+            utc_now(),
+        )
+        if staged.cancel_at is not None and staged.cancel_at <= renewal:
+            return staged.current_period_end
+        return renewal
 
     async def _stage_records(
         self,

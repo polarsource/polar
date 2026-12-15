@@ -26,7 +26,7 @@ from polar.customer.repository import CustomerRepository
 from polar.customer.service import customer as customer_service
 from polar.discount.service import discount as discount_service
 from polar.email.schemas import MerchantMigrationSwitchReadyEmail
-from polar.enums import PaymentProcessor
+from polar.enums import PaymentProcessor, RecurringInterval
 from polar.file.s3 import S3_SERVICES
 from polar.kit import encryption
 from polar.kit.encryption import LocalKeyProvider
@@ -117,6 +117,7 @@ from polar.merchant_migration.service import (
     SourceNotConnected,
     SourceVerificationUnavailable,
     UnsupportedMigrationSource,
+    _next_renewal,
 )
 from polar.merchant_migration.service import merchant_migration as service
 from polar.models import (
@@ -6796,6 +6797,56 @@ class TestGetCutoverReport:
         assert migration.operation.status == MerchantMigrationOperationStatus.running
 
 
+class TestNextRenewal:
+    @pytest.mark.parametrize(
+        ("period_end", "interval", "count", "anchor_day", "expected"),
+        [
+            pytest.param(
+                datetime(2027, 1, 8, tzinfo=UTC),
+                RecurringInterval.month,
+                1,
+                8,
+                datetime(2027, 1, 8, tzinfo=UTC),
+                id="still ahead",
+            ),
+            pytest.param(
+                datetime(2026, 10, 8, tzinfo=UTC),
+                RecurringInterval.month,
+                1,
+                8,
+                datetime(2027, 1, 8, tzinfo=UTC),
+                id="several renewals behind",
+            ),
+            pytest.param(
+                datetime(2026, 11, 30, tzinfo=UTC),
+                RecurringInterval.month,
+                1,
+                31,
+                datetime(2026, 12, 31, tzinfo=UTC),
+                id="keeps a month-end anchor",
+            ),
+            pytest.param(
+                datetime(2026, 9, 8, tzinfo=UTC),
+                RecurringInterval.month,
+                3,
+                8,
+                datetime(2027, 3, 8, tzinfo=UTC),
+                id="quarterly",
+            ),
+        ],
+    )
+    def test_rolls_forward(
+        self,
+        period_end: datetime,
+        interval: RecurringInterval,
+        count: int,
+        anchor_day: int,
+        expected: datetime,
+    ) -> None:
+        now = datetime(2026, 12, 13, tzinfo=UTC)
+        assert _next_renewal(period_end, interval, count, anchor_day, now) == expected
+
+
 @pytest.mark.anyio
 class TestListRecordsCutover:
     @pytest.mark.auth
@@ -6848,6 +6899,60 @@ class TestListRecordsCutover:
         assert item.cutover_error == "Renews too soon."
         assert item.has_payment_method is True
         assert item.renews_at is not None
+
+    @pytest.mark.auth
+    @pytest.mark.parametrize(
+        ("cancel_at_period_end", "cancel_at", "expected"),
+        [
+            (False, None, datetime(2027, 1, 8, tzinfo=UTC)),
+            (True, None, datetime(2026, 12, 8, tzinfo=UTC)),
+            (
+                False,
+                datetime(2026, 12, 20, tzinfo=UTC),
+                datetime(2026, 12, 8, tzinfo=UTC),
+            ),
+        ],
+    )
+    async def test_rolls_a_past_renewal_forward(
+        self,
+        cancel_at_period_end: bool,
+        cancel_at: datetime | None,
+        expected: datetime,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+        product: Product,
+    ) -> None:
+        migration = await build_connected_migration(save_fixture, organization)
+        record = await _imported_subscription(
+            save_fixture,
+            migration,
+            organization,
+            product,
+            source_id="sub_1",
+            email="a@example.com",
+        )
+        staged = _canonical_subscription(source_id="sub_1", payment_method=None)
+        staged.current_period_start = datetime(2026, 11, 8, tzinfo=UTC)
+        staged.current_period_end = datetime(2026, 12, 8, tzinfo=UTC)
+        staged.cancel_at_period_end = cancel_at_period_end
+        staged.cancel_at = cancel_at
+        record.canonical = serialize(staged)
+        await save_fixture(record)
+
+        with time_machine.travel(datetime(2026, 12, 13, tzinfo=UTC), tick=False):
+            items, _ = await service.list_records(
+                session,
+                auth_subject,
+                migration.id,
+                entity=PrecheckEntity.subscriptions,
+                status=None,
+                pagination=PaginationParams(page=1, limit=50),
+            )
+
+        assert items[0].renews_at == expected
 
     @pytest.mark.auth
     async def test_reads_the_status_of_the_card_it_would_charge(

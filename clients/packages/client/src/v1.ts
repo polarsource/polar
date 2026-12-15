@@ -30297,7 +30297,7 @@ export interface components {
       cutover_error: string | null
       /**
        * Renews At
-       * @description When the subscription next renews on the source, as staged at import. Null for non-subscription rows or when the source reported none.
+       * @description When the subscription is expected to next renew on the source, estimated from the import. None for non-subscription rows or when the source reported none.
        */
       renews_at: string | null
       /** @description Whether the card Polar would charge for this subscription can take a renewal, read from the copied card as it is now. None for non-subscription rows. */

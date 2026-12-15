@@ -131,7 +131,7 @@ module "production" {
       database_pool_size = "16"
     }
     worker-tinybird = {
-      start_command      = "uv run dramatiq polar.worker.run_without_db -p 4 -t 32 --queues tinybird"
+      start_command      = "uv run dramatiq polar.worker.run_without_db -p 4 -t 32 --worker-fork-timeout 120000 --queues tinybird"
       custom_domains     = [{ name = "worker-tinybird.polar.sh" }]
       dramatiq_prom_port = "10002"
     }

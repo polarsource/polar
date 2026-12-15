@@ -28,7 +28,6 @@ export {
   Circle,
   CircleAlert,
   CircleCheck,
-  CircleCheckBig,
   CircleDashed,
   CircleQuestionMark,
   CircleUserRound,

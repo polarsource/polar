@@ -5,7 +5,7 @@ import { setValidationErrors } from '@/utils/api/errors'
 import { containsBlockedWord } from '@/utils/blocked-words'
 import {
   AddPhotoAlternateOutlined,
-  CircleCheckBig as CheckCircle,
+  CircleCheck as CheckCircle,
   LoaderCircle as Loader2,
   TriangleAlert as AlertTriangle,
 } from '@polar-sh/orbit/icons'
@@ -31,6 +31,7 @@ import {
   SupportEmailStatusIcon,
   SupportEmailVerifyPrompt,
 } from '@/components/Finance/Account/sections/SupportEmailVerification'
+import { WebsiteDomainVerifyPrompt } from '@/components/Finance/Account/sections/WebsiteDomainVerification'
 import { SettingsGroup, SettingsGroupItem } from './SettingsGroup'
 
 interface OrganizationDetailsFormProps {
@@ -44,7 +45,7 @@ const OrganizationDetailsForm: React.FC<OrganizationDetailsFormProps> = ({
 }) => {
   const { control, setError, setValue } =
     useFormContext<schemas['OrganizationUpdate']>()
-  const { name, avatar_url: avatarURL, email } = useWatch({ control })
+  const { name, avatar_url: avatarURL, email, website } = useWatch({ control })
   const fieldId = useId()
 
   const { status: urlStatus, validateURL } = useURLValidation({
@@ -138,7 +139,7 @@ const OrganizationDetailsForm: React.FC<OrganizationDetailsFormProps> = ({
                 htmlFor={`${fieldId}-name`}
                 className="mb-2 block text-sm font-medium"
               >
-                Organization Name *
+                Organization Name
               </label>
               <FormField
                 control={control}
@@ -200,7 +201,7 @@ const OrganizationDetailsForm: React.FC<OrganizationDetailsFormProps> = ({
               htmlFor={`${fieldId}-website`}
               className="mb-2 block text-sm font-medium"
             >
-              Website *
+              Website
             </label>
             <FormField
               control={control}
@@ -221,7 +222,7 @@ const OrganizationDetailsForm: React.FC<OrganizationDetailsFormProps> = ({
                 },
               }}
               render={({ field }) => (
-                <div>
+                <div className="space-y-2">
                   <Input
                     id={`${fieldId}-website`}
                     type="url"
@@ -259,9 +260,12 @@ const OrganizationDetailsForm: React.FC<OrganizationDetailsFormProps> = ({
                   />
                   <FormMessage />
                   {urlStatus === 'invalid' && (
-                    <p className="mt-1 text-xs text-amber-600">
+                    <p className="text-xs text-amber-600">
                       Website appears to be unreachable
                     </p>
+                  )}
+                  {!readOnly && website === organization.website && (
+                    <WebsiteDomainVerifyPrompt organization={organization} />
                   )}
                 </div>
               )}
@@ -273,14 +277,14 @@ const OrganizationDetailsForm: React.FC<OrganizationDetailsFormProps> = ({
               htmlFor={`${fieldId}-email`}
               className="mb-2 block text-sm font-medium"
             >
-              Support Email *
+              Support Email
             </label>
             <FormField
               control={control}
               name="email"
               rules={{ required: 'Support email is required' }}
               render={({ field }) => (
-                <div>
+                <div className="space-y-2">
                   <Input
                     id={`${fieldId}-email`}
                     type="email"
@@ -295,12 +299,12 @@ const OrganizationDetailsForm: React.FC<OrganizationDetailsFormProps> = ({
                     }
                   />
                   <FormMessage />
+                  {!readOnly && email === organization.email && (
+                    <SupportEmailVerifyPrompt organization={organization} />
+                  )}
                 </div>
               )}
             />
-            {!readOnly && email === organization.email && (
-              <SupportEmailVerifyPrompt organization={organization} />
-            )}
           </div>
         </div>
       </div>

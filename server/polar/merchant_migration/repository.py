@@ -626,6 +626,27 @@ class MerchantMigrationRecordRepository(
         result = await self.session.execute(statement)
         return {copied: target_id for copied, target_id in result.all()}
 
+    async def get_extracted_copied_stripe_customer_ids(
+        self, organization_id: UUID, stripe_customer_ids: Collection[str]
+    ) -> set[str]:
+        """The copied Stripe customers a migration extracted, imported or not."""
+        ids = bindparam(
+            "stripe_customer_ids", list(stripe_customer_ids), type_=ARRAY(String)
+        )
+        copied_id = _copied_stripe_customer_id()
+        statement = (
+            self.get_base_statement()
+            .with_only_columns(NotNullable(copied_id))
+            .where(
+                MerchantMigrationRecord.organization_id == organization_id,
+                MerchantMigrationRecord.type == MerchantMigrationRecordType.customer,
+                copied_id == any_(ids),
+            )
+            .distinct()
+        )
+        result = await self.session.execute(statement)
+        return set(result.scalars().all())
+
     async def get_imported_customer_copied_stripe_ids(
         self, migration_id: UUID
     ) -> dict[UUID, str]:

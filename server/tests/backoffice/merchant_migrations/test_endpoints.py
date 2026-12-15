@@ -11,7 +11,7 @@ from pytest_mock import MockerFixture
 from polar.backoffice.app import app as backoffice_app
 from polar.backoffice.dependencies import get_admin
 from polar.kit.utils import utc_now
-from polar.merchant_migration import pan_transfer
+from polar.merchant_migration import card_mapping_import, pan_transfer
 from polar.merchant_migration.canonical import (
     CanonicalBenefit,
     CanonicalCollectionMethod,
@@ -21,6 +21,10 @@ from polar.merchant_migration.canonical import (
     CanonicalProduct,
     CanonicalSubscription,
     CanonicalSubscriptionStatus,
+)
+from polar.merchant_migration.card_mapping_import import (
+    CardMappingImportFile,
+    CardMappingImportStatus,
 )
 from polar.merchant_migration.pan_transfer import (
     PanStepActor,
@@ -1059,6 +1063,30 @@ class TestUploadCardMappings:
         assert response.status_code == 200
         assert "the chosen migration no longer matches: mapping.csv" in response.text
         enqueue_job.assert_not_called()
+
+    async def test_shows_cards_skipped_for_customers_left_out_as_a_note(
+        self, backoffice_client: httpx2.AsyncClient, redis: Redis
+    ) -> None:
+        file = CardMappingImportFile("mapping.csv", uuid.uuid4(), "Acme")
+        import_id = await card_mapping_import.create(redis, [(file, b"")])
+        await card_mapping_import.save_file(
+            redis,
+            import_id,
+            0,
+            file.with_status(
+                CardMappingImportStatus.imported, not_migrated_customers=106
+            ),
+        )
+
+        response = await backoffice_client.get(
+            f"/merchant-migrations/card-mappings/imports/{import_id}",
+            headers={"HX-Request": "true"},
+        )
+
+        assert response.status_code == 200
+        assert '<div class="text-success">Imported for Acme.</div>' in response.text
+        assert "106 cards skipped" in response.text
+        assert "text-warning" not in response.text
 
     async def test_expired_progress(
         self, backoffice_client: httpx2.AsyncClient

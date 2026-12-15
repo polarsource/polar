@@ -38,6 +38,7 @@ class CardMappingImportFile:
     request_id: str | None = None
     status: CardMappingImportStatus = CardMappingImportStatus.queued
     message: str | None = None
+    not_migrated_customers: int = 0
     unknown_customers: int = 0
 
     def with_status(
@@ -45,10 +46,15 @@ class CardMappingImportFile:
         status: CardMappingImportStatus,
         message: str | None = None,
         *,
+        not_migrated_customers: int = 0,
         unknown_customers: int = 0,
     ) -> "CardMappingImportFile":
         return replace(
-            self, status=status, message=message, unknown_customers=unknown_customers
+            self,
+            status=status,
+            message=message,
+            not_migrated_customers=not_migrated_customers,
+            unknown_customers=unknown_customers,
         )
 
     def dump(self) -> str:

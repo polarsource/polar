@@ -235,10 +235,19 @@ def _progress_status(file: CardMappingImportFile) -> tuple[str, str]:
     message = f"Imported for {file.organization_name}."
     if file.unknown_customers:
         return "warning", (
-            f"{message} {file.unknown_customers} customers don't match any of its "
-            "customers; their cards were skipped."
+            f"{message} {file.unknown_customers} customers aren't in its source "
+            "data; their cards were skipped."
         )
     return "success", message
+
+
+def _skipped_note(file: CardMappingImportFile) -> str | None:
+    if not file.not_migrated_customers:
+        return None
+    return (
+        f"{file.not_migrated_customers} cards skipped: those customers aren't part "
+        "of this migration."
+    )
 
 
 def render_progress(
@@ -282,8 +291,13 @@ def render_progress(
                             classes="max-w-xs truncate text-xs", title=file.filename
                         ):
                             text(file.filename)
-                        with tag.td(classes=f"text-sm {_STATUS_CLASSES[variant]}"):
-                            text(message)
+                        with tag.td(classes="text-sm"):
+                            with tag.div(classes=_STATUS_CLASSES[variant]):
+                                text(message)
+                            note = _skipped_note(file)
+                            if note is not None:
+                                with tag.div(classes="text-xs text-base-content/60"):
+                                    text(note)
         with tag.a(
             href=str(request.url_for("merchant_migrations:list")),
             classes="btn btn-sm self-start",

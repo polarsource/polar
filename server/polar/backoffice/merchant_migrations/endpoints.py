@@ -28,6 +28,7 @@ from polar.merchant_migration.repository import (
     MerchantMigrationRecordRepository,
     MerchantMigrationRepository,
 )
+from polar.merchant_migration.service import PaymentMethodMappingImport
 from polar.merchant_migration.service import (
     merchant_migration as merchant_migration_service,
 )
@@ -832,7 +833,7 @@ async def complete_step(
     current = current_pan_step(migration)
     inputs = step_inputs(migration, key)
     mapping_errors: Sequence[str] = []
-    unknown_customers = 0
+    skipped = PaymentMethodMappingImport()
 
     if request.method == "POST":
         form_data = await request.form()
@@ -845,7 +846,7 @@ async def complete_step(
                     )
                 contents = await bulk_mappings.read_payment_method_mapping(mapping_file)
                 async with session.begin_nested():
-                    unknown_customers = (
+                    skipped = (
                         await merchant_migration_service.import_payment_method_mappings(
                             session, migration, contents
                         )
@@ -864,11 +865,17 @@ async def complete_step(
                 f"Completed “{PAN_STEP_LABELS.get(key, key)}”",
                 variant="success",
             )
-            if unknown_customers:
+            if skipped.not_migrated_customers:
                 await add_toast(
                     request,
-                    f"{unknown_customers} customers in the mapping don't match any of "
-                    "this organization's customers; their cards were skipped.",
+                    f"{skipped.not_migrated_customers} cards skipped: those "
+                    "customers aren't part of this migration.",
+                )
+            if skipped.unknown_customers:
+                await add_toast(
+                    request,
+                    f"{skipped.unknown_customers} customers in the mapping aren't in "
+                    "this organization's source data; their cards were skipped.",
                     variant="warning",
                 )
             return _detail_redirect(request, id)

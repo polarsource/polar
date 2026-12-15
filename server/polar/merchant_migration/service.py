@@ -459,6 +459,17 @@ def _ensure_no_active_operation(migration: MerchantMigration) -> None:
 
 
 @dataclass(frozen=True)
+class PaymentMethodMappingImport:
+    """Customers in the mapping whose cards were skipped. Not migrated ones were
+    extracted but left out, like a past buyer when only subscriptions move.
+    Unknown ones aren't in the source data at all, like someone who signed up
+    after the extraction."""
+
+    not_migrated_customers: int = 0
+    unknown_customers: int = 0
+
+
+@dataclass(frozen=True)
 class PaymentMethodMappingCandidate:
     migration: MerchantMigration
     matched_customers: int
@@ -1702,7 +1713,7 @@ class MerchantMigrationService:
         session: AsyncSession,
         migration: MerchantMigration,
         contents: bytes,
-    ) -> int:
+    ) -> PaymentMethodMappingImport:
         mapping_file = parse_payment_method_mapping_csv(contents)
         if not mapping_file.customer_ids:
             raise PaymentMethodMappingCSVError("The mapping has no customers.")
@@ -1729,7 +1740,14 @@ class MerchantMigrationService:
         await self._rewrite_staged_payment_methods(
             session, migration.id, payment_methods
         )
-        return len(mapping_file.customer_ids - customer_ids.keys())
+        skipped = mapping_file.customer_ids - customer_ids.keys()
+        not_migrated = await MerchantMigrationRecordRepository.from_session(
+            session
+        ).get_extracted_copied_stripe_customer_ids(migration.organization_id, skipped)
+        return PaymentMethodMappingImport(
+            not_migrated_customers=len(not_migrated),
+            unknown_customers=len(skipped - not_migrated),
+        )
 
     async def _mapped_customer_ids(
         self,
@@ -1921,7 +1939,7 @@ class MerchantMigrationService:
             async with transaction() as session:
                 try:
                     async with session.begin_nested():
-                        unknown_customers = await self._import_card_mapping(
+                        skipped = await self._import_card_mapping(
                             session, file, contents
                         )
                 except (
@@ -1935,7 +1953,8 @@ class MerchantMigrationService:
                 else:
                     outcome = file.with_status(
                         card_mapping_import.CardMappingImportStatus.imported,
-                        unknown_customers=unknown_customers,
+                        not_migrated_customers=skipped.not_migrated_customers,
+                        unknown_customers=skipped.unknown_customers,
                     )
         except BaseException:
             await card_mapping_import.save_file(
@@ -1956,7 +1975,7 @@ class MerchantMigrationService:
         session: AsyncSession,
         file: card_mapping_import.CardMappingImportFile,
         contents: bytes,
-    ) -> int:
+    ) -> PaymentMethodMappingImport:
         """Check the cards with Stripe before locking the migration: that takes
         minutes for a large file, and the lock would hold back every other
         write to it meanwhile."""
@@ -1964,7 +1983,7 @@ class MerchantMigrationService:
         migration = await repository.get_by_id(file.migration_id)
         self._check_awaiting_stripe_copy(migration)
         assert migration is not None
-        unknown_customers = await self.import_payment_method_mappings(
+        skipped = await self.import_payment_method_mappings(
             session, migration, contents
         )
         await repository.refresh_for_update(migration)
@@ -1977,7 +1996,7 @@ class MerchantMigrationService:
         await self.complete_pan_step_as_ops(
             session, migration, pan_transfer.STEP_STRIPE_COPY, inputs={}
         )
-        return unknown_customers
+        return skipped
 
     def _check_awaiting_stripe_copy(self, migration: MerchantMigration | None) -> None:
         if (

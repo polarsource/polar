@@ -110,6 +110,7 @@ from polar.merchant_migration.service import (
     MigrationOperationInProgress,
     MissingStripeScopes,
     OrganizationNotOnboarded,
+    PaymentMethodMappingImport,
     SourceAccountAlreadyMigrated,
     SourceAccountNotMigratable,
     SourceKeyModeMismatch,
@@ -4778,7 +4779,7 @@ class TestImportPaymentMethodMappings:
             session, migration, _LEMON_SQUEEZY_MAPPING
         )
 
-        assert unknown == 0
+        assert unknown == PaymentMethodMappingImport()
         assert customer.stripe_customer_id == "cus_paid_on_polar"
         get_payment_method.assert_not_called()
 
@@ -4995,7 +4996,50 @@ class TestImportPaymentMethodMappings:
             ),
         )
 
-        assert unknown == 1
+        assert unknown == PaymentMethodMappingImport(unknown_customers=1)
+
+    async def test_tells_customers_left_out_of_the_migration_from_unknown_ones(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await build_connected_migration(save_fixture, organization)
+        await imported_customer(
+            save_fixture, migration, organization, source_id="cus_1"
+        )
+        await save_fixture(
+            MerchantMigrationRecord(
+                merchant_migration=migration,
+                organization=organization,
+                type=MerchantMigrationRecordType.customer,
+                status=MerchantMigrationRecordStatus.pending,
+                source_id="cus_past_buyer",
+                canonical=serialize(
+                    CanonicalCustomer(
+                        source_id="cus_past_buyer",
+                        email="past@example.com",
+                        name=None,
+                        country=None,
+                    )
+                ),
+            )
+        )
+
+        skipped = await service.import_payment_method_mappings(
+            session,
+            migration,
+            (
+                b"customer_id_old,source_id_old,customer_id_new,source_id_new\n"
+                b"cus_1,,cus_1,\n"
+                b"cus_past_buyer,,cus_past_buyer,\n"
+                b"cus_later,,cus_later,\n"
+            ),
+        )
+
+        assert skipped == PaymentMethodMappingImport(
+            not_migrated_customers=1, unknown_customers=1
+        )
 
     async def test_lemon_squeezy_accepts_customers_it_did_not_import(
         self,
@@ -5026,7 +5070,7 @@ class TestImportPaymentMethodMappings:
             ),
         )
 
-        assert unknown == 1
+        assert unknown == PaymentMethodMappingImport(unknown_customers=1)
 
     async def test_rejects_a_lemon_squeezy_mapping_for_another_merchant(
         self,

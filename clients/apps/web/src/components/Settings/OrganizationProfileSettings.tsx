@@ -407,6 +407,7 @@ const OrganizationProfileSettings: React.FC<
               <FormControl>
                 <CopyToClipboardInput
                   value={organization.id}
+                  variant="mono"
                   onCopy={() => {
                     toast({
                       title: 'Copied To Clipboard',

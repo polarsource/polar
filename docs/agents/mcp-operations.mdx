@@ -3,7 +3,7 @@ title: "MCP operations"
 description: "Look up the name of a Polar MCP operation, the API request behind it, and whether it needs API version 2027-01."
 ---
 
-The [Polar MCP server](/integrate/mcp) can call 114 Polar API operations. Your agent finds them with the `search` tool and calls them with `execute`. With `?codemode=false` on the server URL, each operation is its own tool instead.
+The [Polar MCP server](/integrate/mcp) can call 119 Polar API operations. Your agent finds them with the `search` tool and calls them with `execute`. With `?codemode=false` on the server URL, each operation is its own tool instead.
 
 Operations are named `{resource}_{action}`, like `customers_get_state_external`. The [Polar CLI](/integrate/cli/resources) uses the same names: `customers_get_state_external` is `polar customers get_state_external`, and `customers_members_list` is `polar customers members list`.
 
@@ -21,9 +21,9 @@ In [read-only mode](/integrate/mcp#read-only-mode) (`?readonly=true`), only `GET
 
 These have no MCP operation. Use the API, an SDK or the dashboard:
 
-- Creating or updating Checkout Sessions, and creating customer sessions (Customer Portal links).
 - Ingesting or listing events.
-- Creating subscriptions. Creating, finalizing or exporting orders.
+- Creating customer sessions (Customer Portal links).
+- Exporting subscriptions or orders.
 - Creating or updating organizations, including every setting except embed hosts.
 - Uploading files. Validating, activating or deactivating license keys.
 - Disputes.
@@ -106,7 +106,9 @@ These have no MCP operation. Use the API, an SDK or the dashboard:
 | Operation | Request | Description |
 | --- | --- | --- |
 | `checkouts_list` | `GET /v1/checkouts/` | List checkout sessions. |
+| `checkouts_create` | `POST /v1/checkouts/` | Create a checkout session. |
 | `checkouts_get` | `GET /v1/checkouts/{id}` | Get a checkout session by ID. |
+| `checkouts_update` | `PATCH /v1/checkouts/{id}` | Update a checkout session. |
 
 ## Custom fields
 
@@ -164,6 +166,7 @@ These have no MCP operation. Use the API, an SDK or the dashboard:
 | Operation | Request | Description |
 | --- | --- | --- |
 | `subscriptions_list` | `GET /v1/subscriptions/` | List subscriptions. |
+| `subscriptions_create` | `POST /v1/subscriptions/` | Create a subscription on a free product, or on a paid product with a trial that needs no payment method. Grants the product's benefits. |
 | `subscriptions_get` | `GET /v1/subscriptions/{id}` | Get a subscription by ID. |
 | `subscriptions_update` | `PATCH /v1/subscriptions/{id}` | Update a subscription. |
 | `subscriptions_revoke` | `DELETE /v1/subscriptions/{id}` | Revoke a subscription: cancel it immediately. |
@@ -173,8 +176,10 @@ These have no MCP operation. Use the API, an SDK or the dashboard:
 | Operation | Request | Description |
 | --- | --- | --- |
 | `orders_list` | `GET /v1/orders/` | List orders. |
+| `orders_create` | `POST /v1/orders/` | Create a draft order for an off-session charge. Needs off-session charges enabled on the organization. |
 | `orders_get` | `GET /v1/orders/{id}` | Get an order by ID. |
 | `orders_update` | `PATCH /v1/orders/{id}` | Update an order. |
+| `orders_finalize` | `POST /v1/orders/{id}/finalize` | Finalize a draft order and charge the customer's saved payment method. |
 | `orders_invoice` | `GET /v1/orders/{id}/invoice` | Get an order's invoice data. |
 | `orders_generate_invoice` | `POST /v1/orders/{id}/invoice` | Trigger generation of an order's invoice. |
 | `orders_receipt` | `GET /v1/orders/{id}/receipt` | Get a presigned URL to download an order's receipt PDF. |

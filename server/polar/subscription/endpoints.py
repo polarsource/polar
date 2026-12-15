@@ -15,7 +15,7 @@ from polar.kit.metadata import MetadataQuery, get_metadata_query_openapi_schema
 from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.kit.versioning import version
 from polar.models import Subscription
-from polar.openapi import APITag, cli_api_version, cli_preview
+from polar.openapi import APITag, cli_api_version, cli_preview, open_world
 from polar.order.service import PaymentActionRequired, PaymentFailed
 from polar.postgres import (
     AsyncReadSession,
@@ -364,6 +364,8 @@ async def preview_change(
     status_code=201,
     summary="Create Subscription",
     responses={201: {"description": "Subscription created."}},
+    tags=[APITag.mcp, APITag.cli],
+    openapi_extra=open_world(),
 )
 async def create(
     subscription_create: SubscriptionCreate,
@@ -395,6 +397,8 @@ async def create(
             "model": AlreadyActiveSubscription.schema() | TrialAlreadyRedeemed.schema()
         },
     },
+    tags=[APITag.mcp, APITag.cli],
+    openapi_extra={**open_world(), **cli_api_version(V2027_01)},
 )
 @version(starting_from=V2027_01)
 async def create_v2027_01(

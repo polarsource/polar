@@ -15,7 +15,7 @@ from polar.kit.metadata import MetadataQuery, get_metadata_query_openapi_schema
 from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.kit.versioning import version
 from polar.models import Order
-from polar.openapi import APITag, cli_api_version
+from polar.openapi import APITag, cli_api_version, destructive, open_world
 from polar.organization.resolver import get_payload_organization
 from polar.postgres import (
     AsyncReadSession,
@@ -182,6 +182,7 @@ async def get(
     status_code=201,
     summary="Create Order",
     response_model=OrderSchema,
+    tags=[APITag.mcp, APITag.cli],
 )
 async def create(
     order_create: OrderCreate,
@@ -216,6 +217,8 @@ async def create(
             "model": OffSessionChargesNotEnabled.schema(),
         },
     },
+    tags=[APITag.mcp, APITag.cli],
+    openapi_extra=cli_api_version(V2027_01),
 )
 @version(starting_from=V2027_01)
 async def create_v2027_01(
@@ -284,6 +287,8 @@ async def update(
             "model": OrderNotDraft.schema(),
         },
     },
+    tags=[APITag.mcp, APITag.cli],
+    openapi_extra={**destructive(), **open_world()},
 )
 async def finalize(
     authorized: auth.OrderSalesManage,

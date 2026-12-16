@@ -27,7 +27,8 @@ something did. It returns at once when everything is already up.
 The hook is idempotent, skips work already done, and reports failed steps in its output rather than
 aborting. It fires on session start and resume, not on every compaction. Read the script for
 what it does; its log is `polar-session-start.log` in `$TMPDIR` (`/tmp` unless overridden), and
-the Docker daemon's is `polar-dockerd.log` next to it.
+the Docker daemon's is `polar-dockerd.log` next to it. A rerun keeps the last run's log as
+`polar-session-start.log.previous`.
 
 The image's pnpm switches to the `packageManager` version without running its postinstall,
 which leaves a shim turbo can't exec ("Exec format error" on a cache miss). The hook installs

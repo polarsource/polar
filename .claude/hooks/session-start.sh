@@ -63,8 +63,10 @@ services_starting() {
     kill -0 "$(cat "$SERVICES_PIDFILE" 2>/dev/null)" 2>/dev/null
 }
 
-# A running background part is still writing to the log.
+# A running background part is still writing to the log. Otherwise keep the last run's
+# log next to the new one, so a rerun does not lose what the first start did.
 if [ "$MODE" != "--services" ] && ! services_starting; then
+  if [ -s "$LOG" ]; then mv -f "$LOG" "$LOG.previous"; fi
   : > "$LOG"
 fi
 

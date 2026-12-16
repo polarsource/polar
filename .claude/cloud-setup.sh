@@ -142,6 +142,9 @@ warm_repo_caches() {
     uv run --directory "$repo/server" task emails && break
     [ "$attempt" -lt 3 ] || rc=1
   done
+  # Turbo hashes clients/apps/web/.env.local into every build. Without it here, the builds
+  # cached by this install never match the ones in a session, where the hook creates it.
+  "$repo/dev/setup-environment" || rc=1
   pnpm --dir "$repo/clients" install --frozen-lockfile || rc=1
   return $rc
 }

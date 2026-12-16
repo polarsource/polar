@@ -1,0 +1,19 @@
+server/uv.lock
+  s_13451bf058b596::t_dfef1a167b1d42 1519-1521,3245-3247,3252-3254,3260-3262,3270,3273,3279,3281,4829-4851
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4530b2a26727a9a8bb7e7f4d59f302c5850461e0",
+  "prompts": {},
+  "sessions": {
+    "s_13451bf058b596": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27fb6-ea4c-7880-ae8a-6510e7d075e5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

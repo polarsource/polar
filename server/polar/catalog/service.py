@@ -1117,7 +1117,9 @@ class CatalogService:
         `product` itself."""
         if not organization.is_catalog_versioning_enabled:
             return None
-        await self._lock(session, organization, product)
+        await CatalogRepository.from_session(session).lock(organization.id)
+        # A publish before the lock may have made the product current.
+        await session.refresh(product, {"is_current", "catalog_id"})
         if await self._is_draft_version(session, organization, product):
             return product
         key = self._live_key(product)
@@ -1160,7 +1162,9 @@ class CatalogService:
         doesn't version its catalog, so the caller removes the product itself."""
         if not organization.is_catalog_versioning_enabled:
             return False
-        await self._lock(session, organization, product)
+        await CatalogRepository.from_session(session).lock(organization.id)
+        # A publish before the lock may have made the product current.
+        await session.refresh(product, {"is_current", "catalog_id"})
         if await self._is_draft_version(session, organization, product):
             assert product.external_id is not None
             key = product.external_id
@@ -1170,14 +1174,6 @@ class CatalogService:
             session, organization, CatalogMembers(), CatalogRemovals(products=[key])
         )
         return True
-
-    async def _lock(
-        self, session: AsyncSession, organization: Organization, product: Product
-    ) -> None:
-        """Take the catalog lock, then reload whether the product is current or
-        in the draft: a publish before the lock may have changed both."""
-        await CatalogRepository.from_session(session).lock(organization.id)
-        await session.refresh(product, {"is_current", "catalog_id"})
 
     def _live_key(self, product: Product) -> str:
         if product.external_id is None:

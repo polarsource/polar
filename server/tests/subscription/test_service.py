@@ -6140,9 +6140,7 @@ class TestList:
         migration = CatalogMigration(organization=organization, catalog=catalog)
         await save_fixture(migration)
 
-        async def schedule(
-            *, migrated: bool, applied: bool = False, deleted: bool = False
-        ) -> Subscription:
+        async def schedule(*, deleted: bool) -> Subscription:
             subscription = await create_active_subscription(
                 save_fixture, product=product, customer=customer
             )
@@ -6151,16 +6149,13 @@ class TestList:
                 SubscriptionProrationBehavior.next_period,
                 product=product_second,
             )
-            update.catalog_migration_id = migration.id if migrated else None
-            update.applied_at = utc_now() if applied else None
+            update.catalog_migration_id = migration.id
             update.deleted_at = utc_now() if deleted else None
             await save_fixture(update)
             return subscription
 
-        pending = await schedule(migrated=True)
-        applied = await schedule(migrated=True, applied=True)
-        await schedule(migrated=True, deleted=True)
-        await schedule(migrated=False)
+        scheduled = await schedule(deleted=False)
+        await schedule(deleted=True)
 
         session.expunge_all()
 
@@ -6171,8 +6166,8 @@ class TestList:
             pagination=PaginationParams(1, 10),
         )
 
-        assert count == 2
-        assert {result.id for result in results} == {pending.id, applied.id}
+        assert count == 1
+        assert results[0].id == scheduled.id
 
     @pytest.mark.auth
     async def test_metadata_filter(

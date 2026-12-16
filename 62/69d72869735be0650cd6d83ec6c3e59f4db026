@@ -1,0 +1,19 @@
+server/tests/outpost/test_endpoints.py
+  s_86c9a95f153ae2::t_5ab3ec5e77b9cb 902,918
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6269d72869735be0650cd6d83ec6c3e59f4db026",
+  "prompts": {},
+  "sessions": {
+    "s_86c9a95f153ae2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cf08a5cb-d471-4d84-ad66-e531021222eb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

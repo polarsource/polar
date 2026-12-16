@@ -7,6 +7,7 @@ from fastapi.openapi.utils import get_openapi
 from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
 from pydantic import (
+    MISSING,
     BaseModel,
     ConfigDict,
     Discriminator,
@@ -22,12 +23,15 @@ from starlette.responses import JSONResponse
 
 import polar.openapi
 from polar.kit.pagination import PaginationParamsQuery
+from polar.kit.schemas import Schema
 from polar.kit.versioning import (
     APIVersion,
     DescriptionSuffix,
     IntegerUpTo,
     MutuallyExclusive,
+    Omissible,
     QuerySchema,
+    RequiredUpTo,
     Version,
     VersionedJsonSchema,
     add_versioned_routers,
@@ -523,6 +527,25 @@ def test_versioned_json_schema(
         assert schema["required"] == ["value"]
         assert schema["properties"]["value"] == {**expected, "title": "Value"}
         assert Resource(value="present").model_dump() == {"value": "present"}
+
+
+@pytest.mark.parametrize(
+    ("api_version", "required"),
+    [
+        (APIVersion(2026, 1), ["name", "value"]),
+        (CURRENT_VERSION, ["name", "value"]),
+        (NEXT_VERSION, ["name"]),
+    ],
+)
+def test_required_up_to(api_version: APIVersion, required: list[str]) -> None:
+    class Resource(Schema):
+        name: str
+        value: Annotated[Omissible[str], RequiredUpTo(up_to=CURRENT_VERSION)] = MISSING
+
+    with api_version_context(api_version):
+        schema = Resource.model_json_schema()
+        assert schema["required"] == required
+        assert Resource(name="present").value is MISSING
 
 
 class Credits(BaseModel):

@@ -197,7 +197,28 @@ def _versioned_field_is_required(
             return True
         field = field.copy()
         field.pop("serialization_exclude_if")
+    if _is_required_up_to_active_version(field):
+        return True
     return _original_field_is_required(self, field, total)
+
+
+def _is_required_up_to_active_version(
+    field: core_schema.ModelField
+    | core_schema.DataclassField
+    | core_schema.TypedDictField,
+) -> bool:
+    version = _ACTIVE_API_VERSION.get()
+    if version is None:
+        return False
+    schema: CoreSchema | None = field["schema"]
+    # Defaults and validators wrap the annotated type, so the marker can sit
+    # a few levels down; a nested model is a boundary.
+    while schema is not None and schema["type"] != "model":
+        version_range = schema.get("metadata", {}).get(_REQUIRED_UP_TO_METADATA_KEY)
+        if isinstance(version_range, _VersionRange):
+            return version_range.includes(version)
+        schema = typing.cast(CoreSchema | None, schema.get("schema"))
+    return False
 
 
 def _versioned_name_required_computed_fields(
@@ -264,6 +285,29 @@ class VersionedJsonSchema:
         if version is not None and self.version_range.includes(version):
             return self.override(schema)
         return schema
+
+
+_REQUIRED_UP_TO_METADATA_KEY = "polar_required_up_to"
+
+
+class RequiredUpTo:
+    """List an optional field as required in the JSON schema, up to an API version.
+
+    Only the schema changes: validation keeps the field optional in every version.
+    """
+
+    def __init__(self, *, up_to: APIVersion) -> None:
+        self.version_range = _VersionRange(up_to=up_to)
+
+    def __get_pydantic_core_schema__(
+        self, source_type: typing.Any, handler: GetCoreSchemaHandler
+    ) -> CoreSchema:
+        schema = handler(source_type)
+        metadata = {
+            **schema.get("metadata", {}),
+            _REQUIRED_UP_TO_METADATA_KEY: self.version_range,
+        }
+        return typing.cast(CoreSchema, {**schema, "metadata": metadata})
 
 
 class IntegerUpTo:

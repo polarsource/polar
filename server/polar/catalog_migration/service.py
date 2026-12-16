@@ -244,6 +244,9 @@ class CatalogMigrationService:
                 )
         except IntegrityError as e:
             raise CatalogMigrationRunning() from e
+        await session.refresh(
+            migration, {"switched_subscriptions_count", "pending_subscriptions_count"}
+        )
         enqueue_job("catalog_migration.run", migration_id=migration.id)
         return migration
 

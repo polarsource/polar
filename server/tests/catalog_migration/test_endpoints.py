@@ -601,3 +601,63 @@ class TestGet:
         assert json["status"] == "completed"
         assert json["subscriptions_count"] == 3
         assert json["customers_count"] == 1
+
+    @pytest.mark.auth
+    @pytest.mark.usefixtures("user_organization")
+    async def test_switch_counts(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        live_catalog: Catalog,
+    ) -> None:
+        migration = CatalogMigration(organization=organization, catalog=live_catalog)
+        await save_fixture(migration)
+        archived = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            external_id="pro",
+            is_current=False,
+        )
+        live = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            external_id="pro",
+        )
+
+        async def schedule(
+            *, applied: bool = False, deleted: bool = False, canceling: bool = False
+        ) -> None:
+            subscription = await create_active_subscription(
+                save_fixture,
+                product=archived,
+                customer=customer,
+                cancel_at_period_end=canceling,
+            )
+            await save_fixture(
+                SubscriptionUpdate(
+                    subscription=subscription,
+                    product=live,
+                    applies_at=subscription.current_period_end,
+                    proration_behavior=SubscriptionProrationBehavior.next_period,
+                    catalog_migration_id=migration.id,
+                    applied_at=utc_now() if applied else None,
+                    deleted_at=utc_now() if deleted else None,
+                )
+            )
+
+        await schedule()
+        await schedule()
+        await schedule(applied=True)
+        await schedule(deleted=True)
+        await schedule(canceling=True)
+
+        response = await client.get(f"/v1/catalogs/migrations/{migration.id}")
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["switched_subscriptions_count"] == 1
+        assert json["pending_subscriptions_count"] == 2

@@ -27,6 +27,7 @@ from sqlalchemy.orm import (
 )
 
 from polar.kit.db.models import RecordModel
+from polar.models.subscription import SubscriptionStatus
 
 if TYPE_CHECKING:
     from polar.models import Catalog, Organization
@@ -111,7 +112,7 @@ class CatalogMigration(RecordModel):
             select(_subscriptions.c.id)
             .where(
                 _subscriptions.c.id == _subscription_updates.c.subscription_id,
-                _subscriptions.c.status.in_(["active", "trialing"]),
+                _subscriptions.c.status.in_(SubscriptionStatus.active_statuses()),
                 _subscriptions.c.cancel_at_period_end.is_(False),
                 _subscriptions.c.ends_at.is_(None),
             )

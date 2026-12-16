@@ -21,7 +21,7 @@ from polar.benefit.grant.repository import BenefitGrantRepository
 from polar.benefit.repository import BenefitRepository
 from polar.config import settings
 from polar.customer.repository import CustomerRepository
-from polar.exceptions import BadRequest, NotPermitted, ResourceNotFound
+from polar.exceptions import BadRequest, ResourceNotFound
 from polar.kit.db.postgres import AsyncReadSession
 from polar.logging import Logger
 from polar.meter.aggregation import UniqueAggregation
@@ -255,13 +255,6 @@ class OutpostService:
     async def get_configuration(
         self, session: AsyncReadSession, organization: Organization
     ) -> Configuration:
-        # Polar bills these organizations from their meter events, not from the
-        # reducer buckets Outpost reads.
-        if not organization.is_reducer_billing_enabled:
-            raise NotPermitted(
-                "Outpost isn't available for this organization yet. "
-                "Contact support to enable it."
-            )
         reducer_repository = ReducerRepository.from_session(session)
         reducers = await reducer_repository.get_all_active_by_organization_and_kinds(
             organization.id,

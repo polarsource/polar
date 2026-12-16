@@ -72,10 +72,7 @@ from polar.organization.resolver import get_payload_organization
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.redis import Redis
 from polar.reducer import redis_store
-from polar.reducer.bucket_repository import (
-    CustomerIdentity,
-    ReducerBucketRepository,
-)
+from polar.reducer.bucket_repository import ReducerBucketRepository
 from polar.reducer.repository import ReducerRepository
 from polar.reducer.service import (
     REDUCER_BUCKET_SIZE,
@@ -775,7 +772,7 @@ class MeterService:
         reducer = await ReducerRepository.from_session(session).get_by_meter_and_kind(
             meter.id, ReducerKind.usage
         )
-        identities: list[CustomerIdentity] | None = None
+        identities: list[tuple[uuid.UUID | None, str | None]] | None = None
         hot_buckets: list[
             tuple[datetime, uuid.UUID | None, str | None, UsageSummary]
         ] = []
@@ -972,39 +969,37 @@ class MeterService:
         return float(await session.scalar(statement) or 0)
 
 
-_EMPTY_USAGE_SUMMARY = UsageSummary(0, Decimal(0), None, None)
-
-
 async def _get_hot_buckets(
     redis: Redis,
     reducer: Reducer,
     bucket_starts: Sequence[datetime],
-    identities: Sequence[CustomerIdentity],
+    identities: Sequence[tuple[uuid.UUID | None, str | None]],
 ) -> list[tuple[datetime, uuid.UUID | None, str | None, UsageSummary]]:
     if isinstance(reducer.aggregation, UniqueAggregation):
         hot_hashes = await redis_store.get_unique_bucket_hashes(
             redis, reducer.id, bucket_starts, identities
         )
-        summaries = [
-            UsageSummary(0, Decimal(0), None, None, frozenset(hashes))
-            for hashes in hot_hashes
+        hashes_iter = iter(hot_hashes)
+        return [
+            (
+                bucket_start,
+                customer_id,
+                external_customer_id,
+                UsageSummary(0, Decimal(0), None, None, frozenset(hashes)),
+            )
+            for bucket_start in bucket_starts
+            for customer_id, external_customer_id in identities
+            if (hashes := next(hashes_iter))
         ]
-    else:
-        hot_totals = await redis_store.get_bucket_totals(
-            redis, reducer.id, reducer.aggregation.func, bucket_starts, identities
-        )
-        summaries = [UsageSummary(*totals) for totals in hot_totals]
 
-    results: list[tuple[datetime, uuid.UUID | None, str | None, UsageSummary]] = []
-    summaries_iter = iter(summaries)
-    for bucket_start in bucket_starts:
-        for customer_id, external_customer_id in identities:
-            summary = next(summaries_iter)
-            if summary != _EMPTY_USAGE_SUMMARY:
-                results.append(
-                    (bucket_start, customer_id, external_customer_id, summary)
-                )
-    return results
+    return [
+        (bucket_start, customer_id, external_customer_id, UsageSummary(*totals))
+        for bucket_start, customer_id, external_customer_id, totals in (
+            await redis_store.get_existing_bucket_totals(
+                redis, reducer.id, reducer.aggregation.func, bucket_starts, identities
+            )
+        )
+    ]
 
 
 meter = MeterService()

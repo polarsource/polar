@@ -2417,6 +2417,52 @@ class TestGetQuantitiesFromBuckets:
         # Customer 1 total unique = 3 (a, b, c); Customer 2 total unique = 1 (a) -> 4
         assert per_customer.total == 4.0
 
+    async def test_hot_redis_zero_sum_preserved_for_customer_aggregation(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        customer: Customer,
+        customer_second: Customer,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture,
+            organization=customer.organization,
+            aggregation=PropertyAggregation(
+                func=AggregationFunction.sum, property="tokens"
+            ),
+        )
+        reducer = await create_reducer(
+            save_fixture, organization=customer.organization, meters=[meter]
+        )
+
+        now = datetime(2026, 1, 2, 12, 3, tzinfo=UTC)
+        mocker.patch("polar.meter.service.utc_now", return_value=now)
+        current_start = get_reducer_bucket_start(now)
+
+        await redis_store.add_to_buckets(
+            redis,
+            {
+                (reducer, current_start, customer.id, None): [Decimal(0)],
+                (reducer, current_start, customer_second.id, None): [Decimal(10)],
+            },
+        )
+
+        result = await meter_service.get_quantities_from_buckets(
+            session,
+            redis,
+            meter,
+            start_timestamp=current_start,
+            end_timestamp=current_start,
+            interval=TimeInterval.day,
+            timezone=ZoneInfo("UTC"),
+            customer_id=[customer.id, customer_second.id],
+            customer_aggregation_function=AggregationFunction.cnt,
+        )
+        assert [q.quantity for q in result.quantities] == [2.0]
+        assert result.total == 2.0
+
 
 @pytest.mark.anyio
 class TestGetQuantity:

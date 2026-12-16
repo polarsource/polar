@@ -1,0 +1,38 @@
+server/polar/billing_entry/service.py
+  s_4301aa809dd7fa::t_c81fce6126683f 75,80-81,93,97-98,105,402,406,408-411,423-425,428,431-433,442
+  s_4301aa809dd7fa::t_97e2decbd45cd2 112-114,128
+  s_4301aa809dd7fa::t_fbb928209b618f 7,17,20,63
+server/tests/order/test_tasks.py
+  s_4301aa809dd7fa::t_fb543197b21a73 237
+server/tests/order/test_service.py
+  s_4301aa809dd7fa::t_4f04868b09cbc9 3068,3102,3143,3191,3233
+  s_4301aa809dd7fa::t_5d46290db1a252 286-322,2335-2336,3067,3101,3142,3190,3232
+  s_4301aa809dd7fa::t_684b48cac6a1cb 63,71,79,120-125,128-129
+server/tests/e2e/lifecycle/test_meter_cycle.py
+  s_4301aa809dd7fa::t_aeb6bf6bd08adc 21,70-72
+  s_4301aa809dd7fa::t_02c67464790dc5 33-34,99-100,109
+server/tests/e2e/lifecycle/test_trial_metered_cancel.py
+  s_4301aa809dd7fa::t_398b6d94c7a721 42,57,84-85,184,203-207,216
+  s_4301aa809dd7fa::t_a92f8309f079d6 15-16,28
+server/polar/subscription/service.py
+  s_4301aa809dd7fa::t_c81fce6126683f 4389
+server/tests/billing_entry/test_service.py
+  s_4301aa809dd7fa::t_b43c1846683fda 1100
+  s_4301aa809dd7fa::t_264dd40ca810ba 269-276,281-284,286-298,300,303-305,309,315-317,319-326,332-333,335,341-342,344-351,355-379,382,384,386-405,408-414,419,422,424-427,430,433-434,437,440,442-444
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "75d547f460f56027c14c90d55f48381075d1fefc",
+  "prompts": {},
+  "sessions": {
+    "s_4301aa809dd7fa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a3932be-0b1d-4d96-a432-13cd972c937a",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

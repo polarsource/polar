@@ -51,7 +51,7 @@ install_node() {
   for bin in node npm npx corepack; do ln -sf "$dir/bin/$bin" "$HOME/.local/bin/$bin"; done
   "$HOME/.local/bin/node" --version
 }
-install_node || echo "Node install failed; the session-start hook will install it instead"
+install_node || echo "Node install failed; the session-start hook will report the version mismatch"
 export PATH="$HOME/.local/bin:$PATH"
 
 # The image's pnpm switches to the packageManager version without running its
@@ -89,16 +89,26 @@ pull_with_retry() {
 }
 
 # Images survive in the snapshot; the daemon does not, so stop it cleanly afterwards.
+# A daemon that was already running is used and left running.
 # Optional: a registry hiccup must not fail the session.
 pull_images() {
-  setsid nohup dockerd >/tmp/setup-dockerd.log 2>&1 &
-  for _ in $(seq 1 60); do docker info >/dev/null 2>&1 && break; sleep 1; done
+  local started=0 dockerd_pid
+  if ! docker info >/dev/null 2>&1; then
+    setsid nohup dockerd >/tmp/setup-dockerd.log 2>&1 &
+    started=1
+    for _ in $(seq 1 60); do docker info >/dev/null 2>&1 && break; sleep 1; done
+  fi
   local pids=() image
   for image in "${IMAGES[@]}"; do pull_with_retry "$image" & pids+=($!); done
   local rc=0
   for pid in "${pids[@]}"; do wait "$pid" || rc=1; done
-  pkill -x dockerd
-  for _ in $(seq 1 15); do pgrep -x dockerd >/dev/null || break; sleep 1; done
+  if [ "$started" -eq 1 ]; then
+    dockerd_pid=$(cat /var/run/docker.pid 2>/dev/null)
+    if [ -n "$dockerd_pid" ]; then
+      kill "$dockerd_pid"
+      for _ in $(seq 1 15); do kill -0 "$dockerd_pid" 2>/dev/null || break; sleep 1; done
+    fi
+  fi
   return $rc
 }
 

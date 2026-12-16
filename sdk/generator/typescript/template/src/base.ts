@@ -55,11 +55,19 @@ interface QueryParams {
   [key: string]: QueryParamValue | QueryParams;
 }
 
-const networkError = (error: unknown): PolarNetworkError =>
+export const networkError = (error: unknown): PolarNetworkError =>
   new PolarNetworkError(error instanceof Error ? error.message : String(error));
 
+export async function fetchWithNetworkErrors(url: string | URL, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch (error) {
+    throw networkError(error);
+  }
+}
+
 // The request's timeout and signal still apply while the body arrives.
-const readText = async (response: Response): Promise<string> => {
+export const readText = async (response: Response): Promise<string> => {
   try {
     return await response.text();
   } catch (error) {
@@ -235,21 +243,17 @@ export class ClientBase {
     let headers = requestInit.headers;
     let token = requestOptions?.accessToken;
     if (token === undefined && this.exchange) {
-      token = await this.exchange.getAccessToken();
+      token = await this.exchange.getAccessToken(signal ?? undefined);
     }
     if (token !== undefined) {
       headers = new Headers(headers);
       headers.set("Authorization", `Bearer ${token}`);
     }
-    try {
-      return await fetch(fullUrl, {
-        ...requestInit,
-        headers,
-        ...(signal ? { signal } : {}),
-      });
-    } catch (error) {
-      throw networkError(error);
-    }
+    return fetchWithNetworkErrors(fullUrl, {
+      ...requestInit,
+      headers,
+      ...(signal ? { signal } : {}),
+    });
   }
 
   public async parseResponse<T>(

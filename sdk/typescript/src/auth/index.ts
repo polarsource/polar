@@ -1,4 +1,11 @@
-import { PolarError } from "../base";
+import {
+  fetchWithNetworkErrors,
+  networkError,
+  PolarClientError,
+  PolarRateLimitError,
+  PolarServerError,
+  readText,
+} from "../base";
 
 export type IdentityTokenProvider = (audience: string) => string | Promise<string>;
 
@@ -16,8 +23,18 @@ export type WorkloadIdentity = (
   timeout?: number,
 ) => {
   resource: string;
-  getAccessToken(): Promise<string>;
+  getAccessToken(signal?: AbortSignal): Promise<string>;
 };
+
+function waitForToken(token: Promise<string>, signal?: AbortSignal): Promise<string> {
+  if (!signal) return token;
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(networkError(signal.reason));
+    signal.addEventListener("abort", onAbort, { once: true });
+    if (signal.aborted) onAbort();
+    token.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+  });
+}
 
 export function workloadIdentity(options: WorkloadIdentityOptions): WorkloadIdentity {
   const { organizationId, platformId, organizationExternalId, provider, audience, scopes } =
@@ -45,22 +62,30 @@ export function workloadIdentity(options: WorkloadIdentityOptions): WorkloadIden
     let pending: Promise<string> | undefined;
 
     async function exchange(): Promise<string> {
+      const signal =
+        timeout === undefined ? undefined : AbortSignal.timeout(Math.ceil(timeout * 1000));
       const body = new URLSearchParams({
         grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
         subject_token_type: "urn:ietf:params:oauth:token-type:id_token",
-        subject_token: await provider(audience ?? base),
+        subject_token: await waitForToken(Promise.resolve(provider(audience ?? base)), signal),
         resource,
       });
       if (scopes?.length) body.set("scope", scopes.join(" "));
-      const response = await fetch(`${base}/v1/oauth2/token`, {
+      const response = await fetchWithNetworkErrors(`${base}/v1/oauth2/token`, {
         method: "POST",
         body,
         redirect: "error",
-        signal: timeout === undefined ? undefined : AbortSignal.timeout(Math.ceil(timeout * 1000)),
+        signal,
       });
+      if (response.status === 429) {
+        const retryAfter = response.headers.get("Retry-After");
+        throw new PolarRateLimitError(429, retryAfter ? parseInt(retryAfter, 10) : null);
+      }
+      if (response.status >= 500)
+        throw new PolarServerError(response.status, "Workload identity exchange failed");
       if (!response.ok)
-        throw new PolarError(`Workload identity exchange failed (HTTP ${response.status})`);
-      const data = await response.json();
+        throw new PolarClientError(response.status, "Workload identity exchange failed");
+      const data = JSON.parse(await readText(response));
       token = data.access_token;
       refreshAt = Date.now() + (data.expires_in - 60) * 1000;
       return token;
@@ -68,12 +93,13 @@ export function workloadIdentity(options: WorkloadIdentityOptions): WorkloadIden
 
     return {
       resource,
-      getAccessToken() {
-        if (Date.now() < refreshAt) return Promise.resolve(token);
+      async getAccessToken(signal) {
+        if (signal?.aborted) throw networkError(signal.reason);
+        if (Date.now() < refreshAt) return token;
         pending ??= exchange().finally(() => {
           pending = undefined;
         });
-        return pending;
+        return waitForToken(pending, signal);
       },
     };
   };

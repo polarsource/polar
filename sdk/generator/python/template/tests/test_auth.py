@@ -12,7 +12,7 @@ from botocore.stub import Stubber
 from polar import PolarError
 from polar.auth import IdentityTokenProvider, WorkloadIdentity
 from polar.auth.providers import AWS, GCP, GitHubActions, Vercel
-from polar.v2026_10 import Polar, PolarAsync
+from polar.{{ ir.versions[0] | format_version }} import Polar, PolarAsync
 
 
 @pytest.fixture

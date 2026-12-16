@@ -4,6 +4,7 @@ import { GoogleAuth, IdTokenClient } from "google-auth-library";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { createPolar } from "../{{ (ir.versions[-2] | default(ir.versions[0])).version }}/client";
+import { PolarNetworkError, PolarRateLimitError, PolarServerError } from "../base";
 import { aws } from "./aws";
 import { gcp } from "./gcp";
 import { githubActions } from "./github-actions";
@@ -19,6 +20,65 @@ afterEach(() => {
 });
 
 const sandbox = "https://sandbox-api.polar.sh";
+
+it("preserves retryable exchange errors", async () => {
+  const identity = workloadIdentity({ organizationId: "org", provider: () => "id" })(sandbox);
+  vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(new Response(null, { status: 429, headers: { "Retry-After": "12" } }))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockRejectedValueOnce(new TypeError("fetch failed"));
+  const limited = identity.getAccessToken();
+  await expect(limited).rejects.toBeInstanceOf(PolarRateLimitError);
+  await expect(limited).rejects.toMatchObject({ retryAfter: 12 });
+  await expect(identity.getAccessToken()).rejects.toBeInstanceOf(PolarServerError);
+  await expect(identity.getAccessToken()).rejects.toBeInstanceOf(PolarNetworkError);
+});
+
+it("lets callers abort or time out independently while sharing a provider", async () => {
+  let release!: (token: string) => void;
+  const provider = vi.fn(
+    () =>
+      new Promise<string>((resolve) => {
+        release = resolve;
+      }),
+  );
+  const polar = createPolar({ accessToken: workloadIdentity({ organizationId: "org", provider }) });
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(Response.json({ access_token: "polar", expires_in: 3600 }))
+    .mockResolvedValueOnce(Response.json({ items: [] }));
+  await expect(polar.products.list({}, { signal: AbortSignal.abort() })).rejects.toBeInstanceOf(
+    PolarNetworkError,
+  );
+  expect(provider).not.toHaveBeenCalled();
+  const controller = new AbortController();
+  const cancelled = polar.products.list({}, { signal: controller.signal });
+  const other = polar.products.list();
+  controller.abort();
+  await expect(cancelled).rejects.toBeInstanceOf(PolarNetworkError);
+  await expect(polar.products.list({}, { timeout: 0.01 })).rejects.toBeInstanceOf(
+    PolarNetworkError,
+  );
+  expect(fetch).not.toHaveBeenCalled();
+  release("id");
+  await other;
+  expect(provider).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  await polar.close();
+});
+
+it("retries after a stalled provider reaches the client timeout", async () => {
+  const provider = vi
+    .fn()
+    .mockReturnValueOnce(new Promise(() => {}))
+    .mockResolvedValueOnce("id");
+  const identity = workloadIdentity({ organizationId: "org", provider })(sandbox, 0.01);
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    Response.json({ access_token: "polar", expires_in: 3600 }),
+  );
+  await expect(identity.getAccessToken()).rejects.toBeInstanceOf(PolarNetworkError);
+  await expect(identity.getAccessToken()).resolves.toBe("polar");
+});
 
 it("shares an exchange across concurrent requests and refreshes one minute early", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });

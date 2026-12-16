@@ -330,6 +330,17 @@ class OrganizationFeatureSettings(Schema):
             ),
         ),
     ] = False
+    catalog_versioning_enabled: Annotated[
+        bool,
+        Version(starting_from=V2027_01),
+        Field(
+            description=(
+                "If changes to this organization's products, benefits and "
+                "meters create new versions, published as catalogs. "
+                "Config as code implies it."
+            ),
+        ),
+    ] = False
     reducer_billing_enabled: Annotated[
         bool,
         Version(starting_from=V2027_01),

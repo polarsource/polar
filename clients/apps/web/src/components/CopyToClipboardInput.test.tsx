@@ -80,6 +80,38 @@ describe('CopyToClipboardInput', () => {
     ).toBeInTheDocument()
   })
 
+  it('shows copy failed when the clipboard API is unavailable', async () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: undefined,
+    })
+    const onCopy = vi.fn()
+
+    render(<CopyToClipboardInput value="secret-key" onCopy={onCopy} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+    await flushRejections()
+
+    expect(unhandledRejections).toEqual([])
+    expect(onCopy).not.toHaveBeenCalled()
+    expect(
+      screen.getByRole('button', { name: 'Copy failed' }),
+    ).toBeInTheDocument()
+  })
+
+  it('shows the copy failed label on a labelled button', async () => {
+    mockWriteText(() =>
+      Promise.reject(new DOMException('Denied', 'NotAllowedError')),
+    )
+
+    render(<CopyToClipboardInput value="secret-key" buttonLabel="Copy key" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Copy key' }))
+    await flushRejections()
+
+    expect(
+      screen.getByRole('button', { name: 'Copy failed' }),
+    ).toHaveTextContent('Copy failed')
+  })
+
   it('resets the copy failed label after a delay', async () => {
     vi.useFakeTimers()
     try {

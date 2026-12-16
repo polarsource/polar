@@ -261,6 +261,8 @@ Outpost applies events locally after enqueue succeeds. If it cannot answer a
 meter read or a benefit check, the client queries the Polar API. Install the `outpost` extra with
 `uv add "polar-sdk[outpost]"`.
 
+The access token needs the `events:write`, `customer_meters:read` and `benefits:read` scopes.
+
 Call `await actor.warmup()` inside the client context to warm the customer's state
 across all configured Outpost reducers before reading a meter.
 

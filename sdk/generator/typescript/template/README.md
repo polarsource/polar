@@ -299,6 +299,8 @@ reads and benefit checks. The client opens Outpost on first use and shares its a
 transport. Outpost requires the optional `ioredis` peer dependency, and the `@opentelemetry/*`
 ones unless telemetry is off.
 
+The access token needs the `events:write`, `customer_meters:read` and `benefits:read` scopes.
+
 ```typescript
 import { outpost } from "@polar-sh/sdk/outpost";
 

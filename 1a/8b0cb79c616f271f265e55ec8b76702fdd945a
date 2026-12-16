@@ -1,0 +1,107 @@
+server/tests/oauth2/endpoints/test_oauth2.py
+  s_5bb190ba20b563::t_085523c343e697 18-19,20-22,647-648,649-652
+  s_5bb190ba20b563::t_f03f0814657b0c 17
+  s_5bb190ba20b563::t_d9d78c56e45bc6 23-24
+  s_5bb190ba20b563::t_38018703954f6b 653-654
+  s_5bb190ba20b563::t_10aecc6606d63c 51
+  s_5bb190ba20b563::t_0398538864f48d 9,48,646,657,661,667,669-676,678-704,706-711,713-723
+  s_5bb190ba20b563::t_6a46530c8a531a 306-318,524-540,658-660,662-665,668,677,705,712
+  s_5bb190ba20b563::t_7e5064704287c4 666
+server/polar/auth/scope.py
+  s_5bb190ba20b563::t_f47e4821ef08c3 17
+  s_5bb190ba20b563::t_0398538864f48d 209
+  s_5bb190ba20b563::t_5405bd40717d7d 187,190
+server/tests/auth/test_endpoints.py
+  s_5bb190ba20b563::t_55ff417afe9cbd 13-14,81,91-95
+server/polar/oauth2/constants.py
+  s_5bb190ba20b563::t_0398538864f48d 32-36
+server/tests/cli/test_endpoints.py
+  s_5bb190ba20b563::t_0398538864f48d 7,9,12-13,15-16,18-78
+server/polar/auth/service.py
+  s_5bb190ba20b563::t_5405bd40717d7d 22,46
+server/tests/fixtures/auth.py
+  s_5bb190ba20b563::t_0398538864f48d 18,24,28-46
+  s_5bb190ba20b563::t_3e650ce7667d9e 47-48
+server/polar/cli/service.py
+  s_5bb190ba20b563::t_0398538864f48d 4,10,12-13,23-41
+server/polar/kit/jwt.py
+  s_5bb190ba20b563::t_0398538864f48d 32
+server/scripts/seeds_load.py
+  s_5bb190ba20b563::t_5405bd40717d7d 21,2814
+server/polar/cli/auth.py
+  s_5bb190ba20b563::t_0398538864f48d 8-11,21-38
+server/polar/cli/endpoints.py
+  s_5bb190ba20b563::t_0398538864f48d 7,13-24,41-44
+  s_5bb190ba20b563::t_3b823b27d2412b 45-46
+server/polar/cli/schemas.py
+  s_5bb190ba20b563::t_0398538864f48d 10-14
+clients/packages/client/src/v1.ts
+  s_5bb190ba20b563::t_b706f630e14d15 6417-6436,9564,9657,14693-14699,40125,68460-68479,81162
+server/polar/oauth2/authorization_server.py
+  s_5bb190ba20b563::t_0398538864f48d 33,389
+server/tests/oauth2/grants/test_token_exchange.py
+  s_5bb190ba20b563::t_0398538864f48d 13,17-18,26,652-816
+  s_5bb190ba20b563::t_6849f8cb7dc9bf 817-818
+server/polar/oauth2/grants/token_exchange.py
+  s_5bb190ba20b563::t_0398538864f48d 25,30,248-263
+clients/packages/cli/src/commands/identity.ts
+  s_5bb190ba20b563::t_5d28a3db45863c 23-27,36-41,60-66
+  s_5bb190ba20b563::t_8a9c7da4bccdd8 18-20
+  s_5bb190ba20b563::t_a99016f5ba94f2 1-10,31-35,42,44,46,51-59,67-72
+  s_5bb190ba20b563::t_5cd284d9ba3e90 11-17,43,45
+  s_5bb190ba20b563::t_9ee08abfc187ba 47-50
+  s_5bb190ba20b563::t_18113bd0ecb1d7 21-22,28-30
+clients/packages/cli/src/commands/identity.test.ts
+  s_5bb190ba20b563::t_8a9c7da4bccdd8 29-35,37-39,78-80,87-98,102-107,109-118,128-130,132-138,150,152-154,156-157,159,162-168,171-174,196-202,204-210
+  s_5bb190ba20b563::t_e0118c0ec54ace 151,155,158,161,181,186-191
+  s_5bb190ba20b563::t_f968583bf3d4ff 182-185
+  s_5bb190ba20b563::t_ea3ae19f817008 3,63-68
+  s_5bb190ba20b563::t_3efda212198ca9 5,56-62,101,141-142
+  s_5bb190ba20b563::t_ffc3da113a0a0c 1-2,4,6-28,36,40-55,69-70,74-77,81-86,99,119-121,123-127,139-140,144-149,169-170,176-180,192-195
+  s_5bb190ba20b563::t_638f5b46b31b4f 71-73,100,108,122,131,143,160,175,203
+docs/integrate/cli/authentication.mdx
+  s_5bb190ba20b563::t_18113bd0ecb1d7 131-134
+clients/packages/cli/lint/rules/commands-output-json.js
+  s_5bb190ba20b563::t_18113bd0ecb1d7 11
+clients/packages/cli/src/commands/auth.test.ts
+  s_5bb190ba20b563::t_28d6bbcef3cf7f 9,37
+clients/packages/cli/src/services/identity.ts
+  s_5bb190ba20b563::t_18113bd0ecb1d7 1,43,46
+  s_5bb190ba20b563::t_8a9c7da4bccdd8 18-20,22-24,28,42,44-45,47-48
+  s_5bb190ba20b563::t_5d28a3db45863c 25-27
+  s_5bb190ba20b563::t_a99016f5ba94f2 2-17,21,29-41,49-71
+clients/packages/cli/src/services/oauth.test.ts
+  s_5bb190ba20b563::t_28d6bbcef3cf7f 106-109
+  s_5bb190ba20b563::t_e0118c0ec54ace 40-46,98
+clients/packages/cli/src/services/client.ts
+  s_5bb190ba20b563::t_28d6bbcef3cf7f 4,16,34
+  s_5bb190ba20b563::t_8a9c7da4bccdd8 6-9
+docs/integrate/cli/reference/auth.mdx
+  s_5bb190ba20b563::t_13a63f9af9b3fc 24-25,77-93,95-112
+  s_5bb190ba20b563::t_5d28a3db45863c 94,113-119
+  s_5bb190ba20b563::t_71e9d5071046f5 120
+clients/packages/cli/src/services/oauth.ts
+  s_5bb190ba20b563::t_28d6bbcef3cf7f 61
+clients/packages/cli/src/commands/auth.ts
+  s_5bb190ba20b563::t_28d6bbcef3cf7f 14
+  s_5bb190ba20b563::t_8a9c7da4bccdd8 538-547
+clients/packages/cli/src/services/auth.ts
+  s_5bb190ba20b563::t_8a9c7da4bccdd8 87-90
+  s_5bb190ba20b563::t_28d6bbcef3cf7f 19-22,38,95,102,105,124
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1a8b0cb79c616f271f265e55ec8b76702fdd945a",
+  "prompts": {},
+  "sessions": {
+    "s_5bb190ba20b563": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27e27-124b-75c3-b8ce-edb8d6c8e0d3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

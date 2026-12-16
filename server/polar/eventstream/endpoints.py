@@ -89,7 +89,8 @@ async def user_stream(
     session: AsyncSession = Depends(get_db_session),
     redis: Redis = Depends(get_redis),
 ) -> EventSourceResponse:
-    await session.commit()
+    # Release the DB session before entering the long-lived SSE stream.
+    await session.commit()  # lint-skip: session-commit
     receivers = Receivers(user_id=auth_subject.subject.id)
     return EventSourceResponse(subscribe(redis, receivers.get_channels(), request))
 
@@ -101,7 +102,8 @@ async def org_stream(
     redis: Redis = Depends(get_redis),
     session: AsyncSession = Depends(get_db_session),
 ) -> EventSourceResponse:
-    await session.commit()
+    # Release the DB session before entering the long-lived SSE stream.
+    await session.commit()  # lint-skip: session-commit
 
     user_id = authz.auth_subject.subject.id if is_user(authz.auth_subject) else None
     receivers = Receivers(user_id=user_id, organization_id=authz.organization.id)

@@ -158,6 +158,8 @@ resource = ResourceService()
 - Workers: Session commits at end of task automatically
 - Use `session.flush()` if you need data visible before request ends
 
+Enforced by `just lint-ast` (`session-commit`).
+
 ## Endpoint Pattern
 
 Group list and reporting filters in a `QuerySchema` model, normally in the module's `schemas.py`,

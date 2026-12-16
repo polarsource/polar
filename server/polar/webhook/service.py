@@ -1035,7 +1035,8 @@ class WebhookService:
             result = cast(CursorResult[WebhookEvent], await session.execute(statement))
             updated_count = result.rowcount
 
-            await session.commit()
+            # Commit each batch to keep transactions short.
+            await session.commit()  # lint-skip: session-commit
 
             log.debug("Archived webhook events batch", updated_count=updated_count)
 
@@ -1060,7 +1061,8 @@ class WebhookService:
                 break
 
             total_deleted += await repository.delete_by_ids(ids)
-            await session.commit()
+            # Commit each batch to keep transactions short.
+            await session.commit()  # lint-skip: session-commit
 
             if sleep_seconds > 0:
                 await asyncio.sleep(sleep_seconds)

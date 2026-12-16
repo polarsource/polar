@@ -158,7 +158,8 @@ class TransactionalMiddleware:
                             await rollback()
                         else:
                             await manager.flush_to_database(broker, session)
-                            await session.commit()
+                            # Request transaction boundary.
+                            await session.commit()  # lint-skip: session-commit
                             finalized = True
                             log.debug("Committing transaction")
                     await send(message)

@@ -124,7 +124,8 @@ class SQLAlchemyMiddleware(dramatiq.Middleware):
         async with cls.get_async_session() as session:
             try:
                 yield session
-                await session.commit()
+                # Task transaction boundary.
+                await session.commit()  # lint-skip: session-commit
             except BaseException:
                 await session.rollback()
                 raise

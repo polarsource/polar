@@ -55,4 +55,5 @@ def get_authorization_server(
             session.rollback()
             raise
         else:
-            session.commit()
+            # Transaction boundary of the OAuth2 server's own sync session.
+            session.commit()  # lint-skip: session-commit

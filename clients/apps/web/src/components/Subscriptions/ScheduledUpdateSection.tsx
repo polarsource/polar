@@ -12,6 +12,7 @@ import { ArrowUpRight as ArrowUpRightIcon } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
 import { useState } from 'react'
 import { ConfirmModal } from '../Modal/ConfirmModal'
+import { toast } from '../Toast/use-toast'
 
 export const ScheduledUpdateSection = ({
   pendingUpdate,
@@ -86,7 +87,16 @@ export const ScheduledUpdateSection = ({
         hide={() => setShowConfirmModal(false)}
         title="Cancel scheduled change"
         description="The customer's subscription will remain unchanged on the next billing cycle. Are you sure you want to cancel this pending update?"
-        onConfirm={() => clearPendingUpdate.mutateAsync()}
+        onConfirm={async () => {
+          try {
+            await clearPendingUpdate.mutateAsync()
+          } catch (error) {
+            toast({
+              title: 'Error',
+              description: (error as Error).message,
+            })
+          }
+        }}
       />
     </Box>
   )

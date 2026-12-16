@@ -12,6 +12,7 @@ import { format } from 'date-fns'
 import Link from 'next/link'
 import { type ReactNode, useState } from 'react'
 import { ConfirmModal } from '../Modal/ConfirmModal'
+import { toast } from '../Toast/use-toast'
 
 // Takes the size of the sentence it sits in.
 const InlineLink = ({
@@ -50,8 +51,6 @@ export const ScheduledMigrationBanner = ({
   const clearPendingUpdate = useClearPendingSubscriptionUpdate(subscription.id)
   const [showConfirmModal, setShowConfirmModal] = useState(false)
 
-  if (!newVersion || !migration) return null
-
   const versionsPath = `/dashboard/${organization.slug}/products/versions`
 
   return (
@@ -87,27 +86,38 @@ export const ScheduledMigrationBanner = ({
           Cancel migration
         </Button>
       </GridItem>
-      <GridItem colStart={2} minWidth={0}>
-        <Text color="muted" wrap="pretty">
-          Moves from {currentVersion?.name ?? 'Untitled'} to{' '}
-          <InlineLink href={`${versionsPath}/${newVersion.id}`}>
-            {newVersion.name ?? 'Untitled'}
-          </InlineLink>{' '}
-          at renewal, as part of the{' '}
-          <InlineLink
-            href={`${versionsPath}/migrations?migration=${migration.id}`}
-          >
-            {format(new Date(migration.created_at), 'MMM d')} migration
-          </InlineLink>
-          .
-        </Text>
-      </GridItem>
+      {newVersion && migration && (
+        <GridItem colStart={2} minWidth={0}>
+          <Text color="muted" wrap="pretty">
+            Moves from {currentVersion?.name ?? 'Untitled'} to{' '}
+            <InlineLink href={`${versionsPath}/${newVersion.id}`}>
+              {newVersion.name ?? 'Untitled'}
+            </InlineLink>{' '}
+            at renewal, as part of the{' '}
+            <InlineLink
+              href={`${versionsPath}/migrations?migration=${migration.id}`}
+            >
+              {format(new Date(migration.created_at), 'MMM d')} migration
+            </InlineLink>
+            .
+          </Text>
+        </GridItem>
+      )}
       <ConfirmModal
         isShown={showConfirmModal}
         hide={() => setShowConfirmModal(false)}
         title="Cancel migration"
         description="This subscription stays on its current version at the next renewal."
-        onConfirm={() => clearPendingUpdate.mutateAsync()}
+        onConfirm={async () => {
+          try {
+            await clearPendingUpdate.mutateAsync()
+          } catch (error) {
+            toast({
+              title: 'Error',
+              description: (error as Error).message,
+            })
+          }
+        }}
       />
     </Grid>
   )

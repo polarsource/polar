@@ -262,6 +262,9 @@ Pass `outpost={"redis": redis_url}` to `PolarAsync` to enable local meter reads 
 Outpost applies events locally after enqueue succeeds. If it cannot answer a
 meter read or a benefit check, the client queries the Polar API. Install the `outpost` extra with
 `uv add "polar-sdk[outpost]"`.
+If Redis fails, `track()` raises the Redis error, at once when the connection drops or after 5
+seconds when Redis stops answering. The event isn't queued: stop taking new events until Redis
+is back.
 
 The access token needs the `events:write`, `customer_meters:read` and `benefits:read` scopes.
 

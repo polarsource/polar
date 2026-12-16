@@ -1,0 +1,25 @@
+.claude/cloud-setup.sh
+  s_3017456513c2ec::t_af95b1b4abf8af 21
+.github/workflows/benchmark.yaml
+  s_3017456513c2ec::t_e84d4036c8f8b2 311
+.github/workflows/test_sdk.yaml
+  s_3017456513c2ec::t_3fb64346143e27 53
+docker/compose.infra.yml
+  s_3017456513c2ec::t_e2abe452b49892 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5324e390332b7f6c7603c91c581885da063fba41",
+  "prompts": {},
+  "sessions": {
+    "s_3017456513c2ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e11d25da-cd3c-4b89-8311-5f208a97d5a6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

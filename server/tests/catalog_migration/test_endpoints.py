@@ -337,7 +337,7 @@ class TestOutdated:
         canceling = await create_active_subscription(
             save_fixture, product=archived, customer=customer, cancel_at_period_end=True
         )
-        updated = {}
+        updated: dict[uuid.UUID, list[str]] = {}
         for product in (live, live, other):
             subscription = await create_active_subscription(
                 save_fixture, product=archived, customer=customer

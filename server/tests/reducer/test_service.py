@@ -1,9 +1,10 @@
 import json
 import uuid
 from collections import defaultdict
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from itertools import chain
 from typing import Any, Literal, cast
 
 import dramatiq
@@ -53,7 +54,7 @@ from polar.reducer.service import (
     merge_summaries,
 )
 from polar.reducer.service import reducer as reducer_service
-from polar.reducer.types import UsageSummary, UsageWindow, WindowUsage
+from polar.reducer.types import MeterUsage, UsageSummary, UsageWindow, WindowUsage
 from polar.worker import JobQueueManager
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
@@ -1444,11 +1445,56 @@ async def order(save_fixture: SaveFixture, external_customer: Customer) -> Order
     return await create_order(save_fixture, customer=external_customer)
 
 
+async def bill_buckets(
+    session: AsyncSession,
+    reducers: Sequence[Reducer],
+    customer: Customer,
+    *,
+    order_id: uuid.UUID,
+    since: datetime,
+    until: datetime,
+) -> dict[uuid.UUID, Decimal]:
+    quantities, bucket_ids = await buckets.get_unbilled(
+        session, reducers, customer, since=since, until=until
+    )
+    await reducer_service.mark_as_billed(session, bucket_ids, order_id=order_id)
+    return quantities
+
+
+async def bill(
+    session: AsyncSession,
+    customer: Customer,
+    meter_ids: Sequence[uuid.UUID],
+    *,
+    order_id: uuid.UUID,
+    windows: Sequence[UsageWindow],
+    cutoff: datetime,
+) -> dict[uuid.UUID, tuple[Decimal, Decimal]]:
+    """The usage and credits per meter of an order billing the windows."""
+    usage, bucket_ids = await reducer_service.seal_usage(
+        session, customer, meter_ids, windows=windows, cutoff=cutoff
+    )
+    await reducer_service.mark_as_billed(
+        session, list(chain.from_iterable(bucket_ids.values())), order_id=order_id
+    )
+    return {
+        meter_id: (
+            finalize_quantity(
+                merge_summaries([window.summary for window in meter_usage.windows]),
+                meter_usage.function,
+            ),
+            meter_usage.credits,
+        )
+        for meter_id, meter_usage in usage.items()
+    }
+
+
 @pytest.mark.anyio
 class TestBillBuckets:
     @pytest.fixture(autouse=True)
     def now(self, mocker: MockerFixture) -> None:
         mocker.patch("polar.reducer.buckets.utc_now", return_value=BILLED_AT)
+        mocker.patch("polar.reducer.service.utc_now", return_value=BILLED_AT)
         mocker.patch("polar.reducer.service.enqueue_job")
 
     async def test_marks_sealed_buckets_billed(
@@ -1480,7 +1526,7 @@ class TestBillBuckets:
             session, [max_reducer], external_customer, until=NEXT_BUCKET_START
         )
 
-        quantities, _ = await buckets.bill_buckets(
+        quantities = await bill_buckets(
             session,
             [max_reducer],
             external_customer,
@@ -1524,7 +1570,7 @@ class TestBillBuckets:
                 session, [max_reducer], external_customer, until=at
             )
 
-        quantities, _ = await buckets.bill_buckets(
+        quantities = await bill_buckets(
             session,
             [max_reducer],
             external_customer,
@@ -1563,16 +1609,14 @@ class TestBillBuckets:
         )
 
         quantities = [
-            (
-                await buckets.bill_buckets(
-                    session,
-                    [max_reducer],
-                    external_customer,
-                    order_id=order.id,
-                    since=START,
-                    until=NEXT_BUCKET_START,
-                )
-            )[0]
+            await bill_buckets(
+                session,
+                [max_reducer],
+                external_customer,
+                order_id=order.id,
+                since=START,
+                until=NEXT_BUCKET_START,
+            )
             for _ in range(2)
         ]
 
@@ -1640,7 +1684,7 @@ class TestBillBuckets:
             session, [reducer], external_customer, until=NEXT_BUCKET_START
         )
 
-        quantities, _ = await buckets.bill_buckets(
+        quantities = await bill_buckets(
             session,
             [reducer],
             external_customer,
@@ -1824,7 +1868,7 @@ async def add_credit(
 
 @pytest.mark.anyio
 class TestBill:
-    async def test_bills_the_windows_usage_and_the_credits(
+    async def test_seals_the_windows_usage_and_the_credits(
         self,
         mocker: MockerFixture,
         save_fixture: SaveFixture,
@@ -1845,39 +1889,35 @@ class TestBill:
         for timestamp in (RESET, CUTOFF):
             await create_reset_event(save_fixture, customer, meter, timestamp)
         window = usage_window(meter, START, CUTOFF)
-        observe = mocker.patch.object(
+        window_usage = WindowUsage(window, UsageSummary(3, Decimal(3), None, None))
+        seal_windows = mocker.patch.object(
             reducer_service,
-            "_bill_windows",
-            return_value=(
-                [WindowUsage(window, UsageSummary(3, Decimal(3), None, None))],
-                defaultdict(list),
-            ),
+            "_seal_windows",
+            return_value=([window_usage], defaultdict(list)),
         )
-        seal = mocker.patch("polar.reducer.credit_service.buckets.seal_buckets")
-        bill = mocker.patch(
-            "polar.reducer.credit_service.buckets.bill_buckets",
+        seal_buckets = mocker.patch("polar.reducer.credit_service.buckets.seal_buckets")
+        get_unbilled = mocker.patch(
+            "polar.reducer.credit_service.buckets.get_unbilled",
             return_value=({credit.id: Decimal(2)}, []),
         )
-        order_id = uuid.uuid4()
 
-        quantities = await reducer_service.bill(
-            session,
-            customer,
-            [meter.id],
-            order_id=order_id,
-            windows=[window],
-            cutoff=CUTOFF,
+        sealed, _ = await reducer_service.seal_usage(
+            session, customer, [meter.id], windows=[window], cutoff=CUTOFF
         )
 
-        assert quantities == {meter.id: (Decimal(3), Decimal(2))}
-        observe.assert_called_once_with(
-            session, customer, {meter.id: usage}, [window], order_id=order_id
+        assert sealed == {
+            meter.id: MeterUsage(
+                AggregationFunction.cnt, (window_usage,), credits=Decimal(2)
+            )
+        }
+        seal_windows.assert_called_once_with(
+            session, customer, {meter.id: usage}, [window]
         )
-        seal.assert_called_once_with(
+        seal_buckets.assert_called_once_with(
             session, [credit], customer, since=RESET, until=CUTOFF
         )
-        bill.assert_called_once_with(
-            session, [credit], customer, order_id=order_id, since=RESET, until=CUTOFF
+        get_unbilled.assert_called_once_with(
+            session, [credit], customer, since=RESET, until=CUTOFF
         )
 
     async def test_bills_the_credits_since_the_latest_reset(
@@ -1898,7 +1938,7 @@ class TestBill:
             await add_credit(save_fixture, session, customer, meter, units, timestamp)
         order = await create_order(save_fixture, customer=customer)
 
-        quantities = await reducer_service.bill(
+        quantities = await bill(
             session,
             customer,
             [meter.id],
@@ -1925,7 +1965,7 @@ class TestBill:
         await add_credit(save_fixture, session, customer, meter, -5, RESET)
         order = await create_order(save_fixture, customer=customer)
 
-        quantities = await reducer_service.bill(
+        quantities = await bill(
             session,
             customer,
             [meter.id],
@@ -1966,7 +2006,7 @@ class TestBill:
             session, reducer.id, BUCKET_START, None, "external"
         )
 
-        quantities = await reducer_service.bill(
+        quantities = await bill(
             session,
             external_customer,
             [meter.id],
@@ -2131,7 +2171,7 @@ class TestBill:
             ],
         )
 
-        quantities = await reducer_service.bill(
+        quantities = await bill(
             session,
             external_customer,
             [meter.id],
@@ -2215,7 +2255,7 @@ class TestBillUsageWindows:
         tokens_meter: Meter,
         order: Order,
     ) -> None:
-        await reducer_service.bill(
+        await bill(
             session,
             external_customer,
             [tokens_meter.id],
@@ -2247,7 +2287,7 @@ class TestBillUsageWindows:
         second_order = await create_order(save_fixture, customer=external_customer)
 
         quantities = [
-            await reducer_service.bill(
+            await bill(
                 session,
                 external_customer,
                 [tokens_meter.id],
@@ -2279,7 +2319,7 @@ class TestBillUsageWindows:
             aggregation=UniqueAggregation(property="user_id"),
         )
 
-        quantities = await reducer_service.bill(
+        quantities = await bill(
             session,
             external_customer,
             [tokens_meter.id, meter.id],
@@ -2355,7 +2395,7 @@ class TestBillUsageWindows:
         )
         assert marked == 3
 
-        second_quantities = await reducer_service.bill(
+        second_quantities = await bill(
             session,
             external_customer,
             [meter.id],
@@ -2398,7 +2438,7 @@ class TestBillUsageWindows:
                 metadata={"user_id": user_id},
             )
 
-        quantities = await reducer_service.bill(
+        quantities = await bill(
             session,
             external_customer,
             [meter.id],
@@ -2515,7 +2555,7 @@ class TestBillUsageWindows:
             boundaries=(),
         )
 
-        quantities = await reducer_service.bill(
+        quantities = await bill(
             session,
             external_customer,
             [tokens_meter.id],

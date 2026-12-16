@@ -14,10 +14,10 @@ from polar.meter.aggregation import PropertyAggregation, UniqueAggregation
 from polar.models import Customer, Event, Reducer, ReducerBucket
 from polar.models.reducer import ReducerKind
 from polar.outpost.stream import enqueue as enqueue_outpost_event
-from polar.postgres import AsyncSession
+from polar.postgres import AsyncReadSession, AsyncSession
 
 from . import redis_store
-from .bucket_repository import BilledTotals, ReducerBucketRepository
+from .bucket_repository import ReducerBucketRepository
 from .helpers import finalize_quantity, get_reducer_identities
 from .types import BucketId, Contributions, UniqueContributions, UsageSummary
 
@@ -562,41 +562,15 @@ async def seal_buckets(
 
 
 async def get_unbilled(
-    repository: ReducerBucketRepository,
-    reducer: Reducer,
-    identities: Sequence[tuple[UUID | None, str | None]],
-    order_id: UUID | None,
-    *,
-    since: datetime | None,
-    until: datetime,
-) -> BilledTotals:
-    """ids, count, sum, min, max and (for a unique reducer) distinct hashes of
-    the identities' sealed, unbilled buckets within [since, until), marked as
-    billed by the order if there is one."""
-    totals = await repository.get_unbilled_totals(
-        reducer,
-        identities,
-        since=since,
-        until=until,
-        for_update=order_id is not None,
-    )
-    if order_id is not None:
-        await repository.mark_ids_as_billed(totals[0], order_id, billed_at=utc_now())
-    return totals
-
-
-async def bill_buckets(
-    session: AsyncSession,
+    session: AsyncReadSession,
     reducers: Sequence[Reducer],
     customer: Customer,
     *,
-    order_id: UUID | None,
     since: datetime | None,
     until: datetime,
 ) -> tuple[dict[UUID, Decimal], list[UUID]]:
-    """Marks the customer's sealed, unbilled buckets within [since, until) as
-    billed by the order, if any, and returns its quantity per reducer and the
-    ids of its buckets."""
+    """The customer's sealed, unbilled quantity within [since, until), per
+    reducer, and the ids of its buckets."""
     repository = ReducerBucketRepository.from_session(session)
     quantities: dict[UUID, Decimal] = {}
     bucket_ids: list[UUID] = []
@@ -607,25 +581,19 @@ async def bill_buckets(
             organization_id=str(customer.organization_id),
             reducer_id=str(reducer.id),
             customer_id=str(customer.id),
-            order_id=str(order_id),
             since=since,
             until=until,
         ) as span:
-            billed_ids, *totals = await get_unbilled(
-                repository,
-                reducer,
-                identities,
-                order_id,
-                since=since,
-                until=until,
+            unbilled_ids, *totals = await repository.get_unbilled_totals(
+                reducer, identities, since=since, until=until
             )
             quantity = finalize_quantity(
                 to_usage_summary(*totals), reducer.aggregation.func
             )
-            span.set_attribute("billed_buckets", len(billed_ids))
+            span.set_attribute("billed_buckets", len(unbilled_ids))
             span.set_attribute("quantity", str(quantity))
         quantities[reducer.id] = quantity
-        bucket_ids.extend(billed_ids)
+        bucket_ids.extend(unbilled_ids)
     return quantities, bucket_ids
 
 

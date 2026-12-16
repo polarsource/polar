@@ -313,15 +313,18 @@ class TestBackfillBuckets:
         # started: the late event, the pending one and the unbilled one. Usage
         # before the subscription stays open.
         next_order = await create_order(save_fixture, customer=customer)
-        quantities = await reducer_service.bill(
+        sealed, bucket_ids = await reducer_service.seal_usage(
             session,
             customer,
             [meter.id],
-            order_id=next_order.id,
             windows=[UsageWindow(uuid4(), uuid4(), meter.id, SUBSCRIPTION_START, END)],
             cutoff=END,
         )
-        assert quantities == {meter.id: (Decimal(13), Decimal(0))}
+        await reducer_service.mark_as_billed(
+            session, bucket_ids[meter.id], order_id=next_order.id
+        )
+        [window_usage] = sealed[meter.id].windows
+        assert window_usage.summary.total == 13
         buckets = (
             await session.scalars(
                 select(ReducerBucket)

@@ -13,6 +13,8 @@ const migration = (
   customer_ids: null,
   status: 'running',
   subscriptions_count: 200,
+  switched_subscriptions_count: 0,
+  pending_subscriptions_count: 0,
   customers_count: 0,
   completed_at: null,
   created_at: new Date(now - 5_000).toISOString(),

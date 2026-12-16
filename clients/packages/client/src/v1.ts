@@ -15089,6 +15089,16 @@ export interface components {
        */
       subscriptions_count: number
       /**
+       * Switched Subscriptions Count
+       * @description Subscriptions it scheduled that already switched to the live product version.
+       */
+      switched_subscriptions_count: number
+      /**
+       * Pending Subscriptions Count
+       * @description Subscriptions it scheduled that switch at their next renewal. Subscriptions set to cancel are not counted: they won't switch.
+       */
+      pending_subscriptions_count: number
+      /**
        * Customers Count
        * @description Customers without a subscription whose credits moved so far.
        */

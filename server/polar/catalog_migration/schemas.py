@@ -143,6 +143,18 @@ class CatalogMigration(IDSchema, TimestampedSchema):
             "their next renewal so far."
         )
     )
+    switched_subscriptions_count: int = Field(
+        description=(
+            "Subscriptions it scheduled that already switched to the live "
+            "product version."
+        )
+    )
+    pending_subscriptions_count: int = Field(
+        description=(
+            "Subscriptions it scheduled that switch at their next renewal. "
+            "Subscriptions set to cancel are not counted: they won't switch."
+        )
+    )
     customers_count: int = Field(
         description="Customers without a subscription whose credits moved so far."
     )

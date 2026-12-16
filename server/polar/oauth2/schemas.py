@@ -23,14 +23,9 @@ from polar.auth.scope import (
 )
 from polar.kit.schemas import Schema, TimestampedSchema
 from polar.kit.signer import ES256, RS256
-from polar.kit.versioning import (
-    Omissible,
-    RequiredUpTo,
-    Version,
-    VersionedJsonSchema,
-)
+from polar.kit.versioning import Omissible, Version
 from polar.organization.schemas import OrganizationIdentifier
-from polar.version import V2026_10, V2027_01
+from polar.version import V2027_01
 
 from .sub_type import SubType
 
@@ -183,18 +178,11 @@ class TokenResponse(Schema):
     id_token: str | None = None
 
 
-_LegacyRequiredString = Annotated[
-    Omissible[str],
-    VersionedJsonSchema(lambda _: {"type": "string"}, up_to=V2026_10),
-    RequiredUpTo(up_to=V2026_10),
-]
-
-
 class RevokeTokenRequest(Schema):
     token: str
     token_type_hint: Literal["access_token", "refresh_token"] | None = None
-    client_id: _LegacyRequiredString = MISSING
-    client_secret: _LegacyRequiredString = MISSING
+    client_id: Omissible[str] = MISSING
+    client_secret: Omissible[str] = MISSING
 
 
 class RevokeTokenResponse(Schema): ...

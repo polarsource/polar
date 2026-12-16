@@ -102,6 +102,23 @@ class TestSignature:
 
         assert response.status_code == 401
 
+    @pytest.mark.parametrize(
+        "header",
+        [
+            pytest.param("t=\u0661\u0662,v1=abc", id="non-ascii timestamp"),
+            pytest.param(f"t={'9' * 400},v1=abc", id="oversized timestamp"),
+            pytest.param("t={now},v1=\u00e9", id="non-ascii signature"),
+        ],
+    )
+    async def test_malformed_header(self, header: str, client: AsyncClient) -> None:
+        response = await client.post(
+            REAL_TIME_URL,
+            content=b"{}",
+            headers={b"X-Signature": header.format(now=int(time.time())).encode()},
+        )
+
+        assert response.status_code == 401
+
 
 @pytest.mark.anyio
 class TestAlertDecision:
@@ -202,7 +219,7 @@ class TestAlertDecision:
 
         assert response.json()["action"] == action
 
-    async def test_slow_decision_falls_back_to_request_amount(
+    async def test_slow_decision_lets_chargeback_stop_fall_back(
         self,
         post_real_time: PostRealTime,
         alert_request: AlertRequest,
@@ -220,12 +237,9 @@ class TestAlertDecision:
             side_effect=slow_decision,
         )
 
-        response = await post_real_time(
-            alert_request(transaction_amount_in_cents=20_000)
-        )
+        response = await post_real_time(alert_request())
 
-        assert response.status_code == 200
-        assert response.json()["action"] == "ACCEPT_DISPUTE"
+        assert response.status_code == 503
 
 
 @pytest.mark.anyio

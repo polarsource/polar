@@ -15,7 +15,7 @@ def verify_signature(
     parts = dict(p.split("=", 1) for p in signature_header.split(",") if "=" in p)
     t = parts.get("t")
     v1 = parts.get("v1")
-    if t is None or v1 is None or not t.isdigit():
+    if t is None or v1 is None or not (t.isascii() and t.isdigit()) or len(t) > 18:
         raise HTTPException(401)
 
     if abs(int(time.time()) - int(t)) > SIGNATURE_TOLERANCE.total_seconds():
@@ -26,6 +26,6 @@ def verify_signature(
         if not secret:
             continue
         expected = hmac.new(secret.encode(), payload, hashlib.sha512).hexdigest()
-        if hmac.compare_digest(expected, v1):
+        if hmac.compare_digest(expected.encode(), v1.encode()):
             return
     raise HTTPException(401)

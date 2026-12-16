@@ -18,7 +18,6 @@ from .schemas import (
     RealTimeRequest,
 )
 from .service import chargeback_stop_real_time as real_time_service
-from .service import decide_by_amount
 
 log: Logger = structlog.get_logger()
 
@@ -28,8 +27,8 @@ router = APIRouter(
     include_in_schema=False,
 )
 
-# ChargebackStop allows 1.5 s including the network; answer from the request
-# alone rather than late.
+# ChargebackStop allows 1.5 s including the network. Past this, fail fast so it
+# applies its own dashboard rules rather than miss the deadline.
 DECISION_TIMEOUT_SECONDS = 0.8
 
 
@@ -57,13 +56,16 @@ async def real_time(
         # Not raised as is: its message would carry the card data of the alert.
         raise HTTPException(400) from None
     started_at = time.monotonic()
-    timed_out = False
     try:
         async with asyncio.timeout(DECISION_TIMEOUT_SECONDS):
             decision = await real_time_service.decide_alert(session, data)
     except TimeoutError:
-        timed_out = True
-        decision = decide_by_amount(data.transaction_amount_in_cents)
+        log.warning(
+            "ChargebackStop alert decision timed out",
+            request_id=event.id,
+            alert_network_id=data.alert_network_id,
+        )
+        raise HTTPException(503) from None
 
     log.info(
         "ChargebackStop alert decision",
@@ -78,7 +80,6 @@ async def real_time(
         currency=data.transaction_currency_code,
         amount_in_usd=decision.amount_in_usd,
         action=decision.action,
-        timed_out=timed_out,
         duration_ms=round((time.monotonic() - started_at) * 1000),
     )
     return AlertDecisionReply(action=decision.action, note=decision.note)

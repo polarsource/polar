@@ -1,0 +1,19 @@
+server/polar/outpost/service.py
+  s_ce74558a50ea4e::t_bbe37d59d51ecc 24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7238a8438ae67c2780b07b75817f1c93586f1446",
+  "prompts": {},
+  "sessions": {
+    "s_ce74558a50ea4e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "654fd7dd-c1a7-4fdc-bf36-cce1364deed4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

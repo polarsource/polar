@@ -1099,3 +1099,11 @@ resource "tfe_variable" "payment_retry_alert_webhook_secret_production" {
     ignore_changes = [value]
   }
 }
+
+resource "tfe_variable" "chargeback_stop_real_time_secret_production" {
+  key             = "chargeback_stop_real_time_secret"
+  category        = "terraform"
+  description     = "ChargebackStop real-time endpoint signing secret for production"
+  sensitive       = true
+  variable_set_id = tfe_variable_set.production.id
+}

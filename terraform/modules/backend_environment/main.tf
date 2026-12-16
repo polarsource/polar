@@ -101,13 +101,14 @@ locals {
   } : {}
 
   backend_production_secrets = var.environment == "production" ? {
-    POLAR_POSTHOG_PROJECT_API_KEY        = var.backend_secrets.posthog_project_api_key
-    POLAR_PLAIN_REQUEST_SIGNING_SECRET   = var.backend_secrets.plain_request_signing_secret
-    POLAR_PLAIN_TOKEN                    = var.backend_secrets.plain_token
-    POLAR_PLAIN_CHAT_SECRET              = var.backend_secrets.plain_chat_secret
-    POLAR_APP_REVIEW_EMAIL               = var.backend_secrets.app_review_email
-    POLAR_APP_REVIEW_OTP_CODE            = var.backend_secrets.app_review_otp_code
-    POLAR_CHARGEBACK_STOP_WEBHOOK_SECRET = var.backend_secrets.chargeback_stop_webhook_secret
+    POLAR_POSTHOG_PROJECT_API_KEY          = var.backend_secrets.posthog_project_api_key
+    POLAR_PLAIN_REQUEST_SIGNING_SECRET     = var.backend_secrets.plain_request_signing_secret
+    POLAR_PLAIN_TOKEN                      = var.backend_secrets.plain_token
+    POLAR_PLAIN_CHAT_SECRET                = var.backend_secrets.plain_chat_secret
+    POLAR_APP_REVIEW_EMAIL                 = var.backend_secrets.app_review_email
+    POLAR_APP_REVIEW_OTP_CODE              = var.backend_secrets.app_review_otp_code
+    POLAR_CHARGEBACK_STOP_WEBHOOK_SECRET   = var.backend_secrets.chargeback_stop_webhook_secret
+    POLAR_CHARGEBACK_STOP_REAL_TIME_SECRET = var.backend_secrets.chargeback_stop_real_time_secret
   } : {}
 
   aws_s3_environment_variables = {

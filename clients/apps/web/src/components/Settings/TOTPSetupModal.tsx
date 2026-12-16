@@ -76,10 +76,7 @@ const TOTPSetupContent = ({ onEnabled }: { onEnabled: () => void }) => {
 
           {manualEntryMode && (
             <div className="w-full pt-2">
-              <CopyToClipboardInput
-                value={enrollment.provisioning_uri}
-                buttonLabel="Copy"
-              />
+              <CopyToClipboardInput value={enrollment.provisioning_uri} />
             </div>
           )}
         </div>

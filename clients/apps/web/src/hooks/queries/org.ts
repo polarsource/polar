@@ -8,7 +8,12 @@ import {
   unwrap,
 } from '@polar-sh/client'
 import * as Sentry from '@sentry/nextjs'
-import { skipToken, useMutation, useQuery } from '@tanstack/react-query'
+import {
+  keepPreviousData,
+  skipToken,
+  useMutation,
+  useQuery,
+} from '@tanstack/react-query'
 import { defaultRetry } from './retry'
 
 export const useListOrganizationMembers = (id: string) =>
@@ -148,6 +153,36 @@ export const useUpdateOrganization = () =>
     },
   })
 
+export const useOrganizationSlugState = (id: string) =>
+  useQuery({
+    queryKey: ['organizationSlugState', id],
+    queryFn: () =>
+      unwrap(
+        api.GET('/v1/organizations/{id}/slug', { params: { path: { id } } }),
+      ),
+    retry: defaultRetry,
+  })
+
+export const useUpdateOrganizationSlug = () =>
+  useMutation({
+    mutationFn: (variables: { id: string; slug: string }) =>
+      api.PATCH('/v1/organizations/{id}/slug', {
+        params: { path: { id: variables.id } },
+        body: { slug: variables.slug },
+      }),
+    onSuccess: async (result) => {
+      const { data, error } = result
+      if (error) {
+        return
+      }
+      await getQueryClient().invalidateQueries({ queryKey: ['organizations'] })
+      await getQueryClient().invalidateQueries({
+        queryKey: ['organizationSlugState', data.id],
+      })
+      await refreshOrganization(data.slug)
+    },
+  })
+
 export const useEnableOrganizationPreviewAccess = (organizationId: string) =>
   useMutation({
     mutationFn: () =>
@@ -180,6 +215,18 @@ export const useOrganization = (
     enabled,
     initialData,
     ...(refetchOnMount !== undefined ? { refetchOnMount } : {}),
+  })
+
+export const useOrganizationSlugCheck = (
+  body: schemas['OrganizationSlugCheck'] | null,
+) =>
+  useQuery({
+    queryKey: ['organizationSlugCheck', body],
+    placeholderData: keepPreviousData,
+    queryFn: body
+      ? () => unwrap(api.POST('/v1/organizations/check-slug', { body }))
+      : skipToken,
+    retry: defaultRetry,
   })
 
 export const useOrganizationKYC = (id: string, enabled: boolean = true) =>

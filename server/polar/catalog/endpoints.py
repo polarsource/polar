@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import Depends, Query
 from pydantic import UUID4
 
+from polar.catalog.publish import catalog_publish as catalog_publish_service
 from polar.catalog_migration.schemas import (
     CatalogOutdatedParams,
     CatalogOutdatedSummary,
@@ -212,7 +213,7 @@ async def publish(
     `organizations:write` when it changes settings. Users need the owner or
     admin role."""
     draft = await catalog_service.get_draft_for_write(session, auth_subject, id)
-    catalog = await catalog_service.publish_draft(
+    catalog = await catalog_publish_service.publish_draft(
         session,
         auth_subject,
         draft.organization,

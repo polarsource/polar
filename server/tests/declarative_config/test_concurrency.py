@@ -8,8 +8,8 @@ from sqlalchemy import delete, func, select, text
 
 from polar.auth.models import AuthSubject
 from polar.auth.scope import Scope
+from polar.catalog.publish import catalog_publish as catalog_publish_service
 from polar.catalog.repository import CatalogRepository
-from polar.catalog.service import catalog as catalog_service
 from polar.config import settings
 from polar.declarative_config.schemas import Config
 from polar.declarative_config.service import (
@@ -170,7 +170,7 @@ class TestApplyAndPublishDraft:
         async def publish_draft(session: AsyncSession) -> None:
             organization = await session.get_one(Organization, organization_id)
             draft = await session.get_one(Catalog, draft_id)
-            await catalog_service.publish_draft(
+            await catalog_publish_service.publish_draft(
                 session,
                 await _auth_subject(session, organization_id),
                 organization,

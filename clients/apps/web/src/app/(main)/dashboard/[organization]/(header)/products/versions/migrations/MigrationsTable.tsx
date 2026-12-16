@@ -203,7 +203,7 @@ const CompactRow = ({
         </Box>
       </Box>
       <Text variant="caption" color="muted" truncate>
-        {subscriptions ?? credits ?? 'Nothing'} ·{' '}
+        {[subscriptions, credits].filter(Boolean).join(', ') || 'Nothing'} ·{' '}
         <FormattedDateTime datetime={migration.created_at} resolution="time" />
       </Text>
     </>

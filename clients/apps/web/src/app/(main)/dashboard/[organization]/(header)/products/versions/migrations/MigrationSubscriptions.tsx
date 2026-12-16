@@ -2,6 +2,7 @@
 
 import { formatDay } from '@/components/Events/timestampFormat'
 import { StatusLabel } from '@/components/Shared/StatusIcon'
+import { useProduct } from '@/hooks/queries/products'
 import { useSubscriptions } from '@/hooks/queries/subscriptions'
 import { schemas } from '@polar-sh/client'
 import { ChevronLeft, ChevronRight } from '@polar-sh/orbit/icons'
@@ -82,10 +83,12 @@ const Row = ({
     !subscription.cancel_at_period_end &&
     !subscription.pause_at_period_end &&
     !subscription.ends_at
+  const switchesTo = pending && willRenew ? pending.product_id : null
+  const { data: target } = useProduct(switchesTo)
   return (
     <Line
       divided
-      product={subscription.product.name}
+      product={switchesTo ? target?.name : subscription.product.name}
       status={
         pending && !willRenew ? (
           <StatusLabel

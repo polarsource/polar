@@ -18,7 +18,7 @@ from sqlalchemy.orm import joinedload, selectinload
 
 import polar.tasks  # noqa: F401
 from polar.auth.models import AuthSubject
-from polar.auth.scope import Scope
+from polar.auth.scope import ENABLED_SCOPES, Scope
 from polar.benefit.schemas import BenefitCreate
 from polar.benefit.strategies.custom.schemas import BenefitCustomCreate
 from polar.benefit.strategies.downloadables.schemas import BenefitDownloadablesCreate
@@ -2811,7 +2811,7 @@ async def ensure_cli_oauth2_client(session: AsyncSession) -> None:
             "token_endpoint_auth_method": "none",
             "grant_types": ["authorization_code", "refresh_token"],
             "response_types": ["code"],
-            "scope": " ".join(scope.value for scope in Scope),
+            "scope": " ".join(ENABLED_SCOPES),
         }
     )
     session.add(oauth2_client)

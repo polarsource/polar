@@ -14,6 +14,7 @@ class Scope(StrEnum):
     email = "email"
     user_read = "user:read"
     user_write = "user:write"
+    identity_tokens_write = "identity_tokens:write"
 
     organizations_read = "organizations:read"
     organizations_write = "organizations:write"
@@ -111,6 +112,7 @@ class Scope(StrEnum):
     ) -> JsonSchemaValue:
         json_schema = handler(core_schema)
         json_schema = handler.resolve_ref_schema(json_schema)
+        json_schema["enum"] = ENABLED_SCOPES
         json_schema["enumNames"] = SCOPES_SUPPORTED_DISPLAY_NAMES
         return json_schema
 
@@ -181,9 +183,12 @@ UNCLAIMED_AGENT_SCOPES: set[Scope] = {
     Scope.custom_fields_write,
 }
 
+# Recognize the CLI scope before enabling it for OAuth (ADR-0015).
+ENABLED_SCOPES: list[Scope] = [s for s in Scope if s != Scope.identity_tokens_write]
+
 SCOPES_SUPPORTED = [
     s.value
-    for s in Scope
+    for s in ENABLED_SCOPES
     if s
     not in {
         Scope.organization_access_tokens_read,

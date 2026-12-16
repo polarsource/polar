@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session
 from starlette.requests import Request
 from starlette.responses import Response
 
-from polar.auth.scope import Scope
+from polar.auth.scope import ENABLED_SCOPES
 from polar.kit.crypto import (
     generate_token,
     get_token_hash,
@@ -386,7 +386,7 @@ class AuthorizationServer(_AuthorizationServer):
     ) -> None:
         super().__init__(
             # Allow also reserved scopes for first-party clients
-            scopes_supported=[s.value for s in Scope],
+            scopes_supported=[s.value for s in ENABLED_SCOPES],
         )
         self.session = session
         self._error_uris = dict(error_uris) if error_uris is not None else None

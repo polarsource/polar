@@ -87,13 +87,12 @@ class BillingEntryRepository(
         statement = (
             self.get_pending_by_subscription_statement(subscription_id, cutoff=cutoff)
             .join(BillingEntry.product_price)
-            # Metered entries always carry a metered price: `from_metered_event`
-            # is the only writer of this type, and it takes the price from a
-            # meter-scoped lookup. So filtering on `type` selects the same rows as
-            # `is_static` alone, but lets the planner use the partial
-            # `ix_billing_entry_pending_static` index and drop the pending metered
-            # entries during the `billing_entry` scan instead of walking the whole
-            # pending set — which was timing out on high-volume subscriptions.
+            # Metered entries always carry a metered price, so filtering on `type`
+            # selects the same rows as `is_static` alone, but lets the planner use
+            # the partial `ix_billing_entry_pending_static` index and drop the
+            # pending metered entries during the `billing_entry` scan instead of
+            # walking the whole pending set — which was timing out on high-volume
+            # subscriptions.
             .where(
                 BillingEntry.type != BillingEntryType.metered,
                 ProductPrice.is_static,

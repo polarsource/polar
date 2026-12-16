@@ -1,6 +1,9 @@
 import type { ErrorEvent } from '@sentry/nextjs'
 import { describe, expect, it } from 'vitest'
-import { isInjectedScriptError } from './sentry'
+import {
+  isExtensionTokenExpiredRejection,
+  isInjectedScriptError,
+} from './sentry'
 
 const event = (
   filenames: (string | undefined)[],
@@ -30,12 +33,18 @@ describe('isInjectedScriptError', () => {
     ['wallet provider', ['app:///inpage.js', 'app:///inpage.js'], true],
     ['userscript', ['app:///userscript.html'], true],
     ['injected bundle', ['app:///out/mises_safe_injected.bundle.js'], true],
+    [
+      'automation script',
+      ['app:///scripts/injectedScript.js', 'app:///scripts/injectedScript.js'],
+      true,
+    ],
     ['our bundle', ['app:///_next/static/chunks/abc.js'], false],
     [
       'our bundle calling an injected script',
       ['app:///inpage.js', 'app:///_next/static/chunks/abc.js'],
       false,
     ],
+    ['other script under scripts/', ['app:///scripts/main.js'], false],
     ['Stripe.js', ['app:///clover/stripe.js'], false],
     ['inline script in our page', ['app:///checkout/polar_c_abc'], false],
     ['frame without a filename', [undefined], false],
@@ -70,9 +79,75 @@ describe('isInjectedScriptError', () => {
       undefined,
       false,
     ],
+    [
+      'our code calling a Puppeteer script, stack capped at 50 frames',
+      [OUR_CHUNK, ...Array<string>(49).fill(PUPPETEER_FRAME)],
+      RAF_MECHANISM,
+      false,
+    ],
+    [
+      'Stripe.js calling a Puppeteer script',
+      ['app:///clover/stripe.js', PUPPETEER_FRAME],
+      RAF_MECHANISM,
+      false,
+    ],
   ])('%s', (_, filenames, mechanismType, expected) => {
     expect(isInjectedScriptError(event(filenames, mechanismType))).toBe(
       expected,
     )
+  })
+})
+
+describe('isExtensionTokenExpiredRejection', () => {
+  const rejection = (
+    serialized: unknown,
+    value = 'Object captured as promise rejection with keys: code, message, status',
+  ): ErrorEvent => ({
+    type: undefined,
+    exception: { values: [{ type: 'UnhandledRejection', value }] },
+    extra: { __serialized__: serialized },
+  })
+
+  const tokenExpired = {
+    code: 400,
+    message: 'TOKEN_EXPIRED',
+    status: 'INVALID_ARGUMENT',
+  }
+
+  it.each([
+    ['extension token rejection', rejection(tokenExpired), true],
+    [
+      'extra keys',
+      rejection(
+        { ...tokenExpired, detail: 'x' },
+        'Object captured as promise rejection with keys: code, detail, message, status',
+      ),
+      false,
+    ],
+    [
+      'other message',
+      rejection({ ...tokenExpired, message: 'NOT_FOUND' }),
+      false,
+    ],
+    ['other code', rejection({ ...tokenExpired, code: 401 }), false],
+    ['Polar API error', rejection({ error: 'BadRequest', detail: 'x' }), false],
+    [
+      'handled error with same extra',
+      {
+        ...rejection(tokenExpired),
+        exception: { values: [{ type: 'Error', value: 'boom' }] },
+      },
+      false,
+    ],
+    [
+      'no extra',
+      {
+        type: undefined,
+        exception: { values: [{ type: 'UnhandledRejection', value: 'x' }] },
+      } as ErrorEvent,
+      false,
+    ],
+  ])('%s → %s', (_, event, expected) => {
+    expect(isExtensionTokenExpiredRejection(event)).toBe(expected)
   })
 })

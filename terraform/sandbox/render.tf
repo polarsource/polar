@@ -88,7 +88,7 @@ module "sandbox" {
 
   workers = {
     worker-sandbox = {
-      start_command      = "uv run dramatiq polar.worker.run -p 4 -t 8 -f polar.worker.scheduler:start"
+      start_command      = "uv run dramatiq polar.worker.run -p 4 -t 8 -f polar.worker.scheduler:start -f polar.worker._health:run_health_server"
       custom_domains     = [{ name = "worker-sandbox.polar.sh" }]
       dramatiq_prom_port = "10000"
     }

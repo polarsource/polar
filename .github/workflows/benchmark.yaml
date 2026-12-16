@@ -308,7 +308,7 @@ jobs:
             -e POSTGRES_USER=polar -e POSTGRES_PASSWORD=polar -e POSTGRES_DB=polar_test \
             postgres:18.6-bookworm -c fsync=off -c synchronous_commit=off -c full_page_writes=off \
             -c autovacuum=off
-          docker run -d --name redis --network host redis:7.4-alpine \
+          docker run -d --name redis --network host redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe \
             redis-server --save "" --appendonly no
           for _ in $(seq 60); do
             docker exec postgres pg_isready -U polar >/dev/null 2>&1 \

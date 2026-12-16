@@ -77,12 +77,23 @@ const Row = ({
     subscription.pending_update?.catalog_migration_id === migrationId
       ? subscription.pending_update
       : null
+  const willRenew =
+    (subscription.status === 'active' || subscription.status === 'trialing') &&
+    !subscription.cancel_at_period_end &&
+    !subscription.ends_at
   return (
     <Line
       divided
       product={subscription.product.name}
       status={
-        pending ? (
+        pending && !willRenew ? (
+          <StatusLabel
+            shape="cross"
+            muted
+            label="Won't switch"
+            description="It ends before its renewal."
+          />
+        ) : pending ? (
           <StatusLabel
             shape="empty"
             tone="blue"

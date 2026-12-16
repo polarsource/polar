@@ -31,9 +31,13 @@ const subscription = (
 const product = (
   prices: Price[],
   benefits: Benefit[],
-  name = 'Pro',
 ): schemas['CustomerProduct'] =>
-  ({ id: 'pro-v2', name, prices, benefits }) as schemas['CustomerProduct']
+  ({
+    id: 'pro-v2',
+    name: 'Pro',
+    prices,
+    benefits,
+  }) as schemas['CustomerProduct']
 
 describe('getScheduledMigrationChange', () => {
   it('lists changed fixed and metered prices, keyed by meter name', () => {

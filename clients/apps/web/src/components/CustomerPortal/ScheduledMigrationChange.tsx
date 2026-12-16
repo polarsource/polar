@@ -9,8 +9,9 @@ import { PortalRow, PortalRows, PortalText } from './PortalPrimitives'
 
 type Price = schemas['ProductPrice']
 
+type Benefit = schemas['CustomerProduct']['benefits'][number]
+
 type PriceChange = {
-  key: string
   label: string
   from: Price | null
   to: Price | null
@@ -40,12 +41,7 @@ export const getScheduledMigrationChange = (
   const currentFixed = fixedPrice(subscription.prices)
   const nextFixed = fixedPrice(nextProduct.prices)
   if (fixedAmount(currentFixed) !== fixedAmount(nextFixed)) {
-    prices.push({
-      key: 'base',
-      label: 'Price',
-      from: currentFixed,
-      to: nextFixed,
-    })
+    prices.push({ label: 'Price', from: currentFixed, to: nextFixed })
   }
 
   const currentUsage = subscription.prices.filter(isMeteredPrice)
@@ -57,15 +53,13 @@ export const getScheduledMigrationChange = (
     const from = currentUsage.find((price) => price.meter.name === name) ?? null
     const to = nextUsage.find((price) => price.meter.name === name) ?? null
     if (from && to && rate(from) === rate(to)) continue
-    prices.push({ key: `meter-${name}`, label: name, from, to })
+    prices.push({ label: name, from, to })
   }
 
   const current = subscription.product.benefits
   const next = nextProduct.benefits
-  const isSameBenefit = (
-    a: (typeof current)[number],
-    b: (typeof current)[number],
-  ) => a.id === b.id || a.description === b.description
+  const isSameBenefit = (a: Benefit, b: Benefit) =>
+    a.id === b.id || a.description === b.description
 
   return {
     nextName:
@@ -82,7 +76,7 @@ const BenefitRows = ({
   tone,
 }: {
   label: string
-  benefits: schemas['CustomerProduct']['benefits']
+  benefits: Benefit[]
   tone: 'primary' | 'secondary'
 }) =>
   benefits.length === 0 ? null : (
@@ -148,7 +142,7 @@ export const MigrationChangeDetails = ({
       )}
       {change.prices.map((price) => (
         <PortalRow
-          key={price.key}
+          key={price.label}
           numeric
           label={price.label}
           value={

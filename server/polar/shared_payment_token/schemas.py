@@ -10,6 +10,8 @@ from polar.webhook.schemas import EndpointURL
 CALLBACK_URL_KEY = "polar_callback_url"
 CALLBACK_SECRET_KEY = "polar_callback_secret"
 
+CALLBACK_EVENT_NAME = "subscription.shared_payment_token_required"
+
 
 class SharedPaymentTokenCallback(Schema):
     """Where the agent that issued a shared payment token wants to be notified."""

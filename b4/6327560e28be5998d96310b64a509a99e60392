@@ -1,0 +1,20 @@
+server/polar/customer_meter/service.py
+  h_6aa6f5c50f181e 351,354-360,363-374,722-741,883-897,910-914
+server/tests/customer_meter/test_service.py
+  h_6aa6f5c50f181e 1996-2025,2148-2230
+server/tests/benefit/strategies/test_meter_credit.py
+  h_6aa6f5c50f181e 2,5,7-8,12-15,562-675
+server/polar/benefit/strategies/meter_credit/service.py
+  h_6aa6f5c50f181e 6-7,10,15,26-30,105-120,129,135-137,142-154,158-159
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b46327560e28be5998d96310b64a509a99e60392",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

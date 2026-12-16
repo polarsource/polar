@@ -1,0 +1,30 @@
+server/packages/sdk/src/polar_sdk/auth/providers.py
+  h_868de2c7aaf22e 1-73
+server/packages/sdk/src/polar_sdk/auth/__init__.py
+  h_868de2c7aaf22e 1-121
+sdk/CHANGELOG.md
+  s_d517ad0ca9c1f9::t_8688e681ac0df0 26
+  s_d517ad0ca9c1f9::t_0e702c52d4620f 15-25
+  h_868de2c7aaf22e 13-14,171-172
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0e2a597d6d9f234d4d44de354a9c3be44101f60f",
+  "prompts": {},
+  "humans": {
+    "h_868de2c7aaf22e": {
+      "author": "François Voron <me@fvoron.com>"
+    }
+  },
+  "sessions": {
+    "s_d517ad0ca9c1f9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27e0f-2f87-7cc1-a8e9-c1114330117f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

@@ -6,7 +6,11 @@ type Price = schemas['ProductPrice']
 type Benefit = schemas['CustomerProduct']['benefits'][number]
 
 const fixed = (amount: number): Price =>
-  ({ amount_type: 'fixed', price_amount: amount }) as Price
+  ({
+    amount_type: 'fixed',
+    price_amount: amount,
+    price_currency: 'usd',
+  }) as Price
 
 const metered = (
   meter: string,
@@ -15,6 +19,7 @@ const metered = (
 ): Price =>
   ({
     amount_type: 'metered_unit',
+    price_currency: 'usd',
     unit_amount: unitAmount,
     cap_amount: capAmount,
     meter: { id: `${meter}-${unitAmount}`, name: meter },
@@ -28,6 +33,7 @@ const subscription = (
   benefits: Benefit[],
 ): schemas['CustomerSubscription'] =>
   ({
+    currency: 'usd',
     prices,
     product: { id: 'pro-v1', name: 'Pro', benefits },
     pending_update: { product_id: 'pro-v2', catalog_migration_id: 'm-1' },
@@ -59,6 +65,7 @@ describe('getScheduledMigrationChange', () => {
       [
         product(
           [
+            { ...fixed(1000), price_currency: 'eur' } as Price,
             fixed(5900),
             metered('API calls', '0.15'),
             metered('Builds', '1'),
@@ -74,6 +81,7 @@ describe('getScheduledMigrationChange', () => {
       'API calls',
       'Storage',
     ])
+    expect(change.prices[0].to).toMatchObject({ price_amount: 5900 })
   })
 
   it('treats a benefit with a new ID but the same description as unchanged', () => {

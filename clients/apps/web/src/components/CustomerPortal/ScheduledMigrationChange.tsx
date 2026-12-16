@@ -41,15 +41,18 @@ export const getScheduledMigrationChange = (
     return { nextName: null, prices: [], added: [], removed: [] }
   }
 
+  const nextPrices = nextProduct.prices.filter(
+    (price) => price.price_currency === subscription.currency,
+  )
   const prices: PriceChange[] = []
   const currentFixed = fixedPrice(subscription.prices)
-  const nextFixed = fixedPrice(nextProduct.prices)
+  const nextFixed = fixedPrice(nextPrices)
   if (fixedAmount(currentFixed) !== fixedAmount(nextFixed)) {
     prices.push({ label: 'Price', from: currentFixed, to: nextFixed })
   }
 
   const currentUsage = subscription.prices.filter(isMeteredPrice)
-  const nextUsage = nextProduct.prices.filter(isMeteredPrice)
+  const nextUsage = nextPrices.filter(isMeteredPrice)
   const meterNames = new Set(
     [...currentUsage, ...nextUsage].map((price) => price.meter.name),
   )
@@ -63,7 +66,7 @@ export const getScheduledMigrationChange = (
   const current = subscription.product.benefits
   const next = nextProduct.benefits
   const isSameBenefit = (a: Benefit, b: Benefit) =>
-    a.id === b.id || a.description === b.description
+    a.id === b.id || (a.type === b.type && a.description === b.description)
 
   return {
     nextName:

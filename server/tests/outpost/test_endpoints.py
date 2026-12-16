@@ -706,7 +706,8 @@ class TestChanges:
             (str(customer.id), customer.external_id),
         }
         assert all(
-            (change["count"], change["sum"]) == (1, 10.0)
+            (change["count"], change["sum"], change["min"], change["max"])
+            == (0, 10.0, None, None)
             for change in changes["changes"]
         )
 
@@ -1313,7 +1314,12 @@ class TestRequests:
         for payload in payloads:
             assert payload["reducer_id"] == str(reducer.id)
             assert payload["cold_until"] == payload["version"]
-            assert (payload["count"], payload["sum"]) == (2, 15.0)
+            assert (
+                payload["count"],
+                payload["sum"],
+                payload["min"],
+                payload["max"],
+            ) == (0, 15.0, None, None)
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_meter_usage_unknown_customer(

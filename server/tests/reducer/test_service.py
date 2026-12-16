@@ -3383,18 +3383,14 @@ class TestFinalizeQuantity:
 
 @pytest.mark.anyio
 class TestResendBilledVersions:
-    @pytest.mark.parametrize("reducer_billing", [True, False])
     async def test_resends_the_snapshots_of_versioned_meters(
         self,
-        reducer_billing: bool,
         mocker: MockerFixture,
         save_fixture: SaveFixture,
         session: AsyncSession,
         organization: Organization,
         customer_external_id: Customer,
     ) -> None:
-        organization.feature_settings = {"reducer_billing_enabled": reducer_billing}
-        await save_fixture(organization)
         versions = [
             await create_meter(
                 save_fixture,
@@ -3435,16 +3431,12 @@ class TestResendBilledVersions:
             for call in enqueue_outpost_event.call_args_list
         }
         assert enqueue_outpost_event.call_count == len(sent)
-        assert sent == (
-            {
-                (reducer.id, customer_id, external_customer_id)
-                for reducer in reducers[:4]
-                for customer_id, external_customer_id in (
-                    (customer_external_id.id, None),
-                    (None, customer_external_id.external_id),
-                    (customer_external_id.id, customer_external_id.external_id),
-                )
-            }
-            if reducer_billing
-            else set()
-        )
+        assert sent == {
+            (reducer.id, customer_id, external_customer_id)
+            for reducer in reducers[:4]
+            for customer_id, external_customer_id in (
+                (customer_external_id.id, None),
+                (None, customer_external_id.external_id),
+                (customer_external_id.id, customer_external_id.external_id),
+            )
+        }

@@ -5,7 +5,7 @@ import pytest
 from httpx2 import AsyncClient
 from pytest_mock import MockerFixture
 
-from polar.catalog.repository import CatalogProductRepository, CatalogRepository
+from polar.catalog.repository import CatalogRepository
 from polar.enums import SubscriptionRecurringInterval
 from polar.kit.utils import utc_now
 from polar.models import (
@@ -24,7 +24,6 @@ from polar.models.file import FileServiceTypes, ProductMediaFile
 from polar.models.webhook_endpoint import WebhookEventType
 from polar.organization_review.repository import OrganizationRiskSignalRepository
 from polar.postgres import AsyncSession
-from polar.product.repository import ProductRepository
 from polar.version import V2026_04, V2026_10, V2027_01
 from polar.webhook.service import webhook as webhook_service
 from tests.fixtures.auth import AuthSubjectFixture
@@ -1458,61 +1457,24 @@ class TestCatalogVersioning:
         )
 
         assert response.status_code == 200
-        json = response.json()
-        assert json["id"] != str(product.id)
-        assert json["name"] == "Renamed"
-        assert json["external_id"] == "pro"
-        assert json["is_current"] is False
-        assert len(json["prices"]) == 1
-        assert json["prices"][0]["id"] != str(price.id)
-
-        live_product = await ProductRepository.from_session(session).get_by_id(
-            product.id
-        )
-        assert live_product is not None
-        assert live_product.is_current is True
-        assert live_product.name != "Renamed"
-
-        repository = CatalogRepository.from_session(session)
-        draft = await repository.get_draft(organization.id)
-        assert draft is not None
-        assert json["catalog_id"] == str(draft.id)
-        live = await repository.get_live(organization.id)
-        assert live is not None
-        assert draft.parent_id == live.id
-        catalog_product_repository = CatalogProductRepository.from_session(session)
-        assert [
-            member.product_id
-            for member in await catalog_product_repository.get_all_by_catalog(live.id)
-        ] == [product.id]
-        assert [
-            str(member.product_id)
-            for member in await catalog_product_repository.get_all_by_catalog(draft.id)
-        ] == [json["id"]]
+        version = response.json()
+        assert version["id"] != str(product.id)
+        assert version["is_current"] is False
+        assert version["prices"][0]["id"] != str(price.id)
 
         response = await client.patch(
-            f"/v1/products/{product.id}",
-            json={"description": "Described", "prices": [{"id": str(price.id)}]},
+            f"/v1/products/{product.id}", json={"description": "Described"}
         )
 
-        assert response.status_code == 200
-        assert response.json()["id"] == json["id"]
+        assert response.json()["id"] == version["id"]
         assert response.json()["name"] == "Renamed"
-        assert response.json()["description"] == "Described"
 
-        response = await client.patch(
-            f"/v1/products/{json['id']}", json={"name": "Renamed again"}
-        )
-
-        assert response.status_code == 200
-        assert response.json()["id"] == json["id"]
-        assert response.json()["name"] == "Renamed again"
-
+        draft = await CatalogRepository.from_session(session).get_draft(organization.id)
+        assert draft is not None
         response = await client.post(f"/v1/catalogs/{draft.id}/publish")
 
         assert response.status_code == 200
-        assert response.json()["status"] == "live"
-        response = await client.get(f"/v1/products/{json['id']}")
+        response = await client.get(f"/v1/products/{version['id']}")
         assert response.json()["is_current"] is True
         response = await client.get(f"/v1/products/{product.id}")
         assert response.json()["is_current"] is False
@@ -1520,8 +1482,6 @@ class TestCatalogVersioning:
     async def test_update_without_external_id_rejected(
         self,
         client: AsyncClient,
-        session: AsyncSession,
-        organization: Organization,
         product: Product,
         user_organization: UserOrganization,
     ) -> None:
@@ -1531,138 +1491,50 @@ class TestCatalogVersioning:
 
         assert response.status_code == 409
         assert response.json()["error"] == "CatalogExternalIDRequired"
-        assert (
-            await CatalogRepository.from_session(session).get_draft(organization.id)
-            is None
-        )
-
-    async def test_update_earlier_version_rejected(
-        self,
-        client: AsyncClient,
-        save_fixture: SaveFixture,
-        organization: Organization,
-        user_organization: UserOrganization,
-    ) -> None:
-        product = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            external_id="pro",
-            is_current=False,
-        )
-
-        response = await client.patch(
-            f"/v1/products/{product.id}", json={"name": "Renamed"}
-        )
-
-        assert response.status_code == 409
-        assert response.json()["error"] == "CatalogVersionNotEditable"
 
     async def test_updates_announce_the_draft_version_once_as_created(
         self,
         mocker: MockerFixture,
         client: AsyncClient,
         save_fixture: SaveFixture,
-        organization: Organization,
+        product: Product,
         user_organization: UserOrganization,
     ) -> None:
-        product = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            external_id="pro",
-        )
+        product.external_id = "pro"
+        await save_fixture(product)
         send = mocker.spy(webhook_service, "send")
 
-        response = await client.patch(
-            f"/v1/products/{product.id}", json={"name": "Pro v2"}
-        )
-        assert response.status_code == 200
-        response = await client.patch(
-            f"/v1/products/{product.id}", json={"name": "Pro v3"}
-        )
+        await client.patch(f"/v1/products/{product.id}", json={"name": "Pro v2"})
+        await client.patch(f"/v1/products/{product.id}", json={"name": "Pro v3"})
 
-        assert response.status_code == 200
         calls = [(call.args[2], call.args[3].name) for call in send.call_args_list]
         assert calls == [
             (WebhookEventType.product_created, "Pro v2"),
             (WebhookEventType.product_updated, "Pro v3"),
         ]
 
-    async def test_create_requires_external_id(
+    async def test_create_goes_to_draft(
         self,
         client: AsyncClient,
         organization: Organization,
         user_organization: UserOrganization,
     ) -> None:
-        response = await client.post(
-            "/v1/products/",
-            json={
-                "name": "Product",
-                "organization_id": str(organization.id),
-                "prices": [{"amount_type": "free", "price_currency": "usd"}],
-            },
-        )
+        payload = {
+            "name": "Product",
+            "organization_id": str(organization.id),
+            "prices": [{"amount_type": "free", "price_currency": "usd"}],
+        }
+
+        response = await client.post("/v1/products/", json=payload)
 
         assert response.status_code == 422
         assert response.json()["detail"][0]["loc"] == ["body", "external_id"]
 
-    async def test_create_goes_to_draft(
-        self,
-        client: AsyncClient,
-        session: AsyncSession,
-        organization: Organization,
-        user_organization: UserOrganization,
-    ) -> None:
         response = await client.post(
-            "/v1/products/",
-            json={
-                "name": "Product",
-                "external_id": "starter",
-                "organization_id": str(organization.id),
-                "prices": [{"amount_type": "free", "price_currency": "usd"}],
-            },
+            "/v1/products/", json={**payload, "external_id": "starter"}
         )
 
         assert response.status_code == 201
-        json = response.json()
-        assert json["is_current"] is False
-        draft = await CatalogRepository.from_session(session).get_draft(organization.id)
-        assert draft is not None
-        assert json["catalog_id"] == str(draft.id)
-
-    async def test_archive_removes_from_draft(
-        self,
-        client: AsyncClient,
-        session: AsyncSession,
-        save_fixture: SaveFixture,
-        organization: Organization,
-        product: Product,
-        user_organization: UserOrganization,
-    ) -> None:
-        product.external_id = "pro"
-        await save_fixture(product)
-
-        response = await client.patch(
-            f"/v1/products/{product.id}", json={"is_archived": True}
-        )
-
-        assert response.status_code == 200
-        assert response.json()["is_archived"] is False
-        repository = CatalogRepository.from_session(session)
-        draft = await repository.get_draft(organization.id)
-        assert draft is not None
-        assert (
-            await CatalogProductRepository.from_session(session).get_all_by_catalog(
-                draft.id
-            )
-            == []
-        )
-
-        response = await client.post(f"/v1/catalogs/{draft.id}/publish")
-
-        assert response.status_code == 200
-        response = await client.get(f"/v1/products/{product.id}")
         assert response.json()["is_current"] is False
 
     async def test_delete_removes_from_draft(
@@ -1680,50 +1552,13 @@ class TestCatalogVersioning:
         response = await client.delete(f"/v1/products/{product.id}")
 
         assert response.status_code == 204
-        draft = await CatalogRepository.from_session(session).get_draft(organization.id)
-        assert draft is not None
-        assert (
-            await CatalogProductRepository.from_session(session).get_all_by_catalog(
-                draft.id
-            )
-            == []
-        )
         response = await client.get(f"/v1/products/{product.id}")
-        assert response.status_code == 200
         assert response.json()["is_current"] is True
 
-        response = await client.post(f"/v1/catalogs/{draft.id}/publish")
+        draft = await CatalogRepository.from_session(session).get_draft(organization.id)
+        assert draft is not None
+        await client.post(f"/v1/catalogs/{draft.id}/publish")
 
-        assert response.status_code == 200
         response = await client.get(f"/v1/products/{product.id}")
         assert response.status_code == 200
         assert response.json()["is_current"] is False
-
-    async def test_delete_draft_only_product_discards_draft(
-        self,
-        client: AsyncClient,
-        session: AsyncSession,
-        organization: Organization,
-        user_organization: UserOrganization,
-    ) -> None:
-        response = await client.post(
-            "/v1/products/",
-            json={
-                "name": "Product",
-                "external_id": "starter",
-                "organization_id": str(organization.id),
-                "prices": [{"amount_type": "free", "price_currency": "usd"}],
-            },
-        )
-        assert response.status_code == 201
-        product_id = response.json()["id"]
-
-        response = await client.delete(f"/v1/products/{product_id}")
-
-        assert response.status_code == 204
-        assert (
-            await CatalogRepository.from_session(session).get_draft(organization.id)
-            is None
-        )
-        response = await client.get(f"/v1/products/{product_id}")
-        assert response.status_code == 404

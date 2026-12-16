@@ -6119,6 +6119,62 @@ class TestList:
             assert results[0].id == expected.id
 
     @pytest.mark.auth
+    async def test_catalog_migration_filter(
+        self,
+        auth_subject: AuthSubject[User],
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        user_organization: UserOrganization,
+        organization: Organization,
+        product: Product,
+        product_second: Product,
+        customer: Customer,
+    ) -> None:
+        catalog = Catalog(
+            organization=organization,
+            version_hash="a" * 64,
+            status=CatalogStatus.live,
+            published_at=utc_now(),
+        )
+        await save_fixture(catalog)
+        migration = CatalogMigration(organization=organization, catalog=catalog)
+        await save_fixture(migration)
+
+        async def schedule(
+            *, migrated: bool, applied: bool = False, deleted: bool = False
+        ) -> Subscription:
+            subscription = await create_active_subscription(
+                save_fixture, product=product, customer=customer
+            )
+            update, _ = generate_subscription_update(
+                subscription,
+                SubscriptionProrationBehavior.next_period,
+                product=product_second,
+            )
+            update.catalog_migration_id = migration.id if migrated else None
+            update.applied_at = utc_now() if applied else None
+            update.deleted_at = utc_now() if deleted else None
+            await save_fixture(update)
+            return subscription
+
+        pending = await schedule(migrated=True)
+        applied = await schedule(migrated=True, applied=True)
+        await schedule(migrated=True, deleted=True)
+        await schedule(migrated=False)
+
+        session.expunge_all()
+
+        results, count = await subscription_service.list(
+            session,
+            auth_subject,
+            catalog_migration_id=[migration.id],
+            pagination=PaginationParams(1, 10),
+        )
+
+        assert count == 2
+        assert {result.id for result in results} == {pending.id, applied.id}
+
+    @pytest.mark.auth
     async def test_metadata_filter(
         self,
         auth_subject: AuthSubject[Organization],

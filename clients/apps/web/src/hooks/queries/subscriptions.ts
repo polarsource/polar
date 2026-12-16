@@ -47,6 +47,34 @@ export const useSubscriptions = (
     enabled: !!organizationId,
   })
 
+export const useCatalogMigrationSubscriptions = (
+  organizationId: string,
+  catalogMigrationId: string,
+  page: number,
+  limit: number,
+) =>
+  useQuery({
+    queryKey: [
+      'subscriptions',
+      { organizationId, catalogMigrationId, page, limit },
+    ],
+    queryFn: () =>
+      unwrap(
+        api.GET('/v1/subscriptions/', {
+          params: {
+            query: {
+              organization_id: organizationId,
+              catalog_migration_id: catalogMigrationId,
+              page,
+              limit,
+            },
+          },
+        }),
+      ),
+    placeholderData: keepPreviousData,
+    retry: defaultRetry,
+  })
+
 export const useInfiniteSubscriptions = (
   organizationId: string,
   parameters?: Omit<

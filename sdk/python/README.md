@@ -263,6 +263,10 @@ meter read or a benefit check, the client queries the Polar API. Install the `ou
 
 The access token needs the `events:write`, `customer_meters:read` and `benefits:read` scopes.
 
+Outpost and `RedisEventQueue` need one Redis primary, version 6.2 or later. Redis Cluster isn't
+supported. Turn on AOF persistence and set `maxmemory-policy` to `noeviction`, so that a restart
+or a full Redis does not drop events Polar hasn't received.
+
 Call `await actor.warmup()` inside the client context to warm the customer's state
 across all configured Outpost reducers before reading a meter.
 

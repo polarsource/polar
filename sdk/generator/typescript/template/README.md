@@ -301,6 +301,10 @@ ones unless telemetry is off.
 
 The access token needs the `events:write`, `customer_meters:read` and `benefits:read` scopes.
 
+Outpost and `RedisEventQueue` need one Redis primary, version 6.2 or later. Redis Cluster isn't
+supported. Turn on AOF persistence and set `maxmemory-policy` to `noeviction`, so that a restart
+or a full Redis does not drop events Polar hasn't received.
+
 ```typescript
 import { outpost } from "@polar-sh/sdk/outpost";
 

@@ -1,6 +1,7 @@
 import asyncio
 import time
 
+import stripe as stripe_lib
 import structlog
 from fastapi import Depends, Header, HTTPException, Request
 from pydantic import ValidationError
@@ -59,11 +60,12 @@ async def real_time(
     try:
         async with asyncio.timeout(DECISION_TIMEOUT_SECONDS):
             decision = await real_time_service.decide_alert(session, data)
-    except TimeoutError:
+    except (TimeoutError, stripe_lib.StripeError) as e:
         log.warning(
-            "ChargebackStop alert decision timed out",
+            "ChargebackStop alert decision failed",
             request_id=event.id,
             alert_network_id=data.alert_network_id,
+            error=type(e).__name__,
         )
         raise HTTPException(503) from None
 

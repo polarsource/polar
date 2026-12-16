@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+import stripe as stripe_lib
 from httpx2 import AsyncClient, Response
 from pytest_mock import MockerFixture
 
@@ -248,6 +249,23 @@ class TestAlertDecision:
         )
 
         response = await post_real_time(alert_request())
+
+        assert response.status_code == 503
+
+    async def test_stripe_error_lets_chargeback_stop_fall_back(
+        self,
+        post_real_time: PostRealTime,
+        alert_request: AlertRequest,
+        mocker: MockerFixture,
+    ) -> None:
+        mocker.patch(
+            "polar.integrations.chargeback_stop.real_time.service.stripe_service.get_payment_intent",
+            side_effect=stripe_lib.APIConnectionError("unreachable"),
+        )
+
+        response = await post_real_time(
+            alert_request(integration_transaction_id="pi_unreachable")
+        )
 
         assert response.status_code == 503
 

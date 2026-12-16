@@ -239,7 +239,23 @@ polar meters quantities $METER_ID --external-customer-id user_123 \
   --start-timestamp 2026-11-01T00:00:00Z --end-timestamp 2026-12-01T00:00:00Z --interval day
 ```
 
-For a customer's current balance against their credits, read the [customer state](/integrate/customer-state) or `polar customer_meters list --external-customer-id user_123`.
+### Read a customer balance
+
+To check a customer's current usage and credits before you serve a request, call `meter()` from the SDK. In Python, it's only on `PolarAsync`:
+
+<CodeGroup>
+```typescript TypeScript
+const usage = await polar.actor({ external_customer_id: "user_123" }).meter({ meter_id: meter.id });
+```
+
+```python Python
+usage = await polar.actor(external_customer_id="user_123").meter(meter_id=meter.id)
+```
+</CodeGroup>
+
+The same call reads from your Redis instead of Polar's API if you enable [zero-latency metering](/features/usage-based-billing/zero-latency-metering).
+
+From the CLI: `polar customer_meters list --external-customer-id user_123`. For every meter at once, with subscriptions and benefits, read the [customer state](/integrate/customer-state).
 
 ## Edit a meter
 

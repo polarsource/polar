@@ -47174,9 +47174,9 @@ export interface components {
        */
       token_type_hint: ('access_token' | 'refresh_token') | null
       /** Client Id */
-      client_id: string
+      client_id?: string
       /** Client Secret */
-      client_secret: string
+      client_secret?: string
     }
     /** IntrospectTokenRequest */
     IntrospectTokenRequest: {

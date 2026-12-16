@@ -3273,8 +3273,8 @@ class TestOAuth2Revoke:
             },
         )
 
-        assert response.status_code == 401
-        assert response.json()["error"] == "invalid_client"
+        assert response.status_code == 400
+        assert response.json()["error"] == "invalid_grant"
         saved_token = sync_session.get(OAuth2Token, token.id)
         assert saved_token is not None
         assert saved_token.access_token_revoked_at == 0
@@ -3302,6 +3302,65 @@ class TestOAuth2Revoke:
 
         assert response.status_code == 401
         assert response.json()["error"] == "invalid_client"
+
+    async def test_public_client_token_with_client_id(
+        self,
+        save_fixture: SaveFixture,
+        sync_session: Session,
+        client: AsyncClient,
+        user: User,
+        public_oauth2_client: OAuth2Client,
+    ) -> None:
+        token = await create_oauth2_token(
+            save_fixture,
+            client=public_oauth2_client,
+            access_token="polar_at_u_123",
+            refresh_token="polar_rt_u_123",
+            scopes=["openid"],
+            user=user,
+        )
+
+        response = await client.post(
+            "/v1/oauth2/revoke",
+            data={
+                "client_id": public_oauth2_client.client_id,
+                "token": "polar_rt_u_123",
+            },
+        )
+
+        assert response.status_code == 200
+        saved_token = sync_session.get(OAuth2Token, token.id)
+        assert saved_token is not None
+        assert saved_token.access_token_revoked_at > 0
+        assert saved_token.refresh_token_revoked_at > 0
+
+    async def test_confidential_client_token_with_client_id_only(
+        self,
+        save_fixture: SaveFixture,
+        sync_session: Session,
+        client: AsyncClient,
+        user: User,
+        oauth2_client: OAuth2Client,
+    ) -> None:
+        token = await create_oauth2_token(
+            save_fixture,
+            client=oauth2_client,
+            access_token="polar_at_u_123",
+            refresh_token=None,
+            scopes=["openid"],
+            user=user,
+        )
+
+        response = await client.post(
+            "/v1/oauth2/revoke",
+            data={"client_id": oauth2_client.client_id, "token": "polar_at_u_123"},
+        )
+
+        assert response.status_code == 401
+        assert response.json()["error"] == "invalid_client"
+        saved_token = sync_session.get(OAuth2Token, token.id)
+        assert saved_token is not None
+        assert saved_token.access_token_revoked_at == 0
 
     @pytest.mark.parametrize(
         ("token", "status_code"),

@@ -61,69 +61,79 @@ export const OrganizationIdentityRow = ({
   })
 
   return (
-    <Box
-      flexDirection={{ base: 'column', sm: 'row' }}
-      alignItems={{ base: 'stretch', sm: 'center' }}
-      columnGap="l"
-      rowGap="l"
-      paddingHorizontal="xl"
-      paddingVertical="l"
-    >
-      <Box alignItems="center" columnGap="l" flexGrow={1} minWidth={0}>
-        <FormField
-          control={control}
-          name="avatar_url"
-          render={() => (
-            <div>
-              <div
-                {...getRootProps()}
-                className={twMerge(
-                  'relative',
-                  readOnly ? 'cursor-not-allowed' : 'cursor-pointer',
-                  isDragActive && 'opacity-50',
-                )}
-              >
-                <input {...getInputProps()} aria-label="Logo" />
-                <Avatar
-                  avatar_url={avatarURL ?? ''}
-                  name={organization.name ?? ''}
+    <>
+      <FormField
+        control={control}
+        name="avatar_url"
+        render={() => (
+          <Box
+            flexDirection="column"
+            rowGap="s"
+            paddingHorizontal="xl"
+            paddingVertical="l"
+          >
+            <Box
+              flexDirection={{ base: 'column', sm: 'row' }}
+              alignItems={{ base: 'stretch', sm: 'center' }}
+              columnGap="l"
+              rowGap="l"
+            >
+              <Box alignItems="center" columnGap="l" flexGrow={1} minWidth={0}>
+                <div
+                  {...getRootProps()}
                   className={twMerge(
-                    'h-12 w-12 transition-opacity',
-                    !readOnly && 'hover:opacity-75',
+                    'relative shrink-0',
+                    readOnly ? 'cursor-not-allowed' : 'cursor-pointer',
+                    isDragActive && 'opacity-50',
                   )}
-                />
-                {!readOnly && (
-                  <div className="absolute inset-0 flex items-center justify-center opacity-0 transition-opacity hover:opacity-100">
-                    <AddPhotoAlternateOutlined className="dark:text-polar-400 text-gray-600" />
-                  </div>
-                )}
-              </div>
-              <FormMessage className="mt-2 text-xs/snug" />
-            </div>
-          )}
-        />
+                >
+                  <input {...getInputProps()} aria-label="Logo" />
+                  <Avatar
+                    avatar_url={avatarURL ?? ''}
+                    name={organization.name ?? ''}
+                    className={twMerge(
+                      'h-12 w-12 transition-opacity',
+                      !readOnly && 'hover:opacity-75',
+                    )}
+                  />
+                  {!readOnly && (
+                    <div className="absolute inset-0 flex items-center justify-center opacity-0 transition-opacity hover:opacity-100">
+                      <AddPhotoAlternateOutlined className="dark:text-polar-400 text-gray-600" />
+                    </div>
+                  )}
+                </div>
 
-        <Box flexDirection="column" flexGrow={1} minWidth={0}>
-          <span className="truncate text-sm font-medium">
-            {organization.name}
-          </span>
-          <span className="dark:text-polar-500 truncate text-sm text-gray-500">
-            <ClickToCopy>{organization.slug}</ClickToCopy>
-          </span>
-        </Box>
-      </Box>
+                <Box flexDirection="column" flexGrow={1} minWidth={0}>
+                  <span className="truncate text-sm font-medium">
+                    {organization.name}
+                  </span>
+                  <span className="dark:text-polar-500 truncate text-sm text-gray-500">
+                    <ClickToCopy>{organization.slug}</ClickToCopy>
+                  </span>
+                </Box>
+              </Box>
 
-      {!readOnly && (
-        <Button type="button" variant="secondary" size="sm" onClick={show}>
-          Change name & slug
-        </Button>
-      )}
+              {!readOnly && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={show}
+                >
+                  Change name & slug
+                </Button>
+              )}
+            </Box>
+            <FormMessage className="text-xs/snug" />
+          </Box>
+        )}
+      />
 
       <ChangeOrganizationNameModal
         organization={organization}
         isShown={isShown}
         hide={hide}
       />
-    </Box>
+    </>
   )
 }

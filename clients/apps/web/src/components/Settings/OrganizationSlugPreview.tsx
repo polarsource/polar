@@ -26,9 +26,18 @@ export const SlugPreviewGrid = ({
   ]
 
   return (
-    <Grid templateColumns="auto 1fr" columnGap="xl" rowGap="s">
+    <Grid
+      templateColumns={{ base: '1fr', sm: 'auto 1fr' }}
+      columnGap="xl"
+      rowGap={{ base: 'm', sm: 's' }}
+    >
       {rows.map(({ label, value, monospace }) => (
-        <Box key={label} display="contents">
+        <Box
+          key={label}
+          display={{ base: 'flex', sm: 'contents' }}
+          flexDirection="column"
+          rowGap="xs"
+        >
           <Text variant="caption" color="muted">
             {label}
           </Text>

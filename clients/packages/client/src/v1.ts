@@ -34663,6 +34663,12 @@ export interface components {
        */
       config_as_code_enabled: boolean
       /**
+       * Catalog Versioning Enabled
+       * @description If changes to this organization's products, benefits and meters create new versions, published as catalogs. Config as code implies it.
+       * @default false
+       */
+      catalog_versioning_enabled: boolean
+      /**
        * Reducer Billing Enabled
        * @description If this organization's metered usage is billed from the reducer instead of the legacy billing entries.
        * @default false

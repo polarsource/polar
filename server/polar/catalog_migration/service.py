@@ -67,8 +67,10 @@ class CatalogMigrationService:
             session, auth_subject, permission=OrganizationPermission.sales_manage
         ):
             raise NotPermitted("You can't move this organization's subscriptions.")
-        if not organization.is_config_as_code_enabled:
-            raise NotPermitted("Config as code isn't enabled for this organization.")
+        if not organization.is_catalog_versioning_enabled:
+            raise NotPermitted(
+                "Catalog versioning isn't enabled for this organization."
+            )
         assert_reducer_billing(organization)
         if migration_create.dry_run:
             return await self.preview(
@@ -89,8 +91,10 @@ class CatalogMigrationService:
             session, auth_subject, permission=OrganizationPermission.sales_read
         ):
             raise NotPermitted("You can't read this organization's subscriptions.")
-        if not organization.is_config_as_code_enabled:
-            raise NotPermitted("Config as code isn't enabled for this organization.")
+        if not organization.is_catalog_versioning_enabled:
+            raise NotPermitted(
+                "Catalog versioning isn't enabled for this organization."
+            )
         return await self._count_outdated(session, organization)
 
     async def preview(

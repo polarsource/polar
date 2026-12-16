@@ -1338,7 +1338,7 @@ class OrderService:
                 customer.id,
                 options=product_repository.get_eager_options(),
             )
-            if organization.is_config_as_code_enabled
+            if organization.is_catalog_versioning_enabled
             else product
         )
         if resolved is None:

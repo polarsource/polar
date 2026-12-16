@@ -4,13 +4,13 @@ from uuid import uuid4
 from sqlalchemy.orm import undefer
 
 from polar.benefit.repository import BenefitRepository
+from polar.catalog.members import CatalogMembers
 from polar.catalog.repository import (
     CatalogBenefitRepository,
     CatalogCustomFieldRepository,
     CatalogMeterRepository,
     CatalogProductRepository,
 )
-from polar.catalog.service import CatalogMembers
 from polar.models import Catalog, Product
 from polar.postgres import AsyncSession
 from polar.product.repository import ProductRepository

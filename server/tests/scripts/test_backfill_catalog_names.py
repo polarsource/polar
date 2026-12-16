@@ -2,7 +2,7 @@ from datetime import timedelta
 
 import pytest
 
-from polar.catalog.service import catalog as catalog_service
+from polar.catalog.members import catalog_members as catalog_members_service
 from polar.kit.db.postgres import AsyncSession
 from polar.kit.utils import utc_now
 from polar.models import Catalog, Organization
@@ -58,7 +58,10 @@ class TestBackfillCatalogNames:
             "v4",
             "v1",
         ]
-        assert await catalog_service.get_default_name(session, organization) == "v5"
+        assert (
+            await catalog_members_service.get_default_name(session, organization)
+            == "v5"
+        )
         assert (
             await run_batched_update(
                 backfill_statement(), batch_size=1, sleep_seconds=0, session=session

@@ -33,6 +33,7 @@ from polar.authz.service import (
     get_accessible_org_ids,
 )
 from polar.billing_entry.repository import BillingEntryRepository
+from polar.catalog.members import catalog_members as catalog_members_service
 from polar.config import settings
 from polar.customer.repository import CustomerRepository
 from polar.declarative_config.guard import (
@@ -43,6 +44,7 @@ from polar.event.repository import EventRepository
 from polar.event.tinybird_repository import TinybirdEventRepository
 from polar.exceptions import PolarError, PolarRequestValidationError, ValidationError
 from polar.kit.concurrency import create_task_group
+from polar.kit.external_id import require_external_id
 from polar.kit.metadata import MetadataQuery, apply_metadata_clause, get_metadata_clause
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
@@ -249,6 +251,9 @@ class MeterService:
         )
         if organization.is_config_as_code_enabled:
             raise DeclarativeConfigManaged()
+        in_draft = organization.is_catalog_versioning_enabled
+        if in_draft:
+            require_external_id(meter_create.external_id)
 
         repository = MeterRepository.from_session(session)
         if (
@@ -268,7 +273,12 @@ class MeterService:
                 ]
             )
 
-        return await self.create_for_organization(session, organization, meter_create)
+        meter = await self.create_for_organization(
+            session, organization, meter_create, draft=in_draft
+        )
+        if in_draft:
+            await catalog_members_service.add_to_draft(session, organization, meter)
+        return meter
 
     async def create_for_organization(
         self,
@@ -344,9 +354,44 @@ class MeterService:
         await assert_resource_permission(
             session, auth_subject, meter, OrganizationPermission.products_manage
         )
+        draft_organization: Organization | None = None
+        versioning_enabled = False
         if not declarative_config:
-            await assert_catalog_editable(session, meter.organization_id)
+            organization = await assert_catalog_editable(session, meter.organization_id)
+            versioning_enabled = organization.is_catalog_versioning_enabled
+            if (
+                meter_update.is_archived is True
+                and await catalog_members_service.remove_from_draft(
+                    session, organization, meter
+                )
+            ):
+                return meter
+            meter, in_draft = await catalog_members_service.draft_version(
+                session, organization, meter
+            )
+            if in_draft:
+                draft_organization = organization
         repository = MeterRepository.from_session(session)
+
+        if (
+            versioning_enabled
+            and meter.external_id is not None
+            and meter_update.external_id is not MISSING
+            and meter_update.external_id != meter.external_id
+        ):
+            raise PolarRequestValidationError(
+                [
+                    {
+                        "type": "value_error",
+                        "loc": ("body", "external_id"),
+                        "msg": (
+                            "Meter external ID cannot be updated "
+                            "when catalog versioning is enabled."
+                        ),
+                        "input": meter_update.external_id,
+                    }
+                ]
+            )
 
         errors: list[ValidationError] = []
         if meter.last_billed_event is not None or await reducer_service.has_usage(
@@ -429,6 +474,10 @@ class MeterService:
         meter = await repository.update(meter, update_dict=update_dict)
         await reducer_service.sync_meter(session, meter)
         enqueue_job("reducer.invalidate_cache", meter.organization_id)
+        if draft_organization is not None:
+            await catalog_members_service.add_to_draft(
+                session, draft_organization, meter
+            )
         return meter
 
     async def archive(self, session: AsyncSession, meter: Meter) -> Meter:

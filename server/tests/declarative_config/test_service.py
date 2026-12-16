@@ -17,13 +17,15 @@ from polar.benefit.repository import BenefitRepository
 from polar.benefit.strategies.meter_credit.properties import (
     BenefitMeterCreditProperties,
 )
+from polar.catalog.members import catalog_members as catalog_members_service
+from polar.catalog.members import compute_version_hash
 from polar.catalog.repository import (
     CatalogBenefitRepository,
     CatalogMeterRepository,
     CatalogProductRepository,
     CatalogRepository,
 )
-from polar.catalog.service import CatalogReducerBillingRequired, compute_version_hash
+from polar.catalog.service import CatalogReducerBillingRequired
 from polar.catalog.service import catalog as catalog_service
 from polar.custom_field.repository import CustomFieldRepository
 from polar.declarative_config.schemas import (
@@ -2248,7 +2250,7 @@ class TestApply:
         draft = await catalogs.get_draft(organization.id)
         assert draft is not None
         [draft_field] = (
-            await catalog_service.get_catalog_custom_fields(
+            await catalog_members_service.get_catalog_custom_fields(
                 session, organization, draft
             )
         ).values()
@@ -2258,7 +2260,7 @@ class TestApply:
         )
 
         assert await catalogs.get_draft(organization.id) == draft
-        members = await catalog_service.get_catalog_custom_fields(
+        members = await catalog_members_service.get_catalog_custom_fields(
             session, organization, draft
         )
         assert (members["company"].id, members["company"].name) == (
@@ -6786,7 +6788,7 @@ class TestCatalogDrafts:
                 session
             ).get_all_by_catalog(draft.id)
         }
-        benefits = await catalog_service.get_catalog_benefits(
+        benefits = await catalog_members_service.get_catalog_benefits(
             session, organization, draft
         )
         return benefits, products
@@ -6969,7 +6971,9 @@ class TestCatalogDrafts:
     ) -> tuple[Meter, Product, ProductPriceMeteredUnit]:
         draft = await CatalogRepository.from_session(session).get_draft(organization.id)
         assert draft is not None
-        meters = await catalog_service.get_catalog_meters(session, organization, draft)
+        meters = await catalog_members_service.get_catalog_meters(
+            session, organization, draft
+        )
         _, products = await self._draft_members(session, organization)
         [price] = [
             p for p in products["pro"].prices if isinstance(p, ProductPriceMeteredUnit)
@@ -7190,7 +7194,7 @@ class TestCatalogDrafts:
 
         draft = await CatalogRepository.from_session(session).get_draft(organization.id)
         assert draft is not None
-        await catalog_service.discard_draft(session, draft)
+        await catalog_members_service.discard_draft(session, draft)
 
         await session.refresh(legacy)
         await session.refresh(drafted)
@@ -7694,7 +7698,9 @@ class TestCatalogWebhooks:
         )
         assert draft is not None
         new_beta = (
-            await catalog_service.get_catalog_benefits(session, organization, draft)
+            await catalog_members_service.get_catalog_benefits(
+                session, organization, draft
+            )
         )["beta"]
         [new_pro] = [
             member.product

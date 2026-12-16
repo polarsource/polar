@@ -622,11 +622,18 @@ class OrganizationRepository(
         return await self.get_all(statement)
 
     async def get_ids_with_feature(
-        self, organization_ids: set[UUID], feature: str
+        self, organization_ids: set[UUID], *features: str
     ) -> set[UUID]:
+        """The organizations with at least one of these features enabled."""
         statement = select(Organization.id).where(
             Organization.id.in_(organization_ids),
-            Organization.feature_settings[feature].as_boolean().is_(True),
+            or_(
+                false(),
+                *(
+                    Organization.feature_settings[feature].as_boolean().is_(True)
+                    for feature in features
+                ),
+            ),
         )
         result = await self.session.execute(statement)
         return set(result.scalars().all())

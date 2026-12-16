@@ -11,6 +11,7 @@ from polar.authz.service import (
     assert_resource_permission,
     get_accessible_org_ids,
 )
+from polar.catalog.members import catalog_members as catalog_members_service
 from polar.catalog.repository import CatalogRepository
 from polar.declarative_config.guard import (
     DeclarativeConfigManaged,
@@ -18,6 +19,7 @@ from polar.declarative_config.guard import (
 )
 from polar.exceptions import NotPermitted, PolarRequestValidationError
 from polar.kit.db.postgres import AsyncReadSession, AsyncSession
+from polar.kit.external_id import require_external_id
 from polar.kit.metadata import MetadataQuery, apply_metadata_clause
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
@@ -160,6 +162,9 @@ class BenefitService:
         )
         if not declarative_config and organization.is_config_as_code_enabled:
             raise DeclarativeConfigManaged()
+        in_draft = not declarative_config and organization.is_catalog_versioning_enabled
+        if in_draft:
+            require_external_id(create_schema.external_id)
 
         if (
             create_schema.type == BenefitType.slack_shared_channel
@@ -240,6 +245,7 @@ class BenefitService:
             is_tax_applicable=is_tax_applicable,
             properties=properties,
             visibility=visibility,
+            is_current=not in_draft,
             **create_schema.model_dump(
                 by_alias=True,
                 exclude={
@@ -254,7 +260,9 @@ class BenefitService:
         await session.flush()
         enqueue_outpost_event(organization.id, {"type": "configuration"})
 
-        if notify:
+        if in_draft:
+            await catalog_members_service.add_to_draft(session, organization, benefit)
+        elif notify:
             await webhook_service.send(
                 session, organization, WebhookEventType.benefit_created, benefit
             )
@@ -274,8 +282,12 @@ class BenefitService:
         await assert_resource_permission(
             session, auth_subject, benefit, OrganizationPermission.products_manage
         )
+        in_draft = False
         if not declarative_config:
             await assert_catalog_editable(session, benefit.organization_id)
+            benefit, in_draft = await catalog_members_service.draft_version(
+                session, benefit.organization, benefit
+            )
 
         if benefit_update.type != benefit.type:
             raise PolarRequestValidationError(
@@ -374,9 +386,14 @@ class BenefitService:
         )
         enqueue_outpost_event(benefit.organization_id, {"type": "configuration"})
 
-        await webhook_service.send(
-            session, benefit.organization, WebhookEventType.benefit_updated, benefit
-        )
+        if in_draft:
+            await catalog_members_service.add_to_draft(
+                session, benefit.organization, benefit
+            )
+        else:
+            await webhook_service.send(
+                session, benefit.organization, WebhookEventType.benefit_updated, benefit
+            )
 
         return benefit
 
@@ -393,6 +410,15 @@ class BenefitService:
 
         if not benefit.deletable:
             raise NotPermitted()
+
+        # The live version stays until the draft is published.
+        if (
+            await catalog_members_service.remove_from_draft(
+                session, benefit.organization, benefit
+            )
+            and benefit.is_current
+        ):
+            return benefit
 
         repository = BenefitRepository.from_session(session)
         await repository.soft_delete(benefit)

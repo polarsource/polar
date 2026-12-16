@@ -31,6 +31,7 @@ from polar.authz.service import (
     assert_organization_permission,
     assert_resource_permission,
 )
+from polar.catalog.members import catalog_members as catalog_members_service
 from polar.custom_field.sorting import CustomFieldSortProperty
 from polar.declarative_config.guard import assert_catalog_editable
 from polar.exceptions import PolarError, PolarRequestValidationError
@@ -140,6 +141,7 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
             OrganizationPermission.custom_fields_manage,
         )
         await assert_catalog_editable(session, organization.id)
+        in_draft = organization.is_catalog_versioning_enabled
 
         repository = CustomFieldRepository.from_session(session)
         existing_field = await repository.get_by_organization_and_slug(
@@ -162,8 +164,14 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
                 exclude={"organization_id"}, by_alias=True
             ),
             organization=organization,
+            is_current=not in_draft,
         )
         session.add(custom_field)
+        if in_draft:
+            await session.flush()
+            await catalog_members_service.add_to_draft(
+                session, organization, custom_field
+            )
 
         return custom_field
 
@@ -180,9 +188,32 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
             custom_field,
             OrganizationPermission.custom_fields_manage,
         )
-        await assert_catalog_editable(session, custom_field.organization_id)
+        organization = await assert_catalog_editable(
+            session, custom_field.organization_id
+        )
+        if (
+            organization.is_catalog_versioning_enabled
+            and custom_field_update.slug is not MISSING
+            and custom_field.slug != custom_field_update.slug
+        ):
+            raise PolarRequestValidationError(
+                [
+                    {
+                        "type": "value_error",
+                        "loc": ("body", "slug"),
+                        "msg": (
+                            "Custom field slug cannot be updated "
+                            "when catalog versioning is enabled."
+                        ),
+                        "input": custom_field_update.slug,
+                    }
+                ]
+            )
+        custom_field, in_draft = await catalog_members_service.draft_version(
+            session, organization, custom_field
+        )
         repository = CustomFieldRepository.from_session(session)
-        if not custom_field.is_current or (
+        if (not custom_field.is_current and not in_draft) or (
             custom_field_update.slug is not MISSING
             and custom_field.slug != custom_field_update.slug
             and await repository.has_versions(custom_field)
@@ -249,6 +280,10 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
                 await session.execute(update_statement)
 
         session.add(custom_field)
+        if in_draft:
+            await catalog_members_service.add_to_draft(
+                session, organization, custom_field
+            )
         return custom_field
 
     async def delete(
@@ -263,8 +298,17 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
             custom_field,
             OrganizationPermission.custom_fields_manage,
         )
-        await assert_catalog_editable(session, custom_field.organization_id)
-        if not custom_field.is_current:
+        organization = await assert_catalog_editable(
+            session, custom_field.organization_id
+        )
+        removed = await catalog_members_service.remove_from_draft(
+            session, organization, custom_field
+        )
+        # The live version stays until the draft is published.
+        if custom_field.is_current:
+            if removed:
+                return custom_field
+        elif not removed:
             raise CustomFieldVersionLocked()
         custom_field.set_deleted_at()
         session.add(custom_field)

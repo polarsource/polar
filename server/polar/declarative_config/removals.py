@@ -1,5 +1,5 @@
+from polar.catalog.members import catalog_members as catalog_members_service
 from polar.catalog.repository import CatalogProductRepository, CatalogRepository
-from polar.catalog.service import catalog as catalog_service
 from polar.models import Catalog, Organization
 from polar.postgres import AsyncReadSession
 from polar.product.repository import ProductRepository
@@ -36,7 +36,7 @@ async def products(
         catalog = await CatalogRepository.from_session(session).get_live(
             organization.id
         )
-        _, entries = await catalog_service.get_live_entries(
+        _, entries = await catalog_members_service.get_live_entries(
             session, organization, catalog
         )
         external_ids = set(entries.products)
@@ -109,7 +109,7 @@ async def benefits(
         catalog = await CatalogRepository.from_session(session).get_live(
             organization.id
         )
-    live_benefits = await catalog_service.get_catalog_benefits(
+    live_benefits = await catalog_members_service.get_catalog_benefits(
         session, organization, catalog
     )
     listed = {benefit.external_id for benefit in config.benefits}
@@ -157,7 +157,7 @@ async def meters(
         catalog = await CatalogRepository.from_session(session).get_live(
             organization.id
         )
-    live_meters = await catalog_service.get_catalog_meters(
+    live_meters = await catalog_members_service.get_catalog_meters(
         session, organization, catalog
     )
     listed = {meter.external_id for meter in config.meters}
@@ -203,7 +203,7 @@ async def custom_fields(
         catalog = await CatalogRepository.from_session(session).get_live(
             organization.id
         )
-    live_custom_fields = await catalog_service.get_catalog_custom_fields(
+    live_custom_fields = await catalog_members_service.get_catalog_custom_fields(
         session, organization, catalog
     )
     listed = {custom_field.slug for custom_field in config.custom_fields}

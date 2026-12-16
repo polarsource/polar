@@ -10,9 +10,9 @@ from polar.benefit.repository import BenefitRepository
 from polar.benefit.strategies.meter_credit.properties import (
     BenefitMeterCreditProperties,
 )
+from polar.catalog.members import CatalogEntries
+from polar.catalog.members import catalog_members as catalog_members_service
 from polar.catalog.repository import CatalogRepository
-from polar.catalog.service import CatalogEntries
-from polar.catalog.service import catalog as catalog_service
 from polar.models import Catalog, Organization
 from polar.postgres import AsyncReadSession
 from polar.product.repository import ProductRepository
@@ -128,7 +128,9 @@ async def cascade_meter_changes(
                 organization.id
             )
         for external_id, meter in (
-            await catalog_service.get_catalog_meters(session, organization, catalog)
+            await catalog_members_service.get_catalog_meters(
+                session, organization, catalog
+            )
         ).items():
             if external_id in removed_meters:
                 affected[meter.id] = (
@@ -235,7 +237,9 @@ async def cascade_benefit_changes(
     if removed_benefits:
         live = await CatalogRepository.from_session(session).get_live(organization.id)
         for external_id, benefit in (
-            await catalog_service.get_catalog_benefits(session, organization, live)
+            await catalog_members_service.get_catalog_benefits(
+                session, organization, live
+            )
         ).items():
             if external_id in removed_benefits:
                 affected[benefit.id] = (
@@ -327,7 +331,7 @@ async def cascade_custom_field_changes(
                 organization.id
             )
         for slug, custom_field in (
-            await catalog_service.get_catalog_custom_fields(
+            await catalog_members_service.get_catalog_custom_fields(
                 session, organization, catalog
             )
         ).items():

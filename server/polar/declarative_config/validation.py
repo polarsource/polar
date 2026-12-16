@@ -20,11 +20,12 @@ from polar.benefit.strategies.meter_credit.properties import (
 from polar.benefit.strategies.slack_shared_channel.schemas import (
     BenefitSlackSharedChannelProperties,
 )
+from polar.catalog.members import CatalogMembers
+from polar.catalog.members import catalog_members as catalog_members_service
 from polar.catalog.repository import (
     CatalogBenefitRepository,
     CatalogProductRepository,
 )
-from polar.catalog.service import CatalogMembers
 from polar.catalog.service import catalog as catalog_service
 from polar.custom_field.repository import CustomFieldRepository
 from polar.enums import SubscriptionProrationBehavior
@@ -764,11 +765,15 @@ async def diff_meters(
 ) -> list[MeterChange]:
     external_ids = {config.external_id for config in meter_configs}
     existing_meters: dict[str | None, Meter]
-    if catalog is not None and await catalog_service.lists_meters(session, catalog):
+    if catalog is not None and await catalog_members_service.lists_meters(
+        session, catalog
+    ):
         existing_meters = {
             external_id: meter
             for external_id, meter in (
-                await catalog_service.get_catalog_meters(session, organization, catalog)
+                await catalog_members_service.get_catalog_meters(
+                    session, organization, catalog
+                )
             ).items()
             if external_id in external_ids
         }
@@ -886,7 +891,9 @@ async def diff_benefits(
     repository = BenefitRepository.from_session(session)
     catalog_benefit_repository = CatalogBenefitRepository.from_session(session)
     external_ids = [config.external_id for config in benefit_configs]
-    if catalog is not None and await catalog_service.lists_benefits(session, catalog):
+    if catalog is not None and await catalog_members_service.lists_benefits(
+        session, catalog
+    ):
         benefits = await catalog_benefit_repository.get_benefits_by_external_ids(
             catalog.id, external_ids, options=repository.get_eager_options()
         )
@@ -1276,13 +1283,13 @@ async def diff_custom_fields(
 ) -> list[CustomFieldChange]:
     slugs = [config.slug for config in custom_field_configs]
     existing_fields: dict[str, CustomField]
-    if catalog is not None and await catalog_service.lists_custom_fields(
+    if catalog is not None and await catalog_members_service.lists_custom_fields(
         session, catalog
     ):
         existing_fields = {
             slug: custom_field
             for slug, custom_field in (
-                await catalog_service.get_catalog_custom_fields(
+                await catalog_members_service.get_catalog_custom_fields(
                     session, organization, catalog
                 )
             ).items()

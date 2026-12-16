@@ -17,12 +17,10 @@ from polar.authz.service import (
 from polar.benefit.grant.repository import BenefitGrantRepository
 from polar.benefit.repository import BenefitRepository
 from polar.benefit.service import benefit as benefit_service
+from polar.catalog.members import CatalogMembers, CatalogRemovals
+from polar.catalog.members import catalog_members as catalog_members_service
 from polar.catalog.repository import CatalogRepository
-from polar.catalog.service import (
-    CatalogMembers,
-    CatalogRemovals,
-    assert_reducer_billing,
-)
+from polar.catalog.service import assert_reducer_billing
 from polar.catalog.service import catalog as catalog_service
 from polar.custom_field.repository import CustomFieldRepository
 from polar.exceptions import PolarError, PolarRequestValidationError
@@ -356,7 +354,7 @@ class DeclarativeConfigService:
         if not organization.is_config_as_code_enabled:
             await self._set_enabled(session, organization, True)
         # The catalog as it is now is the version disabling reverts to.
-        await catalog_service.get_or_create_live(session, organization)
+        await catalog_members_service.get_or_create_live(session, organization)
 
     async def disable(
         self,
@@ -376,7 +374,7 @@ class DeclarativeConfigService:
             raise ConfigCatalogPublished()
         draft = await repository.get_draft(organization.id)
         if draft is not None:
-            await catalog_service.discard_draft(session, draft)
+            await catalog_members_service.discard_draft(session, draft)
         live = await repository.get_live(organization.id)
         if live is not None:
             await repository.delete(live)
@@ -528,7 +526,7 @@ class DeclarativeConfigService:
 
         removed_external_ids = _removed_external_ids(removed)
         if draft is not None and publish:
-            await catalog_service.discard_draft(session, draft)
+            await catalog_members_service.discard_draft(session, draft)
         draft_rows = (
             await drafts.rows(session, draft, changes)
             if draft is not None and not publish
@@ -549,13 +547,13 @@ class DeclarativeConfigService:
         )
         if limit_issues:
             raise ConfigInvalid(limit_issues)
-        live = await catalog_service.get_or_create_live(session, organization)
+        live = await catalog_members_service.get_or_create_live(session, organization)
         settings_update = (
             {}
             if changes.settings is None
             else changes.settings.organization_update_dict
         )
-        _, version_hash = await catalog_service.get_next_version_hash(
+        _, version_hash = await catalog_members_service.get_next_version_hash(
             session,
             organization,
             live,
@@ -635,7 +633,7 @@ class DeclarativeConfigService:
                     name=config.catalog_name,
                 )
                 if publish
-                else await catalog_service.save_draft(
+                else await catalog_members_service.save_draft(
                     session,
                     organization,
                     live,
@@ -656,7 +654,7 @@ class DeclarativeConfigService:
             & config.model_fields_set
         ):
             # The config describes the catalog and matches live: no draft left.
-            await catalog_service.discard_draft(session, draft)
+            await catalog_members_service.discard_draft(session, draft)
 
         if (
             publish
@@ -757,7 +755,7 @@ class DeclarativeConfigService:
         catalog_before, catalog_after = (
             (None, None)
             if archived_base is not None
-            else await catalog_service.get_next_version_hash(
+            else await catalog_members_service.get_next_version_hash(
                 session,
                 organization,
                 base,
@@ -773,7 +771,7 @@ class DeclarativeConfigService:
                 before=None if base is None else ConfigCatalog.model_validate(base),
                 name=config.catalog_name
                 if config.catalog_name is not None
-                else await catalog_service.get_default_name(
+                else await catalog_members_service.get_default_name(
                     session,
                     organization,
                     after_baseline=base is None and catalog_before is not None,

@@ -22,13 +22,12 @@ const migration = (
   ...overrides,
 })
 
-const preview = (subscriptions_count: number, customers_count = 0) => ({
-  subscriptions_count,
-  scheduled_subscriptions_count: 0,
-  canceling_subscriptions_count: 0,
-  changing_subscriptions_count: 0,
-  customers_count,
-  items: [],
+const preview = (switch_at_renewal: number, move_credits = 0) => ({
+  switch_at_renewal,
+  move_credits,
+  already_switching: 0,
+  canceling: 0,
+  changing: 0,
 })
 
 describe('catalogMigrationView', () => {

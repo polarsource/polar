@@ -254,7 +254,7 @@ export const useLatestCatalogMigration = (organizationId: string) =>
       state.data?.status === 'running' ? 2000 : false,
   })
 
-export const useOutdatedCatalogSummary = (
+export const useOutdatedCatalogCounts = (
   organizationId: string,
   enabled: boolean,
 ) =>
@@ -263,9 +263,10 @@ export const useOutdatedCatalogSummary = (
     queryFn: () =>
       unwrap(
         api.GET('/v1/catalogs/outdated', {
-          params: { query: { organization_id: organizationId } },
+          params: { query: { organization_id: organizationId, limit: 1 } },
         }),
       ),
+    select: (data) => data.counts,
     retry: defaultRetry,
     staleTime: 0,
     enabled,

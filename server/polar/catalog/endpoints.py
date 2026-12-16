@@ -6,8 +6,8 @@ from pydantic import UUID4
 
 from polar.catalog.publish import catalog_publish as catalog_publish_service
 from polar.catalog_migration.schemas import (
+    CatalogOutdatedList,
     CatalogOutdatedParams,
-    CatalogOutdatedSummary,
 )
 from polar.catalog_migration.service import NoLiveCatalog
 from polar.catalog_migration.service import (
@@ -97,8 +97,8 @@ async def list_removed(
 
 @router.get(
     "/outdated",
-    summary="Get Outdated Catalog Summary",
-    response_model=CatalogOutdatedSummary,
+    summary="List Outdated Subscriptions and Customers",
+    response_model=CatalogOutdatedList,
     responses={
         403: {
             "description": (
@@ -113,15 +113,19 @@ async def list_removed(
         },
     },
 )
-async def get_outdated(
+async def list_outdated(
     params: Annotated[CatalogOutdatedParams, Query()],
     auth_subject: auth.CatalogRead,
+    pagination: PaginationParamsQuery,
     session: AsyncReadSession = Depends(get_db_read_session),
-) -> CatalogOutdatedSummary:
-    """Count the customers still on older versions of the live catalog's
-    products and meters, and what a migration started now would do with them.
-    To count for some customers only, create a migration with `dry_run`."""
-    return await catalog_migration_service.get_outdated(session, auth_subject, params)
+) -> CatalogOutdatedList:
+    """List the subscriptions and customers still on older versions of the live
+    catalog's products and meters, by what a migration started now would do with
+    them, with the counts for each outcome. To count for some customers only,
+    create a migration with `dry_run`."""
+    return await catalog_migration_service.list_outdated(
+        session, auth_subject, params, pagination
+    )
 
 
 CatalogNotFoundResponse = {

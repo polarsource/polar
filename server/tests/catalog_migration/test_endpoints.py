@@ -294,22 +294,21 @@ class TestOutdated:
 
         assert response.status_code == 200
         json = response.json()
-        assert {key: value for key, value in json.items() if key != "items"} == {
-            "subscriptions_count": 1,
-            "scheduled_subscriptions_count": 0,
-            "canceling_subscriptions_count": 0,
-            "changing_subscriptions_count": 0,
-            "customers_count": 0,
+        assert json["counts"] == {
+            "switch_at_renewal": 1,
+            "move_credits": 0,
+            "already_switching": 0,
+            "canceling": 0,
+            "changing": 0,
         }
+        assert json["pagination"]["total_count"] == 1
         [item] = json["items"]
-        assert item["resource"] == "product"
-        assert item["external_id"] == "pro"
-        assert item["subscriptions_count"] == 1
-        assert item["customers_count"] == 0
+        assert item["outcome"] == "switch_at_renewal"
+        assert item["customer"]["id"] == item["subscription"]["customer"]["id"]
 
     @pytest.mark.auth
     @pytest.mark.usefixtures("user_organization", "subscription_on_archived_version")
-    async def test_row_per_product(
+    async def test_by_outcome(
         self,
         client: AsyncClient,
         save_fixture: SaveFixture,
@@ -320,7 +319,6 @@ class TestOutdated:
             save_fixture,
             organization=organization,
             recurring_interval=SubscriptionRecurringInterval.month,
-            name="Basic",
             external_id="basic",
             is_current=False,
         )
@@ -328,33 +326,72 @@ class TestOutdated:
             save_fixture,
             organization=organization,
             recurring_interval=SubscriptionRecurringInterval.month,
-            name="Basic",
             external_id="basic",
         )
-        for cancel_at_period_end in (False, True):
-            await create_active_subscription(
-                save_fixture,
-                product=archived,
-                customer=customer,
-                cancel_at_period_end=cancel_at_period_end,
+        other = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            external_id="team",
+        )
+        canceling = await create_active_subscription(
+            save_fixture, product=archived, customer=customer, cancel_at_period_end=True
+        )
+        updated = {}
+        for product in (live, live, other):
+            subscription = await create_active_subscription(
+                save_fixture, product=archived, customer=customer
             )
+            await save_fixture(
+                SubscriptionUpdate(
+                    subscription=subscription,
+                    product=product,
+                    applies_at=subscription.current_period_end,
+                    proration_behavior=SubscriptionProrationBehavior.next_period,
+                )
+            )
+            updated.setdefault(product.id, []).append(str(subscription.id))
 
         response = await client.get(
             "/v1/catalogs/outdated", params={"organization_id": str(organization.id)}
         )
 
         assert response.status_code == 200
+        assert response.json()["counts"] == {
+            "switch_at_renewal": 1,
+            "move_credits": 0,
+            "already_switching": 2,
+            "canceling": 1,
+            "changing": 1,
+        }
+        for outcome, expected in (
+            ("canceling", [str(canceling.id)]),
+            ("already_switching", updated[live.id]),
+            ("changing", updated[other.id]),
+        ):
+            response = await client.get(
+                "/v1/catalogs/outdated",
+                params={"organization_id": str(organization.id), "outcome": outcome},
+            )
+            json = response.json()
+            assert sorted(item["subscription"]["id"] for item in json["items"]) == (
+                sorted(expected)
+            )
+            assert {item["outcome"] for item in json["items"]} == {outcome}
+            assert json["pagination"]["total_count"] == len(expected)
+
+        response = await client.get(
+            "/v1/catalogs/outdated",
+            params={
+                "organization_id": str(organization.id),
+                "outcome": "already_switching",
+                "limit": 1,
+                "page": 2,
+            },
+        )
         json = response.json()
-        assert json["subscriptions_count"] == 2
-        assert json["canceling_subscriptions_count"] == 1
-        basic, pro = json["items"]
-        assert basic["external_id"] == "basic"
-        assert basic["live_item_id"] == str(live.id)
-        assert basic["subscriptions_count"] == 1
-        assert basic["canceling_subscriptions_count"] == 1
-        assert pro["external_id"] == "pro"
-        assert pro["subscriptions_count"] == 1
-        assert pro["canceling_subscriptions_count"] == 0
+        assert len(json["items"]) == 1
+        assert json["pagination"] == {"total_count": 2, "max_page": 2}
 
     @pytest.mark.auth
     @pytest.mark.usefixtures("user_organization", "subscription_on_archived_version")
@@ -374,7 +411,7 @@ class TestOutdated:
         )
 
         assert response.status_code == 200
-        assert response.json()["subscriptions_count"] == 1
+        assert response.json()["counts"]["switch_at_renewal"] == 1
 
     @pytest.mark.auth
     @pytest.mark.usefixtures("user_organization")
@@ -446,16 +483,16 @@ class TestOutdated:
 
         response = await client.get(
             "/v1/catalogs/outdated",
-            params={"organization_id": str(organization.id)},
+            params={"organization_id": str(organization.id), "outcome": "move_credits"},
         )
 
         assert response.status_code == 200
         json = response.json()
-        assert json["customers_count"] == 1
-        [item] = [item for item in json["items"] if item["resource"] == "meter"]
-        assert item["external_id"] == "tokens"
-        assert item["customers_count"] == 1
-        assert item["subscriptions_count"] == 0
+        assert json["counts"]["move_credits"] == 1
+        [item] = json["items"]
+        assert item["outcome"] == "move_credits"
+        assert item["customer"]["id"] == str(with_credits.id)
+        assert item["subscription"] is None
 
     @pytest.mark.auth
     async def test_not_member(

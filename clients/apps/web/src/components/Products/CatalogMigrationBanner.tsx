@@ -3,7 +3,7 @@ import { useModal } from '@/components/Modal/useModal'
 import { toast } from '@/components/Toast/use-toast'
 import { useHasPermission } from '@/hooks/permissions'
 import {
-  useOutdatedCatalogSummary,
+  useOutdatedCatalogCounts,
   useLatestCatalogMigration,
   useStartCatalogMigration,
 } from '@/hooks/queries/catalogs'
@@ -78,7 +78,10 @@ export const CatalogMigrationStatus = ({
     case 'none':
       return null
     case 'idle': {
-      const { subscriptions_count, customers_count } = view.preview
+      const {
+        switch_at_renewal: subscriptions_count,
+        move_credits: customers_count,
+      } = view.preview
       return (
         <IdleBanner
           title={
@@ -196,26 +199,26 @@ export const CatalogMigrationStatus = ({
 const CatalogMigrationPreview = ({
   preview,
 }: {
-  preview: schemas['CatalogOutdatedSummary']
+  preview: schemas['CatalogOutdatedCounts']
 }) => {
   const migrating = [
-    preview.subscriptions_count > 0 && {
+    preview.switch_at_renewal > 0 && {
       label: 'Next renewal',
-      value: `${subscriptions(preview.subscriptions_count)} will switch on ${preview.subscriptions_count === 1 ? 'its' : 'their'} next cycle`,
+      value: `${subscriptions(preview.switch_at_renewal)} will switch on ${preview.switch_at_renewal === 1 ? 'its' : 'their'} next cycle`,
     },
-    preview.customers_count > 0 && {
+    preview.move_credits > 0 && {
       label: 'Immediately',
-      value: `${customers(preview.customers_count)} with a meter balance not tied to a subscription`,
+      value: `${customers(preview.move_credits)} with a meter balance not tied to a subscription`,
     },
   ].filter((row) => row !== false)
   const notMigrating = [
-    preview.canceling_subscriptions_count > 0 && {
+    preview.canceling > 0 && {
       label: 'Canceling',
-      value: `${subscriptions(preview.canceling_subscriptions_count)} canceling at period end`,
+      value: `${subscriptions(preview.canceling)} canceling at period end`,
     },
-    preview.changing_subscriptions_count > 0 && {
+    preview.changing > 0 && {
       label: 'Scheduled changes',
-      value: `${subscriptions(preview.changing_subscriptions_count)} with scheduled changes`,
+      value: `${subscriptions(preview.changing)} with scheduled changes`,
     },
   ].filter((row) => row !== false)
   const groups = [
@@ -241,7 +244,7 @@ const CatalogMigrationPreview = ({
           </Fragment>
         ))}
       </Grid>
-      {preview.subscriptions_count > 0 ? (
+      {preview.switch_at_renewal > 0 ? (
         <Alert title="Customers aren't emailed, so let them know first if their price changes." />
       ) : null}
     </Box>
@@ -257,7 +260,7 @@ export const CatalogMigrationBanner = ({
   const canMigrate = useHasPermission(organization.id, 'sales:manage')
   const { data: latest } = useLatestCatalogMigration(organization.id)
   const running = latest?.status === 'running'
-  const { data: preview } = useOutdatedCatalogSummary(
+  const { data: preview } = useOutdatedCatalogCounts(
     organization.id,
     canMigrate && latest !== undefined && !running,
   )

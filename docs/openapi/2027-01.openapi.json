@@ -16949,16 +16949,6 @@
               "title": "Customer Aggregation Function"
             },
             "description": "If set, will first compute the quantities per customer before aggregating them using the given function. If not set, the quantities will be aggregated across all events."
-          },
-          {
-            "name": "metadata",
-            "in": "query",
-            "required": false,
-            "style": "deepObject",
-            "schema": {
-              "$ref": "#/components/schemas/MetadataQuery"
-            },
-            "description": "Filter by metadata key-value pairs. It uses the `deepObject` style, e.g. `?metadata[key]=value`."
           }
         ],
         "responses": {

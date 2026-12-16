@@ -33,32 +33,6 @@ CLI keeps it and tells you how to replace it with `--new-session`.
 After signing in, the CLI lists every organization you can access across the
 environments you are signed in to and asks which one to make active.
 
-## Use your CLI login for workload identity federation
-
-Run `polar auth identity --sandbox` to see the environment, issuer, audience and
-subject for your federation policy. The subject (`sub`) is your Polar user ID as
-a UUID without a prefix. You can share these values with the person setting up the
-policy. This command doesn't issue a token.
-
-Both identity commands require exactly one of `--sandbox` or `--production`.
-They use only the saved login for that environment and ignore `POLAR_ACCESS_TOKEN`.
-You don't need to select an organization or platform.
-
-### Token contract for the TypeScript and Python SDKs
-
-For each token exchange, run `polar auth identity-token --sandbox` or
-`polar auth identity-token --production` as a subprocess. Capture stdout privately.
-The CLI never prompts or opens a browser and refreshes the saved session when needed.
-
-- On success, stdout contains a fresh signed ID token followed by one newline.
-  Remove the newline and pass the JWT unchanged to the exchange. Its `type` claim
-  is `user_identity_assertion`. It expires after five minutes and can be used once.
-  Don't log, store or reuse it. OAuth access and refresh tokens stay in the CLI.
-- On failure, the CLI exits with a nonzero status and writes instructions to stderr.
-  If your session is missing, expired or lacks `identity_tokens:write`, unset
-  `POLAR_ACCESS_TOKEN` and run `polar auth login --sandbox --new-session` or
-  `polar auth login --production --new-session` in your terminal.
-
 ## The active organization
 
 Commands that act on an organization, such as `polar webhook listen`, use the active

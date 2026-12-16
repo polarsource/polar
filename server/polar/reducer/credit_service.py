@@ -4,21 +4,15 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-import structlog
-
 from polar.event.repository import EventRepository
 from polar.kit.db.postgres import AsyncReadSession
-from polar.logging import Logger
 from polar.models import Customer, Event
 from polar.models.reducer import ReducerKind
-from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncSession
 
 from . import buckets
 from .bucket_repository import ReducerBucketRepository, Totals
 from .repository import ReducerRepository
-
-log: Logger = structlog.get_logger()
 
 
 class CreditReducerService:
@@ -44,27 +38,13 @@ class CreditReducerService:
         at: datetime,
     ) -> None:
         """Seals the customer's credits before `at` right away: unlike usage, they
-        are all in Postgres already. Raises on failure when the organization bills
-        from the reducers so `sealed_at IS NULL` stays authoritative."""
-        try:
-            async with session.begin_nested():
-                reducer = await ReducerRepository.from_session(
-                    session
-                ).get_by_meter_and_kind(meter_id, ReducerKind.credit)
-                if reducer is None:
-                    return
-                await buckets.seal_buckets(session, [reducer], customer, until=at)
-        except Exception:
-            if await OrganizationRepository.from_session(session).get_ids_with_feature(
-                {customer.organization_id}, "reducer_billing_enabled"
-            ):
-                raise
-            log.exception(
-                "Failed to seal credit reducer buckets",
-                customer_id=customer.id,
-                meter_id=meter_id,
-                at=at.isoformat(),
-            )
+        are all in Postgres already."""
+        reducer = await ReducerRepository.from_session(session).get_by_meter_and_kind(
+            meter_id, ReducerKind.credit
+        )
+        if reducer is None:
+            return
+        await buckets.seal_buckets(session, [reducer], customer, until=at)
 
     async def sync(
         self, session: AsyncSession, customer: Customer, meter_id: UUID

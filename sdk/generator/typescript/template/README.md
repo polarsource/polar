@@ -82,6 +82,7 @@ Import the provider you use and install its optional dependency.
 
 | Provider | Import from | Installation |
 | --- | --- | --- |
+| `polarCLI()` | `@polar-sh/sdk/auth/polar-cli` | [Install the Polar CLI](https://polar.sh/docs/integrate/cli/introduction) |
 | `githubActions()` | `@polar-sh/sdk/auth/github-actions` | Included in `@polar-sh/sdk` |
 | `aws()` | `@polar-sh/sdk/auth/aws` | `pnpm add @aws-sdk/client-sts` |
 | `gcp()` | `@polar-sh/sdk/auth/gcp` | `pnpm add google-auth-library` |

@@ -7,7 +7,9 @@ import {
   readText,
 } from "../base";
 
-export type IdentityTokenProvider = (audience: string) => string | Promise<string>;
+export type IdentityTokenProvider = ((audience: string) => string | Promise<string>) & {
+  readonly requiresApiAudience?: boolean;
+};
 
 export type WorkloadIdentityOptions = {
   provider: IdentityTokenProvider;
@@ -52,6 +54,9 @@ export function workloadIdentity(options: WorkloadIdentityOptions): WorkloadIden
 
   return (baseUrl, timeout) => {
     const base = baseUrl.replace(/\/+$/, "");
+    if (provider.requiresApiAudience && audience !== undefined && audience !== base) {
+      throw new TypeError("The Polar CLI audience must match the Polar API base URL");
+    }
     let resource = platformId
       ? `${base}/v1/platforms/${platformId}`
       : `${base}/v1/organizations/${organizationId}`;

@@ -3,6 +3,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi.openapi.constants import REF_TEMPLATE
 from pydantic import (
+    MISSING,
     UUID4,
     AfterValidator,
     AnyUrl,
@@ -10,12 +11,9 @@ from pydantic import (
     Discriminator,
     EmailStr,
     Field,
-    GetJsonSchemaHandler,
     HttpUrl,
     TypeAdapter,
 )
-from pydantic.json_schema import JsonSchemaValue
-from pydantic_core import CoreSchema
 
 from polar.auth.scope import (
     DEFAULT_CLIENT_SCOPES,
@@ -25,7 +23,12 @@ from polar.auth.scope import (
 )
 from polar.kit.schemas import Schema, TimestampedSchema
 from polar.kit.signer import ES256, RS256
-from polar.kit.versioning import _ACTIVE_API_VERSION, Version
+from polar.kit.versioning import (
+    Omissible,
+    RequiredUpTo,
+    Version,
+    VersionedJsonSchema,
+)
 from polar.organization.schemas import OrganizationIdentifier
 from polar.version import V2026_10, V2027_01
 
@@ -180,32 +183,18 @@ class TokenResponse(Schema):
     id_token: str | None = None
 
 
+_LegacyRequiredString = Annotated[
+    Omissible[str],
+    VersionedJsonSchema(lambda _: {"type": "string"}, up_to=V2026_10),
+    RequiredUpTo(up_to=V2026_10),
+]
+
+
 class RevokeTokenRequest(Schema):
     token: str
     token_type_hint: Literal["access_token", "refresh_token"] | None = None
-    client_id: str | None = Field(
-        None,
-        description="Required unless the token belongs to an agent.",
-    )
-    client_secret: str | None = Field(
-        None,
-        description="Required for confidential clients. Public clients omit it.",
-    )
-
-    @classmethod
-    def __get_pydantic_json_schema__(
-        cls, core_schema: CoreSchema, handler: GetJsonSchemaHandler
-    ) -> JsonSchemaValue:
-        json_schema = handler.resolve_ref_schema(handler(core_schema))
-        version = _ACTIVE_API_VERSION.get()
-        if version is not None and version <= V2026_10:
-            for name in ("client_id", "client_secret"):
-                json_schema["properties"][name] = {
-                    "title": name.replace("_", " ").title(),
-                    "type": "string",
-                }
-            json_schema["required"] = ["token", "client_id", "client_secret"]
-        return json_schema
+    client_id: _LegacyRequiredString = MISSING
+    client_secret: _LegacyRequiredString = MISSING
 
 
 class RevokeTokenResponse(Schema): ...

@@ -84585,30 +84585,12 @@
             "title": "Token Type Hint"
           },
           "client_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "Required unless the token belongs to an agent.",
-            "title": "Client Id"
+            "title": "Client Id",
+            "type": "string"
           },
           "client_secret": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "Required for confidential clients. Public clients omit it.",
-            "title": "Client Secret"
+            "title": "Client Secret",
+            "type": "string"
           }
         },
         "required": [

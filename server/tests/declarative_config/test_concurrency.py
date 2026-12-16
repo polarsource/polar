@@ -9,7 +9,6 @@ from sqlalchemy import delete, func, select, text
 from polar.auth.models import AuthSubject
 from polar.auth.scope import Scope
 from polar.catalog.repository import CatalogRepository
-from polar.catalog.service import CatalogNotDraft
 from polar.catalog.service import catalog as catalog_service
 from polar.config import settings
 from polar.declarative_config.schemas import Config
@@ -33,6 +32,7 @@ from polar.models import (
 from polar.models.catalog import CatalogStatus
 from polar.postgres import AsyncSession
 from polar.redis import Redis
+from tests.declarative_config.conftest import apply_and_publish
 from tests.fixtures.database import get_database_url, save_fixture_factory
 from tests.fixtures.random_objects import (
     create_account,
@@ -113,12 +113,12 @@ async def organization_with_draft(
 
     for price_amount, publish in ((2000, True), (2500, False)):
         async with sessionmaker() as session:
-            await declarative_config_service.apply(
+            apply = apply_and_publish if publish else declarative_config_service.apply
+            await apply(
                 session,
                 redis,
                 await _auth_subject(session, organization.id),
                 _config(price_amount),
-                publish=publish,
             )
             await session.commit()
 
@@ -203,11 +203,7 @@ class TestApplyAndPublishDraft:
             await operations[first](session)
             await session.commit()
 
-        if first == "apply":
-            with pytest.raises(CatalogNotDraft):
-                await asyncio.wait_for(waiter, timeout=30)
-        else:
-            await asyncio.wait_for(waiter, timeout=30)
+        await asyncio.wait_for(waiter, timeout=30)
 
         async with sessionmaker() as session:
             catalogs = (
@@ -230,9 +226,5 @@ class TestApplyAndPublishDraft:
             for catalog in catalogs
             if catalog.published_at is not None and catalog.deleted_at is not None
         ]
-        if first == "publish_draft":
-            assert published_draft.status == CatalogStatus.archived
-            assert published_draft.deleted_at is None
-        else:
-            assert published_draft.status == CatalogStatus.draft
-            assert published_draft.deleted_at is not None
+        assert published_draft.status == CatalogStatus.live
+        assert published_draft.deleted_at is None

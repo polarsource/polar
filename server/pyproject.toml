@@ -83,6 +83,7 @@ dependencies = [
 [dependency-groups]
 dev = [
   "event-mover",
+  "polar-internal-sdk[vercel]",
   "mypy>=2.1.0",
   "ty>=0.0.109",
   # pytest 9.2 breaks xdist grouping: https://github.com/pytest-dev/pytest/issues/15303

@@ -15,7 +15,6 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from polar import tasks  # noqa: F401
-from polar.event.service import event as event_service
 from polar.integrations.tinybird.client import TinybirdClient, client
 from polar.kit.db.postgres import AsyncSession, create_async_sessionmaker
 from polar.kit.utils import utc_now
@@ -192,8 +191,6 @@ async def reingest(
             select(Event).where(Event.id.in_(id_chunk))
         )
         inserted_events.extend(events_result.scalars().all())
-
-    await event_service._create_meter_events(session, inserted_events)
 
     customer_ids = {
         event.customer_id for event in inserted_events if event.customer_id is not None

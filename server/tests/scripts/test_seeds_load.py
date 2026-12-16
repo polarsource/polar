@@ -30,7 +30,6 @@ from polar.models import (
     File,
     Member,
     Meter,
-    MeterEvent,
     Order,
     Organization,
     Payment,
@@ -438,7 +437,6 @@ class TestSeedsLoad:
         assert (await session.scalar(select(func.count(Order.id))) or 0) > 0
         assert (await session.scalar(select(func.count(Payment.id))) or 0) > 0
         assert (await session.scalar(select(func.count(Dispute.id))) or 0) > 0
-        assert (await session.scalar(select(func.count(MeterEvent.event_id))) or 0) > 0
 
         successful_call_count = ingest_events_mock.await_count
         event_count = len(postgres_events)

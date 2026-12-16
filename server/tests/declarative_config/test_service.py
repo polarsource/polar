@@ -1018,7 +1018,6 @@ class TestApply:
         assert meter.custom_label == "call"
         assert enqueue_job_mock.call_args_list == [
             mocker.call("reducer.invalidate_cache", organization.id),
-            mocker.call("meter.backfill_events", meter.id),
         ]
 
     @pytest.mark.usefixtures("config_as_code_enabled")
@@ -7096,9 +7095,7 @@ class TestCatalogDrafts:
 
         await session.refresh(live_meter)
         assert (live_meter.is_current, drafted.is_current) == (False, True)
-        assert mocker.call("meter.backfill_events", drafted.id) in (
-            enqueue_job_mock.call_args_list
-        )
+        enqueue_job_mock.assert_any_call("reducer.invalidate_cache", organization.id)
 
     async def test_discarded_draft_keeps_live_meters(
         self,

@@ -321,7 +321,6 @@ class MeterService:
         await reducer_service.sync_meter(session, meter)
 
         enqueue_job("reducer.invalidate_cache", meter.organization_id)
-        enqueue_job("meter.backfill_events", meter.id)
 
     async def update(
         self,

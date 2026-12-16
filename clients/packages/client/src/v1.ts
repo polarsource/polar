@@ -47084,10 +47084,18 @@ export interface components {
        * @default null
        */
       token_type_hint: ('access_token' | 'refresh_token') | null
-      /** Client Id */
-      client_id: string
-      /** Client Secret */
-      client_secret: string
+      /**
+       * Client Id
+       * @description Required unless the token belongs to an agent.
+       * @default null
+       */
+      client_id: string | null
+      /**
+       * Client Secret
+       * @description Required for confidential clients. Public clients omit it.
+       * @default null
+       */
+      client_secret: string | null
     }
     /** IntrospectTokenRequest */
     IntrospectTokenRequest: {

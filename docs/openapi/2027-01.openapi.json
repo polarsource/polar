@@ -84585,18 +84585,34 @@
             "title": "Token Type Hint"
           },
           "client_id": {
-            "title": "Client Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Required unless the token belongs to an agent.",
+            "title": "Client Id"
           },
           "client_secret": {
-            "title": "Client Secret",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Required for confidential clients. Public clients omit it.",
+            "title": "Client Secret"
           }
         },
         "required": [
-          "token",
-          "client_id",
-          "client_secret"
+          "token"
         ],
         "title": "RevokeTokenRequest",
         "type": "object"

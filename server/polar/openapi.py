@@ -230,8 +230,8 @@ def get_openapi(
                 },
             ],
         )
-    openapi_schema = add_metadata_query_schema(openapi_schema)
-    openapi_schema = add_oauth2_form_schemas(openapi_schema)
+        openapi_schema = add_metadata_query_schema(openapi_schema)
+        openapi_schema = add_oauth2_form_schemas(openapi_schema)
     openapi_schema = prune_version_omitted_schemas(openapi_schema, version)
     openapi_schema = add_destructive_tool_annotations(openapi_schema)
 

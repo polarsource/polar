@@ -28,7 +28,7 @@ from polar.postgres import AsyncSession, create_async_engine
 from polar.redis import create_redis
 from polar.sentry import configure_sentry
 from polar.worker import JobQueueManager
-from polar.worker._health import _run_exposition_server, set_heartbeat_checker
+from polar.worker._health import run_health_server, set_heartbeat_checker
 
 log: Logger = structlog.get_logger()
 
@@ -115,7 +115,7 @@ def start() -> None:
     configure_logging(logfire=True)
 
     set_heartbeat_checker(is_healthy)
-    threading.Thread(target=_run_exposition_server, daemon=True).start()
+    threading.Thread(target=run_health_server, daemon=True).start()
     start_remote_write_pusher(include_queue_metrics=False)
 
     asyncio.run(run())

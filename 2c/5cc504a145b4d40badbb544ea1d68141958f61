@@ -1,0 +1,18 @@
+server/polar/meter/service.py
+  h_6aa6f5c50f181e 75,775,976,982-992,994-1002
+server/polar/reducer/redis_store.py
+  h_6aa6f5c50f181e 6,102-135,138,148,167-232
+server/tests/meter/test_service.py
+  h_6aa6f5c50f181e 2420-2465
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2c5cc504a145b4d40badbb544ea1d68141958f61",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

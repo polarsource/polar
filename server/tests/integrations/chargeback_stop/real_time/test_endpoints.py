@@ -242,6 +242,16 @@ class TestOtherEvents:
         assert response.status_code == 200
         assert response.json() == {"order": None}
 
+    async def test_invalid_alert_payload(
+        self, post_real_time: PostRealTime, alert_request: AlertRequest
+    ) -> None:
+        event = alert_request()
+        del event["data"]["alert_network_id"]
+
+        response = await post_real_time(event)
+
+        assert response.status_code == 400
+
     async def test_unknown_type(self, post_real_time: PostRealTime) -> None:
         response = await post_real_time(
             {"id": "rtevt_x", "type": "something.new", "data": {}}

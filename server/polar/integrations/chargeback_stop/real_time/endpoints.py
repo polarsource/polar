@@ -3,6 +3,7 @@ import time
 
 import structlog
 from fastapi import Depends, Header, HTTPException, Request
+from pydantic import ValidationError
 
 from polar.config import settings
 from polar.logging import Logger
@@ -40,14 +41,21 @@ async def real_time(
 ) -> AlertDecisionReply | OrderLookupReply:
     raw_body = await request.body()
     verify_signature(raw_body, x_signature, settings.CHARGEBACK_STOP_RTE_SECRETS)
-    event = RealTimeRequest.model_validate_json(raw_body)
+    try:
+        event = RealTimeRequest.model_validate_json(raw_body)
+    except ValidationError:
+        raise HTTPException(400) from None
 
     if event.type.startswith("lookup.order."):
         return OrderLookupReply(order=None)
     if not event.type.startswith("alert.decision."):
         raise HTTPException(404)
 
-    data = AlertDecisionData.model_validate(event.data)
+    try:
+        data = AlertDecisionData.model_validate(event.data)
+    except ValidationError:
+        # Not raised as is: its message would carry the card data of the alert.
+        raise HTTPException(400) from None
     started_at = time.monotonic()
     timed_out = False
     try:

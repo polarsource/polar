@@ -103,7 +103,9 @@ class CatalogMigration(RecordModel):
     @declared_attr
     def switched_subscriptions_count(cls) -> Mapped[int]:
         return column_property(
-            cls._count_updates(_subscription_updates.c.applied_at.is_not(None))
+            cls._count_updates(_subscription_updates.c.applied_at.is_not(None)),
+            deferred=True,
+            raiseload=True,
         )
 
     @declared_attr
@@ -119,7 +121,11 @@ class CatalogMigration(RecordModel):
             .exists()
         )
         return column_property(
-            cls._count_updates(_subscription_updates.c.applied_at.is_(None), will_renew)
+            cls._count_updates(
+                _subscription_updates.c.applied_at.is_(None), will_renew
+            ),
+            deferred=True,
+            raiseload=True,
         )
 
     @classmethod

@@ -20,10 +20,6 @@ History up to [1.0.0-alpha.22] is available in the existing GitHub releases.
 
 - 2027-01 regeneration.
 
-### Fixed
-
-- Outpost no longer counts a replayed event twice after Polar acknowledges it, even if the meter bucket has already closed.
-
 ## [1.6.0] - 2026-12-07
 
 ### Added

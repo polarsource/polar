@@ -22,17 +22,8 @@ const fixedPrice = (prices: Price[]) =>
 const fixedAmount = (price: Price | null) =>
   price && 'price_amount' in price ? price.price_amount : null
 
-const meteredByMeterName = (prices: Price[]) =>
-  new Map(
-    prices
-      .filter((price): price is MeteredPrice => isMeteredPrice(price))
-      .map((price) => [price.meter.name, price] as const),
-  )
-
-const meteredAmount = (price: MeteredPrice) =>
-  price.amount_type === 'metered_unit'
-    ? price.unit_amount
-    : JSON.stringify(price.tiers.tiers)
+const rate = (price: MeteredPrice) =>
+  JSON.stringify('tiers' in price ? price.tiers : price.unit_amount)
 
 export const getScheduledMigrationChange = (
   subscription: schemas['CustomerSubscription'],
@@ -57,15 +48,15 @@ export const getScheduledMigrationChange = (
     })
   }
 
-  const currentMetered = meteredByMeterName(subscription.prices)
-  const nextMetered = meteredByMeterName(nextProduct.prices)
-  for (const name of new Set([
-    ...currentMetered.keys(),
-    ...nextMetered.keys(),
-  ])) {
-    const from = currentMetered.get(name) ?? null
-    const to = nextMetered.get(name) ?? null
-    if (from && to && meteredAmount(from) === meteredAmount(to)) continue
+  const currentUsage = subscription.prices.filter(isMeteredPrice)
+  const nextUsage = nextProduct.prices.filter(isMeteredPrice)
+  const meterNames = new Set(
+    [...currentUsage, ...nextUsage].map((price) => price.meter.name),
+  )
+  for (const name of meterNames) {
+    const from = currentUsage.find((price) => price.meter.name === name) ?? null
+    const to = nextUsage.find((price) => price.meter.name === name) ?? null
+    if (from && to && rate(from) === rate(to)) continue
     prices.push({ key: `meter-${name}`, label: name, from, to })
   }
 

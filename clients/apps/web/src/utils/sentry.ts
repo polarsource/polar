@@ -28,13 +28,25 @@ const INJECTED_SCRIPTS = [
   /^pptr:/,
 ]
 
-// Sentry wraps callbacks passed to browser APIs, so its wrapper is the
-// outermost frame even when the callback was injected.
+// Sentry caps stacks at 50 frames. A capped stack has lost its outermost
+// frames, so its first frame is not the browser API wrapper.
+const SENTRY_STACK_LIMIT = 50
+const OUR_BUNDLE = /^app:\/\/\/_next\//
+
+// Sentry wraps callbacks passed to browser APIs, so in minified builds its
+// wrapper is the outermost frame even when the callback was injected. Skip
+// that frame only when it can be the wrapper: the stack is complete and the
+// frame is in our own bundle, where the wrapper is compiled. Otherwise it may
+// be our code calling the injected script, which we still want to report.
 const stripSentryWrapperFrame = (value: Exception) => {
   const frames = value.stacktrace?.frames ?? []
-  return value.mechanism?.type.startsWith('auto.browser.browserapierrors.')
-    ? frames.slice(1)
-    : frames
+  const outermost = frames[0]?.filename
+  const isSentryWrapper =
+    value.mechanism?.type.startsWith('auto.browser.browserapierrors.') &&
+    frames.length < SENTRY_STACK_LIMIT &&
+    outermost !== undefined &&
+    OUR_BUNDLE.test(outermost)
+  return isSentryWrapper ? frames.slice(1) : frames
 }
 
 export const isInjectedScriptError = (event: ErrorEvent): boolean => {

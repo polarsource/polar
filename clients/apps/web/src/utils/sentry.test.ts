@@ -79,6 +79,18 @@ describe('isInjectedScriptError', () => {
       undefined,
       false,
     ],
+    [
+      'our code calling a Puppeteer script, stack capped at 50 frames',
+      [OUR_CHUNK, ...Array<string>(49).fill(PUPPETEER_FRAME)],
+      RAF_MECHANISM,
+      false,
+    ],
+    [
+      'Stripe.js calling a Puppeteer script',
+      ['app:///clover/stripe.js', PUPPETEER_FRAME],
+      RAF_MECHANISM,
+      false,
+    ],
   ])('%s', (_, filenames, mechanismType, expected) => {
     expect(isInjectedScriptError(event(filenames, mechanismType))).toBe(
       expected,

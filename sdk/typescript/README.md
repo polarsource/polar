@@ -329,7 +329,8 @@ const polar = createPolar({
 
 `RedisEventQueue` from `@polar-sh/sdk/metering/queue/redis` uses a Redis stream for persistent
 delivery. Use it with Outpost: an event Outpost counted must survive until Polar has it, which
-the memory queue does not guarantee.
+the memory queue does not guarantee. Use a different queue stream for each Polar environment and
+organization.
 
 ```typescript
 import { RedisEventQueue } from "@polar-sh/sdk/metering/queue/redis";

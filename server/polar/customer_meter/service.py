@@ -2,18 +2,13 @@ import uuid
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 from decimal import Decimal
-from functools import partial
 from typing import Any
 
 import logfire
 from redis import RedisError
 from sqlalchemy import (
-    ColumnElement,
     Select,
-    and_,
-    distinct,
     func,
-    literal_column,
     or_,
     select,
     union_all,
@@ -57,7 +52,6 @@ from polar.postgres import AsyncReadSession, AsyncSession
 from polar.redis import Redis
 from polar.reducer.credit_service import credit_reducer as credit_reducer_service
 from polar.reducer.service import reducer as reducer_service
-from polar.reducer.types import UsageSummary
 from polar.subscription.repository import SubscriptionRepository
 from polar.worker import enqueue_job
 
@@ -256,7 +250,7 @@ class CustomerMeterService:
 
         updated = False
         async for meter in repository.stream(statement):
-            customer_meter, meter_updated = await self.update_customer_meter(
+            _, meter_updated = await self.update_customer_meter(
                 session,
                 redis,
                 customer,
@@ -264,15 +258,6 @@ class CustomerMeterService:
                 reducer_billing=reducer_billing,
                 refresh_subscriptions=False,
             )
-            if meter_updated and customer_meter is not None and not reducer_billing:
-                await reducer_service.log_customer_meter_comparison(
-                    session,
-                    redis,
-                    customer_meter,
-                    partial(self._get_late_usage, session, customer, meter),
-                    partial(self._get_usage_quantity, session, customer, meter),
-                    partial(self._get_usage_ingested_before, session, customer, meter),
-                )
             updated = updated or meter_updated
 
         if updated:
@@ -974,133 +959,6 @@ class CustomerMeterService:
         outer_agg = self._get_outer_aggregation(meter, union_subquery.c.value)
         result = await session.scalar(select(func.coalesce(outer_agg, 0)))
         return Decimal(result or 0)
-
-    async def _get_late_usage(
-        self, session: AsyncSession, customer: Customer, meter: Meter
-    ) -> UsageSummary:
-        """Summary of the usage ingested since the meter's latest reset but
-        timestamped before it."""
-        event_repository = EventRepository.from_session(session)
-        meter_reset_event = await event_repository.get_latest_meter_reset(
-            customer, meter.id
-        )
-        if meter_reset_event is None:
-            return UsageSummary(count=0, total=Decimal(0), minimum=None, maximum=None)
-
-        return await self._get_usage_summary(
-            session,
-            customer,
-            meter,
-            meter_reset_event,
-            Event.timestamp < meter_reset_event.timestamp,
-        )
-
-    async def _get_usage_ingested_before(
-        self, session: AsyncSession, customer: Customer, meter: Meter, before: datetime
-    ) -> UsageSummary:
-        """Summary of the usage ingested since the meter's latest reset but before
-        `before`, leaving out the late usage."""
-        event_repository = EventRepository.from_session(session)
-        meter_reset_event = await event_repository.get_latest_meter_reset(
-            customer, meter.id
-        )
-        clause = Event.ingested_at < before
-        if meter_reset_event is not None:
-            clause = and_(clause, Event.timestamp >= meter_reset_event.timestamp)
-        return await self._get_usage_summary(
-            session, customer, meter, meter_reset_event, clause
-        )
-
-    async def _get_usage_summary(
-        self,
-        session: AsyncSession,
-        customer: Customer,
-        meter: Meter,
-        meter_reset_event: Event | None,
-        clause: ColumnElement[bool],
-    ) -> UsageSummary:
-        event_repository = EventRepository.from_session(session)
-        if isinstance(meter.aggregation, UniqueAggregation):
-            hash_column = meter.aggregation.get_sql_hash(Event)
-            hash_values = union_all(
-                *(
-                    self._build_events_statement(
-                        event_repository,
-                        customer,
-                        meter,
-                        meter_reset_event,
-                        by_external_id=by_external_id,
-                        include_system_events=False,
-                    )
-                    .where(
-                        Event.source == EventSource.user,
-                        clause,
-                        meter.aggregation.get_unique_sql_clause(Event),
-                    )
-                    .with_only_columns(hash_column.label("hash"))
-                    for by_external_id in (False, True)
-                    if not by_external_id or customer.external_id is not None
-                )
-            ).subquery()
-            unique_event_count, hashes = (
-                await session.execute(
-                    select(
-                        func.count(),
-                        func.coalesce(
-                            func.array_agg(distinct(hash_values.c.hash)),
-                            literal_column("'{}'::uuid[]"),
-                        ),
-                    ).select_from(hash_values)
-                )
-            ).one()
-            return UsageSummary(
-                count=unique_event_count,
-                total=Decimal(0),
-                minimum=None,
-                maximum=None,
-                unique_hashes=frozenset(hashes),
-            )
-
-        value_column = self._get_raw_aggregation_column(meter)
-        values = union_all(
-            *(
-                self._build_events_statement(
-                    event_repository,
-                    customer,
-                    meter,
-                    meter_reset_event,
-                    by_external_id=by_external_id,
-                    include_system_events=False,
-                )
-                .where(Event.source == EventSource.user, clause)
-                .with_only_columns(value_column.label("value"))
-                for by_external_id in (False, True)
-                if not by_external_id or customer.external_id is not None
-            )
-        ).subquery()
-
-        if not isinstance(meter.aggregation, PropertyAggregation):
-            count = await session.scalar(select(func.count()).select_from(values))
-            return UsageSummary(
-                count=count or 0, total=Decimal(0), minimum=None, maximum=None
-            )
-
-        count, total, minimum, maximum = (
-            await session.execute(
-                select(
-                    func.count(),
-                    func.coalesce(func.sum(values.c.value), 0),
-                    func.min(values.c.value),
-                    func.max(values.c.value),
-                )
-            )
-        ).one()
-        return UsageSummary(
-            count=count,
-            total=Decimal(total),
-            minimum=None if minimum is None else Decimal(minimum),
-            maximum=None if maximum is None else Decimal(maximum),
-        )
 
     def _get_raw_aggregation_column(
         self, meter: Meter, model: type[Event | StagedEvent] = Event

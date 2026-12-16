@@ -37,7 +37,7 @@
   "author": "",
   "license": "Apache-2.0",
   "dependencies": {
-    "@effect/platform-bun": "4.2.1",
+    "@effect/platform-bun": "4.2.0",
     "@napi-rs/keyring": "2.1.2",
     "@polar-sh/cli-commands": "file:../../../sdk/cli-commands",
     "@polar-sh/config": "workspace:*",
@@ -50,7 +50,7 @@
   },
   "devDependencies": {
     "@effect/tsgo": "catalog:",
-    "@opentelemetry/otlp-transformer": "^0.223.2",
+    "@opentelemetry/otlp-transformer": "^0.302.0",
     "@opentelemetry/resources": "^2.12.1",
     "@opentelemetry/sdk-metrics": "^2.12.1",
     "@opentelemetry/sdk-trace": "^2.12.1",

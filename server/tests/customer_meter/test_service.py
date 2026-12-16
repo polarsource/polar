@@ -36,7 +36,6 @@ from polar.models.event import EventSource
 from polar.postgres import AsyncSession
 from polar.redis import Redis
 from polar.reducer.service import reducer as reducer_service
-from polar.reducer.types import UsageSummary
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     METER_TEST_EVENT,
@@ -1084,150 +1083,6 @@ class TestUpdateCustomerMeter:
 
 
 @pytest.mark.anyio
-class TestGetLateUsage:
-    async def test_ingested_after_reset_timestamped_before(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        customer: Customer,
-        meter: Meter,
-    ) -> None:
-        reset_timestamp = utc_now() - timedelta(hours=1)
-        await create_event(
-            save_fixture,
-            timestamp=reset_timestamp,
-            ingested_at=reset_timestamp,
-            organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_reset,
-            metadata={"meter_id": str(meter.id)},
-        )
-        await create_event(
-            save_fixture,
-            timestamp=reset_timestamp - timedelta(hours=7),
-            ingested_at=reset_timestamp + timedelta(minutes=15),
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 20, "model": "lite"},
-        )
-        await create_event(
-            save_fixture,
-            timestamp=reset_timestamp + timedelta(minutes=1),
-            ingested_at=reset_timestamp + timedelta(minutes=15),
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 5, "model": "lite"},
-        )
-
-        assert await customer_meter_service._get_late_usage(
-            session, customer, meter
-        ) == UsageSummary(
-            count=1, total=Decimal(20), minimum=Decimal(20), maximum=Decimal(20)
-        )
-
-    async def test_without_reset(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        customer: Customer,
-        meter: Meter,
-    ) -> None:
-        await create_event(
-            save_fixture,
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 20, "model": "lite"},
-        )
-
-        assert await customer_meter_service._get_late_usage(
-            session, customer, meter
-        ) == UsageSummary(count=0, total=Decimal(0), minimum=None, maximum=None)
-
-
-@pytest.mark.anyio
-class TestGetUsageIngestedBefore:
-    async def test_without_reset(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        customer: Customer,
-        meter: Meter,
-    ) -> None:
-        before = utc_now() - timedelta(hours=1)
-        await create_event(
-            save_fixture,
-            timestamp=before + timedelta(minutes=1),
-            ingested_at=before - timedelta(days=30),
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 20, "model": "lite"},
-        )
-        await create_event(
-            save_fixture,
-            timestamp=before - timedelta(days=1),
-            ingested_at=before + timedelta(minutes=1),
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 5, "model": "lite"},
-        )
-
-        assert await customer_meter_service._get_usage_ingested_before(
-            session, customer, meter, before
-        ) == UsageSummary(
-            count=1, total=Decimal(20), minimum=Decimal(20), maximum=Decimal(20)
-        )
-
-    async def test_since_reset(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        customer: Customer,
-        meter: Meter,
-    ) -> None:
-        before = utc_now() - timedelta(hours=1)
-        reset_timestamp = before - timedelta(days=1)
-        await create_event(
-            save_fixture,
-            timestamp=reset_timestamp,
-            ingested_at=reset_timestamp,
-            organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_reset,
-            metadata={"meter_id": str(meter.id)},
-        )
-        await create_event(
-            save_fixture,
-            ingested_at=reset_timestamp - timedelta(minutes=1),
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 20, "model": "lite"},
-        )
-        await create_event(
-            save_fixture,
-            ingested_at=reset_timestamp + timedelta(minutes=1),
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 5, "model": "lite"},
-        )
-        await create_event(
-            save_fixture,
-            timestamp=reset_timestamp - timedelta(hours=1),
-            ingested_at=reset_timestamp + timedelta(minutes=1),
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 7, "model": "lite"},
-        )
-
-        assert await customer_meter_service._get_usage_ingested_before(
-            session, customer, meter, before
-        ) == UsageSummary(
-            count=1, total=Decimal(5), minimum=Decimal(5), maximum=Decimal(5)
-        )
-
-
-@pytest.mark.anyio
 class TestGetRolloverUnits:
     async def test_excludes_usage_at_or_after_cutoff(
         self,
@@ -1996,9 +1851,8 @@ class TestUpdateCustomerMeterFromReducer:
 
 @pytest.mark.anyio
 class TestUpdateCustomerOnReducerBilling:
-    async def test_reads_usage_from_the_reducer_without_comparing(
+    async def test_reads_usage_from_the_reducer(
         self,
-        mocker: MockerFixture,
         save_fixture: SaveFixture,
         session: AsyncSession,
         redis: Redis,
@@ -2008,7 +1862,6 @@ class TestUpdateCustomerOnReducerBilling:
         organization = customer.organization
         organization.feature_settings = {"reducer_billing_enabled": True}
         await save_fixture(organization)
-        compare = mocker.patch.object(reducer_service, "log_customer_meter_comparison")
 
         await customer_meter_service.update_customer(session, redis, customer)
 
@@ -2017,7 +1870,6 @@ class TestUpdateCustomerOnReducerBilling:
         ).get_by_customer_and_meter(customer.id, meter.id)
         assert customer_meter is not None
         assert customer_meter.consumed_units == Decimal(3)
-        compare.assert_not_called()
 
     async def test_direct_meter_update_reads_usage_from_the_reducer(
         self,

@@ -18,6 +18,7 @@ export const SETTINGS_SECTIONS = {
   embedding: { title: 'Embedding' },
   domains: { title: 'Domains' },
   'access-tokens': { title: 'Access Tokens' },
+  'workload-identity': { title: 'Workload Identity' },
   features: { title: 'Preview Features' },
   notifications: { title: 'Notifications' },
   profile: { title: 'Profile' },

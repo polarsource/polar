@@ -1,0 +1,27 @@
+clients/packages/client/src/v1.ts
+  s_ce74558a50ea4e::t_95f6f6216c4f7e 69055,69369,69494
+server/polar/catalog/endpoints.py
+  s_ce74558a50ea4e::t_69895538545dc5 191-192,196
+server/polar/catalog_migration/endpoints.py
+  s_ce74558a50ea4e::t_4ebfcc669e9d48 76-77,79
+server/polar/declarative_config/endpoints.py
+  s_ce74558a50ea4e::t_1bdad0c2bbacfb 6
+server/tests/declarative_config/test_service.py
+  s_ce74558a50ea4e::t_80292307367433 27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0fb022d15a6f88de43d97e9b0745f6bd0ec957c9",
+  "prompts": {},
+  "sessions": {
+    "s_ce74558a50ea4e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "654fd7dd-c1a7-4fdc-bf36-cce1364deed4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

@@ -8,7 +8,6 @@ from redis import RedisError
 
 from polar.auth.models import AuthSubject
 from polar.benefit.strategies.meter_credit.service import BenefitMeterCreditService
-from polar.config import settings
 from polar.customer.service import customer as customer_service
 from polar.customer_meter.repository import CustomerMeterRepository
 from polar.customer_meter.service import customer_meter as customer_meter_service
@@ -1755,10 +1754,6 @@ async def late_usage(
 
 @pytest.mark.anyio
 class TestUpdateCustomerMeterFromReducer:
-    @pytest.fixture(autouse=True)
-    def enabled(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(settings, "CUSTOMER_METER_UNITS_FROM_REDUCER", True)
-
     async def test_counts_usage_timestamped_since_the_reset(
         self,
         session: AsyncSession,
@@ -1825,36 +1820,6 @@ class TestUpdateCustomerMeterFromReducer:
         assert customer_meter is not None
         assert customer_meter.consumed_units == Decimal(4)
 
-    async def test_does_not_read_credits_from_reducer_without_reducer_billing(
-        self,
-        mocker: MockerFixture,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        organization: Organization,
-        customer: Customer,
-        meter: Meter,
-    ) -> None:
-        await reducer_service.sync_meter(session, meter)
-        await create_event(
-            save_fixture,
-            organization=organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={"meter_id": str(meter.id), "units": 75, "rollover": False},
-        )
-        get_credit_events = mocker.spy(customer_meter_service, "_get_credit_events")
-
-        customer_meter, updated = await customer_meter_service.update_customer_meter(
-            session, redis, customer, meter, activate_meter=True
-        )
-
-        assert updated is True
-        assert customer_meter is not None
-        assert customer_meter.credited_units == 75
-        get_credit_events.assert_called_once()
-
 
 @pytest.mark.anyio
 class TestUpdateCustomerOnReducerBilling:
@@ -1875,26 +1840,6 @@ class TestUpdateCustomerOnReducerBilling:
         customer_meter = await CustomerMeterRepository.from_session(
             session
         ).get_by_customer_and_meter(customer.id, meter.id)
-        assert customer_meter is not None
-        assert customer_meter.consumed_units == Decimal(3)
-
-    async def test_direct_meter_update_reads_usage_from_the_reducer(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        late_usage: tuple[Customer, Meter],
-    ) -> None:
-        customer, meter = late_usage
-        organization = customer.organization
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
-
-        customer_meter, updated = await customer_meter_service.update_customer_meter(
-            session, redis, customer, meter, activate_meter=True
-        )
-
-        assert updated is True
         assert customer_meter is not None
         assert customer_meter.consumed_units == Decimal(3)
 
@@ -2102,23 +2047,6 @@ class TestGetReducerUnits:
         assert customer_meter not in session.dirty
 
     @pytest.mark.auth
-    async def test_reads_the_stored_units_without_reducer_billing(
-        self,
-        session: AsyncSession,
-        redis: Redis,
-        auth_subject: AuthSubject[User],
-        user_organization: UserOrganization,
-        stale_customer_meter: CustomerMeter,
-    ) -> None:
-        session.expunge_all()
-
-        results, _ = await customer_meter_service.list(
-            session, redis, auth_subject, pagination=PaginationParams(1, 10)
-        )
-
-        assert [result.consumed_units for result in results] == [Decimal(0)]
-
-    @pytest.mark.auth
     async def test_reads_the_stored_units_when_redis_fails(
         self,
         mocker: MockerFixture,
@@ -2188,33 +2116,3 @@ class TestCustomerStateReducerUnits:
         state = await customer_service.get_state(session, redis, customer)
 
         assert [meter.consumed_units for meter in state.active_meters] == [0]
-
-    async def test_caches_the_stored_units_without_reducer_billing(
-        self,
-        session: AsyncSession,
-        redis: Redis,
-        stale_customer_meter: CustomerMeter,
-    ) -> None:
-        customer = stale_customer_meter.customer
-
-        state = await customer_service.get_state(session, redis, customer)
-
-        assert [meter.consumed_units for meter in state.active_meters] == [0]
-        assert await redis.get(f"polar:customer_state:v11:{customer.id}") is not None
-
-    async def test_skips_a_state_cached_before_reducer_billing(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        stale_customer_meter: CustomerMeter,
-    ) -> None:
-        customer = stale_customer_meter.customer
-        await customer_service.get_state(session, redis, customer)
-        organization = customer.organization
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
-
-        state = await customer_service.get_state(session, redis, customer)
-
-        assert [meter.consumed_units for meter in state.active_meters] == [3]

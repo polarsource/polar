@@ -47,7 +47,6 @@ from polar.meter.aggregation import (
 from polar.meter.repository import MeterRepository
 from polar.models import Customer, CustomerMeter, Event, Meter, Platform, StagedEvent
 from polar.models.event import EventSource
-from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.redis import Redis
 from polar.reducer.credit_service import credit_reducer as credit_reducer_service
@@ -180,28 +179,22 @@ class CustomerMeterService:
         redis: Redis,
         customer_meters: Sequence[CustomerMeter],
     ) -> None:
-        """Read the units of organizations billing from the reducers live from the
-        reducer, instead of waiting for the debounced customer meter update. The
-        override isn't persisted. Expects the customers' organizations loaded."""
-        live_customer_meters = [
-            customer_meter
-            for customer_meter in customer_meters
-            if customer_meter.customer.organization.is_reducer_billing_enabled
-        ]
-        if not live_customer_meters:
+        """Read the units live from the reducer, instead of waiting for the debounced
+        customer meter update. The override isn't persisted."""
+        if not customer_meters:
             return
         units = await self.get_reducer_units(
             session,
             redis,
             [
                 (customer_meter.customer, customer_meter.meter_id)
-                for customer_meter in live_customer_meters
+                for customer_meter in customer_meters
             ],
         )
         if units is None:
             return
         for customer_meter, (consumed_units, credited_units) in zip(
-            live_customer_meters, units, strict=True
+            customer_meters, units, strict=True
         ):
             if consumed_units is None:
                 consumed_units = customer_meter.consumed_units
@@ -246,8 +239,6 @@ class CustomerMeterService:
             .order_by(Meter.created_at.asc())
         )
 
-        reducer_billing = await self._is_reducer_billing_enabled(session, customer)
-
         updated = False
         async for meter in repository.stream(statement):
             _, meter_updated = await self.update_customer_meter(
@@ -255,7 +246,6 @@ class CustomerMeterService:
                 redis,
                 customer,
                 meter,
-                reducer_billing=reducer_billing,
                 refresh_subscriptions=False,
             )
             updated = updated or meter_updated
@@ -263,7 +253,7 @@ class CustomerMeterService:
         if updated:
             enqueue_job("customer.state_changed", customer.id)
 
-        if updated and reducer_billing:
+        if updated:
             await self._refresh_subscription_meters(session, customer)
 
     async def update_customer_meter(
@@ -274,12 +264,9 @@ class CustomerMeterService:
         meter: Meter,
         activate_meter: bool = False,
         *,
-        reducer_billing: bool | None = None,
         refresh_subscriptions: bool = True,
     ) -> tuple[CustomerMeter | None, bool]:
-        """`reducer_billing` is whether the organization bills from the reducers,
-        looked up if not given. Updating a meter of an organization billing from
-        the reducers refreshes the customer's subscription meters too, unless
+        """Refreshes the customer's subscription meters too, unless
         `refresh_subscriptions` is off for a caller that refreshes them once for
         all the meters it updates."""
         repository = CustomerMeterRepository.from_session(session)
@@ -329,23 +316,18 @@ class CustomerMeterService:
         if customer_meter.last_balanced_event_id == last_event.id:
             return customer_meter, False
 
-        if reducer_billing is None:
-            reducer_billing = await self._is_reducer_billing_enabled(session, customer)
-
         with logfire.span("get_usage"):
             consumed_units, credited_units = await self._get_reducer_units(
-                session, redis, customer, meter, reducer_billing=reducer_billing
+                session, redis, customer, meter
             )
             customer_meter.consumed_units = (
                 consumed_units
                 if consumed_units is not None
-                else await self._get_usage_quantity(
-                    session, customer, meter, include_staged=reducer_billing
-                )
+                else await self._get_usage_quantity(session, customer, meter)
             )
 
         with logfire.span("get_credits"):
-            if reducer_billing and credited_units is not None:
+            if credited_units is not None:
                 customer_meter.credited_units = credited_units
             else:
                 event_repository = EventRepository.from_session(session)
@@ -364,7 +346,7 @@ class CustomerMeterService:
         customer_meter.last_balanced_event = last_event
         customer_meter = await repository.update(customer_meter)
 
-        if reducer_billing and refresh_subscriptions:
+        if refresh_subscriptions:
             await self._refresh_subscription_meters(session, customer)
 
         return customer_meter, True
@@ -557,14 +539,10 @@ class CustomerMeterService:
 
         # Checked after locking the meter so a cycle committed concurrently is seen.
         meter_reset = await event_repository.get_latest_meter_reset(customer, meter.id)
-        reducer_billing = customer.organization.is_reducer_billing_enabled
         invoiced = await BillingEntryRepository.from_session(
             session
-        ).has_invoiced_for_event(credit.id) or (
-            reducer_billing
-            and await credit_reducer_service.is_billed(
-                session, customer, meter.id, credit
-            )
+        ).has_invoiced_for_event(credit.id) or await credit_reducer_service.is_billed(
+            session, customer, meter.id, credit
         )
         if invoiced or (
             meter_reset is not None and credit.ingested_at < meter_reset.timestamp
@@ -581,9 +559,7 @@ class CustomerMeterService:
         # customer_meter.balance can be stale, it only refreshes when a recent event arrives.
         credit_events = await self._get_credit_events(customer, meter, event_repository)
         non_rollover_units, rollover_units = _sum_credits(credit_events)
-        usage_units = await self._get_consumed_units(
-            session, redis, customer, meter, reducer_billing=reducer_billing
-        )
+        usage_units = await self._get_consumed_units(session, redis, customer, meter)
         # Usage draws from non-rollover credits first, matching get_rollover_units.
         if credit.user_metadata["rollover"]:
             unused = min(
@@ -621,7 +597,6 @@ class CustomerMeterService:
             customer,
             meter,
             activate_meter=True,
-            reducer_billing=reducer_billing,
         )
         if updated:
             enqueue_job("customer.state_changed", customer.id)
@@ -692,10 +667,9 @@ class CustomerMeterService:
             return Decimal(0), Decimal(0)
 
         event_repository = EventRepository.from_session(session)
-        reducer_billing = await self._is_reducer_billing_enabled(session, customer)
 
         usage_units = await self._get_usage_quantity(
-            session, customer, meter, cutoff=cutoff, include_staged=reducer_billing
+            session, customer, meter, cutoff=cutoff
         )
 
         credit_events = await self._get_credit_events(
@@ -856,29 +830,15 @@ class CustomerMeterService:
             statement = statement.where(Event.ingested_at >= ingested_at_lower_bound)
         return statement.order_by(Event.ingested_at.desc()).limit(1)
 
-    async def _is_reducer_billing_enabled(
-        self, session: AsyncReadSession, customer: Customer
-    ) -> bool:
-        return bool(
-            await OrganizationRepository.from_session(session).get_ids_with_feature(
-                {customer.organization_id}, "reducer_billing_enabled"
-            )
-        )
-
     async def _get_reducer_units(
         self,
         session: AsyncSession,
         redis: Redis,
         customer: Customer,
         meter: Meter,
-        *,
-        reducer_billing: bool,
     ) -> tuple[Decimal | None, Decimal | None]:
-        if settings.CUSTOMER_METER_UNITS_FROM_REDUCER or reducer_billing:
-            units = await self.get_reducer_units(session, redis, [(customer, meter.id)])
-            if units is not None:
-                return units[0]
-        return None, None
+        units = await self.get_reducer_units(session, redis, [(customer, meter.id)])
+        return (None, None) if units is None else units[0]
 
     async def _get_consumed_units(
         self,
@@ -886,20 +846,15 @@ class CustomerMeterService:
         redis: Redis,
         customer: Customer,
         meter: Meter,
-        *,
-        reducer_billing: bool,
     ) -> Decimal:
-        """The customer's usage since the meter's latest reset: from the reducer when
-        enabled or the organization bills from the reducers, from the events
-        otherwise or when the reducer can't answer."""
+        """The customer's usage since the meter's latest reset: from the reducer, or
+        from the events when the reducer can't answer."""
         consumed_units, _ = await self._get_reducer_units(
-            session, redis, customer, meter, reducer_billing=reducer_billing
+            session, redis, customer, meter
         )
         if consumed_units is not None:
             return consumed_units
-        return await self._get_usage_quantity(
-            session, customer, meter, include_staged=reducer_billing
-        )
+        return await self._get_usage_quantity(session, customer, meter)
 
     async def _get_usage_quantity(
         self,
@@ -908,7 +863,6 @@ class CustomerMeterService:
         meter: Meter,
         *,
         cutoff: datetime | None = None,
-        include_staged: bool = False,
     ) -> Decimal:
         """
         Get the aggregated usage quantity for a customer's meter.
@@ -948,22 +902,14 @@ class CustomerMeterService:
                 include_system_events=False,
             ).where(Event.source == EventSource.user)
             branches.append((Event, by_external_id))
-        if include_staged:
-            branches.append(
-                (
-                    StagedEvent,
-                    event_repository.get_staged_meter_statement(
-                        customer, meter, meter_reset_event, cutoff
-                    ),
-                )
+        branches.append(
+            (
+                StagedEvent,
+                event_repository.get_staged_meter_statement(
+                    customer, meter, meter_reset_event, cutoff
+                ),
             )
-
-        if len(branches) == 1:
-            agg_column = func.coalesce(meter.aggregation.get_sql_column(Event), 0)
-            result = await session.scalar(
-                by_customer_id.with_only_columns(agg_column, maintain_column_froms=True)
-            )
-            return Decimal(result or 0)
+        )
 
         if meter.aggregation.is_summable():
             union_subquery = union_all(

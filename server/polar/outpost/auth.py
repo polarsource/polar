@@ -7,6 +7,8 @@ from polar.auth.exceptions import RequestedOrganizationNotAccessible
 from polar.auth.models import AuthSubject, Organization, Platform, is_platform
 from polar.auth.scope import Scope
 from polar.authz.service import get_accessible_organization
+from polar.benefit.auth import BenefitGrantsRead
+from polar.customer_meter.auth import CustomerMeterRead
 from polar.exceptions import NotPermitted
 from polar.postgres import AsyncSession, get_db_session
 
@@ -23,6 +25,10 @@ _OutpostWrite = Annotated[
 
 async def _get_outpost_organization(
     auth_subject: _OutpostWrite,
+    # Outpost holds the customers' meter usage and benefit grants: the token must be
+    # allowed to read them through the API too.
+    _meters: CustomerMeterRead,
+    _grants: BenefitGrantsRead,
     session: AsyncSession = Depends(get_db_session),
 ) -> Organization:
     if is_platform(auth_subject):

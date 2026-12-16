@@ -896,6 +896,45 @@ class TestRequests:
 
         assert response.status_code == 401
 
+    @pytest.mark.auth(
+        AuthSubjectFixture(
+            subject="organization",
+            scopes={Scope.customer_meters_read, Scope.benefits_read},
+        ),
+        AuthSubjectFixture(
+            subject="organization",
+            scopes={Scope.events_write, Scope.benefits_read},
+        ),
+        AuthSubjectFixture(
+            subject="organization",
+            scopes={Scope.events_write, Scope.customer_meters_read},
+        ),
+    )
+    async def test_insufficient_scope(
+        self, client: httpx2.AsyncClient, reducer_billing: Organization
+    ) -> None:
+        response = await client.get("/v1/outpost/configuration")
+
+        assert response.status_code == 403
+        assert response.json()["error"] == "insufficient_scope"
+
+    @pytest.mark.auth(
+        AuthSubjectFixture(
+            subject="organization",
+            scopes={
+                Scope.events_write,
+                Scope.customer_meters_read,
+                Scope.benefits_read,
+            },
+        )
+    )
+    async def test_scopes(
+        self, client: httpx2.AsyncClient, reducer_billing: Organization
+    ) -> None:
+        response = await client.get("/v1/outpost/configuration")
+
+        assert response.status_code == 200
+
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_configuration(
         self,

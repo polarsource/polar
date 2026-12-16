@@ -10,6 +10,18 @@ History up to [1.0.0-alpha.22] is available in the existing GitHub releases.
 
 ## [Unreleased]
 
+### Added
+
+- Workload identity federation. Pass `workloadIdentity(...)` as `accessToken` in TypeScript or `WorkloadIdentity(...)` to `Polar` or `PolarAsync` in Python. The client exchanges an OIDC token for a short-lived Polar access token, caches it and refreshes it on demand. Providers include GitHub Actions, AWS, Google Cloud and Vercel.
+
+### Changed
+
+- 2027-01 regeneration.
+
+### Fixed
+
+- Outpost no longer counts a replayed event twice after Polar acknowledges it, even if the meter bucket has already closed.
+
 ## [1.6.0] - 2026-12-07
 
 ### Added

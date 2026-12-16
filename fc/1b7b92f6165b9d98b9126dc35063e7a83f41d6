@@ -1,0 +1,59 @@
+clients/apps/web/src/components/Settings/FederationPolicies/federationPolicyPresets.ts
+  s_b0c9dfbe7d8d45::t_d5b51b7896b7b9 1-2,8,44,81-90
+  s_b0c9dfbe7d8d45::t_342f5350392a92 91
+server/polar/federation_policy/schemas.py
+  s_b0c9dfbe7d8d45::t_484575d83b1014 11,15,18-19
+  s_b0c9dfbe7d8d45::t_0eb8c1aab4f359 3,12-14,16-17,23-26
+clients/apps/web/src/components/Settings/FederationPolicies/FederationPolicyCreated.tsx
+  s_b0c9dfbe7d8d45::t_808ed1a5f07c95 10,84-85
+clients/apps/web/src/components/Settings/FederationPolicies/FederationPolicyForm.test.tsx
+  s_b0c9dfbe7d8d45::t_4d286eb10315d8 3,45,89
+  s_b0c9dfbe7d8d45::t_92041c73bad71c 1-2,4-12,16-32,37-44,46-49,52-59,63-76,78-87,90-91,93-95,97-98
+  s_b0c9dfbe7d8d45::t_4db9e19445f923 33-36
+  s_b0c9dfbe7d8d45::t_c1f92f9adf628c 13-15,50-51,60-62
+  s_b0c9dfbe7d8d45::t_a61c0f9e47fc04 77
+  s_b0c9dfbe7d8d45::t_39343aadbf1950 88
+  s_b0c9dfbe7d8d45::t_d77a73b64a4ffc 92
+  s_b0c9dfbe7d8d45::t_12604d27977406 96
+clients/apps/web/src/components/Settings/FederationPolicies/FederationPolicySnippet.tsx
+  s_b0c9dfbe7d8d45::t_488306260c58b8 10,12,15-17,19-22,24-28,30-34,36-40,42-43,46-47,49-51,53,55-57,59-63,67-77,84,86-87,90-100,102-104,106-107,109-134,136
+  s_b0c9dfbe7d8d45::t_4d286eb10315d8 48,54,66
+  s_b0c9dfbe7d8d45::t_f462333addc871 23
+  s_b0c9dfbe7d8d45::t_143fb65027fa3b 29
+  s_b0c9dfbe7d8d45::t_4498a33e77c772 35
+  s_b0c9dfbe7d8d45::t_36052a8d236681 41
+clients/apps/web/src/components/Settings/FederationPolicies/FederationPolicyForm.tsx
+  s_b0c9dfbe7d8d45::t_5e293194aed592 15,30,60,160,196,202
+  s_b0c9dfbe7d8d45::t_d5b51b7896b7b9 159,161-163,203-204
+  s_b0c9dfbe7d8d45::t_26570e9ddd06ae 28
+  s_b0c9dfbe7d8d45::t_4db9e19445f923 65,69,149-151
+  s_b0c9dfbe7d8d45::t_16d65aa5e45a8c 164
+server/tests/federation_policy/test_schemas.py
+  s_b0c9dfbe7d8d45::t_a6376dfbe918b3 1-4,6,9-18,21-34
+  s_b0c9dfbe7d8d45::t_0eb8c1aab4f359 19-20
+  s_b0c9dfbe7d8d45::t_e70a13f2452b3d 5
+  s_b0c9dfbe7d8d45::t_51a3bf97fae8fa 7-8
+clients/apps/web/src/components/Settings/FederationPolicies/FederationPolicyProviders.tsx
+  s_b0c9dfbe7d8d45::t_d5b51b7896b7b9 3,41
+  s_b0c9dfbe7d8d45::t_5e293194aed592 8-11,14-22,46,125-133,136-147,152,201-202
+  s_b0c9dfbe7d8d45::t_26570e9ddd06ae 148,200
+  s_b0c9dfbe7d8d45::t_4db9e19445f923 134-135,149-151,153-199
+clients/apps/web/src/components/Settings/FederationPolicies/FederationPolicyRow.tsx
+  s_b0c9dfbe7d8d45::t_808ed1a5f07c95 25,135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fc1b7b92f6165b9d98b9126dc35063e7a83f41d6",
+  "prompts": {},
+  "sessions": {
+    "s_b0c9dfbe7d8d45": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27f84-e2ca-7331-bb38-4232175e8ad3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

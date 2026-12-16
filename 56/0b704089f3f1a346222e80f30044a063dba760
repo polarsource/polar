@@ -1,0 +1,19 @@
+server/Dockerfile
+  s_b88b403cf76dae::t_cb7df04c05e1da 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "560b704089f3f1a346222e80f30044a063dba760",
+  "prompts": {},
+  "sessions": {
+    "s_b88b403cf76dae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7d5771b3-fd17-4951-87e0-7b5250009f24",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

@@ -1,6 +1,8 @@
 from enum import StrEnum
 from typing import Any
 
+from pydantic import NonNegativeInt
+
 from polar.kit.schemas import Schema
 
 
@@ -13,7 +15,7 @@ class RealTimeRequest(Schema):
 class AlertDecisionData(Schema):
     alert_network_id: str
     enrolment_id: str
-    transaction_amount_in_cents: int | None = None
+    transaction_amount_in_cents: NonNegativeInt | None = None
     transaction_currency_code: str | None = None
     integration_transaction_id: str | None = None
     is_test: bool = False

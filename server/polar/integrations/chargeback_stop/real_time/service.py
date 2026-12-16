@@ -5,6 +5,8 @@ from polar_currency import format_currency
 
 from polar.config import settings
 from polar.enums import PaymentProcessor
+from polar.integrations.stripe.service import stripe as stripe_service
+from polar.integrations.stripe.utils import get_expandable_id
 from polar.kit.math import polar_round
 from polar.models import Payment
 from polar.payment.repository import PaymentRepository
@@ -64,13 +66,17 @@ class ChargebackStopRealTimeService:
     async def _get_payment(
         self, session: AsyncReadSession, data: AlertDecisionData
     ) -> Payment | None:
-        if data.integration_transaction_id is None:
+        charge_id = data.integration_transaction_id
+        if charge_id is None:
             return None
-        # ChargebackStop sends the Stripe charge ID; we store charges as payments.
+        # ChargebackStop sends the PaymentIntent ID; we store charges as payments.
+        if charge_id.startswith("pi_"):
+            payment_intent = await stripe_service.get_payment_intent(charge_id)
+            if payment_intent.latest_charge is None:
+                return None
+            charge_id = get_expandable_id(payment_intent.latest_charge)
         repository = PaymentRepository.from_session(session)
-        return await repository.get_by_processor_id(
-            PaymentProcessor.stripe, data.integration_transaction_id
-        )
+        return await repository.get_by_processor_id(PaymentProcessor.stripe, charge_id)
 
     async def _get_amount_in_usd(
         self,

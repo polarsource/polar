@@ -4,6 +4,7 @@ import hmac
 import json
 import time
 from collections.abc import Awaitable, Callable
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -148,13 +149,20 @@ class TestAlertDecision:
         assert reply["action"] == action
         assert reply["note"].startswith("Polar: ")
 
+    @pytest.mark.parametrize("transaction_id", ["ch_large", "pi_large"])
     async def test_unknown_amount_uses_payment(
         self,
+        transaction_id: str,
         post_real_time: PostRealTime,
         alert_request: AlertRequest,
         save_fixture: SaveFixture,
         organization: Organization,
+        mocker: MockerFixture,
     ) -> None:
+        get_payment_intent = mocker.patch(
+            "polar.integrations.chargeback_stop.real_time.service.stripe_service.get_payment_intent",
+            return_value=SimpleNamespace(latest_charge="ch_large"),
+        )
         await create_payment(
             save_fixture, organization, processor_id="ch_large", amount=25_000
         )
@@ -163,9 +171,11 @@ class TestAlertDecision:
             alert_request(
                 transaction_amount_in_cents=None,
                 transaction_currency_code=None,
-                integration_transaction_id="ch_large",
+                integration_transaction_id=transaction_id,
             )
         )
+
+        assert get_payment_intent.called == transaction_id.startswith("pi_")
 
         assert response.json()["action"] == "ACCEPT_DISPUTE"
 
@@ -256,11 +266,20 @@ class TestOtherEvents:
         assert response.status_code == 200
         assert response.json() == {"order": None}
 
+    @pytest.mark.parametrize(
+        "data",
+        [
+            pytest.param({"alert_network_id": None}, id="missing alert id"),
+            pytest.param({"transaction_amount_in_cents": -1}, id="negative amount"),
+        ],
+    )
     async def test_invalid_alert_payload(
-        self, post_real_time: PostRealTime, alert_request: AlertRequest
+        self,
+        data: dict[str, Any],
+        post_real_time: PostRealTime,
+        alert_request: AlertRequest,
     ) -> None:
-        event = alert_request()
-        del event["data"]["alert_network_id"]
+        event = alert_request(**data)
 
         response = await post_real_time(event)
 

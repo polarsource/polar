@@ -23,7 +23,7 @@
     "@effect/tsgo": "catalog:",
     "@manypkg/cli": "^0.25.1",
     "esbuild": "^0.28.2",
-    "knip": "^6.53.0",
+    "knip": "^6.54.0",
     "only-allow": "1.2.2",
     "oxfmt": "^0.82.0",
     "oxlint": "catalog:",

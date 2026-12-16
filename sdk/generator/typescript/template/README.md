@@ -261,6 +261,18 @@ const actorMeter = await actor.meter({ meter_id: "meter_uuid" });
 if (meter !== null) console.log(meter.consumed_units, meter.credited_units, meter.balance);
 ```
 
+From API version 2027-01, name the meter by `meter_id` or `external_meter_id`:
+
+```typescript
+import { createPolar } from "@polar-sh/sdk/{{ ir.versions[-1].version }}";
+
+const polar = createPolar({ accessToken: "polar_oat_xxx" });
+
+const meter = await polar
+  .actor({ external_customer_id: "customer_123" })
+  .meter({ external_meter_id: "ai_tokens" });
+```
+
 ### Check benefits
 
 `benefit()` returns the benefit a customer holds, with its metadata, or `null`. Name the benefit

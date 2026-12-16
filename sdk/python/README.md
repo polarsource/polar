@@ -223,6 +223,20 @@ Use `polar.track(...)` or `polar.meter(...)` to pass the customer ID on each cal
 Meter reads are customer-wide and work without a queue. `track()` requires a queue
 and an open client context. It assigns a timestamp and external ID when omitted.
 
+### Read meters
+
+`meter()` returns the customer's consumed units, credited units and balance, or `None`. From API
+version 2027-01, name the meter by `meter_id` or `external_meter_id`:
+
+```python
+from polar.v2027_01 import PolarAsync
+
+async with PolarAsync("polar_oat_xxx") as polar:
+    actor = polar.actor(external_customer_id="customer_123")
+    if meter := await actor.meter(external_meter_id="ai_tokens"):
+        print(meter.consumed_units, meter.credited_units, meter.balance)
+```
+
 ### Check benefits
 
 `benefit()` returns the benefit a customer holds, with its metadata, or `None`. Name the benefit

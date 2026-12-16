@@ -32,6 +32,29 @@ from polar.models.refund import RefundReason, RefundStatus
 class DiscountRepository(RepositoryBase[Discount], RepositoryIDMixin[Discount, UUID]):
     model = Discount
 
+    async def lock_for_redemption(self, discount_id: UUID, lock_timeout: str) -> None:
+        """
+        Wait up to `lock_timeout` for the discount row lock, then restore the
+        transaction's previous `lock_timeout` so later locks keep their own.
+        """
+        previous = (
+            await self.session.execute(select(func.current_setting("lock_timeout")))
+        ).scalar_one()
+        await self._set_local_lock_timeout(lock_timeout)
+        try:
+            await self.session.execute(
+                select(Discount.id)
+                .where(Discount.id == discount_id)
+                .with_for_update(of=Discount)
+            )
+        finally:
+            await self._set_local_lock_timeout(previous)
+
+    async def _set_local_lock_timeout(self, lock_timeout: str) -> None:
+        await self.session.execute(
+            select(func.set_config("lock_timeout", lock_timeout, True))
+        )
+
     async def get_by_code_and_organization_for_update(
         self,
         code: str,

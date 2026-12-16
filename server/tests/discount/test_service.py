@@ -16,7 +16,10 @@ from polar.discount.legacy_schemas import (
     DiscountUpdate,
 )
 from polar.discount.repository import DiscountRepository
-from polar.discount.service import DiscountNotRedeemableError
+from polar.discount.service import (
+    DISCOUNT_REDEMPTION_LOCK_TIMEOUT,
+    DiscountNotRedeemableError,
+)
 from polar.discount.service import discount as discount_service
 from polar.exceptions import PolarRequestValidationError
 from polar.kit.utils import utc_now
@@ -1444,7 +1447,7 @@ class TestRedeemDiscount:
     def contended_lock(self, mocker: MockerFixture) -> None:
         mocker.patch.object(
             DiscountRepository,
-            "get_by_id",
+            "lock_for_redemption",
             side_effect=DBAPIError(
                 "SELECT", {}, Exception("could not obtain lock on row")
             ),
@@ -1477,7 +1480,31 @@ class TestRedeemDiscount:
         async with discount_service.redeem_discount(session, discount) as redemption:
             assert redemption.discount == discount
 
-    async def test_capped_discount_rejects_contention(
+    async def test_capped_discount_waits_for_lock(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        mocker: MockerFixture,
+    ) -> None:
+        lock_spy = mocker.spy(DiscountRepository, "lock_for_redemption")
+        discount = await create_discount(
+            save_fixture,
+            type=DiscountType.percentage,
+            basis_points=1000,
+            duration=DiscountDuration.once,
+            organization=organization,
+            max_redemptions=10,
+        )
+
+        async with discount_service.redeem_discount(session, discount) as redemption:
+            assert redemption.discount == discount
+
+        lock_spy.assert_awaited_once_with(
+            mocker.ANY, discount.id, DISCOUNT_REDEMPTION_LOCK_TIMEOUT
+        )
+
+    async def test_capped_discount_rejects_lock_timeout(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,

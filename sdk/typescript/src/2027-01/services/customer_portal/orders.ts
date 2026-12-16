@@ -19,6 +19,7 @@ import {
   MissingInvoiceBillingDetails,
   OrderNotEligibleForInvoice,
   PaymentError,
+  PaymentNotReady,
   ResourceNotFound,
 } from "../../errors";
 
@@ -123,6 +124,7 @@ export const createOrders = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {PaymentNotReady} The organization can't renew subscriptions.
    * @throws {HTTPValidationError} Validation Error
    */
   return async (
@@ -140,6 +142,7 @@ export const createOrders = (client: ClientBase) => {
     );
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<CustomerOrder>(response, "json", {
+      403: PaymentNotReady,
       422: HTTPValidationError,
     });
   };
@@ -225,6 +228,7 @@ export const payOrders = (client: ClientBase) => {
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
    * @throws {PaymentError} Payment failed.
+   * @throws {PaymentNotReady} The organization can't accept this payment.
    * @throws {ResourceNotFound} Order not found.
    * @throws {CustomerPortalOrdersPay409Error} Order is not eligible for retry or payment is already in progress.
    * @throws {HTTPValidationError} Validation Error
@@ -249,6 +253,7 @@ export const payOrders = (client: ClientBase) => {
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<CustomerOrder>(response, "json", {
       402: PaymentError,
+      403: PaymentNotReady,
       404: ResourceNotFound,
       409: CustomerPortalOrdersPay409Error,
       422: HTTPValidationError,

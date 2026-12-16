@@ -9,6 +9,7 @@ import anyio
 import httpx2
 
 from polar_sdk._errors import PolarError
+from polar_sdk.auth.providers import PolarCLI
 
 _T_co = typing.TypeVar(
     "_T_co", bound=str | collections.abc.Awaitable[str], covariant=True
@@ -52,6 +53,11 @@ class _Exchange(httpx2.Auth, typing.Generic[_T_co]):
     def __init__(self, identity: WorkloadIdentity[_T_co], base_url: str) -> None:
         self.identity = identity
         self.base_url = base_url.rstrip("/")
+        if isinstance(identity.provider, PolarCLI) and identity.audience not in (
+            None,
+            self.base_url,
+        ):
+            raise ValueError("The Polar CLI audience must match the Polar API base URL")
         self.resource = identity._resource(self.base_url)
         self.audience = identity.audience or self.base_url
         self.token = ""

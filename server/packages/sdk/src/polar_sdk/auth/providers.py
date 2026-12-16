@@ -1,8 +1,57 @@
 import os
+import re
 import typing
 import uuid
 
 import httpx2
+
+from polar_sdk._errors import PolarError
+
+
+class PolarCLI:
+    def __call__(self, audience: str) -> str:
+        import subprocess
+
+        match audience:
+            case "https://api.polar.sh":
+                flag = "--production"
+            case "https://sandbox-api.polar.sh":
+                flag = "--sandbox"
+            case _:
+                raise ValueError("The Polar CLI requires the production or sandbox API")
+
+        env = os.environ.copy()
+        env.pop("POLAR_API_URL", None)
+        env.pop("POLAR_ACCESS_TOKEN", None)
+        try:
+            result = subprocess.run(
+                ["polar", "auth", "identity-token", flag],
+                check=False,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                env=env,
+                timeout=5,
+            )
+        except subprocess.TimeoutExpired:
+            raise PolarError(
+                "Polar CLI timed out. Check your keychain and retry."
+            ) from None
+        except OSError:
+            raise PolarError(
+                "Install the Polar CLI and ensure polar is on PATH."
+            ) from None
+
+        if result.returncode:
+            raise PolarError(
+                f"Update the Polar CLI and run polar auth login {flag} --new-session."
+            )
+        token = result.stdout.strip()
+        if not re.fullmatch(rb"[\w-]+\.[\w-]+\.[\w-]+", token):
+            raise PolarError(
+                "Polar CLI returned no valid ID token. Update the Polar CLI."
+            )
+        return token.decode("ascii")
 
 
 class AWS:

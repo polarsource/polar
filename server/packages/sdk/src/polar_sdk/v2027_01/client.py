@@ -1,6 +1,7 @@
 import typing
 
 from polar_sdk.actor import ActorBase, validate_actor
+from polar_sdk.auth import WorkloadIdentity
 from polar_sdk.base import (
     OutpostOptions,
     PolarAsyncBase,
@@ -69,6 +70,7 @@ from polar_sdk.v2027_01.services.subscriptions import (
     SubscriptionsSync,
 )
 from polar_sdk.v2027_01.services.webhooks import WebhooksAsync, WebhooksSync
+from polar_sdk.v2027_01.webhooks import WebhookPayload, validate_event
 
 Environment = typing.Literal["production", "sandbox"]
 SERVERS: typing.Final[dict[Environment, str]] = {
@@ -82,7 +84,7 @@ class Polar(PolarSyncBase):
 
     def __init__(
         self,
-        access_token: str,
+        access_token: str | WorkloadIdentity[str],
         *,
         environment: Environment = "production",
         base_url: str | None = None,
@@ -150,7 +152,7 @@ class PolarAsync(PolarAsyncBase):
 
     def __init__(
         self,
-        access_token: str,
+        access_token: str | WorkloadIdentity[str | typing.Awaitable[str]],
         *,
         environment: Environment = "production",
         base_url: str | None = None,
@@ -298,6 +300,18 @@ class PolarAsync(PolarAsyncBase):
         """The benefit a customer holds, with its metadata, or None, from Outpost or the
         Polar API. With a member, a grant to that member or to the customer counts."""
         return await self._benefit(**selectors)
+
+    async def validate_event(
+        self, body: str | bytes, headers: dict[str, str], secret: str
+    ) -> WebhookPayload:
+        """Verify a raw Polar webhook request and load its typed payload, like
+        `validate_event`. With Outpost, a `customer.state_changed` also updates the
+        customer's benefits before the next pull; while Redis is out of reach, the pull
+        catches up. Raises ValueError for a `customer.state_changed` from an API version
+        before 2027-01."""
+        event = validate_event(body, headers, secret)
+        await self._apply(event)
+        return event
 
 
 __all__ = ["Actor", "Environment", "Polar", "PolarAsync"]

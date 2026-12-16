@@ -2,7 +2,7 @@
 
 import { formatDay } from '@/components/Events/timestampFormat'
 import { StatusLabel } from '@/components/Shared/StatusIcon'
-import { useCatalogMigrationSubscriptions } from '@/hooks/queries/subscriptions'
+import { useSubscriptions } from '@/hooks/queries/subscriptions'
 import { schemas } from '@polar-sh/client'
 import { ChevronLeft, ChevronRight } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
@@ -211,27 +211,21 @@ export const MigrationSubscriptions = ({
   migration: schemas['CatalogMigration']
 }) => {
   const [page, setPage] = useState(1)
-  const { data, isLoadingError, isPlaceholderData } =
-    useCatalogMigrationSubscriptions(
-      organization.id,
-      migration.id,
-      page,
-      PAGE_SIZE,
-    )
+  const { data, isLoadingError } = useSubscriptions(organization.id, {
+    catalog_migration_id: migration.id,
+    page,
+    limit: PAGE_SIZE,
+  })
   const maxPage = data?.pagination.max_page ?? 1
 
   return (
     <div className="flex flex-col text-sm">
-      <div
-        className={`flex flex-col transition-opacity duration-150 ease-out ${isPlaceholderData ? 'opacity-60' : ''}`}
-      >
-        <Rows
-          organization={organization}
-          migration={migration}
-          data={data}
-          isLoadingError={isLoadingError}
-        />
-      </div>
+      <Rows
+        organization={organization}
+        migration={migration}
+        data={data}
+        isLoadingError={isLoadingError}
+      />
       {maxPage > 1 ? (
         <Pager
           page={page}

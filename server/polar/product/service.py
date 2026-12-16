@@ -554,8 +554,7 @@ class ProductService:
 
         if in_draft:
             await catalog_service.add_to_draft(session, organization, product)
-            self._enqueue_organization_review(product)
-        elif notify:
+        if notify:
             await self.notify_created(session, product)
 
         return product
@@ -795,10 +794,7 @@ class ProductService:
 
         await session.refresh(product, {"prices", "all_prices"})
 
-        if version is not None:
-            await catalog_service.add_to_draft(session, product.organization, product)
-        else:
-            await self.notify_updated(session, product)
+        await self._finish_update(session, product, in_draft=version is not None)
         self._enqueue_organization_review(product)
 
         return product
@@ -908,10 +904,9 @@ class ProductService:
             # risk profile, so it does not warrant a review.
             self._enqueue_organization_review(product)
 
-        if version is not None:
-            await catalog_service.add_to_draft(session, product.organization, product)
-        elif notify:
-            await self.notify_updated(session, product)
+        await self._finish_update(
+            session, product, in_draft=version is not None, notify=notify
+        )
 
         return product, added_benefits, deleted_benefits
 
@@ -1218,6 +1213,28 @@ class ProductService:
     async def _unarchive(self, product: Product) -> Product:
         product.is_archived = False
         return product
+
+    async def _finish_update(
+        self,
+        session: AsyncSession,
+        product: Product,
+        *,
+        in_draft: bool,
+        notify: bool = True,
+    ) -> None:
+        """Add a draft version to the draft, then announce the change. A version
+        new to the draft is `created`, as in config as code."""
+        created = in_draft and product.catalog_id is None
+        if in_draft:
+            await catalog_service.add_to_draft(session, product.organization, product)
+        if notify:
+            await self._send_webhook(
+                session,
+                product,
+                WebhookEventType.product_created
+                if created
+                else WebhookEventType.product_updated,
+            )
 
     async def notify_created(self, session: AsyncSession, product: Product) -> None:
         await self._send_webhook(session, product, WebhookEventType.product_created)

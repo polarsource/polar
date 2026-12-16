@@ -37,11 +37,9 @@ from polar.models import (
 )
 from polar.models.catalog import CatalogStatus
 from polar.models.organization import resolve_default_customer_email_settings
-from polar.models.webhook_endpoint import WebhookEventType
 from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.product.repository import ProductRepository
-from polar.webhook.service import webhook as webhook_service
 
 from .copy import copy_product
 from .repository import (
@@ -1276,18 +1274,6 @@ class CatalogService:
         await self.save_draft(
             session, organization, live, members, version_hash, removals, settings
         )
-        # Like config as code: `created` once for each version the draft gains,
-        # `updated` when one it already had changes.
-        for key, product in new.products.items():
-            previous = draft_members.products.get(key)
-            await webhook_service.send(
-                session,
-                organization,
-                WebhookEventType.product_created
-                if previous is None or previous.id != product.id
-                else WebhookEventType.product_updated,
-                product,
-            )
 
     def copy_product_settings(self, product: Product, new_product: Product) -> None:
         """Copy what config doesn't describe onto a product's new version."""

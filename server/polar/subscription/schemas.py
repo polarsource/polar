@@ -381,6 +381,8 @@ class SubscriptionCreateCustomer(SubscriptionCreateBase):
     Create a subscription for an existing customer.
     """
 
+    model_config = ConfigDict(extra="forbid")
+
     customer_id: Annotated[
         UUID4,
         DescriptionSuffix(
@@ -397,6 +399,8 @@ class SubscriptionCreateExternalCustomer(SubscriptionCreateBase):
     """
     Create a subscription for an existing customer identified by an external ID.
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     external_customer_id: Annotated[
         str,

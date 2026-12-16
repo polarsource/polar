@@ -1,0 +1,76 @@
+import asyncio
+import time
+
+import structlog
+from fastapi import Depends, Header, HTTPException, Request
+
+from polar.config import settings
+from polar.logging import Logger
+from polar.postgres import AsyncReadSession, get_db_read_session
+from polar.routing import APIRouter
+
+from ..signature import verify_signature
+from .schemas import (
+    AlertDecisionData,
+    AlertDecisionReply,
+    OrderLookupReply,
+    RealTimeRequest,
+)
+from .service import chargeback_stop_real_time as real_time_service
+from .service import decide_by_amount
+
+log: Logger = structlog.get_logger()
+
+router = APIRouter(
+    prefix="/integrations/chargeback-stop",
+    tags=["integrations_chargeback_stop"],
+    include_in_schema=False,
+)
+
+# ChargebackStop allows 1.5 s including the network; answer from the request
+# alone rather than late.
+DECISION_TIMEOUT_SECONDS = 0.8
+
+
+@router.post("/real-time", name="integrations.chargeback_stop.real_time")
+async def real_time(
+    request: Request,
+    x_signature: str = Header(),
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> AlertDecisionReply | OrderLookupReply:
+    raw_body = await request.body()
+    verify_signature(raw_body, x_signature, settings.CHARGEBACK_STOP_RTE_SECRETS)
+    event = RealTimeRequest.model_validate_json(raw_body)
+
+    if event.type.startswith("lookup.order."):
+        return OrderLookupReply()
+    if not event.type.startswith("alert.decision."):
+        raise HTTPException(404)
+
+    data = AlertDecisionData.model_validate(event.data)
+    started_at = time.monotonic()
+    timed_out = False
+    try:
+        async with asyncio.timeout(DECISION_TIMEOUT_SECONDS):
+            decision = await real_time_service.decide_alert(session, data)
+    except TimeoutError:
+        timed_out = True
+        decision = decide_by_amount(data.transaction_amount_in_cents)
+
+    log.info(
+        "ChargebackStop alert decision",
+        request_id=event.id,
+        event_type=event.type,
+        alert_network_id=data.alert_network_id,
+        enrolment_id=data.enrolment_id,
+        is_test=data.is_test,
+        payment_id=decision.payment_id,
+        organization_id=decision.organization_id,
+        amount=data.transaction_amount_in_cents,
+        currency=data.transaction_currency_code,
+        amount_in_usd=decision.amount_in_usd,
+        action=decision.action,
+        timed_out=timed_out,
+        duration_ms=round((time.monotonic() - started_at) * 1000),
+    )
+    return AlertDecisionReply(action=decision.action, note=decision.note)

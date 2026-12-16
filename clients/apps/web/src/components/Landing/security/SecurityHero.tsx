@@ -3,7 +3,7 @@ import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 
 const ALT =
-  'A frosted glass dock set into a grey surface, holding the Polar mark between a shield and a padlock'
+  'A glass panel on a ribbed amber glass wall, holding the Polar mark between a shield and a padlock'
 
 export const SecurityHero = () => (
   <Box
@@ -30,7 +30,7 @@ export const SecurityHero = () => (
       overflow="hidden"
     >
       <StaticImage
-        src="/assets/landing/security/dock-wide.webp"
+        src="/assets/landing/security/glass-wide.webp"
         alt={ALT}
         fill
         priority
@@ -47,7 +47,7 @@ export const SecurityHero = () => (
       overflow="hidden"
     >
       <StaticImage
-        src="/assets/landing/security/dock.webp"
+        src="/assets/landing/security/glass.webp"
         alt={ALT}
         fill
         sizes="100vw"

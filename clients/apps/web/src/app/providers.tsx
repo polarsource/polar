@@ -50,6 +50,7 @@ const FORCED_DARK_PREFIXES = [
   '/customers',
   '/blog',
   '/resources',
+  '/security',
   '/company',
   '/brand',
   '/startup-program',

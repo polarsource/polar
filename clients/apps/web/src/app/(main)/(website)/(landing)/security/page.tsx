@@ -4,7 +4,7 @@ import { Metadata } from 'next'
 export const metadata: Metadata = {
   title: 'Security',
   description:
-    'How Polar protects your billing data, and where our SOC 2 and ISO 27001 audits stand.',
+    'How Polar protects your billing data, and where our SOC 2 and ISO/IEC 27001:2022 audits stand.',
   keywords:
     'security, compliance, SOC 2, ISO 27001, PCI DSS, single sign-on, SSO, access control',
   openGraph: {

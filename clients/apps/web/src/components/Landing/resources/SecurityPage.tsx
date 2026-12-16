@@ -1,39 +1,18 @@
 import { Button, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { FeatureChapter, SectionTitle } from '../features/FeatureChapter'
-import {
-  FeaturePageIntro,
-  FeaturePageLayout,
-  FeatureSplit,
-} from '../features/FeaturePageLayout'
+import { FeaturePageLayout, FeatureSplit } from '../features/FeaturePageLayout'
 import { AuditBoard } from '../security/AuditBoard'
 import { InspectLinks } from '../security/InspectLinks'
-import { RoleMatrix } from '../security/RoleMatrix'
 import { SecurityHero } from '../security/SecurityHero'
 
 const CONTACT = 'mailto:support@polar.sh'
-
-const Lead = ({ children }: { children: string }) => (
-  <Text variant="heading-xs" as="p" color="muted" wrap="pretty">
-    {children}
-  </Text>
-)
 
 export const SecurityPage = () => (
   <FeaturePageLayout>
     <SecurityHero />
 
-    <FeaturePageIntro>
-      Polar holds your revenue, your customers and their usage. This page covers
-      how we protect them and where each audit stands.
-    </FeaturePageIntro>
-
-    <FeatureChapter
-      aside={<SectionTitle>Compliance</SectionTitle>}
-      content={
-        <Lead>Two audits under way, and card data kept out of reach.</Lead>
-      }
-    >
+    <FeatureChapter aside={<SectionTitle>Compliance</SectionTitle>}>
       <AuditBoard />
     </FeatureChapter>
 
@@ -58,17 +37,7 @@ export const SecurityPage = () => (
       ]}
     />
 
-    <FeatureChapter
-      aside={<SectionTitle>Four roles</SectionTitle>}
-      content={<Lead>Each sees and changes only what the role allows.</Lead>}
-    >
-      <RoleMatrix />
-    </FeatureChapter>
-
-    <FeatureChapter
-      aside={<SectionTitle>Open to inspection</SectionTitle>}
-      content={<Lead>Check our work instead of taking our word.</Lead>}
-    >
+    <FeatureChapter aside={<SectionTitle>Open to inspection</SectionTitle>}>
       <InspectLinks />
     </FeatureChapter>
 

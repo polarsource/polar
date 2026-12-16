@@ -17,8 +17,8 @@ const LINKS = [
   {
     title: 'Vulnerability reports',
     description:
-      'Report through a GitHub Security Advisory. Scope and testing rules are in the docs.',
-    href: '/docs/security',
+      'Our security.txt lists where to send a report and links to the policy.',
+    href: '/.well-known/security.txt',
   },
   {
     title: 'A way out',

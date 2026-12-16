@@ -1,0 +1,23 @@
+server/tests/observability/observability/test_instrumentation_smoke.py
+  s_26e33f8a8e1d9b::t_19ee8076f73605 7,16,28,30-32
+server/pyproject.toml
+  s_26e33f8a8e1d9b::t_5a6dc1b39a58bc 9
+server/uv.lock
+  s_26e33f8a8e1d9b::t_2de8087887fe0f 1208,1219,1221,3116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9f887bee6d37ad9aa5c30c64944250b847fb905d",
+  "prompts": {},
+  "sessions": {
+    "s_26e33f8a8e1d9b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27ddd-99b8-7b90-8fcf-8902b98f237b",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

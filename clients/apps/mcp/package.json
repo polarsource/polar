@@ -24,7 +24,7 @@
     "@effect/tsgo": "catalog:",
     "@types/node": "catalog:",
     "@typescript/native": "catalog:",
-    "cf": "1.0.0-rc.7",
+    "cf": "1.0.0",
     "typescript": "catalog:",
     "vite": "^8.4.2",
     "vitest": "catalog:"

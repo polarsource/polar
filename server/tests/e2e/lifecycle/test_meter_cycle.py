@@ -18,7 +18,7 @@ from polar.auth.scope import Scope
 from polar.enums import SubscriptionRecurringInterval
 from polar.kit.db.postgres import AsyncSession
 from polar.models import Organization
-from polar.worker import JobQueueManager
+from polar.reducer.service import reducer as reducer_service
 from tests.e2e.infra import DrainFn, SchedulerSimulator, StripeSimulator
 from tests.e2e.purchase.conftest import complete_purchase
 from tests.fixtures.auth import AuthSubjectFixture
@@ -30,6 +30,7 @@ from tests.fixtures.random_objects import (
 )
 
 PURCHASE_DATE = "2024-01-15T12:00:00Z"
+USAGE_DATE = "2024-01-15T12:10:00Z"  # once the usage's bucket is closed
 METER_BOUNDARY = "2024-02-15T12:00:01Z"  # one month later — meter clock, not billing
 
 BASE_AMOUNT = 1500  # $15 / year base price
@@ -65,6 +66,7 @@ class TestUsageCycle:
         save_fixture: SaveFixture,
     ) -> None:
         meter = await create_meter(save_fixture, organization=organization)
+        await reducer_service.sync_meter(session, meter)
         product = await create_product(
             save_fixture,
             organization=organization,
@@ -91,6 +93,7 @@ class TestUsageCycle:
             )
             customer_id = purchase.order["customer_id"]
 
+        with time_machine.travel(USAGE_DATE, tick=False):
             # Ingest metered usage (each event = 1 unit via the count meter).
             response = await client.post(
                 "/v1/events/ingest",
@@ -100,18 +103,13 @@ class TestUsageCycle:
                             "name": METER_TEST_EVENT,
                             "customer_id": customer_id,
                             "organization_id": str(organization.id),
+                            "timestamp": PURCHASE_DATE,
                         }
                         for _ in range(USAGE_UNITS)
                     ]
                 },
             )
             assert response.status_code == 200, response.text
-            await drain(ignored_actors={"email.send"})
-
-            # Turn ingested events into pending metered billing entries.
-            JobQueueManager.set()
-            JobQueueManager.get().enqueue_job("meter.billing_entries", meter.id)
-            await session.flush()
             await drain(ignored_actors={"email.send"})
 
         # One month later the meter clock fires (the yearly billing clock is in 2025).

@@ -1848,6 +1848,36 @@ class TestUpdateCustomerMeterFromReducer:
         assert customer_meter is not None
         assert customer_meter.consumed_units == Decimal(4)
 
+    async def test_does_not_read_credits_from_reducer_without_reducer_billing(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        organization: Organization,
+        customer: Customer,
+        meter: Meter,
+    ) -> None:
+        await reducer_service.sync_meter(session, meter)
+        await create_event(
+            save_fixture,
+            organization=organization,
+            customer=customer,
+            source=EventSource.system,
+            name=SystemEvent.meter_credited,
+            metadata={"meter_id": str(meter.id), "units": 75, "rollover": False},
+        )
+        get_credit_events = mocker.spy(customer_meter_service, "_get_credit_events")
+
+        customer_meter, updated = await customer_meter_service.update_customer_meter(
+            session, redis, customer, meter, activate_meter=True
+        )
+
+        assert updated is True
+        assert customer_meter is not None
+        assert customer_meter.credited_units == 75
+        get_credit_events.assert_called_once()
+
 
 @pytest.mark.anyio
 class TestUpdateCustomerOnReducerBilling:
@@ -1966,6 +1996,89 @@ class TestUpdateCustomerOnReducerBilling:
             for call in enqueue_job.call_args_list
             if call.args[0] == "subscription.update_meters"
         ] == [mocker.call("subscription.update_meters", subscription.id)]
+
+    async def test_reads_credits_from_credit_reducer(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        organization: Organization,
+        customer: Customer,
+        meter: Meter,
+    ) -> None:
+        organization.feature_settings = {"reducer_billing_enabled": True}
+        await save_fixture(organization)
+        await reducer_service.sync_meter(session, meter)
+        credit_event = await create_event(
+            save_fixture,
+            organization=organization,
+            customer=customer,
+            source=EventSource.system,
+            name=SystemEvent.meter_credited,
+            metadata={"meter_id": str(meter.id), "units": 75, "rollover": False},
+        )
+        await reducer_service.handle_system_event(session, credit_event)
+        get_credit_events = mocker.patch.object(
+            customer_meter_service, "_get_credit_events"
+        )
+
+        customer_meter, updated = await customer_meter_service.update_customer_meter(
+            session, redis, customer, meter, activate_meter=True
+        )
+
+        assert updated is True
+        assert customer_meter is not None
+        assert customer_meter.credited_units == 75
+        assert customer_meter.balance == Decimal(75)
+        get_credit_events.assert_not_called()
+
+    async def test_update_customer_meter_preserves_negative_overdraft_and_decimals(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        organization.feature_settings = {"reducer_billing_enabled": True}
+        await save_fixture(organization)
+        meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=PropertyAggregation(
+                func=AggregationFunction.sum, property="tokens"
+            ),
+        )
+        await reducer_service.sync_meter(session, meter)
+        overdraft_event = await create_event(
+            save_fixture,
+            organization=organization,
+            customer=customer,
+            source=EventSource.system,
+            name=SystemEvent.meter_credited,
+            metadata={
+                "meter_id": str(meter.id),
+                "units": -123.5,
+                "rollover": False,
+                "reason": "overdraft",
+            },
+        )
+        await reducer_service.handle_system_event(session, overdraft_event)
+        get_credit_events = mocker.patch.object(
+            customer_meter_service, "_get_credit_events"
+        )
+
+        customer_meter, updated = await customer_meter_service.update_customer_meter(
+            session, redis, customer, meter, activate_meter=True
+        )
+
+        assert updated is True
+        assert customer_meter is not None
+        assert customer_meter.credited_units == Decimal("-123.5")
+        assert customer_meter.balance == Decimal("-123.5")
+        get_credit_events.assert_not_called()
 
 
 @pytest.fixture

@@ -332,6 +332,7 @@
                 "pages": [
                   "api-reference/2026-04/introduction",
                   "integrate/authentication",
+                  "integrate/workload-identity-federation",
                   "integrate/oat",
                   "integrate/external-ids",
                   "api-reference/2026-04/versioning"
@@ -857,6 +858,7 @@
                 "pages": [
                   "api-reference/2026-10/introduction",
                   "integrate/authentication",
+                  "integrate/workload-identity-federation",
                   "integrate/oat",
                   "integrate/external-ids",
                   "api-reference/2026-10/versioning"
@@ -1381,6 +1383,7 @@
                 "pages": [
                   "api-reference/2027-01/introduction",
                   "integrate/authentication",
+                  "integrate/workload-identity-federation",
                   "integrate/oat",
                   "integrate/external-ids",
                   "api-reference/2027-01/versioning"

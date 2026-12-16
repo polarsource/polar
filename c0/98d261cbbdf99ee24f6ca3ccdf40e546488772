@@ -1,0 +1,41 @@
+server/polar/event/repository.py
+  h_6aa6f5c50f181e 3,14,645-691
+server/tests/customer_meter/test_service.py
+  h_6aa6f5c50f181e 14,2222-2397
+  s_3f9df35a6125bf::t_5e375fda49dcc2 1848,1857,2000-2001,2012,2047-2048,2059,2398-2405
+server/tests/event/test_repository.py
+  h_6aa6f5c50f181e 3,735-808
+server/scripts/compensate_meter_credit_clawbacks.py
+  s_ab41dc09ca0104::t_ff4b31f1f0f744 15,30,45-70,90,130
+server/polar/customer_meter/service.py
+  h_6aa6f5c50f181e 3,75-79,81-83,85-97,99-101,103-106,354-355,357,580,584-586,588,649,652,663,666,675-676,682,689-690,692,705-708,1005,1007,1012-1014,1017-1028
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c098d261cbbdf99ee24f6ca3ccdf40e546488772",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  },
+  "sessions": {
+    "s_3f9df35a6125bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d60a8533-166c-49e7-9ad9-9e41eccc8b6f",
+        "model": "unknown"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    },
+    "s_ab41dc09ca0104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a6a5610b04c2075b7",
+        "model": "unknown"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+server/polar/billing_interval/service.py
+  s_ce74558a50ea4e::t_15e546dbf40543 84-92
+server/tests/billing_interval/test_service_usage_windows.py
+  s_ce74558a50ea4e::t_9e61f253b3aee6 20
+server/tests/subscription/test_tasks.py
+  s_ce74558a50ea4e::t_b7b6f33552df12 429-430,436-438,458
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "142632b11ff7cef2a6dc0586cfe618a89936e280",
+  "prompts": {},
+  "sessions": {
+    "s_ce74558a50ea4e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "654fd7dd-c1a7-4fdc-bf36-cce1364deed4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

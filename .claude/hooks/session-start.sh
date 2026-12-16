@@ -57,7 +57,16 @@ if [ "$MODE" = "--wait" ]; then
   exit 1
 fi
 
-[ "$MODE" = "--services" ] || : > "$LOG"
+# A resumed session may still have the background part running; one is enough.
+services_starting() {
+  [ "$(cat "$STATUS" 2>/dev/null)" = "starting" ] &&
+    kill -0 "$(cat "$SERVICES_PIDFILE" 2>/dev/null)" 2>/dev/null
+}
+
+# A running background part is still writing to the log.
+if [ "$MODE" != "--services" ] && ! services_starting; then
+  : > "$LOG"
+fi
 
 FAILURES=()
 NOTES=()
@@ -257,12 +266,9 @@ if [ "$MODE" != "--services" ]; then
       >> "$CLAUDE_ENV_FILE"
   fi
 
-  # A resumed session may still have the background part running; one is enough.
-  if ! { [ "$(cat "$STATUS" 2>/dev/null)" = "starting" ] &&
-    kill -0 "$(cat "$SERVICES_PIDFILE" 2>/dev/null)" 2>/dev/null; }; then
+  if ! services_starting; then
     echo starting >"$STATUS"
     : >"$SUMMARY"
-    rm -f "$TEMPLATE_READY"
     setsid nohup "$SELF" --services >>"$LOG" 2>&1 </dev/null &
     echo $! >"$SERVICES_PIDFILE"
   fi
@@ -390,6 +396,9 @@ if [ "$PG_OK" -eq 1 ] && step "test template db" build_template_db; then
   export POLAR_TEST_DATABASE_TEMPLATE="polar_test"
   touch "$TEMPLATE_READY"
   NOTES+=("POLAR_TEST_DATABASE_TEMPLATE=polar_test is set, so pytest clones a pre-migrated database per xdist worker. If you ADD a migration this session, re-run 'POLAR_ENV=testing uv run task db_migrate' in server/ to refresh the template, or the cloned schema will be stale.")
+else
+  # Kept across hook runs while the template is intact, so a resumed session keeps cloning.
+  rm -f "$TEMPLATE_READY"
 fi
 
 # Warms the mypy cache. Detached and never waited for: it is the slowest step and only

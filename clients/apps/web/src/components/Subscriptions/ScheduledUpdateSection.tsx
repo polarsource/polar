@@ -2,7 +2,6 @@
 
 import { DetailCell, DetailGrid } from '@/components/Orders/OrderSection'
 import { useProduct } from '@/hooks/queries'
-import { useCatalog, useCatalogMigration } from '@/hooks/queries/catalogs'
 import { useClearPendingSubscriptionUpdate } from '@/hooks/queries/subscriptions'
 import { useDashboardOrganization } from '@/hooks/dashboardOrganization'
 import { schemas } from '@polar-sh/client'
@@ -10,7 +9,6 @@ import { Button, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
 import { ArrowUpRight as ArrowUpRightIcon } from '@polar-sh/orbit/icons'
-import { format } from 'date-fns'
 import Link from 'next/link'
 import { useState } from 'react'
 import { ConfirmModal } from '../Modal/ConfirmModal'
@@ -26,17 +24,6 @@ export const ScheduledUpdateSection = ({
   const { data: newProduct } = useProduct(pendingUpdate.product_id ?? undefined)
   const clearPendingUpdate = useClearPendingSubscriptionUpdate(subscription.id)
   const [showConfirmModal, setShowConfirmModal] = useState(false)
-  const currentProduct = subscription.product
-  const { data: migration } = useCatalogMigration(
-    pendingUpdate.catalog_migration_id,
-  )
-  const isVersionChange = !!pendingUpdate.catalog_migration_id
-  const { data: currentVersion } = useCatalog(
-    isVersionChange ? currentProduct.catalog_id : null,
-  )
-  const { data: newVersion } = useCatalog(
-    isVersionChange ? (newProduct?.catalog_id ?? null) : null,
-  )
 
   return (
     <Box flexDirection="column" rowGap="l">
@@ -54,38 +41,7 @@ export const ScheduledUpdateSection = ({
       </Box>
 
       <DetailGrid>
-        {isVersionChange && newVersion && (
-          <DetailCell
-            label="New version"
-            value={
-              <Box flexDirection="column" rowGap="xs" minWidth={0}>
-                <Link
-                  href={`/dashboard/${organization.slug}/products/versions/${newVersion.id}`}
-                >
-                  <Box
-                    as="span"
-                    display="inline-flex"
-                    alignItems="center"
-                    columnGap="s"
-                  >
-                    <Text as="span" variant="body" truncate>
-                      {newVersion.name ?? 'Untitled'}
-                    </Text>
-                    <Box as="span" display="inline-flex">
-                      <ArrowUpRightIcon size={16} />
-                    </Box>
-                  </Box>
-                </Link>
-                {currentVersion && (
-                  <Text color="muted" variant="caption">
-                    from {currentVersion.name ?? 'Untitled'}
-                  </Text>
-                )}
-              </Box>
-            }
-          />
-        )}
-        {newProduct && (!isVersionChange || !newProduct.catalog_id) && (
+        {newProduct && (
           <DetailCell
             label="New product"
             value={
@@ -100,30 +56,6 @@ export const ScheduledUpdateSection = ({
                 >
                   <Text as="span" variant="body" truncate>
                     {newProduct.name}
-                  </Text>
-                  <Box as="span" display="inline-flex">
-                    <ArrowUpRightIcon size={16} />
-                  </Box>
-                </Box>
-              </Link>
-            }
-          />
-        )}
-        {migration && (
-          <DetailCell
-            label="Scheduled by"
-            value={
-              <Link
-                href={`/dashboard/${organization.slug}/products/versions/migrations?migration=${migration.id}`}
-              >
-                <Box
-                  as="span"
-                  display="inline-flex"
-                  alignItems="center"
-                  columnGap="s"
-                >
-                  <Text as="span" variant="body" truncate>
-                    {format(new Date(migration.created_at), 'MMM d')} migration
                   </Text>
                   <Box as="span" display="inline-flex">
                     <ArrowUpRightIcon size={16} />

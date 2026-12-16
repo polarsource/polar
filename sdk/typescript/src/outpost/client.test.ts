@@ -10,6 +10,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { EventQueueHooks } from "../metering/queue/index";
 
 import { createPolar } from "../2026-10/client";
+import { workloadIdentity } from "../auth";
 import { ClientBase, PolarError } from "../base";
 import { PolarEventClient } from "../metering/client";
 import { UnknownMeterError } from "../metering/errors";
@@ -232,6 +233,14 @@ const respond = (response: ServerResponse, body: unknown, status = 200, headers 
 
 // Polar's side of Outpost: the configuration, the snapshots, the confirmations and the changes.
 const answer = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
+  if (request.url === "/v1/oauth2/token") {
+    let data = "";
+    for await (const chunk of request) data += chunk;
+    return respond(response, {
+      access_token: new URLSearchParams(data).get("subject_token"),
+      expires_in: 3600,
+    });
+  }
   // Each organization's token: organizations can share a Redis.
   const token = request.headers.authorization;
   expect(["Bearer test-token", "Bearer other-token", "Bearer org-2-token"]).toContain(token);
@@ -843,6 +852,22 @@ it("reads the configuration another instance kept in Redis, without asking Polar
   await start();
   await start();
   expect(configurationRequests).toBe(1);
+});
+
+it("shares configuration across WIF token rotations but separates platforms", async () => {
+  for (const [platformId, token, count] of [
+    ["first", "test-token", 1],
+    ["first", "other-token", 1],
+    ["second", "org-2-token", 2],
+  ] as const) {
+    const accessToken = workloadIdentity({
+      platformId,
+      organizationExternalId: "acme",
+      provider: () => token,
+    });
+    await start({ client: new ClientBase({ ...core["options"], accessToken }) });
+    expect(configurationRequests).toBe(count);
+  }
 });
 
 it("reloads the configuration another instance pulled", async () => {

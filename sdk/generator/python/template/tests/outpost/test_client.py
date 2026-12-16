@@ -40,6 +40,7 @@ from redis.exceptions import TimeoutError as RedisTimeoutError
 from polar import __version__
 from polar._redis import REDIS_CONNECTIONS
 from polar._redis import RedisReconnectBackoff
+from polar.auth import AsyncExchange, WorkloadIdentity
 from polar.base import deserialize
 from polar.benefit import GrantedBenefit
 from polar.metering.events import EventInput
@@ -1377,6 +1378,30 @@ async def test_reads_the_configuration_another_instance_kept_in_redis_without_as
     async with Outpost(url, client=polar_client), Outpost(url, client=polar_client):
         pass
     assert len(_requested(polar_requests, "GET /v1/outpost/configuration")) == 1
+
+
+@pytest.mark.anyio
+async def test_configuration_cache_follows_wif_resource_across_token_rotation(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    polar_requests: list[tuple[str, typing.Any]],
+) -> None:
+    url, _ = redis_connection
+    del polar_client.headers["authorization"]
+    for platform, token, expected_requests in (
+        ("first", "test-token", 1),
+        ("first", "other-token", 1),
+        ("second", "org-2-token", 2),
+    ):
+        identity = WorkloadIdentity(
+            platform_id=platform, organization_external_id="acme", provider=lambda _: "id"
+        )
+        auth = AsyncExchange(identity, polar_client)
+        auth.token = token
+        auth.refresh_at = float("inf")
+        polar_client.auth = auth
+        async with Outpost(url, client=polar_client):
+            assert len(_requested(polar_requests, "GET /v1/outpost/configuration")) == expected_requests
 
 
 @pytest.mark.anyio

@@ -1,6 +1,7 @@
 import typing
 
 from {{ module_name }}.actor import ActorBase, validate_actor
+from {{ module_name }}.auth import WorkloadIdentity
 from {{ module_name }}.benefit import GrantedBenefit
 from {{ module_name }}.metering.meter import CustomerMeter
 from {{ module_name }}.base import OutpostOptions, PolarAsyncBase, PolarSyncBase, RequestTimeout, _DefaultEventQueue, resolve_base_url
@@ -27,7 +28,7 @@ class Polar(PolarSyncBase):
 
     def __init__(
         self,
-        access_token: str,
+        access_token: str | WorkloadIdentity[str],
         *,
         environment: Environment = "production",
         base_url: str | None = None,
@@ -82,7 +83,7 @@ class PolarAsync(PolarAsyncBase):
 
     def __init__(
         self,
-        access_token: str,
+        access_token: str | WorkloadIdentity[str | typing.Awaitable[str]],
         *,
         environment: Environment = "production",
         base_url: str | None = None,

@@ -1,6 +1,7 @@
 import typing
 
 from polar.actor import ActorBase, validate_actor
+from polar.auth import WorkloadIdentity
 from polar.base import (
     OutpostOptions,
     PolarAsyncBase,
@@ -65,7 +66,7 @@ class Polar(PolarSyncBase):
 
     def __init__(
         self,
-        access_token: str,
+        access_token: str | WorkloadIdentity[str],
         *,
         environment: Environment = "production",
         base_url: str | None = None,
@@ -133,7 +134,7 @@ class PolarAsync(PolarAsyncBase):
 
     def __init__(
         self,
-        access_token: str,
+        access_token: str | WorkloadIdentity[str | typing.Awaitable[str]],
         *,
         environment: Environment = "production",
         base_url: str | None = None,

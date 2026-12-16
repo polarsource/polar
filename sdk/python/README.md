@@ -61,6 +61,52 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
+## Workload Identity Federation (WIF)
+
+Use your workload's OpenID Connect (OIDC) identity to call Polar without storing a long-lived
+Polar access token. On the first request, the SDK exchanges an ID token for a short-lived
+Polar access token. Reuse the client to share its in-memory cache. The SDK refreshes the
+token on demand as it approaches expiration.
+
+Create a federation policy in Polar for your workload and grant it the scopes it needs.
+
+The audience (`aud`) defaults to the Polar API base URL, `https://api.polar.sh` in production
+or `https://sandbox-api.polar.sh` in the sandbox. If you set a custom `audience` in the
+policy, pass the same value to the SDK.
+
+For example, to list products from GitHub Actions, grant the workflow job `id-token: write`
+and allow `products:read` in the federation policy.
+
+```python
+from polar.auth import WorkloadIdentity
+from polar.auth.providers import GitHubActions
+from polar.v2026_10 import Polar
+
+identity = WorkloadIdentity(
+    organization_id="your_organization_id",
+    provider=GitHubActions(),
+)
+
+with Polar(identity) as polar:
+    print(polar.products.list().items)
+```
+
+You can pass the same identity to `PolarAsync`. Import built-in providers from
+`polar.auth.providers`.
+
+| Provider | Callable | Installation |
+| --- | --- | --- |
+| GitHub Actions | `GitHubActions()` | Included in `polar-sdk` |
+| AWS | `AWS()` | `uv add 'polar-sdk[aws]'` |
+| Google Cloud | `GCP()` | `uv add 'polar-sdk[gcp]'` |
+| Vercel | `Vercel()` | `uv add 'polar-sdk[vercel]'` |
+
+For a custom provider, pass a callable that takes the audience and returns a fresh OIDC
+ID token with a unique `jti` claim. `PolarAsync` also accepts async callables.
+
+To authenticate as a platform, replace `organization_id` with `platform_id`. To authenticate
+as one of its organizations by external ID, pass both `platform_id` and `organization_external_id`.
+
 ## Context Managers
 
 Both clients support context managers to close their HTTP connections automatically when the

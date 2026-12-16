@@ -103,17 +103,22 @@ const relayTarget = (
  * exporters would merge OTEL_EXPORTER_OTLP_HEADERS and send the application's credentials to Polar.
  */
 export const relay = async (
-  client: Pick<ClientBase, "buildRequest">,
+  client: Pick<ClientBase, "buildRequest" | "sendRequest">,
   path: string,
   body: Uint8Array,
 ): Promise<number> => {
   const [url, headers] = relayTarget(client, path);
-  const response = await fetch(url, {
-    method: "POST",
-    headers,
-    body: new Uint8Array(body),
-    signal: AbortSignal.timeout(10_000),
-  });
+  const response = await client.sendRequest(
+    [
+      url,
+      {
+        method: "POST",
+        headers,
+        body: new Uint8Array(body),
+      },
+    ],
+    { timeout: 10 },
+  );
   return response.status;
 };
 

@@ -397,7 +397,10 @@ const customerArguments = (customer: string): Customer => {
 };
 
 export interface OutpostOptions {
-  client: Pick<ClientBase, "buildRequest" | "sendRequest" | "parseResponse">;
+  client: Pick<
+    ClientBase,
+    "buildRequest" | "sendRequest" | "parseResponse" | "workloadIdentityResource"
+  >;
   /** How long a read of a cold customer waits for its first snapshot, in milliseconds. */
   snapshotTimeout?: number;
   /**
@@ -838,13 +841,18 @@ export class Outpost {
     return `${this.prefix}:cold:lock`;
   }
 
-  // The instances of a token share its configuration in Redis, where a new instance reads it
-  // instead of asking Polar. The key hashes the token: Redis never sees it.
+  // Share configuration across instances using the same token or WIF resource.
   private get configurationKey(): string {
     const [url, { headers }] = this.options.client.buildRequest("GET", "/v1/outpost/configuration");
     const sent = new Headers(headers);
     const identity = createHash("sha256")
-      .update(JSON.stringify([url, sent.get("authorization"), sent.get("polar-organization")]))
+      .update(
+        JSON.stringify([
+          url,
+          this.options.client.workloadIdentityResource ?? sent.get("authorization"),
+          sent.get("polar-organization"),
+        ]),
+      )
       .digest("hex");
     return `${KEY_VERSION}:configuration:${identity}`;
   }

@@ -44,6 +44,7 @@ from {{ module_name }}._redis import (
     release_lock,
     take_lock,
 )
+from {{ module_name }}.auth import AsyncExchange
 from {{ module_name }}.base import PolarAsyncBase, PolarError
 from {{ module_name }}.logging import get_logger
 from {{ module_name }}.metering.errors import (
@@ -951,12 +952,12 @@ class Outpost:
 
     @property
     def _configuration_key(self) -> str:
-        """A new instance reads its token's configuration from Redis instead of Polar.
-        The key hashes the token: Redis never sees it."""
+        """Share configuration across instances using the same token or WIF resource."""
         headers = self._client.headers
+        auth = self._client.auth
         sent = [
             str(self._client.base_url.join("/v1/outpost/configuration")),
-            headers.get("authorization"),
+            auth.resource if isinstance(auth, AsyncExchange) else headers.get("authorization"),
             headers.get("polar-organization"),
         ]
         # Compact, as JSON.stringify writes it: both SDKs share the key.

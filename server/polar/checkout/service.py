@@ -130,6 +130,10 @@ from polar.product.repository import ProductPriceRepository, ProductRepository
 from polar.product.schemas import ProductPriceCreateList
 from polar.product.service import product as product_service
 from polar.product.unit_price import validate_unit_limits
+from polar.shared_payment_token.service import InvalidSharedPaymentTokenCallback
+from polar.shared_payment_token.service import (
+    shared_payment_token as shared_payment_token_service,
+)
 from polar.subscription.repository import SubscriptionRepository
 from polar.subscription.service import subscription as subscription_service
 from polar.tax.calculation import TaxCode
@@ -1576,6 +1580,13 @@ class CheckoutService:
         )
         if mismatch is not None:
             raise SharedPaymentTokenError(checkout, mismatch)
+
+        try:
+            await shared_payment_token_service.challenge_callback(
+                granted_token.get("shared_metadata") or {}
+            )
+        except InvalidSharedPaymentTokenCallback as e:
+            raise SharedPaymentTokenError(checkout, e.message) from e
 
     async def handle_success(
         self,

@@ -255,6 +255,21 @@ def build_hosted_portal_url(slug: str) -> str:
     return f"{settings.FRONTEND_BASE_URL.rstrip('/')}/{slug}/portal"
 
 
+def build_email_sender_name(name: str) -> str:
+    return f"{name} (via {settings.EMAIL_FROM_NAME})"
+
+
+def build_sender_email_address(slug: str) -> str:
+    return f"{slug}@{settings.EMAIL_FROM_DOMAIN}"
+
+
+def build_statement_descriptor(slug: str, suffix: str = "") -> str:
+    max_length = settings.stripe_descriptor_suffix_max_length
+    if suffix:
+        return slug[: max_length - len(suffix)] + suffix
+    return slug[:max_length]
+
+
 class OrganizationIndividualLegalEntity(TypedDict):
     type: Literal["individual"]
 
@@ -1028,8 +1043,9 @@ class Organization(RateLimitGroupMixin, RecordModel):
 
     @property
     def hosted_portal_url(self) -> str:
-        if self.slug is None or not self.has_hosted_portal:
+        if not self.has_hosted_portal:
             raise HostedPortalUnavailable()
+        assert self.slug is not None
         return build_hosted_portal_url(self.slug)
 
     @property
@@ -1195,11 +1211,7 @@ class Organization(RateLimitGroupMixin, RecordModel):
             raise ValueError(
                 "A card statement descriptor requires an organization slug."
             )
-        max_length = settings.stripe_descriptor_suffix_max_length
-        if suffix:
-            space_for_slug = max_length - len(suffix)
-            return self.slug[:space_for_slug] + suffix
-        return self.slug[:max_length]
+        return build_statement_descriptor(self.slug, suffix)
 
     @property
     def statement_descriptor_prefixed(self) -> str:
@@ -1212,8 +1224,8 @@ class Organization(RateLimitGroupMixin, RecordModel):
             raise ValueError("A sender email address requires an organization slug.")
         name = self.name or self.slug
         return {
-            "from_name": f"{name} (via {settings.EMAIL_FROM_NAME})",
-            "from_email_addr": f"{self.slug}@{settings.EMAIL_FROM_DOMAIN}",
+            "from_name": build_email_sender_name(name),
+            "from_email_addr": build_sender_email_address(self.slug),
             "reply_to_name": name,
             "reply_to_email_addr": self.email
             or settings.EMAIL_DEFAULT_REPLY_TO_EMAIL_ADDRESS,

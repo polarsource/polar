@@ -372,7 +372,7 @@ export function BusinessDetailsStep() {
                   if (containsBlockedWord(v)) return 'This slug is not allowed.'
                   const { data: result, error } = await api.POST(
                     '/v1/organizations/check-slug',
-                    { body: { slug: v } },
+                    { body: { slug: v, name: form.getValues('name') } },
                   )
                   if (error || !result) {
                     return 'Could not validate slug. Please try again.'

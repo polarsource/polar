@@ -2404,7 +2404,8 @@ class TestGetReview:
 class TestCheckSlugAvailability:
     async def test_anonymous(self, client: AsyncClient) -> None:
         response = await client.post(
-            "/v1/organizations/check-slug", json={"slug": "available-slug"}
+            "/v1/organizations/check-slug",
+            json={"slug": "available-slug", "name": "Acme Inc"},
         )
 
         assert response.status_code == 401
@@ -2412,7 +2413,8 @@ class TestCheckSlugAvailability:
     @pytest.mark.auth(AuthSubjectFixture(subject="platform"))
     async def test_platform(self, client: AsyncClient) -> None:
         response = await client.post(
-            "/v1/organizations/check-slug", json={"slug": "available-slug"}
+            "/v1/organizations/check-slug",
+            json={"slug": "available-slug", "name": "Acme Inc"},
         )
 
         assert response.status_code == 401
@@ -2422,7 +2424,8 @@ class TestCheckSlugAvailability:
     )
     async def test_taken(self, client: AsyncClient, organization: Organization) -> None:
         response = await client.post(
-            "/v1/organizations/check-slug", json={"slug": organization.slug}
+            "/v1/organizations/check-slug",
+            json={"slug": organization.slug, "name": "Acme Inc"},
         )
 
         assert response.status_code == 200
@@ -2434,7 +2437,7 @@ class TestCheckSlugAvailability:
     async def test_preview(self, client: AsyncClient) -> None:
         response = await client.post(
             "/v1/organizations/check-slug",
-            json={"slug": "a-very-long-organization-slug"},
+            json={"slug": "a-very-long-organization-slug", "name": "Acme Inc"},
         )
 
         assert response.status_code == 200
@@ -2443,6 +2446,10 @@ class TestCheckSlugAvailability:
             "/a-very-long-organization-slug/portal",
             "statement_descriptor": "POLAR* A-VERY-LONG-ORG",
             "invoice_prefix": "A-VERY-LONG-ORGANIZATION-SLUG",
+            "invoice_sender_name": f"Acme Inc via {settings.INVOICES_NAME}",
+            "email_sender_name": f"Acme Inc (via {settings.EMAIL_FROM_NAME})",
+            "email_sender_address": "a-very-long-organization-slug"
+            f"@{settings.EMAIL_FROM_DOMAIN}",
         }
 
     @pytest.mark.auth
@@ -2461,7 +2468,7 @@ class TestCheckSlugAvailability:
         self, client: AsyncClient, slug: str, available: bool
     ) -> None:
         response = await client.post(
-            "/v1/organizations/check-slug", json={"slug": slug}
+            "/v1/organizations/check-slug", json={"slug": slug, "name": "Acme Inc"}
         )
 
         assert response.status_code == 200

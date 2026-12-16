@@ -75,7 +75,10 @@ from polar.models.organization import (
     OrganizationDisputeSettings,
     OrganizationStatus,
     SnoozeType,
+    build_email_sender_name,
     build_hosted_portal_url,
+    build_sender_email_address,
+    build_statement_descriptor,
 )
 from polar.models.organization_review import OrganizationReview
 from polar.models.transaction import TransactionType
@@ -156,14 +159,18 @@ log = structlog.get_logger()
 _slug_input_adapter: TypeAdapter[str] = TypeAdapter(SlugInput)
 
 
-def _build_slug_preview(slug: str) -> OrganizationSlugPreview:
-    descriptor_slug = slug[: settings.stripe_descriptor_suffix_max_length]
+def _build_slug_preview(slug: str, name: str) -> OrganizationSlugPreview:
+    display_name = name.strip() or slug
+    descriptor = build_statement_descriptor(slug)
     return OrganizationSlugPreview(
         customer_portal_url=build_hosted_portal_url(slug),
         statement_descriptor=(
-            f"{settings.STRIPE_STATEMENT_DESCRIPTOR}* {descriptor_slug}".upper()
+            f"{settings.STRIPE_STATEMENT_DESCRIPTOR}* {descriptor}".upper()
         ),
         invoice_prefix=slug.upper(),
+        invoice_sender_name=f"{display_name} via {settings.INVOICES_NAME}",
+        email_sender_name=build_email_sender_name(display_name),
+        email_sender_address=build_sender_email_address(slug),
     )
 
 
@@ -503,7 +510,7 @@ class OrganizationService:
         return await repository.get_one_or_none(statement)
 
     async def check_slug_availability(
-        self, session: AsyncReadSession, slug: str
+        self, session: AsyncReadSession, slug: str, name: str
     ) -> OrganizationSlugAvailability:
         """Check whether a slug is valid and available for a new organization.
 
@@ -519,7 +526,7 @@ class OrganizationService:
         repository = OrganizationRepository.from_session(session)
         return OrganizationSlugAvailability(
             available=not await repository.slug_exists(normalized),
-            preview=_build_slug_preview(normalized),
+            preview=_build_slug_preview(normalized, name),
         )
 
     async def create(

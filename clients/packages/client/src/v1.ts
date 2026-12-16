@@ -35655,6 +35655,11 @@ export interface components {
        * @description The slug to check availability for.
        */
       slug: string
+      /**
+       * Name
+       * @description The organization name to preview the slug with.
+       */
+      name: string
     }
     /** OrganizationSlugPreview */
     OrganizationSlugPreview: {
@@ -35673,6 +35678,21 @@ export interface components {
        * @description Prefix of customer invoice numbers.
        */
       invoice_prefix: string
+      /**
+       * Invoice Sender Name
+       * @description Sender shown on customer invoices and receipts.
+       */
+      invoice_sender_name: string
+      /**
+       * Email Sender Name
+       * @description Sender name of emails to customers.
+       */
+      email_sender_name: string
+      /**
+       * Email Sender Address
+       * @description Address that emails to customers are sent from.
+       */
+      email_sender_address: string
     }
     /** OrganizationSlugState */
     OrganizationSlugState: {

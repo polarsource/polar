@@ -496,7 +496,9 @@ async def check_slug(
     session: AsyncReadSession = Depends(get_db_read_session),
 ) -> OrganizationSlugAvailability:
     """Check whether a slug is valid and available for a new organization."""
-    return await organization_service.check_slug_availability(session, body.slug)
+    return await organization_service.check_slug_availability(
+        session, body.slug, body.name
+    )
 
 
 @router.patch(

@@ -90,7 +90,7 @@
   },
   "devDependencies": {
     "@babel/core": "^7.29.16",
-    "@sentry/cli": "^4.6.0",
+    "@sentry/cli": "^4.7.0",
     "@types/jest": "^30.0.0",
     "@types/react": "19.2.3",
     "@typescript/native": "catalog:",

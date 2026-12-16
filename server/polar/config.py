@@ -749,7 +749,8 @@ class Settings(BaseSettings):
     ]
 
     # Lets late usage events land and reducer buckets covering the period end
-    # close and sync to Postgres before the order is billed.
+    # close and sync to Postgres before the order is billed. Only applies to
+    # subscriptions with a metered price.
     SUBSCRIPTION_ORDER_GRACE_PERIOD: timedelta = timedelta(minutes=15)
 
     # Dunning Configuration

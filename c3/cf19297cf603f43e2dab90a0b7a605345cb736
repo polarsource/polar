@@ -1,0 +1,21 @@
+server/polar/logfire.py
+  s_3f9df35a6125bf::t_9140e08f485e09 10,19,185-195,288-290
+server/tests/test_logfire.py
+  s_3f9df35a6125bf::t_9a4654044522be 1,3-4,47-79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c3cf19297cf603f43e2dab90a0b7a605345cb736",
+  "prompts": {},
+  "sessions": {
+    "s_3f9df35a6125bf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d60a8533-166c-49e7-9ad9-9e41eccc8b6f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

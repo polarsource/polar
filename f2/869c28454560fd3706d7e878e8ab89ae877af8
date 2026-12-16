@@ -1,0 +1,34 @@
+server/polar/reducer/bucket_repository.py
+  s_ce74558a50ea4e::t_90aa0453492f0b 1296
+server/polar/reducer/service.py
+  s_ce74558a50ea4e::t_88a212db41e0fe 204-207,210,246-254,264,267,348,355-357,403-404,407,413
+server/tests/reducer/test_service.py
+  s_ce74558a50ea4e::t_3db584d5756b90 4,7,1448-1456,1458-1491,1529,1573,1612-1619,1687,1899,1920-1921,1923-1924,1932-1933,1936-1942,1944,1947-1948,1969,1996,2037,2202,2286,2318,2350,2426,2469,2586
+  s_86c9a95f153ae2::t_f64a7caf3deb8d 57,1457,1497,1926-1928
+server/tests/scripts/test_backfill_usage_reducer_buckets.py
+  s_ce74558a50ea4e::t_7c04f7a9002db5 317,324-328
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f2869c28454560fd3706d7e878e8ab89ae877af8",
+  "prompts": {},
+  "sessions": {
+    "s_86c9a95f153ae2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cf08a5cb-d471-4d84-ad66-e531021222eb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    },
+    "s_ce74558a50ea4e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "654fd7dd-c1a7-4fdc-bf36-cce1364deed4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

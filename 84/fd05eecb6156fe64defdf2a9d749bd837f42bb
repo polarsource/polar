@@ -1,0 +1,42 @@
+sdk/generator/python/template/tests/test_auth.py
+  s_4d899beab8cf00::t_5cfd7f422c6478 15
+sdk/generator/typescript/template/src/auth/auth.test.ts
+  s_4d899beab8cf00::t_3a20f8ea07719e 39-44,46-47,50-52,59-61,71-74,76-78
+  s_4d899beab8cf00::t_0f57374dc19cc7 7,24-38,45,48-49,53-58,62-70,75,79-81
+  s_4d899beab8cf00::t_4cc09cfed69d6b 82
+sdk/generator/typescript/template/src/base.ts
+  s_4d899beab8cf00::t_8bb0aa0a2979a9 58,61-68,70,252-256
+  s_4d899beab8cf00::t_14037a4d91192e 246
+sdk/generator/typescript/template/src/auth/index.ts
+  s_4d899beab8cf00::t_3a20f8ea07719e 1-8,65-66,84-85,87
+  s_4d899beab8cf00::t_14037a4d91192e 26,30,33-34,36-38,70,74,78,80-83,88,96-98,102
+  s_4d899beab8cf00::t_0f57374dc19cc7 29,31-32,35
+sdk/generator/typescript/template/src/auth/github-actions.ts
+  s_4d899beab8cf00::t_14037a4d91192e 1,11,17
+sdk/python/tests/test_auth.py
+  s_4d899beab8cf00::t_45588450f69533 15
+sdk/typescript/src/auth/auth.test.ts
+  s_4d899beab8cf00::t_99fc6856e9fee9 7,24-82
+sdk/typescript/src/auth/github-actions.ts
+  s_4d899beab8cf00::t_2e7bd76e2a0515 3-4,12,18
+sdk/typescript/src/auth/index.ts
+  s_4d899beab8cf00::t_3f49813010da88 1-8,26,29-38,65-66,70,74,78,80-85,87-88,96-98,102
+sdk/typescript/src/base.ts
+  s_4d899beab8cf00::t_a800fe1c215e3b 56,59-69,71,235,241-245
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "84fd05eecb6156fe64defdf2a9d749bd837f42bb",
+  "prompts": {},
+  "sessions": {
+    "s_4d899beab8cf00": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a278df-7244-7a31-b6ef-b24c3865db04",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

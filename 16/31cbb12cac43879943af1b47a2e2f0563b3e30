@@ -1,0 +1,38 @@
+server/migrations/versions/2026-12-15-1517_add_reauth_token_identifiers_and_verifiers.py
+  s_3bf7590468322b::t_fa78cb5db4279e 1-82
+  s_3bf7590468322b::t_586489f9200d89 1-3,5-15,17-82
+server/polar/models/authentication_session.py
+  s_3bf7590468322b::t_c8963a44cf3401 9,19-21
+  s_3bf7590468322b::t_688ee6e613b3ef 9,19-21
+server/polar/models/backoffice_authentication_session.py
+  s_3bf7590468322b::t_b9c4ea18464d33 9,19-21
+  s_3bf7590468322b::t_688ee6e613b3ef 9,19-21
+server/polar/models/customer_session_authentication_session.py
+  s_3bf7590468322b::t_dbe2efd1382f6c 9,19-21
+  s_3bf7590468322b::t_688ee6e613b3ef 9,19-21
+server/polar/models/customer_session_email_otp.py
+  s_3bf7590468322b::t_bafa4418c62d4c 4,13-23
+  s_3bf7590468322b::t_688ee6e613b3ef 4,13-23
+server/polar/models/email_otp.py
+  s_3bf7590468322b::t_5443dd44db66ac 4,13-22,24
+  s_3bf7590468322b::t_688ee6e613b3ef 4,13-22,24
+server/polar/models/oauth2_state.py
+  s_3bf7590468322b::t_a25b2dac0955e4 6,16-18
+  s_3bf7590468322b::t_688ee6e613b3ef 6,16-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1631cbb12cac43879943af1b47a2e2f0563b3e30",
+  "prompts": {},
+  "sessions": {
+    "s_3bf7590468322b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a279e5-710b-7730-8182-886bda4da008",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

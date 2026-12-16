@@ -37428,6 +37428,11 @@ export interface components {
        * @description Whether the subscription's current discount will be removed.
        */
       discount_unset: boolean
+      /**
+       * Catalog Migration Id
+       * @description ID of the catalog migration that scheduled this update. `null` if the update wasn't scheduled by a catalog migration.
+       */
+      catalog_migration_id: string | null
     }
     /** PersonalAccessToken */
     PersonalAccessToken: {

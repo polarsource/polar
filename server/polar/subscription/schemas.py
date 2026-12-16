@@ -274,6 +274,16 @@ class PendingSubscriptionUpdate(IDSchema, TimestampedSchema):
             description="Whether the subscription's current discount will be removed."
         ),
     ]
+    catalog_migration_id: Annotated[
+        UUID4 | None,
+        Version(starting_from=V2027_01),
+        Field(
+            description=(
+                "ID of the catalog migration that scheduled this update. "
+                "`null` if the update wasn't scheduled by a catalog migration."
+            )
+        ),
+    ]
 
 
 class Subscription(CustomFieldDataOutputMixin, MetadataOutputMixin, SubscriptionBase):

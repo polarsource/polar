@@ -6,6 +6,7 @@ from urllib.parse import parse_qs, urlparse
 
 import jwt
 import pytest
+from authlib.oauth2.rfc6749.errors import InvalidScopeError
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from httpx2 import AsyncClient
@@ -13,7 +14,15 @@ from pytest_mock import MockerFixture
 from sqlalchemy import select
 
 from polar.auth.models import AuthSubject
-from polar.auth.scope import UNCLAIMED_AGENT_SCOPES, Scope
+from polar.auth.scope import (
+    CLAIMED_AGENT_SCOPES,
+    DEFAULT_CLIENT_SCOPES,
+    ENABLED_SCOPES,
+    SCOPES_SUPPORTED,
+    UNCLAIMED_AGENT_SCOPES,
+    Scope,
+    scope_to_set,
+)
 from polar.auth.service import USER_SESSION_TOKEN_PREFIX
 from polar.config import settings
 from polar.kit.crypto import generate_token_hash_pair, get_token_hash
@@ -39,6 +48,7 @@ from polar.models.user_session_organization import UserSessionOrganization
 from polar.oauth2.authorization_server import AuthorizationServer
 from polar.oauth2.service.oauth2_grant import oauth2_grant as oauth2_grant_service
 from polar.oauth2.sub_type import SubType
+from polar.organization_access_token.schemas import AvailableScope
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_agent
@@ -601,6 +611,18 @@ class TestOAuth2ConfigureDelete:
         assert other_token is not None
         assert other_token.access_token_revoked_at == 0
         assert other_token.refresh_token_revoked_at == 0
+
+
+def test_recognize_identity_token_scope(sync_session: Session) -> None:
+    scope = Scope.identity_tokens_write
+    assert scope_to_set("identity_tokens:write") == {scope}
+    assert scope not in ENABLED_SCOPES
+    assert scope not in DEFAULT_CLIENT_SCOPES
+    assert scope not in CLAIMED_AGENT_SCOPES
+    assert scope not in SCOPES_SUPPORTED
+    assert scope.value not in AvailableScope
+    with pytest.raises(InvalidScopeError):
+        AuthorizationServer.build(sync_session).validate_requested_scope(scope)
 
 
 @pytest.mark.anyio

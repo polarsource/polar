@@ -10,6 +10,8 @@ from reauth.amr import AuthenticationMethodReference
 
 from polar.auth.authentication_session import TOKEN_PREFIX
 from polar.auth.models import AuthSubject
+from polar.auth.repository import UserSessionRepository
+from polar.auth.scope import Scope
 from polar.config import settings
 from polar.kit.auth_tokens import get_token_provider
 from polar.kit.utils import utc_now
@@ -76,6 +78,7 @@ class TestComplete:
     async def test_valid(
         self,
         cookie_client: httpx2.AsyncClient,
+        session: AsyncSession,
         save_fixture: SaveFixture,
         user: User,
     ) -> None:
@@ -85,7 +88,11 @@ class TestComplete:
         response = await cookie_client.get("/v1/auth/complete")
 
         assert response.status_code == 303
-        assert settings.USER_SESSION_COOKIE_KEY in response.cookies
+        user_session = await UserSessionRepository.from_session(session).get_by_token(
+            response.cookies[settings.USER_SESSION_COOKIE_KEY]
+        )
+        assert user_session is not None
+        assert Scope.identity_tokens_write not in user_session.scopes
 
     @pytest.mark.auth
     async def test_replay_with_user_session(

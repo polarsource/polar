@@ -1,0 +1,56 @@
+server/polar/auth/scope.py
+  s_5bb190ba20b563::t_5405bd40717d7d 187,190
+  s_5bb190ba20b563::t_0398538864f48d 209
+server/polar/models/oauth2_client.py
+  s_5bb190ba20b563::t_0398538864f48d 5,9-10,15,98-105
+  s_5bb190ba20b563::t_a3659aa162ab96 106
+server/scripts/seeds_load.py
+  s_5bb190ba20b563::t_5405bd40717d7d 21,2814
+server/polar/kit/jwt.py
+  s_5bb190ba20b563::t_0398538864f48d 32
+server/polar/oauth2/constants.py
+  s_5bb190ba20b563::t_0398538864f48d 32-36
+server/tests/oauth2/grants/test_token_exchange.py
+  s_5bb190ba20b563::t_0398538864f48d 13,17-18,26,652-816
+  s_5bb190ba20b563::t_6849f8cb7dc9bf 817-818
+server/polar/auth/service.py
+  s_5bb190ba20b563::t_5405bd40717d7d 22,46
+server/polar/oauth2/authorization_server.py
+  s_5bb190ba20b563::t_0398538864f48d 33,389
+server/polar/cli/auth.py
+  s_5bb190ba20b563::t_0398538864f48d 8-11,21-38
+server/polar/cli/endpoints.py
+  s_5bb190ba20b563::t_0398538864f48d 7,13-24,41-44
+  s_5bb190ba20b563::t_3b823b27d2412b 45-46
+server/tests/cli/test_endpoints.py
+  s_5bb190ba20b563::t_0398538864f48d 7,9,12-13,15-16,18-78
+server/polar/cli/schemas.py
+  s_5bb190ba20b563::t_0398538864f48d 10-14
+server/tests/oauth2/endpoints/test_oauth2.py
+  s_5bb190ba20b563::t_0398538864f48d 9,48,616,627-690
+server/polar/cli/service.py
+  s_5bb190ba20b563::t_0398538864f48d 4,10,12-13,23-41
+server/polar/oauth2/grants/token_exchange.py
+  s_5bb190ba20b563::t_0398538864f48d 25,30,248-263
+server/tests/fixtures/auth.py
+  s_5bb190ba20b563::t_0398538864f48d 18,24,28-46
+  s_5bb190ba20b563::t_3e650ce7667d9e 47-48
+clients/packages/client/src/v1.ts
+  s_5bb190ba20b563::t_b706f630e14d15 6411-6430,9558,9651,14687-14693,40041,68336-68355,81038
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d7ea12e3684f67b482b1f747ee8efd21e0b33de4",
+  "prompts": {},
+  "sessions": {
+    "s_5bb190ba20b563": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27e27-124b-75c3-b8ce-edb8d6c8e0d3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

@@ -1,0 +1,38 @@
+server/tests/oauth2/endpoints/test_oauth2.py
+  s_5bb190ba20b563::t_d08213c1b34ae1 619
+  s_5bb190ba20b563::t_86eced22554e51 20
+  s_5bb190ba20b563::t_085523c343e697 18-19,21-23,617-618,620-623
+  s_5bb190ba20b563::t_672195cb55cab1 9,616,624-625
+  s_5bb190ba20b563::t_f03f0814657b0c 17
+  s_5bb190ba20b563::t_d9d78c56e45bc6 24-25
+  s_5bb190ba20b563::t_38018703954f6b 626-627
+  s_5bb190ba20b563::t_10aecc6606d63c 51
+server/polar/auth/scope.py
+  s_5bb190ba20b563::t_d08213c1b34ae1 115,187,191
+  s_5bb190ba20b563::t_672195cb55cab1 186
+  s_5bb190ba20b563::t_f47e4821ef08c3 17,188
+server/scripts/seeds_load.py
+  s_5bb190ba20b563::t_d08213c1b34ae1 21,2814
+server/tests/auth/test_endpoints.py
+  s_5bb190ba20b563::t_55ff417afe9cbd 13-14,81,91-95
+server/polar/oauth2/authorization_server.py
+  s_5bb190ba20b563::t_d08213c1b34ae1 33,389
+server/polar/auth/service.py
+  s_5bb190ba20b563::t_d08213c1b34ae1 22,46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "36561cfcaf6eff4d903b812276f8367bdc0b6abb",
+  "prompts": {},
+  "sessions": {
+    "s_5bb190ba20b563": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27e27-124b-75c3-b8ce-edb8d6c8e0d3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

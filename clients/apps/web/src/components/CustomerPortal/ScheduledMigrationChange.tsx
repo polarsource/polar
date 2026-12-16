@@ -118,16 +118,6 @@ const BenefitRows = ({
     </Box>
   )
 
-export const MigrationChangeSetBy = ({
-  subscription,
-}: {
-  subscription: schemas['CustomerSubscription']
-}) => (
-  <PortalText tone="tertiary" className="text-sm whitespace-nowrap">
-    Set by {subscription.product.organization.name}
-  </PortalText>
-)
-
 export const MigrationChangeDetails = ({
   subscription,
   products,

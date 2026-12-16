@@ -50,6 +50,9 @@ from polar.v2027_01.outputs import (
     ExpiredCheckoutError as ExpiredCheckoutErrorModel,
 )
 from polar.v2027_01.outputs import (
+    HostedPortalUnavailable as HostedPortalUnavailableModel,
+)
+from polar.v2027_01.outputs import (
     HTTPValidationError as HTTPValidationErrorModel,
 )
 from polar.v2027_01.outputs import (
@@ -524,6 +527,15 @@ class CustomerPortalMembersUpdateMember404Error(PolarClientError):
         super().__init__(status_code, error)
 
 
+class PaymentNotReady(PolarClientError):
+    error_type = PaymentNotReadyModel
+    error: PaymentNotReadyModel
+
+    def __init__(self, status_code: int, error: PaymentNotReadyModel) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
 class PaymentError(PolarClientError):
     error_type = PaymentErrorModel
     error: PaymentErrorModel
@@ -933,6 +945,15 @@ class BenefitGrantAlreadyExists(PolarClientError):
     error: BenefitGrantAlreadyExistsModel
 
     def __init__(self, status_code: int, error: BenefitGrantAlreadyExistsModel) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
+class HostedPortalUnavailable(PolarClientError):
+    error_type = HostedPortalUnavailableModel
+    error: HostedPortalUnavailableModel
+
+    def __init__(self, status_code: int, error: HostedPortalUnavailableModel) -> None:
         self.error = error
         super().__init__(status_code, error)
 

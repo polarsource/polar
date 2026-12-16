@@ -1516,6 +1516,9 @@ wheels = [
 ]
 
 [package.optional-dependencies]
+requests = [
+    { name = "requests" },
+]
 urllib3 = [
     { name = "packaging" },
     { name = "urllib3" },
@@ -3090,6 +3093,7 @@ dev = [
     { name = "locust" },
     { name = "mypy" },
     { name = "openapi-kit" },
+    { name = "polar-internal-sdk", extra = ["vercel"] },
     { name = "pydantic-evals" },
     { name = "pytest" },
     { name = "pytest-codspeed" },
@@ -3192,6 +3196,7 @@ dev = [
     { name = "locust", specifier = ">=2.44.1" },
     { name = "mypy", specifier = ">=2.1.0" },
     { name = "openapi-kit", specifier = ">=0.3.1" },
+    { name = "polar-internal-sdk", extras = ["vercel"], editable = "packages/sdk" },
     { name = "pydantic-evals", specifier = ">=1.103.0" },
     { name = "pytest", specifier = "<9.2" },
     { name = "pytest-codspeed", specifier = ">=5.0.3" },
@@ -3239,14 +3244,23 @@ dependencies = [
 asgi = [
     { name = "asgiref" },
 ]
+aws = [
+    { name = "boto3" },
+]
 fastapi = [
     { name = "asgiref" },
     { name = "fastapi" },
+]
+gcp = [
+    { name = "google-auth", extra = ["requests"] },
 ]
 outpost = [
     { name = "opentelemetry-exporter-otlp-proto-common" },
     { name = "opentelemetry-sdk" },
     { name = "redis", extra = ["hiredis"] },
+]
+vercel = [
+    { name = "vercel-oidc" },
 ]
 
 [package.metadata]
@@ -3255,15 +3269,18 @@ requires-dist = [
     { name = "anyio", specifier = ">=4.5.0" },
     { name = "asgiref", marker = "extra == 'asgi'", specifier = ">=3.8.1" },
     { name = "asgiref", marker = "extra == 'fastapi'", specifier = ">=3.8.1" },
+    { name = "boto3", marker = "extra == 'aws'", specifier = ">=1.43.38" },
     { name = "certifi", specifier = ">=2026.10.19" },
     { name = "fastapi", marker = "extra == 'fastapi'", specifier = ">=0.95.1" },
+    { name = "google-auth", extras = ["requests"], marker = "extra == 'gcp'", specifier = ">=2.38.0" },
     { name = "httpx2", specifier = ">=2.16.0" },
     { name = "opentelemetry-exporter-otlp-proto-common", marker = "extra == 'outpost'", specifier = ">=1.30.0" },
     { name = "opentelemetry-sdk", marker = "extra == 'outpost'", specifier = ">=1.30.0" },
     { name = "redis", extras = ["hiredis"], marker = "extra == 'outpost'", specifier = ">=5.0.4" },
     { name = "typing-extensions", specifier = ">=4.13.0" },
+    { name = "vercel-oidc", marker = "extra == 'vercel'", specifier = ">=0.12.0" },
 ]
-provides-extras = ["asgi", "fastapi", "outpost"]
+provides-extras = ["asgi", "aws", "fastapi", "gcp", "outpost", "vercel"]
 
 [[package]]
 name = "posthog"
@@ -4809,6 +4826,29 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/c1/37/945b4ca0ac27e3dc4952642d4c900edd030b3da6c9634875af6e13ae80e5/uvloop-0.22.1-cp314-cp314t-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:b91328c72635f6f9e0282e4a57da7470c7350ab1c9f48546c0f2866205349d21", size = 4467065, upload-time = "2025-10-16T22:16:58.206Z" },
     { url = "https://files.pythonhosted.org/packages/97/cc/48d232f33d60e2e2e0b42f4e73455b146b76ebe216487e862700457fbf3c/uvloop-0.22.1-cp314-cp314t-musllinux_1_2_aarch64.whl", hash = "sha256:daf620c2995d193449393d6c62131b3fbd40a63bf7b307a1527856ace637fe88", size = 4328384, upload-time = "2025-10-16T22:16:59.36Z" },
     { url = "https://files.pythonhosted.org/packages/e4/16/c1fd27e9549f3c4baf1dc9c20c456cd2f822dbf8de9f463824b0c0357e06/uvloop-0.22.1-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:6cde23eeda1a25c75b2e07d39970f3374105d5eafbaab2a4482be82f272d5a5e", size = 4296730, upload-time = "2025-10-16T22:17:00.744Z" },
+]
+
+[[package]]
+name = "vercel-headers"
+version = "0.8.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/29/94/016d2de42b653d7100d6de68f4711402660ba439d553a308d3c8e553f7ef/vercel_headers-0.8.0.tar.gz", hash = "sha256:6cf3aa1cb34772c3c708db80dba86127dfffb683158459ea1ec193c3edd2d9c1", size = 6091, upload-time = "2026-11-13T19:10:04.117Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/81/63/129feb85d027ba780ba5ac65ee0e74dda5953f27cd4adc94ec18b3d34052/vercel_headers-0.8.0-py3-none-any.whl", hash = "sha256:b565d966a4aff1a85410eed5f47e1edfa4c83a6d6b1870477d43bd78d16f16d5", size = 3920, upload-time = "2026-11-13T19:10:03.17Z" },
+]
+
+[[package]]
+name = "vercel-oidc"
+version = "0.12.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "anyio" },
+    { name = "httpx2" },
+    { name = "vercel-headers" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/3b/3d/34c4b523533d66c3eba95c9901d9b8634b62106093953d35acd727bef768/vercel_oidc-0.12.0.tar.gz", hash = "sha256:cf0437dd010acc147c8a8572cd22590d579eeec9d335e0717fcf32e377e900b7", size = 17064, upload-time = "2026-11-13T19:10:15.64Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/98/51/4771578d47e97ac1ef67b8e592fbb1cad615482571c75a7dbe48536a83b9/vercel_oidc-0.12.0-py3-none-any.whl", hash = "sha256:727e0af59f988b96964a1d5fcbde314b6ef8c139aa976113917f478e6033e660", size = 17044, upload-time = "2026-11-13T19:10:14.709Z" },
 ]
 
 [[package]]

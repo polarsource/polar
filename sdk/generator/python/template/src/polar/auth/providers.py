@@ -66,7 +66,9 @@ class AWS:
                 raise ImportError(
                     "Install polar-sdk[aws] to use AWS workload identity"
                 ) from e
-            self._client = boto3.client("sts")
+            session = boto3.DEFAULT_SESSION or boto3.Session()
+            region = session.region_name or os.getenv("AWS_REGION") or "us-east-1"
+            self._client = session.client("sts", region_name=region)
 
         return self._client.get_web_identity_token(
             Audience=[audience], SigningAlgorithm="RS256"

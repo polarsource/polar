@@ -28,7 +28,10 @@ def aws(monkeypatch: pytest.MonkeyPatch) -> collections.abc.Iterator[AWS]:
         aws_access_key_id="test",
         aws_secret_access_key="test",
     )
-    monkeypatch.setattr(boto3, "client", lambda service: sts)
+    session = Mock(region_name=None)
+    session.client.return_value = sts
+    monkeypatch.setattr(boto3, "DEFAULT_SESSION", session)
+    monkeypatch.delenv("AWS_REGION", raising=False)
     with Stubber(sts) as stub:
         stub.add_response(
             "get_web_identity_token",
@@ -36,6 +39,7 @@ def aws(monkeypatch: pytest.MonkeyPatch) -> collections.abc.Iterator[AWS]:
             {"Audience": ["https://sandbox-api.polar.sh"], "SigningAlgorithm": "RS256"},
         )
         yield AWS()
+        session.client.assert_called_once_with("sts", region_name="us-east-1")
         stub.assert_no_pending_responses()
 
 

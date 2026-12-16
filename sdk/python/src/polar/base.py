@@ -194,7 +194,7 @@ def _default_headers(
 ) -> dict[str, str]:
     headers = {
         "Polar-Version": version,
-        "User-Agent": "polar-sdk-python/1.6.0",
+        "User-Agent": "polar-sdk-python/1.7.0",
     }
     if isinstance(access_token, str):
         headers["Authorization"] = f"Bearer {access_token}"

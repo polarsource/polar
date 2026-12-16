@@ -16,6 +16,7 @@ import type {
   DisputeNotOpenError as DisputeNotOpenErrorModel,
   ExpiredCheckoutError as ExpiredCheckoutErrorModel,
   HTTPValidationError as HTTPValidationErrorModel,
+  HostedPortalUnavailable as HostedPortalUnavailableModel,
   InactiveSubscription as InactiveSubscriptionModel,
   ManualRetryLimitExceeded as ManualRetryLimitExceededModel,
   MissingInvoiceBillingDetails as MissingInvoiceBillingDetailsModel,
@@ -536,6 +537,18 @@ export class CustomerPortalMembersUpdateMember404Error extends PolarClientError<
   }
 }
 /**
+ * The organization can't renew subscriptions.
+ */
+export class PaymentNotReady extends PolarClientError<PaymentNotReadyModel> {
+  constructor(
+    public readonly statusCode: 403,
+    public readonly error: PaymentNotReadyModel,
+  ) {
+    super(statusCode, error);
+    this.name = "PaymentNotReady";
+  }
+}
+/**
  * Payment failed.
  */
 export class PaymentError extends PolarClientError<PaymentErrorModel> {
@@ -1003,6 +1016,18 @@ export class BenefitGrantAlreadyExists extends PolarClientError<BenefitGrantAlre
   ) {
     super(statusCode, error);
     this.name = "BenefitGrantAlreadyExists";
+  }
+}
+/**
+ * Hosted portal unavailable.
+ */
+export class HostedPortalUnavailable extends PolarClientError<HostedPortalUnavailableModel> {
+  constructor(
+    public readonly statusCode: 403,
+    public readonly error: HostedPortalUnavailableModel,
+  ) {
+    super(statusCode, error);
+    this.name = "HostedPortalUnavailable";
   }
 }
 /**

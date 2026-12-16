@@ -7973,6 +7973,32 @@
             "description": "Filter by customer name, email or external ID, or a subscription or customer ID."
           },
           {
+            "name": "catalog_migration_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid4"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid4"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CatalogMigrationID Filter",
+              "description": "Filter by the catalog migration that scheduled the subscription's product change, whether the change is pending or already applied."
+            },
+            "description": "Filter by the catalog migration that scheduled the subscription's product change, whether the change is pending or already applied."
+          },
+          {
             "name": "page",
             "in": "query",
             "required": false,
@@ -28648,6 +28674,7 @@
               "email": "Read your email address",
               "user:read": "Read your user account",
               "user:write": "Manage your user account",
+              "identity_tokens:write": "Issue short-lived CLI identity tokens",
               "organizations:read": "Read your organizations",
               "organizations:write": "Create or modify organizations",
               "custom_fields:read": "Read custom fields",
@@ -28772,6 +28799,7 @@
               "email": "Read your email address",
               "user:read": "Read your user account",
               "user:write": "Manage your user account",
+              "identity_tokens:write": "Issue short-lived CLI identity tokens",
               "organizations:read": "Read your organizations",
               "organizations:write": "Create or modify organizations",
               "custom_fields:read": "Read custom fields",
@@ -72282,6 +72310,19 @@
             "type": "boolean",
             "title": "Discount Unset",
             "description": "Whether the subscription's current discount will be removed."
+          },
+          "catalog_migration_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid4"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog Migration Id",
+            "description": "ID of the catalog migration that scheduled this update. `null` if the update wasn't scheduled by a catalog migration."
           }
         },
         "type": "object",
@@ -72294,7 +72335,8 @@
           "seats",
           "units",
           "discount_id",
-          "discount_unset"
+          "discount_unset",
+          "catalog_migration_id"
         ],
         "title": "PendingSubscriptionUpdate",
         "description": "Pending update to be applied to a subscription at the beginning of the next period."
@@ -75697,6 +75739,7 @@
           "email",
           "user:read",
           "user:write",
+          "identity_tokens:write",
           "organizations:read",
           "organizations:write",
           "custom_fields:read",
@@ -75787,6 +75830,7 @@
           "events:write": "Create events",
           "files:read": "Read file uploads",
           "files:write": "Create or modify file uploads",
+          "identity_tokens:write": "Issue short-lived CLI identity tokens",
           "license_keys:read": "Read license keys",
           "license_keys:write": "Modify license keys",
           "member_sessions:write": "Create or modify member sessions",

@@ -10,6 +10,7 @@ from polar.base import (
 )
 from polar.v2027_01.errors import (
     AmbiguousExternalCustomerID,
+    HostedPortalUnavailable,
     HTTPValidationError,
 )
 from polar.v2027_01.inputs import (
@@ -62,6 +63,7 @@ class CustomerSessionsSync(SyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
+            HostedPortalUnavailable: Hosted portal unavailable.
             AmbiguousExternalCustomerID: The external customer ID matches customers in several accessible organizations.
             HTTPValidationError: Validation Error
             PolarNetworkError: Raised when a network error occurs while making the request.
@@ -79,6 +81,7 @@ class CustomerSessionsSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            403: HostedPortalUnavailable,
             409: AmbiguousExternalCustomerID,
             422: HTTPValidationError,
         }
@@ -126,6 +129,7 @@ class CustomerSessionsAsync(AsyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
+            HostedPortalUnavailable: Hosted portal unavailable.
             AmbiguousExternalCustomerID: The external customer ID matches customers in several accessible organizations.
             HTTPValidationError: Validation Error
             PolarNetworkError: Raised when a network error occurs while making the request.
@@ -143,6 +147,7 @@ class CustomerSessionsAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            403: HostedPortalUnavailable,
             409: AmbiguousExternalCustomerID,
             422: HTTPValidationError,
         }

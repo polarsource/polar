@@ -104,6 +104,20 @@ class TestBlockedWords:
             OrganizationUpdate.model_validate({"name": None})
 
 
+class TestName:
+    def test_strips_whitespace_on_create(self) -> None:
+        org = OrganizationCreate(name="  Acme Inc  ", slug="acme")
+        assert org.name == "Acme Inc"
+
+    def test_strips_whitespace_on_update(self) -> None:
+        update = OrganizationUpdate(name="\tAcme Inc\n")
+        assert update.name == "Acme Inc"
+
+    def test_rejects_name_too_short_after_strip(self) -> None:
+        with pytest.raises(ValidationError):
+            OrganizationCreate(name="  ab  ", slug="acme")
+
+
 class TestSlugReservedKeywords:
     def test_email_from_local_rejected(self, mocker: MockerFixture) -> None:
         mocker.patch.object(settings, "EMAIL_FROM_LOCAL", "hello")

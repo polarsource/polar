@@ -18,7 +18,9 @@ from polar.authz.service import (
 )
 from polar.authz.types import AccessibleOrganizationID
 from polar.benefit.service import benefit as benefit_service
+from polar.catalog.copy import copied_columns
 from polar.catalog.repository import CatalogRepository
+from polar.catalog.service import catalog as catalog_service
 from polar.checkout_link.repository import CheckoutLinkRepository
 from polar.custom_field.service import custom_field as custom_field_service
 from polar.customer_meter.repository import CustomerMeterRepository
@@ -35,6 +37,7 @@ from polar.exceptions import (
 )
 from polar.file.service import file as file_service
 from polar.kit.db.postgres import AsyncReadSession, AsyncSession
+from polar.kit.external_id import require_external_id
 from polar.kit.metadata import MetadataQuery, apply_metadata_clause
 from polar.kit.pagination import PaginationParams
 from polar.kit.repository import Options
@@ -117,6 +120,34 @@ class AmbiguousExternalProductID(ProductError):
 class _SavepointRollback(Exception):
     """Sentinel used to trigger a nested savepoint rollback while accumulating
     validation errors, without changing the observable control flow."""
+
+
+def _retarget_prices(
+    update_schema: ProductUpdate, product: Product, version: Product
+) -> ProductUpdate:
+    """The update names the prices it keeps by their ID on `product`. Point
+    each at the price of `version` that still equals it."""
+    if version is product or update_schema.prices is MISSING:
+        return update_schema
+    remaining = list(version.prices)
+    copies: dict[uuid.UUID, uuid.UUID] = {}
+    for price in product.prices:
+        columns = copied_columns(price)
+        for candidate in remaining:
+            if type(candidate) is type(price) and copied_columns(candidate) == columns:
+                copies[price.id] = candidate.id
+                remaining.remove(candidate)
+                break
+    return update_schema.model_copy(
+        update={
+            "prices": [
+                ExistingProductPrice(id=copies.get(price.id, price.id))
+                if isinstance(price, ExistingProductPrice)
+                else price
+                for price in update_schema.prices
+            ]
+        }
+    )
 
 
 class ProductService:
@@ -408,6 +439,9 @@ class ProductService:
         )
         if not declarative_config and organization.is_config_as_code_enabled:
             raise DeclarativeConfigManaged()
+        in_draft = not declarative_config and organization.is_catalog_versioning_enabled
+        if in_draft:
+            require_external_id(create_schema.external_id)
 
         await CatalogRepository.from_session(session).lock(organization.id)
         if (
@@ -455,6 +489,7 @@ class ProductService:
                 product_benefits=[],
                 product_medias=[],
                 attached_custom_fields=[],
+                is_current=not in_draft,
                 **create_schema.model_dump(
                     exclude={
                         "organization_id",
@@ -517,7 +552,10 @@ class ProductService:
 
         await session.flush()
 
-        if notify:
+        if in_draft:
+            await catalog_service.add_to_draft(session, organization, product)
+            self._enqueue_organization_review(product)
+        elif notify:
             await self.notify_created(session, product)
 
         return product
@@ -534,8 +572,22 @@ class ProductService:
         await assert_resource_permission(
             session, auth_subject, product, OrganizationPermission.products_manage
         )
+        version: Product | None = None
         if not declarative_config:
             await assert_catalog_editable(session, product.organization_id)
+            if (
+                update_schema.is_archived is True
+                and await catalog_service.remove_from_draft(
+                    session, product.organization, product
+                )
+            ):
+                return product
+            version = await catalog_service.draft_version(
+                session, product.organization, product
+            )
+            if version is not None:
+                update_schema = _retarget_prices(update_schema, product, version)
+                product = version
 
         errors: list[ValidationError] = []
 
@@ -743,7 +795,10 @@ class ProductService:
 
         await session.refresh(product, {"prices", "all_prices"})
 
-        await self.notify_updated(session, product)
+        if version is not None:
+            await catalog_service.add_to_draft(session, product.organization, product)
+        else:
+            await self.notify_updated(session, product)
         self._enqueue_organization_review(product)
 
         return product
@@ -763,8 +818,14 @@ class ProductService:
         await assert_resource_permission(
             session, auth_subject, product, OrganizationPermission.products_manage
         )
+        version: Product | None = None
         if not declarative_config:
             await assert_catalog_editable(session, product.organization_id)
+            version = await catalog_service.draft_version(
+                session, product.organization, product
+            )
+            if version is not None:
+                product = version
 
         previous_benefits = set(product.benefits)
         new_benefits: set[Benefit] = set()
@@ -847,7 +908,9 @@ class ProductService:
             # risk profile, so it does not warrant a review.
             self._enqueue_organization_review(product)
 
-        if notify:
+        if version is not None:
+            await catalog_service.add_to_draft(session, product.organization, product)
+        elif notify:
             await self.notify_updated(session, product)
 
         return product, added_benefits, deleted_benefits
@@ -862,6 +925,10 @@ class ProductService:
             session, auth_subject, product, OrganizationPermission.products_manage
         )
         await assert_catalog_editable(session, product.organization_id)
+        if await catalog_service.remove_from_draft(
+            session, product.organization, product
+        ):
+            return product
 
         if not product.is_deletable:
             raise ProductNotDeletable(product.id)

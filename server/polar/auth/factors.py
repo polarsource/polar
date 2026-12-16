@@ -22,7 +22,7 @@ from polar.config import settings
 from polar.email.schemas import LoginCodeEmail, LoginCodeProps
 from polar.email.sender import enqueue_email_template
 from polar.exceptions import ResourceNotFound
-from polar.kit.auth_tokens import BackupCodeVerifier, get_verifier
+from polar.kit.auth_tokens import get_verifier
 from polar.kit.utils import utc_now
 from polar.logging import Logger
 from polar.models import AuthenticationSession as AuthenticationSessionModel
@@ -193,7 +193,7 @@ async def get_backup_codes_factor(
     return BackupCodesFactor(
         await session.connection(),
         auth_table(BackupCodesEnrollment),
-        verifier=BackupCodeVerifier(),
+        verifier=get_verifier("backup_codes"),
     )
 
 

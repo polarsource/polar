@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from pydantic import MISSING, UUID4, Field, StringConstraints
+from pydantic import MISSING, UUID4, AfterValidator, Field, StringConstraints
 
 from polar.auth.scope import Scope
 from polar.config import settings
@@ -8,10 +8,22 @@ from polar.kit.schemas import IDSchema, Schema, TimestampedSchema
 from polar.kit.versioning import Omissible
 from polar.organization_access_token.schemas import AvailableScope
 
+
+def _validate_issuer(value: str) -> str:
+    if value.startswith("http://") and not (
+        settings.is_development() and value == settings.BASE_URL
+    ):
+        raise ValueError("An HTTPS issuer URL is required.")
+    return value
+
+
 # Compared as is with the `iss` claim: no URL normalization.
 Issuer = Annotated[
     str,
-    StringConstraints(strip_whitespace=True, pattern=r"^https://\S+$", max_length=2083),
+    StringConstraints(
+        strip_whitespace=True, pattern=r"^https?://\S+$", max_length=2083
+    ),
+    AfterValidator(_validate_issuer),
 ]
 Claim = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1024)

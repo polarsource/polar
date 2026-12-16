@@ -12,7 +12,7 @@ import {
 } from '@/utils/api/errors'
 import { CONFIG } from '@/utils/config'
 import { schemas } from '@polar-sh/client'
-import { Input, Text } from '@polar-sh/orbit'
+import { Input } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import {
   Form,
@@ -25,12 +25,9 @@ import {
 } from '@polar-sh/ui/components/ui/form'
 import { useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
-import {
-  FederationPolicyPreset,
-  getFederationPolicyPreset,
-} from './federationPolicyPresets'
+import { getFederationPolicyPreset } from './federationPolicyPresets'
 import { FederationPolicyCreated } from './FederationPolicyCreated'
-import { FederationPolicyProviderCards } from './FederationPolicyProviders'
+import { FederationPolicyProviderFields } from './FederationPolicyProviders'
 import { FederationPolicyScopePicker } from './FederationPolicyScopePicker'
 import {
   FederationPolicyStep,
@@ -60,16 +57,16 @@ export const FederationPolicyForm = ({
   const [current, setCurrent] = useState(policy ? 1 : 0)
   const [created, setCreated] = useState<schemas['FederationPolicy']>()
 
+  const isCLI = preset.value === 'cli'
   const form = useForm<FederationPolicyFormValues>({
     defaultValues: {
       issuer: policy?.issuer ?? preset.issuer ?? '',
       subject: policy?.subject ?? '',
-      audience: policy?.audience ?? '',
+      audience: isCLI ? CONFIG.BASE_URL : (policy?.audience ?? ''),
       scopes: (policy?.scopes ?? []) as schemas['AvailableScope'][],
     },
   })
-  const { control, handleSubmit, setError, setValue, trigger, getFieldState } =
-    form
+  const { control, handleSubmit, setError, trigger, getFieldState } = form
   const [issuer, subject, scopes] = useWatch({
     control,
     name: ['issuer', 'subject', 'scopes'],
@@ -81,13 +78,6 @@ export const FederationPolicyForm = ({
     policy?.id ?? '',
   )
   const mutation = policy ? updatePolicy : createPolicy
-
-  const onPickProvider = (next: FederationPolicyPreset) => {
-    if (next.value === preset.value) return
-    setPreset(next)
-    setValue('issuer', next.issuer ?? '')
-    setValue('subject', '')
-  }
 
   const onContinue = async () => {
     if (await trigger([...STEP_FIELDS[current]])) setCurrent(current + 1)
@@ -127,7 +117,6 @@ export const FederationPolicyForm = ({
       <FederationPolicyCreated
         preset={preset}
         policy={created}
-        organizationId={organization.id}
         onDone={onDone}
       />
     )
@@ -157,72 +146,22 @@ export const FederationPolicyForm = ({
             onChange={changeTo(0)}
           >
             <Box flexDirection="column" gap="l">
-              <FederationPolicyProviderCards
-                selected={preset.value}
-                onPick={onPickProvider}
+              <FederationPolicyProviderFields
+                preset={preset}
+                onChange={setPreset}
               />
-              <Text color="muted">{preset.explainer}</Text>
-              {preset.issuer ? (
-                <Box flexDirection="column" gap="xs">
-                  <Text
-                    as="label"
-                    variant="title"
-                    htmlFor="federation-policy-issuer"
-                  >
-                    Issuer URL
-                  </Text>
-                  <Input
-                    id="federation-policy-issuer"
-                    value={preset.issuer}
-                    readOnly
-                    className="font-mono"
-                  />
-                </Box>
-              ) : (
-                <FormField
-                  control={control}
-                  name="issuer"
-                  rules={{
-                    required: 'Enter the issuer URL',
-                    pattern: preset.issuerPattern
-                      ? {
-                          value: preset.issuerPattern,
-                          message:
-                            preset.issuerPatternMessage ??
-                            'Enter the issuer URL',
-                        }
-                      : {
-                          value: /^https:\/\/\S+$/,
-                          message: 'Enter a URL that starts with https://',
-                        },
-                  }}
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Issuer URL</FormLabel>
-                      <FormControl>
-                        <Input
-                          {...field}
-                          placeholder={preset.issuerPlaceholder}
-                          autoComplete="off"
-                          spellCheck={false}
-                        />
-                      </FormControl>
-                      <FormDescription>
-                        {preset.issuerDescription}
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              )}
               <FederationPolicyStepAction>Continue</FederationPolicyStepAction>
             </Box>
           </FederationPolicyStep>
           <FederationPolicyStep
             number={2}
             title="Workload"
-            question="Which workload should Polar trust?"
-            hint="A repository, IAM role or service account"
+            question={
+              isCLI
+                ? 'Which CLI user should Polar trust?'
+                : 'Which workload should Polar trust?'
+            }
+            hint="The identity your provider assigns to your workload"
             summary={subject}
             state={stateOf(1)}
             onChange={changeTo(1)}
@@ -254,13 +193,15 @@ export const FederationPolicyForm = ({
                       <Input
                         {...field}
                         placeholder={CONFIG.BASE_URL}
+                        readOnly={isCLI}
                         autoComplete="off"
                         spellCheck={false}
                       />
                     </FormControl>
                     <FormDescription>
-                      Request your ID tokens for this audience. Leave it empty
-                      to use the Polar API URL.
+                      {isCLI
+                        ? 'The Polar CLI always uses the Polar API URL.'
+                        : 'Request your ID tokens for this audience. Leave it empty to use the Polar API URL.'}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>

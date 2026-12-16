@@ -7,119 +7,132 @@ import {
 } from '@/components/SyntaxHighlighterShiki/SyntaxHighlighterClient'
 import { CONFIG } from '@/utils/config'
 import { schemas } from '@polar-sh/client'
-import { Text } from '@polar-sh/orbit'
+import { SegmentedControl, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
+import { useState } from 'react'
 import { FederationPolicyPreset } from './federationPolicyPresets'
 
-const shellQuote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`
+type Language = 'typescript' | 'python'
+type Provider = FederationPolicyPreset['value']
+type Policy = Pick<schemas['FederationPolicy'], 'organization_id' | 'audience'>
 
-const ID_TOKEN_LINES: Record<
-  Exclude<FederationPolicyPreset['value'], 'vercel'>,
-  (audience: string) => string
-> = {
-  aws: (audience) => `ID_TOKEN=$(aws sts get-web-identity-token \\
-  --audience ${shellQuote(audience)} \\
-  --signing-algorithm RS256 --query WebIdentityToken --output text)`,
-  github: (audience) => `# permissions: id-token: write
-ID_TOKEN=$(curl -sH "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \\
-  "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=${encodeURIComponent(audience)}" | jq -r .value)`,
-  google: (audience) => `ID_TOKEN=$(curl -sH "Metadata-Flavor: Google" \\
-  "http://metadata/computeMetadata/v1/instance/service-accounts/default/identity?audience=${encodeURIComponent(audience)}")`,
-  custom: (audience) =>
-    `ID_TOKEN=${shellQuote(`<an ID token from your provider, for audience ${audience}>`)}`,
+const providers = {
+  github: {
+    module: 'github-actions',
+    ts: 'githubActions',
+    py: 'GitHubActions',
+  },
+  vercel: {
+    module: 'vercel',
+    ts: 'vercel',
+    py: 'Vercel',
+    dependency: '@vercel/oidc',
+  },
+  aws: {
+    module: 'aws',
+    ts: 'aws',
+    py: 'AWS',
+    dependency: '@aws-sdk/client-sts',
+  },
+  google: {
+    module: 'gcp',
+    ts: 'gcp',
+    py: 'GCP',
+    dependency: 'google-auth-library',
+  },
+  cli: { module: 'polar-cli', ts: 'polarCLI', py: 'PolarCLI' },
 }
 
-const TOKEN_ENDPOINT = `${CONFIG.BASE_URL}/v1/oauth2/token`
-const GRANT_TYPE = 'urn:ietf:params:oauth:grant-type:token-exchange'
-const ID_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:id_token'
+const getSnippet = (provider: Provider, policy: Policy, language: Language) => {
+  const sdk = provider === 'custom' ? undefined : providers[provider]
+  const hasDependency = sdk && 'dependency' in sdk
+  const audience =
+    policy.audience === CONFIG.BASE_URL ? null : JSON.stringify(policy.audience)
+  const organizationId = JSON.stringify(policy.organization_id)
 
-const getSnippet = (
-  preset: FederationPolicyPreset,
-  audience: string,
-  resource: string,
-) => {
-  if (preset.value === 'vercel') {
-    return {
-      lang: 'typescript' as const,
-      code: `// @vercel/oidc 4.0.0 or later
-import { getVercelOidcToken } from '@vercel/oidc'
+  if (language === 'python') {
+    return `# pip install ${hasDependency ? `'polar-sdk[${sdk.module}]'` : 'polar-sdk'}
+from polar.auth import WorkloadIdentity
+${sdk ? `from polar.auth.providers import ${sdk.py}` : 'from oidc import get_id_token'}
+from polar.v2026_10 import Polar
 
-// Call inside a request handler: Vercel only provides the token per request
-export async function getPolarAccessToken(): Promise<string> {
-  const response = await fetch(${JSON.stringify(TOKEN_ENDPOINT)}, {
-    method: 'POST',
-    body: new URLSearchParams({
-      grant_type: ${JSON.stringify(GRANT_TYPE)},
-      subject_token: await getVercelOidcToken({ audience: ${JSON.stringify(audience)} }),
-      subject_token_type: ${JSON.stringify(ID_TOKEN_TYPE)},
-      resource: ${JSON.stringify(resource)},
-    }),
-  })
-  const { access_token } = await response.json()
-  return access_token
-}`,
-    }
+identity = WorkloadIdentity(
+    organization_id=${organizationId},${audience ? `\n    audience=${audience},` : ''}
+    provider=${sdk ? `${sdk.py}()` : 'get_id_token'},
+)
+polar = Polar(identity${CONFIG.IS_SANDBOX ? ', environment="sandbox"' : ''})`
   }
-  return {
-    lang: 'bash' as const,
-    code: `${ID_TOKEN_LINES[preset.value](audience)}
-POLAR_ACCESS_TOKEN=$(curl -s ${TOKEN_ENDPOINT} \\
-  -d grant_type=${GRANT_TYPE} \\
-  -d subject_token=$ID_TOKEN \\
-  -d subject_token_type=${ID_TOKEN_TYPE} \\
-  -d resource=${resource} \\
-  | jq -r .access_token)`,
-  }
+
+  return `// npm install @polar-sh/sdk${hasDependency ? ` ${sdk.dependency}` : ''}
+import { createPolar } from "@polar-sh/sdk/2026-10";
+import { workloadIdentity } from "@polar-sh/sdk/auth";
+${sdk ? `import { ${sdk.ts} } from "@polar-sh/sdk/auth/${sdk.module}";` : 'import { getIdToken } from "./oidc";'}
+
+export const polar = createPolar({${CONFIG.IS_SANDBOX ? '\n  environment: "sandbox",' : ''}
+  accessToken: workloadIdentity({
+    organizationId: ${organizationId},${audience ? `\n    audience: ${audience},` : ''}
+    provider: ${sdk ? `${sdk.ts}()` : 'getIdToken'},
+  }),
+});`
 }
-
-export const FEDERATION_POLICY_SNIPPET_HINT =
-  'Run this in your workload, then send the access token as a Bearer token to the Polar API. It lasts an hour, and each ID token works once, so fetch a fresh one every time.'
 
 export const FederationPolicySnippet = ({
   preset,
   policy,
-  organizationId,
 }: {
   preset: FederationPolicyPreset
-  policy: schemas['FederationPolicy']
-  organizationId: string
+  policy: Policy
 }) => {
-  const { lang, code: snippet } = getSnippet(
-    preset,
-    policy.audience,
-    `${CONFIG.BASE_URL}/v1/organizations/${organizationId}`,
-  )
+  const [language, setLanguage] = useState<Language>('typescript')
+  const snippet = getSnippet(preset.value, policy, language)
 
   return (
-    <Box
-      flexDirection="column"
-      borderRadius="l"
-      borderWidth={1}
-      borderStyle="solid"
-      borderColor="border-primary"
-      overflow="hidden"
-    >
+    <>
+      <Text variant="caption" color="muted">
+        {preset.value === 'cli' &&
+          `Sign in with polar auth login --${CONFIG.IS_SANDBOX ? 'sandbox' : 'production'}. `}
+        {preset.value === 'vercel' &&
+          'Make API calls inside a request handler. '}
+        {preset.value === 'custom' &&
+          'Provide a function in your oidc module that takes an audience and returns a fresh ID token. '}
+        Reuse this client in your backend. The SDK exchanges and renews access
+        tokens automatically.
+      </Text>
       <Box
-        alignItems="center"
-        justifyContent="between"
-        gap="m"
-        paddingHorizontal="l"
-        paddingVertical="s"
-        borderBottomWidth={1}
+        flexDirection="column"
+        borderRadius="l"
+        borderWidth={1}
         borderStyle="solid"
-        borderColor="border-secondary"
-        backgroundColor="background-secondary"
+        borderColor="border-primary"
+        overflow="hidden"
       >
-        <Text variant="caption" color="muted">
-          {preset.label}
-        </Text>
-        <CopyButton value={snippet} label="Copy snippet" />
+        <Box
+          alignItems="center"
+          justifyContent="between"
+          gap="m"
+          paddingHorizontal="l"
+          paddingVertical="s"
+          borderBottomWidth={1}
+          borderStyle="solid"
+          borderColor="border-primary"
+          backgroundColor="background-secondary"
+        >
+          <SegmentedControl<Language>
+            options={[
+              { value: 'typescript', label: 'TypeScript' },
+              { value: 'python', label: 'Python' },
+            ]}
+            value={language}
+            onChange={setLanguage}
+          />
+          <CopyButton value={snippet} label="Copy snippet" />
+        </Box>
+        <Box overflowX="auto" paddingHorizontal="l" paddingVertical="m">
+          <SyntaxHighlighterProvider>
+            <SyntaxHighlighterClient lang={language} code={snippet} />
+          </SyntaxHighlighterProvider>
+        </Box>
       </Box>
-      <div className="px-4 py-3 font-mono text-xs leading-relaxed [&_pre]:break-all [&_pre]:whitespace-pre-wrap">
-        <SyntaxHighlighterProvider>
-          <SyntaxHighlighterClient lang={lang} code={snippet} />
-        </SyntaxHighlighterProvider>
-      </div>
-    </Box>
+    </>
   )
 }

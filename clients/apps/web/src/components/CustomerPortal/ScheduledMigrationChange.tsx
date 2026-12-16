@@ -61,7 +61,6 @@ export const getScheduledMigrationChange = (
     })
   }
 
-  // Meters are versioned with the catalog, so the same meter has a new ID on the new version.
   const currentMetered = meteredByMeterName(subscription.prices)
   const nextMetered = meteredByMeterName(nextProduct.prices)
   for (const name of new Set([
@@ -74,7 +73,6 @@ export const getScheduledMigrationChange = (
     prices.push({ key: `meter-${name}`, label: name, from, to })
   }
 
-  // Benefits are versioned too: an unchanged benefit may come back with a new ID.
   const current = subscription.product.benefits
   const next = nextProduct.benefits
   const isSameBenefit = (
@@ -91,7 +89,6 @@ export const getScheduledMigrationChange = (
   }
 }
 
-// Only the first row carries the label; the extra top space sets each list apart.
 const BenefitRows = ({
   label,
   benefits,

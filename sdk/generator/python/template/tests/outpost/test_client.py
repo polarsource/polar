@@ -3462,12 +3462,14 @@ ALICE_SNAPSHOT: dict[str, typing.Any] = {
     "max": 3,
 }
 # Polar sends every unsealed credit: the snapshot covers everything up to its version.
+# Polar sends only the sum of credits.
 ALICE_CREDITS: dict[str, typing.Any] = {
     **ALICE_SNAPSHOT,
     "cold_until": ALICE_SNAPSHOT["version"],
+    "count": 0,
     "sum": 10,
-    "min": 10,
-    "max": 10,
+    "min": None,
+    "max": None,
 }
 
 
@@ -3510,7 +3512,7 @@ async def test_balance_is_the_credit_reducer_total_minus_usage(
 ) -> None:
     url, _ = redis_connection
     snapshots["external:alice:tokens"] = ALICE_SNAPSHOT
-    snapshots["external:alice:credits"] = {**ALICE_CREDITS, "count": 2, "sum": 50}
+    snapshots["external:alice:credits"] = {**ALICE_CREDITS, "sum": 50}
     async with Outpost(url, client=polar_client) as outpost:
         await outpost.actor(external_customer_id="alice")
         await outpost.track(
@@ -4979,6 +4981,100 @@ async def test_applies_nothing_for_a_customer_nobody_here_read(
     async with Outpost(url, client=polar_client) as outpost:
         await outpost._apply(_state_changed(2, [{}]))
     assert not await redis.exists(GRANTS_KEY)
+
+
+@pytest.mark.anyio
+async def test_applies_a_credit_without_asking_polar(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    polar_requests: list[tuple[str, typing.Any]],
+    snapshots: dict[str, dict[str, typing.Any]],
+) -> None:
+    url, _ = redis_connection
+    snapshots["external:alice:tokens"] = ALICE_SNAPSHOT
+    snapshots["external:alice:credits"] = ALICE_CREDITS
+    async with Outpost(url, client=polar_client) as outpost:
+        await outpost.actor(external_customer_id="alice")
+        meter = await outpost.meter(meter_id="meter", external_customer_id="alice")
+        assert meter is not None and meter.credited_units == 10
+        asked = len(_requested(polar_requests, "POST /v1/outpost/meter-usage"))
+        await outpost._apply(
+            _state_changed(
+                ALICE_CREDITS["version"] + 1,
+                [],
+                active_meters=[{**STATE_WEBHOOKS["meter"], "credited_units": 150}],
+            )
+        )
+        meter = await outpost.meter(meter_id="meter", external_customer_id="alice")
+    assert meter is not None
+    assert (meter.credited_units, meter.balance) == (150, 147)
+    assert len(_requested(polar_requests, "POST /v1/outpost/meter-usage")) == asked
+
+
+@pytest.mark.anyio
+async def test_applies_a_credit_without_losing_local_usage(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    snapshots: dict[str, dict[str, typing.Any]],
+) -> None:
+    url, _ = redis_connection
+    snapshots["external:alice:tokens"] = ALICE_SNAPSHOT
+    snapshots["external:alice:credits"] = ALICE_CREDITS
+    async with Outpost(url, client=polar_client) as outpost:
+        await outpost.actor(external_customer_id="alice")
+        await outpost.track(
+            {
+                "name": "call",
+                "external_id": f"event-{next(_ids)}",
+                "external_customer_id": "alice",
+                "timestamp": "2026-10-12T12:10:00Z",
+                "metadata": {"tokens": 4},
+            }
+        )
+        await outpost._apply(
+            _state_changed(
+                ALICE_CREDITS["version"] + 1,
+                [],
+                active_meters=[{**STATE_WEBHOOKS["meter"], "credited_units": 150}],
+            )
+        )
+        meter = await outpost.meter(meter_id="meter", external_customer_id="alice")
+    assert meter is not None
+    assert (meter.consumed_units, meter.credited_units, meter.balance) == (7, 150, 143)
+
+
+@pytest.mark.anyio
+async def test_applies_the_sum_polar_sent_without_changing_the_credits(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    snapshots: dict[str, dict[str, typing.Any]],
+    exported_spans: list[ReadableSpan],
+) -> None:
+    url, _ = redis_connection
+    snapshots["external:alice:tokens"] = ALICE_SNAPSHOT
+    snapshots["external:alice:credits"] = ALICE_CREDITS
+    async with Outpost(url, client=polar_client) as outpost:
+        await outpost.actor(external_customer_id="alice")
+        await outpost.meter(meter_id="meter", external_customer_id="alice")
+        exported_spans.clear()
+        await outpost._apply(
+            _state_changed(
+                ALICE_CREDITS["version"] + 1,
+                [],
+                active_meters=[
+                    {**STATE_WEBHOOKS["meter"], "credited_units": ALICE_CREDITS["sum"]}
+                ],
+            )
+        )
+    [span] = [
+        span
+        for span in exported_spans
+        if span.name == "outpost.snapshot.received"
+        and span.attributes is not None
+        and span.attributes["outpost.reducer_id"] == "credits"
+    ]
+    assert span.attributes is not None
+    assert span.attributes["outpost.snapshot.delta"] is False
 
 
 @pytest.mark.anyio

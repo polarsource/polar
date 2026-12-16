@@ -169,14 +169,14 @@ const creditReducer = (id: string, meterId: string): Reducer => ({
   },
   aggregation: { func: "sum", property: "units" },
 });
-// Polar's totals of every credit granted up to the version: their cutoff is the version.
+// Polar's sum of every credit granted up to the version, its cutoff: Polar sends nothing else.
 const creditSnapshot = (units: number, version: number) => ({
   cold_until: version,
   version,
-  count: 1,
+  count: 0,
   sum: units,
-  min: units,
-  max: units,
+  min: null,
+  max: null,
 });
 const applySnapshot = (
   identity: string,
@@ -3308,6 +3308,56 @@ describe("a customer's state webhook", () => {
     const outpost = await start();
     await outpost.apply(stateChanged(2, [{}]));
     expect(await redis.exists(key)).toBe(0);
+  });
+
+  it("credits a meter of a customer Outpost holds, without asking Polar", async () => {
+    snapshot = aliceSnapshot;
+    const outpost = await start();
+    await outpost.actor(customer);
+    expect((await outpost.meter(meter))?.credited_units).toBe(100);
+    const asked = meterUsageRequests.length;
+    await outpost.apply(
+      stateChanged(aliceSnapshot.version + 1, [], {
+        active_meters: [{ ...stateWebhooks.meter, credited_units: 150 }],
+      }),
+    );
+    expect(await outpost.meter(meter)).toMatchObject({ credited_units: 150, balance: 147 });
+    expect(meterUsageRequests).toHaveLength(asked);
+  });
+
+  it("keeps the usage Outpost counted since Polar's snapshot", async () => {
+    snapshot = aliceSnapshot;
+    const outpost = await start();
+    await outpost.actor(customer);
+    await ingest(outpost, 5);
+    await outpost.apply(
+      stateChanged(aliceSnapshot.version + 1, [], {
+        active_meters: [{ ...stateWebhooks.meter, credited_units: 150 }],
+      }),
+    );
+    expect(await outpost.meter(meter)).toMatchObject({ consumed_units: 8, credited_units: 150, balance: 142 });
+  });
+
+  it("leaves the credits as they are when the webhook brings the sum Polar sent", async () => {
+    snapshot = aliceSnapshot;
+    const outpost = await start();
+    await outpost.actor(customer);
+    await outpost.meter(meter);
+    exported.length = 0;
+    await outpost.apply(
+      stateChanged(aliceSnapshot.version + 1, [], {
+        active_meters: [{ ...stateWebhooks.meter, credited_units: 100 }],
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(
+        exported.find(
+          (span) =>
+            span.name === "outpost.snapshot.received" &&
+            span.attributes["outpost.reducer_id"] === "credits",
+        )?.attributes,
+      ).toMatchObject({ "outpost.snapshot.delta": false }),
+    );
   });
 
   it("refuses a state sent before API version 2027-01, which lists no grant's member", async () => {

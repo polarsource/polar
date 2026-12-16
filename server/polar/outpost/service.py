@@ -628,11 +628,14 @@ class OutpostService:
             for identity, customer in customers.items():
                 unique_hashes: str | None = None
                 if reducer.kind == ReducerKind.credit:
-                    cold_until, (count, total, minimum, maximum) = (
-                        version,
-                        credits[(reducer.id, customer.id)]
+                    # Outpost only reads the sum of credits, and the state webhook
+                    # only sends the sum. Sending the same here lets Outpost skip
+                    # the Redis write when the sum has not changed.
+                    cold_until, count, minimum, maximum = version, 0, None, None
+                    total = (
+                        credits[(reducer.id, customer.id)][1]
                         if customer is not None
-                        else (0, 0, None, None),
+                        else 0
                     )
                 else:
                     cold_until, (count, total, minimum, maximum, hashes) = cold_usage[

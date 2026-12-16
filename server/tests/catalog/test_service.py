@@ -14,7 +14,6 @@ from polar.catalog.service import (
     CatalogMissingCurrency,
     CatalogNotDraft,
     CatalogNotFound,
-    CatalogReducerBillingRequired,
     CatalogRemovals,
     CatalogUniqueAggregationUnsupported,
 )
@@ -199,29 +198,6 @@ class TestGetCatalogMeters:
 @pytest.mark.anyio
 @pytest.mark.usefixtures("config_as_code_enabled")
 class TestPublishDraft:
-    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
-    async def test_reducer_billing_required(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        auth_subject: AuthSubject[Organization],
-        organization: Organization,
-        catalogs: tuple[Catalog, Catalog, Catalog, Catalog],
-    ) -> None:
-        _, live, draft, _ = catalogs
-        organization.feature_settings = {
-            **organization.feature_settings,
-            "reducer_billing_enabled": False,
-        }
-        await save_fixture(organization)
-
-        with pytest.raises(CatalogReducerBillingRequired):
-            await catalog_service.publish_draft(
-                session, auth_subject, organization, draft
-            )
-        assert draft.status == CatalogStatus.draft
-        assert live.status == CatalogStatus.live
-
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_discarded_meanwhile(
         self,

@@ -21,7 +21,6 @@ from polar.catalog.repository import CatalogRepository
 from polar.catalog.service import (
     CatalogMembers,
     CatalogRemovals,
-    assert_reducer_billing,
 )
 from polar.catalog.service import catalog as catalog_service
 from polar.custom_field.repository import CustomFieldRepository
@@ -324,7 +323,6 @@ class DeclarativeConfigService:
                 {_SECTIONS[ConfigResource.benefit], _SECTIONS[ConfigResource.product]},
                 write=False,
             )
-            assert_reducer_billing(organization)
             await self._assert_expressible(session, organization)
         if config_init.external_ids:
             _assert_scopes(
@@ -479,7 +477,6 @@ class DeclarativeConfigService:
                 organization.id,
                 OrganizationPermission.catalog_publish,
             )
-            assert_reducer_billing(organization)
         if "settings" in config.model_fields_set:
             await assert_organization_permission(
                 session,

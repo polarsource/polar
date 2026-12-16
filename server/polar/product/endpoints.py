@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import Depends, Query
 
 from polar.authz.dependencies import AuthorizeWebUserRead, AuthorizeWebUserWrite
+from polar.catalog.service import CatalogExternalIDRequired, CatalogVersionNotEditable
 from polar.exceptions import NotPermitted, ResourceNotFound
 from polar.kit.metadata import MetadataQuery, get_metadata_query_openapi_schema
 from polar.kit.pagination import ListResource, PaginationParamsQuery
@@ -244,6 +245,14 @@ async def update(
             "model": NotPermitted.schema(),
         },
         404: ProductNotFound,
+        409: {
+            "description": (
+                "The organization versions its catalog, and this product has no "
+                "external ID or is an earlier version."
+            ),
+            "model": CatalogExternalIDRequired.schema()
+            | CatalogVersionNotEditable.schema(),
+        },
     },
 )
 @version(starting_from=V2027_01)
@@ -321,6 +330,9 @@ async def delete(
 
     Only products without orders, subscriptions, trials or discounts can be deleted.
     Products that are in use can only be archived.
+
+    When the organization versions its catalog, the product is removed from the
+    draft catalog instead, and stops being sold once the draft is published.
     """
     product = await product_service.get(session, auth_subject, id)
 

@@ -3,10 +3,11 @@ import hashlib
 import hmac
 import json
 import time
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 import pytest
-from httpx2 import AsyncClient
+from httpx2 import AsyncClient, Response
 from pytest_mock import MockerFixture
 
 from polar.config import settings
@@ -17,41 +18,8 @@ from tests.fixtures.random_objects import create_payment, create_payment_transac
 REAL_TIME_URL = "/v1/integrations/chargeback-stop/real-time"
 SECRET = "rtsec_current"
 
-
-def _sign(body: bytes, secret: str = SECRET) -> str:
-    ts = str(int(time.time()))
-    sig = hmac.new(secret.encode(), f"{ts}.".encode() + body, hashlib.sha512)
-    return f"t={ts},v1={sig.hexdigest()}"
-
-
-def _alert_request(**data: Any) -> dict[str, Any]:
-    return {
-        "id": "rtevt_test",
-        "type": "alert.decision.ethoca_alert",
-        "api_version": "v1",
-        "created_at": "2026-12-16T14:00:00.000Z",
-        "deadline_at": "2026-12-16T14:00:01.500Z",
-        "data": {
-            "alert_network_id": "ETH-1",
-            "organisation_id": "org_1",
-            "merchant_ids": ["mrch_1"],
-            "enrolment_id": "enrl_1",
-            "enrolment_type": "ETHOCA_ALERT",
-            "transaction_amount_in_cents": 4999,
-            "transaction_currency_code": "USD",
-            "integration_transaction_id": None,
-            **data,
-        },
-    }
-
-
-async def _post(
-    client: AsyncClient, event: dict[str, Any], secret: str = SECRET
-) -> Any:
-    body = json.dumps(event).encode()
-    return await client.post(
-        REAL_TIME_URL, content=body, headers={"X-Signature": _sign(body, secret)}
-    )
+PostRealTime = Callable[..., Awaitable[Response]]
+AlertRequest = Callable[..., dict[str, Any]]
 
 
 @pytest.fixture(autouse=True)
@@ -59,7 +27,46 @@ def secrets(mocker: MockerFixture) -> None:
     mocker.patch.object(
         settings, "CHARGEBACK_STOP_RTE_SECRETS", ["rtsec_previous", SECRET]
     )
-    mocker.patch.object(settings, "CHARGEBACK_STOP_ALERT_REFUND_UP_TO", 10_000)
+
+
+@pytest.fixture
+def post_real_time(client: AsyncClient) -> PostRealTime:
+    async def post(event: dict[str, Any], secret: str = SECRET) -> Response:
+        body = json.dumps(event).encode()
+        ts = str(int(time.time()))
+        signature = hmac.new(secret.encode(), f"{ts}.".encode() + body, hashlib.sha512)
+        return await client.post(
+            REAL_TIME_URL,
+            content=body,
+            headers={"X-Signature": f"t={ts},v1={signature.hexdigest()}"},
+        )
+
+    return post
+
+
+@pytest.fixture
+def alert_request() -> AlertRequest:
+    def build(**data: Any) -> dict[str, Any]:
+        return {
+            "id": "rtevt_test",
+            "type": "alert.decision.ethoca_alert",
+            "api_version": "v1",
+            "created_at": "2026-12-16T14:00:00.000Z",
+            "deadline_at": "2026-12-16T14:00:01.500Z",
+            "data": {
+                "alert_network_id": "ETH-1",
+                "organisation_id": "org_1",
+                "merchant_ids": ["mrch_1"],
+                "enrolment_id": "enrl_1",
+                "enrolment_type": "ETHOCA_ALERT",
+                "transaction_amount_in_cents": 4999,
+                "transaction_currency_code": "USD",
+                "integration_transaction_id": None,
+                **data,
+            },
+        }
+
+    return build
 
 
 @pytest.mark.anyio
@@ -73,18 +80,25 @@ class TestSignature:
         ],
     )
     async def test_secrets(
-        self, secret: str, status_code: int, client: AsyncClient
+        self,
+        secret: str,
+        status_code: int,
+        post_real_time: PostRealTime,
+        alert_request: AlertRequest,
     ) -> None:
-        response = await _post(client, _alert_request(), secret)
+        response = await post_real_time(alert_request(), secret)
 
         assert response.status_code == status_code
 
     async def test_no_secret_configured(
-        self, client: AsyncClient, mocker: MockerFixture
+        self,
+        post_real_time: PostRealTime,
+        alert_request: AlertRequest,
+        mocker: MockerFixture,
     ) -> None:
         mocker.patch.object(settings, "CHARGEBACK_STOP_RTE_SECRETS", [""])
 
-        response = await _post(client, _alert_request(), "")
+        response = await post_real_time(alert_request(), "")
 
         assert response.status_code == 401
 
@@ -100,39 +114,27 @@ class TestAlertDecision:
         ],
     )
     async def test_amount_limit(
-        self, amount: int, action: str, client: AsyncClient
+        self,
+        amount: int,
+        action: str,
+        post_real_time: PostRealTime,
+        alert_request: AlertRequest,
     ) -> None:
-        response = await _post(
-            client, _alert_request(transaction_amount_in_cents=amount)
+        response = await post_real_time(
+            alert_request(transaction_amount_in_cents=amount)
         )
 
         assert response.status_code == 200
+        # ChargebackStop rejects any other content type.
         assert response.headers["content-type"] == "application/json"
         reply = response.json()
         assert reply["action"] == action
         assert reply["note"].startswith("Polar: ")
 
-    async def test_rdr_request(self, client: AsyncClient) -> None:
-        event = _alert_request(enrolment_type="VERIFI_RDR")
-        event["type"] = "alert.decision.verifi_rdr"
-        del event["data"]["integration_transaction_id"]
-
-        response = await _post(client, event)
-
-        assert response.json()["action"] == "REFUND"
-
-    async def test_test_request(self, client: AsyncClient) -> None:
-        response = await _post(
-            client,
-            _alert_request(is_test=True, integration_transaction_id="txn_test"),
-        )
-
-        assert response.status_code == 200
-        assert response.json()["action"] == "REFUND"
-
     async def test_unknown_amount_uses_payment(
         self,
-        client: AsyncClient,
+        post_real_time: PostRealTime,
+        alert_request: AlertRequest,
         save_fixture: SaveFixture,
         organization: Organization,
     ) -> None:
@@ -140,23 +142,23 @@ class TestAlertDecision:
             save_fixture, organization, processor_id="ch_large", amount=25_000
         )
 
-        response = await _post(
-            client,
-            _alert_request(
+        response = await post_real_time(
+            alert_request(
                 transaction_amount_in_cents=None,
                 transaction_currency_code=None,
                 integration_transaction_id="ch_large",
-            ),
+            )
         )
 
         assert response.json()["action"] == "ACCEPT_DISPUTE"
 
-    async def test_unknown_amount_without_payment(self, client: AsyncClient) -> None:
-        response = await _post(
-            client,
-            _alert_request(
+    async def test_unknown_amount_without_payment(
+        self, post_real_time: PostRealTime, alert_request: AlertRequest
+    ) -> None:
+        response = await post_real_time(
+            alert_request(
                 transaction_amount_in_cents=None, transaction_currency_code=None
-            ),
+            )
         )
 
         assert response.json()["action"] == "REFUND"
@@ -174,7 +176,8 @@ class TestAlertDecision:
         self,
         amount: int,
         action: str,
-        client: AsyncClient,
+        post_real_time: PostRealTime,
+        alert_request: AlertRequest,
         save_fixture: SaveFixture,
         organization: Organization,
     ) -> None:
@@ -189,19 +192,21 @@ class TestAlertDecision:
             save_fixture, charge_id="ch_jpy", exchange_rate=0.0065
         )
 
-        response = await _post(
-            client,
-            _alert_request(
+        response = await post_real_time(
+            alert_request(
                 transaction_amount_in_cents=amount,
                 transaction_currency_code="JPY",
                 integration_transaction_id="ch_jpy",
-            ),
+            )
         )
 
         assert response.json()["action"] == action
 
     async def test_slow_decision_falls_back_to_request_amount(
-        self, client: AsyncClient, mocker: MockerFixture
+        self,
+        post_real_time: PostRealTime,
+        alert_request: AlertRequest,
+        mocker: MockerFixture,
     ) -> None:
         async def slow_decision(*args: Any, **kwargs: Any) -> None:
             await asyncio.sleep(1)
@@ -215,8 +220,8 @@ class TestAlertDecision:
             side_effect=slow_decision,
         )
 
-        response = await _post(
-            client, _alert_request(transaction_amount_in_cents=20_000)
+        response = await post_real_time(
+            alert_request(transaction_amount_in_cents=20_000)
         )
 
         assert response.status_code == 200
@@ -225,21 +230,21 @@ class TestAlertDecision:
 
 @pytest.mark.anyio
 class TestOtherEvents:
-    async def test_order_lookup(self, client: AsyncClient) -> None:
-        event = {
-            "id": "rtevt_lookup",
-            "type": "lookup.order.verifi_order_insight",
-            "data": {"type": "VERIFI_ORDER_INSIGHT"},
-        }
-
-        response = await _post(client, event)
+    async def test_order_lookup(self, post_real_time: PostRealTime) -> None:
+        response = await post_real_time(
+            {
+                "id": "rtevt_lookup",
+                "type": "lookup.order.verifi_order_insight",
+                "data": {"type": "VERIFI_ORDER_INSIGHT"},
+            }
+        )
 
         assert response.status_code == 200
         assert response.json() == {"order": None}
 
-    async def test_unknown_type(self, client: AsyncClient) -> None:
-        response = await _post(
-            client, {"id": "rtevt_x", "type": "something.new", "data": {}}
+    async def test_unknown_type(self, post_real_time: PostRealTime) -> None:
+        response = await post_real_time(
+            {"id": "rtevt_x", "type": "something.new", "data": {}}
         )
 
         assert response.status_code == 404

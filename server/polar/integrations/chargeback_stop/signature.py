@@ -12,10 +12,6 @@ SIGNATURE_TOLERANCE = timedelta(minutes=5)
 def verify_signature(
     raw_body: bytes, signature_header: str, secrets: Iterable[str]
 ) -> None:
-    """Check a ChargebackStop `t=…,v1=…` signature against any of `secrets`.
-
-    Several secrets let a rotated secret and its successor both pass.
-    """
     parts = dict(p.split("=", 1) for p in signature_header.split(",") if "=" in p)
     t = parts.get("t")
     v1 = parts.get("v1")

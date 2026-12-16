@@ -1,20 +1,17 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-import structlog
+from polar_currency import format_currency
 
 from polar.config import settings
 from polar.enums import PaymentProcessor
 from polar.kit.math import polar_round
-from polar.logging import Logger
 from polar.models import Payment
 from polar.payment.repository import PaymentRepository
 from polar.postgres import AsyncReadSession
 from polar.transaction.repository import PaymentTransactionRepository
 
 from .schemas import AlertAction, AlertDecisionData
-
-log: Logger = structlog.get_logger()
 
 
 @dataclass(frozen=True)
@@ -24,10 +21,6 @@ class AlertDecision:
     amount_in_usd: int | None
     payment_id: UUID | None = None
     organization_id: UUID | None = None
-
-
-def _format_usd(cents: int) -> str:
-    return f"{cents / 100:.2f} USD"
 
 
 def decide_by_amount(
@@ -42,14 +35,14 @@ def decide_by_amount(
     elif amount_in_usd <= limit:
         action = AlertAction.refund
         note = (
-            f"Polar: {_format_usd(amount_in_usd)} is within the "
-            f"{_format_usd(limit)} refund limit"
+            f"Polar: {format_currency(amount_in_usd, 'usd')} is within the "
+            f"{format_currency(limit, 'usd')} refund limit"
         )
     else:
         action = AlertAction.accept_dispute
         note = (
-            f"Polar: {_format_usd(amount_in_usd)} is above the "
-            f"{_format_usd(limit)} refund limit"
+            f"Polar: {format_currency(amount_in_usd, 'usd')} is above the "
+            f"{format_currency(limit, 'usd')} refund limit"
         )
     return AlertDecision(
         action=action,

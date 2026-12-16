@@ -13,7 +13,6 @@ class RealTimeRequest(Schema):
 class AlertDecisionData(Schema):
     alert_network_id: str
     enrolment_id: str
-    enrolment_type: str
     transaction_amount_in_cents: int | None = None
     transaction_currency_code: str | None = None
     integration_transaction_id: str | None = None
@@ -31,4 +30,4 @@ class AlertDecisionReply(Schema):
 
 
 class OrderLookupReply(Schema):
-    order: None = None
+    order: None

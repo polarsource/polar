@@ -43,7 +43,7 @@ async def real_time(
     event = RealTimeRequest.model_validate_json(raw_body)
 
     if event.type.startswith("lookup.order."):
-        return OrderLookupReply()
+        return OrderLookupReply(order=None)
     if not event.type.startswith("alert.decision."):
         raise HTTPException(404)
 

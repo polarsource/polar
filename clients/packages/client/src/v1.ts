@@ -53869,6 +53869,8 @@ export interface operations {
         started_before?: string | null
         /** @description Filter by customer name, email or external ID, or a subscription or customer ID. */
         query?: string | null
+        /** @description Filter by the catalog migration that scheduled the subscription's product change, whether the change is pending or already applied. */
+        catalog_migration_id?: string | string[] | null
         /** @description Page number, defaults to 1. */
         page?: number
         /** @description Size of a page, defaults to 10. Maximum is 100. */

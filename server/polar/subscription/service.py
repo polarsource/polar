@@ -119,6 +119,9 @@ from polar.models.product_price import (
     ProductPriceUnit,
 )
 from polar.models.subscription import CustomerCancellationReason, SubscriptionStatus
+from polar.models.subscription_update import (
+    SubscriptionUpdate as SubscriptionUpdateModel,
+)
 from polar.models.webhook_endpoint import WebhookEventType
 from polar.notifications.notification import (
     MaintainerNewPaidSubscriptionNotificationPayload,
@@ -657,6 +660,7 @@ class SubscriptionService:
         started_after: datetime | None = None,
         started_before: datetime | None = None,
         query: str | None = None,
+        catalog_migration_id: Sequence[uuid.UUID] | None = None,
         metadata: MetadataQuery | None = None,
         pagination: PaginationParams,
         sorting: Sequence[Sorting[SubscriptionSortProperty]] = (
@@ -737,6 +741,19 @@ class SubscriptionService:
                 statement = statement.where(
                     CustomerRepository.from_session(session).get_search_clause(query)
                 )
+
+        if catalog_migration_id is not None:
+            statement = statement.where(
+                select(SubscriptionUpdateModel.id)
+                .where(
+                    SubscriptionUpdateModel.subscription_id == Subscription.id,
+                    SubscriptionUpdateModel.catalog_migration_id.in_(
+                        catalog_migration_id
+                    ),
+                    SubscriptionUpdateModel.deleted_at.is_(None),
+                )
+                .exists()
+            )
 
         if metadata is not None:
             statement = apply_metadata_clause(Subscription, statement, metadata)

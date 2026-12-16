@@ -18,7 +18,7 @@ import { Box } from '@polar-sh/orbit/Box'
 import { usePathname, useRouter } from 'next/navigation'
 import { useId, useState } from 'react'
 import slugify from 'slugify'
-import { SlugPreviewGrid } from './OrganizationSlugPreview'
+import { SlugPreviewCard } from './OrganizationSlugPreview'
 
 const toSlug = (value: string, trim: boolean = true) =>
   slugify(value, { lower: true, strict: true, trim }).slice(
@@ -88,6 +88,11 @@ const ChangeOrganizationNameForm = ({
   const isChecking =
     slug !== checked.slug || isPlaceholderData || availability === undefined
   const preview = availability?.preview ?? null
+  const [lastPreview, setLastPreview] = useState(preview)
+  if (preview && preview !== lastPreview) {
+    setLastPreview(preview)
+  }
+  const shownPreview = preview ?? lastPreview
 
   const nameError =
     name.trim().length === 0
@@ -192,22 +197,8 @@ const ChangeOrganizationNameForm = ({
         </Field>
       </Grid>
 
-      {preview && (
-        <Box
-          flexDirection="column"
-          rowGap="l"
-          padding="l"
-          borderRadius="l"
-          backgroundColor="background-secondary"
-        >
-          <Box flexDirection="column" rowGap="xs">
-            <span className="text-sm font-medium">Preview</span>
-            <span className="dark:text-polar-500 text-sm text-gray-500">
-              How your customers will see you
-            </span>
-          </Box>
-          <SlugPreviewGrid preview={preview} />
-        </Box>
+      {shownPreview && (
+        <SlugPreviewCard preview={shownPreview} dimmed={slugError !== null} />
       )}
 
       {error && <Alert variant="danger" title={error} />}

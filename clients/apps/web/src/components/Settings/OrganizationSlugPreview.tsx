@@ -42,3 +42,34 @@ export const SlugPreviewGrid = ({
     </Grid>
   )
 }
+
+export const SlugPreviewCard = ({
+  preview,
+  dimmed,
+}: {
+  preview: schemas['OrganizationSlugPreview']
+  dimmed: boolean
+}) => (
+  <Box
+    flexDirection="column"
+    rowGap="l"
+    padding="l"
+    borderRadius="l"
+    backgroundColor="background-secondary"
+  >
+    <Box flexDirection="column" rowGap="xs">
+      <span className="text-sm font-medium">Preview</span>
+      <span className="dark:text-polar-500 text-sm text-gray-500">
+        How your customers will see you
+      </span>
+    </Box>
+    <Box
+      flexDirection="column"
+      opacity={dimmed ? 0.5 : 1}
+      transitionProperty="opacity"
+      transitionDuration="fast"
+    >
+      <SlugPreviewGrid preview={preview} />
+    </Box>
+  </Box>
+)

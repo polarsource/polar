@@ -29,7 +29,6 @@ import { ManageSubscriptionButton } from './ManageSubscriptionButton'
 import { CustomerSubscriptionHeader } from './CustomerSubscriptionHeader'
 import UncancelSubscriptionButton from './UncancelSubscriptionButton'
 import {
-  isMigrationChange,
   MigrationChangeDetails,
   MigrationChangeSetBy,
 } from './ScheduledMigrationChange'
@@ -146,7 +145,7 @@ const CustomerSubscriptionDetails = ({
             <Box as="span" color="text-primary">
               Scheduled change
             </Box>
-            {isMigrationChange(subscription) ? (
+            {pendingUpdate.catalog_migration_id ? (
               <MigrationChangeSetBy subscription={subscription} />
             ) : (
               canManageBilling && (
@@ -161,7 +160,7 @@ const CustomerSubscriptionDetails = ({
               )
             )}
           </Box>
-          {isMigrationChange(subscription) ? (
+          {pendingUpdate.catalog_migration_id ? (
             <MigrationChangeDetails
               subscription={subscription}
               products={products}

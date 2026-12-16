@@ -9,7 +9,7 @@ import { PortalRow, PortalRows, PortalText } from './PortalPrimitives'
 
 type Price = schemas['ProductPrice']
 
-export interface PriceChange {
+type PriceChange = {
   key: string
   label: string
   from: Price | null
@@ -33,10 +33,6 @@ const meteredAmount = (price: MeteredPrice) =>
   price.amount_type === 'metered_unit'
     ? price.unit_amount
     : JSON.stringify(price.tiers.tiers)
-
-export const isMigrationChange = (
-  subscription: schemas['CustomerSubscription'],
-) => !!subscription.pending_update?.catalog_migration_id
 
 export const getScheduledMigrationChange = (
   subscription: schemas['CustomerSubscription'],

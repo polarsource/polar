@@ -48,7 +48,6 @@ import {
 import { PendingUpdateRows, SubscriptionDateRows } from './SubscriptionDateRows'
 import { SeatManagementTable } from './SeatManagementTable'
 import {
-  isMigrationChange,
   MigrationChangeDetails,
   MigrationChangeSetBy,
 } from './ScheduledMigrationChange'
@@ -247,7 +246,7 @@ const CustomerPortalSubscription = ({
         <PortalSection
           title="Scheduled change"
           actions={
-            isMigrationChange(subscription) ? (
+            pendingUpdate.catalog_migration_id ? (
               <MigrationChangeSetBy subscription={subscription} />
             ) : (
               canManageBilling && (
@@ -263,7 +262,7 @@ const CustomerPortalSubscription = ({
             )
           }
         >
-          {isMigrationChange(subscription) ? (
+          {pendingUpdate.catalog_migration_id ? (
             <MigrationChangeDetails
               subscription={subscription}
               products={products}

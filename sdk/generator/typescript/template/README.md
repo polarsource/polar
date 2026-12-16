@@ -318,9 +318,9 @@ Outpost applies events locally after enqueue succeeds. If Outpost cannot answer 
 a benefit check, the client queries the Polar API. `snapshotTimeout` controls the wait for an initial snapshot.
 If the client cannot connect to Redis when opening Outpost or a Redis queue, the
 operation rejects. The next operation on that client retries startup.
-If Redis fails later, `track()` rejects with the Redis error, at once when the connection
-drops or after 5 seconds when Redis stops answering. The event isn't queued: stop taking new
-events until Redis is back.
+With `RedisEventQueue`, `track()` rejects with the Redis error when Redis fails, after one
+retry on a new connection. Redis may still hold the event: track it again with the same
+`external_id`, and Polar keeps one. Stop taking new events until Redis is back.
 
 Call `await actor.warmup()` to warm the customer's state across all configured Outpost
 reducers before reading a meter.

@@ -314,7 +314,7 @@ setup_minio_buckets() {
   for attempt in 1 2 3 4 5; do
     "${COMPOSE[@]}" run --rm -T minio-setup && return 0
     echo "minio bucket setup failed (attempt $attempt of 5)"
-    sleep 3
+    if [ "$attempt" -lt 5 ]; then sleep 3; fi
   done
   return 1
 }

@@ -68,7 +68,7 @@ export const command = Command.make(
       properties: jsonFlag('properties').pipe(
         Flag.optional,
         Flag.withDescription(
-          'Required. properties JSON: {...} | {"guild_id": string, "role_id": string, "kick_member": boolean} | {"repository_owner": string, "repository_name": string, "permission": "pull" | "triage" | "push" | "maintain" | "admin"} | {"files": array of string, ...} | {"units": integer, "rollover": boolean, "meter_id": string} | {} | {"slack_integration_id": string, "channel_name_template": string, ...}',
+          'Required. properties JSON: {...} | {"guild_id": string, "role_id": string, "kick_member": boolean} | {"repository_owner": string, "repository_name": string, "permission": "pull" | "triage" | "push" | "maintain" | "admin"} | {"files": array of string, ...} | {"units": integer, "rollover": boolean, "meter_id": string, ...} | {} | {"slack_integration_id": string, "channel_name_template": string, ...}',
         ),
       ),
     },

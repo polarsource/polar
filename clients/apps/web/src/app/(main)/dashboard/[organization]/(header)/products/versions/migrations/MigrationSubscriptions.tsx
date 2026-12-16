@@ -80,6 +80,7 @@ const Row = ({
   const willRenew =
     (subscription.status === 'active' || subscription.status === 'trialing') &&
     !subscription.cancel_at_period_end &&
+    !subscription.pause_at_period_end &&
     !subscription.ends_at
   return (
     <Line
@@ -91,7 +92,7 @@ const Row = ({
             shape="cross"
             muted
             label="Won't switch"
-            description="It ends before its renewal."
+            description="It ends or pauses before its renewal."
           />
         ) : pending ? (
           <StatusLabel

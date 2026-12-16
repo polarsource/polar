@@ -115,6 +115,94 @@ const Row = ({
   )
 }
 
+const Rows = ({
+  organization,
+  migration,
+  data,
+  isLoadingError,
+}: {
+  organization: schemas['Organization']
+  migration: schemas['CatalogMigration']
+  data: schemas['ListResource_Subscription_'] | undefined
+  isLoadingError: boolean
+}) => {
+  if (isLoadingError) {
+    return (
+      <Line>
+        <span className={muted}>Could not load the subscriptions</span>
+      </Line>
+    )
+  }
+  if (!data) {
+    return [140, 110, 160].map((width) => (
+      <Line key={width}>
+        <div
+          aria-busy="true"
+          className="dark:bg-polar-800 h-3 animate-pulse rounded-sm bg-gray-100"
+          style={{ width }}
+        />
+      </Line>
+    ))
+  }
+  if (!data.items.length) {
+    return (
+      <Line>
+        <span className={muted}>No subscriptions follow this migration</span>
+      </Line>
+    )
+  }
+  return data.items.map((subscription) => (
+    <Row
+      key={subscription.id}
+      organization={organization}
+      subscription={subscription}
+      migrationId={migration.id}
+    />
+  ))
+}
+
+const Pager = ({
+  page,
+  maxPage,
+  total,
+  onPageChange,
+}: {
+  page: number
+  maxPage: number
+  total: number
+  onPageChange: (page: number) => void
+}) => {
+  const first = (page - 1) * PAGE_SIZE + 1
+  const last = Math.min(page * PAGE_SIZE, total)
+  return (
+    <Line
+      status={
+        <div className="-mr-1 flex flex-1 items-center justify-end gap-1">
+          <PageButton
+            label="Previous page"
+            disabled={page <= 1}
+            onClick={() => onPageChange(page - 1)}
+          >
+            <ChevronLeft size={16} />
+          </PageButton>
+          <PageButton
+            label="Next page"
+            disabled={page >= maxPage}
+            onClick={() => onPageChange(page + 1)}
+          >
+            <ChevronRight size={16} />
+          </PageButton>
+        </div>
+      }
+    >
+      <span className={`${muted} tabular-nums`}>
+        {first.toLocaleString()}–{last.toLocaleString()} of{' '}
+        {total.toLocaleString()}
+      </span>
+    </Line>
+  )
+}
+
 export const MigrationSubscriptions = ({
   organization,
   migration,
@@ -130,73 +218,27 @@ export const MigrationSubscriptions = ({
       page,
       PAGE_SIZE,
     )
-  const total = data?.pagination.total_count ?? 0
   const maxPage = data?.pagination.max_page ?? 1
-  const first = (page - 1) * PAGE_SIZE + 1
-  const last = Math.min(page * PAGE_SIZE, total)
 
   return (
     <div className="flex flex-col text-sm">
       <div
         className={`flex flex-col transition-opacity duration-150 ease-out ${isPlaceholderData ? 'opacity-60' : ''}`}
       >
-        {isLoadingError ? (
-          <Line>
-            <span className={muted}>Could not load the subscriptions</span>
-          </Line>
-        ) : !data ? (
-          [140, 110, 160].map((width) => (
-            <Line key={width}>
-              <div
-                aria-busy="true"
-                className="dark:bg-polar-800 h-3 animate-pulse rounded-sm bg-gray-100"
-                style={{ width }}
-              />
-            </Line>
-          ))
-        ) : !data.items.length ? (
-          <Line>
-            <span className={muted}>
-              No subscriptions follow this migration
-            </span>
-          </Line>
-        ) : (
-          data.items.map((subscription) => (
-            <Row
-              key={subscription.id}
-              organization={organization}
-              subscription={subscription}
-              migrationId={migration.id}
-            />
-          ))
-        )}
+        <Rows
+          organization={organization}
+          migration={migration}
+          data={data}
+          isLoadingError={isLoadingError}
+        />
       </div>
       {maxPage > 1 ? (
-        <Line
-          status={
-            <div className="-mr-1 flex flex-1 items-center justify-end gap-1">
-              <PageButton
-                label="Previous page"
-                disabled={page <= 1}
-                onClick={() => setPage(page - 1)}
-              >
-                <ChevronLeft size={16} />
-              </PageButton>
-              <PageButton
-                label="Next page"
-                disabled={page >= maxPage}
-                onClick={() => setPage(page + 1)}
-              >
-                <ChevronRight size={16} />
-              </PageButton>
-            </div>
-          }
-        >
-          <span className={`${muted} tabular-nums`}>
-            {first.toLocaleString()}–{last.toLocaleString()} of{' '}
-            {total.toLocaleString()}
-          </span>
-        </Line>
+        <Pager
+          page={page}
+          maxPage={maxPage}
+          total={data?.pagination.total_count ?? 0}
+          onPageChange={setPage}
+        />
       ) : null}
     </div>
   )

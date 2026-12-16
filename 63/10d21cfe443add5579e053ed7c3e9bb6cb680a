@@ -1,0 +1,14 @@
+server/tests/customer_meter/test_service.py
+  h_6aa6f5c50f181e 10,36,45,690,698,701-702,704,707-708,710-714,716-718,1335,1339,1343,1346-1347,1349,1352-1359
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6310d21cfe443add5579e053ed7c3e9bb6cb680a",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

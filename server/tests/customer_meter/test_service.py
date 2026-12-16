@@ -11,6 +11,7 @@ from polar.benefit.strategies.meter_credit.service import BenefitMeterCreditServ
 from polar.config import settings
 from polar.customer.service import customer as customer_service
 from polar.customer_meter.repository import CustomerMeterRepository
+from polar.customer_meter.service import CreditBalance
 from polar.customer_meter.service import customer_meter as customer_meter_service
 from polar.enums import SubscriptionRecurringInterval
 from polar.event.repository import EventRepository
@@ -1844,7 +1845,7 @@ class TestUpdateCustomerMeterFromReducer:
             name=SystemEvent.meter_credited,
             metadata={"meter_id": str(meter.id), "units": 75, "rollover": False},
         )
-        get_credit_events = mocker.spy(customer_meter_service, "_get_credit_events")
+        get_credit_balance = mocker.spy(customer_meter_service, "_get_credit_balance")
 
         customer_meter, updated = await customer_meter_service.update_customer_meter(
             session, redis, customer, meter, activate_meter=True
@@ -1853,7 +1854,7 @@ class TestUpdateCustomerMeterFromReducer:
         assert updated is True
         assert customer_meter is not None
         assert customer_meter.credited_units == 75
-        get_credit_events.assert_called_once()
+        get_credit_balance.assert_called_once()
 
 
 @pytest.mark.anyio
@@ -1996,8 +1997,8 @@ class TestUpdateCustomerOnReducerBilling:
             metadata={"meter_id": str(meter.id), "units": 75, "rollover": False},
         )
         await reducer_service.handle_system_event(session, credit_event)
-        get_credit_events = mocker.patch.object(
-            customer_meter_service, "_get_credit_events"
+        get_credit_balance = mocker.patch.object(
+            customer_meter_service, "_get_credit_balance"
         )
 
         customer_meter, updated = await customer_meter_service.update_customer_meter(
@@ -2008,7 +2009,7 @@ class TestUpdateCustomerOnReducerBilling:
         assert customer_meter is not None
         assert customer_meter.credited_units == 75
         assert customer_meter.balance == Decimal(75)
-        get_credit_events.assert_not_called()
+        get_credit_balance.assert_not_called()
 
     async def test_update_customer_meter_preserves_negative_overdraft_and_decimals(
         self,
@@ -2043,8 +2044,8 @@ class TestUpdateCustomerOnReducerBilling:
             },
         )
         await reducer_service.handle_system_event(session, overdraft_event)
-        get_credit_events = mocker.patch.object(
-            customer_meter_service, "_get_credit_events"
+        get_credit_balance = mocker.patch.object(
+            customer_meter_service, "_get_credit_balance"
         )
 
         customer_meter, updated = await customer_meter_service.update_customer_meter(
@@ -2055,7 +2056,7 @@ class TestUpdateCustomerOnReducerBilling:
         assert customer_meter is not None
         assert customer_meter.credited_units == Decimal("-123.5")
         assert customer_meter.balance == Decimal("-123.5")
-        get_credit_events.assert_not_called()
+        get_credit_balance.assert_not_called()
 
 
 @pytest.fixture
@@ -2218,3 +2219,187 @@ class TestCustomerStateReducerUnits:
         state = await customer_service.get_state(session, redis, customer)
 
         assert [meter.consumed_units for meter in state.active_meters] == [3]
+
+
+class TestCreditBalance:
+    @pytest.mark.parametrize(
+        ("non_rollover", "rollover", "overdraft", "consumed", "expected_unused"),
+        [
+            (
+                Decimal(100),
+                Decimal(50),
+                Decimal(0),
+                Decimal(0),
+                (Decimal(50), Decimal(100)),
+            ),
+            (
+                Decimal(100),
+                Decimal(50),
+                Decimal(0),
+                Decimal(-20),
+                (Decimal(50), Decimal(100)),
+            ),
+            (
+                Decimal(100),
+                Decimal(50),
+                Decimal(0),
+                Decimal(60),
+                (Decimal(50), Decimal(40)),
+            ),
+            (
+                Decimal(100),
+                Decimal(50),
+                Decimal(0),
+                Decimal(120),
+                (Decimal(30), Decimal(0)),
+            ),
+            (
+                Decimal(100),
+                Decimal(50),
+                Decimal(0),
+                Decimal(200),
+                (Decimal(0), Decimal(0)),
+            ),
+            (
+                Decimal(-10),
+                Decimal(50),
+                Decimal(0),
+                Decimal(10),
+                (Decimal(30), Decimal(0)),
+            ),
+            (
+                Decimal(0),
+                Decimal(100),
+                Decimal(-30),
+                Decimal(0),
+                (Decimal(70), Decimal(0)),
+            ),
+            (
+                Decimal(2000),
+                Decimal(0),
+                Decimal("-123.5"),
+                Decimal(0),
+                (Decimal(0), Decimal("1876.5")),
+            ),
+            (
+                Decimal(0),
+                Decimal(10),
+                Decimal(-30),
+                Decimal(0),
+                (Decimal(0), Decimal(0)),
+            ),
+        ],
+    )
+    def test_unused_after_draws_non_rollover_first(
+        self,
+        non_rollover: Decimal,
+        rollover: Decimal,
+        overdraft: Decimal,
+        consumed: Decimal,
+        expected_unused: tuple[Decimal, Decimal],
+    ) -> None:
+        balance = CreditBalance(
+            non_rollover=non_rollover, rollover=rollover, overdraft=overdraft
+        )
+        assert balance.unused_after(consumed) == expected_unused
+
+    @pytest.mark.parametrize(
+        ("non_rollover", "rollover", "overdraft", "consumed", "expected_overdraft"),
+        [
+            (Decimal(100), Decimal(0), Decimal(0), Decimal("123.5"), Decimal("23.5")),
+            (Decimal(100), Decimal(0), Decimal(0), Decimal(50), Decimal(0)),
+            (Decimal(0), Decimal(0), Decimal("-123.5"), Decimal(0), Decimal("123.5")),
+            (Decimal(0), Decimal(0), Decimal("-123.5"), Decimal(10), Decimal("133.5")),
+            (Decimal(0), Decimal(10), Decimal(-30), Decimal(0), Decimal(20)),
+            (Decimal(0), Decimal(100), Decimal(-30), Decimal(80), Decimal(10)),
+            (Decimal(-20), Decimal(5), Decimal(0), Decimal(0), Decimal(0)),
+        ],
+    )
+    def test_overdraft_after(
+        self,
+        non_rollover: Decimal,
+        rollover: Decimal,
+        overdraft: Decimal,
+        consumed: Decimal,
+        expected_overdraft: Decimal,
+    ) -> None:
+        balance = CreditBalance(
+            non_rollover=non_rollover, rollover=rollover, overdraft=overdraft
+        )
+        assert balance.overdraft_after(consumed) == expected_overdraft
+
+    @pytest.mark.parametrize(
+        (
+            "non_rollover",
+            "rollover",
+            "overdraft",
+            "expected_raw_total",
+            "expected_total",
+            "expected_non_rollover",
+            "expected_rollover",
+        ),
+        [
+            (
+                Decimal(40),
+                Decimal(60),
+                Decimal(0),
+                Decimal(100),
+                Decimal(100),
+                Decimal(40),
+                Decimal(60),
+            ),
+            (
+                Decimal(-20),
+                Decimal(50),
+                Decimal(0),
+                Decimal(30),
+                Decimal(30),
+                Decimal(0),
+                Decimal(30),
+            ),
+            (
+                Decimal(-20),
+                Decimal(5),
+                Decimal(0),
+                Decimal(-15),
+                Decimal(0),
+                Decimal(0),
+                Decimal(0),
+            ),
+            (
+                Decimal(0),
+                Decimal(0),
+                Decimal("-123.5"),
+                Decimal("-123.5"),
+                Decimal("-123.5"),
+                Decimal(0),
+                Decimal(0),
+            ),
+            (
+                Decimal(2000),
+                Decimal(0),
+                Decimal("-123.5"),
+                Decimal("1876.5"),
+                Decimal("1876.5"),
+                Decimal(2000),
+                Decimal(0),
+            ),
+        ],
+    )
+    def test_totals_and_available_for_debit(
+        self,
+        non_rollover: Decimal,
+        rollover: Decimal,
+        overdraft: Decimal,
+        expected_raw_total: Decimal,
+        expected_total: Decimal,
+        expected_non_rollover: Decimal,
+        expected_rollover: Decimal,
+    ) -> None:
+        balance = CreditBalance(
+            non_rollover=non_rollover, rollover=rollover, overdraft=overdraft
+        )
+        assert balance.raw_total == expected_raw_total
+        assert balance.total == expected_total
+        assert balance.available_for_debit(rollover=False) == expected_non_rollover
+        assert balance.available_for_debit(rollover=True) == expected_rollover

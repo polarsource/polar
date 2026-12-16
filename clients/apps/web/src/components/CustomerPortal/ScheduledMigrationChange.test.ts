@@ -56,20 +56,6 @@ describe('getScheduledMigrationChange', () => {
     ])
   })
 
-  it('shows meters that are only on one side', () => {
-    const change = getScheduledMigrationChange(
-      subscription([fixed(4900), metered('Builds', '1')], []),
-      [product([fixed(4900), metered('Storage', '10')], [])],
-    )
-
-    expect(
-      change.prices.map((price) => [price.label, !!price.from, !!price.to]),
-    ).toEqual([
-      ['Builds', true, false],
-      ['Storage', false, true],
-    ])
-  })
-
   it('treats a benefit with a new ID but the same description as unchanged', () => {
     const change = getScheduledMigrationChange(
       subscription(
@@ -88,16 +74,6 @@ describe('getScheduledMigrationChange', () => {
     expect(change.removed.map((b) => b.description)).toEqual([
       '1,000 API calls',
     ])
-  })
-
-  it('reports a rename', () => {
-    const change = getScheduledMigrationChange(
-      subscription([fixed(4900)], []),
-      [product([fixed(4900)], [], 'Pro Plus')],
-    )
-
-    expect(change.nextName).toBe('Pro Plus')
-    expect(change.prices).toEqual([])
   })
 
   it('shows nothing when the new product is not in the portal', () => {

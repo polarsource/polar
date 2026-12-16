@@ -698,6 +698,30 @@ class TestExtract:
         assert item.status == PrecheckRecordStatus.skipped
         assert item.reason_code == "subscription_currency_mismatch"
 
+    async def test_renewal_is_read_only_for_a_variant_on_the_page(self) -> None:
+        php_order = {
+            **ORDER,
+            "attributes": {
+                "tax_inclusive": False,
+                "currency": "PHP",
+                "first_order_item": {"price_id": 20, "price": 30000, "quantity": 1},
+            },
+        }
+        subscription = _subscription(
+            variant_id=999,
+            first_subscription_item={"id": 1, "price_id": 99, "quantity": 1},
+        )
+        adapter, requests = _adapter(
+            {
+                "/v1/subscriptions": _page([subscription], included=[php_order]),
+                "/v1/discount-redemptions": _page([]),
+            }
+        )
+
+        [record async for record in adapter.extract()]
+
+        assert not [r for r in requests if r.url.path == "/v1/subscription-invoices"]
+
     async def test_subscription_without_order_currency_has_no_currency(
         self,
     ) -> None:

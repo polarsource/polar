@@ -322,7 +322,9 @@ class LemonSqueezyAdapter:
         await self._load_all_prices()
         variants, has_more = await self._store_variants(cursor.page)
         currency = await self._currency()
-        order_currencies = await self._order_currencies_by_price(currency)
+        order_currencies = await self._order_currencies_by_price(
+            currency, {variant["id"] for variant, _ in variants}
+        )
         records: list[CanonicalRecord] = []
         for variant, product in variants:
             record = self._map_variant(variant, product, currency, order_currencies)
@@ -381,13 +383,14 @@ class LemonSqueezyAdapter:
             page += 1
 
     async def _order_currencies_by_price(
-        self, store_currency: str
+        self, store_currency: str, variant_ids: set[str]
     ) -> dict[str, set[str]]:
-        """Per price, the other currencies subscribers pay it in. A currency
-        only counts when the subscription was charged the price's exact amount
-        in it: by its first order, whose item's amount is in the order's
-        currency whichever price it points at, or else by its latest renewal,
-        which bills the price a plan change moved it onto."""
+        """Per price of these variants, the other currencies subscribers pay it
+        in. A currency only counts when the subscription was charged the price's
+        exact amount in it: by its first order, whose item's amount is in the
+        order's currency whichever price it points at, or else by its latest
+        renewal, which bills the price a plan change moved it onto. Only this
+        page's variants are checked, so each renewal is read once."""
         currencies: dict[str, set[str]] = {}
         page = 1
         while True:
@@ -418,6 +421,11 @@ class LemonSqueezyAdapter:
                     if price is not None
                     else None
                 )
+                if (
+                    price is not None
+                    and str(price["attributes"]["variant_id"]) not in variant_ids
+                ):
+                    continue
                 if amount is not None and amount == item.get("price"):
                     currencies.setdefault(price_id, set()).add(currency)
                     continue

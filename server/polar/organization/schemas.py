@@ -78,7 +78,7 @@ def validate_blocked_words(value: str) -> str:
 
 NameInput = Annotated[
     str,
-    StringConstraints(min_length=3),
+    StringConstraints(strip_whitespace=True, min_length=3),
     AfterValidator(validate_blocked_words),
 ]
 

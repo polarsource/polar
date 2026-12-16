@@ -1,0 +1,19 @@
+server/scripts/compensate_meter_credit_clawbacks.py
+  s_ab41dc09ca0104::t_ff4b31f1f0f744 15,30,45-70,90,130
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b188ed612833d9bb918fc91082504b0f05c17216",
+  "prompts": {},
+  "sessions": {
+    "s_ab41dc09ca0104": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a6a5610b04c2075b7",
+        "model": "unknown"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

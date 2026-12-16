@@ -24,7 +24,13 @@ IMAGES=(
   tinybirdco/tinybird-local:latest
 )
 
-UV_BIN_DIR="$(dirname "$(command -v uv)")"
+# Replaces the image's uv in place. Without one, uv goes to ~/.local/bin.
+UV_BIN_DIR="$HOME/.local/bin"
+if command -v uv >/dev/null 2>&1; then
+  UV_BIN_DIR="$(dirname "$(command -v uv)")"
+fi
+mkdir -p "$UV_BIN_DIR"
+export PATH="$UV_BIN_DIR:$PATH"
 curl -LsSf "https://astral.sh/uv/${UV_VERSION}/install.sh" |
   env UV_UNMANAGED_INSTALL="$UV_BIN_DIR" sh
 uv python install "$PYTHON_VERSION"

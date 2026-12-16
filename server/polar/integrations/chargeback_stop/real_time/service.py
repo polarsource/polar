@@ -7,12 +7,17 @@ from polar.config import settings
 from polar.enums import PaymentProcessor
 from polar.integrations.stripe.service import stripe as stripe_service
 from polar.integrations.stripe.utils import get_expandable_id
-from polar.models import Payment
+from polar.models import ChargebackStopAlertDecision, Payment
+from polar.models.chargeback_stop_alert_decision import (
+    ChargebackStopAlertAction,
+    ChargebackStopAlertFallbackReason,
+)
 from polar.payment.repository import PaymentRepository
-from polar.postgres import AsyncReadSession
+from polar.postgres import AsyncReadSession, AsyncSession
 from polar.transaction.repository import PaymentTransactionRepository
 
-from .schemas import AlertAction, AlertDecisionData
+from .repository import ChargebackStopAlertDecisionRepository
+from .schemas import AlertDecisionData, RealTimeRequest
 
 
 class AlertAmountUnknown(Exception):
@@ -21,7 +26,7 @@ class AlertAmountUnknown(Exception):
 
 @dataclass(frozen=True)
 class AlertDecision:
-    action: AlertAction
+    action: ChargebackStopAlertAction
     note: str
     amount_in_usd: int
     payment_id: UUID | None = None
@@ -40,7 +45,11 @@ class ChargebackStopRealTimeService:
         limit = settings.CHARGEBACK_STOP_ALERT_REFUND_UP_TO
         within = amount_in_usd <= limit
         return AlertDecision(
-            action=AlertAction.refund if within else AlertAction.accept_dispute,
+            action=(
+                ChargebackStopAlertAction.refund
+                if within
+                else ChargebackStopAlertAction.accept_dispute
+            ),
             note=(
                 f"Polar: {format_currency(amount_in_usd, 'usd')} is "
                 f"{'within' if within else 'above'} the "
@@ -49,6 +58,31 @@ class ChargebackStopRealTimeService:
             amount_in_usd=amount_in_usd,
             payment_id=payment.id if payment is not None else None,
             organization_id=payment.organization_id if payment is not None else None,
+        )
+
+    async def record_decision(
+        self,
+        session: AsyncSession,
+        event: RealTimeRequest,
+        data: AlertDecisionData,
+        decision: AlertDecision | None,
+        fallback_reason: ChargebackStopAlertFallbackReason | None,
+    ) -> None:
+        repository = ChargebackStopAlertDecisionRepository.from_session(session)
+        await repository.create(
+            ChargebackStopAlertDecision(
+                request_id=event.id,
+                event_type=event.type,
+                alert_network_id=data.alert_network_id,
+                is_test=data.is_test,
+                action=decision.action if decision else None,
+                fallback_reason=fallback_reason,
+                amount_in_usd=decision.amount_in_usd if decision else None,
+                transaction_amount=data.transaction_amount_in_cents,
+                transaction_currency=data.transaction_currency_code,
+                payment_id=decision.payment_id if decision else None,
+                organization_id=decision.organization_id if decision else None,
+            )
         )
 
     async def _get_payment(

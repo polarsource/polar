@@ -1,9 +1,9 @@
-from enum import StrEnum
 from typing import Any
 
 from pydantic import NonNegativeInt
 
 from polar.kit.schemas import Schema
+from polar.models.chargeback_stop_alert_decision import ChargebackStopAlertAction
 
 
 class RealTimeRequest(Schema):
@@ -21,13 +21,8 @@ class AlertDecisionData(Schema):
     is_test: bool = False
 
 
-class AlertAction(StrEnum):
-    refund = "REFUND"
-    accept_dispute = "ACCEPT_DISPUTE"
-
-
 class AlertDecisionReply(Schema):
-    action: AlertAction
+    action: ChargebackStopAlertAction
     note: str
 
 

@@ -10,9 +10,14 @@ from typing import Any
 import pytest
 from httpx2 import AsyncClient, Response
 from pytest_mock import MockerFixture
+from sqlalchemy import select
 
 from polar.config import settings
-from polar.models import Organization
+from polar.integrations.chargeback_stop.real_time.repository import (
+    ChargebackStopAlertDecisionRepository,
+)
+from polar.models import ChargebackStopAlertDecision, Organization
+from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_payment, create_payment_transaction
 
@@ -112,6 +117,7 @@ class TestAlertDecision:
         action: str,
         post_real_time: PostRealTime,
         alert_request: AlertRequest,
+        session: AsyncSession,
     ) -> None:
         response = await post_real_time(
             alert_request(transaction_amount_in_cents=amount)
@@ -121,6 +127,11 @@ class TestAlertDecision:
         # ChargebackStop rejects any other content type.
         assert response.headers["content-type"] == "application/json"
         assert response.json()["action"] == action
+        decision = await ChargebackStopAlertDecisionRepository.from_session(
+            session
+        ).get_one(select(ChargebackStopAlertDecision))
+        assert decision.action == action
+        assert decision.amount_in_usd == amount
 
     @pytest.mark.parametrize("transaction_id", ["ch_jpy", "pi_jpy"])
     async def test_uses_settled_usd_amount(
@@ -180,11 +191,19 @@ class TestAlertDecision:
         assert response.status_code == 503
 
     async def test_unknown_usd_amount_falls_back(
-        self, post_real_time: PostRealTime, alert_request: AlertRequest
+        self,
+        post_real_time: PostRealTime,
+        alert_request: AlertRequest,
+        session: AsyncSession,
     ) -> None:
         response = await post_real_time(alert_request(transaction_currency_code="JPY"))
 
         assert response.status_code == 503
+        decision = await ChargebackStopAlertDecisionRepository.from_session(
+            session
+        ).get_one(select(ChargebackStopAlertDecision))
+        assert decision.action is None
+        assert decision.fallback_reason == "unknown_amount"
 
 
 @pytest.mark.anyio

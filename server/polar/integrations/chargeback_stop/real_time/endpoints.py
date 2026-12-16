@@ -3,12 +3,20 @@ import time
 
 import stripe as stripe_lib
 import structlog
-from fastapi import Depends, Header, HTTPException, Request
+from fastapi import Depends, Header, HTTPException, Request, Response
 from pydantic import ValidationError
 
 from polar.config import settings
 from polar.logging import Logger
-from polar.postgres import AsyncReadSession, get_db_read_session
+from polar.models.chargeback_stop_alert_decision import (
+    ChargebackStopAlertFallbackReason,
+)
+from polar.postgres import (
+    AsyncReadSession,
+    AsyncSession,
+    get_db_read_session,
+    get_db_session,
+)
 from polar.routing import APIRouter
 
 from ..signature import verify_signature
@@ -18,7 +26,7 @@ from .schemas import (
     OrderLookupReply,
     RealTimeRequest,
 )
-from .service import AlertAmountUnknown
+from .service import AlertAmountUnknown, AlertDecision
 from .service import chargeback_stop_real_time as real_time_service
 
 log: Logger = structlog.get_logger()
@@ -34,12 +42,15 @@ router = APIRouter(
 DECISION_TIMEOUT_SECONDS = 0.8
 
 
-@router.post("/real-time", name="integrations.chargeback_stop.real_time")
+@router.post(
+    "/real-time", name="integrations.chargeback_stop.real_time", response_model=None
+)
 async def real_time(
     request: Request,
     x_signature: str = Header(),
-    session: AsyncReadSession = Depends(get_db_read_session),
-) -> AlertDecisionReply | OrderLookupReply:
+    session: AsyncSession = Depends(get_db_session),
+    read_session: AsyncReadSession = Depends(get_db_read_session),
+) -> AlertDecisionReply | OrderLookupReply | Response:
     raw_body = await request.body()
     verify_signature(raw_body, x_signature, settings.CHARGEBACK_STOP_RTE_SECRETS)
     try:
@@ -58,18 +69,21 @@ async def real_time(
         # Not raised as is: its message would carry the card data of the alert.
         raise HTTPException(400) from None
     started_at = time.monotonic()
+    decision: AlertDecision | None = None
+    fallback_reason: ChargebackStopAlertFallbackReason | None = None
     try:
         async with asyncio.timeout(DECISION_TIMEOUT_SECONDS):
-            decision = await real_time_service.decide_alert(session, data)
-    except (TimeoutError, stripe_lib.StripeError, AlertAmountUnknown) as e:
-        log.warning(
-            "ChargebackStop alert decision failed",
-            request_id=event.id,
-            alert_network_id=data.alert_network_id,
-            error=type(e).__name__,
-        )
-        raise HTTPException(503) from None
+            decision = await real_time_service.decide_alert(read_session, data)
+    except TimeoutError:
+        fallback_reason = ChargebackStopAlertFallbackReason.timeout
+    except stripe_lib.StripeError:
+        fallback_reason = ChargebackStopAlertFallbackReason.stripe_error
+    except AlertAmountUnknown:
+        fallback_reason = ChargebackStopAlertFallbackReason.unknown_amount
 
+    await real_time_service.record_decision(
+        session, event, data, decision, fallback_reason
+    )
     log.info(
         "ChargebackStop alert decision",
         request_id=event.id,
@@ -77,12 +91,11 @@ async def real_time(
         alert_network_id=data.alert_network_id,
         enrolment_id=data.enrolment_id,
         is_test=data.is_test,
-        payment_id=decision.payment_id,
-        organization_id=decision.organization_id,
-        amount=data.transaction_amount_in_cents,
-        currency=data.transaction_currency_code,
-        amount_in_usd=decision.amount_in_usd,
-        action=decision.action,
+        action=decision.action if decision else None,
+        fallback_reason=fallback_reason,
         duration_ms=round((time.monotonic() - started_at) * 1000),
     )
+    if decision is None:
+        # Returned, not raised, so the decision row is still committed.
+        return Response(status_code=503)
     return AlertDecisionReply(action=decision.action, note=decision.note)

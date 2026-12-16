@@ -244,7 +244,6 @@ async def create_meter_cycle_order(
         session,
         subscription,
         cutoff=billing_cutoff,
-        price_ids=price_ids,
         product=product,
         period_start=(
             datetime.fromisoformat(period_start) if period_start is not None else None

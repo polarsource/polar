@@ -12,9 +12,8 @@ Flow exercised end-to-end:
    (no charge yet — trial).
 3. ``setup_intent.succeeded`` webhook → trialing subscription created.
 4. ``PATCH /v1/subscriptions/{id}`` with ``cancel_at_period_end=true``.
-5. ``POST /v1/events/ingest`` with N events matching the meter, then the
-   ``meter.billing_entries`` task runs → pending
-   ``BillingEntryType.metered`` rows for the trial period.
+5. ``POST /v1/events/ingest`` with N events matching the meter → reducer
+   usage for the trial period.
 6. At ``trial_end`` the scheduler fires ``subscription.cycle`` via the
    real ``SubscriptionJobStore`` query.
 
@@ -26,7 +25,7 @@ which pulls the pending metered entries and bills them.
 """
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -40,8 +39,8 @@ from polar.enums import SubscriptionRecurringInterval
 from polar.kit.db.postgres import AsyncSession
 from polar.kit.trial import TrialInterval
 from polar.models import Meter, Order, Organization, Product
+from polar.reducer.service import reducer as reducer_service
 from polar.subscription.repository import SubscriptionRepository
-from polar.worker import JobQueueManager
 from tests.e2e.infra import DrainFn, SchedulerSimulator, StripeSimulator
 from tests.e2e.infra.stripe_simulator import simulate_webhook
 from tests.e2e.purchase.conftest import BILLING_ADDRESS, BUYER_EMAIL, BUYER_NAME
@@ -55,6 +54,7 @@ from tests.fixtures.random_objects import (
 
 TRIAL_START = datetime(2026, 4, 8, 12, 0, 0, tzinfo=UTC)
 TRIAL_END = datetime(2026, 4, 15, 12, 0, 0, tzinfo=UTC)
+USAGE_AT = datetime(2026, 4, 10, 12, 0, 0, tzinfo=UTC)
 
 UNIT_AMOUNT_CENTS = 2900  # $29 per metered unit
 USAGE_UNITS = 4
@@ -81,6 +81,8 @@ async def trial_metered_product(
     organization: Organization,
 ) -> tuple[Product, Meter]:
     """Metered product with a 1-week trial."""
+    organization.feature_settings = {"reducer_billing_enabled": True}
+    await save_fixture(organization)
     meter = await create_meter(save_fixture, organization=organization)
     product = await create_product(
         save_fixture,
@@ -179,6 +181,7 @@ class TestTrialMeteredCancel:
         trial_metered_product: tuple[Product, Meter],
     ) -> None:
         product, meter = trial_metered_product
+        await reducer_service.sync_meter(session, meter)
 
         # ── Trial purchase + mid-trial cancel via API ──
         with time_machine.travel(TRIAL_START, tick=False):
@@ -197,10 +200,11 @@ class TestTrialMeteredCancel:
             customer_id = sub_data["customer_id"]
             await drain(ignored_actors={"email.send"})
 
-            # ── Ingest metered usage via the public API ──
-            # Each event matches the meter (filter: name == METER_TEST_EVENT,
-            # aggregation: count), so USAGE_UNITS events produce USAGE_UNITS
-            # billable units after `meter.billing_entries` runs.
+        # ── Ingest metered usage via the public API ──
+        # Each event matches the meter (filter: name == METER_TEST_EVENT,
+        # aggregation: count), so USAGE_UNITS events are USAGE_UNITS billable
+        # units once their bucket has closed.
+        with time_machine.travel(USAGE_AT + timedelta(minutes=10), tick=False):
             response = await client.post(
                 "/v1/events/ingest",
                 json={
@@ -209,6 +213,7 @@ class TestTrialMeteredCancel:
                             "name": METER_TEST_EVENT,
                             "customer_id": customer_id,
                             "organization_id": str(organization.id),
+                            "timestamp": USAGE_AT.isoformat(),
                         }
                         for _ in range(USAGE_UNITS)
                     ]
@@ -216,15 +221,6 @@ class TestTrialMeteredCancel:
             )
             assert response.status_code == 200, response.text
             assert response.json()["inserted"] == USAGE_UNITS
-            await drain(ignored_actors={"email.send"})
-
-            # The `meter.billing_entries` cron runs every 15 min in prod —
-            # trigger it directly here so pending MeterEvents become
-            # `BillingEntryType.metered` rows before the trial-end cycle.
-            JobQueueManager.set()
-            jqm = JobQueueManager.get()
-            jqm.enqueue_job("meter.billing_entries", meter.id)
-            await session.flush()
             await drain(ignored_actors={"email.send"})
 
         # ── Trial end: scheduler fires `subscription.cycle` ──

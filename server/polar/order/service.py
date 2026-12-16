@@ -1958,7 +1958,6 @@ class OrderService:
         subscription: Subscription,
         *,
         cutoff: datetime | None = None,
-        price_ids: Sequence[uuid.UUID] | None = None,
         product: Product | None = None,
         period_start: datetime | None = None,
     ) -> Order | None:
@@ -1966,7 +1965,6 @@ class OrderService:
             session,
             subscription,
             cutoff=cutoff,
-            price_ids=price_ids,
             period_start=period_start,
         ) as items:
             if len(items) == 0:

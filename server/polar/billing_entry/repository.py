@@ -7,7 +7,6 @@ from sqlalchemy import Select, and_, func, or_, select, update
 from sqlalchemy.orm import with_polymorphic
 from sqlalchemy.orm.strategy_options import contains_eager, joinedload
 
-from polar.config import settings
 from polar.kit.db.locking import pg_advisory_xact_lock
 from polar.kit.repository import (
     Options,
@@ -106,52 +105,6 @@ class BillingEntryRepository(
         )
         async for result in self.stream(statement):
             yield result
-
-    async def get_pending_metered_by_subscription_tuples(
-        self, subscription_id: UUID, *, cutoff: datetime
-    ) -> AsyncGenerator[tuple[UUID, UUID, datetime, datetime]]:
-        """
-        Get pending metered billing entries grouped by (product_price_id, meter_id).
-
-        Returns tuples of (product_price_id, meter_id, start_timestamp, end_timestamp).
-
-        For summable aggregations (count, sum): Each tuple represents entries to bill separately.
-        For non-summable aggregations (max, min, avg, unique): Multiple tuples for the same
-        meter_id will be returned (one per price), but only the first is processed by the
-        service layer - the rest are skipped. The active price is determined from
-        subscription.subscription_product_prices, not from these tuples.
-        """
-        price = with_polymorphic(
-            ProductPrice, [ProductPriceMeteredUnit, ProductPriceMeteredTiers]
-        )
-        statement = (
-            self.get_pending_by_subscription_statement(subscription_id, cutoff=cutoff)
-            .join(
-                price,
-                BillingEntry.product_price_id == price.id,
-            )
-            .where(price.is_metered, BillingEntry.created_at <= cutoff)
-            .with_only_columns(
-                BillingEntry.product_price_id,
-                price.ProductPriceMeteredUnit.meter_id,
-                func.min(BillingEntry.start_timestamp),
-                func.max(BillingEntry.end_timestamp),
-            )
-            .group_by(
-                BillingEntry.product_price_id, price.ProductPriceMeteredUnit.meter_id
-            )
-            .order_by(None)  # Clear existing ORDER BY from base statement
-            .order_by(price.ProductPriceMeteredUnit.meter_id.asc())
-        )
-        results = await self.session.stream(
-            statement,
-            execution_options={"yield_per": settings.DATABASE_STREAM_YIELD_PER},
-        )
-        try:
-            async for result in results:
-                yield result._tuple()
-        finally:
-            await results.close()
 
     async def get_pending_metered_price_ids(
         self, subscription_id: UUID, meter_id: UUID, *, before: datetime

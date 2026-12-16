@@ -4,7 +4,7 @@ import uuid
 from collections.abc import AsyncGenerator, AsyncIterable, Sequence
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal, cast
+from typing import cast
 
 import structlog
 from babel.dates import format_date
@@ -13,21 +13,17 @@ from babel.numbers import format_decimal
 from polar.billing_interval.service import billing_interval as billing_interval_service
 from polar.billing_interval.types import MeterCharge, MeterChargeLine
 from polar.event.repository import EventRepository
-from polar.event.system import SystemEvent
 from polar.exceptions import PolarError
-from polar.kit.math import non_negative_running_sum, polar_round
+from polar.kit.math import polar_round
 from polar.kit.utils import utc_now
-from polar.meter.aggregation import AggregationFunction
 from polar.meter.service import meter as meter_service
-from polar.models import BillingEntry, Event, OrderItem, Product, Subscription
+from polar.models import BillingEntry, OrderItem, Product, Subscription
 from polar.models.billing_entry import BillingEntryDirection, BillingEntryType
-from polar.models.event import EventSource
 from polar.models.reducer import ReducerKind
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.product.guard import (
     MeteredPrice,
     StaticPrice,
-    is_metered_price,
     is_unit_price,
 )
 from polar.product.repository import ProductPriceRepository, ProductRepository
@@ -38,7 +34,6 @@ from polar.reducer.service import REDUCER_BUCKET_SIZE
 from polar.reducer.service import reducer as reducer_service
 
 from .repository import BillingEntryRepository
-from .types import BillingEntrySelector, PendingByMeter, PendingByPrice
 
 log = structlog.get_logger(__name__)
 
@@ -54,19 +49,6 @@ class StaticLineItem:
     proration: bool
 
 
-@dataclasses.dataclass
-class MeteredLineItem:
-    price: MeteredPrice
-    start_timestamp: datetime
-    end_timestamp: datetime
-    consumed_units: float
-    credited_units: Decimal
-    amount: int
-    currency: str
-    label: str
-    proration: Literal[False] = False
-
-
 class ReducerUsageAlreadyBilled(PolarError):
     def __init__(self, subscription: Subscription) -> None:
         self.subscription = subscription
@@ -78,7 +60,7 @@ class ReducerUsageAlreadyBilled(PolarError):
 
 
 async def _no_line_items() -> AsyncGenerator[
-    tuple[StaticLineItem | MeteredLineItem, BillingEntrySelector]
+    tuple[StaticLineItem, Sequence[uuid.UUID]]
 ]:
     return
     yield
@@ -90,17 +72,13 @@ class BillingEntryService:
         self,
         session: AsyncSession,
         subscription: Subscription,
-        line_items: AsyncIterable[
-            tuple[StaticLineItem | MeteredLineItem, BillingEntrySelector]
-        ],
-        *,
-        cutoff: datetime,
+        line_items: AsyncIterable[tuple[StaticLineItem, Sequence[uuid.UUID]]],
     ) -> AsyncGenerator[Sequence[OrderItem]]:
         repository = BillingEntryRepository.from_session(session)
         await repository.lock_pending_by_subscription(subscription.id)
 
-        item_entries_map: dict[OrderItem, BillingEntrySelector] = {}
-        async for line_item, selector in line_items:
+        item_entries_map: dict[OrderItem, Sequence[uuid.UUID]] = {}
+        async for line_item, entry_ids in line_items:
             order_item = OrderItem(
                 id=uuid.uuid4(),
                 label=line_item.label,
@@ -112,46 +90,28 @@ class BillingEntryService:
                 end_timestamp=line_item.end_timestamp,
                 product_price=line_item.price,
             )
-            item_entries_map[order_item] = selector
+            item_entries_map[order_item] = entry_ids
 
         yield list(item_entries_map.keys())
 
-        for order_item, selector in item_entries_map.items():
-            if isinstance(selector, PendingByPrice):
-                await repository.link_pending_by_subscription_and_price(
-                    subscription.id,
-                    selector.product_price_id,
-                    order_item.id,
-                    cutoff=cutoff,
-                )
-            elif isinstance(selector, PendingByMeter):
-                await repository.link_pending_by_subscription_and_meter(
-                    subscription.id,
-                    selector.meter_id,
-                    order_item.id,
-                    cutoff=cutoff,
-                )
-            else:
-                await repository.update_order_item_id(selector, order_item.id)
+        for order_item, entry_ids in item_entries_map.items():
+            await repository.update_order_item_id(entry_ids, order_item.id)
 
     @contextlib.asynccontextmanager
     async def _create_order_items_from_reducers(
         self,
         session: AsyncSession,
         subscription: Subscription,
-        static_line_items: AsyncIterable[
-            tuple[StaticLineItem | MeteredLineItem, BillingEntrySelector]
-        ],
+        static_line_items: AsyncIterable[tuple[StaticLineItem, Sequence[uuid.UUID]]],
         *,
         include_metered: bool = True,
         period_start: datetime | None,
-        cutoff: datetime,
         reducer_cutoff: datetime,
         paid_on_creation: bool = False,
     ) -> AsyncGenerator[Sequence[OrderItem]]:
-        """Like `_create_order_items`, with the metered usage read from the
-        reducers instead of the pending billing entries. The order bills the
-        period from `period_start` to `reducer_cutoff`.
+        """The static line items' order items and those of the metered usage read
+        from the reducers. The order bills the period from `period_start` to
+        `reducer_cutoff`.
 
         The order bills exactly the buckets it read: usage arriving while it is
         created is left to the next order. Buckets another order billed in the
@@ -165,10 +125,7 @@ class BillingEntryService:
         )
 
         async with self._create_order_items(
-            session,
-            subscription,
-            static_line_items,
-            cutoff=cutoff,
+            session, subscription, static_line_items
         ) as static_items:
             usage, bucket_ids_by_meter = (
                 await billing_interval_service.seal_usage(
@@ -442,26 +399,16 @@ class BillingEntryService:
         paid_on_creation: bool = False,
     ) -> contextlib.AbstractAsyncContextManager[Sequence[OrderItem]]:
         cutoff = cutoff or utc_now()
-        if subscription.organization.is_reducer_billing_enabled:
-            return self._create_order_items_from_reducers(
-                session,
-                subscription,
-                self.compute_pending_subscription_line_items(
-                    session, subscription, include_metered=False, cutoff=cutoff
-                ),
-                include_metered=include_metered,
-                period_start=period_start,
-                cutoff=cutoff,
-                reducer_cutoff=reducer_cutoff or cutoff,
-                paid_on_creation=paid_on_creation,
-            )
-        return self._create_order_items(
+        return self._create_order_items_from_reducers(
             session,
             subscription,
             self.compute_pending_subscription_line_items(
-                session, subscription, include_metered=include_metered, cutoff=cutoff
+                session, subscription, cutoff=cutoff
             ),
-            cutoff=cutoff,
+            include_metered=include_metered,
+            period_start=period_start,
+            reducer_cutoff=reducer_cutoff or cutoff,
+            paid_on_creation=paid_on_creation,
         )
 
     def create_metered_order_items_from_pending(
@@ -470,31 +417,20 @@ class BillingEntryService:
         subscription: Subscription,
         *,
         cutoff: datetime | None = None,
-        price_ids: Sequence[uuid.UUID] | None = None,
         period_start: datetime | None = None,
     ) -> contextlib.AbstractAsyncContextManager[Sequence[OrderItem]]:
         """
-        Build order items from the subscription's pending *metered* billing entries
-        only, leaving static/proration entries pending. Used by the meter cycle,
-        which settles usage between billing renewals.
+        Build order items from the subscription's metered usage only, leaving
+        static/proration entries pending. Used by the meter cycle, which settles
+        usage between billing renewals.
         """
         cutoff = cutoff or utc_now()
-        if subscription.organization.is_reducer_billing_enabled:
-            return self._create_order_items_from_reducers(
-                session,
-                subscription,
-                _no_line_items(),
-                period_start=period_start,
-                cutoff=cutoff,
-                reducer_cutoff=cutoff,
-            )
-        return self._create_order_items(
+        return self._create_order_items_from_reducers(
             session,
             subscription,
-            self.compute_pending_metered_line_items(
-                session, subscription, cutoff=cutoff, price_ids=price_ids
-            ),
-            cutoff=cutoff,
+            _no_line_items(),
+            period_start=period_start,
+            reducer_cutoff=cutoff,
         )
 
     async def compute_pending_subscription_line_items(
@@ -502,9 +438,8 @@ class BillingEntryService:
         session: AsyncSession,
         subscription: Subscription,
         *,
-        include_metered: bool = True,
         cutoff: datetime | None = None,
-    ) -> AsyncGenerator[tuple[StaticLineItem | MeteredLineItem, BillingEntrySelector]]:
+    ) -> AsyncGenerator[tuple[StaticLineItem, Sequence[uuid.UUID]]]:
         cutoff = cutoff or utc_now()
         repository = BillingEntryRepository.from_session(session)
 
@@ -522,122 +457,6 @@ class BillingEntryService:
                 products=products,
             )
             yield static_line_item, [entry.id]
-
-        if not include_metered:
-            # Metered usage and its credits belong to the whole billing period.
-            # Settling them mid-period consumes the period's credit early, so the
-            # entries stay pending and are billed on the next cycle.
-            return
-
-        async for (
-            metered_line_item,
-            selector,
-        ) in self.compute_pending_metered_line_items(
-            session, subscription, cutoff=cutoff
-        ):
-            yield metered_line_item, selector
-
-    async def compute_pending_metered_line_items(
-        self,
-        session: AsyncSession,
-        subscription: Subscription,
-        *,
-        cutoff: datetime | None = None,
-        price_ids: Sequence[uuid.UUID] | None = None,
-    ) -> AsyncGenerator[tuple[MeteredLineItem, BillingEntrySelector]]:
-        cutoff = cutoff or utc_now()
-        repository = BillingEntryRepository.from_session(session)
-
-        # 👋 Reading the code below, you might wonder:
-        # "Why is this so complex?"
-        # "Why are there so many queries?"
-        # Well, if you look at the previous implementation, it was much more readable
-        # but it involved to load lot of BillingEntry in memory, which was causing
-        # performance issues and even OOM on large subscriptions.
-        product_price_repository = ProductPriceRepository.from_session(session)
-
-        # ``price_ids`` overrides the subscription's current prices, so a deferred
-        # settlement bills against the prices active when it was triggered.
-        if price_ids is None:
-            active_prices = [
-                spp.product_price for spp in subscription.subscription_product_prices
-            ]
-        else:
-            active_prices = [
-                price
-                for price_id in price_ids
-                if (
-                    price := await product_price_repository.get_by_id(
-                        price_id, include_deleted=True
-                    )
-                )
-                is not None
-            ]
-
-        # Track which meters we've already processed to avoid duplicates
-        # For non-summable aggregations (max, min, avg, unique), we process each meter only once
-        # (even if there are billing entries with multiple prices) because these aggregations
-        # must be computed across ALL events, not per-price
-        processed_meters: set[uuid.UUID] = set()
-
-        async for (
-            product_price_id,
-            meter_id,
-            start_timestamp,
-            end_timestamp,
-        ) in repository.get_pending_metered_by_subscription_tuples(
-            subscription.id, cutoff=cutoff
-        ):
-            metered_price = cast(
-                MeteredPrice, await product_price_repository.get_by_id(product_price_id)
-            )
-
-            # Check if this meter uses a non-summable aggregation
-            # Non-summable aggregations (max, min, avg, unique) must be computed across
-            # ALL events in the period, not per-price. For example:
-            # - MAX(3 servers on priceA, 2 servers on priceB) = 3 servers (not 3+2=5)
-            # - We bill this at the currently active price from subscription
-            if not metered_price.meter.aggregation.is_summable():
-                if meter_id in processed_meters:
-                    continue
-                processed_meters.add(meter_id)
-
-                # Find the currently active price for this meter from the subscription
-                # This is the source of truth - even if all billing entries used priceA,
-                # if the customer changed to priceB, we bill at priceB
-                active_price = None
-                for price in active_prices:
-                    if is_metered_price(price) and price.meter_id == meter_id:
-                        active_price = price
-                        break
-
-                if active_price is None:
-                    log.info(
-                        f"No active price found for meter {meter_id} in subscription {subscription.id}"
-                    )
-                    continue
-
-                metered_line_item = await self._get_metered_line_item_by_meter(
-                    session,
-                    active_price,
-                    subscription,
-                    start_timestamp,
-                    end_timestamp,
-                    cutoff=cutoff,
-                )
-                selector: BillingEntrySelector = PendingByMeter(meter_id)
-            else:
-                metered_line_item = await self._get_metered_line_item(
-                    session,
-                    metered_price,
-                    subscription,
-                    start_timestamp,
-                    end_timestamp,
-                    cutoff=cutoff,
-                )
-                selector = PendingByPrice(product_price_id)
-
-            yield metered_line_item, selector
 
     async def _get_static_price_line_item(
         self,
@@ -725,136 +544,6 @@ class BillingEntryService:
                 BillingEntryType.subscription_units_increase,
                 BillingEntryType.subscription_units_decrease,
             ),
-        )
-
-    async def _get_metered_line_item(
-        self,
-        session: AsyncSession,
-        price: MeteredPrice,
-        subscription: Subscription,
-        start_timestamp: datetime,
-        end_timestamp: datetime,
-        *,
-        cutoff: datetime,
-    ) -> MeteredLineItem:
-        """
-        Compute a metered line item for a specific price.
-        Used for summable aggregations (sum, count) where we can group by price.
-        """
-        event_repository = EventRepository.from_session(session)
-        events_statement = event_repository.get_by_pending_entries_statement(
-            subscription.id, price.id, cutoff=cutoff
-        )
-        meter = price.meter
-        if meter.aggregation.func == AggregationFunction.cnt:
-            # A count meter's quantity is the number of consumption events, and there
-            # is exactly one billing entry per event. Counting the entries directly
-            # (total minus the few system-event entries) avoids fanning the pending
-            # scan out into a per-event lookup on `events`, which times out for
-            # high-volume subscriptions.
-            total_units = await event_repository.count_pending_entries(
-                subscription.id, price.id, cutoff=cutoff
-            )
-            system_units = await event_repository.count_pending_system_entries(
-                subscription.id,
-                price.id,
-                organization_id=meter.organization_id,
-                customer_id=subscription.customer_id,
-                cutoff=cutoff,
-            )
-            units: float = total_units - system_units
-        else:
-            units = await meter_service.get_quantity(
-                session,
-                meter,
-                events_statement.where(
-                    # Combining these two WHERE clauses allows us to hit a composite index
-                    Event.organization_id == meter.organization_id,
-                    Event.source == EventSource.user,
-                ),
-            )
-        credit_events_statement = events_statement.where(
-            # Filter on organization_id + customer_id and unpack `is_meter_credit`
-            # so we hit the ix_events_org_source_name_customer_id_ingested_at index.
-            Event.organization_id == meter.organization_id,
-            Event.customer_id == subscription.customer_id,
-            Event.source == EventSource.system,
-            Event.name == SystemEvent.meter_credited,
-        )
-        credit_events = await event_repository.get_all(credit_events_statement)
-        credited_units = non_negative_running_sum(
-            event.user_metadata["units"] for event in credit_events
-        )
-        amount, amount_label = price.get_amount_and_label(units, credited_units)
-        label = f"{meter.name} — {amount_label}"
-
-        return MeteredLineItem(
-            price=price,
-            start_timestamp=start_timestamp,
-            end_timestamp=end_timestamp,
-            consumed_units=units,
-            credited_units=credited_units,
-            amount=amount,
-            currency=price.price_currency,
-            label=label,
-        )
-
-    async def _get_metered_line_item_by_meter(
-        self,
-        session: AsyncSession,
-        price: MeteredPrice,
-        subscription: Subscription,
-        start_timestamp: datetime,
-        end_timestamp: datetime,
-        *,
-        cutoff: datetime,
-    ) -> MeteredLineItem:
-        """
-        Compute a metered line item grouped by meter.
-        Used for non-summable aggregations (max, min, avg, unique) where we must
-        compute across ALL events for the meter, regardless of which price was active.
-        Uses the provided price for billing (should be the most recent/current price).
-        """
-        event_repository = EventRepository.from_session(session)
-        meter = price.meter
-
-        # Get events across ALL prices for this meter
-        events_statement = event_repository.get_by_pending_entries_for_meter_statement(
-            subscription.id, meter.id, cutoff=cutoff
-        )
-        units = await meter_service.get_quantity(
-            session,
-            meter,
-            events_statement.where(
-                # Combining these two WHERE clauses allows us to hit a composite index
-                Event.organization_id == meter.organization_id,
-                Event.source == EventSource.user,
-            ),
-        )
-        credit_events_statement = events_statement.where(
-            # Filter on organization_id + customer_id and unpack `is_meter_credit`
-            # so we hit the ix_events_org_source_name_customer_id_ingested_at index.
-            Event.organization_id == meter.organization_id,
-            Event.customer_id == subscription.customer_id,
-            Event.source == EventSource.system,
-            Event.name == SystemEvent.meter_credited,
-        )
-        credit_events = await event_repository.get_all(credit_events_statement)
-        credited_units = non_negative_running_sum(
-            event.user_metadata["units"] for event in credit_events
-        )
-        amount, amount_label = price.get_amount_and_label(units, credited_units)
-        label = f"{meter.name} — {amount_label}"
-
-        return MeteredLineItem(
-            price=price,
-            start_timestamp=start_timestamp,
-            end_timestamp=end_timestamp,
-            consumed_units=units,
-            credited_units=credited_units,
-            amount=amount,
-            currency=price.price_currency,
-            label=label,
         )
 
 

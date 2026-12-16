@@ -60,6 +60,7 @@ from polar.kit.visibility import Visibility
 from polar.models import (
     Account,
     BillingEntry,
+    BillingInterval,
     Customer,
     CustomerMeter,
     Discount,
@@ -67,6 +68,7 @@ from polar.models import (
     PaymentMethod,
     Product,
     ProductPriceFixed,
+    ReducerBucket,
     Subscription,
     Transaction,
     User,
@@ -74,6 +76,7 @@ from polar.models import (
 )
 from polar.models.benefit import BenefitType
 from polar.models.billing_entry import BillingEntryDirection, BillingEntryType
+from polar.models.billing_interval import UsagePolicy
 from polar.models.checkout import CheckoutStatus
 from polar.models.custom_field import CustomFieldType
 from polar.models.customer import CustomerType
@@ -114,9 +117,16 @@ from polar.order.service import (
     SubscriptionNotTrialing,
 )
 from polar.order.service import order as order_service
-from polar.product.guard import is_fixed_price, is_seat_price, is_static_price
+from polar.product.guard import (
+    is_fixed_price,
+    is_metered_price,
+    is_seat_price,
+    is_static_price,
+)
 from polar.product.price_set import PriceSet
 from polar.product.tiers import Tiers, TierType
+from polar.reducer.service import REDUCER_BUCKET_SIZE, get_reducer_bucket_start
+from polar.reducer.service import reducer as reducer_service
 from polar.subscription.service import SubscriptionService
 from polar.tax.calculation import (
     CalculationExpiredError,
@@ -271,6 +281,43 @@ def calculate_tax_mock(tax_service_mock: MagicMock) -> AsyncMock:
     tax_service_mock.calculate.side_effect = mocked_calculate_tax
 
     return tax_service_mock.calculate
+
+
+async def create_reducer_usage(
+    save_fixture: SaveFixture,
+    session: AsyncSession,
+    organization: Organization,
+    customer: Customer,
+    subscription: Subscription,
+    *,
+    units: int,
+) -> None:
+    # The default meter counts events, so each unit is one event in the bucket.
+    metered_price = subscription.subscription_product_prices[0].product_price
+    assert is_metered_price(metered_price)
+    start = get_reducer_bucket_start(utc_now() - timedelta(hours=1))
+    await save_fixture(
+        BillingInterval(
+            organization=organization,
+            subscription=subscription,
+            customer=customer,
+            meter=metered_price.meter,
+            product_price=metered_price,
+            period_start=start,
+            usage_policy=UsagePolicy.charge,
+        )
+    )
+    await save_fixture(
+        ReducerBucket(
+            organization=organization,
+            reducer=await reducer_service.sync_meter(session, metered_price.meter),
+            customer=customer,
+            bucket_start=start,
+            bucket_end=start + REDUCER_BUCKET_SIZE,
+            count=units,
+            sum=Decimal(0),
+        )
+    )
 
 
 @pytest.mark.anyio
@@ -2285,16 +2332,8 @@ class TestCreateSubscriptionOrder:
             save_fixture, product=product_recurring_metered, customer=customer
         )
 
-        event = await create_event(
-            save_fixture,
-            organization=organization,
-            customer=customer,
-            timestamp=subscription.current_period_start - timedelta(seconds=1),
-        )
-        await save_fixture(
-            BillingEntry.from_metered_event(
-                customer, subscription.subscription_product_prices[0], event
-            )
+        await create_reducer_usage(
+            save_fixture, session, organization, customer, subscription, units=1
         )
 
         order = await order_service.create_subscription_order(
@@ -3003,26 +3042,6 @@ class TestSettleMeterCycleOrder:
             payment_method=payment_method,
         )
 
-    async def _add_metered_usage(
-        self,
-        save_fixture: SaveFixture,
-        organization: Organization,
-        customer: Customer,
-        subscription: Subscription,
-        *,
-        units: int,
-    ) -> None:
-        # The default meter counts events named METER_TEST_EVENT, so each event is
-        # one unit. Each usage event gets a pending metered billing entry.
-        metered_price = subscription.subscription_product_prices[0]
-        for _ in range(units):
-            event = await create_event(
-                save_fixture, organization=organization, customer=customer
-            )
-            await save_fixture(
-                BillingEntry.from_metered_event(customer, metered_price, event)
-            )
-
     async def test_settles_usage(
         self,
         calculate_tax_mock: MagicMock,
@@ -3045,8 +3064,8 @@ class TestSettleMeterCycleOrder:
             unit_amount=Decimal(30),
             payment_method=payment_method,
         )
-        await self._add_metered_usage(
-            save_fixture, organization, customer, subscription, units=2
+        await create_reducer_usage(
+            save_fixture, session, organization, customer, subscription, units=2
         )
 
         order = await order_service.settle_meter_cycle_order(session, subscription)
@@ -3079,8 +3098,8 @@ class TestSettleMeterCycleOrder:
             unit_amount=Decimal(30),
             payment_method=payment_method,
         )
-        await self._add_metered_usage(
-            save_fixture, organization, customer, subscription, units=2
+        await create_reducer_usage(
+            save_fixture, session, organization, customer, subscription, units=2
         )
         product.is_tax_applicable = False
         await save_fixture(product)
@@ -3120,8 +3139,8 @@ class TestSettleMeterCycleOrder:
             unit_amount=Decimal(10),
             payment_method=payment_method,
         )
-        await self._add_metered_usage(
-            save_fixture, organization, customer, subscription, units=2
+        await create_reducer_usage(
+            save_fixture, session, organization, customer, subscription, units=2
         )
 
         order = await order_service.settle_meter_cycle_order(session, subscription)
@@ -3168,8 +3187,8 @@ class TestSettleMeterCycleOrder:
             unit_amount=Decimal(30),
             payment_method=payment_method,
         )
-        await self._add_metered_usage(
-            save_fixture, organization, customer, subscription, units=2
+        await create_reducer_usage(
+            save_fixture, session, organization, customer, subscription, units=2
         )
         discount = await create_discount(
             save_fixture,
@@ -3210,8 +3229,8 @@ class TestSettleMeterCycleOrder:
             unit_amount=Decimal(30),
             payment_method=payment_method,
         )
-        await self._add_metered_usage(
-            save_fixture, organization, customer, subscription, units=2
+        await create_reducer_usage(
+            save_fixture, session, organization, customer, subscription, units=2
         )
         discount = await create_discount(
             save_fixture,

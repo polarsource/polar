@@ -3,6 +3,7 @@ import uuid
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from decimal import Decimal
+from typing import Any
 
 import structlog
 
@@ -98,21 +99,43 @@ async def add_to_buckets(
         await pipe.execute()
 
 
-async def get_bucket_totals(
-    redis: Redis,
-    reducer_id: uuid.UUID,
-    func: AggregationFunction,
-    bucket_starts: Sequence[datetime],
-    identities: Sequence[tuple[uuid.UUID | None, str | None]],
-) -> list[tuple[int, Decimal, Decimal | None, Decimal | None]]:
-    """count, sum, min and max of each of the identities' buckets."""
-    [totals] = await get_many_bucket_totals(
-        redis, [(reducer_id, func, bucket_starts, identities)]
-    )
-    return totals
+_EMPTY_TOTAL: tuple[int, Decimal, Decimal | None, Decimal | None] = (
+    0,
+    Decimal(0),
+    None,
+    None,
+)
 
 
-async def get_many_bucket_totals(
+def _parse_bucket_total(
+    func: AggregationFunction, result: Any
+) -> tuple[int, Decimal, Decimal | None, Decimal | None] | None:
+    match func:
+        case AggregationFunction.cnt:
+            return None if result is None else (int(result), Decimal(0), None, None)
+        case AggregationFunction.sum:
+            return (
+                None
+                if result is None
+                else (0, _to_decimal(result) or Decimal(0), None, None)
+            )
+        case AggregationFunction.avg:
+            count, total = result
+            if count is None:
+                return None
+            return (int(count), _to_decimal(total) or Decimal(0), None, None)
+        case AggregationFunction.min:
+            return (
+                None if result is None else (0, Decimal(0), _to_decimal(result), None)
+            )
+        case AggregationFunction.max:
+            return (
+                None if result is None else (0, Decimal(0), None, _to_decimal(result))
+            )
+    return None
+
+
+async def _fetch_many_bucket_totals(
     redis: Redis,
     requests: Sequence[
         tuple[
@@ -122,9 +145,7 @@ async def get_many_bucket_totals(
             Sequence[tuple[uuid.UUID | None, str | None]],
         ]
     ],
-) -> list[list[tuple[int, Decimal, Decimal | None, Decimal | None]]]:
-    """`get_bucket_totals` of each reducer, function, bucket starts and identities,
-    in one round trip."""
+) -> list[list[tuple[int, Decimal, Decimal | None, Decimal | None] | None]]:
     async with redis.pipeline(transaction=False) as pipe:
         for reducer_id, func, bucket_starts, identities in requests:
             for bucket_start in bucket_starts:
@@ -143,27 +164,72 @@ async def get_many_bucket_totals(
                             await pipe.zscore(key, "max")
         results = iter(await pipe.execute())
 
-    all_totals: list[list[tuple[int, Decimal, Decimal | None, Decimal | None]]] = []
-    for _, func, bucket_starts, identities in requests:
-        totals: list[tuple[int, Decimal, Decimal | None, Decimal | None]] = []
-        for _ in range(len(bucket_starts) * len(identities)):
-            result = next(results)
-            match func:
-                case AggregationFunction.cnt:
-                    totals.append((int(result or 0), Decimal(0), None, None))
-                case AggregationFunction.sum:
-                    totals.append((0, _to_decimal(result) or Decimal(0), None, None))
-                case AggregationFunction.avg:
-                    count, total = result
-                    totals.append(
-                        (int(count or 0), _to_decimal(total) or Decimal(0), None, None)
-                    )
-                case AggregationFunction.min:
-                    totals.append((0, Decimal(0), _to_decimal(result), None))
-                case AggregationFunction.max:
-                    totals.append((0, Decimal(0), None, _to_decimal(result)))
-        all_totals.append(totals)
-    return all_totals
+    return [
+        [
+            _parse_bucket_total(func, next(results))
+            for _ in range(len(bucket_starts) * len(identities))
+        ]
+        for _, func, bucket_starts, identities in requests
+    ]
+
+
+async def get_bucket_totals(
+    redis: Redis,
+    reducer_id: uuid.UUID,
+    func: AggregationFunction,
+    bucket_starts: Sequence[datetime],
+    identities: Sequence[tuple[uuid.UUID | None, str | None]],
+) -> list[tuple[int, Decimal, Decimal | None, Decimal | None]]:
+    """count, sum, min and max of each of the identities' buckets."""
+    [totals] = await get_many_bucket_totals(
+        redis, [(reducer_id, func, bucket_starts, identities)]
+    )
+    return totals
+
+
+async def get_existing_bucket_totals(
+    redis: Redis,
+    reducer_id: uuid.UUID,
+    func: AggregationFunction,
+    bucket_starts: Sequence[datetime],
+    identities: Sequence[tuple[uuid.UUID | None, str | None]],
+) -> list[
+    tuple[
+        datetime,
+        uuid.UUID | None,
+        str | None,
+        tuple[int, Decimal, Decimal | None, Decimal | None],
+    ]
+]:
+    """Present `(bucket_start, customer_id, external_customer_id, totals)` entries,
+    omitting absent Redis keys while preserving stored zero values."""
+    [raw_totals] = await _fetch_many_bucket_totals(
+        redis, [(reducer_id, func, bucket_starts, identities)]
+    )
+    totals_iter = iter(raw_totals)
+    return [
+        (bucket_start, customer_id, external_customer_id, totals)
+        for bucket_start in bucket_starts
+        for customer_id, external_customer_id in identities
+        if (totals := next(totals_iter)) is not None
+    ]
+
+
+async def get_many_bucket_totals(
+    redis: Redis,
+    requests: Sequence[
+        tuple[
+            uuid.UUID,
+            AggregationFunction,
+            Sequence[datetime],
+            Sequence[tuple[uuid.UUID | None, str | None]],
+        ]
+    ],
+) -> list[list[tuple[int, Decimal, Decimal | None, Decimal | None]]]:
+    """`get_bucket_totals` of each reducer, function, bucket starts and identities,
+    in one round trip."""
+    raw = await _fetch_many_bucket_totals(redis, requests)
+    return [[total or _EMPTY_TOTAL for total in group] for group in raw]
 
 
 async def add_to_unique_buckets(

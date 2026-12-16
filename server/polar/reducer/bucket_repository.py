@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import (
     ARRAY,
@@ -30,6 +31,7 @@ from sqlalchemy import (
     null,
     or_,
     select,
+    text,
     true,
     union,
     union_all,
@@ -43,6 +45,7 @@ from polar.event.repository import EventRepository
 from polar.event.schemas import TIMESTAMP_AHEAD_TOLERANCE
 from polar.kit.db.locking import pg_advisory_xact_locks
 from polar.kit.repository import RepositoryBase
+from polar.kit.time_queries import TimeInterval, get_timestamp_series_cte
 from polar.kit.utils import utc_now
 from polar.meter.aggregation import (
     AggregationFunction,
@@ -1479,3 +1482,250 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             .exists()
         )
         return bool(await self.session.scalar(statement))
+
+    async def get_meter_quantities(
+        self,
+        reducer: Reducer | None,
+        *,
+        start_timestamp: datetime,
+        end_timestamp: datetime,
+        interval: TimeInterval,
+        timezone: ZoneInfo,
+        identities: Sequence[CustomerIdentity] | None = None,
+        hot_buckets: Sequence[
+            tuple[datetime, UUID | None, str | None, UsageSummary]
+        ] = (),
+        cold_before: datetime | None = None,
+        customer_aggregation_function: AggregationFunction | None = None,
+    ) -> tuple[list[tuple[datetime, Decimal]], Decimal]:
+        await self.session.execute(text(f"SET LOCAL TIME ZONE '{timezone.key}'"))
+        timestamp_series = get_timestamp_series_cte(
+            start_timestamp, end_timestamp, interval
+        )
+        ts = timestamp_series.c.timestamp
+
+        if reducer is None or (identities is not None and not identities):
+            rows = (await self.session.execute(select(ts).order_by(ts.asc()))).all()
+            return [(row[0], Decimal(0)) for row in rows], Decimal(0)
+
+        next_ts = (
+            ts + interval.sql_interval()
+            if interval == TimeInterval.hour
+            else interval.sql_date_trunc(ts + interval.sql_interval())
+        )
+        range_start = select(func.min(ts)).scalar_subquery()
+        range_end = select(func.max(next_ts)).scalar_subquery()
+
+        buckets = self._build_quantities_buckets_cte(
+            reducer,
+            range_start=range_start,
+            range_end=range_end,
+            identities=identities,
+            hot_buckets=hot_buckets,
+            cold_before=cold_before,
+        )
+        period_metrics, total_subquery = self._build_period_and_total_metrics(
+            reducer,
+            buckets,
+            interval=interval,
+            customer_aggregation_function=customer_aggregation_function,
+        )
+
+        statement = (
+            select(
+                ts.label("timestamp"),
+                func.coalesce(period_metrics.c.quantity, 0).label("quantity"),
+                total_subquery.label("total"),
+            )
+            .select_from(
+                timestamp_series.outerjoin(
+                    period_metrics, period_metrics.c.period == ts
+                )
+            )
+            .order_by(ts.asc())
+        )
+        rows = (await self.session.execute(statement)).all()
+        if not rows:
+            return [], Decimal(0)
+        return [(row[0], Decimal(row[1])) for row in rows], Decimal(rows[0][2])
+
+    def _build_quantities_buckets_cte(
+        self,
+        reducer: Reducer,
+        *,
+        range_start: Any,
+        range_end: Any,
+        identities: Sequence[CustomerIdentity] | None,
+        hot_buckets: Sequence[tuple[datetime, UUID | None, str | None, UsageSummary]],
+        cold_before: datetime | None,
+    ) -> CTE:
+        is_unique = isinstance(reducer.aggregation, UniqueAggregation)
+        cold_end = (
+            func.least(range_end, cold_before) if cold_before is not None else range_end
+        )
+        cold_clauses: list[ColumnElement[bool]] = [
+            ReducerBucket.organization_id == reducer.organization_id,
+            ReducerBucket.reducer_id == reducer.id,
+            ReducerBucket.bucket_start >= range_start,
+            ReducerBucket.bucket_start < cold_end,
+            ReducerBucket.count > 0,
+        ]
+        if identities is not None:
+            cold_clauses.append(_is_any_customer(identities))
+
+        cold_select = select(
+            ReducerBucket.bucket_start.label("bucket_start"),
+            ReducerBucket.customer_id.label("customer_id"),
+            ReducerBucket.external_customer_id.label("external_customer_id"),
+            ReducerBucket.count.label("count"),
+            ReducerBucket.sum.label("sum"),
+            ReducerBucket.min.label("min"),
+            ReducerBucket.max.label("max"),
+            (ReducerBucket.hashes if is_unique else null().cast(ARRAY(Uuid))).label(
+                "hashes"
+            ),
+        ).where(*cold_clauses)
+
+        if not hot_buckets:
+            return cold_select.cte("buckets")
+
+        hot_values = values(
+            column("bucket_start", TIMESTAMP(timezone=True)),
+            column("customer_id", Uuid),
+            column("external_customer_id", String),
+            column("count", BigInteger),
+            column("sum", Numeric),
+            column("min", Numeric),
+            column("max", Numeric),
+            column("hashes", ARRAY(Uuid)),
+            name="hot_buckets",
+        ).data(
+            [
+                (
+                    bucket_start,
+                    cid,
+                    ext_id,
+                    summary.count,
+                    summary.total,
+                    summary.minimum,
+                    summary.maximum,
+                    list(summary.unique_hashes) if is_unique else None,
+                )
+                for bucket_start, cid, ext_id, summary in hot_buckets
+            ]
+        )
+        hot_select = select(
+            cast(hot_values.c.bucket_start, TIMESTAMP(timezone=True)).label(
+                "bucket_start"
+            ),
+            cast(hot_values.c.customer_id, Uuid).label("customer_id"),
+            cast(hot_values.c.external_customer_id, String).label(
+                "external_customer_id"
+            ),
+            cast(hot_values.c.count, BigInteger).label("count"),
+            cast(hot_values.c.sum, Numeric).label("sum"),
+            cast(hot_values.c.min, Numeric).label("min"),
+            cast(hot_values.c.max, Numeric).label("max"),
+            cast(hot_values.c.hashes, ARRAY(Uuid)).label("hashes"),
+        ).where(
+            hot_values.c.bucket_start >= range_start,
+            hot_values.c.bucket_start < range_end,
+        )
+        return union_all(cold_select, hot_select).cte("buckets")
+
+    def _build_period_and_total_metrics(
+        self,
+        reducer: Reducer,
+        buckets: CTE,
+        *,
+        interval: TimeInterval,
+        customer_aggregation_function: AggregationFunction | None,
+    ) -> tuple[CTE, Any]:
+        is_unique = isinstance(reducer.aggregation, UniqueAggregation)
+        unnested = (
+            func.unnest(buckets.c.hashes)
+            .table_valued(column("hash", Uuid))
+            .render_derived("u")
+            .lateral()
+            if is_unique
+            else None
+        )
+        quantity_expr = _bucket_quantity_column(
+            reducer.aggregation.func, buckets, unnested
+        )
+        period_col = interval.sql_date_trunc(buckets.c.bucket_start).label("period")
+
+        if customer_aggregation_function is None:
+            period_stmt = select(
+                period_col, quantity_expr.label("quantity")
+            ).select_from(buckets)
+            total_stmt = select(func.coalesce(quantity_expr, 0)).select_from(buckets)
+            if unnested is not None:
+                period_stmt = period_stmt.join(unnested, true()).where(
+                    unnested.c.hash.is_not(None)
+                )
+                total_stmt = total_stmt.join(unnested, true()).where(
+                    unnested.c.hash.is_not(None)
+                )
+            return period_stmt.group_by(period_col).cte("period_metrics"), (
+                total_stmt.scalar_subquery()
+            )
+
+        customer_join = and_(
+            buckets.c.customer_id.is_(None),
+            Customer.organization_id == reducer.organization_id,
+            Customer.external_id == buckets.c.external_customer_id,
+        )
+        resolved_customer = func.coalesce(
+            cast(func.coalesce(buckets.c.customer_id, Customer.id), String),
+            buckets.c.external_customer_id,
+        ).label("customer")
+
+        def _per_customer_cte(*group_cols: Any, name: str) -> CTE:
+            stmt = (
+                select(*group_cols, resolved_customer, quantity_expr.label("quantity"))
+                .select_from(buckets)
+                .outerjoin(Customer, customer_join)
+            )
+            if unnested is not None:
+                stmt = stmt.join(unnested, true()).where(unnested.c.hash.is_not(None))
+            return stmt.group_by(*group_cols, resolved_customer).cte(name)
+
+        per_period = _per_customer_cte(period_col, name="per_period_customer")
+        period_metrics = (
+            select(
+                per_period.c.period,
+                customer_aggregation_function.get_sql_function(
+                    per_period.c.quantity
+                ).label("quantity"),
+            )
+            .group_by(per_period.c.period)
+            .cte("period_metrics")
+        )
+        per_customer = _per_customer_cte(name="per_customer")
+        total_subquery = select(
+            func.coalesce(
+                customer_aggregation_function.get_sql_function(per_customer.c.quantity),
+                0,
+            )
+        ).scalar_subquery()
+        return period_metrics, total_subquery
+
+
+def _bucket_quantity_column(
+    function: AggregationFunction, buckets: CTE, unnested: Any
+) -> Any:
+    match function:
+        case AggregationFunction.cnt:
+            return func.sum(buckets.c.count)
+        case AggregationFunction.sum:
+            return func.sum(buckets.c.sum)
+        case AggregationFunction.min:
+            return func.min(buckets.c.min)
+        case AggregationFunction.max:
+            return func.max(buckets.c.max)
+        case AggregationFunction.avg:
+            return func.sum(buckets.c.sum) / func.nullif(func.sum(buckets.c.count), 0)
+        case AggregationFunction.unique:
+            assert unnested is not None
+            return func.count(distinct(unnested.c.hash))

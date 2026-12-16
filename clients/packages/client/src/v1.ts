@@ -60930,8 +60930,6 @@ export interface operations {
         customer_aggregation_function?:
           | components['schemas']['AggregationFunction']
           | null
-        /** @description Filter by metadata key-value pairs. It uses the `deepObject` style, e.g. `?metadata[key]=value`. */
-        metadata?: components['schemas']['MetadataQuery']
       }
       header?: never
       path: {

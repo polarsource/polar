@@ -68,10 +68,10 @@ import { workloadIdentity } from "@polar-sh/sdk/auth";
 import { githubActions } from "@polar-sh/sdk/auth/github-actions";
 
 const polar = createPolar({
-  accessToken: workloadIdentity({
-    organizationId: "your_organization_id",
-    provider: githubActions(),
-  }),
+    accessToken: workloadIdentity({
+        organizationId: "your_organization_id",
+        provider: githubActions(),
+    }),
 });
 
 const products = await polar.products.list();
@@ -80,12 +80,13 @@ console.log(products.items);
 
 Import the provider you use and install its optional dependency.
 
-| Provider          | Import from                         | Installation                   |
-| ----------------- | ----------------------------------- | ------------------------------ |
-| `githubActions()` | `@polar-sh/sdk/auth/github-actions` | Included in `@polar-sh/sdk`    |
-| `aws()`           | `@polar-sh/sdk/auth/aws`            | `pnpm add @aws-sdk/client-sts` |
-| `gcp()`           | `@polar-sh/sdk/auth/gcp`            | `pnpm add google-auth-library` |
-| `vercel()`        | `@polar-sh/sdk/auth/vercel`         | `pnpm add @vercel/oidc`        |
+| Provider          | Import from                         | Installation                                                              |
+| ----------------- | ----------------------------------- | ------------------------------------------------------------------------- |
+| `polarCLI()`      | `@polar-sh/sdk/auth/polar-cli`      | [Install the Polar CLI](https://polar.sh/docs/integrate/cli/introduction) |
+| `githubActions()` | `@polar-sh/sdk/auth/github-actions` | Included in `@polar-sh/sdk`                                               |
+| `aws()`           | `@polar-sh/sdk/auth/aws`            | `pnpm add @aws-sdk/client-sts`                                            |
+| `gcp()`           | `@polar-sh/sdk/auth/gcp`            | `pnpm add google-auth-library`                                            |
+| `vercel()`        | `@polar-sh/sdk/auth/vercel`         | `pnpm add @vercel/oidc`                                                   |
 
 For a custom provider, pass a sync or async function that takes the audience and returns
 a fresh OIDC ID token with a unique `jti` claim.

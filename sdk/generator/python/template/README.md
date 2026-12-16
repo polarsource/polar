@@ -98,6 +98,7 @@ You can pass the same identity to `PolarAsync`. Import built-in providers from
 
 | Provider | Callable | Installation |
 | --- | --- | --- |
+| Polar CLI | `PolarCLI()` | [Install the Polar CLI](https://polar.sh/docs/integrate/cli/introduction) |
 | GitHub Actions | `GitHubActions()` | Included in `polar-sdk` |
 | AWS | `AWS()` | `uv add 'polar-sdk[aws]'` |
 | Google Cloud | `GCP()` | `uv add 'polar-sdk[gcp]'` |

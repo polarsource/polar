@@ -5,7 +5,12 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const SRC = import.meta.dirname;
-const NODE_ONLY = new Set(["outpost", "redis.ts", join("metering", "queue", "redis.ts")]);
+const NODE_ONLY = new Set([
+  "outpost",
+  "redis.ts",
+  join("metering", "queue", "redis.ts"),
+  join("auth", "polar-cli.ts"),
+]);
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -41,7 +46,7 @@ it("uses the memory queue without loading optional Outpost dependencies", () => 
       `
     import { registerHooks } from "node:module";
     registerHooks({ resolve(specifier, context, next) {
-      if (["@aws-sdk/client-sts", "@vercel/oidc", "google-auth-library", "ioredis", "ws"].includes(specifier) || specifier.startsWith("@opentelemetry/")) {
+      if (["node:child_process", "@aws-sdk/client-sts", "@vercel/oidc", "google-auth-library", "ioredis", "ws"].includes(specifier) || specifier.startsWith("@opentelemetry/")) {
         throw new Error("Optional dependency loaded: " + specifier);
       }
       return next(specifier, context);

@@ -15,12 +15,35 @@ from polar.models import (
     BackofficeUserSession,
     Customer,
     Member,
+    OAuth2Token,
     Organization,
     Platform,
     User,
     UserSession,
 )
+from polar.oauth2 import constants
 from tests.fixtures.database import SaveFixture
+
+
+@pytest.fixture(params=["https://api.polar.sh", "https://sandbox-api.polar.sh"])
+def cli_issuer(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> str:
+    url: str = request.param
+    monkeypatch.setattr(settings, "BASE_URL", url)
+    monkeypatch.setattr(constants, "ISSUER", url)
+    return url
+
+
+@pytest.fixture
+def other_cli_issuer(cli_issuer: str) -> str:
+    if cli_issuer == "https://api.polar.sh":
+        return "https://sandbox-api.polar.sh"
+    return "https://api.polar.sh"
+
+
+@pytest.fixture
+def cli_user(cli_issuer: str, auth_subject: AuthSubject[User]) -> User:
+    auth_subject.session = OAuth2Token(client_id=constants.CLI_CLIENT_IDS[cli_issuer])
+    return auth_subject.subject
 
 
 @pytest.fixture

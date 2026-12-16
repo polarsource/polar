@@ -10,10 +10,12 @@ from httpx2 import AsyncClient
 from pytest_mock import MockerFixture
 from sqlalchemy import select
 
+from polar.auth.scope import Scope
 from polar.config import settings
 from polar.kit.crypto import get_token_hash
 from polar.kit.db.postgres import Session
-from polar.models import FederationPolicy, OAuth2Token, Organization, Platform
+from polar.kit.signer import get_signer, sign_jws
+from polar.models import FederationPolicy, OAuth2Token, Organization, Platform, User
 from polar.oauth2.constants import (
     ACCESS_TOKEN_TYPE,
     ID_TOKEN_TYPE,
@@ -21,6 +23,7 @@ from polar.oauth2.constants import (
 )
 from polar.oauth2.grants import token_exchange
 from polar.oauth2.sub_type import SubType
+from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_federation_policy
 
@@ -644,6 +647,173 @@ class TestPlatformTokenExchange:
 
         assert response.status_code == 400
         assert response.json()["error"] == "invalid_request"
+
+
+async def _exchange(
+    client: AsyncClient, token: str, resource: str, scope: str = "products:read"
+) -> httpx2.Response:
+    return await client.post(
+        "/v1/oauth2/token",
+        data={
+            "grant_type": TOKEN_EXCHANGE_GRANT_TYPE,
+            "subject_token_type": ID_TOKEN_TYPE,
+            "subject_token": token,
+            "resource": resource,
+            "scope": scope,
+        },
+    )
+
+
+@pytest.mark.anyio
+@pytest.mark.auth(AuthSubjectFixture(scopes={Scope.identity_tokens_write}))
+class TestCLIIdentityTokenExchange:
+    async def test_discovery(self, client: AsyncClient, cli_issuer: str) -> None:
+        response = await client.get(f"{cli_issuer}/.well-known/openid-configuration")
+        discovery = response.json()
+        assert discovery["issuer"] == cli_issuer
+        assert discovery["jwks_uri"] == f"{cli_issuer}/.well-known/jwks.json"
+        assert Scope.identity_tokens_write not in discovery["scopes_supported"]
+
+    @pytest.mark.parametrize("target", ["platform", "organization", "external"])
+    async def test_exchange(
+        self,
+        client: AsyncClient,
+        cli_user: User,
+        cli_issuer: str,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        platform: Platform,
+        target: str,
+    ) -> None:
+        await create_federation_policy(
+            save_fixture,
+            organization=organization if target == "organization" else None,
+            platform=None if target == "organization" else platform,
+            issuer=cli_issuer,
+            audience=cli_issuer,
+            subject=str(cli_user.id),
+        )
+        resource = _platform_resource(platform.id)
+        if target == "organization":
+            resource = _resource(organization.id)
+        elif target == "external":
+            organization.external_id = "acme"
+            await save_fixture(organization)
+            resource = _external_resource(platform.id, "acme")
+
+        token = (await client.post("/v1/cli/identity-token")).json()["id_token"]
+        unsigned = token.rsplit(".", 1)[0]
+        forged = await _exchange(client, f"{unsigned}.AAAA", resource)
+        assert forged.json()["error"] == "invalid_request"
+
+        response = await _exchange(client, token, resource, "orders:write")
+        assert response.json()["error"] == "invalid_scope"
+
+        response = await _exchange(client, token, resource)
+        assert response.status_code == 200
+        access = response.json()
+        assert access["expires_in"] == 3600
+        assert access["scope"] == "products:read"
+        assert "refresh_token" not in access
+        assert access["access_token"].startswith(
+            "polar_at_p_" if target == "platform" else "polar_at_o_"
+        )
+        replay = await _exchange(client, token, resource)
+        assert replay.json()["error"] == "invalid_request"
+
+    async def test_requires_matching_live_policy(
+        self,
+        client: AsyncClient,
+        cli_user: User,
+        cli_issuer: str,
+        organization: Organization,
+        save_fixture: SaveFixture,
+    ) -> None:
+        resource = _resource(organization.id)
+        token = (await client.post("/v1/cli/identity-token")).json()["id_token"]
+        assert (await _exchange(client, token, resource)).status_code == 400
+        policy = await create_federation_policy(
+            save_fixture,
+            organization=organization,
+            issuer=cli_issuer,
+            audience=cli_issuer,
+            subject=str(uuid.uuid4()),
+        )
+        assert (await _exchange(client, token, resource)).status_code == 400
+        policy.subject = str(cli_user.id)
+        policy.set_deleted_at()
+        await save_fixture(policy)
+        assert (await _exchange(client, token, resource)).status_code == 400
+
+    @pytest.mark.parametrize(
+        "overrides",
+        [
+            pytest.param({"type": None}, id="login-id-token"),
+            {"type": "agent_identity_assertion"},
+            {"type": "other"},
+            {"aud": "another-client"},
+            {"jti": None},
+            {"exp": 1},
+        ],
+    )
+    async def test_invalid_assertion_despite_matching_policy(
+        self,
+        client: AsyncClient,
+        cli_issuer: str,
+        cli_user: User,
+        organization: Organization,
+        save_fixture: SaveFixture,
+        overrides: dict[str, Any],
+    ) -> None:
+        now = int(time.time())
+        claims = {
+            "iss": cli_issuer,
+            "sub": str(cli_user.id),
+            "aud": cli_issuer,
+            "type": "user_identity_assertion",
+            "iat": now,
+            "exp": now + 300,
+            "jti": str(uuid.uuid4()),
+            **overrides,
+        }
+        claims = {key: value for key, value in claims.items() if value is not None}
+        await create_federation_policy(
+            save_fixture,
+            organization=organization,
+            issuer=cli_issuer,
+            audience=claims["aud"],
+            subject=str(cli_user.id),
+        )
+        token = sign_jws(claims, get_signer())
+        response = await _exchange(client, token, _resource(organization.id))
+        assert response.status_code == 400
+        assert response.json()["error"] == "invalid_request"
+
+    async def test_other_environment(
+        self,
+        client: AsyncClient,
+        cli_issuer: str,
+        other_cli_issuer: str,
+        monkeypatch: pytest.MonkeyPatch,
+        cli_user: User,
+        organization: Organization,
+        save_fixture: SaveFixture,
+        mocker: MockerFixture,
+    ) -> None:
+        token = (await client.post("/v1/cli/identity-token")).json()["id_token"]
+        await create_federation_policy(
+            save_fixture,
+            organization=organization,
+            issuer=cli_issuer,
+            audience=cli_issuer,
+            subject=str(cli_user.id),
+        )
+        monkeypatch.setattr(settings, "BASE_URL", other_cli_issuer)
+        fetch = mocker.patch.object(token_exchange, "_get_jwks")
+        response = await _exchange(client, token, _resource(organization.id))
+        assert response.status_code == 400
+        assert response.json()["error"] == "invalid_request"
+        fetch.assert_not_called()
 
 
 ISSUER = "https://issuer.example.com"

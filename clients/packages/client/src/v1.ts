@@ -6414,6 +6414,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/cli/identity-token': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Identity Token
+     * @description **Scopes**: `identity_tokens:write`
+     */
+    post: operations['cli_router:identity_token']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/cli/listen/{id}': {
     parameters: {
       query?: never
@@ -9541,6 +9561,7 @@ export interface components {
        *       "email": "Read your email address",
        *       "user:read": "Read your user account",
        *       "user:write": "Manage your user account",
+       *       "identity_tokens:write": "Issue short-lived CLI identity tokens",
        *       "organizations:read": "Read your organizations",
        *       "organizations:write": "Create or modify organizations",
        *       "custom_fields:read": "Read custom fields",
@@ -9633,6 +9654,7 @@ export interface components {
        *       "email": "Read your email address",
        *       "user:read": "Read your user account",
        *       "user:write": "Manage your user account",
+       *       "identity_tokens:write": "Issue short-lived CLI identity tokens",
        *       "organizations:read": "Read your organizations",
        *       "organizations:write": "Create or modify organizations",
        *       "custom_fields:read": "Read custom fields",
@@ -14667,6 +14689,13 @@ export interface components {
        * @enum {string}
        */
       action: 'allow' | 'deny'
+    }
+    /** CLIIdentityToken */
+    CLIIdentityToken: {
+      /** Id Token */
+      id_token: string
+      /** Expires In */
+      expires_in: number
     }
     /** CallbackEndpointError */
     CallbackEndpointError: {
@@ -40093,6 +40122,7 @@ export interface components {
       | 'email'
       | 'user:read'
       | 'user:write'
+      | 'identity_tokens:write'
       | 'organizations:read'
       | 'organizations:write'
       | 'custom_fields:read'
@@ -68427,6 +68457,26 @@ export interface operations {
       }
     }
   }
+  'cli_router:identity_token': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CLIIdentityToken']
+        }
+      }
+    }
+  }
   'cli_router:listen': {
     parameters: {
       query?: never
@@ -81109,6 +81159,7 @@ export const scopeValues: ReadonlyArray<
   'email',
   'user:read',
   'user:write',
+  'identity_tokens:write',
   'organizations:read',
   'organizations:write',
   'custom_fields:read',

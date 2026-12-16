@@ -59,12 +59,6 @@ def upgrade() -> None:
         ),
     )
     op.create_index(
-        op.f("ix_chargeback_stop_alert_decisions_alert_network_id"),
-        "chargeback_stop_alert_decisions",
-        ["alert_network_id"],
-        unique=False,
-    )
-    op.create_index(
         op.f("ix_chargeback_stop_alert_decisions_created_at"),
         "chargeback_stop_alert_decisions",
         ["created_at"],

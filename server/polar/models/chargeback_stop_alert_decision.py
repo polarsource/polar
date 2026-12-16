@@ -34,7 +34,7 @@ class ChargebackStopAlertDecision(RecordModel):
 
     request_id: Mapped[str] = mapped_column(String, nullable=False, unique=True)
     event_type: Mapped[str] = mapped_column(String, nullable=False)
-    alert_network_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    alert_network_id: Mapped[str] = mapped_column(String, nullable=False)
     is_test: Mapped[bool] = mapped_column(Boolean, nullable=False)
     action: Mapped[ChargebackStopAlertAction | None] = mapped_column(
         StringEnum(ChargebackStopAlertAction), nullable=True

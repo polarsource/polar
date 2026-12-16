@@ -1,7 +1,8 @@
 'use client'
 
 import {
-  useOrganizationSlugAvailability,
+  useOrganizationSlugCheck,
+  useOrganizationSlugState,
   useUpdateOrganization,
   useUpdateOrganizationSlug,
 } from '@/hooks/queries'
@@ -60,26 +61,33 @@ const ChangeOrganizationNameForm = ({
   const [name, setName] = useState(organization.name ?? '')
   const [slug, setSlug] = useState(currentSlug)
   const [slugEdited, setSlugEdited] = useState(false)
-  const [checkedSlug, setCheckedSlug] = useState(currentSlug)
+  const [checked, setChecked] = useState({ slug: currentSlug, name })
   const [error, setError] = useState<string | null>(null)
 
-  const scheduleSlugCheck = useDebouncedCallback(setCheckedSlug, 300)
-  const { data: availability, isPlaceholderData } =
-    useOrganizationSlugAvailability(checkedSlug || null)
+  const scheduleCheck = useDebouncedCallback(setChecked, 300)
+  const { data: availability, isPlaceholderData } = useOrganizationSlugCheck(
+    checked.slug ? checked : null,
+  )
 
   const updateSlug = useUpdateOrganizationSlug()
   const updateOrganization = useUpdateOrganization()
 
-  const changeSlug = (value: string) => {
-    setSlug(value)
-    scheduleSlugCheck(value)
+  const change = (nextName: string, nextSlug: string) => {
+    setName(nextName)
+    setSlug(nextSlug)
+    scheduleCheck({ slug: nextSlug, name: nextName })
   }
 
+  const { data: slugState } = useOrganizationSlugState(organization.id)
+  const isSlugLocked = slugState?.editable === false
   const isCurrentSlug = slug === currentSlug
+  const isReservedByOrganization =
+    slugState?.history.some(
+      (change) => change.slug === slug && change.released_at === null,
+    ) ?? false
   const isChecking =
-    slug !== checkedSlug || isPlaceholderData || availability === undefined
+    slug !== checked.slug || isPlaceholderData || availability === undefined
   const preview = availability?.preview ?? null
-  const previewSlug = preview?.invoice_prefix.toLowerCase() ?? slug
 
   const nameError =
     name.trim().length === 0
@@ -90,7 +98,7 @@ const ChangeOrganizationNameForm = ({
   const slugError =
     slug.length === 0
       ? 'Slug is required.'
-      : isChecking || isCurrentSlug
+      : isChecking || isCurrentSlug || isReservedByOrganization
         ? null
         : !preview
           ? 'This slug is not valid.'
@@ -139,6 +147,13 @@ const ChangeOrganizationNameForm = ({
 
   return (
     <Box flexDirection="column" rowGap="xl" padding="xl">
+      {isSlugLocked && (
+        <Alert
+          variant="info"
+          title="You already changed your slug. You can only change your slug once every 180 days."
+        />
+      )}
+
       <Grid templateColumns={{ base: '1fr', md: '1fr 1fr' }} gap="xl">
         <Field
           id={`${fieldId}-name`}
@@ -149,12 +164,12 @@ const ChangeOrganizationNameForm = ({
             id={`${fieldId}-name`}
             value={name}
             placeholder="Acme Inc"
-            onChange={(e) => {
-              setName(e.target.value)
-              if (!slugEdited) {
-                changeSlug(toSlug(e.target.value))
-              }
-            }}
+            onChange={(e) =>
+              change(
+                e.target.value,
+                slugEdited || isSlugLocked ? slug : toSlug(e.target.value),
+              )
+            }
           />
         </Field>
 
@@ -168,8 +183,9 @@ const ChangeOrganizationNameForm = ({
             value={slug}
             placeholder="acme-inc"
             maxLength={ORGANIZATION_SLUG_MAX_LENGTH}
+            disabled={isSlugLocked}
             onChange={(e) => {
-              changeSlug(toSlug(e.target.value, false))
+              change(name, toSlug(e.target.value, false))
               setSlugEdited(true)
             }}
           />
@@ -190,7 +206,7 @@ const ChangeOrganizationNameForm = ({
               How your customers will see you
             </span>
           </Box>
-          <SlugPreviewGrid name={name} slug={previewSlug} preview={preview} />
+          <SlugPreviewGrid preview={preview} />
         </Box>
       )}
 

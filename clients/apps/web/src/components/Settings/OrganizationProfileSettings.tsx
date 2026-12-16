@@ -3,13 +3,11 @@ import { useAutoSave } from '@/hooks/useAutoSave'
 import { useURLValidation } from '@/hooks/useURLValidation'
 import { setValidationErrors } from '@/utils/api/errors'
 import {
-  AddPhotoAlternateOutlined,
   CircleCheck as CheckCircle,
   LoaderCircle as Loader2,
   TriangleAlert as AlertTriangle,
 } from '@polar-sh/orbit/icons'
 import { enums, isValidationError, schemas } from '@polar-sh/client'
-import { Avatar, Button } from '@polar-sh/orbit'
 import CopyToClipboardInput from '@polar-sh/ui/components/atoms/CopyToClipboardInput'
 import CountryPicker from '@polar-sh/ui/components/atoms/CountryPicker'
 import { Input } from '@polar-sh/orbit'
@@ -19,300 +17,156 @@ import {
   FormField,
   FormMessage,
 } from '@polar-sh/ui/components/ui/form'
-import React, { useCallback, useId } from 'react'
-import { FileRejection } from 'react-dropzone'
+import React from 'react'
 import { useForm, useFormContext, useWatch } from 'react-hook-form'
-import { twMerge } from 'tailwind-merge'
-import { FileObject, useFileUpload } from '../FileUpload'
 import { toast } from '../Toast/use-toast'
-import { Box } from '@polar-sh/orbit/Box'
 import {
   SupportEmailStatusIcon,
   SupportEmailVerifyPrompt,
 } from '@/components/Finance/Account/sections/SupportEmailVerification'
 import { WebsiteDomainVerifyPrompt } from '@/components/Finance/Account/sections/WebsiteDomainVerification'
-import { useModal } from '../Modal/useModal'
-import { ChangeOrganizationNameModal } from './ChangeOrganizationNameModal'
-import { OrganizationSlugPreview } from './OrganizationSlugPreview'
+import { OrganizationIdentityRow } from './OrganizationIdentityRow'
 import { SettingsGroup, SettingsGroupItem } from './SettingsGroup'
 
-interface OrganizationDetailsFormProps {
+interface OrganizationFieldProps {
   organization: schemas['Organization']
   readOnly: boolean
 }
 
-const OrganizationDetailsForm: React.FC<OrganizationDetailsFormProps> = ({
-  organization,
-  readOnly,
-}) => {
-  const { control, setError, setValue } =
-    useFormContext<schemas['OrganizationUpdate']>()
-  const { avatar_url: avatarURL, email, website } = useWatch({ control })
-  const fieldId = useId()
-  const {
-    isShown: isChangeNameModalShown,
-    show: showChangeNameModal,
-    hide: hideChangeNameModal,
-  } = useModal()
+const CountryField = ({ readOnly }: { readOnly: boolean }) => {
+  const { control } = useFormContext<schemas['OrganizationUpdate']>()
 
+  return (
+    <FormField
+      control={control}
+      name="country"
+      render={({ field }) => (
+        <div className="w-full">
+          <CountryPicker
+            allowedCountries={enums.addressInputCountryValues}
+            value={(field.value as schemas['CountryAlpha2Input']) ?? undefined}
+            onChange={field.onChange as (value: string) => void}
+            placeholder="Select country"
+            disabled={readOnly}
+          />
+          <FormMessage />
+        </div>
+      )}
+    />
+  )
+}
+
+const WebsiteField = ({ organization, readOnly }: OrganizationFieldProps) => {
+  const { control } = useFormContext<schemas['OrganizationUpdate']>()
+  const website = useWatch({ control, name: 'website' })
   const { status: urlStatus, validateURL } = useURLValidation({
     organizationId: organization.id,
   })
 
-  const onFilesUpdated = useCallback(
-    (files: FileObject<schemas['OrganizationAvatarFileRead']>[]) => {
-      if (files.length === 0) {
-        return
-      }
-      const lastFile = files[files.length - 1]
-      setValue('avatar_url', lastFile.public_url, { shouldDirty: true })
-    },
-    [setValue],
+  return (
+    <FormField
+      control={control}
+      name="website"
+      rules={{
+        required: 'Website is required',
+        validate: (value) => {
+          if (!value) return 'Website is required'
+          if (!value.startsWith('https://')) {
+            return 'Website must start with https://'
+          }
+          try {
+            new URL(value)
+            return true
+          } catch {
+            return 'Please enter a valid URL'
+          }
+        },
+      }}
+      render={({ field }) => (
+        <div className="w-full space-y-2">
+          <Input
+            aria-label="Website"
+            type="url"
+            {...field}
+            value={field.value || ''}
+            disabled={readOnly}
+            placeholder="https://acme.com"
+            onChange={(e) => {
+              let value = e.target.value
+              if (value.startsWith('http://')) {
+                value = value.replace('http://', 'https://')
+              }
+              const hasProtocol = value.startsWith('https://')
+              const isTypingProtocol =
+                'https://'.startsWith(value) || 'http://'.startsWith(value)
+              if (!hasProtocol && !isTypingProtocol) {
+                value = 'https://' + value
+              }
+              field.onChange(value)
+            }}
+            onBlur={(e) => {
+              field.onBlur()
+              validateURL(e.target.value)
+            }}
+            postSlot={
+              urlStatus === 'validating' ? (
+                <Loader2 className="h-4 w-4 animate-spin text-gray-400" />
+              ) : urlStatus === 'valid' ? (
+                <CheckCircle className="h-4 w-4 text-green-500" />
+              ) : urlStatus === 'invalid' ? (
+                <AlertTriangle className="h-4 w-4 text-amber-500" />
+              ) : null
+            }
+          />
+          <FormMessage />
+          {urlStatus === 'invalid' && (
+            <p className="text-xs text-amber-600">
+              Website appears to be unreachable
+            </p>
+          )}
+          {!readOnly && website === organization.website && (
+            <WebsiteDomainVerifyPrompt organization={organization} />
+          )}
+        </div>
+      )}
+    />
   )
-  const onFilesRejected = useCallback(
-    (rejections: FileRejection[]) => {
-      rejections.forEach((rejection) => {
-        setError('avatar_url', { message: rejection.errors[0].message })
-      })
-    },
-    [setError],
-  )
-  const { getRootProps, getInputProps, isDragActive } = useFileUpload({
-    organization: organization,
-    service: 'organization_avatar',
-    accept: {
-      'image/jpeg': [],
-      'image/png': [],
-      'image/gif': [],
-      'image/webp': [],
-      'image/svg+xml': [],
-    },
-    maxSize: 1 * 1024 * 1024,
-    onFilesUpdated,
-    onFilesRejected,
-    initialFiles: [],
-    disabled: readOnly,
-  })
+}
+
+const SupportEmailField = ({
+  organization,
+  readOnly,
+}: OrganizationFieldProps) => {
+  const { control } = useFormContext<schemas['OrganizationUpdate']>()
+  const email = useWatch({ control, name: 'email' })
 
   return (
-    <div className="space-y-8">
-      {/* Basic Info - Always Visible */}
-      <div className="space-y-6">
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-[auto_1fr] sm:gap-x-5">
-          <div>
-            <label
-              htmlFor={`${fieldId}-avatar`}
-              className="mb-2 block text-sm font-medium"
-            >
-              Logo
-            </label>
-            <FormField
-              control={control}
-              name="avatar_url"
-              render={() => (
-                <div>
-                  <div
-                    {...getRootProps()}
-                    className={twMerge(
-                      'relative',
-                      readOnly ? 'cursor-not-allowed' : 'cursor-pointer',
-                      isDragActive && 'opacity-50',
-                    )}
-                  >
-                    <input {...getInputProps({ id: `${fieldId}-avatar` })} />
-                    <Avatar
-                      avatar_url={avatarURL ?? ''}
-                      name={organization.name ?? ''}
-                      className={twMerge(
-                        'h-10 w-10 transition-opacity',
-                        !readOnly && 'hover:opacity-75',
-                      )}
-                    />
-                    {!readOnly && (
-                      <div className="absolute inset-0 flex items-center justify-center opacity-0 transition-opacity hover:opacity-100">
-                        <AddPhotoAlternateOutlined className="dark:text-polar-400 text-gray-600" />
-                      </div>
-                    )}
-                  </div>
-                  <FormMessage className="mt-2 text-xs/snug" />
-                </div>
-              )}
-            />
-          </div>
-
-          <Box flexDirection="column" rowGap="s">
-            <span className="block text-sm font-medium">Organization Name</span>
-            <Box alignItems="center" columnGap="m" minHeight={40}>
-              <span className="text-sm">{organization.name}</span>
-              {!readOnly && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={showChangeNameModal}
-                >
-                  Change
-                </Button>
-              )}
-            </Box>
-          </Box>
-        </div>
-
-        <ChangeOrganizationNameModal
-          organization={organization}
-          isShown={isChangeNameModalShown}
-          hide={hideChangeNameModal}
-        />
-
-        {organization.slug && (
-          <OrganizationSlugPreview
-            name={organization.name}
-            slug={organization.slug}
+    <FormField
+      control={control}
+      name="email"
+      rules={{ required: 'Support email is required' }}
+      render={({ field }) => (
+        <div className="w-full space-y-2">
+          <Input
+            aria-label="Support email"
+            type="email"
+            {...field}
+            disabled={readOnly}
+            value={field.value || ''}
+            placeholder="support@acme.com"
+            postSlot={
+              email === organization.email ? (
+                <SupportEmailStatusIcon organization={organization} />
+              ) : undefined
+            }
           />
-        )}
-
-        <div>
-          <label
-            htmlFor={`${fieldId}-country`}
-            className="mb-2 block text-sm font-medium"
-          >
-            Country
-          </label>
-          <FormField
-            control={control}
-            name="country"
-            render={({ field }) => (
-              <div>
-                <CountryPicker
-                  id={`${fieldId}-country`}
-                  allowedCountries={enums.addressInputCountryValues}
-                  value={
-                    (field.value as schemas['CountryAlpha2Input']) ?? undefined
-                  }
-                  onChange={field.onChange as (value: string) => void}
-                  placeholder="Select country"
-                  disabled={readOnly}
-                />
-                <FormMessage />
-              </div>
-            )}
-          />
+          <FormMessage />
+          {!readOnly && email === organization.email && (
+            <SupportEmailVerifyPrompt organization={organization} />
+          )}
         </div>
-
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-          <div>
-            <label
-              htmlFor={`${fieldId}-website`}
-              className="mb-2 block text-sm font-medium"
-            >
-              Website
-            </label>
-            <FormField
-              control={control}
-              name="website"
-              rules={{
-                required: 'Website is required',
-                validate: (value) => {
-                  if (!value) return 'Website is required'
-                  if (!value.startsWith('https://')) {
-                    return 'Website must start with https://'
-                  }
-                  try {
-                    new URL(value)
-                    return true
-                  } catch {
-                    return 'Please enter a valid URL'
-                  }
-                },
-              }}
-              render={({ field }) => (
-                <div className="space-y-2">
-                  <Input
-                    id={`${fieldId}-website`}
-                    type="url"
-                    {...field}
-                    value={field.value || ''}
-                    disabled={readOnly}
-                    placeholder="https://acme.com"
-                    onChange={(e) => {
-                      let value = e.target.value
-                      if (value.startsWith('http://')) {
-                        value = value.replace('http://', 'https://')
-                      }
-                      const hasProtocol = value.startsWith('https://')
-                      const isTypingProtocol =
-                        'https://'.startsWith(value) ||
-                        'http://'.startsWith(value)
-                      if (!hasProtocol && !isTypingProtocol) {
-                        value = 'https://' + value
-                      }
-                      field.onChange(value)
-                    }}
-                    onBlur={(e) => {
-                      field.onBlur()
-                      validateURL(e.target.value)
-                    }}
-                    postSlot={
-                      urlStatus === 'validating' ? (
-                        <Loader2 className="h-4 w-4 animate-spin text-gray-400" />
-                      ) : urlStatus === 'valid' ? (
-                        <CheckCircle className="h-4 w-4 text-green-500" />
-                      ) : urlStatus === 'invalid' ? (
-                        <AlertTriangle className="h-4 w-4 text-amber-500" />
-                      ) : null
-                    }
-                  />
-                  <FormMessage />
-                  {urlStatus === 'invalid' && (
-                    <p className="text-xs text-amber-600">
-                      Website appears to be unreachable
-                    </p>
-                  )}
-                  {!readOnly && website === organization.website && (
-                    <WebsiteDomainVerifyPrompt organization={organization} />
-                  )}
-                </div>
-              )}
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor={`${fieldId}-email`}
-              className="mb-2 block text-sm font-medium"
-            >
-              Support Email
-            </label>
-            <FormField
-              control={control}
-              name="email"
-              rules={{ required: 'Support email is required' }}
-              render={({ field }) => (
-                <div className="space-y-2">
-                  <Input
-                    id={`${fieldId}-email`}
-                    type="email"
-                    {...field}
-                    disabled={readOnly}
-                    value={field.value || ''}
-                    placeholder="support@acme.com"
-                    postSlot={
-                      email === organization.email ? (
-                        <SupportEmailStatusIcon organization={organization} />
-                      ) : undefined
-                    }
-                  />
-                  <FormMessage />
-                  {!readOnly && email === organization.email && (
-                    <SupportEmailVerifyPrompt organization={organization} />
-                  )}
-                </div>
-              )}
-            />
-          </div>
-        </div>
-      </div>
-    </div>
+      )}
+    />
   )
 }
 
@@ -404,6 +258,10 @@ const OrganizationProfileSettings: React.FC<
         }}
       >
         <SettingsGroup title="Profile">
+          <OrganizationIdentityRow
+            organization={organization}
+            readOnly={readOnly}
+          />
           <SettingsGroupItem
             title="Organization ID"
             description="Unique identifier for your organization"
@@ -421,12 +279,27 @@ const OrganizationProfileSettings: React.FC<
               />
             </FormControl>
           </SettingsGroupItem>
-          <Box flexDirection="column" padding="xl">
-            <OrganizationDetailsForm
+          <SettingsGroupItem
+            title="Country"
+            description="Where your organization is based"
+          >
+            <CountryField readOnly={readOnly} />
+          </SettingsGroupItem>
+          <SettingsGroupItem
+            title="Website"
+            description="Where customers can find you"
+          >
+            <WebsiteField organization={organization} readOnly={readOnly} />
+          </SettingsGroupItem>
+          <SettingsGroupItem
+            title="Support email"
+            description="Where customers and Polar can reach you"
+          >
+            <SupportEmailField
               organization={organization}
               readOnly={readOnly}
             />
-          </Box>
+          </SettingsGroupItem>
         </SettingsGroup>
       </form>
     </Form>

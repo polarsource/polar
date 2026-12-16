@@ -153,6 +153,16 @@ export const useUpdateOrganization = () =>
     },
   })
 
+export const useOrganizationSlugState = (id: string) =>
+  useQuery({
+    queryKey: ['organizationSlugState', id],
+    queryFn: () =>
+      unwrap(
+        api.GET('/v1/organizations/{id}/slug', { params: { path: { id } } }),
+      ),
+    retry: defaultRetry,
+  })
+
 export const useUpdateOrganizationSlug = () =>
   useMutation({
     mutationFn: (variables: { id: string; slug: string }) =>
@@ -166,6 +176,9 @@ export const useUpdateOrganizationSlug = () =>
         return
       }
       await getQueryClient().invalidateQueries({ queryKey: ['organizations'] })
+      await getQueryClient().invalidateQueries({
+        queryKey: ['organizationSlugState', data.id],
+      })
       await refreshOrganization(data.slug)
     },
   })
@@ -204,13 +217,14 @@ export const useOrganization = (
     ...(refetchOnMount !== undefined ? { refetchOnMount } : {}),
   })
 
-export const useOrganizationSlugAvailability = (slug: string | null) =>
+export const useOrganizationSlugCheck = (
+  body: schemas['OrganizationSlugCheck'] | null,
+) =>
   useQuery({
-    queryKey: ['organizationSlugAvailability', slug],
+    queryKey: ['organizationSlugCheck', body],
     placeholderData: keepPreviousData,
-    queryFn: slug
-      ? () =>
-          unwrap(api.POST('/v1/organizations/check-slug', { body: { slug } }))
+    queryFn: body
+      ? () => unwrap(api.POST('/v1/organizations/check-slug', { body }))
       : skipToken,
     retry: defaultRetry,
   })

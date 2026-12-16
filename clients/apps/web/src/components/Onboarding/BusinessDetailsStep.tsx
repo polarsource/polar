@@ -34,6 +34,7 @@ import {
 import { CurrencySelector } from '../CurrencySelector'
 import { useOnboardingData } from './OnboardingContext'
 import { OnboardingShell } from './OnboardingShell'
+import { SlugPreview } from './SlugPreview'
 
 interface FormSchema {
   organizationType: 'individual' | 'company'
@@ -386,7 +387,10 @@ export function BusinessDetailsStep() {
               }}
               render={({ field }) => (
                 <FormItem className="w-full">
-                  <FormLabel>Organization Slug</FormLabel>
+                  <Box alignItems="baseline" columnGap="s">
+                    <FormLabel>Organization Slug</FormLabel>
+                    <SlugPreview />
+                  </Box>
                   <FormControl>
                     <Input
                       {...field}

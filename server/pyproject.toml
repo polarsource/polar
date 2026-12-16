@@ -76,6 +76,8 @@ dependencies = [
   "joserfc>=1.7.4",
   "py-svg-hush>=0.3.0",
   "dnspython>=2.9.2",
+  "gunicorn>=27.0.1",
+  "uvicorn-worker>=0.4.0",
 ]
 
 [dependency-groups]

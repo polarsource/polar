@@ -29,6 +29,11 @@ import { ManageSubscriptionButton } from './ManageSubscriptionButton'
 import { CustomerSubscriptionHeader } from './CustomerSubscriptionHeader'
 import UncancelSubscriptionButton from './UncancelSubscriptionButton'
 import {
+  isMigrationChange,
+  MigrationChangeDetails,
+  MigrationChangeSetBy,
+} from './ScheduledMigrationChange'
+import {
   TrialBillingDetailsAlert,
   TrialEndedAlert,
   TrialEndedSubscriptionActions,
@@ -141,23 +146,34 @@ const CustomerSubscriptionDetails = ({
             <Box as="span" color="text-primary">
               Scheduled change
             </Box>
-            {canManageBilling && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowClearPendingUpdateModal(true)}
-                loading={clearPendingUpdate.isPending}
-              >
-                Cancel change
-              </Button>
+            {isMigrationChange(subscription) ? (
+              <MigrationChangeSetBy subscription={subscription} />
+            ) : (
+              canManageBilling && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowClearPendingUpdateModal(true)}
+                  loading={clearPendingUpdate.isPending}
+                >
+                  Cancel change
+                </Button>
+              )
             )}
           </Box>
-          <PortalRows>
-            <PendingUpdateRows
+          {isMigrationChange(subscription) ? (
+            <MigrationChangeDetails
               subscription={subscription}
               products={products}
             />
-          </PortalRows>
+          ) : (
+            <PortalRows>
+              <PendingUpdateRows
+                subscription={subscription}
+                products={products}
+              />
+            </PortalRows>
+          )}
         </Box>
       )}
 

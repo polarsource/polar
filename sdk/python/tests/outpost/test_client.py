@@ -5067,6 +5067,66 @@ async def test_applies_nothing_for_a_customer_nobody_here_read(
 
 
 @pytest.mark.anyio
+async def test_applies_a_credit_without_asking_polar(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    polar_requests: list[tuple[str, typing.Any]],
+    snapshots: dict[str, dict[str, typing.Any]],
+) -> None:
+    url, _ = redis_connection
+    snapshots["external:alice:tokens"] = ALICE_SNAPSHOT
+    snapshots["external:alice:credits"] = ALICE_CREDITS
+    async with Outpost(url, client=polar_client) as outpost:
+        await outpost.actor(external_customer_id="alice")
+        meter = await outpost.meter(meter_id="meter", external_customer_id="alice")
+        assert meter is not None and meter.credited_units == 10
+        asked = len(_requested(polar_requests, "POST /v1/outpost/meter-usage"))
+        await outpost._apply(
+            _state_changed(
+                ALICE_CREDITS["version"] + 1,
+                [],
+                active_meters=[{**STATE_WEBHOOKS["meter"], "credited_units": 150}],
+            )
+        )
+        meter = await outpost.meter(meter_id="meter", external_customer_id="alice")
+    assert meter is not None
+    assert (meter.credited_units, meter.balance) == (150, 147)
+    assert len(_requested(polar_requests, "POST /v1/outpost/meter-usage")) == asked
+
+
+@pytest.mark.anyio
+async def test_applies_a_credit_without_losing_local_usage(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    snapshots: dict[str, dict[str, typing.Any]],
+) -> None:
+    url, _ = redis_connection
+    snapshots["external:alice:tokens"] = ALICE_SNAPSHOT
+    snapshots["external:alice:credits"] = ALICE_CREDITS
+    async with Outpost(url, client=polar_client) as outpost:
+        await outpost.actor(external_customer_id="alice")
+        await outpost.track(
+            {
+                "name": "call",
+                "external_id": f"event-{next(_ids)}",
+                "external_customer_id": "alice",
+                "timestamp": "2026-10-12T12:10:00Z",
+                "metadata": {"tokens": 4},
+            }
+        )
+        await outpost._apply(
+            _state_changed(
+                ALICE_CREDITS["version"] + 1,
+                [],
+                active_meters=[{**STATE_WEBHOOKS["meter"], "credited_units": 150}],
+            )
+        )
+        meter = await outpost.meter(meter_id="meter", external_customer_id="alice")
+    assert meter is not None
+    assert (meter.consumed_units, meter.credited_units, meter.balance) == (7, 150, 143)
+
+
+@pytest.mark.anyio
 async def test_refuses_a_state_sent_before_api_version_2027_01(
     redis_connection: tuple[str, Redis],
     polar_client: httpx2.AsyncClient,

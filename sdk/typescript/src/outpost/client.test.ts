@@ -3464,6 +3464,38 @@ describe("a customer's state webhook", () => {
     expect(await redis.exists(key)).toBe(0);
   });
 
+  it("credits a meter of a customer Outpost holds, without asking Polar", async () => {
+    snapshot = aliceSnapshot;
+    const outpost = await start();
+    await outpost.actor(customer);
+    expect((await outpost.meter(meter))?.credited_units).toBe(100);
+    const asked = meterUsageRequests.length;
+    await outpost.apply(
+      stateChanged(aliceSnapshot.version + 1, [], {
+        active_meters: [{ ...stateWebhooks.meter, credited_units: 150 }],
+      }),
+    );
+    expect(await outpost.meter(meter)).toMatchObject({ credited_units: 150, balance: 147 });
+    expect(meterUsageRequests).toHaveLength(asked);
+  });
+
+  it("keeps the usage Outpost counted since Polar's snapshot", async () => {
+    snapshot = aliceSnapshot;
+    const outpost = await start();
+    await outpost.actor(customer);
+    await ingest(outpost, 5);
+    await outpost.apply(
+      stateChanged(aliceSnapshot.version + 1, [], {
+        active_meters: [{ ...stateWebhooks.meter, credited_units: 150 }],
+      }),
+    );
+    expect(await outpost.meter(meter)).toMatchObject({
+      consumed_units: 8,
+      credited_units: 150,
+      balance: 142,
+    });
+  });
+
   it("refuses a state sent before API version 2027-01, which lists no grant's member", async () => {
     const outpost = await start();
     const event = stateChanged(2, [{}]);

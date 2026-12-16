@@ -9,6 +9,7 @@ import { useFormContext, useWatch } from 'react-hook-form'
 import { twMerge } from 'tailwind-merge'
 import { FileObject, useFileUpload } from '../FileUpload'
 import { useModal } from '../Modal/useModal'
+import { ClickToCopy } from '../Shared/ClickToCopy'
 import { ChangeOrganizationNameModal } from './ChangeOrganizationNameModal'
 
 export const OrganizationIdentityRow = ({
@@ -55,6 +56,7 @@ export const OrganizationIdentityRow = ({
     onFilesUpdated,
     onFilesRejected,
     initialFiles: [],
+    multiple: false,
     disabled: readOnly,
   })
 
@@ -106,7 +108,7 @@ export const OrganizationIdentityRow = ({
             {organization.name}
           </span>
           <span className="dark:text-polar-500 truncate text-sm text-gray-500">
-            {organization.slug}
+            <ClickToCopy>{organization.slug}</ClickToCopy>
           </span>
         </Box>
       </Box>

@@ -17,7 +17,7 @@ import {
   FormField,
   FormMessage,
 } from '@polar-sh/ui/components/ui/form'
-import React from 'react'
+import React, { useId } from 'react'
 import { useForm, useFormContext, useWatch } from 'react-hook-form'
 import { toast } from '../Toast/use-toast'
 import {
@@ -35,6 +35,7 @@ interface OrganizationFieldProps {
 
 const CountryField = ({ readOnly }: { readOnly: boolean }) => {
   const { control } = useFormContext<schemas['OrganizationUpdate']>()
+  const id = useId()
 
   return (
     <FormField
@@ -42,7 +43,11 @@ const CountryField = ({ readOnly }: { readOnly: boolean }) => {
       name="country"
       render={({ field }) => (
         <div className="w-full">
+          <label htmlFor={id} className="sr-only">
+            Country
+          </label>
           <CountryPicker
+            id={id}
             allowedCountries={enums.addressInputCountryValues}
             value={(field.value as schemas['CountryAlpha2Input']) ?? undefined}
             onChange={field.onChange as (value: string) => void}

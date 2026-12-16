@@ -97,9 +97,11 @@ const ChangeOrganizationNameForm = ({
   const nameError =
     name.trim().length === 0
       ? 'Organization name is required.'
-      : containsBlockedWord(name)
-        ? 'This name is not allowed.'
-        : null
+      : name.trim().length < 3
+        ? 'Organization name must be at least 3 characters.'
+        : containsBlockedWord(name)
+          ? 'This name is not allowed.'
+          : null
   const slugError =
     slug.length === 0
       ? 'Slug is required.'

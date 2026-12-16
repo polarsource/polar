@@ -1,5 +1,6 @@
 'use client'
 
+import { useOnboardingV2Tracking } from '@/hooks/onboardingV2'
 import { useOrganizationSlugCheck } from '@/hooks/queries/org'
 import { useDebouncedCallback } from '@/hooks/utils'
 import {
@@ -20,6 +21,7 @@ export const SlugPreview = () => {
   const name = useWatch<SlugFields, 'name'>({ name: 'name' })
   const slug = useWatch<SlugFields, 'slug'>({ name: 'slug' })
   const { errors } = useFormState<SlugFields>({ name: 'slug' })
+  const { trackSlugPreviewOpened } = useOnboardingV2Tracking()
 
   const [checked, setChecked] = useState(() => (slug ? { slug, name } : null))
   const scheduleCheck = useDebouncedCallback(setChecked, 300)
@@ -36,7 +38,13 @@ export const SlugPreview = () => {
   const shownPreview = preview ?? lastPreview
 
   return (
-    <Popover>
+    <Popover
+      onOpenChange={(open) => {
+        if (open) {
+          trackSlugPreviewOpened(slug.length > 0)
+        }
+      }}
+    >
       <PopoverTrigger asChild>
         <button
           type="button"

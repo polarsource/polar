@@ -526,7 +526,7 @@ class CatalogService:
         catalog = await CatalogRepository.from_session(
             session
         ).get_by_id_with_organization(set(org_ids), id)
-        if catalog is None or not catalog.organization.is_config_as_code_enabled:
+        if catalog is None or not catalog.organization.is_catalog_versioning_enabled:
             raise CatalogNotFound(id)
         return catalog
 
@@ -575,7 +575,9 @@ class CatalogService:
         )
         enabled_org_ids = await OrganizationRepository.from_session(
             session
-        ).get_ids_with_feature(set(org_ids), "config_as_code_enabled")
+        ).get_ids_with_feature(
+            set(org_ids), "config_as_code_enabled", "catalog_versioning_enabled"
+        )
         return {oid for oid in org_ids if oid in enabled_org_ids}
 
     async def resolve(

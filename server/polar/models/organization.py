@@ -822,6 +822,12 @@ class Organization(RateLimitGroupMixin, RecordModel):
         return self.feature_settings.get("config_as_code_enabled", False)
 
     @property
+    def is_catalog_versioning_enabled(self) -> bool:
+        return self.is_config_as_code_enabled or self.feature_settings.get(
+            "catalog_versioning_enabled", False
+        )
+
+    @property
     def is_reducer_billing_enabled(self) -> bool:
         return self.feature_settings.get("reducer_billing_enabled", False)
 

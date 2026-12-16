@@ -22,6 +22,21 @@ def test_organization_display_name() -> None:
 
 
 @pytest.mark.parametrize(
+    ("feature_settings", "expected"),
+    [
+        ({}, False),
+        ({"catalog_versioning_enabled": True}, True),
+        ({"config_as_code_enabled": True}, True),
+    ],
+)
+def test_is_catalog_versioning_enabled(
+    feature_settings: dict[str, bool], expected: bool
+) -> None:
+    organization = Organization(feature_settings=feature_settings)
+    assert organization.is_catalog_versioning_enabled is expected
+
+
+@pytest.mark.parametrize(
     ("platform_id", "slug", "expected"),
     [
         (None, "acme", "/dashboard/acme/settings"),

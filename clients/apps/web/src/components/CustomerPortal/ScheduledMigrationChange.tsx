@@ -2,6 +2,7 @@ import { renderMeteredPrice } from '@/components/Products/ProductPriceLabel'
 import AmountLabel from '@/components/Shared/AmountLabel'
 import { isMeteredPrice, type MeteredPrice } from '@/utils/product'
 import { schemas } from '@polar-sh/client'
+import { formatCurrency } from '@polar-sh/currency'
 import { Box } from '@polar-sh/orbit/Box'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
 import { resolveBenefitIcon } from '../Benefit/utils'
@@ -24,7 +25,10 @@ const fixedAmount = (price: Price | null) =>
   price && 'price_amount' in price ? price.price_amount : null
 
 const rate = (price: MeteredPrice) =>
-  JSON.stringify('tiers' in price ? price.tiers : price.unit_amount)
+  JSON.stringify([
+    'tiers' in price ? price.tiers : price.unit_amount,
+    price.cap_amount,
+  ])
 
 export const getScheduledMigrationChange = (
   subscription: schemas['CustomerSubscription'],
@@ -118,7 +122,14 @@ export const MigrationChangeDetails = ({
 
   const renderPrice = (price: Price | null) => {
     if (!price) return 'None'
-    if (isMeteredPrice(price)) return renderMeteredPrice(price)
+    if (isMeteredPrice(price))
+      return (
+        <>
+          {renderMeteredPrice(price)}
+          {price.cap_amount != null &&
+            `, capped at ${formatCurrency('standard')(price.cap_amount, price.price_currency)}`}
+        </>
+      )
     const amount = fixedAmount(price)
     return amount && subscription.currency ? (
       <AmountLabel

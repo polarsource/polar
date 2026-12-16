@@ -8,10 +8,15 @@ type Benefit = schemas['CustomerProduct']['benefits'][number]
 const fixed = (amount: number): Price =>
   ({ amount_type: 'fixed', price_amount: amount }) as Price
 
-const metered = (meter: string, unitAmount: string): Price =>
+const metered = (
+  meter: string,
+  unitAmount: string,
+  capAmount: number | null = null,
+): Price =>
   ({
     amount_type: 'metered_unit',
     unit_amount: unitAmount,
+    cap_amount: capAmount,
     meter: { id: `${meter}-${unitAmount}`, name: meter },
   }) as Price
 
@@ -40,15 +45,25 @@ const product = (
   }) as schemas['CustomerProduct']
 
 describe('getScheduledMigrationChange', () => {
-  it('lists changed fixed and metered prices, keyed by meter name', () => {
+  it('lists changed fixed and metered prices and caps, keyed by meter name', () => {
     const change = getScheduledMigrationChange(
       subscription(
-        [fixed(4900), metered('API calls', '0.2'), metered('Builds', '1')],
+        [
+          fixed(4900),
+          metered('API calls', '0.2'),
+          metered('Builds', '1'),
+          metered('Storage', '10', 1000),
+        ],
         [],
       ),
       [
         product(
-          [fixed(5900), metered('API calls', '0.15'), metered('Builds', '1')],
+          [
+            fixed(5900),
+            metered('API calls', '0.15'),
+            metered('Builds', '1'),
+            metered('Storage', '10', 2000),
+          ],
           [],
         ),
       ],
@@ -57,6 +72,7 @@ describe('getScheduledMigrationChange', () => {
     expect(change.prices.map((price) => price.label)).toEqual([
       'Price',
       'API calls',
+      'Storage',
     ])
   })
 

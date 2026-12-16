@@ -577,6 +577,127 @@ class TestExtract:
         ]
         assert {price.currency for price in product.prices} == {"usd"}
 
+    async def test_renewal_after_a_plan_change_confirms_the_price_currency(
+        self,
+    ) -> None:
+        php_order = {
+            **ORDER,
+            "attributes": {
+                "tax_inclusive": False,
+                "currency": "PHP",
+                "first_order_item": {"price_id": 20, "price": 30000, "quantity": 1},
+            },
+        }
+        subscription = _subscription(
+            first_subscription_item={"id": 1, "price_id": 22, "quantity": 1}
+        )
+        adapter, _ = _adapter(
+            {
+                "/v1/prices": _page(
+                    [
+                        _price("20", 10, 30000, "2025-01-01T00:00:00Z"),
+                        _price("22", 10, 59900, "2025-02-01T00:00:00Z"),
+                        _price("21", 10, 500, "2026-01-01T00:00:00Z"),
+                    ]
+                ),
+                "/v1/subscriptions": _page([subscription], included=[php_order]),
+                "/v1/discount-redemptions": _page([]),
+                "/v1/subscription-invoices": _page(
+                    [
+                        _renewal(
+                            "1",
+                            0,
+                            "2026-10-15T00:00:00Z",
+                            currency="PHP",
+                            subtotal=30000,
+                        ),
+                        _renewal(
+                            "2",
+                            0,
+                            "2026-11-15T00:00:00Z",
+                            currency="PHP",
+                            subtotal=59900,
+                        ),
+                    ]
+                ),
+            }
+        )
+
+        records = [record async for record in adapter.extract()]
+
+        [product] = [
+            r
+            for r in records
+            if isinstance(r, CanonicalProduct) and r.source_id == "10"
+        ]
+        assert {
+            (price.source_id, price.currency)
+            for price in product.prices
+            if price.currency == "php"
+        } == {("22", "php")}
+        [item] = classify_records(records, PrecheckEntity.subscriptions, "usd")
+        assert item.status == PrecheckRecordStatus.importable
+        assert (item.amount, item.currency) == (59900, "php")
+
+    async def test_renewal_at_another_amount_does_not_confirm_the_price_currency(
+        self,
+    ) -> None:
+        php_order = {
+            **ORDER,
+            "attributes": {
+                "tax_inclusive": False,
+                "currency": "PHP",
+                "first_order_item": {"price_id": 20, "price": 30000, "quantity": 1},
+            },
+        }
+        subscription = _subscription(
+            first_subscription_item={"id": 1, "price_id": 22, "quantity": 1}
+        )
+        adapter, _ = _adapter(
+            {
+                "/v1/prices": _page(
+                    [
+                        _price("20", 10, 30000, "2025-01-01T00:00:00Z"),
+                        _price("22", 10, 59900, "2025-02-01T00:00:00Z"),
+                        _price("21", 10, 500, "2026-01-01T00:00:00Z"),
+                    ]
+                ),
+                "/v1/subscriptions": _page([subscription], included=[php_order]),
+                "/v1/discount-redemptions": _page([]),
+                "/v1/subscription-invoices": _page(
+                    [
+                        _renewal(
+                            "1",
+                            0,
+                            "2026-11-15T00:00:00Z",
+                            currency="PHP",
+                            subtotal=30000,
+                        ),
+                        _renewal(
+                            "2",
+                            0,
+                            "2026-11-20T00:00:00Z",
+                            currency="USD",
+                            subtotal=59900,
+                            status="void",
+                        ),
+                    ]
+                ),
+            }
+        )
+
+        records = [record async for record in adapter.extract()]
+
+        [product] = [
+            r
+            for r in records
+            if isinstance(r, CanonicalProduct) and r.source_id == "10"
+        ]
+        assert not [price for price in product.prices if price.currency == "php"]
+        [item] = classify_records(records, PrecheckEntity.subscriptions, "usd")
+        assert item.status == PrecheckRecordStatus.skipped
+        assert item.reason_code == "subscription_currency_mismatch"
+
     async def test_subscription_without_order_currency_has_no_currency(
         self,
     ) -> None:

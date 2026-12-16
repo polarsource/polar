@@ -166,6 +166,7 @@ class LemonSqueezyAdapter:
         self._redemption_counts: dict[str, int] = {}
         self._license_keys: dict[str, CanonicalLicenseKey | None] | None = None
         self._retrieved_orders: dict[str, dict[str, Any] | None] = {}
+        self._latest_renewals: dict[str, dict[str, Any] | None] = {}
 
     async def _request(
         self, method: str, path: str, params: dict[str, Any] | None = None
@@ -383,9 +384,10 @@ class LemonSqueezyAdapter:
         self, store_currency: str
     ) -> dict[str, set[str]]:
         """Per price, the other currencies subscribers pay it in. A currency
-        only counts when the subscription's first order charged the price's
-        exact amount in it: the order item's amount is in the order's currency,
-        whichever price it points at."""
+        only counts when the subscription was charged the price's exact amount
+        in it: by its first order, whose item's amount is in the order's
+        currency whichever price it points at, or else by its latest renewal,
+        which bills the price a plan change moved it onto."""
         currencies: dict[str, set[str]] = {}
         page = 1
         while True:
@@ -419,6 +421,23 @@ class LemonSqueezyAdapter:
                 if amount is not None and amount == item.get("price"):
                     currencies.setdefault(price_id, set()).add(currency)
                     continue
+                renewal = (
+                    await self._latest_renewal(subscription["id"])
+                    if amount is not None
+                    else None
+                )
+                renewal_attributes = renewal["attributes"] if renewal else {}
+                quantity = int(
+                    (attributes.get("first_subscription_item") or {}).get("quantity")
+                    or 1
+                )
+                if (
+                    amount is not None
+                    and (renewal_attributes.get("currency") or "").lower() == currency
+                    and renewal_attributes.get("subtotal") == amount * quantity
+                ):
+                    currencies.setdefault(price_id, set()).add(currency)
+                    continue
                 log.info(
                     "merchant_migration.lemon_squeezy.currency_unconfirmed",
                     store_id=self.store_id,
@@ -428,6 +447,8 @@ class LemonSqueezyAdapter:
                     price_amount=amount,
                     order_price_id=item.get("price_id"),
                     order_amount=item.get("price"),
+                    renewal_currency=renewal_attributes.get("currency"),
+                    renewal_subtotal=renewal_attributes.get("subtotal"),
                 )
             if not has_more:
                 return currencies
@@ -683,6 +704,13 @@ class LemonSqueezyAdapter:
         return redemptions
 
     async def _latest_renewal(self, subscription_id: str) -> dict[str, Any] | None:
+        if subscription_id not in self._latest_renewals:
+            self._latest_renewals[subscription_id] = await self._read_latest_renewal(
+                subscription_id
+            )
+        return self._latest_renewals[subscription_id]
+
+    async def _read_latest_renewal(self, subscription_id: str) -> dict[str, Any] | None:
         renewals: list[dict[str, Any]] = []
         page = 1
         while True:

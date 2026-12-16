@@ -152,6 +152,7 @@ NON_DESTRUCTIVE_TOOL_OPERATIONS_SINCE: dict[str, APIVersion] = {
     "organizations:add_embed_hosts": V2027_01,
     "organization_domains:create": V2027_01,
     "organization_domains:verify": V2027_01,
+    "subscriptions:preview_change": V2027_01,
 }
 
 

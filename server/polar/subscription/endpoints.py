@@ -15,7 +15,13 @@ from polar.kit.metadata import MetadataQuery, get_metadata_query_openapi_schema
 from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.kit.versioning import version
 from polar.models import Subscription
-from polar.openapi import APITag, cli_api_version, cli_preview, open_world
+from polar.openapi import (
+    TOOL_ANNOTATIONS,
+    APITag,
+    cli_api_version,
+    cli_preview,
+    open_world,
+)
 from polar.order.service import PaymentActionRequired, PaymentFailed
 from polar.postgres import (
     AsyncReadSession,
@@ -224,6 +230,38 @@ async def get_charge_preview(
 
 
 @router.get(
+    "/{id}/charge-preview",
+    name="get_charge_preview",
+    summary="Preview Next Charge For Subscription",
+    response_model=SubscriptionChargePreview,
+    responses={404: SubscriptionNotFound},
+    tags=[APITag.mcp],
+)
+@version(starting_from=V2027_01)
+async def get_charge_preview_v2027_01(
+    id: SubscriptionID,
+    auth_subject: auth.SubscriptionsRead,
+    session: AsyncSession = Depends(get_db_session),
+) -> SubscriptionChargePreview:
+    """
+    Get a preview of the next charge for an active or trialing subscription.
+
+    Returns a breakdown of:
+    - Base subscription amount
+    - Metered usage charges
+    - Applied discounts
+    - Calculated taxes
+    - Total amount
+
+    For trialing subscriptions, shows what the first charge will be when the trial ends.
+    For subscriptions set to cancel at period end, shows the final charge.
+    For paused subscriptions scheduled to auto-resume, shows the charge on resume.
+    Available for active, trialing, and paused-with-resume subscriptions.
+    """
+    return await get_charge_preview(id, auth_subject, session)
+
+
+@router.get(
     "/{id}/meter-charge-preview",
     summary="Preview Usage Charge For Subscription",
     response_model=SubscriptionMeterChargePreview,
@@ -355,6 +393,33 @@ async def preview_change(
         proration_behavior=change.proration_behavior,
         discount=change.discount,
     )
+
+
+@router.post(
+    "/{id}/change-preview",
+    name="preview_change",
+    summary="Preview Subscription Change",
+    response_model=SubscriptionChangePreview,
+    responses={
+        403: {"model": AlreadyCanceledSubscription.schema()},
+        404: SubscriptionNotFound,
+    },
+    tags=[APITag.mcp],
+    openapi_extra={TOOL_ANNOTATIONS: ["idempotent"]},
+)
+@version(starting_from=V2027_01)
+async def preview_change_v2027_01(
+    id: SubscriptionID,
+    change: SubscriptionChange,
+    auth_subject: auth.SubscriptionsWrite,
+    session: AsyncSession = Depends(get_db_session),
+) -> SubscriptionChangePreview:
+    """
+    Preview what a subscription change would cost, without applying it.
+
+    Returns the proration breakdown and the amount due today.
+    """
+    return await preview_change(id, change, auth_subject, session)
 
 
 @router.post(

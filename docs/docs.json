@@ -1472,7 +1472,9 @@
                       "GET /v1/subscriptions/",
                       "POST /v1/subscriptions/",
                       "PATCH /v1/subscriptions/{id}",
-                      "DELETE /v1/subscriptions/{id}"
+                      "DELETE /v1/subscriptions/{id}",
+                      "GET /v1/subscriptions/{id}/charge-preview",
+                      "POST /v1/subscriptions/{id}/change-preview"
                     ]
                   },
                   {

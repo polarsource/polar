@@ -35,6 +35,7 @@ export {
   Clipboard,
   ClipboardCheck,
   Clock,
+  Cloud,
   CodeXml,
   Coins,
   Copy,

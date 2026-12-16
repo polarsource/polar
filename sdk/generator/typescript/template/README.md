@@ -262,6 +262,18 @@ const actorMeter = await actor.meter({ meter_id: "meter_uuid" });
 if (meter !== null) console.log(meter.consumed_units, meter.credited_units, meter.balance);
 ```
 
+From API version 2027-01, name the meter by `meter_id` or `external_meter_id`:
+
+```typescript
+import { createPolar } from "@polar-sh/sdk/{{ ir.versions[-1].version }}";
+
+const polar = createPolar({ accessToken: "polar_oat_xxx" });
+
+const meter = await polar
+  .actor({ external_customer_id: "customer_123" })
+  .meter({ external_meter_id: "ai_tokens" });
+```
+
 ### Check benefits
 
 `benefit()` returns the benefit a customer holds, with its metadata, or `null`. Name the benefit
@@ -288,6 +300,12 @@ reads and benefit checks. The client opens Outpost on first use and shares its a
 transport. Outpost requires the optional `ioredis` peer dependency, and the `@opentelemetry/*`
 ones unless telemetry is off.
 
+The access token needs the `events:write`, `customer_meters:read` and `benefits:read` scopes.
+
+Outpost and `RedisEventQueue` need one Redis primary, version 6.2 or later. Redis Cluster isn't
+supported. Turn on AOF persistence and set `maxmemory-policy` to `noeviction`, so that a restart
+or a full Redis does not drop events Polar hasn't received.
+
 ```typescript
 import { outpost } from "@polar-sh/sdk/outpost";
 
@@ -301,14 +319,17 @@ Outpost applies events locally after enqueue succeeds. If Outpost cannot answer 
 a benefit check, the client queries the Polar API. `snapshotTimeout` controls the wait for an initial snapshot.
 If the client cannot connect to Redis when opening Outpost or a Redis queue, the
 operation rejects. The next operation on that client retries startup.
+With `RedisEventQueue`, `track()` rejects with the Redis error when Redis fails, after one
+retry on a new connection. Redis may still hold the event: track it again with the same
+`external_id`, and Polar keeps one. Stop taking new events until Redis is back.
 
 Call `await actor.warmup()` to warm the customer's state across all configured Outpost
 reducers before reading a meter.
 
 Check webhook requests with `polar.validateEvent()`. A `customer.state_changed` then
-updates the customer's benefits in Outpost at once, rather than at the next pull, up to 30
-seconds later. The webhook endpoint and the `polar` client must use API version 2027-01 or
-later. While Redis is out of reach, the pull catches up.
+updates the customer's benefits and meter credits in Outpost at once, rather than at the
+next pull, up to 30 seconds later. The webhook endpoint and the `polar` client must use API
+version 2027-01 or later. While Redis is out of reach, the pull catches up.
 
 ```typescript
 const event = await polar.validateEvent(body, headers, webhookSecret);
@@ -330,7 +351,8 @@ const polar = createPolar({
 
 `RedisEventQueue` from `@polar-sh/sdk/metering/queue/redis` uses a Redis stream for persistent
 delivery. Use it with Outpost: an event Outpost counted must survive until Polar has it, which
-the memory queue does not guarantee.
+the memory queue does not guarantee. Use a different queue stream for each Polar environment and
+organization.
 
 ```typescript
 import { RedisEventQueue } from "@polar-sh/sdk/metering/queue/redis";

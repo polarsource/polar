@@ -226,6 +226,20 @@ Use `polar.track(...)` or `polar.meter(...)` to pass the customer ID on each cal
 Meter reads are customer-wide and work without a queue. `track()` requires a queue
 and an open client context. It assigns a timestamp and external ID when omitted.
 
+### Read meters
+
+`meter()` returns the customer's consumed units, credited units and balance, or `None`. From API
+version 2027-01, name the meter by `meter_id` or `external_meter_id`:
+
+```python
+from polar.{{ ir.versions[-1] | format_version }} import PolarAsync
+
+async with PolarAsync("polar_oat_xxx") as polar:
+    actor = polar.actor(external_customer_id="customer_123")
+    if meter := await actor.meter(external_meter_id="ai_tokens"):
+        print(meter.consumed_units, meter.credited_units, meter.balance)
+```
+
 ### Check benefits
 
 `benefit()` returns the benefit a customer holds, with its metadata, or `None`. Name the benefit
@@ -249,6 +263,15 @@ Pass `outpost={"redis": redis_url}` to `PolarAsync` to enable local meter reads 
 Outpost applies events locally after enqueue succeeds. If it cannot answer a
 meter read or a benefit check, the client queries the Polar API. Install the `outpost` extra with
 `uv add "polar-sdk[outpost]"`.
+With `RedisEventQueue`, `track()` raises the Redis error when Redis fails, after one retry on
+a new connection. Redis may still hold the event: track it again with the same `external_id`,
+and Polar keeps one. Stop taking new events until Redis is back.
+
+The access token needs the `events:write`, `customer_meters:read` and `benefits:read` scopes.
+
+Outpost and `RedisEventQueue` need one Redis primary, version 6.2 or later. Redis Cluster isn't
+supported. Turn on AOF persistence and set `maxmemory-policy` to `noeviction`, so that a restart
+or a full Redis does not drop events Polar hasn't received.
 
 Call `await actor.warmup()` inside the client context to warm the customer's state
 across all configured Outpost reducers before reading a meter.
@@ -261,9 +284,9 @@ async with PolarAsync(token, outpost={"redis": "redis://localhost:6379"}) as pol
 ```
 
 Check webhook requests with `polar.validate_event()`. A `customer.state_changed` then
-updates the customer's benefits in Outpost at once, rather than at the next pull, up to 30
-seconds later. The webhook endpoint and the `polar` client must use API version 2027-01 or
-later. While Redis is out of reach, the pull catches up.
+updates the customer's benefits and meter credits in Outpost at once, rather than at the
+next pull, up to 30 seconds later. The webhook endpoint and the `polar` client must use API
+version 2027-01 or later. While Redis is out of reach, the pull catches up.
 
 ```python
 event = await polar.validate_event(body, headers, webhook_secret)

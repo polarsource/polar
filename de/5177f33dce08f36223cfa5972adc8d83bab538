@@ -1,0 +1,21 @@
+terraform/production/render.tf
+  s_80d19e53dd4271::t_53c971dfe4f757 134
+terraform/sandbox/render.tf
+  s_80d19e53dd4271::t_53c971dfe4f757 91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "de5177f33dce08f36223cfa5972adc8d83bab538",
+  "prompts": {},
+  "sessions": {
+    "s_80d19e53dd4271": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27b43-c4ad-78a2-a113-a5e3214a30d7",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

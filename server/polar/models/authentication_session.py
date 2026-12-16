@@ -12,8 +12,8 @@ from polar.kit.db.models import RecordModel
 class AuthenticationSession(RecordModel):
     __tablename__ = "authentication_sessions"
 
-    token_identifier: Mapped[str | None] = mapped_column(Text, unique=True, index=True)
-    token_verifier: Mapped[str | None] = mapped_column(Text)
+    token_identifier: Mapped[str] = mapped_column(Text, unique=True, index=True)
+    token_verifier: Mapped[str] = mapped_column(Text)
     expires_at: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
     step: Mapped[int] = mapped_column(SmallInteger(), nullable=False)
     authentication_method_references: Mapped[list[AuthenticationMethodReference]] = (

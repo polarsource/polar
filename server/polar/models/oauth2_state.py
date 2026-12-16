@@ -11,8 +11,8 @@ from polar.kit.db.models import RecordModel
 class OAuth2State(RecordModel):
     __tablename__ = "oauth2_states"
 
-    token_identifier: Mapped[str | None] = mapped_column(Text, unique=True, index=True)
-    token_verifier: Mapped[str | None] = mapped_column(Text)
+    token_identifier: Mapped[str] = mapped_column(Text, unique=True, index=True)
+    token_verifier: Mapped[str] = mapped_column(Text)
     provider: Mapped[str] = mapped_column(String(), nullable=False)
     code_verifier: Mapped[str | None] = mapped_column(String(), nullable=True)
     nonce: Mapped[str | None] = mapped_column(String(), nullable=True)

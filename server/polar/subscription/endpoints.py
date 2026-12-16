@@ -27,7 +27,7 @@ from polar.routing import APIRouter
 from polar.subscription.schemas import SubscriptionListParams
 from polar.version import V2027_01
 
-from . import auth, sorting
+from . import auth, legacy_schemas, sorting
 from .export import (
     SubscriptionExportParams,
     generate_csv,
@@ -42,7 +42,6 @@ from .schemas import (
     SubscriptionChangeSeats,
     SubscriptionChangeUnits,
     SubscriptionChargePreview,
-    SubscriptionCreate,
     SubscriptionCreateV2027_01,
     SubscriptionID,
     SubscriptionMeterChargePreview,
@@ -368,7 +367,7 @@ async def preview_change(
     openapi_extra=open_world(),
 )
 async def create(
-    subscription_create: SubscriptionCreate,
+    subscription_create: legacy_schemas.SubscriptionCreate,
     auth_subject: auth.SubscriptionsWrite,
     session: AsyncSession = Depends(get_db_session),
 ) -> Subscription:

@@ -224,6 +224,19 @@ export const usePublishCatalog = () =>
     },
   })
 
+export const useCatalogMigration = (id: string | null) =>
+  useQuery({
+    queryKey: ['catalogs', 'migrations', { id }],
+    queryFn: () =>
+      unwrap(
+        api.GET('/v1/catalogs/migrations/{id}', {
+          params: { path: { id: id ?? '' } },
+        }),
+      ),
+    retry: defaultRetry,
+    enabled: !!id,
+  })
+
 export const useLatestCatalogMigration = (organizationId: string) =>
   useQuery({
     queryKey: ['catalogs', 'migrations', 'latest', { organizationId }],

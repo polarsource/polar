@@ -10,11 +10,15 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function Page(props: {
   params: Promise<{ organization: string }>
+  searchParams: Promise<{ migration?: string }>
 }) {
   const params = await props.params
+  const { migration } = await props.searchParams
   const organization = await getOrganizationBySlugOrNotFound(
     params.organization,
   )
 
-  return <MigrationsPage organization={organization} />
+  return (
+    <MigrationsPage organization={organization} linkedMigrationId={migration} />
+  )
 }

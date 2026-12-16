@@ -1975,6 +1975,7 @@ class SubscriptionService:
                 subscription=subscription,
                 catalog_migration=catalog_migration,
             )
+            await customer_meter_repository.activate(live_meter.id, [customer.id])
             moved = True
         return moved
 

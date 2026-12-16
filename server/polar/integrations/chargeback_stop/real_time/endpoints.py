@@ -18,6 +18,7 @@ from .schemas import (
     OrderLookupReply,
     RealTimeRequest,
 )
+from .service import AlertAmountUnknown
 from .service import chargeback_stop_real_time as real_time_service
 
 log: Logger = structlog.get_logger()
@@ -60,7 +61,7 @@ async def real_time(
     try:
         async with asyncio.timeout(DECISION_TIMEOUT_SECONDS):
             decision = await real_time_service.decide_alert(session, data)
-    except (TimeoutError, stripe_lib.StripeError) as e:
+    except (TimeoutError, stripe_lib.StripeError, AlertAmountUnknown) as e:
         log.warning(
             "ChargebackStop alert decision failed",
             request_id=event.id,

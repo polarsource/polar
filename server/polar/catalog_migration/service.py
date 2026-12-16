@@ -8,7 +8,6 @@ from polar.auth.models import Agent, AuthSubject, User
 from polar.auth.permission import OrganizationPermission
 from polar.authz.service import get_accessible_org_ids
 from polar.catalog.repository import CatalogRepository
-from polar.catalog.service import assert_reducer_billing
 from polar.customer.repository import CustomerRepository
 from polar.customer_meter.repository import CustomerMeterRepository
 from polar.enums import SubscriptionProrationBehavior
@@ -71,7 +70,6 @@ class CatalogMigrationService:
             raise NotPermitted(
                 "Catalog versioning isn't enabled for this organization."
             )
-        assert_reducer_billing(organization)
         if migration_create.dry_run:
             return await self.preview(
                 session, organization, customer_ids=migration_create.customer_ids

@@ -4,11 +4,78 @@ from collections.abc import AsyncGenerator
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
+import jwt
 import pytest
+from httpx2 import AsyncClient
 from pytest_mock import MockerFixture
 
+from polar.auth.models import AuthSubject
+from polar.auth.scope import Scope
 from polar.cli.listener import LISTENER_KEY_PREFIX, has_active_listener
+from polar.models import OAuth2Token, PersonalAccessToken, User
+from polar.oauth2.constants import CLI_CLIENT_IDS
 from polar.redis import Redis
+from tests.fixtures.auth import AuthSubjectFixture
+
+
+@pytest.mark.anyio
+class TestCLIIdentityToken:
+    async def test_anonymous(self, client: AsyncClient) -> None:
+        assert (await client.post("/v1/cli/identity-token")).status_code == 401
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_organization(self, client: AsyncClient) -> None:
+        assert (await client.post("/v1/cli/identity-token")).status_code == 401
+
+    @pytest.mark.auth
+    async def test_non_cli_credentials(
+        self,
+        client: AsyncClient,
+        auth_subject: AuthSubject[User],
+        other_cli_issuer: str,
+    ) -> None:
+        for session in (
+            auth_subject.session,
+            PersonalAccessToken(),
+            OAuth2Token(client_id="unrelated"),
+            OAuth2Token(client_id=CLI_CLIENT_IDS[other_cli_issuer]),
+        ):
+            auth_subject.session = session
+            assert (await client.post("/v1/cli/identity-token")).status_code == 403
+
+    @pytest.mark.auth(AuthSubjectFixture(scopes={Scope.user_read}))
+    async def test_missing_scope(self, client: AsyncClient, cli_user: User) -> None:
+        response = await client.post("/v1/cli/identity-token")
+        assert response.status_code == 403
+        assert response.json()["error"] == "insufficient_scope"
+
+    @pytest.mark.auth(AuthSubjectFixture(scopes={Scope.identity_tokens_write}))
+    async def test_published_keys(
+        self, client: AsyncClient, cli_user: User, cli_issuer: str
+    ) -> None:
+        response = await client.get(f"{cli_issuer}/.well-known/jwks.json")
+        keys = jwt.PyJWKSet.from_dict(response.json())
+        ids = set()
+        for _ in range(2):
+            response = await client.post("/v1/cli/identity-token")
+            assert response.status_code == 200
+            assert response.headers["cache-control"] == "no-store"
+            body = response.json()
+            assert body["expires_in"] == 300
+            token = body["id_token"]
+            key = keys[jwt.get_unverified_header(token)["kid"]]
+            claims = jwt.decode(token, key, issuer=cli_issuer, audience=cli_issuer)
+            assert claims == {
+                "iss": cli_issuer,
+                "aud": cli_issuer,
+                "sub": str(cli_user.id),
+                "type": "user_identity_assertion",
+                "iat": claims["iat"],
+                "exp": claims["iat"] + 300,
+                "jti": claims["jti"],
+            }
+            ids.add(claims["jti"])
+        assert len(ids) == 2
 
 
 @pytest.fixture

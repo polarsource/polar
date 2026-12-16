@@ -6,6 +6,7 @@ from urllib.parse import parse_qs, urlparse
 
 import jwt
 import pytest
+from authlib.oauth2.rfc7636 import create_s256_code_challenge
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from httpx2 import AsyncClient
@@ -13,7 +14,14 @@ from pytest_mock import MockerFixture
 from sqlalchemy import select
 
 from polar.auth.models import AuthSubject
-from polar.auth.scope import UNCLAIMED_AGENT_SCOPES, Scope
+from polar.auth.scope import (
+    CLAIMED_AGENT_SCOPES,
+    DEFAULT_CLIENT_SCOPES,
+    SCOPES_SUPPORTED,
+    UNCLAIMED_AGENT_SCOPES,
+    Scope,
+    scope_to_set,
+)
 from polar.auth.service import USER_SESSION_TOKEN_PREFIX
 from polar.config import settings
 from polar.kit.crypto import generate_token_hash_pair, get_token_hash
@@ -37,8 +45,10 @@ from polar.models import (
 from polar.models.user_organization import OrganizationRole
 from polar.models.user_session_organization import UserSessionOrganization
 from polar.oauth2.authorization_server import AuthorizationServer
+from polar.oauth2.constants import CLI_CLIENT_IDS
 from polar.oauth2.service.oauth2_grant import oauth2_grant as oauth2_grant_service
 from polar.oauth2.sub_type import SubType
+from polar.organization_access_token.schemas import AvailableScope
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_agent
@@ -293,6 +303,19 @@ class TestOAuth2Register:
         assert Scope.catalogs_read in scopes
         assert Scope.catalogs_write not in scopes
 
+    async def test_identity_token_scope_rejected(self, client: AsyncClient) -> None:
+        response = await client.post(
+            "/v1/oauth2/register",
+            json={
+                "client_name": "Test Client",
+                "redirect_uris": ["https://example.com/callback"],
+                "scope": "openid identity_tokens:write",
+            },
+        )
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "invalid_client_metadata"
+
     @pytest.mark.parametrize("algorithm", ["ES256", "PS256"])
     async def test_unavailable_id_token_algorithm(
         self, client: AsyncClient, algorithm: str
@@ -498,6 +521,23 @@ class TestOAuth2ConfigureGet:
 
 @pytest.mark.anyio
 class TestOAuth2ConfigurePut:
+    @pytest.mark.auth
+    async def test_identity_token_scope_rejected(
+        self, client: AsyncClient, oauth2_client: OAuth2Client
+    ) -> None:
+        response = await client.put(
+            f"/v1/oauth2/register/{oauth2_client.client_id}",
+            json={
+                "client_id": oauth2_client.client_id,
+                "client_name": "Test Client",
+                "redirect_uris": ["https://example.com/callback"],
+                "scope": "openid identity_tokens:write",
+            },
+        )
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "invalid_client_metadata"
+
     async def test_token_valid(
         self, client: AsyncClient, oauth2_client: OAuth2Client
     ) -> None:
@@ -603,8 +643,84 @@ class TestOAuth2ConfigureDelete:
         assert other_token.refresh_token_revoked_at == 0
 
 
+def test_identity_token_scope_is_reserved() -> None:
+    scope = Scope.identity_tokens_write
+    assert scope_to_set("identity_tokens:write") == {scope}
+    assert scope not in DEFAULT_CLIENT_SCOPES
+    assert scope not in CLAIMED_AGENT_SCOPES
+    assert scope not in SCOPES_SUPPORTED
+    assert scope.value not in AvailableScope
+
+
 @pytest.mark.anyio
 class TestOAuth2Authorize:
+    @pytest.mark.auth
+    @pytest.mark.parametrize(
+        "client_scope", ["user:read", "user:read identity_tokens:write"]
+    )
+    async def test_cli_identity_token_scope(
+        self,
+        client: AsyncClient,
+        cli_issuer: str,
+        save_fixture: SaveFixture,
+        client_scope: str,
+    ) -> None:
+        client_id = CLI_CLIENT_IDS[cli_issuer]
+        oauth_client = OAuth2Client(client_id=client_id)
+        redirect_uri = "http://127.0.0.1:3333/oauth/callback"
+        oauth_client.set_client_metadata(
+            {
+                "redirect_uris": [redirect_uri],
+                "token_endpoint_auth_method": "none",
+                "grant_types": ["authorization_code", "refresh_token"],
+                "response_types": ["code"],
+                "scope": client_scope,
+            }
+        )
+        await save_fixture(oauth_client)
+        verifier = "A" * 43
+        response = await client.post(
+            "/v1/oauth2/consent",
+            params={
+                "client_id": client_id,
+                "redirect_uri": redirect_uri,
+                "response_type": "code",
+                "scope": "user:read identity_tokens:write",
+                "code_challenge": create_s256_code_challenge(verifier),
+                "code_challenge_method": "S256",
+            },
+            data={"action": "allow"},
+        )
+        query = parse_qs(urlparse(response.headers["location"]).query)
+        response = await client.post(
+            "/v1/oauth2/token",
+            data={
+                "grant_type": "authorization_code",
+                "code": query["code"][0],
+                "client_id": client_id,
+                "code_verifier": verifier,
+                "redirect_uri": redirect_uri,
+            },
+        )
+        assert response.json()["scope"] == client_scope
+        refresh = {
+            "client_id": client_id,
+            "grant_type": "refresh_token",
+            "refresh_token": response.json()["refresh_token"],
+        }
+        response = await client.post("/v1/oauth2/token", data=refresh)
+        assert response.json()["scope"] == client_scope
+        refresh["refresh_token"] = response.json()["refresh_token"]
+        response = await client.post(
+            "/v1/oauth2/token", data={**refresh, "scope": "user:read"}
+        )
+        assert response.json()["scope"] == "user:read"
+        refresh["refresh_token"] = response.json()["refresh_token"]
+        response = await client.post(
+            "/v1/oauth2/token", data={**refresh, "scope": "identity_tokens:write"}
+        )
+        assert response.json()["error"] == "invalid_scope"
+
     async def test_unauthenticated(
         self, client: AsyncClient, oauth2_client: OAuth2Client
     ) -> None:
@@ -3273,8 +3389,8 @@ class TestOAuth2Revoke:
             },
         )
 
-        assert response.status_code == 401
-        assert response.json()["error"] == "invalid_client"
+        assert response.status_code == 400
+        assert response.json()["error"] == "invalid_grant"
         saved_token = sync_session.get(OAuth2Token, token.id)
         assert saved_token is not None
         assert saved_token.access_token_revoked_at == 0
@@ -3302,6 +3418,65 @@ class TestOAuth2Revoke:
 
         assert response.status_code == 401
         assert response.json()["error"] == "invalid_client"
+
+    async def test_public_client_token_with_client_id(
+        self,
+        save_fixture: SaveFixture,
+        sync_session: Session,
+        client: AsyncClient,
+        user: User,
+        public_oauth2_client: OAuth2Client,
+    ) -> None:
+        token = await create_oauth2_token(
+            save_fixture,
+            client=public_oauth2_client,
+            access_token="polar_at_u_123",
+            refresh_token="polar_rt_u_123",
+            scopes=["openid"],
+            user=user,
+        )
+
+        response = await client.post(
+            "/v1/oauth2/revoke",
+            data={
+                "client_id": public_oauth2_client.client_id,
+                "token": "polar_rt_u_123",
+            },
+        )
+
+        assert response.status_code == 200
+        saved_token = sync_session.get(OAuth2Token, token.id)
+        assert saved_token is not None
+        assert saved_token.access_token_revoked_at > 0
+        assert saved_token.refresh_token_revoked_at > 0
+
+    async def test_confidential_client_token_with_client_id_only(
+        self,
+        save_fixture: SaveFixture,
+        sync_session: Session,
+        client: AsyncClient,
+        user: User,
+        oauth2_client: OAuth2Client,
+    ) -> None:
+        token = await create_oauth2_token(
+            save_fixture,
+            client=oauth2_client,
+            access_token="polar_at_u_123",
+            refresh_token=None,
+            scopes=["openid"],
+            user=user,
+        )
+
+        response = await client.post(
+            "/v1/oauth2/revoke",
+            data={"client_id": oauth2_client.client_id, "token": "polar_at_u_123"},
+        )
+
+        assert response.status_code == 401
+        assert response.json()["error"] == "invalid_client"
+        saved_token = sync_session.get(OAuth2Token, token.id)
+        assert saved_token is not None
+        assert saved_token.access_token_revoked_at == 0
 
     @pytest.mark.parametrize(
         ("token", "status_code"),

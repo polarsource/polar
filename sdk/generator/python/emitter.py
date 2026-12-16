@@ -203,6 +203,7 @@ class PythonEmitter(EmitterBase):
             ("tests", "benchmarks", "test_seal_confirmed.py"),
             ("tests", "benchmarks", "test_unique.py"),
             ("tests", "benchmarks", "test_benefit.py"),
+            ("tests", "benchmarks", "test_webhook.py"),
             (".python-version",),
             ("justfile",),
             ("LICENSE",),

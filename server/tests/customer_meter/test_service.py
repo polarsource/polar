@@ -7,6 +7,7 @@ from pytest_mock import MockerFixture
 from redis import RedisError
 
 from polar.auth.models import AuthSubject
+from polar.benefit.strategies.meter_credit.service import BenefitMeterCreditService
 from polar.config import settings
 from polar.customer.service import customer as customer_service
 from polar.customer_meter.repository import CustomerMeterRepository
@@ -32,6 +33,7 @@ from polar.models import (
     User,
     UserOrganization,
 )
+from polar.models.benefit import BenefitType
 from polar.models.event import EventSource
 from polar.postgres import AsyncSession
 from polar.redis import Redis
@@ -40,6 +42,7 @@ from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     METER_TEST_EVENT,
     create_active_subscription,
+    create_benefit,
     create_customer,
     create_event,
     create_meter,
@@ -684,7 +687,7 @@ class TestUpdateCustomerMeter:
         assert customer_meter.credited_units == Decimal("1876.5")
         assert customer_meter.balance == Decimal("1876.5")
 
-    async def test_non_negative_running_sum_behavior(
+    async def test_clamped_revoke_preserves_subsequent_credits(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
@@ -692,46 +695,32 @@ class TestUpdateCustomerMeter:
         customer: Customer,
         meter: Meter,
     ) -> None:
-        timestamp = utc_now()
-        # Credits sequence: [100, -150, 50] should yield 50 (not -100)
-        # The running sum goes: 100 -> max(0, 100-150)=0 -> 0+50=50
-        await create_event(
+        first_benefit = await create_benefit(
             save_fixture,
-            timestamp=timestamp + timedelta(seconds=1),
             organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={"units": 100, "meter_id": str(meter.id)},
+            type=BenefitType.meter_credit,
+            properties={"meter_id": str(meter.id), "units": 100, "rollover": False},
         )
-        await create_event(
+        second_benefit = await create_benefit(
             save_fixture,
-            timestamp=timestamp + timedelta(seconds=2),
             organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={"units": -150, "meter_id": str(meter.id)},
+            type=BenefitType.meter_credit,
+            properties={"meter_id": str(meter.id), "units": 50, "rollover": False},
         )
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=3),
-            organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={"units": 50, "meter_id": str(meter.id)},
-        )
+        benefit_service = BenefitMeterCreditService(session, redis)
+        grant_properties = await benefit_service.grant(first_benefit, customer, {})
+        await benefit_service.revoke(first_benefit, customer, grant_properties)
+        await benefit_service.revoke(first_benefit, customer, grant_properties)
+        await benefit_service.grant(second_benefit, customer, {})
 
-        customer_meter, updated = await customer_meter_service.update_customer_meter(
-            session, redis, customer, meter
-        )
+        customer_meter = await CustomerMeterRepository.from_session(
+            session
+        ).get_by_customer_and_meter(customer.id, meter.id)
 
         assert customer_meter is not None
         assert customer_meter.consumed_units == Decimal(0)
         assert customer_meter.credited_units == Decimal(50)
         assert customer_meter.balance == Decimal(50)
-        assert updated is True
 
     async def test_zero_token_events_counted(
         self,
@@ -1343,43 +1332,31 @@ class TestGetRolloverUnits:
         # Only the 50 for our meter should be counted
         assert rollover_units == 50
 
-    async def test_non_negative_running_sum_with_negative_credits(
+    async def test_clamped_revoke_preserves_subsequent_rollover_credits(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
+        redis: Redis,
         customer: Customer,
         meter: Meter,
     ) -> None:
-        timestamp = utc_now()
-        # Credits sequence: [100, -150, 50] should yield 50 (not -100)
-        # The running sum goes: 100 -> max(0, 100-150)=0 -> 0+50=50
-        await create_event(
+        first_benefit = await create_benefit(
             save_fixture,
-            timestamp=timestamp + timedelta(seconds=1),
             organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={"units": 100, "meter_id": str(meter.id), "rollover": True},
+            type=BenefitType.meter_credit,
+            properties={"meter_id": str(meter.id), "units": 100, "rollover": True},
         )
-        await create_event(
+        second_benefit = await create_benefit(
             save_fixture,
-            timestamp=timestamp + timedelta(seconds=2),
             organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={"units": -150, "meter_id": str(meter.id), "rollover": True},
+            type=BenefitType.meter_credit,
+            properties={"meter_id": str(meter.id), "units": 50, "rollover": True},
         )
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=3),
-            organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={"units": 50, "meter_id": str(meter.id), "rollover": True},
-        )
+        benefit_service = BenefitMeterCreditService(session, redis)
+        grant_properties = await benefit_service.grant(first_benefit, customer, {})
+        await benefit_service.revoke(first_benefit, customer, grant_properties)
+        await benefit_service.revoke(first_benefit, customer, grant_properties)
+        await benefit_service.grant(second_benefit, customer, {})
 
         rollover_units = await customer_meter_service.get_rollover_units(
             session, customer, meter

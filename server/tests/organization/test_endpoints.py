@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock
 
 import pytest
@@ -2065,6 +2065,74 @@ class TestUpdateSlug:
         )
         assert response.status_code == 403
 
+    @pytest.mark.auth
+    async def test_second_change_after_the_interval(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        user_organization: UserOrganization,
+    ) -> None:
+        await create_order(save_fixture, customer=customer)
+        changed_at = (datetime.now(UTC) - timedelta(days=181)).isoformat()
+        organization.slug_history = [{"slug": "old-slug", "changed_at": changed_at}]
+        await save_fixture(organization)
+
+        response = await client.patch(
+            f"/v1/organizations/{organization.id}/slug", json={"slug": "new-slug"}
+        )
+        assert response.status_code == 200
+
+
+@pytest.mark.anyio
+class TestGetSlugState:
+    @pytest.mark.auth
+    async def test_change_without_orders(
+        self,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        old_slug = organization.slug
+        await client.patch(
+            f"/v1/organizations/{organization.id}/slug", json={"slug": "new-slug"}
+        )
+
+        response = await client.get(f"/v1/organizations/{organization.id}/slug")
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["slug"] == "new-slug"
+        assert json["editable"] is True
+        [change] = json["history"]
+        assert change["slug"] == old_slug
+        assert change["released_at"] == change["changed_at"]
+
+    @pytest.mark.auth
+    async def test_change_after_an_order(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        user_organization: UserOrganization,
+    ) -> None:
+        await create_order(save_fixture, customer=customer)
+        old_slug = organization.slug
+        await client.patch(
+            f"/v1/organizations/{organization.id}/slug", json={"slug": "new-slug"}
+        )
+
+        response = await client.get(f"/v1/organizations/{organization.id}/slug")
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["editable"] is False
+        [change] = json["history"]
+        assert change["slug"] == old_slug
+        assert change["released_at"] is None
+
 
 @pytest.mark.anyio
 class TestDeleteOrganization:
@@ -2336,7 +2404,8 @@ class TestGetReview:
 class TestCheckSlugAvailability:
     async def test_anonymous(self, client: AsyncClient) -> None:
         response = await client.post(
-            "/v1/organizations/check-slug", json={"slug": "available-slug"}
+            "/v1/organizations/check-slug",
+            json={"slug": "available-slug", "name": "Acme Inc"},
         )
 
         assert response.status_code == 401
@@ -2344,7 +2413,8 @@ class TestCheckSlugAvailability:
     @pytest.mark.auth(AuthSubjectFixture(subject="platform"))
     async def test_platform(self, client: AsyncClient) -> None:
         response = await client.post(
-            "/v1/organizations/check-slug", json={"slug": "available-slug"}
+            "/v1/organizations/check-slug",
+            json={"slug": "available-slug", "name": "Acme Inc"},
         )
 
         assert response.status_code == 401
@@ -2354,11 +2424,33 @@ class TestCheckSlugAvailability:
     )
     async def test_taken(self, client: AsyncClient, organization: Organization) -> None:
         response = await client.post(
-            "/v1/organizations/check-slug", json={"slug": organization.slug}
+            "/v1/organizations/check-slug",
+            json={"slug": organization.slug, "name": "Acme Inc"},
         )
 
         assert response.status_code == 200
-        assert response.json() == {"available": False}
+        json = response.json()
+        assert json["available"] is False
+        assert json["preview"] is not None
+
+    @pytest.mark.auth
+    async def test_preview(self, client: AsyncClient) -> None:
+        response = await client.post(
+            "/v1/organizations/check-slug",
+            json={"slug": "a-very-long-organization-slug", "name": "Acme Inc"},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["preview"] == {
+            "customer_portal_url": f"{settings.FRONTEND_BASE_URL.rstrip('/')}"
+            "/a-very-long-organization-slug/portal",
+            "statement_descriptor": "POLAR* A-VERY-LONG-ORG",
+            "invoice_prefix": "A-VERY-LONG-ORGANIZATION-SLUG",
+            "invoice_sender_name": f"Acme Inc via {settings.INVOICES_NAME}",
+            "email_sender_name": f"Acme Inc (via {settings.EMAIL_FROM_NAME})",
+            "email_sender_address": "a-very-long-organization-slug"
+            f"@{settings.EMAIL_FROM_DOMAIN}",
+        }
 
     @pytest.mark.auth
     @pytest.mark.parametrize(
@@ -2376,11 +2468,11 @@ class TestCheckSlugAvailability:
         self, client: AsyncClient, slug: str, available: bool
     ) -> None:
         response = await client.post(
-            "/v1/organizations/check-slug", json={"slug": slug}
+            "/v1/organizations/check-slug", json={"slug": slug, "name": "Acme Inc"}
         )
 
         assert response.status_code == 200
-        assert response.json() == {"available": available}
+        assert response.json()["available"] is available
 
 
 @pytest.mark.anyio

@@ -22,10 +22,12 @@ from polar.federation_policy.repository import (
     get_matching_organization_policies,
     get_matching_platform_policies,
 )
+from polar.kit import jwt as polar_jwt
 from polar.kit.http import TLS13_CONTEXT, SSRFBlockedError, SSRFSafeTransport
 from polar.models import FederationPolicy, Organization, Platform
 from polar.oauth2.constants import (
     ACCESS_TOKEN_TYPE,
+    CLI_CLIENT_IDS,
     ID_TOKEN_TYPE,
     TOKEN_EXCHANGE_EXPIRES_IN,
     TOKEN_EXCHANGE_GRANT_TYPE,
@@ -243,6 +245,22 @@ class TokenExchangeGrant(BaseGrant, TokenEndpointMixin):
         self, subject_token: str, policy: FederationPolicy
     ) -> tuple[str, dict[str, Any]]:
         try:
+            if policy.issuer == settings.BASE_URL:
+                claims = polar_jwt.decode_sync(
+                    token=subject_token,
+                    type="user_identity_assertion",
+                    issuer=settings.BASE_URL,
+                    audience=settings.BASE_URL,
+                    require=["exp", "iat", "sub", "jti"],
+                )
+                if claims["aud"] != settings.BASE_URL or not claims["jti"]:
+                    raise ValueError("Invalid CLI identity token")
+                return claims["jti"], claims
+            if policy.issuer in CLI_CLIENT_IDS:
+                raise ValueError(
+                    "Cannot exchange assertions from another Polar environment"
+                )
+
             kid = jwt.get_unverified_header(subject_token)["kid"]
             key = _get_signing_key(policy.issuer, kid)
             claims = jwt.decode(

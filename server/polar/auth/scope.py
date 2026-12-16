@@ -14,6 +14,7 @@ class Scope(StrEnum):
     email = "email"
     user_read = "user:read"
     user_write = "user:write"
+    identity_tokens_write = "identity_tokens:write"
 
     organizations_read = "organizations:read"
     organizations_write = "organizations:write"
@@ -186,6 +187,7 @@ SCOPES_SUPPORTED = [
     for s in Scope
     if s
     not in {
+        Scope.identity_tokens_write,
         Scope.organization_access_tokens_read,
         Scope.organization_access_tokens_write,
     }
@@ -204,6 +206,7 @@ SCOPES_SUPPORTED_DISPLAY_NAMES: dict[Scope, str] = {
     Scope.email: "Read your email address",
     Scope.user_read: "Read your user account",
     Scope.user_write: "Manage your user account",
+    Scope.identity_tokens_write: "Issue short-lived CLI identity tokens",
     Scope.organizations_read: "Read your organizations",
     Scope.organizations_write: "Create or modify organizations",
     Scope.custom_fields_read: "Read custom fields",

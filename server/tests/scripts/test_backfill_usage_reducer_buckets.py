@@ -135,7 +135,6 @@ class TestBackfillBuckets:
                 save_fixture,
                 organization=organization,
                 customer=customer,
-                meter=meter if name == "TEST_EVENT" else None,
                 name=name,
                 timestamp=timestamp,
                 ingested_at=ingested_at or timestamp,

@@ -4,14 +4,24 @@ from collections.abc import AsyncGenerator
 from typing import Any
 
 import structlog
-from fastapi import Depends, Request
+from fastapi import Depends, Request, Response
 from sse_starlette.sse import EventSourceResponse
 from standardwebhooks.webhooks import Webhook as StandardWebhook
 
 from polar.cli import auth
 from polar.cli.listener import mark_active, mark_inactive
-from polar.cli.schemas import TriggerEvent, TriggerRequest, TriggerResponse
-from polar.cli.service import NoActiveListener, list_trigger_events, trigger_event
+from polar.cli.schemas import (
+    CLIIdentityToken,
+    TriggerEvent,
+    TriggerRequest,
+    TriggerResponse,
+)
+from polar.cli.service import (
+    NoActiveListener,
+    create_identity_token,
+    list_trigger_events,
+    trigger_event,
+)
 from polar.eventstream.endpoints import subscribe
 from polar.eventstream.service import Receivers
 from polar.exceptions import ResourceNotFound
@@ -26,6 +36,12 @@ from polar.routing import APIRouter
 log = structlog.get_logger()
 
 router = APIRouter(prefix="/cli", tags=["cli_router", APITag.private])
+
+
+@router.post("/identity-token")
+async def identity_token(user: auth.CLIUser, response: Response) -> CLIIdentityToken:
+    response.headers["Cache-Control"] = "no-store"
+    return await create_identity_token(user.id)
 
 
 async def transform_webhook_events(

@@ -23,8 +23,8 @@ from polar.catalog.repository import (
     CatalogProductRepository,
     CatalogRepository,
 )
-from polar.catalog.service import CatalogReducerBillingRequired, compute_version_hash
 from polar.catalog.service import catalog as catalog_service
+from polar.catalog.service import compute_version_hash
 from polar.custom_field.repository import CustomFieldRepository
 from polar.declarative_config.schemas import (
     Config,
@@ -483,27 +483,6 @@ class TestInit:
         )
 
         assert organization.is_config_as_code_enabled
-
-    async def test_refuses_organizations_without_reducer_billing(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        auth_subject: AuthSubject[Organization],
-        organization: Organization,
-    ) -> None:
-        organization.feature_settings = {
-            **organization.feature_settings,
-            "reducer_billing_enabled": False,
-        }
-        await save_fixture(organization)
-
-        with pytest.raises(CatalogReducerBillingRequired):
-            await declarative_config_service.init(
-                session, auth_subject, ConfigInit.model_validate({})
-            )
-
-        assert not organization.is_config_as_code_enabled
-        assert not organization.is_reducer_billing_enabled
 
     async def test_archived_products_in_use_become_deprecated(
         self,
@@ -1013,36 +992,6 @@ class TestApply:
         )
 
     @pytest.mark.usefixtures("config_as_code_enabled")
-    async def test_publish_without_reducer_billing(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        auth_subject: AuthSubject[Organization],
-        organization: Organization,
-    ) -> None:
-        organization.feature_settings = {
-            **organization.feature_settings,
-            "reducer_billing_enabled": False,
-        }
-        await save_fixture(organization)
-
-        with pytest.raises(CatalogReducerBillingRequired):
-            await declarative_config_service.apply(
-                session,
-                redis,
-                auth_subject,
-                Config.model_validate({"meters": [TOOL_CALLS_METER]}),
-            )
-
-        assert (
-            await MeterRepository.from_session(session).get_all_by_external_ids(
-                organization.id, ["sdk-tool-calls"]
-            )
-            == []
-        )
-
-    @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_create(
         self,
         mocker: MockerFixture,
@@ -1069,7 +1018,6 @@ class TestApply:
         assert meter.custom_label == "call"
         assert enqueue_job_mock.call_args_list == [
             mocker.call("reducer.invalidate_cache", organization.id),
-            mocker.call("meter.backfill_events", meter.id),
         ]
 
     @pytest.mark.usefixtures("config_as_code_enabled")
@@ -7147,9 +7095,7 @@ class TestCatalogDrafts:
 
         await session.refresh(live_meter)
         assert (live_meter.is_current, drafted.is_current) == (False, True)
-        assert mocker.call("meter.backfill_events", drafted.id) in (
-            enqueue_job_mock.call_args_list
-        )
+        enqueue_job_mock.assert_any_call("reducer.invalidate_cache", organization.id)
 
     async def test_discarded_draft_keeps_live_meters(
         self,

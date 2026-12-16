@@ -142,6 +142,7 @@ from .schemas import (
     OrganizationRoleDefinition,
     OrganizationSlugAvailability,
     OrganizationSlugCheck,
+    OrganizationSlugState,
     OrganizationSlugUpdate,
     OrganizationUpdate,
     OrganizationValidateWebsiteRequest,
@@ -279,13 +280,28 @@ async def set_payout_account(
     )
 
 
+@router.get(
+    "/{id}/slug",
+    summary="Get Organization Slug State",
+    response_model=OrganizationSlugState,
+    responses={404: OrganizationNotFound},
+    tags=[APITag.private],
+)
+async def get_slug_state(
+    authz: AuthorizeOrgManageUserRead,
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> OrganizationSlugState:
+    """Get an organization's slug, its previous slugs and whether it can change it."""
+    return await organization_service.get_slug_state(session, authz.organization)
+
+
 @router.patch(
     "/{id}/slug",
     summary="Update Organization Slug",
     response_model=OrganizationSchema,
     responses={
         403: {
-            "description": "The organization already used its self-serve change.",
+            "description": "The organization changed its slug in the last 180 days.",
             "model": SlugChangeLimitReached.schema(),
         },
         404: OrganizationNotFound,
@@ -480,7 +496,9 @@ async def check_slug(
     session: AsyncReadSession = Depends(get_db_read_session),
 ) -> OrganizationSlugAvailability:
     """Check whether a slug is valid and available for a new organization."""
-    return await organization_service.check_slug_availability(session, body.slug)
+    return await organization_service.check_slug_availability(
+        session, body.slug, body.name
+    )
 
 
 @router.patch(

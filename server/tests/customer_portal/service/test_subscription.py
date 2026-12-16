@@ -25,16 +25,20 @@ from polar.customer_portal.service.subscription import (
 from polar.customer_portal.service.subscription import (
     customer_subscription as customer_subscription_service,
 )
-from polar.enums import SubscriptionProrationBehavior
+from polar.enums import SubscriptionProrationBehavior, SubscriptionRecurringInterval
 from polar.exceptions import PolarRequestValidationError
 from polar.kit.pagination import PaginationParams
+from polar.kit.utils import utc_now
 from polar.models import (
+    Catalog,
+    CatalogMigration,
     Customer,
     Organization,
     Product,
     ProductPriceFixed,
     Subscription,
 )
+from polar.models.catalog import CatalogStatus
 from polar.models.payment_method import SHARED_PAYMENT_TOKEN_TYPE
 from polar.models.subscription import CustomerCancellationReason, SubscriptionStatus
 from polar.notifications.notification import NotificationType
@@ -541,6 +545,62 @@ class TestClearPendingUpdate:
         await save_fixture(updated)
 
         assert updated.pending_update is None
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="customer"))
+    async def test_clear_pending_catalog_migration(
+        self,
+        auth_subject: AuthSubject[Customer],
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        previous_version = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            external_id="pro",
+            is_current=False,
+        )
+        current_version = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            external_id="pro",
+        )
+        subscription = await create_active_subscription(
+            save_fixture,
+            product=previous_version,
+            customer=customer,
+        )
+        catalog = Catalog(
+            organization=organization,
+            version_hash="b" * 64,
+            status=CatalogStatus.live,
+            published_at=utc_now(),
+        )
+        await save_fixture(catalog)
+        migration = CatalogMigration(organization=organization, catalog=catalog)
+        await save_fixture(migration)
+        subscription_update, _ = generate_subscription_update(
+            subscription,
+            SubscriptionProrationBehavior.next_period,
+            product=current_version,
+        )
+        subscription_update.catalog_migration_id = migration.id
+        await save_fixture(subscription_update)
+        subscription.pending_update = subscription_update
+        await save_fixture(subscription)
+
+        with pytest.raises(PolarRequestValidationError) as exc_info:
+            await customer_subscription_service.update(
+                session,
+                subscription,
+                updates=CustomerSubscriptionUpdateClear(pending_update=None),
+            )
+
+        assert exc_info.value.errors()[0]["loc"] == ("body", "pending_update")
+        assert subscription.pending_update is subscription_update
 
     @pytest.mark.auth(AuthSubjectFixture(subject="customer"))
     async def test_clear_pending_update_no_pending(

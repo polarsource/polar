@@ -2614,7 +2614,13 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    get?: never
+    /**
+     * Get Organization Slug State
+     * @description Get an organization's slug, its previous slugs and whether it can change it.
+     *
+     *     **Scopes**: `organizations:read` `organizations:write`
+     */
+    get: operations['organizations:get_slug_state']
     put?: never
     post?: never
     delete?: never
@@ -6408,6 +6414,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/cli/identity-token': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Identity Token
+     * @description **Scopes**: `identity_tokens:write`
+     */
+    post: operations['cli_router:identity_token']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/cli/listen/{id}': {
     parameters: {
       query?: never
@@ -6943,9 +6969,6 @@ export interface paths {
      *     Enabling also requires `benefits:read` and `products:read`, to check that
      *     config can manage every benefit and product. Organizations that allow
      *     multiple subscriptions per customer can't enable it.
-     *
-     *     The organization has to be on the new usage billing, which settles
-     *     customers moved between catalog versions. Support switches it.
      *
      *     The products and benefits that have an `external_id` are published as the
      *     first catalog, unless one is already live. Disabling reverts to it.
@@ -9535,6 +9558,7 @@ export interface components {
        *       "email": "Read your email address",
        *       "user:read": "Read your user account",
        *       "user:write": "Manage your user account",
+       *       "identity_tokens:write": "Issue short-lived CLI identity tokens",
        *       "organizations:read": "Read your organizations",
        *       "organizations:write": "Create or modify organizations",
        *       "custom_fields:read": "Read custom fields",
@@ -9627,6 +9651,7 @@ export interface components {
        *       "email": "Read your email address",
        *       "user:read": "Read your user account",
        *       "user:write": "Manage your user account",
+       *       "identity_tokens:write": "Issue short-lived CLI identity tokens",
        *       "organizations:read": "Read your organizations",
        *       "organizations:write": "Create or modify organizations",
        *       "custom_fields:read": "Read custom fields",
@@ -14662,6 +14687,13 @@ export interface components {
        */
       action: 'allow' | 'deny'
     }
+    /** CLIIdentityToken */
+    CLIIdentityToken: {
+      /** Id Token */
+      id_token: string
+      /** Expires In */
+      expires_in: number
+    }
     /** CallbackEndpointError */
     CallbackEndpointError: {
       /**
@@ -15225,17 +15257,6 @@ export interface components {
        * @description Name to publish the draft under. Defaults to the draft's name, or `v{n}` if it has none.
        */
       name?: string | null
-    }
-    /** CatalogReducerBillingRequired */
-    CatalogReducerBillingRequired: {
-      /**
-       * Error
-       * @example CatalogReducerBillingRequired
-       * @constant
-       */
-      error: 'CatalogReducerBillingRequired'
-      /** Detail */
-      detail: string
     }
     /**
      * CatalogStatus
@@ -35625,6 +35646,28 @@ export interface components {
        * @description Whether the slug is available for a new organization.
        */
       available: boolean
+      /** @description Where the slug appears to customers. Null if the slug is invalid. */
+      preview: components['schemas']['OrganizationSlugPreview'] | null
+    }
+    /** OrganizationSlugChange */
+    OrganizationSlugChange: {
+      /**
+       * Slug
+       * @description The slug before the change.
+       */
+      slug: string
+      /**
+       * Changed At
+       * Format: date-time
+       * @description When the slug was changed.
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      changed_at: string
+      /**
+       * Released At
+       * @description When the previous slug became available to other organizations. Null while the organization still reserves it.
+       */
+      released_at: string | null
     }
     /** OrganizationSlugCheck */
     OrganizationSlugCheck: {
@@ -35633,6 +35676,62 @@ export interface components {
        * @description The slug to check availability for.
        */
       slug: string
+      /**
+       * Name
+       * @description The organization name to preview the slug with.
+       */
+      name: string
+    }
+    /** OrganizationSlugPreview */
+    OrganizationSlugPreview: {
+      /**
+       * Customer Portal Url
+       * @description URL of the hosted customer portal.
+       */
+      customer_portal_url: string
+      /**
+       * Statement Descriptor
+       * @description Descriptor shown on customers' card statements.
+       */
+      statement_descriptor: string
+      /**
+       * Invoice Prefix
+       * @description Prefix of customer invoice numbers.
+       */
+      invoice_prefix: string
+      /**
+       * Invoice Sender Name
+       * @description Sender shown on customer invoices and receipts.
+       */
+      invoice_sender_name: string
+      /**
+       * Email Sender Name
+       * @description Sender name of emails to customers.
+       */
+      email_sender_name: string
+      /**
+       * Email Sender Address
+       * @description Address that emails to customers are sent from.
+       */
+      email_sender_address: string
+    }
+    /** OrganizationSlugState */
+    OrganizationSlugState: {
+      /**
+       * Slug
+       * @description The current slug.
+       */
+      slug: string | null
+      /**
+       * Editable
+       * @description Whether the organization can change its slug itself right now.
+       */
+      editable: boolean
+      /**
+       * History
+       * @description Previous slugs, oldest first.
+       */
+      history: components['schemas']['OrganizationSlugChange'][]
     }
     /** OrganizationSlugUpdate */
     OrganizationSlugUpdate: {
@@ -40015,6 +40114,7 @@ export interface components {
       | 'email'
       | 'user:read'
       | 'user:write'
+      | 'identity_tokens:write'
       | 'organizations:read'
       | 'organizations:write'
       | 'custom_fields:read'
@@ -47096,9 +47196,9 @@ export interface components {
        */
       token_type_hint: ('access_token' | 'refresh_token') | null
       /** Client Id */
-      client_id: string
+      client_id?: string
       /** Client Secret */
-      client_secret: string
+      client_secret?: string
     }
     /** IntrospectTokenRequest */
     IntrospectTokenRequest: {
@@ -56160,6 +56260,46 @@ export interface operations {
       }
     }
   }
+  'organizations:get_slug_state': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OrganizationSlugState']
+        }
+      }
+      /** @description Organization not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   'organizations:update_slug': {
     parameters: {
       query?: never
@@ -56184,7 +56324,7 @@ export interface operations {
           'application/json': components['schemas']['Organization']
         }
       }
-      /** @description The organization already used its self-serve change. */
+      /** @description The organization changed its slug in the last 180 days. */
       403: {
         headers: {
           [name: string]: unknown
@@ -68309,6 +68449,26 @@ export interface operations {
       }
     }
   }
+  'cli_router:identity_token': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CLIIdentityToken']
+        }
+      }
+    }
+  }
   'cli_router:listen': {
     parameters: {
       query?: never
@@ -68948,7 +69108,7 @@ export interface operations {
           'application/json': components['schemas']['NotPermitted']
         }
       }
-      /** @description The organization has no live catalog, a migration is already running, or it isn't on the new usage billing. */
+      /** @description The organization has no live catalog, or a migration is already running. */
       409: {
         headers: {
           [name: string]: unknown
@@ -68957,7 +69117,6 @@ export interface operations {
           'application/json':
             | components['schemas']['NoLiveCatalog']
             | components['schemas']['CatalogMigrationRunning']
-            | components['schemas']['CatalogReducerBillingRequired']
         }
       }
       /** @description Validation Error */
@@ -69263,7 +69422,7 @@ export interface operations {
           'application/json': components['schemas']['CatalogNotFound']
         }
       }
-      /** @description The catalog isn't a draft, publishing it would leave an active product without a price in the default currency, it adds a meter with an unsupported aggregation, or the organization isn't on the new usage billing. */
+      /** @description The catalog isn't a draft, publishing it would leave an active product without a price in the default currency, or it adds a meter with an unsupported aggregation. */
       409: {
         headers: {
           [name: string]: unknown
@@ -69273,7 +69432,6 @@ export interface operations {
             | components['schemas']['CatalogNotDraft']
             | components['schemas']['CatalogMissingCurrency']
             | components['schemas']['CatalogUniqueAggregationUnsupported']
-            | components['schemas']['CatalogReducerBillingRequired']
         }
       }
       /** @description Validation Error */
@@ -69389,7 +69547,7 @@ export interface operations {
           'application/json': components['schemas']['NotPermitted']
         }
       }
-      /** @description The organization has benefits or products config can't manage yet, allows multiple subscriptions, a section has more resources than a config holds, it isn't on the new usage billing yet, or another request gave a resource the same external ID. */
+      /** @description The organization has benefits or products config can't manage yet, allows multiple subscriptions, a section has more resources than a config holds, or another request gave a resource the same external ID. */
       409: {
         headers: {
           [name: string]: unknown
@@ -69399,7 +69557,6 @@ export interface operations {
             | components['schemas']['ConfigUnsupportedResources']
             | components['schemas']['ConfigMultipleSubscriptionsNotSupported']
             | components['schemas']['ConfigTooManyResources']
-            | components['schemas']['CatalogReducerBillingRequired']
             | components['schemas']['ConfigMeterConflict']
             | components['schemas']['ConfigBenefitConflict']
             | components['schemas']['ConfigProductConflict']
@@ -80991,6 +81148,7 @@ export const scopeValues: ReadonlyArray<
   'email',
   'user:read',
   'user:write',
+  'identity_tokens:write',
   'organizations:read',
   'organizations:write',
   'custom_fields:read',

@@ -2737,25 +2737,6 @@ class TestListBillingIntervals:
         assert response.status_code == 401
 
     @pytest.mark.auth
-    async def test_reducer_billing_disabled(
-        self,
-        save_fixture: SaveFixture,
-        client: AsyncClient,
-        user_organization: UserOrganization,
-        product: Product,
-        customer: Customer,
-    ) -> None:
-        subscription = await create_active_subscription(
-            save_fixture, product=product, customer=customer
-        )
-
-        response = await client.get(
-            f"/v1/subscriptions/{subscription.id}/billing-intervals"
-        )
-
-        assert response.status_code == 404
-
-    @pytest.mark.auth
     async def test_generations_by_order(
         self,
         save_fixture: SaveFixture,

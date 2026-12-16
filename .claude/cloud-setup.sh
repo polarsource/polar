@@ -18,7 +18,7 @@ PNPM_VERSION=12.25.1
 # The services the session-start hook starts. Keep in sync with docker/compose.infra.yml.
 IMAGES=(
   postgres:18.6-bookworm
-  redis:alpine
+  redis:alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
   bitnamilegacy/minio:2024.5.28
   bitnamilegacy/minio-client:2024.5.24
   tinybirdco/tinybird-local:latest
@@ -142,6 +142,9 @@ warm_repo_caches() {
     uv run --directory "$repo/server" task emails && break
     [ "$attempt" -lt 3 ] || rc=1
   done
+  # Turbo hashes clients/apps/web/.env.local into every build. Without it here, the builds
+  # cached by this install never match the ones in a session, where the hook creates it.
+  "$repo/dev/setup-environment" || rc=1
   pnpm --dir "$repo/clients" install --frozen-lockfile || rc=1
   return $rc
 }

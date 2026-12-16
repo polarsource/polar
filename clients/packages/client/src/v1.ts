@@ -15089,6 +15089,16 @@ export interface components {
        */
       subscriptions_count: number
       /**
+       * Switched Subscriptions Count
+       * @description Subscriptions it scheduled that already switched to the live product version.
+       */
+      switched_subscriptions_count: number
+      /**
+       * Pending Subscriptions Count
+       * @description Subscriptions it scheduled that switch at their next renewal. Subscriptions set to cancel are not counted: they won't switch.
+       */
+      pending_subscriptions_count: number
+      /**
        * Customers Count
        * @description Customers without a subscription whose credits moved so far.
        */
@@ -53859,6 +53869,8 @@ export interface operations {
         started_before?: string | null
         /** @description Filter by customer name, email or external ID, or a subscription or customer ID. */
         query?: string | null
+        /** @description Filter by the catalog migration that scheduled the subscription's product change, whether the change is pending or already applied. */
+        catalog_migration_id?: string | string[] | null
         /** @description Page number, defaults to 1. */
         page?: number
         /** @description Size of a page, defaults to 10. Maximum is 100. */

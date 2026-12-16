@@ -16,6 +16,10 @@ export interface Credential {
   session?: Session
 }
 
+export interface ResolveOptions {
+  savedSessionOnly?: boolean
+}
+
 export interface LogoutResult {
   readonly deleted: ReadonlyArray<PolarEnvironment>
   readonly failed: ReadonlyArray<{
@@ -31,6 +35,7 @@ export class Auth extends Context.Service<
     resolve: (
       environment: PolarEnvironment,
       rejectedToken?: Redacted.Redacted<string>,
+      options?: ResolveOptions,
     ) => Effect.Effect<Credential, AuthError>
     login: (
       environment: PolarEnvironment,
@@ -79,21 +84,25 @@ export class Auth extends Context.Service<
             message: 'Unset POLAR_ACCESS_TOKEN to manage saved sessions.',
           })
       })
-      const saved = (environment: PolarEnvironment) =>
+      const saved = (
+        environment: PolarEnvironment,
+        savedSessionOnly: boolean,
+      ) =>
         Effect.gen(function* () {
           const session = yield* store.read(environment)
           if (!session)
             return yield* new AuthError({
-              message: `Not logged in to ${environment}. Run ${loginCommand(environment)} or set POLAR_ACCESS_TOKEN.`,
+              message: `Not logged in to ${environment}. Run ${loginCommand(environment)}${savedSessionOnly ? '' : ' or set POLAR_ACCESS_TOKEN'}.`,
             })
           return session
         })
       const resolve = (
         environment: PolarEnvironment,
         rejectedToken?: Redacted.Redacted<string>,
+        { savedSessionOnly = false }: ResolveOptions = {},
       ) =>
         Effect.gen(function* () {
-          const token = yield* tokenOverride
+          const token = savedSessionOnly ? undefined : yield* tokenOverride
           if (token !== undefined) {
             if (!token.trim())
               return yield* new AuthError({
@@ -112,7 +121,7 @@ export class Auth extends Context.Service<
           }
           return yield* locks[environment].withPermit(
             Effect.gen(function* () {
-              let session = yield* saved(environment)
+              let session = yield* saved(environment, savedSessionOnly)
               const now = yield* DateTime.nowAsDate
               if (
                 session.expiresAt <= now.getTime() + 30_000 ||

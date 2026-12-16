@@ -57,7 +57,6 @@ variable "backend_config" {
     linear_payout_amount_mismatch_template_id        = optional(string, "")
     merchant_migration_destination_stripe_account_id = optional(string, "")
     stripe_business_profile_id                       = optional(string, "")
-    customer_meter_units_from_reducer                = optional(bool, false)
     tasks_outbox_enabled                             = optional(bool, false)
   })
 }

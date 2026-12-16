@@ -1014,3 +1014,13 @@ class SubscriptionListParams(QuerySchema):
         None,
         description="Filter by customer name, email or external ID, or a subscription or customer ID.",
     )
+    catalog_migration_id: Annotated[
+        MultipleQueryFilter[UUID4] | None, Version(starting_from=V2027_01)
+    ] = Field(
+        None,
+        title="CatalogMigrationID Filter",
+        description=(
+            "Filter by the catalog migration that scheduled the subscription's "
+            "product change, whether the change is pending or already applied."
+        ),
+    )

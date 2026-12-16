@@ -191,38 +191,6 @@ class ReducerService:
             return False
         return await ReducerBucketRepository.from_session(session).has_usage(reducer)
 
-    async def bill(
-        self,
-        session: AsyncSession,
-        customer: Customer,
-        meter_ids: Iterable[UUID],
-        *,
-        order_id: UUID,
-        windows: Sequence[UsageWindow],
-        cutoff: datetime,
-    ) -> dict[UUID, tuple[Decimal, Decimal]]:
-        """Marks the customer's usage in `windows` and its credits since the latest
-        reset as billed by the order, and returns their quantities per meter.
-        Raises on failure: the caller rolls it back."""
-        usage, _ = await self._settle(
-            session,
-            customer,
-            meter_ids,
-            order_id=order_id,
-            windows=windows,
-            cutoff=cutoff,
-        )
-        return {
-            meter_id: (
-                finalize_quantity(
-                    merge_summaries([window.summary for window in meter.windows]),
-                    meter.function,
-                ),
-                meter.credits,
-            )
-            for meter_id, meter in usage.items()
-        }
-
     async def seal_usage(
         self,
         session: AsyncSession,
@@ -232,55 +200,23 @@ class ReducerService:
         windows: Sequence[UsageWindow],
         cutoff: datetime,
     ) -> tuple[dict[UUID, MeterUsage], dict[UUID, list[UUID]]]:
-        """Seals what `bill` would bill and returns it with the ids of its buckets
-        per meter, without marking them as billed: for an order that doesn't exist
-        yet. `mark_as_billed` then bills exactly those buckets, so usage arriving in
-        between is left to the next order."""
-        return await self._settle(
-            session,
-            customer,
-            meter_ids,
-            order_id=None,
-            windows=windows,
-            cutoff=cutoff,
-        )
-
-    async def mark_as_billed(
-        self, session: AsyncSession, bucket_ids: Sequence[UUID], *, order_id: UUID
-    ) -> int:
-        """Marks the buckets `seal_usage` returned as billed by the order, and
-        returns how many weren't billed yet."""
-        return await ReducerBucketRepository.from_session(session).mark_ids_as_billed(
-            bucket_ids, order_id, billed_at=utc_now()
-        )
-
-    async def _settle(
-        self,
-        session: AsyncSession,
-        customer: Customer,
-        meter_ids: Iterable[UUID],
-        *,
-        order_id: UUID | None,
-        windows: Sequence[UsageWindow],
-        cutoff: datetime,
-    ) -> tuple[dict[UUID, MeterUsage], dict[UUID, list[UUID]]]:
         """Seals the customer's usage in `windows` and its credits since the latest
-        reset, and marks them as billed by the order if there is one. Returns the
-        usage and the ids of its buckets, per meter."""
+        reset, and returns the usage and the ids of its buckets, per meter, without
+        marking them as billed: for an order that doesn't exist yet.
+        `mark_as_billed` then bills exactly those buckets, so usage arriving in
+        between is left to the next order."""
         meter_ids = sorted(meter_ids)
         reducers = await self._get_reducers(session, meter_ids, ReducerKind.usage)
-        observed = await self._bill_windows(
+        observed = await self._seal_windows(
             session,
             customer,
             reducers,
             [window for window in windows if window.meter_id in reducers],
-            order_id=order_id,
         )
         if observed is None:
             log.warning(
                 "Incomplete reducer usage",
                 customer_id=customer.id,
-                order_id=order_id,
                 reason="boundary_unavailable",
             )
             return {}, {}
@@ -289,7 +225,6 @@ class ReducerService:
             session,
             customer,
             meter_ids,
-            order_id=order_id,
             cutoff=cutoff,
         )
         for meter_id, credit_bucket_ids in credit_bucket_ids_by_meter.items():
@@ -308,6 +243,15 @@ class ReducerService:
         }
         return usage, bucket_ids
 
+    async def mark_as_billed(
+        self, session: AsyncSession, bucket_ids: Sequence[UUID], *, order_id: UUID
+    ) -> int:
+        """Marks the buckets `seal_usage` returned as billed by the order, and
+        returns how many weren't billed yet."""
+        return await ReducerBucketRepository.from_session(session).mark_ids_as_billed(
+            bucket_ids, order_id, billed_at=utc_now()
+        )
+
     async def get_pending_usage(
         self,
         session: AsyncReadSession,
@@ -317,10 +261,10 @@ class ReducerService:
         *,
         windows: Sequence[UsageWindow],
     ) -> dict[UUID, MeterUsage]:
-        """What `bill` would bill now, without sealing or marking
+        """What `seal_usage` would return now, without sealing
         anything: a preview, exact to the slot rather than the second.
         - A slot a window's start or end falls in counts in the window the slot
-          starts in, until a seal or a bill splits it.
+          starts in, until a seal splits it.
         - The last two slots are read from Redis, which still holds usage an
           order just billed.
         - Credits are those since the latest reset, so until the order following
@@ -401,18 +345,16 @@ class ReducerService:
             usage[meter_id] = MeterUsage(function, tuple(window_usage), credits)
         return usage
 
-    async def _bill_windows(
+    async def _seal_windows(
         self,
         session: AsyncSession,
         customer: Customer,
         reducers: Mapping[UUID, Reducer],
         windows: Sequence[UsageWindow],
-        *,
-        order_id: UUID | None,
     ) -> tuple[list[WindowUsage], defaultdict[UUID, list[UUID]]] | None:
-        """Marks the customer's usage in each window as billed by the order, if
-        any, and returns it with the ids of its buckets per meter, or None if a
-        window's start or end is inside a sealed bucket.
+        """Seals the customer's usage in each window and returns it with the ids of
+        its buckets per meter, or None if a window's start or end is inside a
+        sealed bucket.
         The windows' starts and ends become bucket boundaries first.
         `reducers` are the usage reducers by meter id, one for each window's meter."""
         repository = ReducerBucketRepository.from_session(session)
@@ -449,7 +391,6 @@ class ReducerService:
                 organization_id=str(customer.organization_id),
                 reducer_id=str(reducer.id),
                 customer_id=str(customer.id),
-                order_id=str(order_id),
                 meter_id=str(window.meter_id),
                 subscription_id=str(window.source_subscription_id),
                 interval_id=str(window.interval_id),
@@ -459,22 +400,17 @@ class ReducerService:
                 await self._seal_buckets(
                     session, [reducer], customer, since=window.start, until=window.end
                 )
-                billed_ids, *totals = await buckets.get_unbilled(
-                    repository,
-                    reducer,
-                    identities,
-                    order_id,
-                    since=window.start,
-                    until=window.end,
+                unbilled_ids, *totals = await repository.get_unbilled_totals(
+                    reducer, identities, since=window.start, until=window.end
                 )
                 summary = to_usage_summary(*totals)
-                span.set_attribute("billed_buckets", len(billed_ids))
+                span.set_attribute("billed_buckets", len(unbilled_ids))
                 span.set_attribute(
                     "quantity",
                     str(finalize_quantity(summary, reducer.aggregation.func)),
                 )
             usage.append(WindowUsage(window, summary))
-            bucket_ids[window.meter_id].extend(billed_ids)
+            bucket_ids[window.meter_id].extend(unbilled_ids)
         return usage, bucket_ids
 
     async def sync_meter(self, session: AsyncSession, meter: Meter) -> Reducer:
@@ -727,8 +663,6 @@ class ReducerService:
     ) -> None:
         """Sends Outpost the customer's snapshots of versioned meters again: the
         version the customer is billed on may have changed."""
-        if not organization.is_reducer_billing_enabled:
-            return
         reducers = await ReducerRepository.from_session(
             session
         ).get_all_active_versioned_by_organization(organization.id)

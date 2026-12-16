@@ -1062,8 +1062,6 @@ class CustomerService:
         customer: Customer,
         state: CustomerState,
     ) -> None:
-        if not customer.organization.is_reducer_billing_enabled:
-            return
         if not state.active_meters:
             return
         units = await customer_meter_service.get_reducer_units(

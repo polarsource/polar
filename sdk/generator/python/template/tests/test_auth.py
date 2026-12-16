@@ -1,6 +1,11 @@
 import asyncio
+import base64
 import collections.abc
+import hmac
 import json
+import pathlib
+import subprocess
+import typing
 import urllib.parse
 from unittest.mock import ANY, Mock
 
@@ -11,7 +16,7 @@ from botocore.stub import Stubber
 
 from polar import PolarError
 from polar.auth import IdentityTokenProvider, WorkloadIdentity
-from polar.auth.providers import AWS, GCP, GitHubActions, Vercel
+from polar.auth.providers import AWS, GCP, GitHubActions, PolarCLI, Vercel
 from polar.{{ ir.versions[0] | format_version }} import Polar, PolarAsync
 
 
@@ -186,6 +191,174 @@ def test_github_missing_permission(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("ACTIONS_ID_TOKEN_REQUEST_TOKEN", raising=False)
     with pytest.raises(RuntimeError, match="id-token: write"):
         GitHubActions()("https://api.polar.sh")
+
+
+def cli_token(origin: str, jti: str) -> str:
+    def encode(data: bytes) -> str:
+        return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+    claims = {
+        "iss": origin,
+        "aud": origin,
+        "sub": "019354d6-571b-7cae-9f88-308b27fa548e",
+        "type": "user_identity_assertion",
+        "jti": jti,
+    }
+    header = encode(b'{"alg":"HS256"}')
+    payload = f"{header}.{encode(json.dumps(claims).encode())}"
+    return f"{payload}.{encode(hmac.digest(b'test', payload.encode(), 'sha256'))}"
+
+
+@pytest.mark.parametrize(
+    ("environment", "origin", "target", "resource"),
+    [
+        (
+            "sandbox",
+            "https://sandbox-api.polar.sh",
+            {"platform_id": "p"},
+            "platforms/p",
+        ),
+        (
+            "production",
+            "https://api.polar.sh",
+            {"organization_id": "o"},
+            "organizations/o",
+        ),
+        (
+            "sandbox",
+            "https://sandbox-api.polar.sh",
+            {"platform_id": "p", "organization_external_id": "acme"},
+            "platforms/p/organizations/external/acme",
+        ),
+    ],
+)
+def test_polar_cli(
+    environment: typing.Literal["production", "sandbox"],
+    origin: str,
+    target: dict[str, typing.Any],
+    resource: str,
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    requests: list[httpx2.Request],
+) -> None:
+    first, second = cli_token(origin, "1"), cli_token(origin, "2")
+    calls = tmp_path / "calls"
+    cli = tmp_path / "polar"
+    cli.write_text(
+        "#!/bin/sh\n"
+        'test -z "$POLAR_API_URL$POLAR_ACCESS_TOKEN" || exit 1\n'
+        f'if test -f "{calls}"; then echo {second}; else echo {first}; fi\n'
+        f'echo "$*" >> "{calls}"\n'
+    )
+    cli.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setenv("POLAR_API_URL", "https://other.example")
+    monkeypatch.setenv("POLAR_ACCESS_TOKEN", "unused")
+    clock = Mock()
+    monkeypatch.setattr("polar.auth.time", clock)
+    clock.monotonic.return_value = 100
+
+    identity = WorkloadIdentity(provider=PolarCLI(), **target)
+    with Polar(identity, environment=environment) as polar:
+        polar.products.list()
+        polar.products.list()
+        clock.monotonic.return_value += 3540
+        polar.products.list()
+
+    assert (
+        calls.read_text().splitlines() == [f"auth identity-token --{environment}"] * 2
+    )
+    initial, _, _, renewal, _ = requests
+    for exchange, token in [(initial, first), (renewal, second)]:
+        assert str(exchange.url) == f"{origin}/v1/oauth2/token"
+        form = urllib.parse.parse_qs(exchange.content.decode())
+        assert form["subject_token"] == [token]
+        assert form["resource"] == [f"{origin}/v1/{resource}"]
+
+
+@pytest.mark.anyio
+async def test_cli_retry_after_failed_exchange(monkeypatch: pytest.MonkeyPatch) -> None:
+    origin = "https://api.polar.sh"
+    tokens = [cli_token(origin, "1"), cli_token(origin, "2")]
+    run = Mock(
+        side_effect=[subprocess.CompletedProcess([], 0, t.encode()) for t in tokens]
+    )
+    monkeypatch.setattr(subprocess, "run", run)
+    exchanged = []
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path == "/v1/oauth2/token":
+            exchanged.extend(
+                urllib.parse.parse_qs(request.content.decode())["subject_token"]
+            )
+            if len(exchanged) == 1:
+                return httpx2.Response(400)
+            return httpx2.Response(
+                200, json={"access_token": "access", "expires_in": 3600}
+            )
+        return httpx2.Response(
+            200, json={"items": [], "pagination": {"total_count": 0, "max_page": 1}}
+        )
+
+    transport = httpx2.MockTransport(respond)
+    monkeypatch.setattr(
+        httpx2.AsyncClient, "_transport_for_url", lambda self, url: transport
+    )
+    async with PolarAsync(
+        WorkloadIdentity(organization_id="org", provider=PolarCLI())
+    ) as polar:
+        with pytest.raises(PolarError, match="400"):
+            await polar.products.list()
+        await polar.products.list()
+    assert exchanged == tokens
+
+
+@pytest.mark.parametrize(
+    ("base_url", "audience"),
+    [
+        ("https://api.polar.sh", "https://sandbox-api.polar.sh"),
+        ("https://other.example", "https://api.polar.sh"),
+        ("https://other.example", None),
+    ],
+)
+def test_cli_rejects_mismatches_before_launch(
+    base_url: str, audience: str | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = Mock()
+    monkeypatch.setattr(subprocess, "run", run)
+    identity = WorkloadIdentity(
+        organization_id="org", provider=PolarCLI(), audience=audience
+    )
+    with (
+        pytest.raises(ValueError, match="Polar CLI"),
+        Polar(identity, base_url=base_url) as polar,
+    ):
+        polar.products.list()
+    run.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("result", "message"),
+    [
+        (FileNotFoundError(), "Install the Polar CLI"),
+        (subprocess.TimeoutExpired("polar", 5, output=b"secret"), "timed out"),
+        (
+            subprocess.CompletedProcess([], 1, b"secret", b"secret"),
+            "polar auth login --sandbox --new-session",
+        ),
+        (subprocess.CompletedProcess([], 0, b""), "Update the Polar CLI"),
+        (subprocess.CompletedProcess([], 0, b"secret\nhelp"), "Update the Polar CLI"),
+    ],
+)
+def test_cli_errors(
+    result: object, message: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = Mock(side_effect=[result])
+    monkeypatch.setattr(subprocess, "run", run)
+    with pytest.raises(PolarError, match=message) as error:
+        PolarCLI()("https://sandbox-api.polar.sh")
+    assert "secret" not in str(error.value)
+    assert run.call_count == 1
 
 
 def test_exchange_error(monkeypatch: pytest.MonkeyPatch) -> None:

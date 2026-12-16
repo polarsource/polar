@@ -105,6 +105,7 @@ async def list(
         started_after=filters.started_after,
         started_before=filters.started_before,
         query=filters.query,
+        catalog_migration_id=filters.catalog_migration_id,
         metadata=metadata,
         pagination=pagination,
         sorting=sorting,

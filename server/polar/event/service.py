@@ -58,7 +58,6 @@ from polar.models import (
     User,
 )
 from polar.models.event import EventSource
-from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.redis import Redis
 from polar.reducer.service import reducer as reducer_service
@@ -1133,39 +1132,7 @@ class EventService:
             await self._route_by_metadata_key(session, auth_subject.subject, events)
 
         repository = EventRepository.from_session(session)
-        organization_ids = {event["organization_id"] for event in events}
-        org_ids_with_reducer_billing = await self._get_org_ids_with_feature(
-            session, organization_ids, "reducer_billing_enabled", auth_subject
-        )
-        staged_events = [
-            e for e in events if e["organization_id"] in org_ids_with_reducer_billing
-        ]
-        direct_events = [
-            e
-            for e in events
-            if e["organization_id"] not in org_ids_with_reducer_billing
-        ]
-
-        event_ids: list[uuid.UUID] = []
-        duplicates_count = 0
-        if staged_events:
-            (
-                staged_event_ids,
-                staged_duplicates_count,
-            ) = await repository.insert_staged_batch(staged_events)
-            event_ids.extend(staged_event_ids)
-            duplicates_count += staged_duplicates_count
-        if direct_events:
-            direct_event_ids, direct_duplicates_count = await repository.insert_batch(
-                direct_events, render_nulls=True
-            )
-            event_ids.extend(direct_event_ids)
-            duplicates_count += direct_duplicates_count
-
-            # Parent resolution and root_id propagation run out-of-band in the
-            # `event.ingested` task — they're not needed on the request path and
-            # can be slow under contention.
-            enqueue_events(*direct_event_ids)
+        event_ids, duplicates_count = await repository.insert_staged_batch(events)
 
         trace.get_current_span().set_attributes(
             {"inserted_events": len(event_ids), "skipped_duplicates": duplicates_count}
@@ -1373,25 +1340,6 @@ class EventService:
             if target in routed:
                 event["customer_id"] = None
                 event["external_customer_id"] = target
-
-    async def _get_org_ids_with_feature(
-        self,
-        session: AsyncSession,
-        organization_ids: set[uuid.UUID],
-        feature: str,
-        auth_subject: AuthSubject[Platform | User | Organization | Agent] | None = None,
-    ) -> set[uuid.UUID]:
-        if auth_subject is not None and is_organization(auth_subject):
-            organization = auth_subject.subject
-            return (
-                {organization.id}
-                if organization.feature_settings.get(feature, False)
-                else set()
-            )
-        if not organization_ids:
-            return set()
-        repository = OrganizationRepository.from_session(session)
-        return await repository.get_ids_with_feature(organization_ids, feature)
 
     async def _get_organization_validation_function(
         self,

@@ -6119,6 +6119,57 @@ class TestList:
             assert results[0].id == expected.id
 
     @pytest.mark.auth
+    async def test_catalog_migration_filter(
+        self,
+        auth_subject: AuthSubject[User],
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        user_organization: UserOrganization,
+        organization: Organization,
+        product: Product,
+        product_second: Product,
+        customer: Customer,
+    ) -> None:
+        catalog = Catalog(
+            organization=organization,
+            version_hash="a" * 64,
+            status=CatalogStatus.live,
+            published_at=utc_now(),
+        )
+        await save_fixture(catalog)
+        migration = CatalogMigration(organization=organization, catalog=catalog)
+        await save_fixture(migration)
+
+        async def schedule(*, deleted: bool) -> Subscription:
+            subscription = await create_active_subscription(
+                save_fixture, product=product, customer=customer
+            )
+            update, _ = generate_subscription_update(
+                subscription,
+                SubscriptionProrationBehavior.next_period,
+                product=product_second,
+            )
+            update.catalog_migration_id = migration.id
+            update.deleted_at = utc_now() if deleted else None
+            await save_fixture(update)
+            return subscription
+
+        scheduled = await schedule(deleted=False)
+        await schedule(deleted=True)
+
+        session.expunge_all()
+
+        results, count = await subscription_service.list(
+            session,
+            auth_subject,
+            catalog_migration_id=[migration.id],
+            pagination=PaginationParams(1, 10),
+        )
+
+        assert count == 1
+        assert results[0].id == scheduled.id
+
+    @pytest.mark.auth
     async def test_metadata_filter(
         self,
         auth_subject: AuthSubject[Organization],

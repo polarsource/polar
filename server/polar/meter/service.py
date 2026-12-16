@@ -2,6 +2,7 @@ import builtins
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -47,7 +48,8 @@ from polar.kit.metadata import MetadataQuery, apply_metadata_clause, get_metadat
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
 from polar.kit.time_queries import TimeInterval, get_timestamp_series_cte
-from polar.meter.aggregation import AggregationFunction
+from polar.kit.utils import utc_now
+from polar.meter.aggregation import AggregationFunction, UniqueAggregation
 from polar.models import (
     Benefit,
     BillingEntry,
@@ -60,13 +62,27 @@ from polar.models import (
     ProductPrice,
     ProductPriceMeteredTiers,
     ProductPriceMeteredUnit,
+    Reducer,
     SubscriptionProductPrice,
 )
 from polar.models.catalog import CatalogStatus
+from polar.models.reducer import ReducerKind
 from polar.organization.repository import OrganizationRepository
 from polar.organization.resolver import get_payload_organization
 from polar.postgres import AsyncReadSession, AsyncSession
+from polar.redis import Redis
+from polar.reducer import redis_store
+from polar.reducer.bucket_repository import (
+    CustomerIdentity,
+    ReducerBucketRepository,
+)
+from polar.reducer.repository import ReducerRepository
+from polar.reducer.service import (
+    REDUCER_BUCKET_SIZE,
+    get_reducer_bucket_start,
+)
 from polar.reducer.service import reducer as reducer_service
+from polar.reducer.types import UsageSummary
 from polar.subscription.repository import SubscriptionProductPriceRepository
 from polar.worker import enqueue_job, make_bulk_job_delay_calculator
 
@@ -742,6 +758,72 @@ class MeterService:
 
         return MeterQuantities(quantities=quantities, total=total)
 
+    async def get_quantities_from_buckets(
+        self,
+        session: AsyncReadSession,
+        redis: Redis,
+        meter: Meter,
+        *,
+        start_timestamp: datetime,
+        end_timestamp: datetime,
+        interval: TimeInterval,
+        timezone: ZoneInfo,
+        customer_id: Sequence[uuid.UUID] | None = None,
+        external_customer_id: Sequence[str] | None = None,
+        customer_aggregation_function: AggregationFunction | None = None,
+    ) -> MeterQuantities:
+        reducer = await ReducerRepository.from_session(session).get_by_meter_and_kind(
+            meter.id, ReducerKind.usage
+        )
+        identities: list[CustomerIdentity] | None = None
+        hot_buckets: list[
+            tuple[datetime, uuid.UUID | None, str | None, UsageSummary]
+        ] = []
+        cold_before: datetime | None = None
+
+        if customer_id is not None or external_customer_id is not None:
+            resolved = await CustomerRepository.from_session(
+                session
+            ).resolve_customer_identifiers(
+                meter.organization_id, customer_id or (), external_customer_id or ()
+            )
+            identities = [
+                identity
+                for cid, ext_id in resolved
+                for identity in (
+                    [(cid, None), (None, ext_id), (cid, ext_id)]
+                    if cid is not None and ext_id is not None
+                    else [(cid, ext_id)]
+                )
+            ]
+            if reducer is not None and identities:
+                current_start = get_reducer_bucket_start(utc_now())
+                previous_start = current_start - REDUCER_BUCKET_SIZE
+                cold_before = previous_start
+                hot_buckets = await _get_hot_buckets(
+                    redis, reducer, (previous_start, current_start), identities
+                )
+
+        rows, total = await ReducerBucketRepository.from_session(
+            session
+        ).get_meter_quantities(
+            reducer,
+            start_timestamp=start_timestamp,
+            end_timestamp=end_timestamp,
+            interval=interval,
+            timezone=timezone,
+            identities=identities,
+            hot_buckets=hot_buckets,
+            cold_before=cold_before,
+            customer_aggregation_function=customer_aggregation_function,
+        )
+        return MeterQuantities(
+            quantities=[
+                MeterQuantity(timestamp=ts, quantity=float(q)) for ts, q in rows
+            ],
+            total=float(total),
+        )
+
     async def enqueue_billing(self, session: AsyncSession) -> None:
         repository = MeterRepository.from_session(session)
 
@@ -888,6 +970,41 @@ class MeterService:
             .order_by(None)
         )
         return float(await session.scalar(statement) or 0)
+
+
+_EMPTY_USAGE_SUMMARY = UsageSummary(0, Decimal(0), None, None)
+
+
+async def _get_hot_buckets(
+    redis: Redis,
+    reducer: Reducer,
+    bucket_starts: Sequence[datetime],
+    identities: Sequence[CustomerIdentity],
+) -> list[tuple[datetime, uuid.UUID | None, str | None, UsageSummary]]:
+    if isinstance(reducer.aggregation, UniqueAggregation):
+        hot_hashes = await redis_store.get_unique_bucket_hashes(
+            redis, reducer.id, bucket_starts, identities
+        )
+        summaries = [
+            UsageSummary(0, Decimal(0), None, None, frozenset(hashes))
+            for hashes in hot_hashes
+        ]
+    else:
+        hot_totals = await redis_store.get_bucket_totals(
+            redis, reducer.id, reducer.aggregation.func, bucket_starts, identities
+        )
+        summaries = [UsageSummary(*totals) for totals in hot_totals]
+
+    results: list[tuple[datetime, uuid.UUID | None, str | None, UsageSummary]] = []
+    summaries_iter = iter(summaries)
+    for bucket_start in bucket_starts:
+        for customer_id, external_customer_id in identities:
+            summary = next(summaries_iter)
+            if summary != _EMPTY_USAGE_SUMMARY:
+                results.append(
+                    (bucket_start, customer_id, external_customer_id, summary)
+                )
+    return results
 
 
 meter = MeterService()

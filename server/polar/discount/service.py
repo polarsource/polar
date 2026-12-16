@@ -78,9 +78,6 @@ class DiscountNotRedeemableError(DiscountError):
         super().__init__(f"Discount {discount.id} is not redeemable.")
 
 
-DISCOUNT_REDEMPTION_LOCK_TIMEOUT = "10s"
-
-
 class DiscountService(ResourceServiceReader[Discount]):
     async def list(
         self,
@@ -573,8 +570,8 @@ class DiscountService(ResourceServiceReader[Discount]):
     ) -> AsyncIterator[DiscountRedemption]:
         """
         Redeem a discount, locking its row when globally capped so the count can't be
-        read stale. Concurrent buyers of the same code wait for each other's
-        redemption rather than fail; only a lock held past the timeout is refused.
+        read stale. Without that cap the lock would make concurrent buyers of the same
+        code fail each other.
 
         A per-customer cap serializes on the customer row instead, which the caller
         must lock before it checks the count.
@@ -583,9 +580,7 @@ class DiscountService(ResourceServiceReader[Discount]):
 
         if discount.max_redemptions is not None:
             try:
-                await repository.lock_for_redemption(
-                    discount.id, DISCOUNT_REDEMPTION_LOCK_TIMEOUT
-                )
+                await repository.get_by_id(discount.id, for_update=True, nowait=True)
             except DBAPIError as e:
                 if is_lock_not_available_error(e):
                     raise DiscountNotRedeemableError(discount) from e

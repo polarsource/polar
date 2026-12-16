@@ -8,6 +8,7 @@ from sqlalchemy import update
 
 from polar.auth.models import AuthSubject
 from polar.auth.scope import Scope
+from polar.catalog.publish import catalog_publish as catalog_publish_service
 from polar.catalog.schemas import CatalogUpdate
 from polar.catalog.service import (
     CatalogMembers,
@@ -210,7 +211,7 @@ class TestPublishDraft:
         await catalog_service.discard_draft(session, draft)
 
         with pytest.raises(CatalogNotDraft):
-            await catalog_service.publish_draft(
+            await catalog_publish_service.publish_draft(
                 session, auth_subject, organization, draft
             )
 
@@ -245,14 +246,14 @@ class TestPublishDraft:
         )
 
         if unique_meters:
-            await catalog_service.publish_draft(
+            await catalog_publish_service.publish_draft(
                 session, auth_subject, organization, draft
             )
             assert meter.is_current
             return
 
         with pytest.raises(CatalogUniqueAggregationUnsupported):
-            await catalog_service.publish_draft(
+            await catalog_publish_service.publish_draft(
                 session, auth_subject, organization, draft
             )
 
@@ -266,14 +267,16 @@ class TestPublishDraft:
         organization: Organization,
         catalogs: tuple[Catalog, Catalog, Catalog, Catalog],
     ) -> None:
-        send_mock = mocker.patch("polar.catalog.service.webhook_service.send")
+        send_mock = mocker.patch("polar.catalog.publish.webhook_service.send")
         _, _, draft, _ = catalogs
         draft.settings = {"default_tax_behavior": "exclusive"}
         organization.default_presentment_currency = PresentmentCurrency.eur
         for model in (draft, organization):
             await save_fixture(model)
 
-        await catalog_service.publish_draft(session, auth_subject, organization, draft)
+        await catalog_publish_service.publish_draft(
+            session, auth_subject, organization, draft
+        )
 
         assert draft.settings == {
             "default_presentment_currency": "eur",
@@ -323,12 +326,14 @@ class TestPublishDraft:
         organization: Organization,
         catalogs: tuple[Catalog, Catalog, Catalog, Catalog],
     ) -> None:
-        send_mock = mocker.patch("polar.catalog.service.webhook_service.send")
+        send_mock = mocker.patch("polar.catalog.publish.webhook_service.send")
         _, _, draft, _ = catalogs
         draft.settings = {"default_tax_behavior": "location"}
         await save_fixture(draft)
 
-        await catalog_service.publish_draft(session, auth_subject, organization, draft)
+        await catalog_publish_service.publish_draft(
+            session, auth_subject, organization, draft
+        )
 
         send_mock.assert_not_called()
 
@@ -350,7 +355,7 @@ class TestPublishDraft:
         draft.name = "Spring launch"
         await save_fixture(draft)
 
-        published = await catalog_service.publish_draft(
+        published = await catalog_publish_service.publish_draft(
             session, auth_subject, organization, draft, name="BFCM"
         )
 
@@ -373,7 +378,7 @@ class TestPublishDraft:
         await save_fixture(draft)
 
         with pytest.raises(CatalogMissingCurrency):
-            await catalog_service.publish_draft(
+            await catalog_publish_service.publish_draft(
                 session, auth_subject, organization, draft
             )
 
@@ -396,7 +401,7 @@ class TestPublishDraft:
         await save_fixture(draft)
 
         with pytest.raises(InsufficientScopeError):
-            await catalog_service.publish_draft(
+            await catalog_publish_service.publish_draft(
                 session, auth_subject, organization, draft
             )
 
@@ -417,7 +422,7 @@ class TestPublishDraft:
         await save_fixture(draft)
 
         with pytest.raises(NotPermitted):
-            await catalog_service.publish_draft(
+            await catalog_publish_service.publish_draft(
                 session, auth_subject, organization, draft
             )
 

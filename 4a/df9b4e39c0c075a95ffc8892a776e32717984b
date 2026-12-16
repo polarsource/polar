@@ -1,0 +1,19 @@
+docs/changelog/api.mdx
+  s_7eb52fe65acda0::t_a6fd6d217465f8 13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4adf9b4e39c0c075a95ffc8892a776e32717984b",
+  "prompts": {},
+  "sessions": {
+    "s_7eb52fe65acda0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27e1c-217c-7181-9887-17113a691dd7",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

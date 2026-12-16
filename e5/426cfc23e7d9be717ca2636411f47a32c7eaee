@@ -1,0 +1,19 @@
+server/justfile
+  s_4ec2af95a219bd::t_4d29b681e6f4ec 18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e5426cfc23e7d9be717ca2636411f47a32c7eaee",
+  "prompts": {},
+  "sessions": {
+    "s_4ec2af95a219bd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27e23-c79c-77d0-b35c-8c69e2304bd3",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+server/polar/customer_meter/service.py
+  h_6aa6f5c50f181e 3,75-79,81-83,85-97,99-101,103-106,339,342-348,351-353,354-355,356,357,580,584-586,588,649,652,663,666,675-676,682,689-690,692,694-704,705-708,709,710,852-866,879-883,1005,1007,1012-1014,1017-1025,1026,1027-1028
+server/polar/benefit/strategies/meter_credit/service.py
+  h_6aa6f5c50f181e 6-7,10,15,26-30,105-110,112-121,130,136-138,143-155,159-160
+  h_6aa6f5c50f181e 111
+server/tests/customer_meter/test_service.py
+  h_6aa6f5c50f181e 10,14,37,46,691,699,702-703,705,708-709,711-715,717-719,1336,1340,1344,1347-1348,1350,1353-1360,1829-1847,1848,1849-1856,1857,1858,1978-1999,2000-2001,2002-2011,2012,2013-2046,2047-2048,2049-2058,2059,2060,2222-2398,2399-2405
+server/tests/benefit/strategies/test_meter_credit.py
+  h_6aa6f5c50f181e 2,5,7-8,12-15,562-677
+server/tests/event/test_repository.py
+  h_6aa6f5c50f181e 3,735-808
+server/polar/event/repository.py
+  h_6aa6f5c50f181e 3,14,645-690
+  h_6aa6f5c50f181e 691
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5fac070c6ad2aa539adf7f5c20591ec78853e88f",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

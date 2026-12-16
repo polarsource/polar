@@ -306,15 +306,26 @@ PNPM_PID=$!
 # Pre-warming only, so a Docker Hub 429 must not read as a broken environment.
 [ -n "$PULL_PID" ] && reap "image pull" "$PULL_PID" "$PULL_LOG" optional
 
+# MinIO can refuse connections for a few seconds after its healthcheck passes.
+# `run`, not `up -d`: this container exits when the bucket script finishes, so only
+# `run` propagates that script's exit code.
+setup_minio_buckets() {
+  local attempt
+  for attempt in 1 2 3 4 5; do
+    "${COMPOSE[@]}" run --rm -T minio-setup && return 0
+    echo "minio bucket setup failed (attempt $attempt of 5)"
+    if [ "$attempt" -lt 5 ]; then sleep 3; fi
+  done
+  return 1
+}
+
 PG_OK=0
 if [ "$DOCKER_LAUNCHED" -eq 1 ] && step "docker daemon ready" ensure_dockerd; then
   # --wait uses the healthchecks the compose file declares. Tinybird is started on its own
   # below: its image is large and must not hold up PostgreSQL.
   if step "infrastructure" "${COMPOSE[@]}" up -d --wait --wait-timeout 120 db redis minio; then
     PG_OK=1
-    # `run`, not `up -d`: this container exits when the bucket script finishes, so only
-    # `run` propagates that script's exit code.
-    step "minio buckets" "${COMPOSE[@]}" run --rm -T minio-setup
+    step "minio buckets" setup_minio_buckets
   else
     "${COMPOSE[@]}" ps -a >> "$LOG" 2>&1
     "${COMPOSE[@]}" logs --tail 20 >> "$LOG" 2>&1

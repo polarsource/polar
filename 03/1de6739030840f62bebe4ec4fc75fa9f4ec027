@@ -1,0 +1,19 @@
+server/polar/reducer/credit_service.py
+  s_86c9a95f153ae2::t_5ab3ec5e77b9cb 41-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "031de6739030840f62bebe4ec4fc75fa9f4ec027",
+  "prompts": {},
+  "sessions": {
+    "s_86c9a95f153ae2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cf08a5cb-d471-4d84-ad66-e531021222eb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

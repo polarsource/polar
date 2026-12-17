@@ -33,6 +33,7 @@ from tests.fixtures.random_objects import (
 )
 
 JWT_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:jwt"
+PROOF_TYPE = "polar-spt-proof+jwt"
 AGENT_KEY = Ed25519PrivateKey.generate()
 OTHER_KEY = Ed25519PrivateKey.generate()
 AGENT_PUBLIC_KEY = OKPAlgorithm.to_jwk(AGENT_KEY.public_key())
@@ -43,6 +44,7 @@ def build_proof(
     key: Ed25519PrivateKey = AGENT_KEY,
     issued: timedelta = timedelta(0),
     lifetime: timedelta = timedelta(minutes=1),
+    typ: str | None = PROOF_TYPE,
     **claims: Any,
 ) -> str:
     issued_at = utc_now() + issued
@@ -51,10 +53,12 @@ def build_proof(
             "aud": settings.BASE_URL,
             "iat": issued_at,
             "exp": issued_at + lifetime,
+            "jti": str(uuid.uuid4()),
             **claims,
         },
         key,
         algorithm="EdDSA",
+        headers={"typ": typ},
     )
 
 
@@ -155,6 +159,9 @@ class TestSharedPaymentTokenProofGrant:
             )
         ).scalar_one()
         assert member_session.member_id == owner.id
+        assert member_session.proof_nonce is not None
+        assert member_session.proof_expires_at is not None
+        assert member_session.proof_expires_at > utc_now()
         assert "spt_current" in current_token_mock.call_args.args[1]
 
     @pytest.mark.parametrize(
@@ -166,6 +173,10 @@ class TestSharedPaymentTokenProofGrant:
             pytest.param({"aud": "https://example.com"}, id="other_audience"),
             pytest.param({"aud": None}, id="no_audience"),
             pytest.param({"iat": "1796200000"}, id="issued_at_not_a_number"),
+            pytest.param({"typ": "JWT"}, id="other_type"),
+            pytest.param({"typ": None}, id="no_type"),
+            pytest.param({"jti": None}, id="no_jti"),
+            pytest.param({"jti": ""}, id="empty_jti"),
         ],
     )
     async def test_invalid_proof(
@@ -181,6 +192,18 @@ class TestSharedPaymentTokenProofGrant:
 
         assert response.status_code == 400, response.text
         assert response.json()["error"] == "invalid_request"
+
+    async def test_replayed_proof(
+        self, client: AsyncClient, subscription: Subscription
+    ) -> None:
+        data = _data(subscription.id)
+
+        first = await client.post("/v1/oauth2/token", data=data)
+        second = await client.post("/v1/oauth2/token", data=data)
+
+        assert first.status_code == 200, first.text
+        assert second.status_code == 400, second.text
+        assert second.json()["error"] == "invalid_request"
 
     async def test_not_a_jwt(
         self, client: AsyncClient, subscription: Subscription

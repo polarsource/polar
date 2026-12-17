@@ -3,6 +3,7 @@ import { HttpClientRequest, HttpClientResponse } from 'effect/http'
 import type { ActiveOrganization } from '@/schemas/Auth'
 import {
   BillingConfigError,
+  CatalogList,
   Migration,
   MigrationList,
   MigrationPreview,
@@ -90,21 +91,73 @@ export const migrate =
       return yield* HttpClientResponse.schemaBodyJson(Migration)(response)
     }).pipe(Effect.scoped, Effect.catchTags(requestErrors))
 
+const get = (
+  clients: Clients,
+  organization: ActiveOrganization,
+  path: string,
+  urlParams: Record<string, string | ReadonlyArray<string>> = {},
+) =>
+  Effect.gen(function* () {
+    const url = yield* apiUrl(organization.environment, path)
+    return yield* clients[organization.environment].get(url, {
+      headers: { ...API_VERSION, 'Polar-Organization': organization.id },
+      urlParams,
+    })
+  })
+
+const list = (
+  clients: Clients,
+  organization: ActiveOrganization,
+  limit: number,
+) =>
+  Effect.gen(function* () {
+    const response = yield* get(
+      clients,
+      organization,
+      '/catalogs/migrations/',
+      {
+        limit: String(limit),
+      },
+    )
+    if (response.status !== 200) {
+      return yield* unexpected(response, organization)
+    }
+    const { items } =
+      yield* HttpClientResponse.schemaBodyJson(MigrationList)(response)
+    return items
+  })
+
+const outdated = (clients: Clients, organization: ActiveOrganization) =>
+  Effect.gen(function* () {
+    const response = yield* get(clients, organization, '/catalogs/outdated')
+    if (response.status === 409) return null
+    if (response.status !== 200) {
+      return yield* unexpected(response, organization)
+    }
+    return yield* HttpClientResponse.schemaBodyJson(MigrationPreview)(response)
+  })
+
+const versions = (clients: Clients, organization: ActiveOrganization) =>
+  Effect.gen(function* () {
+    const response = yield* get(clients, organization, '/catalogs/', {
+      status: ['live', 'archived', 'draft'],
+      limit: '100',
+    })
+    if (response.status !== 200) {
+      return yield* unexpected(response, organization)
+    }
+    const { items } =
+      yield* HttpClientResponse.schemaBodyJson(CatalogList)(response)
+    return items
+  })
+
 export const migrations =
-  (clients: Clients) => (organization: ActiveOrganization) =>
-    Effect.gen(function* () {
-      const url = yield* apiUrl(
-        organization.environment,
-        '/catalogs/migrations/',
-      )
-      const response = yield* clients[organization.environment].get(url, {
-        headers: API_VERSION,
-        urlParams: { organization_id: organization.id },
-      })
-      if (response.status !== 200) {
-        return yield* unexpected(response, organization)
-      }
-      const { items } =
-        yield* HttpClientResponse.schemaBodyJson(MigrationList)(response)
-      return items
-    }).pipe(Effect.scoped, Effect.catchTags(responseErrors))
+  (clients: Clients) => (organization: ActiveOrganization, limit: number) =>
+    Effect.all(
+      {
+        migrations: list(clients, organization, limit),
+        outdated: outdated(clients, organization),
+        catalogs: versions(clients, organization),
+      },
+      { concurrency: 'unbounded' },
+    ).pipe(Effect.scoped, Effect.catchTags(responseErrors))

@@ -37,7 +37,10 @@ const current: MigrationPreview = {
 
 const started: Migration = {
   id: 'migration-2',
+  catalog_id: 'catalog-2',
   status: 'running',
+  switched_subscriptions_count: 0,
+  pending_subscriptions_count: 0,
   subscriptions_count: 0,
   customers_count: 0,
   customer_ids: null,
@@ -46,7 +49,10 @@ const started: Migration = {
 
 const completed: Migration = {
   id: 'migration-1',
+  catalog_id: 'catalog-2',
   status: 'completed',
+  switched_subscriptions_count: 0,
+  pending_subscriptions_count: 0,
   subscriptions_count: 12,
   customers_count: 0,
   customer_ids: ['customer-1'],

@@ -31,8 +31,11 @@ const preview = {
 
 const running = {
   id: 'migration-1',
+  catalog_id: 'catalog-2',
   status: 'running',
   subscriptions_count: 0,
+  switched_subscriptions_count: 0,
+  pending_subscriptions_count: 0,
   customers_count: 0,
   customer_ids: null,
   created_at: '2026-12-04T11:03:00Z',
@@ -45,14 +48,7 @@ beforeEach(() => {
 })
 
 const run = <A>(
-  call:
-    | typeof migrate
-    | typeof previewMigration
-    | ((
-        clients: Parameters<typeof migrations>[0],
-      ) => (
-        organization: ActiveOrganization,
-      ) => ReturnType<ReturnType<typeof migrations>>),
+  call: typeof migrate | typeof previewMigration,
   customerIds: ReadonlyArray<string> = [],
 ) =>
   Effect.runPromise(
@@ -134,15 +130,67 @@ describe('migrate', () => {
 })
 
 describe('migrations', () => {
-  test('lists the migrations of the organization', async () => {
-    api.routes[`GET ${migrationsUrl}?organization_id=org-1`] = Response.json({
+  const catalogs = {
+    items: [{ id: 'catalog-2', name: 'Summer', status: 'live' }],
+    pagination: { total_count: 1, max_page: 1 },
+  }
+  const runList = () =>
+    Effect.runPromise(
+      Effect.gen(function* () {
+        const clients = {
+          sandbox: yield* authenticatedClient('sandbox'),
+          production: yield* authenticatedClient('production'),
+          local: yield* authenticatedClient('local'),
+        }
+        return yield* migrations(clients)(acme, 5)
+      }).pipe(
+        Effect.provide(api.layer),
+        Effect.provideService(Auth, fakeAuth({ environment: 'sandbox' }).auth),
+      ),
+    )
+
+  beforeEach(() => {
+    api.routes[`GET ${migrationsUrl}?limit=5`] = Response.json({
       items: [running],
       pagination: { total_count: 1, max_page: 1 },
     })
+    api.routes[
+      `GET https://sandbox-api.polar.sh/v1/catalogs/?status=live&status=archived&status=draft&limit=100`
+    ] = Response.json(catalogs)
+  })
 
-    const result = await run(migrations)
+  test('lists the migrations with what is still outdated and the versions', async () => {
+    api.routes[`GET https://sandbox-api.polar.sh/v1/catalogs/outdated`] =
+      Response.json({ ...preview, dry_run: undefined, items: [] })
 
-    expect(result).toEqual([running])
+    const result = await runList()
+
+    expect(result).toEqual({
+      migrations: [running],
+      outdated: {
+        subscriptions_count: 2,
+        scheduled_subscriptions_count: 0,
+        canceling_subscriptions_count: 1,
+        changing_subscriptions_count: 0,
+        customers_count: 0,
+      },
+      catalogs: catalogs.items,
+    })
     expect(api.requests[0]?.headers.get('Polar-Version')).toBe('2027-01')
+    expect(
+      api.requests.map((request) => request.headers.get('Polar-Organization')),
+    ).toEqual(['org-1', 'org-1', 'org-1'])
+  })
+
+  test('has nothing outdated without a live catalog', async () => {
+    api.routes[`GET https://sandbox-api.polar.sh/v1/catalogs/outdated`] =
+      Response.json(
+        { error: 'NoLiveCatalog', detail: 'No live catalog.' },
+        { status: 409 },
+      )
+
+    const result = await runList()
+
+    expect(result.outdated).toBeNull()
   })
 })

@@ -8,6 +8,7 @@ import type {
   LoadedConfig,
   Migration,
   MigrationPreview,
+  Migrations,
   PlanResult,
   PruneEntry,
 } from '@/schemas/BillingConfig'
@@ -114,7 +115,8 @@ export class BillingConfig extends Context.Service<
     ) => Effect.Effect<Migration, AuthError | BillingConfigError>
     migrations: (
       organization: ActiveOrganization,
-    ) => Effect.Effect<ReadonlyArray<Migration>, AuthError | BillingConfigError>
+      limit: number,
+    ) => Effect.Effect<Migrations, AuthError | BillingConfigError>
     disable: (
       organization: ActiveOrganization,
     ) => Effect.Effect<void, AuthError | BillingConfigError>

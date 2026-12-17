@@ -18,7 +18,6 @@ from polar.authz.service import (
 )
 from polar.authz.types import AccessibleOrganizationID
 from polar.benefit.service import benefit as benefit_service
-from polar.catalog.copy import copied_columns
 from polar.catalog.repository import CatalogRepository
 from polar.catalog.service import catalog as catalog_service
 from polar.checkout_link.repository import CheckoutLinkRepository
@@ -37,7 +36,6 @@ from polar.exceptions import (
 )
 from polar.file.service import file as file_service
 from polar.kit.db.postgres import AsyncReadSession, AsyncSession
-from polar.kit.external_id import require_external_id
 from polar.kit.metadata import MetadataQuery, apply_metadata_clause
 from polar.kit.pagination import PaginationParams
 from polar.kit.repository import Options
@@ -123,21 +121,16 @@ class _SavepointRollback(Exception):
 
 
 def _retarget_prices(
-    update_schema: ProductUpdate, product: Product, version: Product
+    update_schema: ProductUpdate, product: Product, copy: Product
 ) -> ProductUpdate:
     """The update names the prices it keeps by their ID on `product`. Point
-    each at the price of `version` that still equals it."""
-    if version is product or update_schema.prices is MISSING:
+    each at its copy on `copy`, which lists them in the same order."""
+    if update_schema.prices is MISSING:
         return update_schema
-    remaining = list(version.prices)
-    copies: dict[uuid.UUID, uuid.UUID] = {}
-    for price in product.prices:
-        columns = copied_columns(price)
-        for candidate in remaining:
-            if type(candidate) is type(price) and copied_columns(candidate) == columns:
-                copies[price.id] = candidate.id
-                remaining.remove(candidate)
-                break
+    copies = {
+        price.id: price_copy.id
+        for price, price_copy in zip(product.prices, copy.prices, strict=True)
+    }
     return update_schema.model_copy(
         update={
             "prices": [
@@ -440,8 +433,17 @@ class ProductService:
         if not declarative_config and organization.is_config_as_code_enabled:
             raise DeclarativeConfigManaged()
         in_draft = not declarative_config and organization.is_catalog_versioning_enabled
-        if in_draft:
-            require_external_id(create_schema.external_id)
+        if in_draft and not isinstance(create_schema.external_id, str):
+            raise PolarRequestValidationError(
+                [
+                    {
+                        "type": "missing",
+                        "loc": ("body", "external_id"),
+                        "msg": "An external ID is required when catalog versioning is enabled.",
+                        "input": None,
+                    }
+                ]
+            )
 
         await CatalogRepository.from_session(session).lock(organization.id)
         if (
@@ -585,7 +587,8 @@ class ProductService:
                 session, product.organization, product
             )
             if version is not None:
-                update_schema = _retarget_prices(update_schema, product, version)
+                if version.catalog_id is None:
+                    update_schema = _retarget_prices(update_schema, product, version)
                 product = version
 
         errors: list[ValidationError] = []
@@ -795,15 +798,7 @@ class ProductService:
         await session.refresh(product, {"prices", "all_prices"})
 
         if version is not None:
-            created = product.catalog_id is None
-            await catalog_service.add_to_draft(session, product.organization, product)
-            await self._send_webhook(
-                session,
-                product,
-                WebhookEventType.product_created
-                if created
-                else WebhookEventType.product_updated,
-            )
+            await self._send_draft_webhook(session, product)
         else:
             await self.notify_updated(session, product)
         self._enqueue_organization_review(product)
@@ -916,16 +911,7 @@ class ProductService:
             self._enqueue_organization_review(product)
 
         if version is not None:
-            created = product.catalog_id is None
-            await catalog_service.add_to_draft(session, product.organization, product)
-            if notify:
-                await self._send_webhook(
-                    session,
-                    product,
-                    WebhookEventType.product_created
-                    if created
-                    else WebhookEventType.product_updated,
-                )
+            await self._send_draft_webhook(session, product, notify=notify)
         elif notify:
             await self.notify_updated(session, product)
 
@@ -1241,6 +1227,23 @@ class ProductService:
 
     async def notify_updated(self, session: AsyncSession, product: Product) -> None:
         await self._send_webhook(session, product, WebhookEventType.product_updated)
+
+    async def _send_draft_webhook(
+        self, session: AsyncSession, product: Product, *, notify: bool = True
+    ) -> None:
+        """Add the draft version to the draft, announcing it as created the first
+        time."""
+        created = await catalog_service.add_to_draft(
+            session, product.organization, product
+        )
+        if notify:
+            await self._send_webhook(
+                session,
+                product,
+                WebhookEventType.product_created
+                if created
+                else WebhookEventType.product_updated,
+            )
 
     async def notify_retired(self, session: AsyncSession, product: Product) -> None:
         """Send `product.updated` for a version that stopped being current,

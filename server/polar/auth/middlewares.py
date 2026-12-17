@@ -339,6 +339,10 @@ class AuthSubjectMiddleware:
 
         scope["state"]["auth_subject"] = auth_subject
 
+        root_span = scope.get("logfire.span")
+        if root_span is not None and isinstance(auth_subject.session, OAuth2Token):
+            root_span.set_attribute("oauth2_client_id", auth_subject.session.client_id)
+
         with logfire.set_baggage(**auth_subject.log_context):
             log.info("Authenticated subject", **auth_subject.log_context)
             set_sentry_user(auth_subject)

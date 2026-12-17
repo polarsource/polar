@@ -132,6 +132,8 @@ class LevelSampler(Sampler):
 
 def _scrubbing_callback(match: logfire.ScrubMatch) -> Any | None:
     if match.path in (
+        # The public OAuth client ID matches Logfire's "auth" pattern.
+        ("attributes", "oauth2_client_id"),
         # Task names are operational labels, even when they contain "email" or "auth".
         ("attributes", "actor"),
         ("attributes", "actor_name"),

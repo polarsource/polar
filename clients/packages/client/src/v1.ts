@@ -22823,6 +22823,11 @@ export interface components {
         [key: string]: string
       }
       /**
+       * Payment Method Types
+       * @description Payment method types to offer in the payment form.
+       */
+      payment_method_types: string[]
+      /**
        * Refundable Amount
        * @description Amount in cents that can still be refunded (net, before taxes). Accounts for any applied customer balance and previous refunds.
        * @example 9000
@@ -22882,6 +22887,11 @@ export interface components {
       payment_processor: components['schemas']['PaymentProcessor']
       /** Confirmation Token Id */
       confirmation_token_id: string
+      /**
+       * Return Url
+       * @description Where to send the customer back after authorizing the payment with their bank. Defaults to the order's payment page in the customer portal.
+       */
+      return_url?: string | null
     }
     /** CustomerOrderPayPaymentMethod */
     CustomerOrderPayPaymentMethod: {
@@ -22907,6 +22917,11 @@ export interface components {
        * Format: uuid4
        */
       payment_method_id: string
+      /**
+       * Return Url
+       * @description Where to send the customer back after authorizing the payment with their bank. Defaults to the order's payment page in the customer portal.
+       */
+      return_url?: string | null
     }
     /**
      * CustomerOrderPaySharedPaymentToken

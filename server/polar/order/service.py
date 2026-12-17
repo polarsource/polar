@@ -2392,6 +2392,7 @@ class OrderService:
         confirmation_token_id: str,
         payment_processor: PaymentProcessor,
         intent_type: Literal["payment", "setup"] = "payment",
+        return_url: str | None = None,
     ) -> Order: ...
 
     @overload
@@ -2402,6 +2403,7 @@ class OrderService:
         *,
         payment_method_id: uuid.UUID,
         intent_type: Literal["payment", "setup"] = "payment",
+        return_url: str | None = None,
     ) -> Order: ...
 
     @overload
@@ -2424,12 +2426,14 @@ class OrderService:
         payment_method_id: uuid.UUID | None = None,
         shared_payment_token_id: str | None = None,
         intent_type: Literal["payment", "setup"] = "payment",
+        return_url: str | None = None,
     ) -> Order:
         """Confirm an intent on-session and let the processor webhook settle the order."""
         if order.status != OrderStatus.pending:
             log.warning("Order is not pending", order_id=order.id, status=order.status)
             raise OrderNotEligibleForRetry(order)
 
+        await self._cancel_abandoned_on_session_intent(session, order)
         if order.payment_lock_acquired_at is not None:
             log.warning(
                 "Payment already in progress",
@@ -2497,28 +2501,41 @@ class OrderService:
                     await customer_repository.update(customer)
 
                 intent_params: dict[str, Any] = {
-                    "automatic_payment_methods": {
-                        "enabled": True,
-                        "allow_redirects": "never",
-                    },
                     "confirm": True,
                     "customer": customer.stripe_customer_id,
                     "description": f"{order.organization.display_name} — {order.description}",
                     "metadata": metadata,
+                    "return_url": return_url
+                    or settings.generate_frontend_url(
+                        f"/{organization.slug}/portal/orders/{order.id}/pay"
+                    ),
                 }
+                payment_method_types: list[str] | None = None
                 if saved_payment_method is not None:
                     intent_params["payment_method"] = saved_payment_method.processor_id
-                    del intent_params["automatic_payment_methods"]
-                    intent_params["allowed_payment_method_types"] = [
-                        saved_payment_method.type
-                    ]
+                    payment_method_types = [saved_payment_method.type]
                 elif shared_payment_token_id is not None:
+                    intent_params["automatic_payment_methods"] = {
+                        "enabled": True,
+                        "allow_redirects": "never",
+                    }
                     metadata[STRIPE_METADATA_SHARED_PAYMENT_TOKEN] = (
                         shared_payment_token_id
                     )
                 else:
                     assert confirmation_token_id is not None
                     intent_params["confirmation_token"] = confirmation_token_id
+                    payment_method_types = order.payment_method_types
+
+                if payment_method_types is not None:
+                    intent_params["allowed_payment_method_types"] = payment_method_types
+                    intent_params["use_stripe_sdk"] = True
+                if organization.checkout_require_3ds and (
+                    payment_method_types is None or "card" in payment_method_types
+                ):
+                    intent_params["payment_method_options"] = {
+                        "card": {"request_three_d_secure": "any"}
+                    }
 
                 intent: stripe_lib.PaymentIntent | stripe_lib.SetupIntent
                 if intent_type == "setup":
@@ -2570,6 +2587,56 @@ class OrderService:
             error_type = error.type if error is not None else None
             error_message = error.message if error is not None else None
             raise PaymentError(order, error_type, error_message) from stripe_exc
+
+    async def _cancel_abandoned_on_session_intent(
+        self, session: AsyncSession, order: Order
+    ) -> None:
+        """
+        Release the payment lock held by an earlier on-session intent the customer
+        never completed, e.g. a dismissed 3DS pop-up or an abandoned bank redirect.
+
+        The intent is canceled first, so it can't succeed later and charge twice.
+        If it completed in the meantime, the lock is kept.
+        """
+        metadata = order.payment_processor_metadata
+        intent_id = metadata.get("intent_id")
+        if (
+            order.payment_lock_acquired_at is None
+            or intent_id is None
+            or metadata.get("intent_status") != "requires_action"
+        ):
+            return
+
+        is_setup_intent = intent_id.startswith("seti_")
+        intent: stripe_lib.PaymentIntent | stripe_lib.SetupIntent
+        try:
+            if is_setup_intent:
+                intent = await stripe_service.cancel_setup_intent(intent_id)
+            else:
+                intent = await stripe_service.cancel_payment_intent(intent_id)
+        except stripe_lib.InvalidRequestError:
+            if is_setup_intent:
+                intent = await stripe_service.get_setup_intent(intent_id)
+            else:
+                intent = await stripe_service.get_payment_intent(intent_id)
+
+        if intent.status != "canceled":
+            return
+
+        log.info(
+            "Canceled abandoned on-session intent",
+            order_id=order.id,
+            intent_id=intent_id,
+        )
+        repository = OrderRepository.from_session(session)
+        await repository.update(
+            order,
+            update_dict={
+                "payment_lock_acquired_at": None,
+                "payment_processor_metadata": {**metadata, "intent_status": "canceled"},
+            },
+            flush=True,
+        )
 
     async def _validate_shared_payment_token(
         self,

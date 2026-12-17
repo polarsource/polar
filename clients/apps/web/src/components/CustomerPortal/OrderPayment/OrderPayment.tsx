@@ -16,13 +16,13 @@ import { getThemePreset } from '@polar-sh/ui/hooks/theming'
 import { Elements } from '@stripe/react-stripe-js'
 import { useTheme } from 'next-themes'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { useState } from 'react'
 import { PortalText } from '../PortalPrimitives'
 import { OrderPaymentCard } from './OrderPaymentCard'
 import { OrderPaymentForm } from './OrderPaymentForm'
 import { OrderPaymentSummary } from './OrderPaymentSummary'
-import { type SavedCard } from './PaymentMethodCard'
+import { getRedirectClientSecret } from './useOrderPayment'
 
 export const OrderPayment = ({
   api,
@@ -34,6 +34,7 @@ export const OrderPayment = ({
   doneHref: string
 }) => {
   const router = useRouter()
+  const searchParams = useSearchParams()
   const theme = useTheme()
   const themingPreset = getThemePreset(theme.resolvedTheme as 'light' | 'dark')
   const [stripePromise] = useState(() => loadPolarStripe())
@@ -62,13 +63,19 @@ export const OrderPayment = ({
   }
 
   if (order.status !== 'draft' && order.status !== 'pending') {
+    const paidAfterRedirect =
+      order.status === 'paid' && getRedirectClientSecret(searchParams) !== null
     return (
       <OrderPaymentCard alignItems="center" textAlign="center" rowGap="xs">
         <Box as="span" color="text-primary">
-          Nothing to pay
+          {paidAfterRedirect ? 'Payment successful' : 'Nothing to pay'}
         </Box>
         <PortalText tone="secondary" className="text-sm">
-          This order doesn&apos;t need to be paid.
+          {paidAfterRedirect ? (
+            'Your order has been paid.'
+          ) : (
+            <>This order doesn&apos;t need to be paid.</>
+          )}
         </PortalText>
         <Box marginTop="l">
           <Link href={doneHref}>
@@ -79,9 +86,8 @@ export const OrderPayment = ({
     )
   }
 
-  const savedCards = (paymentMethods?.items ?? []).filter(
-    (pm): pm is SavedCard =>
-      pm.type === 'card' || (pm.type === 'kr_card' && order.currency === 'krw'),
+  const savedPaymentMethods = (paymentMethods?.items ?? []).filter((pm) =>
+    order.payment_method_types.includes(pm.type),
   )
 
   return (
@@ -89,20 +95,17 @@ export const OrderPayment = ({
       <OrderPaymentSummary order={order} />
       {customer && !paymentMethodsPending && (
         <Elements
+          // Allowed types depend on the billing country, and Elements can't update them in place
+          key={order.payment_method_types.join(',')}
           stripe={stripePromise}
           options={{
             locale: 'en',
             ...(order.is_payment_required
-              ? { mode: 'payment', amount: order.due_amount }
+              ? { mode: 'subscription', amount: order.due_amount }
               : { mode: 'setup' }),
             currency: order.currency,
             setupFutureUsage: 'off_session',
-            excludedPaymentMethodTypes: [
-              'bancontact',
-              'ideal',
-              'sepa_debit',
-              'sofort',
-            ],
+            allowedPaymentMethodTypes: order.payment_method_types,
             paymentMethodCreation: 'manual',
             appearance: themingPreset.stripe,
           }}
@@ -111,7 +114,7 @@ export const OrderPayment = ({
             api={api}
             order={order}
             customer={customer}
-            savedCards={savedCards}
+            savedPaymentMethods={savedPaymentMethods}
             onOrderUpdated={setOrder}
             onSucceeded={handleSucceeded}
           />

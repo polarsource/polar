@@ -7,6 +7,7 @@ from pytest_mock import MockerFixture
 from sqlalchemy import select
 
 from polar.auth.models import AuthSubject
+from polar.config import settings
 from polar.customer_portal.schemas.order import (
     CustomerOrderPayConfirmationToken,
     CustomerOrderPayPaymentMethod,
@@ -93,6 +94,7 @@ class TestPay:
             order,
             payment_method_id=payment_method_id,
             intent_type="payment",
+            return_url=None,
         )
 
     async def test_submits_off_session_draft(
@@ -128,6 +130,7 @@ class TestPay:
             order,
             payment_method_id=payment_method_id,
             intent_type="payment",
+            return_url=None,
         )
 
     async def test_rejects_draft_when_organization_cannot_accept_payments(
@@ -184,6 +187,7 @@ class TestPay:
             billing_address=AddressInput.model_validate({"country": "FR"}),
             payment_processor=PaymentProcessor.stripe,
             confirmation_token_id="ctoken_test",
+            return_url="/acme/portal/orders/123/pay?customer_session_token=abc",
         )
 
         result = await customer_order_service.pay(session, order, order_pay)
@@ -195,6 +199,9 @@ class TestPay:
             confirmation_token_id="ctoken_test",
             payment_processor=PaymentProcessor.stripe,
             intent_type="payment",
+            return_url=settings.generate_frontend_url(
+                "/acme/portal/orders/123/pay?customer_session_token=abc"
+            ),
         )
 
     async def test_saves_customer_billing_when_draft_payment_requires_action(

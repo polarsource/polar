@@ -208,10 +208,11 @@ Two calls: trade a proof for a customer session, then pay the order through the 
 
 ### Get a session
 
-You prove you issued the old token, the one that still pays the subscription. The **proof** is a JWT signed with the private key that pairs with that token's `polar_public_key`. It carries these claims:
+You prove you issued the old token, the one that still pays the subscription. The **proof** is a JWT signed with the private key that pairs with that token's `polar_public_key`. Its header sets `typ` to `polar-spt-proof+jwt`. It carries these claims:
 
 | Claim | Value |
 | --- | --- |
+| `jti` | A unique ID. Polar accepts each proof once |
 | `aud` | The API's base URL: `https://sandbox-api.polar.sh` or `https://api.polar.sh` |
 | `iat` | The current Unix time, in seconds |
 | `exp` | At most 5 minutes after `iat` |
@@ -223,7 +224,8 @@ Send it to the OAuth 2.0 token endpoint as a [token exchange](https://datatracke
 import { SignJWT } from "jose";
 
 const proof = await new SignJWT({})
-  .setProtectedHeader({ alg: "EdDSA" })
+  .setProtectedHeader({ alg: "EdDSA", typ: "polar-spt-proof+jwt" })
+  .setJti(crypto.randomUUID())
   .setAudience("https://sandbox-api.polar.sh")
   .setIssuedAt()
   .setExpirationTime("1m")
@@ -243,15 +245,22 @@ const { access_token: sessionToken } = await response.json();
 
 ```python Python
 import time
+import uuid
 
 import httpx
 import jwt
 
 now = int(time.time())
 proof = jwt.encode(
-    {"aud": "https://sandbox-api.polar.sh", "iat": now, "exp": now + 60},
+    {
+        "jti": str(uuid.uuid4()),
+        "aud": "https://sandbox-api.polar.sh",
+        "iat": now,
+        "exp": now + 60,
+    },
     private_key,
     algorithm="EdDSA",
+    headers={"typ": "polar-spt-proof+jwt"},
 )
 
 response = httpx.post(
@@ -278,7 +287,7 @@ export SESSION_TOKEN=$(curl -s -X POST https://sandbox-api.polar.sh/v1/oauth2/to
 
 The `access_token` is a customer session token. It lasts one hour and works on the whole [Customer Portal API](/features/customer-portal/custom-portal), for the customer that owns the subscription. Read the order's amount with it before you issue the new token.
 
-Polar answers `400` with `invalid_request` when it can't verify the proof: wrong key, wrong audience, expired, `exp` more than 5 minutes after `iat`, no such subscription, or no `polar_public_key` on the subscription's token. The answer doesn't say which.
+Polar answers `400` with `invalid_request` when it can't verify the proof: wrong key, wrong `typ`, wrong audience, already used, expired, `exp` more than 5 minutes after `iat`, no such subscription, or no `polar_public_key` on the subscription's token. The answer doesn't say which.
 
 ### Pay the order
 
@@ -342,7 +351,7 @@ To replace a token without `polar_public_key`, pay the order the same way with a
   1. Generate an Ed25519 key pair. Issue the token on Stripe with `usage_limits.currency` set to the checkout currency and `usage_limits.recurring` set to the product's billing interval. In `shared_metadata`, set `polar_public_key` (the public JWK), `polar_callback_url` and `polar_callback_secret`.
   2. Answer Polar's `{"type": "verification"}` challenge with the same `challenge` value.
   3. Get the user's confirmation, then call `POST /v1/checkouts/client/{client_secret}/confirm` once. It charges the buyer.
-  4. On a `subscription.shared_payment_token_required` callback, verify the signature. When `order_id` is set, sign the proof, a JWT, with the old private key (claims `aud`, `iat`, `exp` at most 5 minutes later). Trade it at `POST /v1/oauth2/token` (token exchange, `subject_token_type` `urn:ietf:params:oauth:token-type:jwt`, `resource` the subscription's Customer Portal URL) for a session token. Issue a new token with a new key pair, then send its ID as `shared_payment_token_id` to `PATCH /v1/customer-portal/orders/{order_id}/pay` with the session token as bearer. Keep both private keys until the order is paid, then drop the old one.
+  4. On a `subscription.shared_payment_token_required` callback, verify the signature. When `order_id` is set, sign the proof, a JWT, with the old private key (header `typ` `polar-spt-proof+jwt`, claims `jti`, `aud`, `iat`, `exp` at most 5 minutes later). Sign a new proof for each exchange. Trade it at `POST /v1/oauth2/token` (token exchange, `subject_token_type` `urn:ietf:params:oauth:token-type:jwt`, `resource` the subscription's Customer Portal URL) for a session token. Issue a new token with a new key pair, then send its ID as `shared_payment_token_id` to `PATCH /v1/customer-portal/orders/{order_id}/pay` with the session token as bearer. Keep both private keys until the order is paid, then drop the old one.
 
   Use the sandbox until the user says otherwise.
 </Visibility>

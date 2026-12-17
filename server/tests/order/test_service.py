@@ -7185,6 +7185,120 @@ class TestHandleOnSessionPayment:
         assert params["payment_method"] == payment_method.processor_id
         assert params["allowed_payment_method_types"] == [method_type]
         assert "automatic_payment_methods" not in params
+        if method_type == "card":
+            assert params["payment_method_options"] == {
+                "card": {"request_three_d_secure": "any"}
+            }
+        else:
+            assert "payment_method_options" not in params
+
+    async def test_requests_3ds(
+        self,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_subscription(
+            save_fixture, customer=customer, product=product
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=OrderStatus.pending,
+            subscription=subscription,
+        )
+        stripe_service_mock.create_payment_intent.return_value = (
+            build_stripe_payment_intent(status="requires_action")
+        )
+
+        await order_service.handle_on_session_payment(
+            session, order, confirmation_token_id="ctoken_test"
+        )
+
+        params = stripe_service_mock.create_payment_intent.call_args.kwargs
+        assert params["payment_method_options"] == {
+            "card": {"request_three_d_secure": "any"}
+        }
+
+    async def test_requests_3ds_setup_intent(
+        self,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_subscription(
+            save_fixture, customer=customer, product=product
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=OrderStatus.pending,
+            subscription=subscription,
+            subtotal_amount=0,
+        )
+        stripe_service_mock.create_setup_intent.return_value = (
+            stripe_lib.SetupIntent.construct_from(
+                {
+                    "id": "seti_test",
+                    "status": "requires_action",
+                    "client_secret": "seti_test_secret",
+                },
+                None,
+            )
+        )
+
+        await order_service.handle_on_session_payment(
+            session,
+            order,
+            confirmation_token_id="ctoken_test",
+            intent_type="setup",
+        )
+
+        params = stripe_service_mock.create_setup_intent.call_args.kwargs
+        assert params["payment_method_options"] == {
+            "card": {"request_three_d_secure": "any"}
+        }
+
+    async def test_3ds_not_required(
+        self,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+        organization: Organization,
+    ) -> None:
+        organization.checkout_settings = {
+            **organization.checkout_settings,
+            "require_3ds": False,
+        }
+        await save_fixture(organization)
+        subscription = await create_subscription(
+            save_fixture, customer=customer, product=product
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=OrderStatus.pending,
+            subscription=subscription,
+        )
+        stripe_service_mock.create_payment_intent.return_value = (
+            build_stripe_payment_intent(status="requires_action")
+        )
+
+        await order_service.handle_on_session_payment(
+            session, order, confirmation_token_id="ctoken_test"
+        )
+
+        params = stripe_service_mock.create_payment_intent.call_args.kwargs
+        assert "payment_method_options" not in params
 
     async def test_handle_on_session_payment_success(
         self,

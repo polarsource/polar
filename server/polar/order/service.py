@@ -2520,6 +2520,13 @@ class OrderService:
                     assert confirmation_token_id is not None
                     intent_params["confirmation_token"] = confirmation_token_id
 
+                if organization.checkout_require_3ds and "card" in intent_params.get(
+                    "allowed_payment_method_types", ["card"]
+                ):
+                    intent_params["payment_method_options"] = {
+                        "card": {"request_three_d_secure": "any"}
+                    }
+
                 intent: stripe_lib.PaymentIntent | stripe_lib.SetupIntent
                 if intent_type == "setup":
                     intent = await stripe_service.create_setup_intent(

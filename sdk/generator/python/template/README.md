@@ -511,4 +511,7 @@ original HMAC key (UTF-8 bytes of the full secret, including `whsec_`) and the
 Standard Webhooks key (base64-decode of the remainder after `whsec_`).
 `validate_event` raises `PolarWebhookVerificationError` for invalid signatures and
 `PolarWebhookUnknownTypeError` when the event is not supported by the selected API
-version. Both inherit from `PolarWebhookError`.
+version. From API version 2027-01, it raises `PolarWebhookVersionError` for a
+`customer.state_changed` with grants sent by a webhook endpoint on an earlier API
+version: update the endpoint's API version in Polar. All three inherit from
+`PolarWebhookError`.

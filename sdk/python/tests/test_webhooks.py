@@ -13,6 +13,7 @@ from polar.webhooks import (
     PolarWebhookError,
     PolarWebhookUnknownTypeError,
     PolarWebhookVerificationError,
+    PolarWebhookVersionError,
     validate_event,
 )
 
@@ -133,6 +134,19 @@ def test_validate_event_rejects_malformed_known_payload() -> None:
         _validate_event(body, _get_headers(body))
 
 
+def test_validate_event_raises_the_loader_webhook_error_unwrapped() -> None:
+    body = json.dumps({"type": _EVENT_TYPE, "value": "payload"})
+    error = PolarWebhookVersionError("from API version 2027-01")
+
+    def load_payload(data: dict[str, typing.Any]) -> DummyPayload:
+        raise error
+
+    with pytest.raises(PolarWebhookVersionError) as exception_info:
+        validate_event(body, _get_headers(body), _SECRET, _EVENT_TYPES, load_payload)
+
+    assert exception_info.value is error
+
+
 def test_validate_event_rejects_malformed_json() -> None:
     body = "{"
 
@@ -144,3 +158,5 @@ def test_webhook_error_hierarchy() -> None:
     assert issubclass(PolarWebhookError, PolarError)
     assert issubclass(PolarWebhookVerificationError, PolarWebhookError)
     assert issubclass(PolarWebhookUnknownTypeError, PolarWebhookError)
+    assert issubclass(PolarWebhookVersionError, PolarWebhookError)
+    assert issubclass(PolarWebhookVersionError, ValueError)

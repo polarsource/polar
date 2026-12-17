@@ -29,6 +29,10 @@ class PolarWebhookUnknownTypeError(PolarWebhookError):
         super().__init__(f"Unknown webhook event type: {event_type!r}")
 
 
+class PolarWebhookVersionError(PolarWebhookError, ValueError):
+    """Raised when a verified webhook comes from an API version this SDK can't load."""
+
+
 def validate_event(
     body: str | bytes,
     headers: dict[str, str],
@@ -58,6 +62,8 @@ def validate_event(
 
     try:
         return payload_loader(data)
+    except PolarWebhookError:
+        raise
     except Exception as e:
         raise PolarWebhookError("Failed to parse webhook payload") from e
 

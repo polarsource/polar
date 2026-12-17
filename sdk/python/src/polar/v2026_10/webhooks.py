@@ -24,6 +24,7 @@ from polar.webhooks import (
     PolarWebhookError,
     PolarWebhookUnknownTypeError,
     PolarWebhookVerificationError,
+    PolarWebhookVersionError,
 )
 from polar.webhooks import (
     validate_event as _validate_event,
@@ -942,6 +943,7 @@ __all__ = [
     "PolarWebhookError",
     "PolarWebhookUnknownTypeError",
     "PolarWebhookVerificationError",
+    "PolarWebhookVersionError",
     "WebhookBenefitCreatedPayload",
     "WebhookBenefitGrantCreatedPayload",
     "WebhookBenefitGrantCycledPayload",

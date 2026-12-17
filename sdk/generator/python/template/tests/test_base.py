@@ -720,10 +720,8 @@ async def test_check_from_outpost_and_polar_while_not_ready(
         send.assert_awaited_once()
 
 
-@pytest.fixture
-def signed_state_webhook() -> tuple[str, dict[str, str]]:
-    path = pathlib.Path(__file__).parent / "outpost" / "state_webhooks.json"
-    body = json.dumps(json.loads(path.read_text())["event"])
+def _sign_state_webhook(event: dict[str, typing.Any]) -> tuple[str, dict[str, str]]:
+    body = json.dumps(event)
     timestamp = datetime.datetime.now(tz=datetime.UTC)
     signature = Webhook(base64.b64encode(b"secret").decode()).sign(
         "webhook-1", timestamp, body
@@ -733,6 +731,57 @@ def signed_state_webhook() -> tuple[str, dict[str, str]]:
         "Webhook-Timestamp": str(int(timestamp.timestamp())),
         "Webhook-Signature": signature,
     }
+
+
+def _state_webhooks() -> dict[str, typing.Any]:
+    path = pathlib.Path(__file__).parent / "outpost" / "state_webhooks.json"
+    return json.loads(path.read_text())
+
+
+@pytest.fixture
+def signed_state_webhook() -> tuple[str, dict[str, str]]:
+    return _sign_state_webhook(_state_webhooks()["event"])
+
+
+@pytest.fixture
+def signed_october_state_webhook() -> tuple[str, dict[str, str]]:
+    state_webhooks = _state_webhooks()
+    event = state_webhooks["event"]
+    grant = state_webhooks["grant"]
+    for field in ("external_benefit_id", "member_id", "external_member_id"):
+        del grant[field]
+    event["api_version"] = "2026-10"
+    event["data"]["granted_benefits"] = [grant]
+    return _sign_state_webhook(event)
+
+
+def test_validate_event_refuses_a_state_with_grants_sent_before_api_version_2027_01(
+    signed_october_state_webhook: tuple[str, dict[str, str]],
+) -> None:
+    from polar.v2027_01.webhooks import PolarWebhookVersionError, validate_event
+
+    body, headers = signed_october_state_webhook
+    with pytest.raises(PolarWebhookVersionError, match="2027-01"):
+        validate_event(body, headers, "secret")
+
+
+@pytest.mark.anyio
+async def test_validate_event_refuses_a_state_sent_before_api_version_2027_01_before_outpost(
+    monkeypatch: pytest.MonkeyPatch,
+    signed_october_state_webhook: tuple[str, dict[str, str]],
+) -> None:
+    from polar.v2027_01 import PolarAsync as JanuaryClient
+
+    body, headers = signed_october_state_webhook
+    outpost = AsyncMock(spec=Outpost)
+    monkeypatch.setattr(Outpost, "create", MagicMock(return_value=outpost))
+    outpost.__aenter__.return_value = outpost
+    async with JanuaryClient(
+        "token", event_queue=None, outpost={"redis": "redis://localhost"}
+    ) as polar:
+        with pytest.raises(ValueError, match="2027-01"):
+            await polar.validate_event(body, headers, "secret")
+    outpost._apply.assert_not_awaited()
 
 
 @pytest.mark.anyio

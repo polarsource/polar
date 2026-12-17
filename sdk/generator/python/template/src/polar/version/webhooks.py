@@ -8,6 +8,7 @@ from {{ module_name }}.webhooks import (
     PolarWebhookError,
     PolarWebhookUnknownTypeError,
     PolarWebhookVerificationError,
+    PolarWebhookVersionError,
     validate_event as _validate_event,
 )
 {% if enum_imports %}
@@ -64,17 +65,41 @@ _KNOWN_EVENT_TYPES = frozenset({
 def validate_event(
     body: str | bytes, headers: dict[str, str], secret: str
 ) -> WebhookPayload:
+{% if state_webhooks %}
+    """Verify a raw Polar webhook request and load its typed payload. Raises
+    PolarWebhookVersionError, a ValueError, for a `customer.state_changed` with grants
+    from an API version before 2027-01."""
+{% else %}
     """Verify a raw Polar webhook request and load its typed payload."""
+{% endif %}
     return _validate_event(body, headers, secret, _KNOWN_EVENT_TYPES, _load_payload)
 
 
 def _load_payload(data: dict[str, typing.Any]) -> WebhookPayload:
+{% if state_webhooks %}
+    if data["type"] == "customer.state_changed" and _lacks_grant_members(data):
+        raise PolarWebhookVersionError(
+            "customer.state_changed lists each grant's member from API version "
+            "2027-01: set the webhook endpoint's API version to 2027-01 or later"
+        )
+{% endif %}
     return deserialize(data, WebhookPayload)
+{% if state_webhooks %}
+
+
+def _lacks_grant_members(data: dict[str, typing.Any]) -> bool:
+    customer = data.get("data")
+    grants = customer.get("granted_benefits") if isinstance(customer, dict) else None
+    return isinstance(grants, list) and any(
+        isinstance(grant, dict) and "member_id" not in grant for grant in grants
+    )
+{% endif %}
 
 __all__ = [
     "PolarWebhookError",
     "PolarWebhookUnknownTypeError",
     "PolarWebhookVerificationError",
+    "PolarWebhookVersionError",
     "validate_event",
     "WebhookPayload",
     {% for model in api.webhooks %}

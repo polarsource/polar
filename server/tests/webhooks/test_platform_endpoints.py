@@ -1,20 +1,24 @@
 import pytest
 from httpx2 import AsyncClient
+from pytest_mock import MockerFixture
 
 from polar.auth.models import AuthSubject
 from polar.auth.scope import Scope
 from polar.models import (
     Organization,
     Platform,
+    WebhookDelivery,
     WebhookEndpoint,
+    WebhookEvent,
 )
-from polar.models.webhook_endpoint import WebhookFormat
+from polar.models.webhook_endpoint import WebhookEventType, WebhookFormat
 from polar.version import V2026_10, V2027_01
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import webhook_endpoint_secret
 
 ENDPOINTS = "/v1/platforms/webhooks/endpoints"
+DELIVERIES = "/v1/platforms/webhooks/deliveries"
 CREATE = {"url": "https://example.com/webhooks", "events": ["order.paid"]}
 READ = AuthSubjectFixture(subject="platform", scopes={Scope.platform_webhooks_read})
 WRITE = AuthSubjectFixture(subject="platform", scopes={Scope.platform_webhooks_write})
@@ -131,3 +135,84 @@ class TestPlatformWebhookEndpoints:
     @pytest.mark.api_version(V2026_10)
     async def test_previous_version(self, client: AsyncClient) -> None:
         assert (await client.get(ENDPOINTS)).status_code == 404
+
+
+@pytest.fixture
+async def platform_event(
+    save_fixture: SaveFixture,
+    platform_endpoint: WebhookEndpoint,
+    organization: Organization,
+) -> WebhookEvent:
+    event = WebhookEvent(
+        webhook_endpoint=platform_endpoint,
+        organization=organization,
+        type=WebhookEventType.subscription_created,
+        payload="{}",
+        api_version=V2027_01,
+    )
+    await save_fixture(event)
+    delivery = WebhookDelivery(
+        webhook_endpoint=platform_endpoint,
+        webhook_event=event,
+        organization=organization,
+        platform=platform_endpoint.platform,
+        succeeded=True,
+    )
+    await save_fixture(delivery)
+    return event
+
+
+@pytest.mark.anyio
+@pytest.mark.api_version(V2027_01)
+class TestPlatformDeliveries:
+    @pytest.mark.auth(WRITE)
+    async def test_another_platform_cannot_read_deliveries(
+        self,
+        client: AsyncClient,
+        platform_event: WebhookEvent,
+        auth_subject: AuthSubject[Platform],
+        save_fixture: SaveFixture,
+    ) -> None:
+        other = Platform(name="Another platform")
+        await save_fixture(other)
+        auth_subject.subject = other
+        response = await client.get(DELIVERIES)
+        assert response.status_code == 200
+        assert response.json()["items"] == []
+
+    @pytest.mark.auth(WRITE)
+    async def test_list_deliveries(
+        self,
+        client: AsyncClient,
+        platform_event: WebhookEvent,
+        webhook_delivery: WebhookDelivery,
+    ) -> None:
+        response = await client.get(DELIVERIES)
+        assert response.status_code == 200
+        [item] = response.json()["items"]
+        assert item["webhook_event"]["id"] == str(platform_event.id)
+        filtered = await client.get(
+            DELIVERIES,
+            params={"endpoint_id": str(webhook_delivery.webhook_endpoint_id)},
+        )
+        assert filtered.json()["pagination"]["total_count"] == 0
+
+    @pytest.mark.auth(
+        AuthSubjectFixture(subject="organization"),
+        AuthSubjectFixture(subject="platform"),
+    )
+    async def test_invisible_on_organization_routes(
+        self, client: AsyncClient, platform_event: WebhookEvent, mocker: MockerFixture
+    ) -> None:
+        enqueue = mocker.patch("polar.webhook.service.enqueue_job")
+        assert (await client.get("/v1/webhooks/endpoints")).json()["items"] == []
+        assert (
+            await client.get(
+                f"/v1/webhooks/endpoints/{platform_event.webhook_endpoint_id}"
+            )
+        ).status_code == 404
+        assert (await client.get("/v1/webhooks/deliveries")).json()["items"] == []
+        assert (
+            await client.post(f"/v1/webhooks/events/{platform_event.id}/redeliver")
+        ).status_code == 404
+        enqueue.assert_not_called()

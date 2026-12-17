@@ -30,9 +30,7 @@ AlertRequest = Callable[..., dict[str, Any]]
 
 @pytest.fixture(autouse=True)
 def secrets(mocker: MockerFixture) -> None:
-    mocker.patch.object(
-        settings, "CHARGEBACK_STOP_RTE_SECRETS", ["rtsec_previous", SECRET]
-    )
+    mocker.patch.object(settings, "CHARGEBACK_STOP_RTE_SECRET", SECRET)
 
 
 @pytest.fixture
@@ -74,7 +72,6 @@ class TestSignature:
         ("secret", "status_code"),
         [
             pytest.param(SECRET, 200, id="current"),
-            pytest.param("rtsec_previous", 200, id="previous"),
             pytest.param("rtsec_unknown", 401, id="unknown"),
         ],
     )
@@ -95,7 +92,7 @@ class TestSignature:
         alert_request: AlertRequest,
         mocker: MockerFixture,
     ) -> None:
-        mocker.patch.object(settings, "CHARGEBACK_STOP_RTE_SECRETS", [""])
+        mocker.patch.object(settings, "CHARGEBACK_STOP_RTE_SECRET", "")
 
         response = await post_real_time(alert_request(), "")
 

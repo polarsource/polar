@@ -533,8 +533,7 @@ class Settings(BaseSettings):
 
     # Chargeback Stop
     CHARGEBACK_STOP_WEBHOOK_SECRET: str = ""
-    # Real-time endpoint secrets (rtsec_…). Two during a rotation.
-    CHARGEBACK_STOP_RTE_SECRETS: list[str] = []
+    CHARGEBACK_STOP_RTE_SECRET: str = ""
     # Refund alerts up to this amount, in USD cents. Mirrors the dashboard rules.
     CHARGEBACK_STOP_ALERT_REFUND_UP_TO: int = 10_000
 

@@ -29,7 +29,7 @@ async def webhook(
     session: AsyncSession = Depends(get_db_session),
 ) -> None:
     raw_body = await request.body()
-    verify_signature(raw_body, x_signature, [settings.CHARGEBACK_STOP_WEBHOOK_SECRET])
+    verify_signature(raw_body, x_signature, settings.CHARGEBACK_STOP_WEBHOOK_SECRET)
 
     event = json.loads(raw_body)
     event_type: str = event["type"]

@@ -1,7 +1,6 @@
 import hashlib
 import hmac
 import time
-from collections.abc import Iterable
 from datetime import timedelta
 
 from fastapi import HTTPException
@@ -9,9 +8,7 @@ from fastapi import HTTPException
 SIGNATURE_TOLERANCE = timedelta(minutes=5)
 
 
-def verify_signature(
-    raw_body: bytes, signature_header: str, secrets: Iterable[str]
-) -> None:
+def verify_signature(raw_body: bytes, signature_header: str, secret: str) -> None:
     parts = dict(p.split("=", 1) for p in signature_header.split(",") if "=" in p)
     t = parts.get("t")
     v1 = parts.get("v1")
@@ -21,11 +18,9 @@ def verify_signature(
     if abs(int(time.time()) - int(t)) > SIGNATURE_TOLERANCE.total_seconds():
         raise HTTPException(401)
 
+    if not secret:
+        raise HTTPException(401)
     payload = f"{t}.".encode() + raw_body
-    for secret in secrets:
-        if not secret:
-            continue
-        expected = hmac.new(secret.encode(), payload, hashlib.sha512).hexdigest()
-        if hmac.compare_digest(expected.encode(), v1.encode()):
-            return
-    raise HTTPException(401)
+    expected = hmac.new(secret.encode(), payload, hashlib.sha512).hexdigest()
+    if not hmac.compare_digest(expected.encode(), v1.encode()):
+        raise HTTPException(401)

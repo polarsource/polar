@@ -52,7 +52,7 @@ async def real_time(
     read_session: AsyncReadSession = Depends(get_db_read_session),
 ) -> AlertDecisionReply | OrderLookupReply | Response:
     raw_body = await request.body()
-    verify_signature(raw_body, x_signature, settings.CHARGEBACK_STOP_RTE_SECRETS)
+    verify_signature(raw_body, x_signature, settings.CHARGEBACK_STOP_RTE_SECRET)
     try:
         event = RealTimeRequest.model_validate_json(raw_body)
     except ValidationError:

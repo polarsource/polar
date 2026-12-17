@@ -29,7 +29,7 @@ AlertRequest = Callable[..., dict[str, Any]]
 
 
 @pytest.fixture(autouse=True)
-def secrets(mocker: MockerFixture) -> None:
+def secret(mocker: MockerFixture) -> None:
     mocker.patch.object(settings, "CHARGEBACK_STOP_RTE_SECRET", SECRET)
 
 

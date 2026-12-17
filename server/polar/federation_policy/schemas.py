@@ -3,7 +3,7 @@ from typing import Annotated
 
 from pydantic import MISSING, UUID4, AfterValidator, Field, StringConstraints
 
-from polar.auth.scope import WORKLOAD_SCOPES, Scope
+from polar.auth.scope import PLATFORM_WORKLOAD_SCOPES, WORKLOAD_SCOPES, Scope
 from polar.config import settings
 from polar.kit.schemas import IDSchema, Schema, TimestampedSchema
 from polar.kit.versioning import Omissible
@@ -33,6 +33,12 @@ FederationPolicyScope = StrEnum(  # type: ignore
     {scope.name: scope.value for scope in sorted(WORKLOAD_SCOPES)},
 )
 Scopes = Annotated[list[FederationPolicyScope], Field(min_length=1)]  # pyright: ignore
+
+PlatformFederationPolicyScope = StrEnum(  # type: ignore
+    "PlatformFederationPolicyScope",
+    {scope.name: scope.value for scope in sorted(PLATFORM_WORKLOAD_SCOPES)},
+)
+PlatformScopes = Annotated[list[PlatformFederationPolicyScope], Field(min_length=1)]  # pyright: ignore
 
 ISSUER_DESCRIPTION = "Issuer of the trusted ID tokens: their `iss` claim."
 AUDIENCE_DESCRIPTION = "Audience the ID tokens must be issued for: their `aud` claim."
@@ -65,6 +71,10 @@ class FederationPolicyCreate(_FederationPolicyCreate):
     scopes: Scopes = Field(description=SCOPES_DESCRIPTION)
 
 
+class PlatformFederationPolicyCreate(_FederationPolicyCreate):
+    scopes: PlatformScopes = Field(description=SCOPES_DESCRIPTION)
+
+
 class _FederationPolicyUpdate(Schema):
     issuer: Omissible[Issuer] = Field(default=MISSING, description=ISSUER_DESCRIPTION)
     audience: Omissible[Claim] = Field(
@@ -75,3 +85,9 @@ class _FederationPolicyUpdate(Schema):
 
 class FederationPolicyUpdate(_FederationPolicyUpdate):
     scopes: Omissible[Scopes] = Field(default=MISSING, description=SCOPES_DESCRIPTION)
+
+
+class PlatformFederationPolicyUpdate(_FederationPolicyUpdate):
+    scopes: Omissible[PlatformScopes] = Field(
+        default=MISSING, description=SCOPES_DESCRIPTION
+    )

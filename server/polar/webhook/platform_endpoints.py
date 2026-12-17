@@ -125,3 +125,17 @@ async def reset_endpoint_secret(
     return PlatformWebhookEndpointWithSecret.model_validate_overlay(
         updated, secret=await updated.get_secret()
     )
+
+
+@router.delete(
+    "/endpoints/{id}", status_code=204, responses={404: WebhookEndpointNotFound}
+)
+@version(starting_from=V2027_01)
+async def delete_endpoint(
+    id: WebhookEndpointID,
+    auth_subject: PlatformWebhooksWrite,
+    session: AsyncSession = Depends(get_db_session),
+) -> None:
+    """Delete a platform webhook endpoint."""
+    endpoint = await webhook_service.get_platform_endpoint(session, auth_subject, id)
+    await webhook_service.delete_endpoint(session, auth_subject, endpoint=endpoint)

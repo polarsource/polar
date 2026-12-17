@@ -7,6 +7,7 @@ from pydantic import UUID4
 from polar.catalog.publish import catalog_publish as catalog_publish_service
 from polar.catalog_migration.schemas import (
     CatalogOutdatedParams,
+    CatalogOutdatedSubscriptionsParams,
     CatalogOutdatedSummary,
 )
 from polar.catalog_migration.service import NoLiveCatalog
@@ -23,6 +24,7 @@ from polar.postgres import (
     get_db_session,
 )
 from polar.routing import APIRouter
+from polar.subscription.schemas import Subscription as SubscriptionSchema
 
 from . import auth
 from .schemas import Catalog as CatalogSchema
@@ -122,6 +124,38 @@ async def get_outdated(
     products and meters, and what a migration started now would do with them.
     To count for some customers only, create a migration with `dry_run`."""
     return await catalog_migration_service.get_outdated(session, auth_subject, params)
+
+
+@router.get(
+    "/outdated/subscriptions",
+    summary="List Outdated Subscriptions",
+    response_model=ListResource[SubscriptionSchema],
+    responses={
+        403: {
+            "description": (
+                "You can't read this organization's subscriptions, or it "
+                "doesn't use config as code."
+            ),
+            "model": NotPermitted.schema(),
+        }
+    },
+)
+async def list_outdated_subscriptions(
+    params: Annotated[CatalogOutdatedSubscriptionsParams, Query()],
+    auth_subject: auth.CatalogRead,
+    pagination: PaginationParamsQuery,
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> ListResource[SubscriptionSchema]:
+    """List the subscriptions still on older versions of the live catalog's
+    products, by next renewal."""
+    results, count = await catalog_migration_service.list_outdated_subscriptions(
+        session, auth_subject, params, pagination
+    )
+    return ListResource.from_paginated_results(
+        [SubscriptionSchema.model_validate(result) for result in results],
+        count,
+        pagination,
+    )
 
 
 CatalogNotFoundResponse = {

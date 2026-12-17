@@ -50,3 +50,6 @@ PlatformWebhooksRead = Annotated[
     AuthSubject[Platform],
     _platform_auth(Scope.platform_webhooks_read, Scope.platform_webhooks_write),
 ]
+PlatformWebhooksWrite = Annotated[
+    AuthSubject[Platform], _platform_auth(Scope.platform_webhooks_write)
+]

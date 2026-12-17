@@ -57,7 +57,7 @@ from polar.organization.resolver import get_payload_organization
 from polar.user_organization.service import (
     user_organization as user_organization_service,
 )
-from polar.version import CURRENT_API_VERSION
+from polar.version import CURRENT_API_VERSION, V2027_01
 from polar.webhook.repository import (
     WebhookDeliveryRepository,
     WebhookEndpointRepository,
@@ -73,6 +73,7 @@ from .constants import (
 from .eventstream import publish_webhook_event
 from .schemas import (
     DeprecatedWebhookEndpointCreateWithSecret,
+    PlatformWebhookEndpointCreate,
     WebhookEndpointCreate,
     WebhookEndpointUpdate,
     validate_hostname,
@@ -200,11 +201,19 @@ class WebhookService:
             raise ResourceNotFound()
         return endpoint
 
+    async def create_platform_endpoint(
+        self,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Platform],
+        create_schema: PlatformWebhookEndpointCreate,
+    ) -> WebhookEndpoint:
+        return await self._create_endpoint(session, auth_subject.subject, create_schema)
+
     async def _create_endpoint(
         self,
         session: AsyncSession,
-        owner: Organization,
-        create_schema: WebhookEndpointCreate,
+        owner: Organization | Platform,
+        create_schema: WebhookEndpointCreate | PlatformWebhookEndpointCreate,
     ) -> WebhookEndpoint:
         repository = WebhookEndpointRepository.from_session(session)
         secret: str
@@ -221,13 +230,19 @@ class WebhookService:
             secret_generated_at = utc_now()
 
         id = WebhookEndpoint.generate_id()
+        fields = create_schema.model_dump(
+            exclude={"secret", "organization_id"}, by_alias=True
+        )
+        if isinstance(owner, Platform):
+            fields["api_version"] = V2027_01
         endpoint = await repository.create(
             WebhookEndpoint(
-                **create_schema.model_dump(exclude={"secret"}, by_alias=True),
+                **fields,
                 id=id,
                 secret_encrypted=await WebhookEndpoint.encrypt_secret(id, secret),
                 secret_generated_at=secret_generated_at,
-                organization=owner,
+                organization=owner if isinstance(owner, Organization) else None,
+                platform=owner if isinstance(owner, Platform) else None,
             ),
             flush=True,
         )

@@ -3,18 +3,22 @@ from fastapi import Depends
 from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.kit.versioning import version
 from polar.models import WebhookEndpoint
-from polar.openapi import APITag
+from polar.openapi import APITag, open_world
 from polar.postgres import (
     AsyncReadSession,
+    AsyncSession,
     get_db_read_session,
+    get_db_session,
 )
 from polar.routing import APIRouter
 from polar.version import V2027_01
 
-from .auth import PlatformWebhooksRead
+from .auth import PlatformWebhooksRead, PlatformWebhooksWrite
 from .endpoints import WebhookEndpointID, WebhookEndpointNotFound
 from .schemas import (
     PlatformWebhookEndpoint,
+    PlatformWebhookEndpointCreate,
+    PlatformWebhookEndpointWithSecret,
 )
 from .service import webhook as webhook_service
 
@@ -54,3 +58,27 @@ async def get_endpoint(
 ) -> WebhookEndpoint:
     """Get a platform webhook endpoint by ID."""
     return await webhook_service.get_platform_endpoint(session, auth_subject, id)
+
+
+@router.post(
+    "/endpoints",
+    response_model=PlatformWebhookEndpointWithSecret,
+    status_code=201,
+    openapi_extra=open_world(),
+)
+@version(starting_from=V2027_01)
+async def create_endpoint(
+    endpoint_create: PlatformWebhookEndpointCreate,
+    auth_subject: PlatformWebhooksWrite,
+    session: AsyncSession = Depends(get_db_session),
+) -> PlatformWebhookEndpointWithSecret:
+    """Subscribe to events from all organizations managed by this platform.
+
+    Save the signing secret. You can only retrieve it when creating the endpoint or rotating the secret.
+    """
+    endpoint = await webhook_service.create_platform_endpoint(
+        session, auth_subject, endpoint_create
+    )
+    return PlatformWebhookEndpointWithSecret.model_validate_overlay(
+        endpoint, secret=await endpoint.get_secret()
+    )

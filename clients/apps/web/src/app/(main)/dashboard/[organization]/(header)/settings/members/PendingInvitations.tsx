@@ -20,6 +20,7 @@ import {
 import { Box } from '@polar-sh/orbit/Box'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
 import { useState } from 'react'
+import { ROLE_LABELS } from './constants'
 
 type Invitation = schemas['OrganizationInvitation']
 
@@ -69,6 +70,15 @@ export const PendingInvitations = ({
         <Truncated>
           <Text as="span">{invitation.email}</Text>
         </Truncated>
+      ),
+    },
+    {
+      accessorKey: 'role',
+      header: ({ column }) => (
+        <DataTableColumnHeader column={column} title="Role" />
+      ),
+      cell: ({ row: { original: invitation } }) => (
+        <Text>{ROLE_LABELS[invitation.role]}</Text>
       ),
     },
     {

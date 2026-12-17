@@ -5,7 +5,7 @@ from sqlalchemy import Column, inspect
 from polar.kit.db.models import RecordModel
 from polar.models import Product, ProductBenefit, ProductCustomField, ProductMedia
 
-# Identity, catalog membership and billing state belong to the version itself.
+# Identity, catalog membership and derived columns belong to the version itself.
 _NOT_COPIED = frozenset(
     {
         "id",
@@ -16,20 +16,18 @@ _NOT_COPIED = frozenset(
         "catalog_id",
         "external_id",
         "is_current",
-        "last_billed_event_id",
+        "search_vector",
     }
 )
 
 
 def _copied_columns(member: RecordModel) -> dict[str, Any]:
-    """The loaded column values a new version of this catalog member starts from."""
+    """The column values a new version of this catalog member starts from."""
     state = inspect(member)
     return {
         attr.key: getattr(member, attr.key)
         for attr in state.mapper.column_attrs
-        if attr.key not in _NOT_COPIED
-        and attr.key not in state.unloaded
-        and isinstance(attr.columns[0], Column)
+        if attr.key not in _NOT_COPIED and isinstance(attr.columns[0], Column)
     }
 
 

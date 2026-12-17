@@ -1,7 +1,6 @@
 from datetime import timedelta
 from typing import Annotated
 
-from fastapi import UploadFile
 from pydantic import (
     AfterValidator,
     Field,
@@ -142,29 +141,6 @@ class AddOrganizationInternalNoteForm(forms.BaseForm):
         StringConstraints(strip_whitespace=True, min_length=1, max_length=5000),
         forms.TextAreaField(rows=5),
         Field(title="Note"),
-    ]
-
-
-class OrganizationOrdersImportForm(forms.BaseForm):
-    invoice_number_prefix: Annotated[
-        str,
-        StringConstraints(min_length=3, pattern=r"^[a-zA-Z0-9\-]+\-$"),
-        Field(
-            title="Invoice Number Prefix",
-            description="Prefix to use for imported orders' invoice numbers",
-            default="IMPORTED-",
-        ),
-    ]
-    file: Annotated[
-        UploadFile,
-        forms.InputField(type="file"),
-        Field(
-            title="CSV File",
-            description=(
-                "CSV file containing orders to import. "
-                "`email` and `product_name` columns are required."
-            ),
-        ),
     ]
 
 

@@ -29,7 +29,6 @@ from pydantic import (
 from pydantic_core import PydanticCustomError, SchemaSerializer, core_schema
 from sqlalchemy import ColumnElement, Select, and_, case, false, func, or_, select
 from sqlalchemy.orm import contains_eager, joinedload, selectinload
-from sse_starlette.sse import EventSourceResponse
 from tagflow import tag, text
 
 from polar.account.repository import AccountRepository
@@ -149,14 +148,12 @@ from .analytics import (
 from .forms import (
     AddOrganizationInternalNoteForm,
     AddPaymentMethodDomainForm,
-    OrganizationOrdersImportForm,
     UpdateAccountSettingsForm,
     UpdateCatalogLimitsForm,
     UpdateOrganizationBasicForm,
     UpdateOrganizationDetailsForm,
     UpdateRateLimitGroupForm,
 )
-from .orders_import import orders_import_sse
 from .priority import Signals
 from .views.detail_view import OrganizationDetailView
 from .views.list_view import (
@@ -5108,61 +5105,6 @@ async def revoke_credit(
                 text("Revoke Credit")
 
     return None
-
-
-@router.api_route(
-    "/{organization_id}/import-orders",
-    name="organizations:import_orders",
-    methods=["GET", "POST"],
-    dependencies=[Depends(get_admin)],
-)
-async def import_orders(
-    request: Request,
-    organization_id: UUID4,
-    session: AsyncSession = Depends(get_db_session),
-) -> Any:
-    repository = OrganizationRepository.from_session(session)
-    organization = await repository.get_by_id(organization_id, include_deleted=True)
-
-    if organization is None:
-        raise HTTPException(status_code=404)
-
-    validation_error: ValidationError | None = None
-    if request.method == "POST":
-        data = await request.form()
-        try:
-            form = OrganizationOrdersImportForm.model_validate_form(data)
-            return EventSourceResponse(
-                orders_import_sse(
-                    session,
-                    organization,
-                    form.file,
-                    invoice_number_prefix=form.invoice_number_prefix,
-                )
-            )
-        except ValidationError as e:
-            validation_error = e
-
-    with modal("Import Orders", open=True):
-        with OrganizationOrdersImportForm.render(
-            {"invoice_number_prefix": "IMPORTED-"},
-            action=str(request.url),
-            method="POST",
-            classes="flex flex-col",
-            validation_error=validation_error,
-            _="on submit halt the event then call formPostSSE(me, '#import-progress')",
-        ):
-            with tag.div(id="import-progress"):
-                pass
-            with tag.div(classes="modal-action"):
-                with tag.form(method="dialog"):
-                    with button(ghost=True):
-                        text("Cancel")
-                with button(
-                    type="submit",
-                    variant="primary",
-                ):
-                    text("Import")
 
 
 @router.api_route(

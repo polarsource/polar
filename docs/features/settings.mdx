@@ -13,12 +13,13 @@ Only Admins and the Owner can change organization settings. Other members see th
 
 | Setting | API field | Notes |
 | --- | --- | --- |
+| **Logo** | `avatar_url` | Click the logo to upload one. JPEG, PNG, GIF, WebP or SVG, up to 1 MB. |
+| **Name** | `name` | Click **Change name & slug**. |
+| **Slug** | `slug` | Click **Change name & slug**. The slug is in your Customer Portal URL, card statement descriptor, invoice numbers and the address your customer emails come from, and the dialog previews each one before you save. Once your organization has orders, you can change it once every 180 days and your previous slug stays reserved for you. Dashboard only. |
 | **Organization ID** | `id` | Read-only. Copy it for API calls. |
-| **Organization Slug** | `slug` | Read-only. Used in your Customer Portal URL and on transaction statements. |
-| **Organization Name** | `name` | |
 | **Country** | `country` | |
 | **Website** | `website` | Must start with `https://`. Checked in your [account review](/merchant-of-record/review-checklist#add-your-product-website). |
-| **Support Email** | `email` | Shown to customers. Must be [verified](/merchant-of-record/review-checklist#add-a-support-email) before you submit for review or withdraw. |
+| **Support email** | `email` | Shown to customers. Must be [verified](/merchant-of-record/review-checklist#add-a-support-email) before you submit for review or withdraw. |
 | **Delete Organization** | | Under **Danger Zone**. An organization with orders or active subscriptions can't be deleted right away: Polar opens a support ticket and processes the request. |
 
 ### Members
@@ -69,7 +70,7 @@ Verify domains with a DNS TXT record, for SSO, embedded checkout and account rev
 
 ### Disputes
 
-Shown only when the disputes preview is enabled for your organization.
+Shown only when the auto-accept preview is enabled for your organization.
 
 | Setting | API field | Notes |
 | --- | --- | --- |

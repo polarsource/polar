@@ -45,6 +45,7 @@ from polar.processor_transaction import tasks as processor_transaction
 from polar.receipt import tasks as receipt
 from polar.reducer import tasks as reducer
 from polar.refund import tasks as refund
+from polar.shared_payment_token import tasks as shared_payment_token
 from polar.subscription import tasks as subscription
 from polar.support_case import tasks as support_case
 from polar.transaction import tasks as transaction
@@ -96,6 +97,7 @@ __all__ = [
     "reducer",
     "refund",
     "resend",
+    "shared_payment_token",
     "slo_report",
     "stripe",
     "subscription",

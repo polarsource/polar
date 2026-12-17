@@ -161,9 +161,6 @@ class Settings(BaseSettings):
 
     CUSTOMER_METER_UPDATE_DEBOUNCE_MIN_THRESHOLD: timedelta = timedelta(seconds=15)
     CUSTOMER_METER_UPDATE_DEBOUNCE_MAX_THRESHOLD: timedelta = timedelta(minutes=180)
-    # Test environments only: invoices, rollovers and credit reversals still read
-    # the events, so a customer's balance could disagree with their invoice.
-    CUSTOMER_METER_UNITS_FROM_REDUCER: bool = False
 
     OUTPOST_PULL_INTERVAL: timedelta = timedelta(seconds=30)
 
@@ -195,6 +192,7 @@ class Settings(BaseSettings):
     BACKOFFICE_GOOGLE_CLIENT_SECRET: SecretStr = SecretStr("")
     BACKOFFICE_GOOGLE_HOSTED_DOMAIN: str = ""
     BACKOFFICE_DEVELOPMENT_MODE: bool = False
+    BACKOFFICE_OAUTH2_STATE_COOKIE_KEY: str = "polar_backoffice_oauth2_state"
     BACKOFFICE_AUTHENTICATION_SESSION_COOKIE_KEY: str = "polar_backoffice_auth_session"
     BACKOFFICE_AUTHENTICATION_SESSION_TTL: timedelta = timedelta(minutes=15)
     BACKOFFICE_USER_SESSION_COOKIE_KEY: str = "polar_backoffice_session"
@@ -213,6 +211,7 @@ class Settings(BaseSettings):
     # Authentication session
     AUTHENTICATION_SESSION_TTL: timedelta = timedelta(minutes=15)
     AUTHENTICATION_SESSION_COOKIE_KEY: str = "polar_auth_session"
+    AUTHENTICATION_SESSION_APPLE_COOKIE_KEY: str = "polar_apple_auth_session"
     AUTHENTICATION_SESSION_COOKIE_DOMAIN: str | None = "127.0.0.1"
 
     # Email OTP

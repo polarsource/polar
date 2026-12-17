@@ -2579,7 +2579,6 @@ export interface components {
       sso_enabled: boolean
       /**
        * Dispute Auto Accept Enabled
-       * @description If this organization can set a threshold below which Polar concedes disputes on its behalf. Requires `disputes_enabled`.
        * @default false
        */
       dispute_auto_accept_enabled: boolean
@@ -2601,6 +2600,12 @@ export interface components {
        * @default false
        */
       config_as_code_enabled: boolean
+      /**
+       * Catalog Versioning Enabled
+       * @description If changes to this organization's products, benefits and meters create new versions, published as catalogs. Config as code implies it.
+       * @default false
+       */
+      catalog_versioning_enabled: boolean
       /**
        * Reducer Billing Enabled
        * @description If this organization's metered usage is billed from the reducer instead of the legacy billing entries.

@@ -476,6 +476,13 @@ class Order(
         return self.organization.statement_descriptor()
 
     @property
+    def statement_descriptor(self) -> str:
+        return (
+            f"{settings.STRIPE_STATEMENT_DESCRIPTOR}* "
+            f"{self.statement_descriptor_suffix}"
+        )
+
+    @property
     def description(self) -> str:
         if self.product is not None:
             return self.product.name

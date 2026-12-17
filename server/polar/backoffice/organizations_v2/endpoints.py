@@ -12,13 +12,20 @@ import math
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Any, cast
+from typing import Annotated, Any, cast
 
 import stripe as stripe_lib
 import structlog
 from fastapi import Depends, HTTPException, Query, Request
 from fastapi.datastructures import FormData
-from pydantic import UUID4, BaseModel, Field, ValidationError, field_validator
+from pydantic import (
+    UUID4,
+    BaseModel,
+    BeforeValidator,
+    Field,
+    ValidationError,
+    field_validator,
+)
 from pydantic_core import PydanticCustomError, SchemaSerializer, core_schema
 from sqlalchemy import ColumnElement, Select, and_, case, false, func, or_, select
 from sqlalchemy.orm import contains_eager, joinedload, selectinload
@@ -42,6 +49,7 @@ from polar.integrations.plain.service import plain as plain_service
 from polar.integrations.stripe.service import StripeAccountRejectReason
 from polar.integrations.stripe.service import stripe as stripe_service
 from polar.kit.pagination import count_subquery
+from polar.kit.schemas import empty_str_to_none
 from polar.kit.sorting import Sorting
 from polar.models import (
     AccountCredit,
@@ -109,6 +117,7 @@ from polar.organization_review.schemas import (
 )
 from polar.payout.repository import PayoutRepository
 from polar.payout_account.service import payout_account as payout_account_service
+from polar.platform.repository import PlatformRepository
 from polar.postgres import AsyncSession, get_db_session
 from polar.startup_program.service import (
     StartupProgramError,
@@ -517,6 +526,25 @@ async def _snoozed_by_org(
     }
 
 
+def _snoozed_by_organization_ids(
+    snoozed_by_id: uuid.UUID,
+) -> Select[uuid.UUID | None]:
+    return (
+        _current_snoozes()
+        .where(BackofficeUser.id == snoozed_by_id)
+        .with_only_columns(OrganizationReviewFeedback.organization_id)
+    )
+
+
+async def _count_open_cases(session: AsyncSession) -> int:
+    return (
+        await session.scalar(
+            select(func.count()).select_from(open_case_organization_ids().subquery())
+        )
+        or 0
+    )
+
+
 def _parse_snoozed_by(
     snoozed_by: str | None, current_user_id: uuid.UUID
 ) -> uuid.UUID | None:
@@ -673,6 +701,9 @@ async def list_organizations(
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
     # Advanced filters
+    platform_id: Annotated[
+        uuid.UUID | None, BeforeValidator(empty_str_to_none), Query()
+    ] = None,
     country: str | None = Query(""),
     risk_level: str | None = Query(""),
     days_in_status: str | None = Query("", pattern=r"^(\d+(-\d+)?)?$"),
@@ -721,6 +752,8 @@ async def list_organizations(
     )
 
     # Apply filters
+    if platform_id is not None:
+        stmt = stmt.where(Organization.platform_id == platform_id)
     if status_filter:
         stmt = stmt.where(Organization.status == status_filter)
     elif selected_open_cases:
@@ -762,7 +795,7 @@ async def list_organizations(
 
     # Risk level filter
     if risk_level:
-        stmt = stmt.join(Organization.review)
+        stmt = stmt.join(Organization.review, isouter=risk_level == "unscored")
         if risk_level == "high":
             stmt = stmt.where(OrganizationReview.risk_score >= 75)
         elif risk_level == "medium":
@@ -772,15 +805,7 @@ async def list_organizations(
         elif risk_level == "low":
             stmt = stmt.where(OrganizationReview.risk_score < 50)
         elif risk_level == "unscored":
-            stmt = (
-                select(Organization)
-                .options(
-                    joinedload(Organization.account),
-                    joinedload(Organization.review),
-                )
-                .outerjoin(Organization.review)
-                .where(OrganizationReview.id.is_(None))
-            )
+            stmt = stmt.where(OrganizationReview.id.is_(None))
 
     # Days in status filter
     if max_days_in_status:
@@ -837,11 +862,7 @@ async def list_organizations(
     )
     if snoozed_by_id is not None:
         stmt = stmt.where(
-            Organization.id.in_(
-                _current_snoozes()
-                .where(BackofficeUser.id == snoozed_by_id)
-                .with_only_columns(OrganizationReviewFeedback.organization_id)
-            )
+            Organization.id.in_(_snoozed_by_organization_ids(snoozed_by_id))
         )
 
     stmt = apply_deleted_filter(stmt, deleted_filter)
@@ -903,8 +924,23 @@ async def list_organizations(
     )
 
     is_htmx_table_request = request.headers.get("HX-Target") == "org-list"
+    lazy_counts_url = str(
+        request.url_for("organizations:status_counts").include_query_params(
+            **{k: v for k, v in request.query_params.items() if v}
+        )
+    )
 
     if is_htmx_table_request:
+        if is_snoozed_tab:
+            list_view.render_status_tabs(
+                request,
+                status_filter,
+                None,
+                selected_open_cases,
+                await _count_open_cases(session),
+                lazy_counts_url=lazy_counts_url,
+                oob=True,
+            )
         with list_view.render_table_only(
             request,
             organizations,
@@ -923,14 +959,11 @@ async def list_organizations(
             pass
     else:
         countries = await list_view.get_distinct_countries()
-        open_cases_count = (
-            await session.scalar(
-                select(func.count()).select_from(
-                    open_case_organization_ids().subquery()
-                )
-            )
-            or 0
+        platform_repository = PlatformRepository.from_session(session)
+        platforms = await platform_repository.get_all(
+            platform_repository.get_list_statement()
         )
+        open_cases_count = await _count_open_cases(session)
         with layout(
             request,
             [("Organizations", str(request.url))],
@@ -947,6 +980,8 @@ async def list_organizations(
                 direction,
                 countries,
                 country,
+                platforms=platforms,
+                selected_platform_id=platform_id,
                 selected_first_reviews=first_reviews,
                 selected_q=q,
                 selected_risk_level=risk_level,
@@ -969,11 +1004,7 @@ async def list_organizations(
                 selected_open_cases=selected_open_cases,
                 open_cases_count=open_cases_count,
                 search_too_short=search_too_short,
-                lazy_counts_url=str(
-                    request.url_for("organizations:status_counts").include_query_params(
-                        **{k: v for k, v in request.query_params.items() if v}
-                    )
-                ),
+                lazy_counts_url=lazy_counts_url,
             ):
                 pass
 
@@ -985,6 +1016,8 @@ async def status_counts(
     status: str | None = Query(None),
     q: str | None = Query(None),
     deleted: DeletedFilter | None = Query(None),
+    snoozed_by: str | None = Query(None),
+    user_session: BackofficeUserSession = Depends(get_admin),
 ) -> None:
     list_view = OrganizationListView(session)
     # Same normalization as the list: `lazy_counts_url` forwards the raw query
@@ -992,16 +1025,33 @@ async def status_counts(
     # while the list treats it as no search at all.
     q = _normalize_search(q)
     deleted_filter: DeletedFilter = deleted or ("include" if q else "exclude")
-    open_cases_count = (
-        await session.scalar(
-            select(func.count()).select_from(open_case_organization_ids().subquery())
-        )
-        or 0
+    open_cases_count = await _count_open_cases(session)
+    status_filter = _parse_status_filter(status)
+    counts = await list_view.get_status_counts(deleted_filter)
+    snoozed_by_id = (
+        _parse_snoozed_by(snoozed_by, user_session.user_id)
+        if status_filter == OrganizationStatus.SNOOZED
+        else None
     )
+    if snoozed_by_id is not None:
+        counts[OrganizationStatus.SNOOZED] = (
+            await session.scalar(
+                apply_deleted_filter(
+                    select(func.count()).where(
+                        Organization.status == OrganizationStatus.SNOOZED,
+                        Organization.id.in_(
+                            _snoozed_by_organization_ids(snoozed_by_id)
+                        ),
+                    ),
+                    deleted_filter,
+                )
+            )
+            or 0
+        )
     list_view.render_status_tabs(
         request,
-        _parse_status_filter(status),
-        await list_view.get_status_counts(deleted_filter),
+        status_filter,
+        counts,
         status == "open_cases",
         open_cases_count,
     )
@@ -2311,7 +2361,10 @@ async def appeal_case_deny_dialog(
                     reason=reason,
                 )
                 await organization_service.add_internal_note(
-                    session, organization, "Appeal denied — see support case."
+                    session,
+                    organization,
+                    "Appeal denied — see support case.",
+                    author=user_session.user,
                 )
             except AppealCaseError as e:
                 # Discard the recorded decision so a failure can't commit it
@@ -2608,6 +2661,7 @@ async def reset_onboarding_dialog(
                 session,
                 organization,
                 reset_by=user_session.user.email,
+                author=user_session.user,
             )
         except OrganizationError as e:
             await add_toast(request, e.message, "error")
@@ -2936,6 +2990,7 @@ async def snooze_dialog(
             days=form.days,
             snooze_type=form.snooze_type,
             reason=reason,
+            author=user_session.user,
         )
 
         return HXRedirectResponse(
@@ -3370,7 +3425,7 @@ async def offboard_dialog(
             )
 
             await organization_service.set_organization_offboarding(
-                session, organization, reason=reason
+                session, organization, reason=reason, author=user_session.user
             )
 
             return HXRedirectResponse(
@@ -3447,6 +3502,7 @@ async def offboarded_dialog(
     request: Request,
     organization_id: UUID4,
     session: AsyncSession = Depends(get_db_session),
+    user_session: BackofficeUserSession = Depends(get_admin),
 ) -> HXRedirectResponse | None:
     """Manually complete offboarding: move the org to the terminal offboarded state."""
     repository = OrganizationRepository(session)
@@ -3458,7 +3514,7 @@ async def offboarded_dialog(
     if request.method == "POST":
         try:
             await organization_service.set_organization_offboarded(
-                session, organization
+                session, organization, author=user_session.user
             )
         except OrganizationError as e:
             await add_toast(request, e.message, "error")
@@ -5171,6 +5227,7 @@ async def set_capability(
                 value,
                 reason=form.reason,
                 admin_email=user_session.user.email,
+                author=user_session.user,
             )
 
             action_word = "enabled" if value else "disabled"

@@ -60,8 +60,8 @@ from polar.models import (
 from polar.models.event import EventSource
 from polar.models.reducer import ReducerKind
 
-from .redis_store import BucketId, get_reducer_bucket_key
-from .types import BucketTotals, UsageSummary
+from .redis_store import get_reducer_bucket_key
+from .types import BucketId, BucketTotals, CustomerIdentity, UsageSummary
 
 INGESTED_BEFORE_TIMESTAMP_MARGIN = TIMESTAMP_AHEAD_TOLERANCE
 
@@ -71,7 +71,6 @@ type Totals = tuple[Any, Any, Any, Any]
 type UnsealedTotals = tuple[Any, Any, Any, Any, list[UUID] | None]
 # bucket ids, count, sum, min, max and (for unique reducers) distinct hashes.
 type BilledTotals = tuple[list[UUID], Any, Any, Any, Any, list[UUID] | None]
-type CustomerIdentity = tuple[UUID | None, str | None]
 # A customer identity's buckets on one reducer.
 type ReducerIdentity = tuple[UUID, CustomerIdentity]
 
@@ -241,17 +240,6 @@ def _with_distinct_hashes(
             "hashes"
         ),
     )
-
-
-def get_customer_identities(
-    customer: Customer,
-) -> list[tuple[UUID | None, str | None]]:
-    """The (customer_id, external_customer_id) pairs the customer's buckets use."""
-    identities: list[tuple[UUID | None, str | None]] = [(customer.id, None)]
-    if customer.external_id is not None:
-        identities.append((None, customer.external_id))
-        identities.append((customer.id, customer.external_id))
-    return identities
 
 
 class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
@@ -1303,22 +1291,10 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         *,
         since: datetime | None,
         until: datetime,
-        for_update: bool = False,
     ) -> BilledTotals:
         """ids, count, sum, min, max and (for a unique reducer) distinct hashes of
-        the identities' sealed, unbilled buckets within [since, until), locked
-        until the transaction ends if `for_update`."""
+        the identities' sealed, unbilled buckets within [since, until)."""
         clauses = self._get_unbilled_clauses(reducer, identities, since, until)
-        if for_update:
-            clauses.append(
-                ReducerBucket.id.in_(
-                    select(ReducerBucket.id)
-                    .where(*clauses)
-                    .order_by(ReducerBucket.bucket_start)
-                    .with_for_update()
-                    .correlate(None)
-                )
-            )
         hashes = (
             _distinct_hashes(*clauses)
             if isinstance(reducer.aggregation, UniqueAggregation)
@@ -1413,25 +1389,15 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             clauses.append(ReducerBucket.bucket_start >= since)
         return clauses
 
-    def get_event_billed_by_other_order_clause(
+    def get_event_billed_clause(
         self,
         reducer: Reducer,
-        order_id: UUID | None,
         identities: Sequence[tuple[UUID | None, str | None]],
         *,
         bucket_size: timedelta,
     ) -> ColumnElement[bool]:
-        """Whether the reducer billed the event, of one of `identities`, in an order
-        other than `order_id`: the first generation still open at its ingestion
-        holds it. `order_id` is None for an order that doesn't exist yet."""
-        billed_by_other_order: ColumnElement[bool] = ReducerBucket.billed_at.is_not(
-            None
-        )
-        if order_id is not None:
-            billed_by_other_order = and_(
-                billed_by_other_order,
-                ReducerBucket.order_id.is_distinct_from(order_id),
-            )
+        """Whether the reducer billed the event, of one of `identities`, in an
+        order: the first generation still open at its ingestion holds it."""
         # One subquery per identity, bounded by the bucket size: Postgres won't
         # serve a correlated identity or an open-ended start from the identity index.
         return or_(
@@ -1439,7 +1405,7 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             *(
                 and_(
                     _is_customer(Event, customer_id, external_customer_id),
-                    select(billed_by_other_order)
+                    select(ReducerBucket.billed_at.is_not(None))
                     .where(
                         ReducerBucket.organization_id == reducer.organization_id,
                         ReducerBucket.reducer_id == reducer.id,

@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import base64
 import dataclasses
 import datetime
+import json
+import pathlib
 import subprocess
 import sys
 import typing
@@ -13,6 +16,7 @@ import httpx
 import httpx2
 import pytest
 import typing_extensions
+from standardwebhooks.webhooks import Webhook
 
 from polar import deserialize, PolarClientError, PolarDeserializationError
 from polar.base import (
@@ -435,6 +439,16 @@ class TestOrganization:
 
         assert request.headers["Polar-Organization"] == "org_1"
 
+    @pytest.mark.parametrize("polar_class", [Polar, PolarAsync])
+    def test_external_organization(self, polar_class: type[Polar] | type[PolarAsync]) -> None:
+        polar = polar_class("token", organization_external_id="acme")
+        request = polar._client.build_request(method="GET", url="/v1/items/")
+        assert request.headers["Polar-Organization"] == "external/acme"
+        with pytest.raises(ValueError, match="empty"):
+            polar_class("token", organization_external_id="")
+        with pytest.raises(ValueError, match="at most one"):
+            polar_class("token", organization_id="org", organization_external_id="acme")  # ty: ignore[no-matching-overload]
+
 
 def test_user_agent(client: SyncClientBase | AsyncClientBase) -> None:
     request = client.build_request(method="GET", url="/v1/items/")
@@ -714,6 +728,57 @@ async def test_check_from_outpost_and_polar_while_not_ready(
         send.assert_not_awaited()
         assert await actor.benefit(benefit_id="seat") is None
         send.assert_awaited_once()
+
+
+@pytest.fixture
+def signed_state_webhook() -> tuple[str, dict[str, str]]:
+    path = pathlib.Path(__file__).parent / "outpost" / "state_webhooks.json"
+    body = json.dumps(json.loads(path.read_text())["event"])
+    timestamp = datetime.datetime.now(tz=datetime.UTC)
+    signature = Webhook(base64.b64encode(b"secret").decode()).sign(
+        "webhook-1", timestamp, body
+    )
+    return body, {
+        "Webhook-Id": "webhook-1",
+        "Webhook-Timestamp": str(int(timestamp.timestamp())),
+        "Webhook-Signature": signature,
+    }
+
+
+@pytest.mark.anyio
+async def test_validate_event_applies_it_through_outpost_and_drops_it_while_redis_is_down(
+    monkeypatch: pytest.MonkeyPatch,
+    signed_state_webhook: tuple[str, dict[str, str]],
+) -> None:
+    from polar.v2027_01 import PolarAsync as JanuaryClient
+
+    body, headers = signed_state_webhook
+    outpost = AsyncMock(spec=Outpost)
+    monkeypatch.setattr(Outpost, "create", MagicMock(return_value=outpost))
+    outpost.__aenter__.return_value = outpost
+    outpost._apply.side_effect = [None, UnavailableRedisError()]
+    async with JanuaryClient(
+        "token", event_queue=None, outpost={"redis": "redis://localhost"}
+    ) as polar:
+        event = await polar.validate_event(body, headers, "secret")
+        outpost._apply.assert_awaited_once_with(event)
+        assert await polar.validate_event(body, headers, "secret") == event
+
+
+@pytest.mark.anyio
+async def test_validate_event_without_outpost(
+    monkeypatch: pytest.MonkeyPatch,
+    signed_state_webhook: tuple[str, dict[str, str]],
+) -> None:
+    from polar.v2027_01 import PolarAsync as JanuaryClient
+
+    body, headers = signed_state_webhook
+    create = MagicMock()
+    monkeypatch.setattr(Outpost, "create", create)
+    async with JanuaryClient("token", event_queue=None) as polar:
+        event = await polar.validate_event(body, headers, "secret")
+    assert event.type == "customer.state_changed"
+    create.assert_not_called()
 
 
 {% if ir.versions | selectattr("version", "equalto", "2026-10") | list %}

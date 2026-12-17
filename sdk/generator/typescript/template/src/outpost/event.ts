@@ -18,18 +18,22 @@ export const customerKey = (input: {
   return `${input.customer_id !== undefined ? "customer" : "external"}:${identifier}`;
 };
 
-export const parseEvent = (input: EventInput): Event => {
-  if (input.timestamp !== undefined && !/(Z|[+-]\d{2}:?\d{2})$/i.test(input.timestamp)) {
+// Microseconds since the epoch: `Date.parse` keeps only milliseconds.
+export const parseTimestamp = (timestamp: string): number => {
+  if (!/(Z|[+-]\d{2}:?\d{2})$/i.test(timestamp)) {
     throw new TypeError("Event timestamps must include a timezone");
   }
-  const timestamp = input.timestamp === undefined ? Date.now() : Date.parse(input.timestamp);
-  const fraction = input.timestamp?.match(/\.(\d+)/)?.[1] ?? "";
-  const microseconds = timestamp * 1000 + Number(fraction.padEnd(6, "0").slice(3, 6));
+  const fraction = timestamp.match(/\.(\d+)/)?.[1] ?? "";
+  const microseconds = Date.parse(timestamp) * 1000 + Number(fraction.padEnd(6, "0").slice(3, 6));
   if (!Number.isSafeInteger(microseconds)) throw new TypeError("Invalid event timestamp");
+  return microseconds;
+};
+
+export const parseEvent = (input: EventInput): Event => {
   return {
     name: input.name,
     customer: customerKey(input),
-    timestamp: microseconds,
+    timestamp: input.timestamp === undefined ? Date.now() * 1000 : parseTimestamp(input.timestamp),
     metadata: input.metadata ?? {},
   };
 };

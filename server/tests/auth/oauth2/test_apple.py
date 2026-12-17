@@ -18,7 +18,7 @@ class TestAppleGetEmail:
         oauth_account: OAuth2Account,
         verified: bool,
     ) -> None:
-        factor = AppleFactor(session, OAuth2StateService(session))
+        factor = AppleFactor(session, OAuth2StateService(await session.connection()))
         oauth_account.provider = "apple"
         oauth_account.id_token = "id-token"
         mocker.patch.object(

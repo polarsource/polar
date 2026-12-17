@@ -11,6 +11,8 @@ from polar.meter.aggregation import AggregationFunction
 from polar.models import Reducer
 from polar.redis import Redis
 
+from .types import BucketId
+
 log: Logger = structlog.get_logger()
 
 REDUCER_BUCKET_TTL = timedelta(days=1)
@@ -44,8 +46,6 @@ end
 redis.call('EXPIRE', key, ttl, 'NX')
 return capped == 1 and -1 or 0
 """
-
-type BucketId = tuple[Reducer, datetime, uuid.UUID | None, str | None]
 
 
 def get_reducer_bucket_key(

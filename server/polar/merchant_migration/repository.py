@@ -275,6 +275,24 @@ class MerchantMigrationRecordRepository(
 ):
     model = MerchantMigrationRecord
 
+    async def get_subscriptions_imported_from_other_sources(
+        self,
+        organization_id: UUID,
+        subscription_ids: Collection[UUID],
+        source_id: str,
+    ) -> set[UUID]:
+        """Of these Polar subscriptions, the ones a migration created from a
+        source subscription other than ``source_id``. Deleted records count:
+        they still say where the subscription came from."""
+        statement = select(MerchantMigrationRecord.target_id).where(
+            MerchantMigrationRecord.organization_id == organization_id,
+            MerchantMigrationRecord.type == MerchantMigrationRecordType.subscription,
+            MerchantMigrationRecord.target_id.in_(subscription_ids),
+            MerchantMigrationRecord.source_id != source_id,
+        )
+        result = await self.session.execute(statement)
+        return {target_id for target_id in result.scalars() if target_id is not None}
+
     async def get_moved_subscription_source(
         self, subscription_id: UUID
     ) -> MerchantMigrationSourcePlatform | None:
@@ -625,6 +643,27 @@ class MerchantMigrationRecordRepository(
         )
         result = await self.session.execute(statement)
         return {copied: target_id for copied, target_id in result.all()}
+
+    async def get_extracted_copied_stripe_customer_ids(
+        self, organization_id: UUID, stripe_customer_ids: Collection[str]
+    ) -> set[str]:
+        """The copied Stripe customers a migration extracted, imported or not."""
+        ids = bindparam(
+            "stripe_customer_ids", list(stripe_customer_ids), type_=ARRAY(String)
+        )
+        copied_id = _copied_stripe_customer_id()
+        statement = (
+            self.get_base_statement()
+            .with_only_columns(NotNullable(copied_id))
+            .where(
+                MerchantMigrationRecord.organization_id == organization_id,
+                MerchantMigrationRecord.type == MerchantMigrationRecordType.customer,
+                copied_id == any_(ids),
+            )
+            .distinct()
+        )
+        result = await self.session.execute(statement)
+        return set(result.scalars().all())
 
     async def get_imported_customer_copied_stripe_ids(
         self, migration_id: UUID

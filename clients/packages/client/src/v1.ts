@@ -2563,6 +2563,34 @@ export interface paths {
     patch: operations['organizations:update']
     trace?: never
   }
+  '/v1/organizations/external/{external_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Organization by External ID
+     * @description Get an organization by external ID.
+     *
+     *     **Scopes**: `organizations:read` `organizations:write`
+     */
+    get: operations['organizations:get_external']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /**
+     * Update Organization by External ID
+     * @description Update an organization by external ID.
+     *
+     *     **Scopes**: `organizations:write`
+     */
+    patch: operations['organizations:update_external']
+    trace?: never
+  }
   '/v1/organizations/{id}/account': {
     parameters: {
       query?: never
@@ -2614,7 +2642,13 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    get?: never
+    /**
+     * Get Organization Slug State
+     * @description Get an organization's slug, its previous slugs and whether it can change it.
+     *
+     *     **Scopes**: `organizations:read` `organizations:write`
+     */
+    get: operations['organizations:get_slug_state']
     put?: never
     post?: never
     delete?: never
@@ -6408,6 +6442,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/cli/identity-token': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Identity Token
+     * @description **Scopes**: `identity_tokens:write`
+     */
+    post: operations['cli_router:identity_token']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/cli/listen/{id}': {
     parameters: {
       query?: never
@@ -6830,6 +6884,29 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/catalogs/outdated/subscriptions': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List Outdated Subscriptions
+     * @description List the subscriptions still on older versions of the live catalog's
+     *     products, by next renewal.
+     *
+     *     **Scopes**: `catalogs:read` `catalogs:write`
+     */
+    get: operations['catalogs:list_outdated_subscriptions']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/catalogs/{id}': {
     parameters: {
       query?: never
@@ -6943,9 +7020,6 @@ export interface paths {
      *     Enabling also requires `benefits:read` and `products:read`, to check that
      *     config can manage every benefit and product. Organizations that allow
      *     multiple subscriptions per customer can't enable it.
-     *
-     *     The organization has to be on the new usage billing, which settles
-     *     customers moved between catalog versions. Support switches it.
      *
      *     The products and benefits that have an `external_id` are published as the
      *     first catalog, unless one is already live. Disabling reverts to it.
@@ -9413,6 +9487,17 @@ export interface components {
       /** Detail */
       detail: string
     }
+    /** AmbiguousExternalOrganizationID */
+    AmbiguousExternalOrganizationID: {
+      /**
+       * Error
+       * @example AmbiguousExternalOrganizationID
+       * @constant
+       */
+      error: 'AmbiguousExternalOrganizationID'
+      /** Detail */
+      detail: string
+    }
     /**
      * AppealDecision
      * @enum {string}
@@ -9535,6 +9620,7 @@ export interface components {
        *       "email": "Read your email address",
        *       "user:read": "Read your user account",
        *       "user:write": "Manage your user account",
+       *       "identity_tokens:write": "Issue short-lived CLI identity tokens",
        *       "organizations:read": "Read your organizations",
        *       "organizations:write": "Create or modify organizations",
        *       "custom_fields:read": "Read custom fields",
@@ -9627,6 +9713,7 @@ export interface components {
        *       "email": "Read your email address",
        *       "user:read": "Read your user account",
        *       "user:write": "Manage your user account",
+       *       "identity_tokens:write": "Issue short-lived CLI identity tokens",
        *       "organizations:read": "Read your organizations",
        *       "organizations:write": "Create or modify organizations",
        *       "custom_fields:read": "Read custom fields",
@@ -14662,6 +14749,13 @@ export interface components {
        */
       action: 'allow' | 'deny'
     }
+    /** CLIIdentityToken */
+    CLIIdentityToken: {
+      /** Id Token */
+      id_token: string
+      /** Expires In */
+      expires_in: number
+    }
     /** CallbackEndpointError */
     CallbackEndpointError: {
       /**
@@ -15057,6 +15151,16 @@ export interface components {
        */
       subscriptions_count: number
       /**
+       * Switched Subscriptions Count
+       * @description Subscriptions it scheduled that already switched to the live product version.
+       */
+      switched_subscriptions_count: number
+      /**
+       * Pending Subscriptions Count
+       * @description Subscriptions it scheduled that switch at their next renewal. Subscriptions set to cancel are not counted: they won't switch.
+       */
+      pending_subscriptions_count: number
+      /**
        * Customers Count
        * @description Customers without a subscription whose credits moved so far.
        */
@@ -15225,17 +15329,6 @@ export interface components {
        * @description Name to publish the draft under. Defaults to the draft's name, or `v{n}` if it has none.
        */
       name?: string | null
-    }
-    /** CatalogReducerBillingRequired */
-    CatalogReducerBillingRequired: {
-      /**
-       * Error
-       * @example CatalogReducerBillingRequired
-       * @constant
-       */
-      error: 'CatalogReducerBillingRequired'
-      /** Detail */
-      detail: string
     }
     /**
      * CatalogStatus
@@ -16702,7 +16795,7 @@ export interface components {
       allow_trial: boolean
       /**
        * Customer Id
-       * @description ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer.
+       * @description ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer. Can't be combined with `external_customer_id`.
        */
       customer_id?: string | null
       /**
@@ -16713,7 +16806,7 @@ export interface components {
       is_business_customer: boolean
       /**
        * External Customer Id
-       * @description ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set.
+       * @description ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set. Can't be combined with `customer_id`.
        */
       external_customer_id?: string | null
       /** Customer Name */
@@ -16885,7 +16978,7 @@ export interface components {
       allow_trial: boolean
       /**
        * Customer Id
-       * @description ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer.
+       * @description ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer. Can't be combined with `external_customer_id`.
        */
       customer_id?: string | null
       /**
@@ -16896,7 +16989,7 @@ export interface components {
       is_business_customer: boolean
       /**
        * External Customer Id
-       * @description ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set.
+       * @description ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set. Can't be combined with `customer_id`.
        */
       external_customer_id?: string | null
       /** Customer Name */
@@ -18372,17 +18465,6 @@ export interface components {
        */
       type: 'checkbox'
       properties: components['schemas']['CustomFieldCheckboxProperties']
-    }
-    /** ConfigCustomFieldConflict */
-    ConfigCustomFieldConflict: {
-      /**
-       * Error
-       * @example ConfigCustomFieldConflict
-       * @constant
-       */
-      error: 'ConfigCustomFieldConflict'
-      /** Detail */
-      detail: string
     }
     /** ConfigCustomFieldDate */
     ConfigCustomFieldDate: {
@@ -23751,12 +23833,12 @@ export interface components {
     CustomerSessionCustomerExternalIDCreate: {
       /**
        * Member Id
-       * @description ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers.
+       * @description ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers. Can't be combined with `external_member_id`.
        */
       member_id?: string | null
       /**
        * External Member Id
-       * @description External ID of the member to create a session for. Alternative to `member_id`.
+       * @description External ID of the member to create a session for. Alternative to `member_id`. Can't be combined with it. Works with either `customer_id` or `external_customer_id`: the member must belong to that customer.
        */
       external_member_id?: string | null
       /**
@@ -23767,7 +23849,7 @@ export interface components {
       return_url?: string | null
       /**
        * External Customer Id
-       * @description External ID of the customer to create a session for.
+       * @description External ID of the customer to create a session for. Can't be combined with `customer_id`.
        */
       external_customer_id: string
     }
@@ -23778,12 +23860,12 @@ export interface components {
     CustomerSessionCustomerIDCreate: {
       /**
        * Member Id
-       * @description ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers.
+       * @description ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers. Can't be combined with `external_member_id`.
        */
       member_id?: string | null
       /**
        * External Member Id
-       * @description External ID of the member to create a session for. Alternative to `member_id`.
+       * @description External ID of the member to create a session for. Alternative to `member_id`. Can't be combined with it. Works with either `customer_id` or `external_customer_id`: the member must belong to that customer.
        */
       external_member_id?: string | null
       /**
@@ -23795,7 +23877,7 @@ export interface components {
       /**
        * Customer Id
        * Format: uuid4
-       * @description ID of the customer to create a session for.
+       * @description ID of the customer to create a session for. Can't be combined with `external_customer_id`.
        */
       customer_id: string
     }
@@ -26895,12 +26977,12 @@ export interface components {
       /**
        * Customer Id
        * Format: uuid4
-       * @description ID of the customer in your Polar organization associated with the event.
+       * @description ID of the customer in your Polar organization associated with the event. Can't be combined with `external_customer_id` or `external_member_id`.
        */
       customer_id: string
       /**
        * Member Id
-       * @description ID of the member within the customer's organization who performed the action. Used for member-level attribution in B2B.
+       * @description ID of the member within the customer's organization who performed the action. Used for member-level attribution in B2B. Can't be combined with `external_customer_id` or `external_member_id`.
        */
       member_id?: string | null
     }
@@ -26949,12 +27031,12 @@ export interface components {
       metadata?: components['schemas']['EventMetadataInput']
       /**
        * External Customer Id
-       * @description ID of the customer in your system associated with the event.
+       * @description ID of the customer in your system associated with the event. Can't be combined with `customer_id` or `member_id`.
        */
       external_customer_id: string
       /**
        * External Member Id
-       * @description ID of the member in your system within the customer's organization who performed the action. Used for member-level attribution in B2B.
+       * @description ID of the member in your system within the customer's organization who performed the action. Used for member-level attribution in B2B. Can't be combined with `customer_id` or `member_id`.
        */
       external_member_id?: string | null
     }
@@ -27393,7 +27475,7 @@ export interface components {
       audience: string
       /**
        * Subject
-       * @description Workload the ID tokens must identify: their `sub` claim.
+       * @description Exact value of the `sub` claim the issuer assigns to the workload.
        */
       subject: string
       /**
@@ -27422,12 +27504,12 @@ export interface components {
       issuer: string
       /**
        * Audience
-       * @description Audience the ID tokens must be issued for: their `aud` claim.
+       * @description Audience the ID tokens must be issued for: their `aud` claim. Defaults to the Polar API base URL.
        */
-      audience: string
+      audience?: string
       /**
        * Subject
-       * @description Workload the ID tokens must identify: their `sub` claim.
+       * @description Exact value of the `sub` claim the issuer assigns to the workload.
        */
       subject: string
       /**
@@ -27450,7 +27532,7 @@ export interface components {
       audience?: string
       /**
        * Subject
-       * @description Workload the ID tokens must identify: their `sub` claim.
+       * @description Exact value of the `sub` claim the issuer assigns to the workload.
        */
       subject?: string
       /**
@@ -30297,7 +30379,7 @@ export interface components {
       cutover_error: string | null
       /**
        * Renews At
-       * @description When the subscription next renews on the source, as staged at import. Null for non-subscription rows or when the source reported none.
+       * @description When the subscription is expected to next renew on the source, estimated from the import. None for non-subscription rows or when the source reported none.
        */
       renews_at: string | null
       /** @description Whether the card Polar would charge for this subscription can take a renewal, read from the copied card as it is now. None for non-subscription rows. */
@@ -34639,12 +34721,6 @@ export interface components {
        */
       preview_access_enabled: boolean
       /**
-       * Disputes Enabled
-       * @description If this organization has the disputes dashboard enabled
-       * @default false
-       */
-      disputes_enabled: boolean
-      /**
        * Sso Enabled
        * @description If this organization has single sign-on configuration enabled
        * @default false
@@ -34652,7 +34728,7 @@ export interface components {
       sso_enabled: boolean
       /**
        * Dispute Auto Accept Enabled
-       * @description If this organization can set a threshold below which Polar concedes disputes on its behalf. Requires `disputes_enabled`.
+       * @description If this organization can set a threshold below which Polar concedes disputes on its behalf.
        * @default false
        */
       dispute_auto_accept_enabled: boolean
@@ -34668,6 +34744,12 @@ export interface components {
        * @default false
        */
       config_as_code_enabled: boolean
+      /**
+       * Catalog Versioning Enabled
+       * @description If changes to this organization's products, benefits and meters create new versions, published as catalogs. Config as code implies it.
+       * @default false
+       */
+      catalog_versioning_enabled: boolean
       /**
        * Reducer Billing Enabled
        * @description If this organization's metered usage is billed from the reducer instead of the legacy billing entries.
@@ -35625,6 +35707,28 @@ export interface components {
        * @description Whether the slug is available for a new organization.
        */
       available: boolean
+      /** @description Where the slug appears to customers. Null if the slug is invalid. */
+      preview: components['schemas']['OrganizationSlugPreview'] | null
+    }
+    /** OrganizationSlugChange */
+    OrganizationSlugChange: {
+      /**
+       * Slug
+       * @description The slug before the change.
+       */
+      slug: string
+      /**
+       * Changed At
+       * Format: date-time
+       * @description When the slug was changed.
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      changed_at: string
+      /**
+       * Released At
+       * @description When the previous slug became available to other organizations. Null while the organization still reserves it.
+       */
+      released_at: string | null
     }
     /** OrganizationSlugCheck */
     OrganizationSlugCheck: {
@@ -35633,6 +35737,62 @@ export interface components {
        * @description The slug to check availability for.
        */
       slug: string
+      /**
+       * Name
+       * @description The organization name to preview the slug with.
+       */
+      name: string
+    }
+    /** OrganizationSlugPreview */
+    OrganizationSlugPreview: {
+      /**
+       * Customer Portal Url
+       * @description URL of the hosted customer portal.
+       */
+      customer_portal_url: string
+      /**
+       * Statement Descriptor
+       * @description Descriptor shown on customers' card statements.
+       */
+      statement_descriptor: string
+      /**
+       * Invoice Prefix
+       * @description Prefix of customer invoice numbers.
+       */
+      invoice_prefix: string
+      /**
+       * Invoice Sender Name
+       * @description Sender shown on customer invoices and receipts.
+       */
+      invoice_sender_name: string
+      /**
+       * Email Sender Name
+       * @description Sender name of emails to customers.
+       */
+      email_sender_name: string
+      /**
+       * Email Sender Address
+       * @description Address that emails to customers are sent from.
+       */
+      email_sender_address: string
+    }
+    /** OrganizationSlugState */
+    OrganizationSlugState: {
+      /**
+       * Slug
+       * @description The current slug.
+       */
+      slug: string | null
+      /**
+       * Editable
+       * @description Whether the organization can change its slug itself right now.
+       */
+      editable: boolean
+      /**
+       * History
+       * @description Previous slugs, oldest first.
+       */
+      history: components['schemas']['OrganizationSlugChange'][]
     }
     /** OrganizationSlugUpdate */
     OrganizationSlugUpdate: {
@@ -36587,6 +36747,17 @@ export interface components {
      * @enum {string}
      */
     OutdatedCatalogItemResource: 'product' | 'meter'
+    /**
+     * OutdatedSubscriptionOutcome
+     * @description What a migration started now would do with a subscription still on an
+     *     older product version.
+     * @enum {string}
+     */
+    OutdatedSubscriptionOutcome:
+      | 'switch_at_renewal'
+      | 'already_switching'
+      | 'canceling'
+      | 'changing'
     /** Pagination */
     Pagination: {
       /** Total Count */
@@ -37434,6 +37605,11 @@ export interface components {
        * @description Whether the subscription's current discount will be removed.
        */
       discount_unset: boolean
+      /**
+       * Catalog Migration Id
+       * @description ID of the catalog migration that scheduled this update. `null` if the update wasn't scheduled by a catalog migration.
+       */
+      catalog_migration_id: string | null
     }
     /** PersonalAccessToken */
     PersonalAccessToken: {
@@ -40010,6 +40186,7 @@ export interface components {
       | 'email'
       | 'user:read'
       | 'user:write'
+      | 'identity_tokens:write'
       | 'organizations:read'
       | 'organizations:write'
       | 'custom_fields:read'
@@ -41619,7 +41796,7 @@ export interface components {
       /**
        * Customer Id
        * Format: uuid4
-       * @description The ID of the customer to create the subscription for.
+       * @description The ID of the customer to create the subscription for. Can't be combined with `external_customer_id`.
        * @example 992fae2a-2a17-4b7a-8d9e-e287cf90131b
        */
       customer_id: string
@@ -41648,7 +41825,7 @@ export interface components {
       }
       /**
        * External Customer Id
-       * @description The ID of the customer in your system to create the subscription for. It must already exist in Polar.
+       * @description The ID of the customer in your system to create the subscription for. It must already exist in Polar. Can't be combined with `customer_id`.
        * @example usr_1337
        */
       external_customer_id: string
@@ -41699,7 +41876,7 @@ export interface components {
       currency?: components['schemas']['PresentmentCurrency']
       /**
        * External Customer Id
-       * @description The ID of the customer in your system to create the subscription for. It must already exist in Polar.
+       * @description The ID of the customer in your system to create the subscription for. It must already exist in Polar. Can't be combined with `customer_id`.
        */
       external_customer_id: string
     }
@@ -47091,9 +47268,9 @@ export interface components {
        */
       token_type_hint: ('access_token' | 'refresh_token') | null
       /** Client Id */
-      client_id: string
+      client_id?: string
       /** Client Secret */
-      client_secret: string
+      client_secret?: string
     }
     /** IntrospectTokenRequest */
     IntrospectTokenRequest: {
@@ -53754,6 +53931,8 @@ export interface operations {
         started_before?: string | null
         /** @description Filter by customer name, email or external ID, or a subscription or customer ID. */
         query?: string | null
+        /** @description Filter by the catalog migration that scheduled the subscription's product change, whether the change is pending or already applied. */
+        catalog_migration_id?: string | string[] | null
         /** @description Page number, defaults to 1. */
         page?: number
         /** @description Size of a page, defaults to 10. Maximum is 100. */
@@ -55823,6 +56002,8 @@ export interface operations {
       query?: {
         /** @description Filter by slug. */
         slug?: string | null
+        /** @description Filter by organization external ID. */
+        external_id?: string | string[] | null
         /** @description Page number, defaults to 1. */
         page?: number
         /** @description Size of a page, defaults to 10. Maximum is 100. */
@@ -56053,6 +56234,122 @@ export interface operations {
       }
     }
   }
+  'organizations:get_external': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        external_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Organization']
+        }
+      }
+      /** @description Organization not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Several accessible organizations share this external ID. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AmbiguousExternalOrganizationID']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'organizations:update_external': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        external_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['OrganizationUpdate']
+      }
+    }
+    responses: {
+      /** @description Organization updated. */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Organization']
+        }
+      }
+      /** @description You don't have the permission to update this organization, or dispute auto-accept isn't enabled for it. */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            | components['schemas']['NotPermitted']
+            | components['schemas']['DisputeAutoAcceptNotEnabled']
+        }
+      }
+      /** @description Organization not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Several accessible organizations share this external ID, or SSO cannot be enforced without an enabled connection and a verified domain. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            | components['schemas']['SSOEnforcementRequiresConnection']
+            | components['schemas']['SSORequiresVerifiedDomain']
+            | components['schemas']['AmbiguousExternalOrganizationID']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   'organizations:get_account': {
     parameters: {
       query?: never
@@ -56155,6 +56452,46 @@ export interface operations {
       }
     }
   }
+  'organizations:get_slug_state': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OrganizationSlugState']
+        }
+      }
+      /** @description Organization not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   'organizations:update_slug': {
     parameters: {
       query?: never
@@ -56179,7 +56516,7 @@ export interface operations {
           'application/json': components['schemas']['Organization']
         }
       }
-      /** @description The organization already used its self-serve change. */
+      /** @description The organization changed its slug in the last 180 days. */
       403: {
         headers: {
           [name: string]: unknown
@@ -68304,6 +68641,26 @@ export interface operations {
       }
     }
   }
+  'cli_router:identity_token': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CLIIdentityToken']
+        }
+      }
+    }
+  }
   'cli_router:listen': {
     parameters: {
       query?: never
@@ -68943,7 +69300,7 @@ export interface operations {
           'application/json': components['schemas']['NotPermitted']
         }
       }
-      /** @description The organization has no live catalog, a migration is already running, or it isn't on the new usage billing. */
+      /** @description The organization has no live catalog, or a migration is already running. */
       409: {
         headers: {
           [name: string]: unknown
@@ -68952,7 +69309,6 @@ export interface operations {
           'application/json':
             | components['schemas']['NoLiveCatalog']
             | components['schemas']['CatalogMigrationRunning']
-            | components['schemas']['CatalogReducerBillingRequired']
         }
       }
       /** @description Validation Error */
@@ -69132,6 +69488,56 @@ export interface operations {
       }
     }
   }
+  'catalogs:list_outdated_subscriptions': {
+    parameters: {
+      query?: {
+        /** @description The organization to check. Required unless you use an organization token. */
+        organization_id?: string | null
+        /** @description Filter by what a migration started now would do with them. */
+        outcome?:
+          | components['schemas']['OutdatedSubscriptionOutcome']
+          | components['schemas']['OutdatedSubscriptionOutcome'][]
+          | null
+        /** @description Page number, defaults to 1. */
+        page?: number
+        /** @description Size of a page, defaults to 10. Maximum is 100. */
+        limit?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ListResource_Subscription_']
+        }
+      }
+      /** @description You can't read this organization's subscriptions, or it doesn't use config as code. */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NotPermitted']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   'catalogs:get': {
     parameters: {
       query?: never
@@ -69258,7 +69664,7 @@ export interface operations {
           'application/json': components['schemas']['CatalogNotFound']
         }
       }
-      /** @description The catalog isn't a draft, publishing it would leave an active product without a price in the default currency, it adds a meter with an unsupported aggregation, or the organization isn't on the new usage billing. */
+      /** @description The catalog isn't a draft, publishing it would leave an active product without a price in the default currency, or it adds a meter with an unsupported aggregation. */
       409: {
         headers: {
           [name: string]: unknown
@@ -69268,7 +69674,6 @@ export interface operations {
             | components['schemas']['CatalogNotDraft']
             | components['schemas']['CatalogMissingCurrency']
             | components['schemas']['CatalogUniqueAggregationUnsupported']
-            | components['schemas']['CatalogReducerBillingRequired']
         }
       }
       /** @description Validation Error */
@@ -69384,7 +69789,7 @@ export interface operations {
           'application/json': components['schemas']['NotPermitted']
         }
       }
-      /** @description The organization has benefits or products config can't manage yet, allows multiple subscriptions, a section has more resources than a config holds, it isn't on the new usage billing yet, or another request gave a resource the same external ID. */
+      /** @description The organization has benefits or products config can't manage yet, allows multiple subscriptions, a section has more resources than a config holds, or another request gave a resource the same external ID. */
       409: {
         headers: {
           [name: string]: unknown
@@ -69394,7 +69799,6 @@ export interface operations {
             | components['schemas']['ConfigUnsupportedResources']
             | components['schemas']['ConfigMultipleSubscriptionsNotSupported']
             | components['schemas']['ConfigTooManyResources']
-            | components['schemas']['CatalogReducerBillingRequired']
             | components['schemas']['ConfigMeterConflict']
             | components['schemas']['ConfigBenefitConflict']
             | components['schemas']['ConfigProductConflict']
@@ -69504,18 +69908,13 @@ export interface operations {
             | components['schemas']['ConfigAsCodeNotEnabled']
         }
       }
-      /** @description The config has blocking issues, or another request created the same resource concurrently. */
+      /** @description The config has blocking issues. */
       409: {
         headers: {
           [name: string]: unknown
         }
         content: {
-          'application/json':
-            | components['schemas']['ConfigInvalid']
-            | components['schemas']['ConfigMeterConflict']
-            | components['schemas']['ConfigBenefitConflict']
-            | components['schemas']['ConfigProductConflict']
-            | components['schemas']['ConfigCustomFieldConflict']
+          'application/json': components['schemas']['ConfigInvalid']
         }
       }
       /** @description Validation Error */
@@ -80619,6 +81018,9 @@ export const organizationWithRoleCountryAnyOf0Values: ReadonlyArray<
 export const outdatedCatalogItemResourceValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OutdatedCatalogItemResource']
 > = ['product', 'meter']
+export const outdatedSubscriptionOutcomeValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['OutdatedSubscriptionOutcome']
+> = ['switch_at_renewal', 'already_switching', 'canceling', 'changing']
 export const panStepActorValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['PanStepActor']
 > = ['merchant', 'ops', 'system']
@@ -80986,6 +81388,7 @@ export const scopeValues: ReadonlyArray<
   'email',
   'user:read',
   'user:write',
+  'identity_tokens:write',
   'organizations:read',
   'organizations:write',
   'custom_fields:read',

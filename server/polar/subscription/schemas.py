@@ -43,7 +43,9 @@ from polar.kit.schemas import (
     TimestampedSchema,
 )
 from polar.kit.versioning import (
+    DescriptionSuffix,
     IntegerUpTo,
+    MutuallyExclusive,
     Omissible,
     QuerySchema,
     Version,
@@ -272,6 +274,16 @@ class PendingSubscriptionUpdate(IDSchema, TimestampedSchema):
             description="Whether the subscription's current discount will be removed."
         ),
     ]
+    catalog_migration_id: Annotated[
+        UUID4 | None,
+        Version(starting_from=V2027_01),
+        Field(
+            description=(
+                "ID of the catalog migration that scheduled this update. "
+                "`null` if the update wasn't scheduled by a catalog migration."
+            )
+        ),
+    ]
 
 
 class Subscription(CustomFieldDataOutputMixin, MetadataOutputMixin, SubscriptionBase):
@@ -369,7 +381,15 @@ class SubscriptionCreateCustomer(SubscriptionCreateBase):
     Create a subscription for an existing customer.
     """
 
-    customer_id: UUID4 = Field(
+    model_config = ConfigDict(extra="forbid")
+
+    customer_id: Annotated[
+        UUID4,
+        DescriptionSuffix(
+            "Can't be combined with `external_customer_id`.",
+            starting_from=V2027_01,
+        ),
+    ] = Field(
         description="The ID of the customer to create the subscription for.",
         examples=[CUSTOMER_ID_EXAMPLE],
     )
@@ -380,7 +400,14 @@ class SubscriptionCreateExternalCustomer(SubscriptionCreateBase):
     Create a subscription for an existing customer identified by an external ID.
     """
 
-    external_customer_id: str = Field(
+    model_config = ConfigDict(extra="forbid")
+
+    external_customer_id: Annotated[
+        str,
+        DescriptionSuffix(
+            "Can't be combined with `customer_id`.", starting_from=V2027_01
+        ),
+    ] = Field(
         description=(
             "The ID of the customer in your system to create the subscription for. "
             "It must already exist in Polar."
@@ -399,7 +426,7 @@ class SubscriptionCreateExternal(MetadataInputMixin, Schema):
         min_length=1,
         description=(
             "The ID of the customer in your system to create the subscription for. "
-            "It must already exist in Polar."
+            "It must already exist in Polar. Can't be combined with `customer_id`."
         ),
         examples=["usr_1337"],
     )
@@ -446,6 +473,9 @@ SubscriptionCreateV2027_01 = Annotated[
     | Annotated[SubscriptionCreateExternalCustomer, Tag("external_customer")]
     | Annotated[SubscriptionCreateExternal, Tag("external")],
     Discriminator(_subscription_create_discriminator),
+    MutuallyExclusive(
+        ("customer_id",), ("external_customer_id",), starting_from=V2027_01
+    ),
 ]
 
 
@@ -983,4 +1013,14 @@ class SubscriptionListParams(QuerySchema):
     query: Annotated[str | None, Version(starting_from=V2027_01)] = Field(
         None,
         description="Filter by customer name, email or external ID, or a subscription or customer ID.",
+    )
+    catalog_migration_id: Annotated[
+        MultipleQueryFilter[UUID4] | None, Version(starting_from=V2027_01)
+    ] = Field(
+        None,
+        title="CatalogMigrationID Filter",
+        description=(
+            "Filter by the catalog migration that scheduled the subscription's "
+            "product change, whether the change is pending or already applied."
+        ),
     )

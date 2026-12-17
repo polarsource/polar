@@ -43,7 +43,6 @@ from polar.enums import (
     TaxBehaviorOption,
 )
 from polar.event.repository import EventRepository
-from polar.event.service import event as event_service
 from polar.event.system import SystemEvent as SystemEventEnum
 from polar.event_type.repository import EventTypeRepository
 from polar.integrations.tinybird.client import client as tinybird_client
@@ -2605,7 +2604,6 @@ async def _create_simple_complement_event_history(
         inserted = await event_repository.get_all(
             select(EventModel).where(EventModel.id.in_(event_ids))
         )
-        await event_service._create_meter_events(session, inserted)
         ancestors_by_event = await event_repository.get_ancestors_batch(event_ids)
         await _flush_tinybird_events(inserted, ancestors_by_event)
         event_count += len(event_ids)

@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import Depends, Query, Request, Response, status
@@ -20,6 +20,7 @@ from polar.authz.dependencies import (
     AuthorizeOrgManageUser,
     AuthorizeOrgManageUserRead,
 )
+from polar.authz.service import AmbiguousExternalOrganizationID
 from polar.config import settings
 from polar.email.schemas import OrganizationInviteEmail, OrganizationInviteProps
 from polar.email.sender import enqueue_email_template
@@ -142,6 +143,7 @@ from .schemas import (
     OrganizationRoleDefinition,
     OrganizationSlugAvailability,
     OrganizationSlugCheck,
+    OrganizationSlugState,
     OrganizationSlugUpdate,
     OrganizationUpdate,
     OrganizationValidateWebsiteRequest,
@@ -183,6 +185,7 @@ async def list_organizations(
         session,
         auth_subject,
         slug=filters.slug,
+        external_id=filters.external_id,
         pagination=pagination,
         sorting=sorting,
     )
@@ -206,6 +209,72 @@ async def get(
 ) -> Organization:
     """Get an organization by ID."""
     return authz.organization
+
+
+@router.get(
+    "/external/{external_id}",
+    summary="Get Organization by External ID",
+    response_model=OrganizationSchema,
+    responses={
+        404: OrganizationNotFound,
+        409: {
+            "description": "Several accessible organizations share this external ID.",
+            "model": AmbiguousExternalOrganizationID.schema(),
+        },
+    },
+    tags=[APITag.public],
+)
+@version(starting_from=V2027_01)
+async def get_external(authz: auth.OrganizationsAccessExternal) -> Organization:
+    """Get an organization by external ID."""
+    return authz.organization
+
+
+OrganizationUpdateResponses: dict[int | str, dict[str, Any]] = {
+    200: {"description": "Organization updated."},
+    403: {
+        "description": (
+            "You don't have the permission to update this organization, or "
+            "dispute auto-accept isn't enabled for it."
+        ),
+        "model": NotPermitted.schema() | DisputeAutoAcceptNotEnabled.schema(),
+    },
+    404: OrganizationNotFound,
+    409: {
+        "description": (
+            "Cannot enforce SSO without an enabled connection and a verified domain."
+        ),
+        "model": SSOEnforcementRequiresConnection.schema()
+        | SSORequiresVerifiedDomain.schema(),
+    },
+}
+
+
+@router.patch(
+    "/external/{external_id}",
+    summary="Update Organization by External ID",
+    response_model=OrganizationSchema,
+    responses={
+        **OrganizationUpdateResponses,
+        409: {
+            "description": (
+                "Several accessible organizations share this external ID, or "
+                "SSO cannot be enforced without an enabled connection and a verified domain."
+            ),
+            "model": OrganizationUpdateResponses[409]["model"]
+            | AmbiguousExternalOrganizationID.schema(),
+        },
+    },
+    tags=[APITag.public],
+)
+@version(starting_from=V2027_01)
+async def update_external(
+    authz: auth.OrganizationsManageExternal,
+    organization_update: OrganizationUpdate,
+    session: AsyncSession = Depends(get_db_session),
+) -> Organization:
+    """Update an organization by external ID."""
+    return await _update(authz, organization_update, session)
 
 
 @router.get(
@@ -279,13 +348,28 @@ async def set_payout_account(
     )
 
 
+@router.get(
+    "/{id}/slug",
+    summary="Get Organization Slug State",
+    response_model=OrganizationSlugState,
+    responses={404: OrganizationNotFound},
+    tags=[APITag.private],
+)
+async def get_slug_state(
+    authz: AuthorizeOrgManageUserRead,
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> OrganizationSlugState:
+    """Get an organization's slug, its previous slugs and whether it can change it."""
+    return await organization_service.get_slug_state(session, authz.organization)
+
+
 @router.patch(
     "/{id}/slug",
     summary="Update Organization Slug",
     response_model=OrganizationSchema,
     responses={
         403: {
-            "description": "The organization already used its self-serve change.",
+            "description": "The organization changed its slug in the last 180 days.",
             "model": SlugChangeLimitReached.schema(),
         },
         404: OrganizationNotFound,
@@ -480,7 +564,9 @@ async def check_slug(
     session: AsyncReadSession = Depends(get_db_read_session),
 ) -> OrganizationSlugAvailability:
     """Check whether a slug is valid and available for a new organization."""
-    return await organization_service.check_slug_availability(session, body.slug)
+    return await organization_service.check_slug_availability(
+        session, body.slug, body.name
+    )
 
 
 @router.patch(
@@ -518,25 +604,7 @@ async def update(
     name="update",
     response_model=OrganizationSchema,
     summary="Update Organization",
-    responses={
-        200: {"description": "Organization updated."},
-        403: {
-            "description": (
-                "You don't have the permission to update this organization, or "
-                "dispute auto-accept isn't enabled for it."
-            ),
-            "model": NotPermitted.schema() | DisputeAutoAcceptNotEnabled.schema(),
-        },
-        404: OrganizationNotFound,
-        409: {
-            "description": (
-                "Cannot enforce SSO without an enabled connection and a verified "
-                "domain."
-            ),
-            "model": SSOEnforcementRequiresConnection.schema()
-            | SSORequiresVerifiedDomain.schema(),
-        },
-    },
+    responses=OrganizationUpdateResponses,
     tags=[APITag.public],
 )
 @version(starting_from=V2027_01)

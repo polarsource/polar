@@ -149,7 +149,7 @@ class TypeScriptEmitter(EmitterBase):
             src_dir / "portability.test.ts",
             self.get_context(),
         )
-        for module in ("metering", "metering/queue", "outpost"):
+        for module in ("auth", "metering", "metering/queue", "outpost"):
             for source_file in (self.templates_dir / "src" / module).glob("*.ts"):
                 self.render_file(
                     f"src/{module}/{source_file.name}",
@@ -163,6 +163,10 @@ class TypeScriptEmitter(EmitterBase):
         self.copy_file(
             FIXTURES_DIRECTORY / "unique_hashes.json",
             src_dir / "outpost" / "unique_hashes.json",
+        )
+        self.copy_file(
+            FIXTURES_DIRECTORY / "state_webhooks.json",
+            src_dir / "outpost" / "state_webhooks.json",
         )
         self.copy_file(
             BENCHMARK_DATA_DIRECTORY / "customers.json",

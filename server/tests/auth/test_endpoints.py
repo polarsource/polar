@@ -10,8 +10,10 @@ from reauth.amr import AuthenticationMethodReference
 
 from polar.auth.authentication_session import TOKEN_PREFIX
 from polar.auth.models import AuthSubject
+from polar.auth.repository import UserSessionRepository
+from polar.auth.scope import Scope
 from polar.config import settings
-from polar.kit.crypto import generate_token_hash_pair
+from polar.kit.auth_tokens import get_token_provider
 from polar.kit.utils import utc_now
 from polar.models import AuthenticationSession, Organization, User
 from polar.postgres import AsyncSession
@@ -38,9 +40,10 @@ async def cookie_client(
 async def create_completable_authentication_session(
     save_fixture: SaveFixture, user: User
 ) -> str:
-    token, token_hash = generate_token_hash_pair(prefix=TOKEN_PREFIX)
+    token = await get_token_provider(TOKEN_PREFIX).generate()
     authentication_session = AuthenticationSession(
-        token_hash=token_hash,
+        token_identifier=token.identifier,
+        token_verifier=token.verifier,
         expires_at=int(utc_now().timestamp()) + 900,
         step=1,
         authentication_method_references=[AuthenticationMethodReference.EMAIL],
@@ -49,7 +52,7 @@ async def create_completable_authentication_session(
         identity_id=user.id,
     )
     await save_fixture(authentication_session)
-    return token
+    return token.token
 
 
 @pytest.mark.anyio
@@ -75,6 +78,7 @@ class TestComplete:
     async def test_valid(
         self,
         cookie_client: httpx2.AsyncClient,
+        session: AsyncSession,
         save_fixture: SaveFixture,
         user: User,
     ) -> None:
@@ -84,7 +88,11 @@ class TestComplete:
         response = await cookie_client.get("/v1/auth/complete")
 
         assert response.status_code == 303
-        assert settings.USER_SESSION_COOKIE_KEY in response.cookies
+        user_session = await UserSessionRepository.from_session(session).get_by_token(
+            response.cookies[settings.USER_SESSION_COOKIE_KEY]
+        )
+        assert user_session is not None
+        assert Scope.identity_tokens_write not in user_session.scopes
 
     @pytest.mark.auth
     async def test_replay_with_user_session(
@@ -331,6 +339,53 @@ class TestEmailOTPRequest:
 
 @pytest.mark.anyio
 class TestEmailOTPVerify:
+    async def test_resend_invalidates_the_first_code(
+        self,
+        login_client: httpx2.AsyncClient,
+        mocker: MockerFixture,
+        monkeypatch: pytest.MonkeyPatch,
+        user: User,
+    ) -> None:
+        monkeypatch.setattr(settings, "APP_REVIEW_EMAIL", user.email)
+        monkeypatch.setattr(settings, "APP_REVIEW_OTP_CODE", "123456")
+        await request_email_otp(login_client, mocker, user.email)
+        monkeypatch.setattr(settings, "APP_REVIEW_OTP_CODE", "654321")
+        response = await login_client.post(
+            "/v1/auth/email-otp/request",
+            json={"email": user.email, "cf-turnstile-response": "turnstile-token"},
+        )
+        assert response.status_code == 202
+
+        response = await login_client.post(
+            "/v1/auth/email-otp/verify", json={"code": "123456"}
+        )
+        assert response.status_code == 403
+        response = await login_client.post(
+            "/v1/auth/email-otp/verify", json={"code": "654321"}
+        )
+        assert response.status_code == 200
+
+    async def test_app_review_login(
+        self,
+        login_client: httpx2.AsyncClient,
+        mocker: MockerFixture,
+        monkeypatch: pytest.MonkeyPatch,
+        user: User,
+    ) -> None:
+        monkeypatch.setattr(settings, "USER_SESSION_COOKIE_DOMAIN", None)
+        monkeypatch.setattr(settings, "APP_REVIEW_EMAIL", user.email)
+        monkeypatch.setattr(settings, "APP_REVIEW_OTP_CODE", "123456")
+        response, enqueue = await request_email_otp(login_client, mocker, user.email)
+        assert response.status_code == 202
+        assert enqueue.call_args.args[0].props.code == "123456"
+        response = await login_client.post(
+            "/v1/auth/email-otp/verify", json={"code": "123456"}
+        )
+        assert response.status_code == 200
+        response = await login_client.get("/v1/auth/complete")
+        assert response.status_code == 303
+        assert settings.USER_SESSION_COOKIE_KEY in login_client.cookies
+
     async def test_blocked_user(
         self,
         login_client: httpx2.AsyncClient,

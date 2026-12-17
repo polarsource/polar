@@ -8,6 +8,7 @@ up here beyond brand and last four: moving them is a PAN import.
 """
 
 import asyncio
+import calendar
 import hashlib
 import uuid
 from collections.abc import AsyncIterator
@@ -1109,6 +1110,7 @@ class LemonSqueezyAdapter:
             else (status == "on_trial" and attributes.get("trial_ends_at"))
             or attributes.get("renews_at")
         )
+        anchor_day = _anchor_day(current_period_end, attributes.get("billing_anchor"))
         discount_ids = [
             str(redemption["attributes"]["discount_id"]) for redemption in redemptions
         ]
@@ -1127,9 +1129,7 @@ class LemonSqueezyAdapter:
             # not one billing interval back.
             current_period_start=parse_datetime(attributes.get("created_at"))
             if status == "on_trial"
-            else self._period_start(
-                current_period_end, price_id, attributes.get("billing_anchor")
-            ),
+            else self._period_start(current_period_end, price_id, anchor_day),
             current_period_end=current_period_end,
             trialing=status == "on_trial",
             paused_collection=attributes.get("pause") is not None,
@@ -1149,7 +1149,7 @@ class LemonSqueezyAdapter:
             cancel_at_period_end=cancelled,
             trial_end=parse_datetime(attributes.get("trial_ends_at")),
             latest_invoice_unpaid=status in ("past_due", "unpaid"),
-            anchor_day=attributes.get("billing_anchor"),
+            anchor_day=anchor_day,
             currency=_order_currency(order),
             # Lemon Squeezy is the merchant of record and always computes tax.
             automatic_tax=True,
@@ -1230,6 +1230,17 @@ class LemonSqueezyAdapter:
             # tell an India-issued card by.
             billing_country=customer_country,
         )
+
+
+def _anchor_day(period_end: datetime | None, billing_anchor: int | None) -> int | None:
+    """Lemon Squeezy can keep the signup day as ``billing_anchor`` after a trial
+    moved the renewals, so the renewal date wins when the two disagree."""
+    if period_end is None or billing_anchor is None:
+        return billing_anchor
+    _, last_day = calendar.monthrange(period_end.year, period_end.month)
+    if period_end.day == min(billing_anchor, last_day):
+        return billing_anchor
+    return period_end.day
 
 
 def _customer_countries(included: list[dict[str, Any]]) -> dict[str, str]:

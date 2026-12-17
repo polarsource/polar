@@ -94,28 +94,26 @@ export const DetailColumn = ({
     <Text variant="body" as="h3">
       {title}
     </Text>
-    <Box flexDirection="column" minWidth={0} flex={1}>
+    <Box flexDirection="column" minWidth={0}>
       {items.length === 0 ? (
         <Box
           borderColor="border-primary"
           borderWidth={1}
-          width="100%"
-          height="100%"
-          flexGrow={1}
-          flex={1}
-          flexDirection="column"
           justifyContent="center"
           alignItems="center"
-          padding="5xl"
+          padding="xl"
           borderRadius="s"
         >
-          <Text color="muted">No Data</Text>
+          <Text variant="caption" color="muted">
+            No Data
+          </Text>
         </Box>
       ) : (
         items.map((item, index) => (
           <Box
             key={item.key}
             flexDirection="column"
+            rowGap="xs"
             minWidth={0}
             borderTopWidth={index === 0 ? 0 : 1}
             borderStyle="solid"
@@ -123,7 +121,18 @@ export const DetailColumn = ({
             paddingTop={index === 0 ? 'none' : 's'}
             paddingBottom={index === items.length - 1 ? 'none' : 's'}
           >
-            <DetailItem label={item.label} value={item.value} />
+            <Text variant="caption" color="muted">
+              {item.label}
+            </Text>
+            <Box display="block" overflowWrap="anywhere">
+              <Text as="div" variant="caption">
+                {item.value ?? (
+                  <Text as="span" variant="caption" color="muted">
+                    —
+                  </Text>
+                )}
+              </Text>
+            </Box>
           </Box>
         ))
       )}

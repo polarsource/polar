@@ -107,14 +107,14 @@ def revoke_refresh_token_family(
     )
 
 
-def lock_unused_subject_token(session: Session, jti: str) -> bool:
+def lock_unused_subject_token(session: Session, nonce: str) -> bool:
     """Tell whether no token was issued yet for this subject token.
 
     Concurrent exchanges of the same subject token wait for each other.
     """
-    lock_key = func.hashtextextended(f"oauth2.subject_token:{jti}", 0)
+    lock_key = func.hashtextextended(f"oauth2.subject_token:{nonce}", 0)
     session.execute(select(func.pg_advisory_xact_lock(lock_key)))
-    statement = select(OAuth2Token.id).where(OAuth2Token.nonce == jti).limit(1)
+    statement = select(OAuth2Token.id).where(OAuth2Token.nonce == nonce).limit(1)
     return session.execute(statement).first() is None
 
 

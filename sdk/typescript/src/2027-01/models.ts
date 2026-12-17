@@ -917,20 +917,6 @@ export type OrderStatus = "draft" | "pending" | "paid" | "refunded" | "partially
  */
 export type OrganizationPaymentUnavailableReason = "test_mode" | "denied" | "unavailable";
 /**
- * OrganizationSocialPlatforms
- */
-export type OrganizationSocialPlatforms =
-  | "x"
-  | "github"
-  | "facebook"
-  | "instagram"
-  | "youtube"
-  | "tiktok"
-  | "linkedin"
-  | "threads"
-  | "discord"
-  | "other";
-/**
  * OrganizationSortProperty
  */
 export type OrganizationSortProperty =
@@ -1197,6 +1183,7 @@ export type Scope =
   | "email"
   | "user:read"
   | "user:write"
+  | "identity_tokens:write"
   | "organizations:read"
   | "organizations:write"
   | "custom_fields:read"
@@ -2156,6 +2143,20 @@ export interface AmbiguousExternalMeterID {
 }
 
 /**
+ * AmbiguousExternalOrganizationID
+ */
+export interface AmbiguousExternalOrganizationID {
+  /**
+   * error
+   */
+  error: "AmbiguousExternalOrganizationID";
+  /**
+   * detail
+   */
+  detail: string;
+}
+
+/**
  * Schema of a custom field attached to a resource.
  */
 export interface AttachedCustomField {
@@ -2196,17 +2197,21 @@ export interface AttachedCustomFieldCreate {
  */
 export interface AuthorizeOrganization {
   /**
+   * Organization name for display, falling back to the slug and then the ID.
+   */
+  display_name: string;
+  /**
    * id
    */
   id: string;
   /**
    * slug
    */
-  slug: string;
+  slug: string | null;
   /**
    * name
    */
-  name: string;
+  name: string | null;
   /**
    * avatar_url
    */
@@ -6163,6 +6168,10 @@ export interface BenefitMeterCreditCreateProperties {
    */
   rollover: boolean;
   /**
+   * prorate
+   */
+  prorate?: boolean;
+  /**
    * meter_id
    */
   meter_id: string;
@@ -6180,6 +6189,10 @@ export interface BenefitMeterCreditProperties {
    * rollover
    */
   rollover: boolean;
+  /**
+   * prorate
+   */
+  prorate?: boolean;
   /**
    * meter_id
    */
@@ -6310,6 +6323,10 @@ export interface BenefitMeterCreditSubscriberProperties {
    * rollover
    */
   rollover: boolean;
+  /**
+   * prorate
+   */
+  prorate?: boolean;
   /**
    * meter_id
    */
@@ -6742,13 +6759,17 @@ export interface BenefitSubscriberOrganization {
    */
   id: string;
   /**
+   * Organization name for display, falling back to the slug and then the ID.
+   */
+  display_name: string;
+  /**
    * Organization name shown in checkout, customer portal, emails etc.
    */
-  name: string;
+  name: string | null;
   /**
-   * Unique organization slug in checkout, customer portal and credit card statements.
+   * Organization slug used in checkout, the customer portal and card statements.
    */
-  slug: string;
+  slug: string | null;
   /**
    * Avatar URL shown in checkout, customer portal, emails etc.
    */
@@ -7996,13 +8017,17 @@ export interface CheckoutOrganization {
    */
   id: string;
   /**
+   * Organization name for display, falling back to the slug and then the ID.
+   */
+  display_name: string;
+  /**
    * Organization name shown in checkout, customer portal, emails etc.
    */
-  name: string;
+  name: string | null;
   /**
-   * Unique organization slug in checkout, customer portal and credit card statements.
+   * Organization slug used in checkout, the customer portal and card statements.
    */
-  slug: string;
+  slug: string | null;
   /**
    * Avatar URL shown in checkout, customer portal, emails etc.
    */
@@ -8015,6 +8040,10 @@ export interface CheckoutOrganization {
    * Whether customers can update their subscriptions from the customer portal.
    */
   allow_customer_updates: boolean;
+  /**
+   * Whether this organization has a Polar-hosted customer portal.
+   */
+  has_hosted_portal: boolean;
   /**
    * Whether the organization can accept payments.
    */
@@ -8190,7 +8219,7 @@ You can store up to **50 key-value pairs**.
    */
   allow_trial?: boolean;
   /**
-   * ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer.
+   * ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer. Can't be combined with `external_customer_id`.
    */
   customer_id?: string | null;
   /**
@@ -8198,7 +8227,7 @@ You can store up to **50 key-value pairs**.
    */
   is_business_customer?: boolean;
   /**
-   * ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set.
+   * ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set. Can't be combined with `customer_id`.
    */
   external_customer_id?: string | null;
   /**
@@ -8363,7 +8392,7 @@ You can store up to **50 key-value pairs**.
    */
   allow_trial?: boolean;
   /**
-   * ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer.
+   * ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer. Can't be combined with `external_customer_id`.
    */
   customer_id?: string | null;
   /**
@@ -8371,7 +8400,7 @@ You can store up to **50 key-value pairs**.
    */
   is_business_customer?: boolean;
   /**
-   * ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set.
+   * ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set. Can't be combined with `customer_id`.
    */
   external_customer_id?: string | null;
   /**
@@ -11862,13 +11891,17 @@ export interface CustomerOrganization {
    */
   id: string;
   /**
+   * Organization name for display, falling back to the slug and then the ID.
+   */
+  display_name: string;
+  /**
    * Organization name shown in checkout, customer portal, emails etc.
    */
-  name: string;
+  name: string | null;
   /**
-   * Unique organization slug in checkout, customer portal and credit card statements.
+   * Organization slug used in checkout, the customer portal and card statements.
    */
-  slug: string;
+  slug: string | null;
   /**
    * Avatar URL shown in checkout, customer portal, emails etc.
    */
@@ -12534,11 +12567,11 @@ export interface CustomerSession {
  */
 export interface CustomerSessionCustomerExternalIDCreate {
   /**
-   * ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers.
+   * ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers. Can't be combined with `external_member_id`.
    */
   member_id?: string | null;
   /**
-   * External ID of the member to create a session for. Alternative to `member_id`.
+   * External ID of the member to create a session for. Alternative to `member_id`. Can't be combined with it. Works with either `customer_id` or `external_customer_id`: the member must belong to that customer.
    */
   external_member_id?: string | null;
   /**
@@ -12546,7 +12579,7 @@ export interface CustomerSessionCustomerExternalIDCreate {
    */
   return_url?: string | null;
   /**
-   * External ID of the customer to create a session for.
+   * External ID of the customer to create a session for. Can't be combined with `customer_id`.
    */
   external_customer_id: string;
 }
@@ -12556,11 +12589,11 @@ export interface CustomerSessionCustomerExternalIDCreate {
  */
 export interface CustomerSessionCustomerIDCreate {
   /**
-   * ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers.
+   * ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers. Can't be combined with `external_member_id`.
    */
   member_id?: string | null;
   /**
-   * External ID of the member to create a session for. Alternative to `member_id`.
+   * External ID of the member to create a session for. Alternative to `member_id`. Can't be combined with it. Works with either `customer_id` or `external_customer_id`: the member must belong to that customer.
    */
   external_member_id?: string | null;
   /**
@@ -12568,7 +12601,7 @@ export interface CustomerSessionCustomerIDCreate {
    */
   return_url?: string | null;
   /**
-   * ID of the customer to create a session for.
+   * ID of the customer to create a session for. Can't be combined with `external_customer_id`.
    */
   customer_id: string;
 }
@@ -12601,6 +12634,14 @@ export interface CustomerStateBenefitGrant {
    * The external ID of the benefit concerned by this grant, if any. It stays the same across benefit versions.
    */
   external_benefit_id: string | null;
+  /**
+   * The ID of the member holding this grant, or `None` for a grant to the whole customer.
+   */
+  member_id: string | null;
+  /**
+   * The external ID of the member holding this grant, if any. `None` for a grant to the whole customer.
+   */
+  external_member_id: string | null;
   /**
    * The type of the benefit concerned by this grant.
    */
@@ -14946,11 +14987,11 @@ You can store up to **50 key-value pairs**.
    */
   metadata?: EventMetadataInput;
   /**
-   * ID of the customer in your Polar organization associated with the event.
+   * ID of the customer in your Polar organization associated with the event. Can't be combined with `external_customer_id` or `external_member_id`.
    */
   customer_id: string;
   /**
-   * ID of the member within the customer's organization who performed the action. Used for member-level attribution in B2B.
+   * ID of the member within the customer's organization who performed the action. Used for member-level attribution in B2B. Can't be combined with `external_customer_id` or `external_member_id`.
    */
   member_id?: string | null;
 }
@@ -14994,11 +15035,11 @@ You can store up to **50 key-value pairs**.
    */
   metadata?: EventMetadataInput;
   /**
-   * ID of the customer in your system associated with the event.
+   * ID of the customer in your system associated with the event. Can't be combined with `customer_id` or `member_id`.
    */
   external_customer_id: string;
   /**
-   * ID of the member in your system within the customer's organization who performed the action. Used for member-level attribution in B2B.
+   * ID of the member in your system within the customer's organization who performed the action. Used for member-level attribution in B2B. Can't be combined with `customer_id` or `member_id`.
    */
   external_member_id?: string | null;
 }
@@ -15583,6 +15624,20 @@ export interface HTTPValidationError {
    * detail
    */
   detail?: ValidationError[];
+}
+
+/**
+ * HostedPortalUnavailable
+ */
+export interface HostedPortalUnavailable {
+  /**
+   * error
+   */
+  error: "HostedPortalUnavailable";
+  /**
+   * detail
+   */
+  detail: string;
 }
 
 /**
@@ -17145,7 +17200,7 @@ export interface MeterCreditedMetadata {
   /**
    * reason
    */
-  reason?: "benefit" | "manual" | "meter_version_change";
+  reason?: "benefit" | "manual" | "meter_version_change" | "overdraft";
   /**
    * from_meter_id
    */
@@ -19501,13 +19556,17 @@ export interface Organization {
    */
   id: string;
   /**
+   * Organization name for display, falling back to the slug and then the ID.
+   */
+  display_name: string;
+  /**
    * Organization name shown in checkout, customer portal, emails etc.
    */
-  name: string;
+  name: string | null;
   /**
-   * Unique organization slug in checkout, customer portal and credit card statements.
+   * Organization slug used in checkout, the customer portal and card statements.
    */
-  slug: string;
+  slug: string | null;
   /**
    * Avatar URL shown in checkout, customer portal, emails etc.
    */
@@ -19528,10 +19587,6 @@ export interface Organization {
    * Official website of the organization.
    */
   website: string | null;
-  /**
-   * Links to social profiles.
-   */
-  socials: OrganizationSocialLink[];
   /**
    * Current organization status
    */
@@ -19563,7 +19618,7 @@ export interface Organization {
   /**
    * Settings related to subscriptions management
    */
-  subscription_settings: OrganizationSubscriptionSettings;
+  subscription_settings: OrganizationSubscriptionSettingsOutput;
   /**
    * Settings related to customer emails
    */
@@ -19580,6 +19635,14 @@ export interface Organization {
    * Two-letter country code (ISO 3166-1 alpha-2).
    */
   country?: CountryAlpha2 | null;
+  /**
+   * ID of the platform that manages the organization.
+   */
+  platform_id: string | null;
+  /**
+   * ID of the organization in its platform's system.
+   */
+  external_id: string | null;
   /**
    * ID of the transactions account.
    */
@@ -19759,9 +19822,17 @@ export interface OrganizationCreate {
    */
   name: string;
   /**
-   * slug
+   * Required, except for an organization created by a platform.
    */
-  slug: string;
+  slug?: string | null;
+  /**
+   * ID of the organization in the platform's system. Only a platform can set it.
+   */
+  external_id?: string | null;
+  /**
+   * Prefix of customer invoice numbers. Defaults to the slug, or to the start of the organization ID. Only a platform can set it.
+   */
+  customer_invoice_prefix?: string;
   /**
    * avatar_url
    */
@@ -19781,10 +19852,6 @@ export interface OrganizationCreate {
    */
   website?: string | null;
   /**
-   * Link to social profiles.
-   */
-  socials?: OrganizationSocialLink[] | null;
-  /**
    * Additional, private, business details Polar needs about active organizations for compliance (KYC).
    */
   details?: OrganizationDetailsInput | null;
@@ -19799,7 +19866,7 @@ export interface OrganizationCreate {
   /**
    * subscription_settings
    */
-  subscription_settings?: OrganizationSubscriptionSettings | null;
+  subscription_settings?: OrganizationSubscriptionSettingsInput | null;
   /**
    * customer_email_settings
    */
@@ -20073,10 +20140,6 @@ export interface OrganizationFeatureSettings {
    */
   issue_funding_enabled?: boolean;
   /**
-   * If this organization has Wallets enabled
-   */
-  wallets_enabled?: boolean;
-  /**
    * If this organization has checkout localization enabled
    */
   checkout_localization_enabled?: boolean;
@@ -20101,15 +20164,11 @@ export interface OrganizationFeatureSettings {
    */
   preview_access_enabled?: boolean;
   /**
-   * If this organization has the disputes dashboard enabled
-   */
-  disputes_enabled?: boolean;
-  /**
    * If this organization has single sign-on configuration enabled
    */
   sso_enabled?: boolean;
   /**
-   * If this organization can set a threshold below which Polar concedes disputes on its behalf. Requires `disputes_enabled`.
+   * If this organization can set a threshold below which Polar concedes disputes on its behalf.
    */
   dispute_auto_accept_enabled?: boolean;
   /**
@@ -20120,6 +20179,10 @@ export interface OrganizationFeatureSettings {
    * If this organization can manage its configuration from a declarative config document.
    */
   config_as_code_enabled?: boolean;
+  /**
+   * If changes to this organization's products, benefits and meters create new versions, published as catalogs. Config as code implies it.
+   */
+  catalog_versioning_enabled?: boolean;
   /**
    * If this organization's metered usage is billed from the reducer instead of the legacy billing entries.
    */
@@ -20172,23 +20235,9 @@ export interface OrganizationNotReadyForPayments {
 }
 
 /**
- * OrganizationSocialLink
+ * OrganizationSubscriptionSettingsInput
  */
-export interface OrganizationSocialLink {
-  /**
-   * The social platform of the URL
-   */
-  platform: OrganizationSocialPlatforms;
-  /**
-   * The URL to the organization profile
-   */
-  url: string;
-}
-
-/**
- * OrganizationSubscriptionSettings
- */
-export interface OrganizationSubscriptionSettings {
+export interface OrganizationSubscriptionSettingsInput {
   /**
    * allow_multiple_subscriptions
    */
@@ -20205,6 +20254,36 @@ export interface OrganizationSubscriptionSettings {
    * trial_ended_reactivation_period
    */
   trial_ended_reactivation_period?: number;
+  /**
+   * prevent_trial_abuse
+   */
+  prevent_trial_abuse: boolean;
+  /**
+   * allow_customer_updates
+   */
+  allow_customer_updates: boolean;
+}
+
+/**
+ * OrganizationSubscriptionSettingsOutput
+ */
+export interface OrganizationSubscriptionSettingsOutput {
+  /**
+   * allow_multiple_subscriptions
+   */
+  allow_multiple_subscriptions: boolean;
+  /**
+   * proration_behavior
+   */
+  proration_behavior: PublicSubscriptionProrationBehavior | "auto";
+  /**
+   * benefit_revocation_grace_period
+   */
+  benefit_revocation_grace_period: number;
+  /**
+   * trial_ended_reactivation_period
+   */
+  trial_ended_reactivation_period: number;
   /**
    * prevent_trial_abuse
    */
@@ -20236,10 +20315,6 @@ export interface OrganizationUpdate {
    */
   website?: string | null;
   /**
-   * Links to social profiles.
-   */
-  socials?: OrganizationSocialLink[];
-  /**
    * Additional, private, business details Polar needs about active organizations for compliance (KYC).
    */
   details?: OrganizationDetailsInput;
@@ -20254,7 +20329,7 @@ export interface OrganizationUpdate {
   /**
    * subscription_settings
    */
-  subscription_settings?: OrganizationSubscriptionSettings;
+  subscription_settings?: OrganizationSubscriptionSettingsInput;
   /**
    * customer_email_settings
    */
@@ -20599,6 +20674,10 @@ export interface PendingSubscriptionUpdate {
    * Whether the subscription's current discount will be removed.
    */
   discount_unset: boolean;
+  /**
+   * ID of the catalog migration that scheduled this update. `null` if the update wasn't scheduled by a catalog migration.
+   */
+  catalog_migration_id: string | null;
 }
 
 /**
@@ -22566,11 +22645,11 @@ export interface SeatClaimInfo {
   /**
    * Name of the organization
    */
-  organization_name: string;
+  organization_name: string | null;
   /**
    * Slug of the organization
    */
-  organization_slug: string;
+  organization_slug: string | null;
   /**
    * Email of the customer assigned to this seat
    */
@@ -23045,7 +23124,7 @@ You can store up to **50 key-value pairs**.
    */
   currency?: PresentmentCurrency;
   /**
-   * The ID of the customer to create the subscription for.
+   * The ID of the customer to create the subscription for. Can't be combined with `external_customer_id`.
    */
   customer_id: string;
 }
@@ -23069,7 +23148,7 @@ You can store up to **50 key-value pairs**.
    */
   metadata?: Record<string, string | number | boolean>;
   /**
-   * The ID of the customer in your system to create the subscription for. It must already exist in Polar.
+   * The ID of the customer in your system to create the subscription for. It must already exist in Polar. Can't be combined with `customer_id`.
    */
   external_customer_id: string;
   /**
@@ -23113,7 +23192,7 @@ You can store up to **50 key-value pairs**.
    */
   currency?: PresentmentCurrency;
   /**
-   * The ID of the customer in your system to create the subscription for. It must already exist in Polar.
+   * The ID of the customer in your system to create the subscription for. It must already exist in Polar. Can't be combined with `customer_id`.
    */
   external_customer_id: string;
 }

@@ -234,10 +234,10 @@ Add new operations and webhooks to the matching groups in `docs/docs.json`; that
 
 ## Driving the local UI
 
-**Login.** Enter the email on the login page, then run `dev otp` to print a code for that
-sign-in (`dev otp <email>` when several are waiting). It issues a new code, so the one in the
-API log (`LOGIN CODE: …`) stops working. `admin@polar.sh` is the conventional test account.
-The `local-login` skill has the full steps.
+**Login.** Enter the email on the login page (`/auth`; `/login` is a 404), then run `dev otp` to
+print a code for that sign-in (`dev otp <email>` when several are waiting). It issues a new code,
+so the one in the API log (`LOGIN CODE: …`) stops working. `admin@polar.sh` is the conventional
+test account. The `local-login` skill has the full steps.
 
 **Errors.** When something fails against the local API or worker, run `dev logs --errors --since 10m`
 before asking anyone to paste a traceback. The `local-logs` skill has the details.

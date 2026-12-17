@@ -29,6 +29,7 @@ TYPE = Literal[
     "customer_oauth",
     "slack_integration_oauth",
     "agent_identity_assertion",
+    "user_identity_assertion",
 ]
 
 

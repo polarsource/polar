@@ -16,6 +16,7 @@ from polar_sdk.v2027_01.errors import (
     MissingInvoiceBillingDetails,
     OrderNotEligibleForInvoice,
     PaymentError,
+    PaymentNotReady,
     ResourceNotFound,
 )
 from polar_sdk.v2027_01.inputs import (
@@ -177,6 +178,7 @@ class OrdersSync(SyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
+            PaymentNotReady: The organization can't renew subscriptions.
             HTTPValidationError: Validation Error
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
@@ -193,6 +195,7 @@ class OrdersSync(SyncServiceBase):
         )
         response = self.client.send_request(request)
         method_errors = {
+            403: PaymentNotReady,
             422: HTTPValidationError,
         }
         return parse_response_json(response, CustomerOrder, method_errors)
@@ -340,6 +343,7 @@ class OrdersSync(SyncServiceBase):
 
         Raises:
             PaymentError: Payment failed.
+            PaymentNotReady: The organization can't accept this payment.
             ResourceNotFound: Order not found.
             CustomerPortalOrdersPay409Error: Order is not eligible for retry or payment is already in progress.
             HTTPValidationError: Validation Error
@@ -362,6 +366,7 @@ class OrdersSync(SyncServiceBase):
         response = self.client.send_request(request)
         method_errors = {
             402: PaymentError,
+            403: PaymentNotReady,
             404: ResourceNotFound,
             409: CustomerPortalOrdersPay409Error,
             422: HTTPValidationError,
@@ -631,6 +636,7 @@ class OrdersAsync(AsyncServiceBase):
             **kwargs: Request body parameters
 
         Raises:
+            PaymentNotReady: The organization can't renew subscriptions.
             HTTPValidationError: Validation Error
             PolarNetworkError: Raised when a network error occurs while making the request.
             PolarRateLimitError: Raised when the rate limit is exceeded.
@@ -647,6 +653,7 @@ class OrdersAsync(AsyncServiceBase):
         )
         response = await self.client.send_request(request)
         method_errors = {
+            403: PaymentNotReady,
             422: HTTPValidationError,
         }
         return parse_response_json(response, CustomerOrder, method_errors)
@@ -794,6 +801,7 @@ class OrdersAsync(AsyncServiceBase):
 
         Raises:
             PaymentError: Payment failed.
+            PaymentNotReady: The organization can't accept this payment.
             ResourceNotFound: Order not found.
             CustomerPortalOrdersPay409Error: Order is not eligible for retry or payment is already in progress.
             HTTPValidationError: Validation Error
@@ -816,6 +824,7 @@ class OrdersAsync(AsyncServiceBase):
         response = await self.client.send_request(request)
         method_errors = {
             402: PaymentError,
+            403: PaymentNotReady,
             404: ResourceNotFound,
             409: CustomerPortalOrdersPay409Error,
             422: HTTPValidationError,

@@ -44,6 +44,7 @@ from polar._redis import (
     release_lock,
     take_lock,
 )
+from polar.auth import AsyncExchange
 from polar.base import PolarAsyncBase, PolarError
 from polar.benefit import GrantedBenefit
 from polar.logging import get_logger
@@ -63,6 +64,7 @@ from polar.outpost.errors import (
 from polar.outpost.event import Event
 from polar.outpost.reducer import (
     BUCKET_SIZE,
+    EPOCH,
     BucketStatistics,
     Reducer,
     ReducerMatcher,
@@ -850,6 +852,40 @@ class GrantsSnapshot(typing.TypedDict):
     benefits: list[SnapshotBenefit]
 
 
+def grants_snapshots(event: typing.Any) -> list[GrantsSnapshot]:
+    """The grants snapshots of a customer's state webhook: one for each of its IDs."""
+    customer = event.data
+    if not all(hasattr(grant, "member_id") for grant in customer.granted_benefits):
+        raise ValueError(
+            "customer.state_changed lists each grant's member from API version 2027-01"
+        )
+    benefits: list[SnapshotBenefit] = [
+        {
+            "id": grant.benefit_id,
+            "external_id": grant.external_benefit_id,
+            "member_id": grant.member_id,
+            "external_member_id": grant.external_member_id,
+        }
+        for grant in customer.granted_benefits
+    ]
+    # The webhook's timestamp, on Polar's database clock like a pulled snapshot's version.
+    timestamp: datetime.datetime = datetime.datetime.fromisoformat(event.timestamp)
+    version = (timestamp - EPOCH) // datetime.timedelta(microseconds=1)
+    identities: list[tuple[str | None, str | None]] = [(customer.id, None)]
+    if customer.external_id is not None:
+        identities.append((None, customer.external_id))
+    return [
+        {
+            "customer_id": customer_id,
+            "external_customer_id": external_customer_id,
+            "customer_exists": customer.deleted_at is None,
+            "version": version,
+            "benefits": benefits,
+        }
+        for customer_id, external_customer_id in identities
+    ]
+
+
 class Changes(typing.TypedDict):
     changes: list[Snapshot]
     grants: typing.NotRequired[list[GrantsSnapshot]]
@@ -1283,6 +1319,43 @@ class Outpost:
                 metadata=benefit["metadata"],
             )
 
+    @_raise_redis_unavailable
+    async def _apply(self, event: typing.Any) -> None:
+        """Applies a webhook event Polar sent, already checked with `validate_event`. A
+        `customer.state_changed` replaces the grants and credits of a customer Outpost
+        holds, so `benefit()` and `meter()` answer them before the next pull. Any other
+        event is ignored."""
+        if event.type != "customer.state_changed":
+            return
+        snapshots = grants_snapshots(event)
+        self._require_running()
+        credits = [
+            (reducer["id"], meter.credited_units)
+            for meter in event.data.active_meters
+            if (reducer := self._find_reducer("credit", meter.meter_id)) is not None
+        ]
+        for snapshot in snapshots:
+            await self._receive_grants(snapshot, pulled=True, resets=None)
+            # Polar counts every credit, so their sum alone replaces the credit
+            # reducer's state.
+            for reducer_id, credited_units in credits:
+                await self._receive_snapshot(
+                    {
+                        "reducer_id": reducer_id,
+                        "customer_id": snapshot["customer_id"],
+                        "external_customer_id": snapshot["external_customer_id"],
+                        "customer_exists": snapshot["customer_exists"],
+                        "version": snapshot["version"],
+                        "cold_until": snapshot["version"],
+                        "count": 0,
+                        "sum": credited_units,
+                        "min": None,
+                        "max": None,
+                    },
+                    pulled=True,
+                    resets=None,
+                )
+
     async def flush(self, *, timeout: float = 30.0) -> None:
         """Wait for in-flight snapshot and customer fetch work."""
         deadline = anyio.current_time() + timeout
@@ -1404,12 +1477,14 @@ class Outpost:
 
     @property
     def _configuration_key(self) -> str:
-        """A new instance reads its token's configuration from Redis instead of Polar.
-        The key hashes the token: Redis never sees it."""
+        """Share configuration across instances using the same token or WIF resource."""
         headers = self._client.headers
+        auth = self._client.auth
         sent = [
             str(self._client.base_url.join("/v1/outpost/configuration")),
-            headers.get("authorization"),
+            auth.resource
+            if isinstance(auth, AsyncExchange)
+            else headers.get("authorization"),
             headers.get("polar-organization"),
         ]
         # Compact, as JSON.stringify writes it: both SDKs share the key.
@@ -2146,6 +2221,7 @@ class Outpost:
             if pulled and not await redis.exists(key):
                 return False
             await self._back_off(missing_key, int(2 * MAX_PULL_RETRY_DELAY * 1000))
+            await redis.delete(key)
             return False
         # Each field holds the benefit it grants.
         fields: dict[str, str] = {}

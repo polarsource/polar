@@ -1697,8 +1697,14 @@ class TestEnqueueBenefitsGrants:
             save_fixture, product=product, benefits=new_benefits
         )
 
+        plan_change_id = uuid4()
         await benefit_grant_service.enqueue_benefits_grants(
-            session, "grant", customer, product, subscription=subscription
+            session,
+            "grant",
+            customer,
+            product,
+            subscription=subscription,
+            plan_change_id=plan_change_id,
         )
 
         revoke_actor.message.assert_called_once_with(
@@ -1706,11 +1712,13 @@ class TestEnqueueBenefitsGrants:
             benefit_id=old_benefit.id,
             member_id=None,
             subscription_id=subscription.id,
+            plan_change_id=plan_change_id,
         )
         group_mock.assert_called_once_with([revoke_actor.message.return_value])
 
         enqueue_grants_actor.message.assert_called_once()
         callback_kwargs = enqueue_grants_actor.message.call_args[1]
+        assert callback_kwargs["plan_change_id"] == plan_change_id
         assert callback_kwargs["customer_id"] == customer.id
         assert set(callback_kwargs["grant_benefit_ids"]) == {b.id for b in new_benefits}
         assert callback_kwargs["member_id"] is None

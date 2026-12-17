@@ -351,6 +351,45 @@ class TestCreditCustomerMeter:
 
     @pytest.mark.api_version(V2027_01)
     @pytest.mark.auth
+    @pytest.mark.parametrize(
+        "fields",
+        [
+            {"customer_id", "external_customer_id", "meter_id"},
+            {"customer_id", "meter_id", "external_meter_id"},
+        ],
+    )
+    async def test_polar_and_external_ids(
+        self,
+        fields: set[str],
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        customer: Customer,
+        meter: Meter,
+    ) -> None:
+        body = {
+            "customer_id": str(customer.id),
+            "external_customer_id": "usr_1337",
+            "meter_id": str(meter.id),
+            "external_meter_id": "tool_call",
+        }
+
+        response = await client.post(
+            "/v1/customer-meters/credits",
+            json={
+                "units": 100,
+                **{key: value for key, value in body.items() if key in fields},
+            },
+        )
+
+        assert response.status_code == 422
+        assert {
+            error["loc"][-1]
+            for error in response.json()["detail"]
+            if error["type"] == "extra_forbidden"
+        } == fields - {"external_customer_id", "external_meter_id"}
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
     async def test_valid_external_ids(
         self,
         save_fixture: SaveFixture,

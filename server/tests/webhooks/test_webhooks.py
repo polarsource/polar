@@ -789,6 +789,7 @@ class TestSlackSubscriptionPayload:
                     units=None,
                     discount_id=None,
                     discount_unset=False,
+                    catalog_migration_id=None,
                 ),
             ),
         )
@@ -823,6 +824,7 @@ class TestSlackSubscriptionPayload:
                     units=None,
                     discount_id=None,
                     discount_unset=False,
+                    catalog_migration_id=None,
                 ),
             ),
         )
@@ -898,6 +900,7 @@ class TestDiscordSubscriptionPayload:
                     units=None,
                     discount_id=None,
                     discount_unset=False,
+                    catalog_migration_id=None,
                 ),
             ),
         )
@@ -932,6 +935,7 @@ class TestDiscordSubscriptionPayload:
                     units=None,
                     discount_id=None,
                     discount_unset=False,
+                    catalog_migration_id=None,
                 ),
             ),
         )

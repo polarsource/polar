@@ -67,7 +67,7 @@ class MCPEventService:
             and endpoint.expires_at > now
         )
         if not is_live:
-            await _verify_callback(url, subscribe.secret, endpoint_id, now)
+            await verify_callback(url, subscribe.secret, endpoint_id, now)
 
         update_dict = {
             "secret_encrypted": await WebhookEndpoint.encrypt_secret(
@@ -129,8 +129,8 @@ async def _get_organization(
     return organization
 
 
-async def _verify_callback(
-    url: str, secret: str, subscription_id: UUID, now: datetime
+async def verify_callback(
+    url: str, secret: str, subscription_id: UUID | None, now: datetime
 ) -> None:
     if settings.ENV == Environment.development:
         return
@@ -145,8 +145,9 @@ async def _verify_callback(
         "webhook-signature": sign_webhook(
             secret, message_id, now, payload, secret_generated_at=now
         ),
-        "X-MCP-Subscription-Id": str(subscription_id),
     }
+    if subscription_id is not None:
+        headers["X-MCP-Subscription-Id"] = str(subscription_id)
 
     try:
         async with httpx2.AsyncClient(

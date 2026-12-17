@@ -75,7 +75,6 @@ from .merchant_migration_record import (
     MerchantMigrationRecordType,
 )
 from .meter import Meter
-from .meter_event import MeterEvent
 from .meter_reducer import MeterReducer
 from .metric_dashboard import MetricDashboard
 from .notification import Notification
@@ -229,7 +228,6 @@ __all__ = [
     "MerchantMigrationSourcePlatform",
     "MerchantMigrationStep",
     "Meter",
-    "MeterEvent",
     "MeterReducer",
     "MetricDashboard",
     "Model",

@@ -131,6 +131,24 @@ async def merchant_migration_keep_license_key_activations(
 
 
 @actor(
+    actor_name="merchant_migration.import_card_mapping",
+    priority=TaskPriority.MEDIUM,
+    time_limit=600_000,
+    max_retries=0,
+)
+async def merchant_migration_import_card_mapping(
+    import_id: Annotated[UUID, LoggableField],
+    index: Annotated[int, LoggableField],
+) -> None:
+    await merchant_migration_service.run_card_mapping_import(
+        RedisMiddleware.get(),
+        import_id,
+        index,
+        transaction=SQLAlchemyMiddleware.transaction,
+    )
+
+
+@actor(
     actor_name="merchant_migration.verify_cards",
     priority=TaskPriority.LOW,
 )

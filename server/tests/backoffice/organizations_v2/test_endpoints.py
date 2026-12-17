@@ -18,6 +18,7 @@ from polar.models import (
     OrganizationDomain,
     OrganizationEmail,
     PayoutAccount,
+    Platform,
     UserOrganization,
 )
 from polar.models.backoffice_user_session import BackofficeUserSession
@@ -33,6 +34,7 @@ from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     create_account,
     create_organization,
+    create_organization_review,
     create_payout_account,
 )
 
@@ -1089,6 +1091,70 @@ class TestOverviewLazyCards:
 
 
 @pytest.mark.anyio
+class TestListPlatform:
+    async def test_filter_and_clear(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        platform: Platform,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        response = await backoffice_client.get(
+            "/organizations/", params={"platform_id": str(platform.id)}
+        )
+        assert response.status_code == 200
+        filters = response.text.split('id="advanced-filters"', 1)[1].split(
+            "</form>", 1
+        )[0]
+        assert 'name="platform_id"' in filters
+        assert f'value="{platform.id}" selected' in filters
+        assert organization.display_name in response.text
+        assert organization_second.display_name not in response.text
+
+        cleared = await backoffice_client.get(
+            "/organizations/",
+            params={"platform_id": ""},
+            headers={"HX-Target": "org-list"},
+        )
+        assert cleared.status_code == 200
+        assert organization.display_name in cleared.text
+        assert organization_second.display_name in cleared.text
+
+    @pytest.mark.parametrize("sort", ["priority", "risk"])
+    async def test_unscored_keeps_platform_filter(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        platform: Platform,
+        organization: Organization,
+        organization_second: Organization,
+        user: User,
+        sort: str,
+    ) -> None:
+        scored = await create_organization(
+            save_fixture, await create_account(save_fixture, user), platform=platform
+        )
+        await create_organization_review(save_fixture, scored)
+        session.expire(organization, ["payout_account"])
+
+        response = await backoffice_client.get(
+            "/organizations/",
+            params={
+                "platform_id": str(platform.id),
+                "risk_level": "unscored",
+                "sort": sort,
+            },
+            headers={"HX-Target": "org-list"},
+        )
+
+        assert response.status_code == 200
+        assert organization.display_name in response.text
+        assert organization_second.display_name not in response.text
+        assert scored.display_name not in response.text
+
+
+@pytest.mark.anyio
 class TestListDaysInStatus:
     async def test_range_keeps_only_organizations_inside_it(
         self,
@@ -1110,6 +1176,31 @@ class TestListDaysInStatus:
         assert organization.display_name in response.text
         assert organization_second.display_name not in response.text
         assert ">2–3 days<" in response.text
+
+
+@pytest.mark.anyio
+class TestSnoozeDialog:
+    async def test_note_is_attributed_to_the_staff_member(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        backoffice_user: BackofficeUser,
+    ) -> None:
+        organization.status = OrganizationStatus.REVIEW
+        await save_fixture(organization)
+
+        response = await backoffice_client.post(
+            f"/organizations/{organization.id}/snooze-dialog",
+            data={"snooze_type": "time_based", "days": "3"},
+        )
+
+        assert response.status_code == 303
+        notes = await BackofficeNoteRepository.from_session(
+            session
+        ).list_by_organization(organization.id)
+        assert [note.author_id for note in notes] == [backoffice_user.id]
 
 
 @pytest.mark.anyio
@@ -1175,6 +1266,40 @@ class TestListSnoozedBy:
 
         assert organization_second.display_name in theirs.text
         assert organization.display_name not in theirs.text
+
+    async def test_snoozed_tab_count_follows_the_filter(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        backoffice_user: BackofficeUser,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        colleague = BackofficeUser(email="colleague@example.com")
+        await save_fixture(colleague)
+        await self._snooze(session, save_fixture, organization, backoffice_user)
+        await self._snooze(session, save_fixture, organization_second, colleague)
+
+        everyone = await backoffice_client.get(
+            "/organizations/status-counts", params={"status": "snoozed"}
+        )
+        mine = await backoffice_client.get(
+            "/organizations/status-counts",
+            params={"status": "snoozed", "snoozed_by": "me"},
+        )
+
+        assert 'Snoozed<span class="badge badge-warning ml-2">2<' in everyone.text
+        assert 'Snoozed<span class="badge badge-warning ml-2">1<' in mine.text
+
+        filtered_table = await backoffice_client.get(
+            "/organizations/",
+            params={"status": "snoozed", "snoozed_by": "me"},
+            headers={"HX-Request": "true", "HX-Target": "org-list"},
+        )
+        assert 'id="org-status-tabs"' in filtered_table.text
+        assert 'hx-swap-oob="true"' in filtered_table.text
+        assert "snoozed_by=me" in filtered_table.text
 
     async def test_options_follow_the_deleted_filter(
         self,

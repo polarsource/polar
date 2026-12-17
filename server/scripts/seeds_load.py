@@ -2795,13 +2795,11 @@ CLI_OAUTH2_REDIRECT_URI = "http://127.0.0.1:3333/oauth/callback"
 
 
 async def ensure_cli_oauth2_client(session: AsyncSession) -> None:
-    """Register the public client `polar auth login` uses against a local stack."""
+    """Register or refresh the public client `polar auth login` uses against a local stack."""
     existing = await session.scalar(
         select(OAuth2Client).where(OAuth2Client.client_id == CLI_OAUTH2_CLIENT_ID)
     )
-    if existing is not None:
-        return
-    oauth2_client = OAuth2Client(client_id=CLI_OAUTH2_CLIENT_ID, user=None)
+    oauth2_client = existing or OAuth2Client(client_id=CLI_OAUTH2_CLIENT_ID, user=None)
     oauth2_client.set_client_metadata(
         {
             "client_name": "Polar CLI",

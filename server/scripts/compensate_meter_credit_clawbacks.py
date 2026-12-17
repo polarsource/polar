@@ -12,6 +12,7 @@ billing entry, and the pending entries that legacy bills from are unchanged.
 """
 
 import uuid
+from collections.abc import Sequence
 from datetime import timedelta
 
 import dramatiq
@@ -26,7 +27,7 @@ from polar.event.service import event as event_service
 from polar.event.system import SystemEvent, build_system_event
 from polar.kit.db.postgres import AsyncSession, create_async_sessionmaker
 from polar.kit.math import non_negative_running_sum
-from polar.models import Customer, CustomerMeter, Meter
+from polar.models import Customer, CustomerMeter, Event, Meter
 from polar.postgres import create_async_engine
 from polar.redis import Redis, create_redis
 from polar.reducer.service import reducer as reducer_service
@@ -39,6 +40,32 @@ cli = typer.Typer()
 
 class CompensationMismatch(Exception):
     pass
+
+
+async def _get_credit_events(
+    event_repository: EventRepository,
+    customer: Customer,
+    meter: Meter,
+) -> Sequence[Event]:
+    meter_reset_event = await event_repository.get_latest_meter_reset(
+        customer, meter.id
+    )
+    statement = (
+        event_repository.get_base_statement()
+        .where(
+            Event.organization_id == meter.organization_id,
+            Event.customer_id == customer.id,
+            Event.is_meter_credit,
+            Event.user_metadata["meter_id"].as_string() == str(meter.id),
+        )
+        .order_by(Event.timestamp.asc())
+    )
+    if meter_reset_event is not None:
+        statement = statement.where(
+            Event.ingested_at
+            >= min(meter_reset_event.timestamp, meter_reset_event.ingested_at)
+        )
+    return await event_repository.get_all(statement)
 
 
 async def compensate(
@@ -60,9 +87,7 @@ async def compensate(
     customer, meter = customer_meter.customer, customer_meter.meter
     event_repository = EventRepository.from_session(session)
 
-    credits = await customer_meter_service._get_credit_events(
-        customer, meter, event_repository
-    )
+    credits = await _get_credit_events(event_repository, customer, meter)
     running = lowest = 0
     first_negative = None
     for credit in credits:
@@ -102,9 +127,7 @@ async def compensate(
 
     legacy_after = non_negative_running_sum(
         credit.user_metadata["units"]
-        for credit in await customer_meter_service._get_credit_events(
-            customer, meter, event_repository
-        )
+        for credit in await _get_credit_events(event_repository, customer, meter)
     )
     rollover_after = await customer_meter_service.get_rollover_units(
         session, customer, meter

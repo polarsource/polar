@@ -2392,6 +2392,7 @@ class OrderService:
         confirmation_token_id: str,
         payment_processor: PaymentProcessor,
         intent_type: Literal["payment", "setup"] = "payment",
+        return_url: str | None = None,
     ) -> Order: ...
 
     @overload
@@ -2402,6 +2403,7 @@ class OrderService:
         *,
         payment_method_id: uuid.UUID,
         intent_type: Literal["payment", "setup"] = "payment",
+        return_url: str | None = None,
     ) -> Order: ...
 
     @overload
@@ -2424,6 +2426,7 @@ class OrderService:
         payment_method_id: uuid.UUID | None = None,
         shared_payment_token_id: str | None = None,
         intent_type: Literal["payment", "setup"] = "payment",
+        return_url: str | None = None,
     ) -> Order:
         """Confirm an intent on-session and let the processor webhook settle the order."""
         if order.status != OrderStatus.pending:
@@ -2497,28 +2500,36 @@ class OrderService:
                     await customer_repository.update(customer)
 
                 intent_params: dict[str, Any] = {
-                    "automatic_payment_methods": {
-                        "enabled": True,
-                        "allow_redirects": "never",
-                    },
                     "confirm": True,
                     "customer": customer.stripe_customer_id,
                     "description": f"{order.organization.display_name} — {order.description}",
                     "metadata": metadata,
+                    "return_url": return_url
+                    or settings.generate_frontend_url(
+                        f"/{organization.slug}/portal/orders/{order.id}/pay"
+                    ),
                 }
                 if saved_payment_method is not None:
                     intent_params["payment_method"] = saved_payment_method.processor_id
-                    del intent_params["automatic_payment_methods"]
                     intent_params["allowed_payment_method_types"] = [
                         saved_payment_method.type
                     ]
+                    intent_params["use_stripe_sdk"] = True
                 elif shared_payment_token_id is not None:
+                    intent_params["automatic_payment_methods"] = {
+                        "enabled": True,
+                        "allow_redirects": "never",
+                    }
                     metadata[STRIPE_METADATA_SHARED_PAYMENT_TOKEN] = (
                         shared_payment_token_id
                     )
                 else:
                     assert confirmation_token_id is not None
                     intent_params["confirmation_token"] = confirmation_token_id
+                    intent_params["allowed_payment_method_types"] = (
+                        order.payment_method_types
+                    )
+                    intent_params["use_stripe_sdk"] = True
 
                 intent: stripe_lib.PaymentIntent | stripe_lib.SetupIntent
                 if intent_type == "setup":

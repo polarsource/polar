@@ -50467,6 +50467,14 @@
             "type": "object",
             "title": "Payment Processor Metadata"
           },
+          "payment_method_types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Payment Method Types",
+            "description": "Payment method types to offer in the payment form."
+          },
           "refundable_amount": {
             "type": "integer",
             "title": "Refundable Amount",
@@ -50524,6 +50532,7 @@
           "is_payment_required",
           "is_payment_setup_required",
           "payment_processor_metadata",
+          "payment_method_types",
           "refundable_amount",
           "refundable_tax_amount"
         ],
@@ -50623,6 +50632,18 @@
           "confirmation_token_id": {
             "type": "string",
             "title": "Confirmation Token Id"
+          },
+          "return_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Url",
+            "description": "Where to send the customer back after authorizing the payment with their bank. Defaults to the order's payment page in the customer portal."
           }
         },
         "additionalProperties": false,
@@ -50679,6 +50700,18 @@
             "type": "string",
             "format": "uuid4",
             "title": "Payment Method Id"
+          },
+          "return_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Url",
+            "description": "Where to send the customer back after authorizing the payment with their bank. Defaults to the order's payment page in the customer portal."
           }
         },
         "additionalProperties": false,

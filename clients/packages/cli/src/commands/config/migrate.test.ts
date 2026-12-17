@@ -45,6 +45,7 @@ const started: Migration = {
   customers_count: 0,
   customer_ids: null,
   created_at: '2026-12-04T11:03:00Z',
+  modified_at: null,
 }
 
 const completed: Migration = {
@@ -57,6 +58,7 @@ const completed: Migration = {
   customers_count: 0,
   customer_ids: ['customer-1'],
   created_at: '2026-12-03T09:12:00Z',
+  modified_at: null,
 }
 
 const run = async (

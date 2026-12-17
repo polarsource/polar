@@ -253,6 +253,7 @@ export const Migration = Schema.Struct({
   customers_count: Schema.Finite,
   customer_ids: Schema.NullOr(Schema.Array(Schema.String)),
   created_at: Schema.String,
+  modified_at: Schema.NullOr(Schema.String),
 })
 export type Migration = typeof Migration.Type
 

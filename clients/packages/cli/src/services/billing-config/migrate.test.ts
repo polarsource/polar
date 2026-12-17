@@ -39,6 +39,7 @@ const running = {
   customers_count: 0,
   customer_ids: null,
   created_at: '2026-12-04T11:03:00Z',
+  modified_at: null,
 }
 
 let api: ReturnType<typeof fakeHttp>

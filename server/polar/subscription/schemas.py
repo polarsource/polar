@@ -274,6 +274,16 @@ class PendingSubscriptionUpdate(IDSchema, TimestampedSchema):
             description="Whether the subscription's current discount will be removed."
         ),
     ]
+    catalog_migration_id: Annotated[
+        UUID4 | None,
+        Version(starting_from=V2027_01),
+        Field(
+            description=(
+                "ID of the catalog migration that scheduled this update. "
+                "`null` if the update wasn't scheduled by a catalog migration."
+            )
+        ),
+    ]
 
 
 class Subscription(CustomFieldDataOutputMixin, MetadataOutputMixin, SubscriptionBase):
@@ -371,6 +381,8 @@ class SubscriptionCreateCustomer(SubscriptionCreateBase):
     Create a subscription for an existing customer.
     """
 
+    model_config = ConfigDict(extra="forbid")
+
     customer_id: Annotated[
         UUID4,
         DescriptionSuffix(
@@ -387,6 +399,8 @@ class SubscriptionCreateExternalCustomer(SubscriptionCreateBase):
     """
     Create a subscription for an existing customer identified by an external ID.
     """
+
+    model_config = ConfigDict(extra="forbid")
 
     external_customer_id: Annotated[
         str,
@@ -999,4 +1013,14 @@ class SubscriptionListParams(QuerySchema):
     query: Annotated[str | None, Version(starting_from=V2027_01)] = Field(
         None,
         description="Filter by customer name, email or external ID, or a subscription or customer ID.",
+    )
+    catalog_migration_id: Annotated[
+        MultipleQueryFilter[UUID4] | None, Version(starting_from=V2027_01)
+    ] = Field(
+        None,
+        title="CatalogMigrationID Filter",
+        description=(
+            "Filter by the catalog migration that scheduled the subscription's "
+            "product change, whether the change is pending or already applied."
+        ),
     )

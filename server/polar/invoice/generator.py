@@ -254,7 +254,7 @@ class Invoice(BaseModel):
             date=order.created_at,
             seller_name=settings.INVOICES_NAME,
             organization_name=order.organization.display_name,
-            statement_descriptor=f"POLAR*{order.statement_descriptor_suffix}",
+            statement_descriptor=order.statement_descriptor,
             seller_address=settings.INVOICES_ADDRESS,
             seller_additional_info=get_polar_additional_info(order.billing_address),
             customer_name=order.billing_name,

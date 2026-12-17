@@ -3,20 +3,17 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import select
 
 from polar.integrations.tinybird.client import TinybirdClient
 from polar.integrations.tinybird.service import DATASOURCE_EVENTS, events_to_tinybird
 from polar.kit.db.postgres import AsyncSession
 from polar.kit.utils import utc_now
-from polar.models import Event, MeterEvent, Organization
+from polar.models import Event, Organization
 from polar.models.event import EventSource
 from scripts.reingest_missing_events import fetch_tinybird_rows, find_missing, reingest
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
-    METER_TEST_EVENT,
     create_customer,
-    create_meter,
 )
 from tests.fixtures.tinybird import tinybird_available
 
@@ -159,30 +156,6 @@ class TestReingest:
                 "output_tokens": 50,
             },
         }
-
-    async def test_creates_meter_events_with_new_ingested_at(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        organization: Organization,
-    ) -> None:
-        meter = await create_meter(save_fixture, organization=organization)
-        matching_row = tb_row(name=METER_TEST_EVENT)
-        non_matching_row = tb_row(name="other.event")
-
-        inserted_events, _ = await reingest(
-            session, [matching_row, non_matching_row], organization.id
-        )
-
-        result = await session.execute(
-            select(MeterEvent).where(MeterEvent.meter_id == meter.id)
-        )
-        meter_events = result.scalars().all()
-        assert len(meter_events) == 1
-        meter_event = meter_events[0]
-        assert meter_event.event_id == matching_row["id"]
-        events_by_id = {event.id: event for event in inserted_events}
-        assert meter_event.ingested_at == events_by_id[matching_row["id"]].ingested_at
 
     async def test_resolves_customers_by_id_and_external_id(
         self,

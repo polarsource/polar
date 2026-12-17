@@ -6,7 +6,7 @@ from inspect import isclass
 from typing import Any, Literal, Self, get_args, get_origin
 
 from fastapi.datastructures import FormData
-from pydantic import AfterValidator, BaseModel, StringConstraints, ValidationError
+from pydantic import BaseModel, StringConstraints, ValidationError
 from pydantic.fields import FieldInfo
 from pydantic_core import ErrorDetails
 from tagflow import classes, tag, text
@@ -297,62 +297,6 @@ class CheckboxField(FormField):
         yield
 
 
-class CurrencyField(InputField):
-    """A specialized input field for currency values stored as cents.
-
-    Extends InputField to handle currency values that are stored as integers
-    in cents but displayed as decimal values to users. Automatically converts
-    between the storage format (cents) and display format (dollars/euros).
-    """
-
-    def __init__(self, **kwargs: Any) -> None:
-        """Args:
-        **kwargs: Additional HTML attributes for the input element
-            (e.g., min, max, step, etc.).
-        """
-        super().__init__("number", **kwargs)
-
-    @contextlib.contextmanager
-    def render(
-        self,
-        id: str,
-        label: str,
-        *,
-        required: bool = False,
-        description: str | None = None,
-        value: int | None = None,
-        errors: list[ErrorDetails] | None = None,
-    ) -> Generator[None]:
-        """Render the currency field with automatic cent-to-decimal conversion.
-
-        Converts the stored integer value (in cents) to a decimal value for
-        display. For example, 1250 cents becomes 12.50 for user input.
-
-        Args:
-            id: The HTML id and name attribute for the input.
-            label: The display label for the currency field.
-            required: Whether the field is required for form submission.
-            value: The current value in cents (integer), or None.
-            errors: List of validation errors to display below the input.
-
-        Yields:
-            None: Context manager yields control for the currency field.
-        """
-        if errors is None:
-            errors = []
-        formatted_value = value / 100 if value is not None else None
-        with super().render(
-            id,
-            label,
-            required=required,
-            description=description,
-            value=formatted_value,
-            errors=errors,
-        ):
-            pass
-        yield
-
-
 class SelectField(FormField):
     """A dropdown select field with configurable options.
 
@@ -540,9 +484,6 @@ def _get_input_field(field: FieldInfo) -> FormField:
                 )
 
     return InputField(**_string_constraint_attrs(field))
-
-
-CurrencyValidator = AfterValidator(lambda x: x * 100)
 
 
 def _parse_form_data(form_data: FormData) -> dict[str, Any]:

@@ -75,6 +75,10 @@ from polar.models.organization import (
     OrganizationDisputeSettings,
     OrganizationStatus,
     SnoozeType,
+    build_email_sender_name,
+    build_hosted_portal_url,
+    build_sender_email_address,
+    build_statement_descriptor,
 )
 from polar.models.organization_review import OrganizationReview
 from polar.models.transaction import TransactionType
@@ -142,6 +146,9 @@ from .schemas import (
     OrganizationReviewSubmissionBody,
     OrganizationReviewVerdict,
     OrganizationSlugAvailability,
+    OrganizationSlugChange,
+    OrganizationSlugPreview,
+    OrganizationSlugState,
     OrganizationUpdate,
     SlugInput,
 )
@@ -150,6 +157,22 @@ from .sorting import OrganizationSortProperty
 log = structlog.get_logger()
 
 _slug_input_adapter: TypeAdapter[str] = TypeAdapter(SlugInput)
+
+
+def _build_slug_preview(slug: str, name: str) -> OrganizationSlugPreview:
+    display_name = name.strip() or slug
+    descriptor = build_statement_descriptor(slug)
+    return OrganizationSlugPreview(
+        customer_portal_url=build_hosted_portal_url(slug),
+        statement_descriptor=(
+            f"{settings.STRIPE_STATEMENT_DESCRIPTOR}* {descriptor}".upper()
+        ),
+        invoice_prefix=slug.upper(),
+        invoice_sender_name=f"{display_name} via {settings.INVOICES_NAME}",
+        email_sender_name=build_email_sender_name(display_name),
+        email_sender_address=build_sender_email_address(slug),
+    )
+
 
 _MIN_REVIEW_THRESHOLD = 10_000
 SNOOZE_MIN_DAYS = 1
@@ -405,8 +428,8 @@ class SSOEnforcementRequiresConnection(OrganizationError):
 class SlugChangeLimitReached(OrganizationError):
     def __init__(self) -> None:
         super().__init__(
-            "This organization has already changed its slug. "
-            "Contact support to change it again.",
+            "You already changed your slug. "
+            "You can only change your slug once every 180 days.",
             403,
         )
 
@@ -427,6 +450,7 @@ class OrganizationService:
         auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         slug: str | None = None,
+        external_id: Sequence[str] | None = None,
         pagination: PaginationParams,
         sorting: Sequence[Sorting[OrganizationSortProperty]] = (
             (OrganizationSortProperty.created_at, False),
@@ -442,6 +466,8 @@ class OrganizationService:
             statement = statement.where(
                 Organization.platform_id.is_(None), Organization.slug == slug
             )
+        if external_id is not None:
+            statement = statement.where(Organization.external_id.in_(external_id))
 
         statement = repository.apply_sorting(statement, sorting)
 
@@ -487,7 +513,7 @@ class OrganizationService:
         return await repository.get_one_or_none(statement)
 
     async def check_slug_availability(
-        self, session: AsyncReadSession, slug: str
+        self, session: AsyncReadSession, slug: str, name: str
     ) -> OrganizationSlugAvailability:
         """Check whether a slug is valid and available for a new organization.
 
@@ -498,13 +524,13 @@ class OrganizationService:
         try:
             normalized = _slug_input_adapter.validate_python(slug)
         except PydanticValidationError:
-            return OrganizationSlugAvailability(available=False)
+            return OrganizationSlugAvailability(available=False, preview=None)
 
         repository = OrganizationRepository.from_session(session)
-        if await repository.slug_exists(normalized):
-            return OrganizationSlugAvailability(available=False)
-
-        return OrganizationSlugAvailability(available=True)
+        return OrganizationSlugAvailability(
+            available=not await repository.slug_exists(normalized),
+            preview=_build_slug_preview(normalized, name),
+        )
 
     async def create(
         self,
@@ -839,6 +865,28 @@ class OrganizationService:
         await self._after_update(session, organization)
         return organization
 
+    async def get_slug_state(
+        self, session: AsyncReadSession, organization: Organization
+    ) -> OrganizationSlugState:
+        repository = OrganizationRepository.from_session(session)
+        editable = not (
+            organization.has_recently_reserved_a_slug
+            and await repository.has_orders(organization.id)
+        )
+        return OrganizationSlugState(
+            slug=organization.slug,
+            editable=editable,
+            history=[
+                OrganizationSlugChange(
+                    slug=entry["slug"],
+                    changed_at=entry["changed_at"],
+                    released_at=entry.get("released_at"),
+                )
+                for entry in organization.slug_history
+                if "changed_at" in entry
+            ],
+        )
+
     async def update_slug(
         self,
         session: AsyncSession,
@@ -852,7 +900,11 @@ class OrganizationService:
 
         repository = OrganizationRepository.from_session(session)
         has_orders = await repository.has_orders(organization.id)
-        if isinstance(user, User) and has_orders and organization.has_reserved_a_slug:
+        if (
+            isinstance(user, User)
+            and has_orders
+            and organization.has_recently_reserved_a_slug
+        ):
             raise SlugChangeLimitReached()
 
         existing = await repository.get_by_slug(

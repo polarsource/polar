@@ -24,6 +24,9 @@ from polar.payout.service import payout as payout_service
 from polar.payout_account.service import payout_account as payout_account_service
 from polar.refund.service import MissingRelatedDispute, RefundPendingCreation
 from polar.refund.service import refund as refund_service
+from polar.shared_payment_token.service import (
+    shared_payment_token as shared_payment_token_service,
+)
 from polar.subscription.service import subscription as subscription_service
 from polar.transaction.service.payment import BalanceTransactionNotAvailableError
 from polar.transaction.service.payment import (
@@ -490,6 +493,20 @@ async def payment_method_detached(
         )
         for payment_method in payment_methods:
             await payment_method_service.delete(session, payment_method, force=True)
+
+
+@actor(
+    actor_name="stripe.webhook.shared_payment.granted_token.deactivated",
+    priority=TaskPriority.LOW,
+)
+async def shared_payment_granted_token_deactivated(
+    event_id: Annotated[uuid.UUID, LoggableField],
+) -> None:
+    session = SQLAlchemyMiddleware.get()
+    async with external_event_service.handle_stripe(session, event_id) as event:
+        await shared_payment_token_service.notify_deactivated(
+            session, event.stripe_data.data.object
+        )
 
 
 @actor(

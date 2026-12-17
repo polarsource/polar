@@ -16,6 +16,16 @@ class BackofficeNoteRepository(RepositoryBase[BackofficeNote]):
     ) -> Sequence[BackofficeNote]:
         return await self._list(BackofficeNote.organization_id == organization_id)
 
+    async def get_organization_note_by_author(
+        self, note_id: UUID, organization_id: UUID, author_id: UUID
+    ) -> BackofficeNote | None:
+        statement = self.get_base_statement().where(
+            BackofficeNote.id == note_id,
+            BackofficeNote.organization_id == organization_id,
+            BackofficeNote.author_id == author_id,
+        )
+        return await self.get_one_or_none(statement)
+
     async def list_by_feedback(self, feedback_id: UUID) -> Sequence[BackofficeNote]:
         return await self._list(BackofficeNote.feedback_id == feedback_id)
 

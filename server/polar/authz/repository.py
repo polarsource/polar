@@ -150,14 +150,18 @@ class AuthzRepository:
     async def get_accessible_organization(
         self,
         auth_subject: AuthSubject[Platform | User | Organization | Agent],
-        organization_id: UUID,
+        organization_id: UUID | str,
     ) -> Organization | None:
-        """Fetch an organization by ID, returning it only if the subject can access it.
+        """Fetch an accessible organization by Polar UUID or external ID.
 
         Platform access follows ownership. Other subjects require an organization
         that can authenticate.
         """
-        stmt = select(Organization).where(Organization.id == organization_id)
+        stmt = select(Organization).where(
+            Organization.id == organization_id
+            if isinstance(organization_id, UUID)
+            else Organization.external_id == organization_id
+        )
 
         if is_platform(auth_subject) or is_user(auth_subject) or is_agent(auth_subject):
             stmt = stmt.where(

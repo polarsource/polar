@@ -1,11 +1,18 @@
 from datetime import timedelta
+from decimal import Decimal
 from uuid import uuid4
 
+import asyncpg.exceptions
 import pytest
+from pytest_mock import MockerFixture
+from sqlalchemy.exc import DBAPIError
 
 from polar.auth.models import AuthSubject
 from polar.benefit.grant.service import benefit_grant as benefit_grant_service
-from polar.benefit.strategies.base.service import BenefitPropertiesValidationError
+from polar.benefit.strategies.base.service import (
+    BenefitPropertiesValidationError,
+    BenefitRetriableError,
+)
 from polar.benefit.strategies.meter_credit.service import BenefitMeterCreditService
 from polar.customer_meter.repository import CustomerMeterRepository
 from polar.customer_meter.service import customer_meter as customer_meter_service
@@ -37,6 +44,7 @@ from tests.fixtures.random_objects import (
     create_customer,
     create_customer_seat,
     create_event,
+    create_member,
     create_meter,
     create_order,
     create_subscription_with_seats,
@@ -551,6 +559,217 @@ class TestRevokeMeterCredit:
         result = await service.revoke(benefit, customer, grant_properties)
 
         assert result == grant_properties
+
+    async def test_clamps_clawback_to_available_credits(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        customer: Customer,
+        organization: Organization,
+    ) -> None:
+        meter = await create_meter(save_fixture, organization=organization)
+        benefit = await create_benefit(
+            save_fixture,
+            organization=organization,
+            type=BenefitType.meter_credit,
+            properties={"meter_id": str(meter.id), "units": 100, "rollover": False},
+        )
+        service = BenefitMeterCreditService(session, redis)
+        grant_properties = await service.grant(benefit, customer, {})
+
+        # Partial reversal reduces available non-rollover credits from 100 to 40
+        await create_event(
+            save_fixture,
+            organization=organization,
+            customer=customer,
+            source=EventSource.system,
+            name=SystemEvent.meter_credited,
+            metadata={"meter_id": str(meter.id), "units": -60, "rollover": False},
+        )
+
+        revoked_properties = await service.revoke(benefit, customer, grant_properties)
+        assert revoked_properties["last_credited_units"] == -40
+
+        customer_meter = await CustomerMeterRepository.from_session(
+            session
+        ).get_by_customer_and_meter(customer.id, meter.id)
+        assert customer_meter is not None
+        assert customer_meter.credited_units == 0
+
+        # A second revoke with zero available credits emits no event
+        again = await service.revoke(benefit, customer, grant_properties)
+        assert again == grant_properties
+
+    @pytest.mark.parametrize("reducer_billing_enabled", [True, False])
+    async def test_seat_reassignment_grants_no_extra_credits(
+        self,
+        reducer_billing_enabled: bool,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product_recurring_seat_based: Product,
+    ) -> None:
+        organization.feature_settings = {
+            "reducer_billing_enabled": reducer_billing_enabled
+        }
+        await save_fixture(organization)
+        subscription = await create_subscription_with_seats(
+            save_fixture, product=product_recurring_seat_based, customer=customer
+        )
+        meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            filter=Filter(
+                conjunction=FilterConjunction.and_,
+                clauses=[
+                    FilterClause(
+                        property="name", operator=FilterOperator.eq, value="usage"
+                    )
+                ],
+            ),
+            aggregation=PropertyAggregation(
+                func=AggregationFunction.sum, property="tokens"
+            ),
+        )
+        benefit = await create_benefit(
+            save_fixture,
+            organization=organization,
+            type=BenefitType.meter_credit,
+            properties={"meter_id": str(meter.id), "units": 1000, "rollover": False},
+        )
+        first_member = await create_member(
+            save_fixture,
+            customer=customer,
+            organization=organization,
+            email="first@example.com",
+        )
+        second_member = await create_member(
+            save_fixture,
+            customer=customer,
+            organization=organization,
+            email="second@example.com",
+        )
+
+        await benefit_grant_service.grant_benefit(
+            session,
+            redis,
+            customer,
+            benefit,
+            member=first_member,
+            subscription=subscription,
+        )
+        await create_event(
+            save_fixture,
+            organization=organization,
+            customer=customer,
+            name="usage",
+            metadata={"tokens": 1000},
+        )
+        await customer_meter_service.update_customer_meter(
+            session, redis, customer, meter
+        )
+        await benefit_grant_service.revoke_benefit(
+            session,
+            redis,
+            customer,
+            benefit,
+            member=first_member,
+            subscription=subscription,
+        )
+        await benefit_grant_service.grant_benefit(
+            session,
+            redis,
+            customer,
+            benefit,
+            member=second_member,
+            subscription=subscription,
+        )
+
+        customer_meter = await CustomerMeterRepository.from_session(
+            session
+        ).get_by_customer_and_meter(customer.id, meter.id)
+        assert customer_meter is not None
+        assert customer_meter.credited_units == 1000
+        assert customer_meter.consumed_units == 1000
+        assert customer_meter.balance == 0
+
+    async def test_revoke_retries_when_customer_meter_locked(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        customer: Customer,
+        organization: Organization,
+    ) -> None:
+        meter = await create_meter(save_fixture, organization=organization)
+        benefit = await create_benefit(
+            save_fixture,
+            organization=organization,
+            type=BenefitType.meter_credit,
+            properties={"meter_id": str(meter.id), "units": 100, "rollover": False},
+        )
+        service = BenefitMeterCreditService(session, redis)
+        grant_properties = await service.grant(benefit, customer, {})
+
+        lock_error = DBAPIError(
+            "SELECT 1",
+            None,
+            asyncpg.exceptions.LockNotAvailableError("could not obtain lock"),
+        )
+        mocker.patch.object(
+            CustomerMeterRepository,
+            "get_by_customer_and_meter_for_update",
+            side_effect=lock_error,
+        )
+
+        with pytest.raises(BenefitRetriableError):
+            await service.revoke(benefit, customer, grant_properties)
+
+    async def test_revoke_preserves_carried_overdraft(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        customer: Customer,
+        organization: Organization,
+    ) -> None:
+        organization.feature_settings = {"reducer_billing_enabled": True}
+        await save_fixture(organization)
+        meter = await create_meter(save_fixture, organization=organization)
+        benefit = await create_benefit(
+            save_fixture,
+            organization=organization,
+            type=BenefitType.meter_credit,
+            properties={"meter_id": str(meter.id), "units": 2000, "rollover": False},
+        )
+        await create_event(
+            save_fixture,
+            organization=organization,
+            customer=customer,
+            source=EventSource.system,
+            name=SystemEvent.meter_credited,
+            metadata={
+                "meter_id": str(meter.id),
+                "units": -123.5,
+                "rollover": False,
+                "reason": "overdraft",
+            },
+        )
+        service = BenefitMeterCreditService(session, redis)
+        grant_properties = await service.grant(benefit, customer, {})
+
+        revoked_properties = await service.revoke(benefit, customer, grant_properties)
+        assert revoked_properties["last_credited_units"] == -2000
+
+        customer_meter = await CustomerMeterRepository.from_session(
+            session
+        ).get_by_customer_and_meter(customer.id, meter.id)
+        assert customer_meter is not None
+        assert customer_meter.credited_units == Decimal("-123.5")
 
 
 @pytest.mark.anyio

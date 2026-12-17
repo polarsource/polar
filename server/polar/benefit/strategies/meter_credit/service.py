@@ -3,12 +3,16 @@ from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Unpack, cast
 
+from sqlalchemy.exc import DBAPIError
+
 from polar.auth.models import Agent, AuthSubject
 from polar.authz.types import AccessibleOrganizationID
+from polar.customer_meter.repository import CustomerMeterRepository
 from polar.customer_meter.service import customer_meter as customer_meter_service
 from polar.event.repository import EventRepository
 from polar.event.service import event as event_service
 from polar.event.system import SystemEvent, build_system_event
+from polar.kit.db.locking import is_lock_not_available_error
 from polar.kit.utils import utc_now
 from polar.meter.repository import MeterRepository
 from polar.models import Benefit, Customer, Member, Organization, Platform, User
@@ -19,7 +23,11 @@ from polar.subscription.repository import (
 )
 from polar.subscription.update import calculate_time_proration
 
-from ..base.service import BenefitPropertiesValidationError, BenefitServiceProtocol
+from ..base.service import (
+    BenefitPropertiesValidationError,
+    BenefitRetriableError,
+    BenefitServiceProtocol,
+)
 from .properties import BenefitGrantMeterCreditProperties, BenefitMeterCreditProperties
 
 
@@ -94,6 +102,23 @@ class BenefitMeterCreditService(
         if meter_id is None:
             return grant_properties
 
+        meter = await MeterRepository.from_session(self.session).get_by_id(
+            uuid.UUID(meter_id)
+        )
+        if meter is None:
+            return grant_properties
+
+        # We take a concurrency lock here
+        try:
+            async with self.session.begin_nested():
+                await CustomerMeterRepository.from_session(
+                    self.session
+                ).get_by_customer_and_meter_for_update(customer.id, meter.id)
+        except DBAPIError as e:
+            if not is_lock_not_available_error(e):
+                raise
+            raise BenefitRetriableError() from e
+
         # Credits are forward-looking: once the meter was reset after the last
         # credit, that period is closed and its credits aren't clawed back.
         last_credited_at = grant_properties.get("last_credited_at")
@@ -102,23 +127,37 @@ class BenefitMeterCreditService(
             last_credited_at is not None
             and await event_repository.has_meter_reset_ingested_after(
                 customer,
-                uuid.UUID(meter_id),
+                meter.id,
                 datetime.fromisoformat(last_credited_at),
             )
         ):
             return grant_properties
 
-        units = grant_properties.get("last_credited_units", properties["units"])
+        requested_units = grant_properties.get(
+            "last_credited_units", properties["units"]
+        )
         proration = await self._get_plan_change_proration(
             properties, scope.get("subscription_id")
         )
         if proration is not None:
-            units = min(units, _prorate(properties["units"], proration))
+            requested_units = min(
+                requested_units, _prorate(properties["units"], proration)
+            )
+        debit_units = await customer_meter_service.clamp_credit_debit(
+            self.session,
+            customer,
+            meter,
+            requested_units,
+            rollover=properties["rollover"],
+        )
+        if debit_units <= 0:
+            return grant_properties
+
         return await self._create_event(
             customer,
             benefit.organization,
-            meter_id=uuid.UUID(meter_id),
-            units=-units,
+            meter_id=meter.id,
+            units=-debit_units,
             rollover=properties["rollover"],
         )
 

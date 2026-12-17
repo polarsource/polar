@@ -26024,6 +26024,7 @@
               "email": "Read your email address",
               "user:read": "Read your user account",
               "user:write": "Manage your user account",
+              "identity_tokens:write": "Issue short-lived CLI identity tokens",
               "organizations:read": "Read your organizations",
               "organizations:write": "Create or modify organizations",
               "custom_fields:read": "Read custom fields",
@@ -26148,6 +26149,7 @@
               "email": "Read your email address",
               "user:read": "Read your user account",
               "user:write": "Manage your user account",
+              "identity_tokens:write": "Issue short-lived CLI identity tokens",
               "organizations:read": "Read your organizations",
               "organizations:write": "Create or modify organizations",
               "custom_fields:read": "Read custom fields",
@@ -71278,6 +71280,7 @@
           "email",
           "user:read",
           "user:write",
+          "identity_tokens:write",
           "organizations:read",
           "organizations:write",
           "custom_fields:read",
@@ -71368,6 +71371,7 @@
           "events:write": "Create events",
           "files:read": "Read file uploads",
           "files:write": "Create or modify file uploads",
+          "identity_tokens:write": "Issue short-lived CLI identity tokens",
           "license_keys:read": "Read license keys",
           "license_keys:write": "Modify license keys",
           "member_sessions:write": "Create or modify member sessions",
@@ -79662,18 +79666,30 @@
             "title": "Token Type Hint"
           },
           "client_id": {
-            "title": "Client Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
           },
           "client_secret": {
-            "title": "Client Secret",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Secret"
           }
         },
         "required": [
-          "token",
-          "client_id",
-          "client_secret"
+          "token"
         ],
         "title": "RevokeTokenRequest",
         "type": "object"

@@ -20,36 +20,6 @@ START = datetime(2026, 10, 7, 12, 0, tzinfo=UTC)
 
 
 @pytest.mark.anyio
-class TestSealAt:
-    @pytest.mark.parametrize("reducer_billing", [False, True])
-    async def test_failure_raises_only_on_reducer_billing(
-        self,
-        reducer_billing: bool,
-        mocker: MockerFixture,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        organization: Organization,
-        customer: Customer,
-        meter: Meter,
-    ) -> None:
-        organization.feature_settings = {"reducer_billing_enabled": reducer_billing}
-        await save_fixture(organization)
-        await reducer_service.sync_meter(session, meter)
-        mocker.patch(
-            "polar.reducer.credit_service.buckets.seal_buckets",
-            side_effect=RuntimeError,
-        )
-
-        if reducer_billing:
-            with pytest.raises(RuntimeError):
-                await credit_reducer_service.seal_at(
-                    session, customer, meter.id, at=START
-                )
-        else:
-            await credit_reducer_service.seal_at(session, customer, meter.id, at=START)
-
-
-@pytest.mark.anyio
 class TestHandleSystemEvent:
     async def test_routes_credit_and_reset_events(
         self,

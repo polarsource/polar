@@ -7,18 +7,14 @@ from decimal import Decimal
 from itertools import pairwise
 from uuid import UUID
 
-import structlog
-
 from polar.event.repository import EventRepository
 from polar.exceptions import PolarError
 from polar.kit.utils import utc_now
-from polar.logging import Logger
 from polar.meter.aggregation import AggregationFunction
 from polar.models import BillingInterval, Customer, Subscription
 from polar.models.billing_interval import UsagePolicy
 from polar.models.reducer import ReducerKind
 from polar.models.subscription import SubscriptionStatus
-from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.product.guard import is_metered_price
 from polar.redis import Redis
@@ -48,8 +44,6 @@ from .types import (
     MeterChargeLine,
     SubscriptionMeterBillingState,
 )
-
-log: Logger = structlog.get_logger()
 
 BILL_USAGE_LOCK_TIMEOUT = "2s"
 
@@ -87,29 +81,15 @@ class BillingIntervalService:
         *,
         effective_at: datetime,
     ) -> None:
-        """Reconcile terms in the caller's transaction. Failures are logged, not
-        raised, unless the organization bills from the reducers: its orders charge
-        what the intervals say."""
-        try:
-            async with session.begin_nested():
-                repository = BillingIntervalRepository.from_session(session)
-                intervals = await repository.get_by_subscription(subscription.id)
-                changes = plan_interval_changes(
-                    intervals,
-                    derive_meter_billing_states(subscription),
-                    effective_at=effective_at,
-                )
-                await repository.apply_changes(subscription, changes)
-        except Exception:
-            if await OrganizationRepository.from_session(session).get_ids_with_feature(
-                {subscription.organization_id}, "reducer_billing_enabled"
-            ):
-                raise
-            log.exception(
-                "Failed to record billing intervals",
-                subscription_id=subscription.id,
-                effective_at=effective_at.isoformat(),
-            )
+        """Reconcile terms in the caller's transaction."""
+        repository = BillingIntervalRepository.from_session(session)
+        intervals = await repository.get_by_subscription(subscription.id)
+        changes = plan_interval_changes(
+            intervals,
+            derive_meter_billing_states(subscription),
+            effective_at=effective_at,
+        )
+        await repository.apply_changes(subscription, changes)
 
     async def get_boundaries(
         self,

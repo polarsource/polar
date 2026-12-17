@@ -11,6 +11,7 @@ import {
 } from '@/schemas/Auth'
 import { Auth } from '@/services/auth'
 import { Organizations } from '@/services/organizations'
+import { identity, identityToken } from '@/commands/identity'
 import { token } from '@/commands/token'
 import { output } from '@/utils/command'
 import { local, production, sandbox } from '@/utils/flags'
@@ -534,5 +535,14 @@ const logout = Command.make('logout', {
 export const auth = Command.make('auth').pipe(
   Command.withDescription('Manage your Polar sessions and active organization'),
   Command.annotate(EnvironmentVariables, tokenVariables),
-  Command.withSubcommands([login, whoami, list, org, token, logout]),
+  Command.withSubcommands([
+    login,
+    whoami,
+    identity,
+    identityToken,
+    list,
+    org,
+    token,
+    logout,
+  ]),
 )

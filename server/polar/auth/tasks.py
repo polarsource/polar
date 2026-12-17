@@ -3,8 +3,11 @@ import structlog
 from polar.logging import Logger
 from polar.worker import CronTrigger, SQLAlchemyMiddleware, TaskPriority, actor
 
-from .oauth2.state import OAuth2StateService
-from .repository import AuthenticationSessionRepository, EmailOTPRepository
+from .repository import (
+    AuthenticationSessionRepository,
+    EmailOTPRepository,
+    OAuth2StateRepository,
+)
 from .service import auth as auth_service
 
 log: Logger = structlog.get_logger()
@@ -51,4 +54,4 @@ async def authentication_session_delete_expired() -> None:
 )
 async def oauth2_state_delete_expired() -> None:
     session = SQLAlchemyMiddleware.get()
-    await OAuth2StateService(session).delete_expired()
+    await OAuth2StateRepository.from_session(session).delete_expired()

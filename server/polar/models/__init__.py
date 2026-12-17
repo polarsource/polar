@@ -7,6 +7,7 @@ from .authentication_session import AuthenticationSession
 from .backoffice_authentication_session import BackofficeAuthenticationSession
 from .backoffice_note import BackofficeNote
 from .backoffice_user import BackofficeUser
+from .backoffice_user_item import BackofficeUserItem
 from .backoffice_user_session import BackofficeUserSession
 from .backup_codes_enrollment import BackupCodesEnrollment
 from .benefit import Benefit
@@ -75,7 +76,6 @@ from .merchant_migration_record import (
     MerchantMigrationRecordType,
 )
 from .meter import Meter
-from .meter_event import MeterEvent
 from .meter_reducer import MeterReducer
 from .metric_dashboard import MetricDashboard
 from .notification import Notification
@@ -164,6 +164,7 @@ __all__ = [
     "BackofficeAuthenticationSession",
     "BackofficeNote",
     "BackofficeUser",
+    "BackofficeUserItem",
     "BackofficeUserSession",
     "BackupCodesEnrollment",
     "Benefit",
@@ -229,7 +230,6 @@ __all__ = [
     "MerchantMigrationSourcePlatform",
     "MerchantMigrationStep",
     "Meter",
-    "MeterEvent",
     "MeterReducer",
     "MetricDashboard",
     "Model",

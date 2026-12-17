@@ -8,6 +8,7 @@ import { createRequire } from "node:module";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ClientBase, PolarError } from "../base";
+import { workloadIdentity } from "../auth";
 import { PolarEventClient } from "../metering/client";
 import { createIngest } from "../metering/event";
 import type { EventQueueHooks } from "../metering/queue/index";
@@ -168,14 +169,14 @@ const creditReducer = (id: string, meterId: string): Reducer => ({
   },
   aggregation: { func: "sum", property: "units" },
 });
-// Polar's totals of every credit granted up to the version: their cutoff is the version.
+// Polar's sum of every credit granted up to the version, its cutoff: Polar sends nothing else.
 const creditSnapshot = (units: number, version: number) => ({
   cold_until: version,
   version,
-  count: 1,
+  count: 0,
   sum: units,
-  min: units,
-  max: units,
+  min: null,
+  max: null,
 });
 const applySnapshot = (
   identity: string,
@@ -224,6 +225,11 @@ const respond = (response: ServerResponse, body: unknown, status = 200, headers 
 
 // Polar's side of Outpost: the configuration, the snapshots, the confirmations and the changes.
 const answer = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
+  if (request.url === "/v1/oauth2/token") {
+    let data = "";
+    for await (const chunk of request) data += chunk;
+    return respond(response, { access_token: new URLSearchParams(data).get("subject_token"), expires_in: 3600 });
+  }
   // Each organization's token: organizations can share a Redis.
   const token = request.headers.authorization;
   expect(["Bearer test-token", "Bearer other-token", "Bearer org-2-token"]).toContain(token);
@@ -815,6 +821,18 @@ it("reads the configuration another instance kept in Redis, without asking Polar
   await start();
   await start();
   expect(configurationRequests).toBe(1);
+});
+
+it("shares configuration across WIF token rotations but separates platforms", async () => {
+  for (const [platformId, token, count] of [
+    ["first", "test-token", 1],
+    ["first", "other-token", 1],
+    ["second", "org-2-token", 2],
+  ] as const) {
+    const accessToken = workloadIdentity({ platformId, organizationExternalId: "acme", provider: () => token });
+    await start({ client: new ClientBase({ ...core["options"], accessToken }) });
+    expect(configurationRequests).toBe(count);
+  }
 });
 
 it("reloads the configuration another instance pulled", async () => {
@@ -3290,6 +3308,56 @@ describe("a customer's state webhook", () => {
     const outpost = await start();
     await outpost.apply(stateChanged(2, [{}]));
     expect(await redis.exists(key)).toBe(0);
+  });
+
+  it("credits a meter of a customer Outpost holds, without asking Polar", async () => {
+    snapshot = aliceSnapshot;
+    const outpost = await start();
+    await outpost.actor(customer);
+    expect((await outpost.meter(meter))?.credited_units).toBe(100);
+    const asked = meterUsageRequests.length;
+    await outpost.apply(
+      stateChanged(aliceSnapshot.version + 1, [], {
+        active_meters: [{ ...stateWebhooks.meter, credited_units: 150 }],
+      }),
+    );
+    expect(await outpost.meter(meter)).toMatchObject({ credited_units: 150, balance: 147 });
+    expect(meterUsageRequests).toHaveLength(asked);
+  });
+
+  it("keeps the usage Outpost counted since Polar's snapshot", async () => {
+    snapshot = aliceSnapshot;
+    const outpost = await start();
+    await outpost.actor(customer);
+    await ingest(outpost, 5);
+    await outpost.apply(
+      stateChanged(aliceSnapshot.version + 1, [], {
+        active_meters: [{ ...stateWebhooks.meter, credited_units: 150 }],
+      }),
+    );
+    expect(await outpost.meter(meter)).toMatchObject({ consumed_units: 8, credited_units: 150, balance: 142 });
+  });
+
+  it("leaves the credits as they are when the webhook brings the sum Polar sent", async () => {
+    snapshot = aliceSnapshot;
+    const outpost = await start();
+    await outpost.actor(customer);
+    await outpost.meter(meter);
+    exported.length = 0;
+    await outpost.apply(
+      stateChanged(aliceSnapshot.version + 1, [], {
+        active_meters: [{ ...stateWebhooks.meter, credited_units: 100 }],
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(
+        exported.find(
+          (span) =>
+            span.name === "outpost.snapshot.received" &&
+            span.attributes["outpost.reducer_id"] === "credits",
+        )?.attributes,
+      ).toMatchObject({ "outpost.snapshot.delta": false }),
+    );
   });
 
   it("refuses a state sent before API version 2027-01, which lists no grant's member", async () => {

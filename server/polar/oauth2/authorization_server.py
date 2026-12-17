@@ -308,7 +308,7 @@ class _QueryTokenMixin:
 
 
 class RevocationEndpoint(_QueryTokenMixin, _RevocationEndpoint):
-    CLIENT_AUTH_METHODS = ["client_secret_basic", "client_secret_post"]
+    CLIENT_AUTH_METHODS = ["client_secret_basic", "client_secret_post", "none"]
 
     def check_params(
         self, request: StarletteOAuth2Request, client: OAuth2Client

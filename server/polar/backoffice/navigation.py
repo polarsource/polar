@@ -54,6 +54,7 @@ NAVIGATION = [
         [
             _item("Email Logs", "email_logs", "mail"),
             _item("External Events", "external_events", "radio"),
+            _item("Platforms", "platforms", "layers"),
             _item("Tasks", "tasks", "list-checks"),
             _item("Webhooks", "webhooks", "webhook"),
         ],

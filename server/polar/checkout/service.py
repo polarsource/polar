@@ -130,6 +130,10 @@ from polar.product.repository import ProductPriceRepository, ProductRepository
 from polar.product.schemas import ProductPriceCreateList
 from polar.product.service import product as product_service
 from polar.product.unit_price import validate_unit_limits
+from polar.shared_payment_token.service import InvalidSharedPaymentTokenCallback
+from polar.shared_payment_token.service import (
+    shared_payment_token as shared_payment_token_service,
+)
 from polar.subscription.repository import SubscriptionRepository
 from polar.subscription.service import subscription as subscription_service
 from polar.tax.calculation import TaxCode
@@ -450,7 +454,7 @@ class CheckoutService:
             if (
                 subscription is None
                 and not checkout_create.prices
-                and products[0].organization.is_config_as_code_enabled
+                and products[0].organization.is_catalog_versioning_enabled
             ):
                 customer_id = customer.id if customer is not None else None
                 if customer_id is None and checkout_create.customer_email is not None:
@@ -1576,6 +1580,13 @@ class CheckoutService:
         )
         if mismatch is not None:
             raise SharedPaymentTokenError(checkout, mismatch)
+
+        try:
+            await shared_payment_token_service.challenge_callback(
+                granted_token.get("shared_metadata") or {}
+            )
+        except InvalidSharedPaymentTokenCallback as e:
+            raise SharedPaymentTokenError(checkout, e.message) from e
 
     async def handle_success(
         self,
@@ -3223,11 +3234,11 @@ class CheckoutService:
     ) -> Checkout:
         """Swap the checkout's product for its version on the meter versions of
         the customer, once we know who the customer is."""
-        # Only config as code creates meter versions. Upgrading a subscription
+        # Only versioned catalogs have meter versions. Upgrading a subscription
         # moves it to the current version, like a product change.
         if (
             not has_product_checkout(checkout)
-            or not checkout.organization.is_config_as_code_enabled
+            or not checkout.organization.is_catalog_versioning_enabled
             or checkout.subscription is not None
         ):
             return checkout

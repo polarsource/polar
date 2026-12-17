@@ -47,17 +47,15 @@ const ClientPage: React.FC<ClientPageProps> = ({
   return (
     <DashboardBody
       title={
-        <Box alignItems="center" columnGap="l">
-          <Text variant="heading-xs" as="h2">
-            Subscription
-          </Text>
-        </Box>
+        <Text variant="heading-xxs" as="h1" truncate>
+          Subscription
+        </Text>
       }
       className="gap-y-16"
       header={
-        <Box alignItems="center" columnGap="l">
-          <Button type="button" onClick={showUpdateModal}>
-            Update Subscription
+        <Box alignItems="center" columnGap="xs">
+          <Button type="button" size="sm" onClick={showUpdateModal}>
+            Update subscription
           </Button>
           <SubscriptionActionsMenu subscription={subscription} />
         </Box>

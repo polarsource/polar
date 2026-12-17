@@ -188,9 +188,29 @@ class TestCaseQueue:
         assert "Merchant" in listing.text
         assert "No cases in this view." in empty.text
         assert detail.status_code == 200
-        assert "Waiting on Merchant" in detail.text
+        assert "Waiting on merchant" in detail.text
+        assert "Needs response" not in detail.text
         assert "10 days left" in detail.text
         assert customer.display_name in detail.text
+
+    async def test_dispute_waiting_on_the_merchant_says_so_instead_of_needs_response(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        case = await create_dispute_case(save_fixture, organization, customer, product)
+
+        listing = await backoffice_client.get(
+            "/support-cases/disputes", params={"due": "all"}
+        )
+        detail = await backoffice_client.get(f"/support-cases/{case.id}")
+
+        for response in (listing, detail):
+            assert "Waiting on merchant" in response.text
+            assert "Needs response</div>" not in response.text
 
 
 @pytest.mark.anyio

@@ -37,9 +37,13 @@ beforeEach(() => {
   api = fakeHttp()
 })
 
-test.each([true, false])(
-  'closes the callback server after OAuth completion (authorized: %s)',
-  async (authorized) => {
+test.each([
+  ['sandbox', true],
+  ['production', true],
+  ['sandbox', false],
+] as const)(
+  'closes the callback server after %s OAuth completion (authorized: %s)',
+  async (environment, authorized) => {
     let callbackResponse:
       | { status: number | undefined; type: string | undefined; body: string }
       | undefined
@@ -91,7 +95,7 @@ test.each([true, false])(
       const result = await Effect.runPromise(
         Effect.gen(function* () {
           const oauth = yield* OAuth
-          return yield* oauth.login('sandbox', () => Effect.void)
+          return yield* oauth.login(environment, () => Effect.void)
         }).pipe(
           Effect.provide(OAuth.layer.pipe(Layer.provide(api.layer))),
           Effect.provideService(Console.Console, captureConsole().console),
@@ -99,6 +103,10 @@ test.each([true, false])(
         ),
       )
       expect(result._tag).toBe(authorized ? 'Success' : 'Failure')
+      const authorization = new URL(open.mock.calls[0]![0])
+      expect(authorization.searchParams.get('scope')?.split(' ')).toContain(
+        'identity_tokens:write',
+      )
       expect(server.listening).toBe(false)
       await browserDone
       expect(callbackResponse).toMatchObject({

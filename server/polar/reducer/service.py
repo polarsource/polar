@@ -1,6 +1,5 @@
-import math
 from collections import defaultdict
-from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any, assert_never
@@ -25,7 +24,6 @@ from polar.meter.aggregation import (
 from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
 from polar.models import (
     Customer,
-    CustomerMeter,
     Event,
     Meter,
     MeterReducer,
@@ -193,38 +191,6 @@ class ReducerService:
             return False
         return await ReducerBucketRepository.from_session(session).has_usage(reducer)
 
-    async def bill(
-        self,
-        session: AsyncSession,
-        customer: Customer,
-        meter_ids: Iterable[UUID],
-        *,
-        order_id: UUID,
-        windows: Sequence[UsageWindow],
-        cutoff: datetime,
-    ) -> dict[UUID, tuple[Decimal, Decimal]]:
-        """Marks the customer's usage in `windows` and its credits since the latest
-        reset as billed by the order, and returns their quantities per meter.
-        Raises on failure: the caller rolls it back."""
-        usage, _ = await self._settle(
-            session,
-            customer,
-            meter_ids,
-            order_id=order_id,
-            windows=windows,
-            cutoff=cutoff,
-        )
-        return {
-            meter_id: (
-                finalize_quantity(
-                    merge_summaries([window.summary for window in meter.windows]),
-                    meter.function,
-                ),
-                meter.credits,
-            )
-            for meter_id, meter in usage.items()
-        }
-
     async def seal_usage(
         self,
         session: AsyncSession,
@@ -234,55 +200,23 @@ class ReducerService:
         windows: Sequence[UsageWindow],
         cutoff: datetime,
     ) -> tuple[dict[UUID, MeterUsage], dict[UUID, list[UUID]]]:
-        """Seals what `bill` would bill and returns it with the ids of its buckets
-        per meter, without marking them as billed: for an order that doesn't exist
-        yet. `mark_as_billed` then bills exactly those buckets, so usage arriving in
-        between is left to the next order."""
-        return await self._settle(
-            session,
-            customer,
-            meter_ids,
-            order_id=None,
-            windows=windows,
-            cutoff=cutoff,
-        )
-
-    async def mark_as_billed(
-        self, session: AsyncSession, bucket_ids: Sequence[UUID], *, order_id: UUID
-    ) -> int:
-        """Marks the buckets `seal_usage` returned as billed by the order, and
-        returns how many weren't billed yet."""
-        return await ReducerBucketRepository.from_session(session).mark_ids_as_billed(
-            bucket_ids, order_id, billed_at=utc_now()
-        )
-
-    async def _settle(
-        self,
-        session: AsyncSession,
-        customer: Customer,
-        meter_ids: Iterable[UUID],
-        *,
-        order_id: UUID | None,
-        windows: Sequence[UsageWindow],
-        cutoff: datetime,
-    ) -> tuple[dict[UUID, MeterUsage], dict[UUID, list[UUID]]]:
         """Seals the customer's usage in `windows` and its credits since the latest
-        reset, and marks them as billed by the order if there is one. Returns the
-        usage and the ids of its buckets, per meter."""
+        reset, and returns the usage and the ids of its buckets, per meter, without
+        marking them as billed: for an order that doesn't exist yet.
+        `mark_as_billed` then bills exactly those buckets, so usage arriving in
+        between is left to the next order."""
         meter_ids = sorted(meter_ids)
         reducers = await self._get_reducers(session, meter_ids, ReducerKind.usage)
-        observed = await self._bill_windows(
+        observed = await self._seal_windows(
             session,
             customer,
             reducers,
             [window for window in windows if window.meter_id in reducers],
-            order_id=order_id,
         )
         if observed is None:
             log.warning(
                 "Incomplete reducer usage",
                 customer_id=customer.id,
-                order_id=order_id,
                 reason="boundary_unavailable",
             )
             return {}, {}
@@ -291,7 +225,6 @@ class ReducerService:
             session,
             customer,
             meter_ids,
-            order_id=order_id,
             cutoff=cutoff,
         )
         for meter_id, credit_bucket_ids in credit_bucket_ids_by_meter.items():
@@ -310,6 +243,15 @@ class ReducerService:
         }
         return usage, bucket_ids
 
+    async def mark_as_billed(
+        self, session: AsyncSession, bucket_ids: Sequence[UUID], *, order_id: UUID
+    ) -> int:
+        """Marks the buckets `seal_usage` returned as billed by the order, and
+        returns how many weren't billed yet."""
+        return await ReducerBucketRepository.from_session(session).mark_ids_as_billed(
+            bucket_ids, order_id, billed_at=utc_now()
+        )
+
     async def get_pending_usage(
         self,
         session: AsyncReadSession,
@@ -319,10 +261,10 @@ class ReducerService:
         *,
         windows: Sequence[UsageWindow],
     ) -> dict[UUID, MeterUsage]:
-        """What `bill` would bill now, without sealing or marking
+        """What `seal_usage` would return now, without sealing
         anything: a preview, exact to the slot rather than the second.
         - A slot a window's start or end falls in counts in the window the slot
-          starts in, until a seal or a bill splits it.
+          starts in, until a seal splits it.
         - The last two slots are read from Redis, which still holds usage an
           order just billed.
         - Credits are those since the latest reset, so until the order following
@@ -403,18 +345,16 @@ class ReducerService:
             usage[meter_id] = MeterUsage(function, tuple(window_usage), credits)
         return usage
 
-    async def _bill_windows(
+    async def _seal_windows(
         self,
         session: AsyncSession,
         customer: Customer,
         reducers: Mapping[UUID, Reducer],
         windows: Sequence[UsageWindow],
-        *,
-        order_id: UUID | None,
     ) -> tuple[list[WindowUsage], defaultdict[UUID, list[UUID]]] | None:
-        """Marks the customer's usage in each window as billed by the order, if
-        any, and returns it with the ids of its buckets per meter, or None if a
-        window's start or end is inside a sealed bucket.
+        """Seals the customer's usage in each window and returns it with the ids of
+        its buckets per meter, or None if a window's start or end is inside a
+        sealed bucket.
         The windows' starts and ends become bucket boundaries first.
         `reducers` are the usage reducers by meter id, one for each window's meter."""
         repository = ReducerBucketRepository.from_session(session)
@@ -451,7 +391,6 @@ class ReducerService:
                 organization_id=str(customer.organization_id),
                 reducer_id=str(reducer.id),
                 customer_id=str(customer.id),
-                order_id=str(order_id),
                 meter_id=str(window.meter_id),
                 subscription_id=str(window.source_subscription_id),
                 interval_id=str(window.interval_id),
@@ -461,22 +400,17 @@ class ReducerService:
                 await self._seal_buckets(
                     session, [reducer], customer, since=window.start, until=window.end
                 )
-                billed_ids, *totals = await buckets.get_unbilled(
-                    repository,
-                    reducer,
-                    identities,
-                    order_id,
-                    since=window.start,
-                    until=window.end,
+                unbilled_ids, *totals = await repository.get_unbilled_totals(
+                    reducer, identities, since=window.start, until=window.end
                 )
                 summary = to_usage_summary(*totals)
-                span.set_attribute("billed_buckets", len(billed_ids))
+                span.set_attribute("billed_buckets", len(unbilled_ids))
                 span.set_attribute(
                     "quantity",
                     str(finalize_quantity(summary, reducer.aggregation.func)),
                 )
             usage.append(WindowUsage(window, summary))
-            bucket_ids[window.meter_id].extend(billed_ids)
+            bucket_ids[window.meter_id].extend(unbilled_ids)
         return usage, bucket_ids
 
     async def sync_meter(self, session: AsyncSession, meter: Meter) -> Reducer:
@@ -729,8 +663,6 @@ class ReducerService:
     ) -> None:
         """Sends Outpost the customer's snapshots of versioned meters again: the
         version the customer is billed on may have changed."""
-        if not organization.is_reducer_billing_enabled:
-            return
         reducers = await ReducerRepository.from_session(
             session
         ).get_all_active_versioned_by_organization(organization.id)
@@ -993,140 +925,6 @@ class ReducerService:
             results.append(((aggregation.func, summary), credited_units))
         return results
 
-    async def log_customer_meter_comparison(
-        self,
-        session: AsyncReadSession,
-        redis: Redis,
-        customer_meter: CustomerMeter,
-        get_late_usage: Callable[[], Awaitable[UsageSummary]],
-        get_legacy_usage: Callable[[], Awaitable[Decimal]],
-        get_usage_ingested_before: Callable[[datetime], Awaitable[UsageSummary]],
-    ) -> None:
-        customer = customer_meter.customer
-        with logfire.span(
-            "Compare customer meter with reducer",
-            organization_id=str(customer.organization_id),
-            customer_meter_id=str(customer_meter.id),
-            aggregation=str(customer_meter.meter.aggregation.func),
-        ) as span:
-            consumed_units: Decimal | None = None
-            late_usage: UsageSummary | None = None
-            consumed_units_with_late_usage: Decimal | None = None
-            legacy_consumed_units_after: Decimal | None = None
-            pre_reducer_usage: UsageSummary | None = None
-            consumed_units_with_pre_reducer_usage: Decimal | None = None
-            try:
-                async with session.begin_nested():
-                    [(usage, credited_units)] = await self._get_customer_meter_usage(
-                        session,
-                        redis,
-                        [(customer, customer_meter.meter_id)],
-                    )
-                    if usage is not None:
-                        function, summary = usage
-                        consumed_units = finalize_quantity(summary, function)
-                        # Legacy counts usage ingested since the reset, the reducer
-                        # usage timestamped since it: when they differ, merge in the
-                        # usage ingested since the reset but timestamped before it.
-                        if not math.isclose(
-                            consumed_units, customer_meter.consumed_units
-                        ):
-                            late_usage = await get_late_usage()
-                            consumed_units_with_late_usage = finalize_quantity(
-                                merge_summaries([summary, late_usage]), function
-                            )
-                            # Usage ingested since legacy's read is only in the
-                            # reducer, so read legacy again to bound it.
-                            if not math.isclose(
-                                consumed_units_with_late_usage,
-                                customer_meter.consumed_units,
-                            ):
-                                legacy_consumed_units_after = await get_legacy_usage()
-                                # Legacy also counts usage ingested before the
-                                # reducer was created, which it only has if backfilled.
-                                if not _is_between(
-                                    consumed_units_with_late_usage,
-                                    customer_meter.consumed_units,
-                                    legacy_consumed_units_after,
-                                ):
-                                    reducer = await ReducerRepository.from_session(
-                                        session
-                                    ).get_by_meter_and_kind(
-                                        customer_meter.meter_id, ReducerKind.usage
-                                    )
-                                    assert reducer is not None
-                                    pre_reducer_usage = await get_usage_ingested_before(
-                                        reducer.created_at
-                                    )
-                                    consumed_units_with_pre_reducer_usage = (
-                                        finalize_quantity(
-                                            merge_summaries(
-                                                [summary, late_usage, pre_reducer_usage]
-                                            ),
-                                            function,
-                                        )
-                                    )
-            except Exception:
-                log.exception(
-                    "Failed to compare customer meter with reducer",
-                    customer_meter_id=customer_meter.id,
-                )
-                return
-            span.set_attribute(
-                "legacy",
-                {
-                    "consumed_units": _format_units(customer_meter.consumed_units),
-                    "consumed_units_after_reducer": _format_units(
-                        legacy_consumed_units_after
-                    )
-                    if legacy_consumed_units_after is not None
-                    else None,
-                    "credited_units": _format_units(customer_meter.credited_units),
-                },
-            )
-            span.set_attribute(
-                "reducer",
-                {
-                    "consumed_units": _format_units(consumed_units)
-                    if consumed_units is not None
-                    else None,
-                    "late_events": late_usage.count if late_usage is not None else None,
-                    "consumed_units_with_late_usage": _format_units(
-                        consumed_units_with_late_usage
-                    )
-                    if consumed_units_with_late_usage is not None
-                    else None,
-                    "pre_reducer_events": pre_reducer_usage.count
-                    if pre_reducer_usage is not None
-                    else None,
-                    "consumed_units_with_pre_reducer_usage": _format_units(
-                        consumed_units_with_pre_reducer_usage
-                    )
-                    if consumed_units_with_pre_reducer_usage is not None
-                    else None,
-                    "credited_units": _format_units(credited_units)
-                    if credited_units is not None
-                    else None,
-                },
-            )
-            span.set_attribute(
-                "match",
-                consumed_units is not None
-                and credited_units is not None
-                and _is_between(
-                    consumed_units_with_pre_reducer_usage
-                    if consumed_units_with_pre_reducer_usage is not None
-                    else consumed_units_with_late_usage
-                    if consumed_units_with_late_usage is not None
-                    else consumed_units,
-                    customer_meter.consumed_units,
-                    customer_meter.consumed_units
-                    if legacy_consumed_units_after is None
-                    else legacy_consumed_units_after,
-                )
-                and math.isclose(credited_units, customer_meter.credited_units),
-            )
-
     async def _create_reducer(
         self,
         session: AsyncSession,
@@ -1179,15 +977,6 @@ class ReducerService:
             since=since,
             boundaries=boundaries,
         )
-
-
-def _is_between(value: Decimal, bound: Decimal, other_bound: Decimal) -> bool:
-    low, high = sorted((bound, other_bound))
-    return math.isclose(value, low) or math.isclose(value, high) or low < value < high
-
-
-def _format_units(units: Decimal | int) -> str:
-    return f"{Decimal(units).normalize():f}"
 
 
 reducer = ReducerService()

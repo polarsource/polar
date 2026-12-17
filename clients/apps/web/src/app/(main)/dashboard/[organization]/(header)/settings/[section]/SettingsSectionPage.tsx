@@ -3,6 +3,7 @@
 import AccessRestricted from '@/components/Finance/AccessRestricted'
 import { DashboardBody } from '@/components/Layout/DashboardLayout'
 import FeatureSettings from '@/components/Settings/FeatureSettings'
+import FederationPoliciesSettings from '@/components/Settings/FederationPolicies/FederationPoliciesSettings'
 import OrganizationAccessTokensSettings from '@/components/Settings/OrganizationAccessTokensSettings'
 import OrganizationCustomerEmailSettings from '@/components/Settings/OrganizationCustomerEmailSettings'
 import OrganizationCustomerPortalSettings from '@/components/Settings/OrganizationCustomerPortalSettings'
@@ -120,6 +121,12 @@ const SectionContent = ({
         <AccessRestricted message="You don't have permission to manage access tokens for this organization. Ask an admin if you need access." />
       ) : (
         <OrganizationAccessTokensSettings organization={organization} />
+      )
+    case 'workload-identity':
+      return readOnly ? (
+        <AccessRestricted message="You don't have permission to manage workload identity for this organization. Ask an admin if you need access." />
+      ) : (
+        <FederationPoliciesSettings organization={organization} />
       )
     case 'features':
       return (

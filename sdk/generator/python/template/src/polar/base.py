@@ -22,6 +22,7 @@ from adaptix.provider import CannotProvide, Mediator
 from {{ module_name }} import _httpx_compat
 from {{ module_name }}._errors import PolarError
 from {{ module_name }}.actor import validate_actor
+from {{ module_name }}.auth import WorkloadIdentity, SyncExchange, AsyncExchange
 from {{ module_name }}.logging import get_logger
 from {{ module_name }}.metering.errors import (
     DropReason,
@@ -178,14 +179,27 @@ def resolve_base_url(
         ) from e
 
 
+def resolve_organization(
+    organization_id: str | None, organization_external_id: str | None
+) -> str | None:
+    if organization_external_id is None:
+        return organization_id
+    if organization_id is not None:
+        raise ValueError("Provide at most one of organization_id or organization_external_id")
+    if organization_external_id == "":
+        raise ValueError("organization_external_id cannot be empty")
+    return f"external/{organization_external_id}"
+
+
 def _default_headers(
-    version: str, access_token: str, organization_id: str | None
+    version: str, access_token: str | WorkloadIdentity[typing.Any], organization_id: str | None
 ) -> dict[str, str]:
     headers = {
         "Polar-Version": version,
-        "Authorization": f"Bearer {access_token}",
         "User-Agent": "polar-sdk-python/{{ version }}",
     }
+    if isinstance(access_token, str):
+        headers["Authorization"] = f"Bearer {access_token}"
     if organization_id is not None:
         headers["Polar-Organization"] = organization_id
     return headers
@@ -234,7 +248,7 @@ class SyncClientBase(BuildRequestMixin):
         self,
         base_url: str,
         version: str,
-        access_token: str,
+        access_token: str | WorkloadIdentity[str],
         timeout: RequestTimeout | None = 5.0,
         organization_id: str | None = None,
     ) -> None:
@@ -243,6 +257,8 @@ class SyncClientBase(BuildRequestMixin):
             timeout=_httpx_compat.to_httpx2_timeout(timeout),
             headers=_default_headers(version, access_token, organization_id),
         )
+        if isinstance(access_token, WorkloadIdentity):
+            self._client.auth = SyncExchange(access_token, self._client)
 
     def __enter__(self) -> typing.Self:
         self._client.__enter__()
@@ -268,7 +284,7 @@ class AsyncClientBase(BuildRequestMixin):
         self,
         base_url: str,
         version: str,
-        access_token: str,
+        access_token: str | WorkloadIdentity[str | collections.abc.Awaitable[str]],
         timeout: RequestTimeout | None = 5.0,
         organization_id: str | None = None,
     ) -> None:
@@ -277,6 +293,8 @@ class AsyncClientBase(BuildRequestMixin):
             timeout=_httpx_compat.to_httpx2_timeout(timeout),
             headers=_default_headers(version, access_token, organization_id),
         )
+        if isinstance(access_token, WorkloadIdentity):
+            self._client.auth = AsyncExchange(access_token, self._client)
 
     async def __aenter__(self) -> typing.Self:
         await self._client.__aenter__()
@@ -305,7 +323,7 @@ class PolarSyncBase:
     def __init__(
         self,
         base_url: str,
-        access_token: str,
+        access_token: str | WorkloadIdentity[str],
         timeout: RequestTimeout | None,
         organization_id: str | None,
     ) -> None:
@@ -344,7 +362,7 @@ class PolarAsyncBase:
     def __init__(
         self,
         base_url: str,
-        access_token: str,
+        access_token: str | WorkloadIdentity[str | collections.abc.Awaitable[str]],
         timeout: RequestTimeout | None,
         organization_id: str | None,
         *,

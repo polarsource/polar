@@ -1291,22 +1291,10 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         *,
         since: datetime | None,
         until: datetime,
-        for_update: bool = False,
     ) -> BilledTotals:
         """ids, count, sum, min, max and (for a unique reducer) distinct hashes of
-        the identities' sealed, unbilled buckets within [since, until), locked
-        until the transaction ends if `for_update`."""
+        the identities' sealed, unbilled buckets within [since, until)."""
         clauses = self._get_unbilled_clauses(reducer, identities, since, until)
-        if for_update:
-            clauses.append(
-                ReducerBucket.id.in_(
-                    select(ReducerBucket.id)
-                    .where(*clauses)
-                    .order_by(ReducerBucket.bucket_start)
-                    .with_for_update()
-                    .correlate(None)
-                )
-            )
         hashes = (
             _distinct_hashes(*clauses)
             if isinstance(reducer.aggregation, UniqueAggregation)

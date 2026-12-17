@@ -1,5 +1,5 @@
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 
 from tagflow import tag, text
@@ -37,7 +37,14 @@ def time_ago(value: datetime, now: datetime | None = None) -> str:
     return value.strftime("%b %-d, %Y")
 
 
-def _render_entry(heading: str, created_at: datetime | None, body: str) -> None:
+def _render_entry(
+    heading: str,
+    created_at: datetime | None,
+    body: str,
+    *,
+    edited: bool = False,
+    edit_url: str | None = None,
+) -> None:
     with tag.li(classes="flex flex-col gap-0.5"):
         with tag.div(classes="text-xs text-base-content/60"):
             with tag.span(classes="font-medium text-base-content"):
@@ -49,6 +56,17 @@ def _render_entry(heading: str, created_at: datetime | None, body: str) -> None:
                     title=created_at.strftime("%Y-%m-%d %H:%M UTC"),
                 ):
                     text(time_ago(created_at))
+            if edited:
+                text(" · edited")
+            if edit_url:
+                text(" · ")
+                with tag.button(
+                    type="button",
+                    classes="link link-hover",
+                    hx_get=edit_url,
+                    hx_target="#modal",
+                ):
+                    text("Edit")
         with tag.div(classes="whitespace-pre-wrap wrap-anywhere leading-relaxed"):
             _render_body(body)
 
@@ -57,6 +75,7 @@ def render_notes(
     notes: Sequence[BackofficeNote],
     earlier_notes: str | None,
     earlier_label: str = "Earlier notes",
+    edit_url: Callable[[BackofficeNote], str | None] | None = None,
 ) -> None:
     if not notes and not earlier_notes:
         with tag.div(classes="text-sm text-base-content/60"):
@@ -68,6 +87,8 @@ def render_notes(
                 note.author.email if note.author else "System",
                 note.created_at,
                 note.body,
+                edited=note.modified_at is not None,
+                edit_url=edit_url(note) if edit_url else None,
             )
         if earlier_notes:
             _render_entry(earlier_label, None, earlier_notes)

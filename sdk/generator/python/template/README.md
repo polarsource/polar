@@ -63,6 +63,53 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
+## Workload Identity Federation (WIF)
+
+Use your workload's OpenID Connect (OIDC) identity to call Polar without storing a long-lived
+Polar access token. On the first request, the SDK exchanges an ID token for a short-lived
+Polar access token. Clients that reuse the same `WorkloadIdentity` share its in-memory
+token for each API base URL. The SDK refreshes it on demand one minute before expiry.
+
+Create a federation policy in Polar for your workload and grant it the scopes it needs.
+
+The audience (`aud`) defaults to the Polar API base URL, `https://api.polar.sh` in production
+or `https://sandbox-api.polar.sh` in the sandbox. If you set a custom `audience` in the
+policy, pass the same value to the SDK.
+
+For example, to list products from GitHub Actions, grant the workflow job `id-token: write`
+and allow `products:read` in the federation policy.
+
+```python
+from polar.auth import WorkloadIdentity
+from polar.auth.providers import GitHubActions
+from polar.v{{ (ir.versions[-2] | default({})).version | replace("-", "_") | replace(".", "_") }} import Polar
+
+identity = WorkloadIdentity(
+    organization_id="your_organization_id",
+    provider=GitHubActions(),
+)
+
+with Polar(identity) as polar:
+    print(polar.products.list().items)
+```
+
+You can pass the same identity to `PolarAsync`. Import built-in providers from
+`polar.auth.providers`.
+
+| Provider | Callable | Installation |
+| --- | --- | --- |
+| Polar CLI | `PolarCLI()` | [Install the Polar CLI](https://polar.sh/docs/integrate/cli/introduction) |
+| GitHub Actions | `GitHubActions()` | Included in `polar-sdk` |
+| AWS | `AWS()` | `uv add 'polar-sdk[aws]'` |
+| Google Cloud | `GCP()` | `uv add 'polar-sdk[gcp]'` |
+| Vercel | `Vercel()` | `uv add 'polar-sdk[vercel]'` |
+
+For a custom provider, pass a callable that takes the audience and returns a fresh OIDC
+ID token with a unique `jti` claim. `PolarAsync` also accepts async callables.
+
+To authenticate as a platform, replace `organization_id` with `platform_id`. To authenticate
+as one of its organizations by external ID, pass both `platform_id` and `organization_external_id`.
+
 ## Context Managers
 
 Both clients support context managers to close their HTTP connections automatically when the
@@ -147,6 +194,23 @@ customers = acme.customers.list()
 
 Organization access tokens already act on their own organization and don't need it.
 
+With a platform token, pass either `organization_id` or `organization_external_id`
+to `Polar` or `PolarAsync`. Pass the raw external ID. For example, `"acme"` sends
+`Polar-Organization: external/acme`.
+
+```python
+identity = WorkloadIdentity(platform_id="your_platform_id", provider=GitHubActions())
+with (
+    Polar(identity, organization_external_id="acme") as acme,
+    Polar(identity, organization_id="other_organization_id") as other,
+):
+    acme_products = acme.products.list()
+    other_products = other.products.list()
+```
+
+These clients share a platform token. Setting `organization_external_id` on
+`WorkloadIdentity` itself requests a token scoped to that organization.
+
 ## Deserializing Data
 
 Use `deserialize` to convert arbitrary data into a generated SDK model or union type:
@@ -179,6 +243,20 @@ Use `polar.track(...)` or `polar.meter(...)` to pass the customer ID on each cal
 Meter reads are customer-wide and work without a queue. `track()` requires a queue
 and an open client context. It assigns a timestamp and external ID when omitted.
 
+### Read meters
+
+`meter()` returns the customer's consumed units, credited units and balance, or `None`. From API
+version 2027-01, name the meter by `meter_id` or `external_meter_id`:
+
+```python
+from polar.{{ ir.versions[-1] | format_version }} import PolarAsync
+
+async with PolarAsync("polar_oat_xxx") as polar:
+    actor = polar.actor(external_customer_id="customer_123")
+    if meter := await actor.meter(external_meter_id="ai_tokens"):
+        print(meter.consumed_units, meter.credited_units, meter.balance)
+```
+
 ### Check benefits
 
 `benefit()` returns the benefit a customer holds, with its metadata, or `None`. Name the benefit
@@ -202,6 +280,15 @@ Pass `outpost={"redis": redis_url}` to `PolarAsync` to enable local meter reads 
 Outpost applies events locally after enqueue succeeds. If it cannot answer a
 meter read or a benefit check, the client queries the Polar API. Install the `outpost` extra with
 `uv add "polar-sdk[outpost]"`.
+With `RedisEventQueue`, `track()` raises the Redis error when Redis fails, after one retry on
+a new connection. Redis may still hold the event: track it again with the same `external_id`,
+and Polar keeps one. Stop taking new events until Redis is back.
+
+The access token needs the `events:write`, `customer_meters:read` and `benefits:read` scopes.
+
+Outpost and `RedisEventQueue` need one Redis primary, version 6.2 or later. Redis Cluster isn't
+supported. Turn on AOF persistence and set `maxmemory-policy` to `noeviction`, so that a restart
+or a full Redis does not drop events Polar hasn't received.
 
 Call `await actor.warmup()` inside the client context to warm the customer's state
 across all configured Outpost reducers before reading a meter.
@@ -214,9 +301,9 @@ async with PolarAsync(token, outpost={"redis": "redis://localhost:6379"}) as pol
 ```
 
 Check webhook requests with `polar.validate_event()`. A `customer.state_changed` then
-updates the customer's benefits in Outpost at once, rather than at the next pull, up to 30
-seconds later. The webhook endpoint and the `polar` client must use API version 2027-01 or
-later. While Redis is out of reach, the pull catches up.
+updates the customer's benefits and meter credits in Outpost at once, rather than at the
+next pull, up to 30 seconds later. The webhook endpoint and the `polar` client must use API
+version 2027-01 or later. While Redis is out of reach, the pull catches up.
 
 ```python
 event = await polar.validate_event(body, headers, webhook_secret)

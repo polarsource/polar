@@ -157,7 +157,8 @@ Detailed, review-enforced patterns live next to the code — read the relevant f
   `lazy="raise"` relationships, status-coded `PolarError`, endpoints return ORM models,
   authentication (`AuthSubject` + scopes).
 - **Frontend** → `clients/AGENTS.md`: Orbit `<Box />` design system (raw Tailwind is **deprecated**
-  for layout/spacing/color/etc.), TanStack Query for data, Zustand for state, 250-line `max-lines` limit,
+  for layout/spacing/color/etc.; load the `orbit-ui` skill before writing UI), TanStack Query
+  for data, Zustand for state, 250-line `max-lines` limit,
   React Compiler is on for web/orbit (no manual memoization there; react-hook-form via `useWatch`/`useFormState`).
 - **Backoffice** → `server/polar/backoffice/AGENTS.md`: HTMX + DaisyUI patterns.
 
@@ -234,10 +235,10 @@ Add new operations and webhooks to the matching groups in `docs/docs.json`; that
 
 ## Driving the local UI
 
-**Login.** Enter the email on the login page, then run `dev otp` to print a code for that
-sign-in (`dev otp <email>` when several are waiting). It issues a new code, so the one in the
-API log (`LOGIN CODE: …`) stops working. `admin@polar.sh` is the conventional test account.
-The `local-login` skill has the full steps.
+**Login.** Enter the email on the login page (`/auth`; `/login` is a 404), then run `dev otp` to
+print a code for that sign-in (`dev otp <email>` when several are waiting). It issues a new code,
+so the one in the API log (`LOGIN CODE: …`) stops working. `admin@polar.sh` is the conventional
+test account. The `local-login` skill has the full steps.
 
 **Errors.** When something fails against the local API or worker, run `dev logs --errors --since 10m`
 before asking anyone to paste a traceback. The `local-logs` skill has the details.

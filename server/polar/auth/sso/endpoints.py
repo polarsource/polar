@@ -6,8 +6,7 @@ from fastapi import Depends, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from reauth.authentication_session import (
     AuthenticationSession,
-    FactorsRemainingException,
-    IdentityNotAttachedException,
+    AuthenticationSessionException,
 )
 from reauth.factors import FactorBase
 from reauth.factors.oauth2.base import (
@@ -42,7 +41,6 @@ from ..authentication_session import (
 from ..exceptions import PolarAuthRedirectionError
 from ..factors import get_org_factors
 from ..helpers import OIDC_ERROR_MESSAGE, check_factor, set_state_cookie
-from ..oauth2.state import OAuth2StateService, get_oauth2_state_service
 from ..schemas import AuthenticationSession as AuthenticationSessionSchema
 from ..schemas import AuthenticationSessionStart
 from ..service import auth as auth_service
@@ -133,14 +131,9 @@ async def start(
     ),
 ) -> AuthenticationSessionSchema:
     token, authentication_session = await authentication_session_service.start(
-        return_to=authentication_session_start.return_to
+        return_to=authentication_session_start.return_to,
+        organization_id=str(organization.id),
     )
-    # Bind the session to this organization; slug-scoped endpoints verify it.
-    authentication_session.context = {
-        **(authentication_session.context or {}),
-        "organization_id": str(organization.id),
-    }
-    await authentication_session_service.update(authentication_session)
     await authentication_session_service.set_cookie(
         request, response, token, authentication_session.expires_at
     )
@@ -175,12 +168,16 @@ async def authorize(
             redirect_uri=redirect_uri,
             scope=SSO_SCOPE,
             nonce=secrets.token_urlsafe(16),
-            authentication_session_token_hash=authentication_session.token_hash,
-            sso_connection_id=str(connection_id),
+            authentication_session_id=str(authentication_session.id),
         )
     except OIDCException as e:
         raise PolarAuthRedirectionError(OIDC_ERROR_MESSAGE) from e
 
+    authentication_session.context = {
+        **(authentication_session.context or {}),
+        "sso_connection_id": str(connection_id),
+    }
+    await authentication_session_service.update(authentication_session)
     response = RedirectResponse(authorization_url, status_code=303)
     set_state_cookie(request, response, state, oauth2_state.expires_at)
     return response
@@ -203,7 +200,6 @@ async def callback(
         get_org_authentication_session_service
     ),
     factors: set[FactorBase[typing.Any]] = Depends(get_org_factors),
-    state_service: OAuth2StateService = Depends(get_oauth2_state_service),
     session: AsyncSession = Depends(get_db_session),
 ) -> RedirectResponse:
     if state is None:
@@ -212,13 +208,8 @@ async def callback(
     state_cookie = request.cookies.get(settings.OAUTH2_SESSION_STATE_COOKIE_KEY)
     if state_cookie is None:
         raise PolarAuthRedirectionError("Missing OAuth2 state cookie")
-    if state != state_cookie:
-        raise PolarAuthRedirectionError("Invalid OAuth2 state")
 
-    oauth2_state = await state_service.get_by_token(state)
-    if oauth2_state is None or oauth2_state.context is None:
-        raise PolarAuthRedirectionError("Invalid OAuth2 state")
-    connection_id = oauth2_state.context.get("sso_connection_id")
+    connection_id = (authentication_session.context or {}).get("sso_connection_id")
     if connection_id is None:
         raise PolarAuthRedirectionError("Invalid OAuth2 state")
 
@@ -226,7 +217,8 @@ async def callback(
     factor = await get_sso_factor(connection, factors)
 
     try:
-        _, oauth_account, _ = await factor.callback(
+        _, oauth_account, oauth2_state = await factor.callback(
+            expected_state=state_cookie,
             code=code,
             state=state,
             error=error,
@@ -242,6 +234,10 @@ async def callback(
     except OIDCException as e:
         raise PolarAuthRedirectionError(OIDC_ERROR_MESSAGE) from e
 
+    if (oauth2_state.context or {}).get("authentication_session_id") != str(
+        authentication_session.id
+    ):
+        raise PolarAuthRedirectionError("Invalid OAuth2 state")
     if oauth_account is None or oauth_account.id_token is None:
         raise PolarAuthRedirectionError(OIDC_ERROR_MESSAGE)
 
@@ -295,13 +291,17 @@ async def callback(
     # Mark that SSO authenticated this session for the organization, so any
     # completion path (including the global 2FA pages) mints an org-scoped
     # session and never falls back to an unscoped login.
+    try:
+        authentication_session = await authentication_session_service.advance(
+            request.cookies[settings.AUTHENTICATION_SESSION_COOKIE_KEY], user.id, factor
+        )
+    except AuthenticationSessionException as e:
+        raise PolarAuthRedirectionError("Invalid authentication session") from e
     authentication_session.context = {
         **(authentication_session.context or {}),
         "sso_organization_id": str(connection.organization_id),
     }
-    await authentication_session_service.advance(
-        authentication_session, user.id, factor
-    )
+    await authentication_session_service.update(authentication_session)
 
     # Hand off to the organization login page so any remaining factors (e.g.
     # TOTP) are challenged and the org-scoped session is completed via
@@ -327,9 +327,9 @@ async def complete(
 ) -> RedirectResponse:
     try:
         identity_id, _ = await authentication_session_service.complete(
-            authentication_session
+            request.cookies[settings.AUTHENTICATION_SESSION_COOKIE_KEY]
         )
-    except (IdentityNotAttachedException, FactorsRemainingException) as e:
+    except AuthenticationSessionException as e:
         raise PolarAuthRedirectionError(
             "Authentication session cannot be completed"
         ) from e

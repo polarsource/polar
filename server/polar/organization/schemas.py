@@ -29,6 +29,7 @@ from polar.kit.schemas import (
     HttpUrlToStr,
     IDSchema,
     MergeJSONSchema,
+    MultipleQueryFilter,
     Schema,
     SlugValidator,
     TimestampedSchema,
@@ -78,7 +79,7 @@ def validate_blocked_words(value: str) -> str:
 
 NameInput = Annotated[
     str,
-    StringConstraints(min_length=3),
+    StringConstraints(strip_whitespace=True, min_length=3),
     AfterValidator(validate_blocked_words),
 ]
 
@@ -155,11 +156,30 @@ CustomerInvoicePrefix = Annotated[
 
 class OrganizationSlugCheck(Schema):
     slug: str = Field(description="The slug to check availability for.")
+    name: str = Field(description="The organization name to preview the slug with.")
+
+
+class OrganizationSlugPreview(Schema):
+    customer_portal_url: str = Field(description="URL of the hosted customer portal.")
+    statement_descriptor: str = Field(
+        description="Descriptor shown on customers' card statements."
+    )
+    invoice_prefix: str = Field(description="Prefix of customer invoice numbers.")
+    invoice_sender_name: str = Field(
+        description="Sender shown on customer invoices and receipts."
+    )
+    email_sender_name: str = Field(description="Sender name of emails to customers.")
+    email_sender_address: str = Field(
+        description="Address that emails to customers are sent from."
+    )
 
 
 class OrganizationSlugAvailability(Schema):
     available: bool = Field(
         description="Whether the slug is available for a new organization."
+    )
+    preview: OrganizationSlugPreview | None = Field(
+        description="Where the slug appears to customers. Null if the slug is invalid.",
     )
 
 
@@ -308,6 +328,17 @@ class OrganizationFeatureSettings(Schema):
             description=(
                 "If this organization can manage its configuration from a "
                 "declarative config document."
+            ),
+        ),
+    ] = False
+    catalog_versioning_enabled: Annotated[
+        bool,
+        Version(starting_from=V2027_01),
+        Field(
+            description=(
+                "If changes to this organization's products, benefits and "
+                "meters create new versions, published as catalogs. "
+                "Config as code implies it."
             ),
         ),
     ] = False
@@ -1175,5 +1206,33 @@ class OrganizationSlugUpdate(Schema):
     slug: SlugInput
 
 
+class OrganizationSlugChange(Schema):
+    slug: str = Field(description="The slug before the change.")
+    changed_at: datetime = Field(description="When the slug was changed.")
+    released_at: datetime | None = Field(
+        description=(
+            "When the previous slug became available to other organizations. "
+            "Null while the organization still reserves it."
+        )
+    )
+
+
+class OrganizationSlugState(Schema):
+    slug: str | None = Field(description="The current slug.")
+    editable: bool = Field(
+        description="Whether the organization can change its slug itself right now."
+    )
+    history: list[OrganizationSlugChange] = Field(
+        description="Previous slugs, oldest first."
+    )
+
+
 class OrganizationListParams(QuerySchema):
     slug: str | None = Field(None, description="Filter by slug.")
+    external_id: Annotated[
+        MultipleQueryFilter[str] | None, Version(starting_from=V2027_01)
+    ] = Field(
+        None,
+        title="ExternalID Filter",
+        description="Filter by organization external ID.",
+    )

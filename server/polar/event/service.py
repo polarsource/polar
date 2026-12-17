@@ -11,7 +11,6 @@ import logfire
 import structlog
 from opentelemetry import trace
 from sqlalchemy import or_, select
-from sqlalchemy.dialects.postgresql import insert
 
 from polar.auth.models import (
     AuthSubject,
@@ -54,14 +53,11 @@ from polar.models import (
     Customer,
     Event,
     Member,
-    Meter,
-    MeterEvent,
     Organization,
     Platform,
     User,
 )
 from polar.models.event import EventSource
-from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.redis import Redis
 from polar.reducer.service import reducer as reducer_service
@@ -87,7 +83,7 @@ from .schemas import (
     VarianceEvent,
 )
 from .sorting import EventNamesSortProperty, EventSortProperty
-from .system import SYSTEM_EVENT_LABELS, SystemEvent
+from .system import SYSTEM_EVENT_LABELS
 
 log: Logger = structlog.get_logger()
 
@@ -1136,51 +1132,7 @@ class EventService:
             await self._route_by_metadata_key(session, auth_subject.subject, events)
 
         repository = EventRepository.from_session(session)
-        organization_ids = {event["organization_id"] for event in events}
-        org_ids_with_reducer_billing = await self._get_org_ids_with_feature(
-            session, organization_ids, "reducer_billing_enabled", auth_subject
-        )
-        staged_events = [
-            e for e in events if e["organization_id"] in org_ids_with_reducer_billing
-        ]
-        direct_events = [
-            e
-            for e in events
-            if e["organization_id"] not in org_ids_with_reducer_billing
-        ]
-
-        event_ids: list[uuid.UUID] = []
-        duplicates_count = 0
-        if staged_events:
-            (
-                staged_event_ids,
-                staged_duplicates_count,
-            ) = await repository.insert_staged_batch(staged_events)
-            event_ids.extend(staged_event_ids)
-            duplicates_count += staged_duplicates_count
-        if direct_events:
-            direct_event_ids, direct_duplicates_count = await repository.insert_batch(
-                direct_events, render_nulls=True
-            )
-            event_ids.extend(direct_event_ids)
-            duplicates_count += direct_duplicates_count
-
-            # Temporarily: fetch inserted events and create meter_events
-            if direct_event_ids:
-                with logfire.span(
-                    "create_meter_events", event_count=len(direct_event_ids)
-                ):
-                    inserted_events = await repository.get_all(
-                        repository.get_base_statement().where(
-                            Event.id.in_(direct_event_ids)
-                        )
-                    )
-                    await self._create_meter_events(session, inserted_events)
-
-            # Parent resolution and root_id propagation run out-of-band in the
-            # `event.ingested` task — they're not needed on the request path and
-            # can be slow under contention.
-            enqueue_events(*direct_event_ids)
+        event_ids, duplicates_count = await repository.insert_staged_batch(events)
 
         trace.get_current_span().set_attributes(
             {"inserted_events": len(event_ids), "skipped_duplicates": duplicates_count}
@@ -1223,24 +1175,6 @@ class EventService:
             {"moved_events": moved_count, "inserted_events": len(event_ids)}
         )
         if event_ids:
-            # Temporarily: create meter_events for the moved events
-            with logfire.span("create_meter_events", event_count=len(event_ids)):
-                inserted_events = await repository.get_all(
-                    repository.get_base_statement().where(Event.id.in_(event_ids))
-                )
-                org_ids_with_reducer_billing = await self._get_org_ids_with_feature(
-                    session,
-                    {event.organization_id for event in inserted_events},
-                    "reducer_billing_enabled",
-                )
-                meter_events = [
-                    event
-                    for event in inserted_events
-                    if event.organization_id not in org_ids_with_reducer_billing
-                ]
-                if meter_events:
-                    await self._create_meter_events(session, meter_events)
-
             # Parent resolution and root_id propagation run out-of-band in the
             # `event.ingested` task.
             enqueue_events(*event_ids)
@@ -1257,11 +1191,6 @@ class EventService:
                 event.id = generate_uuid()
             event.root_id = event.id
         event = await repository.create(event, flush=True)
-        # Temporarily
-        if not await self._get_org_ids_with_feature(
-            session, {event.organization_id}, "reducer_billing_enabled"
-        ):
-            await self._create_meter_events(session, [event])
         if event.source == EventSource.system:
             await reducer_service.handle_system_event(session, event)
 
@@ -1332,9 +1261,6 @@ class EventService:
             "organization_ids", [str(org_id) for org_id in organization_ids]
         )
 
-        # Temporarily do this sync on ingestion instead
-        # await self._create_meter_events(session, events)
-
         with logfire.span("activate_customer_meters", customer_count=len(customers)):
             await self._activate_matching_customer_meters(
                 session, repository, complete_ids, customers
@@ -1350,63 +1276,6 @@ class EventService:
 
         for customer_id in customers_with_user_events:
             enqueue_job("customer.resolve_first_user_event_at", customer_id)
-
-    async def _create_meter_events(
-        self, session: AsyncSession, events: Sequence[Event]
-    ) -> None:
-        if not events:
-            return
-
-        with logfire.span("group_events_by_org"):
-            events_by_org: dict[uuid.UUID, list[Event]] = {}
-            for event in events:
-                events_by_org.setdefault(event.organization_id, []).append(event)
-
-        meter_repository = MeterRepository.from_session(session)
-        meter_event_rows: list[dict[str, Any]] = []
-
-        for org_id, org_events in events_by_org.items():
-            meters = await meter_repository.get_all(
-                meter_repository.get_active_statement().where(
-                    Meter.organization_id == org_id
-                )
-            )
-
-            with logfire.span(
-                "match_meters",
-                org_id=str(org_id),
-                event_count=len(org_events),
-                meter_count=len(meters),
-            ):
-                for event in org_events:
-                    for meter in meters:
-                        if self._event_matches_meter(event, meter):
-                            meter_event_rows.append(
-                                {
-                                    "meter_id": meter.id,
-                                    "event_id": event.id,
-                                    "customer_id": event.customer_id,
-                                    "external_customer_id": event.external_customer_id,
-                                    "organization_id": event.organization_id,
-                                    "ingested_at": event.ingested_at,
-                                    "timestamp": event.timestamp,
-                                }
-                            )
-
-        if meter_event_rows:
-            await session.execute(
-                insert(MeterEvent).on_conflict_do_nothing(), meter_event_rows
-            )
-
-    def _event_matches_meter(self, event: Event, meter: Meter) -> bool:
-        if (
-            event.source == EventSource.system
-            and event.name in (SystemEvent.meter_credited, SystemEvent.meter_reset)
-            and event.user_metadata.get("meter_id") == str(meter.id)
-        ):
-            return True
-
-        return meter.filter.matches(event) and meter.aggregation.matches(event)
 
     async def _activate_matching_customer_meters(
         self,
@@ -1471,25 +1340,6 @@ class EventService:
             if target in routed:
                 event["customer_id"] = None
                 event["external_customer_id"] = target
-
-    async def _get_org_ids_with_feature(
-        self,
-        session: AsyncSession,
-        organization_ids: set[uuid.UUID],
-        feature: str,
-        auth_subject: AuthSubject[Platform | User | Organization | Agent] | None = None,
-    ) -> set[uuid.UUID]:
-        if auth_subject is not None and is_organization(auth_subject):
-            organization = auth_subject.subject
-            return (
-                {organization.id}
-                if organization.feature_settings.get(feature, False)
-                else set()
-            )
-        if not organization_ids:
-            return set()
-        repository = OrganizationRepository.from_session(session)
-        return await repository.get_ids_with_feature(organization_ids, feature)
 
     async def _get_organization_validation_function(
         self,

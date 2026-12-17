@@ -16,7 +16,7 @@
   },
   "background": {
     "color": {
-      "dark": "#131316"
+      "dark": "#090909"
     }
   },
   "favicon": "./logo/favicon.png",
@@ -332,6 +332,7 @@
                 "pages": [
                   "api-reference/2026-04/introduction",
                   "integrate/authentication",
+                  "integrate/workload-identity-federation",
                   "integrate/oat",
                   "integrate/external-ids",
                   "api-reference/2026-04/versioning"
@@ -857,6 +858,7 @@
                 "pages": [
                   "api-reference/2026-10/introduction",
                   "integrate/authentication",
+                  "integrate/workload-identity-federation",
                   "integrate/oat",
                   "integrate/external-ids",
                   "api-reference/2026-10/versioning"
@@ -1381,6 +1383,8 @@
                 "pages": [
                   "api-reference/2027-01/introduction",
                   "integrate/authentication",
+                  "integrate/workload-identity-federation",
+                  "integrate/platform/overview",
                   "integrate/oat",
                   "integrate/external-ids",
                   "api-reference/2027-01/versioning"
@@ -1632,6 +1636,8 @@
                       "GET /v1/organizations/",
                       "POST /v1/organizations/",
                       "PATCH /v1/organizations/{id}",
+                      "GET /v1/organizations/external/{external_id}",
+                      "PATCH /v1/organizations/external/{external_id}",
                       "GET /v1/organizations/{id}/embed-hosts",
                       "POST /v1/organizations/{id}/embed-hosts",
                       "DELETE /v1/organizations/{id}/embed-hosts",

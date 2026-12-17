@@ -15,6 +15,14 @@
       "import": { "types": "./dist/index.d.mts", "default": "./dist/index.mjs" },
       "require": { "types": "./dist/index.d.cts", "default": "./dist/index.cjs" }
     },
+    "./auth": {
+      "import": { "types": "./dist/auth/index.d.mts", "default": "./dist/auth/index.mjs" },
+      "require": { "types": "./dist/auth/index.d.cts", "default": "./dist/auth/index.cjs" }
+    },
+    "./auth/*": {
+      "import": { "types": "./dist/auth/*.d.mts", "default": "./dist/auth/*.mjs" },
+      "require": { "types": "./dist/auth/*.d.cts", "default": "./dist/auth/*.cjs" }
+    },
     "./metering": {
       "import": { "types": "./dist/metering/index.d.mts", "default": "./dist/metering/index.mjs" },
       "require": { "types": "./dist/metering/index.d.cts", "default": "./dist/metering/index.cjs" }
@@ -60,6 +68,9 @@
     "bench": "vitest bench --run"
   },
   "devDependencies": {
+    "@aws-sdk/client-sts": "^3.1185.0",
+    "@vercel/oidc": "^5.0.1",
+    "google-auth-library": "^11.3.4",
     "@opentelemetry/api": "^1.9.1",
     "@opentelemetry/otlp-transformer": "^0.223.0",
     "@opentelemetry/resources": "^2.12.0",
@@ -76,6 +87,9 @@
     "vitest": "^4.1.9"
   },
   "peerDependencies": {
+    "@aws-sdk/client-sts": "^3.1185.0",
+    "@vercel/oidc": "^5.0.1 || ^6.0.0",
+    "google-auth-library": "^11.3.4",
     "@opentelemetry/api": "^1.9.1",
     "@opentelemetry/otlp-transformer": "^0.223.0",
     "@opentelemetry/resources": "^2.12.0",
@@ -84,6 +98,9 @@
     "ioredis": "^5.11.0"
   },
   "peerDependenciesMeta": {
+    "@aws-sdk/client-sts": { "optional": true },
+    "@vercel/oidc": { "optional": true },
+    "google-auth-library": { "optional": true },
     "@opentelemetry/api": { "optional": true },
     "@opentelemetry/otlp-transformer": { "optional": true },
     "@opentelemetry/resources": { "optional": true },

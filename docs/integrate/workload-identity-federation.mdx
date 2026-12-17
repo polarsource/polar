@@ -1,0 +1,365 @@
+---
+title: "Workload Identity Federation"
+sidebarTitle: "Workload Identity Federation"
+description: "Call Polar from your app or CI without storing a long-lived Polar access token."
+---
+
+**Workload Identity Federation** lets a CI job, server or function use its existing identity to call the Polar API.
+
+## Why use federation?
+
+Suppose your app runs on Vercel. Your backend uses Polar to [create Checkout Sessions](/quickstart/checkout), [track usage](/quickstart/track-usage) and [check what customers can access](/integrate/customer-state).
+
+As cyberattacks become more frequent and more damaging, the lifetime of your credentials matters. If a long-lived [organization access token](/integrate/oat) leaks or is stolen, anyone with it can act within its scopes until it expires or you revoke it. When you rotate the token, you have to replace it wherever you stored it.
+
+With federation, there's no long-lived Polar secret to store or rotate. You tell Polar which deployments to trust and what they can do. For example, you can give production deployments access to your live organization and use the [sandbox](/integrate/sandbox) for previews.
+
+1. Your provider issues an OpenID Connect (OIDC) **ID token** that identifies the workload.
+2. Polar verifies the signature and checks the token against your organization's **federation policy**.
+3. Polar issues an **access token** with the permissions you granted. It expires after one hour.
+
+If someone steals the access token, they can use it for the rest of that hour, but they can't use it to renew access. Each ID token works only once, so the SDK requests a fresh one from your provider when it needs to renew access.
+
+## Set up your identity provider
+
+Follow the section for your provider. For local development, [use your Polar CLI session](#develop-locally-with-the-polar-cli).
+
+You'll need the **issuer** (`iss`), which signs the ID token, and the **subject** (`sub`), which identifies your workload.
+
+Use the Polar API URL for your environment as the **audience** (`aud`). The SDKs set it automatically.
+
+<Columns cols={2}>
+  ```text Production
+  https://api.polar.sh
+  ```
+
+  ```text Sandbox
+  https://sandbox-api.polar.sh
+  ```
+</Columns>
+
+### Vercel
+
+In your project's **Settings → Security**, set [OIDC federation](https://vercel.com/docs/oidc/access-other-services#issuer-mode) to **Team** and save.
+
+- **Issuer URL** is `https://oidc.vercel.com/TEAM_SLUG`.
+- **Subject** follows [Vercel's format](https://vercel.com/docs/oidc/reference) of `owner:TEAM_SLUG:project:PROJECT_NAME:environment:ENVIRONMENT`. For example, `owner:acme:project:storefront:environment:production` trusts production deployments of `storefront`.
+
+### AWS
+
+1. In **IAM → Account settings**, enable [outbound identity federation](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_outbound_getting_started.html) and copy the issuer URL for your account.
+2. Grant the workload's IAM role `sts:GetWebIdentityToken` for the Polar audience. Configure a region so the SDK uses a regional STS endpoint.
+3. Copy the **IAM role ARN**, for example `arn:aws:iam::123456789012:role/billing-worker`. AWS uses this ARN as the subject.
+
+### Google Cloud
+
+Attach a service account to your workload, for example a Cloud Run service. The SDK can [request an ID token](https://docs.cloud.google.com/docs/authentication/get-id-token) from the metadata server.
+
+Polar fills in `https://accounts.google.com` as the issuer. Use the service account's numeric [unique ID](https://docs.cloud.google.com/iam/docs/reference/rest/v1/projects.serviceAccounts) as the subject. Look it up with the service account email.
+
+```bash
+gcloud iam service-accounts describe worker@my-project.iam.gserviceaccount.com \
+  --format='value(uniqueId)'
+```
+
+### GitHub Actions
+
+Grant the job that calls Polar permission to request an ID token. Keep any other permissions the job needs.
+
+```yaml
+permissions:
+  id-token: write
+  contents: read
+```
+
+Polar fills in `https://token.actions.githubusercontent.com` as the issuer. To build the [GitHub subject](https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims), you'll need two values.
+
+- **Repository** uses `OWNER@OWNER_ID/REPO@REPO_ID` for immutable subjects. Click **Copy gh command** in Polar to look up the IDs. For repositories using the older format, enter `OWNER/REPO`.
+- **Runs from** should be **Environment** if the job declares an environment. Enter its name. For a push to a branch without an environment, choose **Branch** and enter the branch name, such as `main`.
+
+For example, a push to `main` can have the subject `repo:acme@1234/storefront@5678:ref:refs/heads/main`. If you've customized the subject, choose **Custom OIDC** and enter the full value.
+
+### Custom OIDC
+
+Use **Custom OIDC** for another provider, such as a Kubernetes cluster with a public OIDC issuer.
+
+- Publish the issuer's discovery document at `/.well-known/openid-configuration` and its signing keys at the document's `jwks_uri`. Polar must be able to reach both over HTTPS.
+- Issue an asymmetrically signed JWT with a `kid` header and the `iss`, `sub`, `aud`, `iat` and `exp` claims. If you include `jti`, give each token a unique value.
+- Copy the exact `iss` and `sub` values. For example, a Kubernetes service account might have the subject `system:serviceaccount:billing:worker`.
+
+## Create a federation policy in Polar
+
+Each policy trusts one exact combination of issuer, subject and audience. Create a separate policy in each Polar environment your app uses.
+
+1. In your [Polar dashboard](https://polar.sh/dashboard), copy **Organization ID** from **Settings → General**. You'll use it in the examples below.
+2. Open **Settings → Workload Identity**. The first policy form opens automatically. For additional policies, click **Add policy**.
+3. Under **Provider**, select your provider and enter the **Issuer URL** if prompted.
+4. Under **Workload**, enter or confirm the subject details for your provider. The **Audience** defaults to the Polar API URL. If you set a custom audience, request ID tokens for that value and pass it as `audience` to the SDK.
+5. Under **Scopes**, select all the permissions your app needs. For example, an app that creates Checkout Sessions, tracks usage and reads customer state needs `checkouts:write`, `events:write` and `customers:read`.
+6. Click **Add policy**.
+
+## Configure the Polar SDK
+
+Set `POLAR_ORGANIZATION_ID` to the ID you copied. The [TypeScript SDK](/integrate/sdk/typescript#install) and [Python SDK](/integrate/sdk/python#install) use production by default. The examples use API version `2026-10`.
+
+Choose your provider below and reuse the resulting `polar` client throughout your backend. It exchanges an ID token on the first request, caches the access token in memory and renews it when it nears expiry.
+
+### Vercel
+
+Install `@polar-sh/sdk` and `@vercel/oidc` for TypeScript or `polar-sdk[vercel]` for Python. Make Polar API calls inside a server-side request handler so the SDK can access Vercel's ID token.
+
+<CodeGroup>
+```typescript TypeScript
+import { createPolar } from "@polar-sh/sdk/2026-10";
+import { workloadIdentity } from "@polar-sh/sdk/auth";
+import { vercel } from "@polar-sh/sdk/auth/vercel";
+
+export const polar = createPolar({
+  accessToken: workloadIdentity({
+    organizationId: process.env.POLAR_ORGANIZATION_ID!,
+    provider: vercel(),
+  }),
+});
+```
+
+```python Python
+import os
+
+from polar.auth import WorkloadIdentity
+from polar.auth.providers import Vercel
+from polar.v2026_10 import Polar
+
+identity = WorkloadIdentity(
+    organization_id=os.environ["POLAR_ORGANIZATION_ID"],
+    provider=Vercel(),
+)
+polar = Polar(identity)
+```
+</CodeGroup>
+
+### AWS
+
+Install `@polar-sh/sdk` and `@aws-sdk/client-sts` for TypeScript or `polar-sdk[aws]` for Python. The SDK uses the workload's IAM role to request a token from AWS STS.
+
+<CodeGroup>
+```typescript TypeScript
+import { createPolar } from "@polar-sh/sdk/2026-10";
+import { workloadIdentity } from "@polar-sh/sdk/auth";
+import { aws } from "@polar-sh/sdk/auth/aws";
+
+export const polar = createPolar({
+  accessToken: workloadIdentity({
+    organizationId: process.env.POLAR_ORGANIZATION_ID!,
+    provider: aws(),
+  }),
+});
+```
+
+```python Python
+import os
+
+from polar.auth import WorkloadIdentity
+from polar.auth.providers import AWS
+from polar.v2026_10 import Polar
+
+identity = WorkloadIdentity(
+    organization_id=os.environ["POLAR_ORGANIZATION_ID"],
+    provider=AWS(),
+)
+polar = Polar(identity)
+```
+</CodeGroup>
+
+### Google Cloud
+
+Install `@polar-sh/sdk` and `google-auth-library` for TypeScript or `polar-sdk[gcp]` for Python. Run the code with the service account you specified in the policy.
+
+<CodeGroup>
+```typescript TypeScript
+import { createPolar } from "@polar-sh/sdk/2026-10";
+import { workloadIdentity } from "@polar-sh/sdk/auth";
+import { gcp } from "@polar-sh/sdk/auth/gcp";
+
+export const polar = createPolar({
+  accessToken: workloadIdentity({
+    organizationId: process.env.POLAR_ORGANIZATION_ID!,
+    provider: gcp(),
+  }),
+});
+```
+
+```python Python
+import os
+
+from polar.auth import WorkloadIdentity
+from polar.auth.providers import GCP
+from polar.v2026_10 import Polar
+
+identity = WorkloadIdentity(
+    organization_id=os.environ["POLAR_ORGANIZATION_ID"],
+    provider=GCP(),
+)
+polar = Polar(identity)
+```
+</CodeGroup>
+
+### GitHub Actions
+
+Use this client in a job with `id-token: write`. The GitHub Actions provider is included in both SDKs.
+
+<CodeGroup>
+```typescript TypeScript
+import { createPolar } from "@polar-sh/sdk/2026-10";
+import { workloadIdentity } from "@polar-sh/sdk/auth";
+import { githubActions } from "@polar-sh/sdk/auth/github-actions";
+
+export const polar = createPolar({
+  accessToken: workloadIdentity({
+    organizationId: process.env.POLAR_ORGANIZATION_ID!,
+    provider: githubActions(),
+  }),
+});
+```
+
+```python Python
+import os
+
+from polar.auth import WorkloadIdentity
+from polar.auth.providers import GitHubActions
+from polar.v2026_10 import Polar
+
+identity = WorkloadIdentity(
+    organization_id=os.environ["POLAR_ORGANIZATION_ID"],
+    provider=GitHubActions(),
+)
+polar = Polar(identity)
+```
+</CodeGroup>
+
+### Custom OIDC
+
+Pass a function that accepts the audience and returns a fresh ID token on each call. This example uses [`kubectl create token`](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_create/kubectl_create_token/) with permission to request tokens for the `worker` service account in the `billing` namespace. For another issuer, replace the function body with your provider's token request.
+
+<CodeGroup>
+```typescript TypeScript
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { createPolar } from "@polar-sh/sdk/2026-10";
+import { workloadIdentity } from "@polar-sh/sdk/auth";
+
+async function getIdToken(audience: string) {
+  const { stdout } = await promisify(execFile)("kubectl", [
+    "create", "token", "worker", "--namespace", "billing", "--audience", audience,
+  ]);
+  return stdout.trim();
+}
+
+export const polar = createPolar({
+  accessToken: workloadIdentity({
+    organizationId: process.env.POLAR_ORGANIZATION_ID!,
+    provider: getIdToken,
+  }),
+});
+```
+
+```python Python
+import os
+import subprocess
+
+from polar.auth import WorkloadIdentity
+from polar.v2026_10 import Polar
+
+
+def get_id_token(audience: str) -> str:
+    return subprocess.check_output(
+        [
+            "kubectl", "create", "token", "worker",
+            "--namespace", "billing", "--audience", audience,
+        ],
+        text=True,
+    ).strip()
+
+
+identity = WorkloadIdentity(
+    organization_id=os.environ["POLAR_ORGANIZATION_ID"],
+    provider=get_id_token,
+)
+polar = Polar(identity)
+```
+</CodeGroup>
+
+## Call the Polar API
+
+Use the same client for every operation your policy allows. For example, when a user signs in, you can check their [customer state](/integrate/customer-state) to decide which features to enable. Replace `user_123` with the customer's external ID in your app.
+
+For raw HTTP requests, set `ID_TOKEN` to a fresh ID token from your provider and `POLAR_ORGANIZATION_ID` to your organization ID. The cURL example exchanges the ID token and sends the resulting access token as a bearer token.
+
+<CodeGroup>
+```typescript TypeScript
+const state = await polar.customers.getStateExternal("user_123");
+```
+
+```python Python
+state = polar.customers.get_state_external("user_123")
+```
+
+```bash cURL
+POLAR_ACCESS_TOKEN=$(curl -fsS https://api.polar.sh/v1/oauth2/token \
+  -H "Polar-Version: 2026-10" \
+  -d "grant_type=urn:ietf:params:oauth:grant-type:token-exchange" \
+  -d "subject_token_type=urn:ietf:params:oauth:token-type:id_token" \
+  --data-urlencode "subject_token=$ID_TOKEN" \
+  -d "resource=https://api.polar.sh/v1/organizations/$POLAR_ORGANIZATION_ID" \
+  | jq -er .access_token)
+
+curl -fsS https://api.polar.sh/v1/customers/external/user_123/state \
+  -H "Authorization: Bearer $POLAR_ACCESS_TOKEN" \
+  -H "Polar-Version: 2026-10"
+```
+</CodeGroup>
+
+With raw HTTP, reuse the access token until it expires. Polar doesn't issue a refresh token. Request a new ID token from your provider for each exchange.
+
+## Develop locally with the Polar CLI
+
+Use your saved [Polar CLI](/integrate/cli/introduction#installation) session as an identity provider on your machine. Sign in to the same Polar account you use in the dashboard.
+
+```bash
+polar auth login --production
+```
+
+1. In **Settings → Workload Identity**, create a separate policy for local development.
+2. Under **Provider**, select **Polar CLI**. Polar fills in the issuer and audience with the Polar API URL.
+3. Under **Workload**, **Polar user ID** defaults to your dashboard user ID. To check it, run [`polar auth identity --production`](/integrate/cli/reference/auth#polar-auth-identity) and compare the **Subject** with the ID in the form.
+4. Select the scopes your app needs for local development and click **Add policy**.
+
+Set `POLAR_ORGANIZATION_ID` and make sure `polar` is on your `PATH`. Use the following client locally and keep the rest of your integration unchanged. The SDK runs `polar auth identity-token --production` when it needs a fresh ID token.
+
+<CodeGroup>
+```typescript TypeScript
+import { createPolar } from "@polar-sh/sdk/2026-10";
+import { workloadIdentity } from "@polar-sh/sdk/auth";
+import { polarCLI } from "@polar-sh/sdk/auth/polar-cli";
+
+export const polar = createPolar({
+  accessToken: workloadIdentity({
+    organizationId: process.env.POLAR_ORGANIZATION_ID!,
+    provider: polarCLI(),
+  }),
+});
+```
+
+```python Python
+import os
+
+from polar.auth import WorkloadIdentity
+from polar.auth.providers import PolarCLI
+from polar.v2026_10 import Polar
+
+identity = WorkloadIdentity(
+    organization_id=os.environ["POLAR_ORGANIZATION_ID"],
+    provider=PolarCLI(),
+)
+polar = Polar(identity)
+```
+</CodeGroup>

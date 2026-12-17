@@ -121,10 +121,11 @@ export const WebsiteDomainVerifyPrompt = ({ organization }: Props) => {
         This domain is not verified.{' '}
         <Link
           href={`/dashboard/${organization.slug}/settings/domains`}
-          className="underline underline-offset-2"
+          className="underline underline-offset-2 hover:no-underline"
         >
           Verify in Settings → Domains
         </Link>
+        .
       </p>
     </Box>
   )

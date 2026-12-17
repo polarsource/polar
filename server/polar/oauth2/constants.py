@@ -29,6 +29,11 @@ ACCESS_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token"
 TOKEN_EXCHANGE_EXPIRES_IN = 3600
 
 ISSUER = settings.BASE_URL
+CLI_CLIENT_IDS = {
+    "https://api.polar.sh": "polar_ci_gBnJ_Yv_uSGm5mtoPa2cCA",
+    "https://sandbox-api.polar.sh": "polar_ci_AHVAKf9SDOaffma2auRGMXR3H8jg9QBgOfW7s1hYgW9",
+    "http://127.0.0.1:8000": "polar_ci_local_cli",
+}
 SERVICE_DOCUMENTATION = "https://polar.sh/docs"
 SUBJECT_TYPES_SUPPORTED = ["public"]
 ID_TOKEN_EXPIRES_IN = 3600

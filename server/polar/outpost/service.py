@@ -21,7 +21,7 @@ from polar.benefit.grant.repository import BenefitGrantRepository
 from polar.benefit.repository import BenefitRepository
 from polar.config import settings
 from polar.customer.repository import CustomerRepository
-from polar.exceptions import BadRequest, NotPermitted, ResourceNotFound
+from polar.exceptions import BadRequest, ResourceNotFound
 from polar.kit.db.postgres import AsyncReadSession
 from polar.logging import Logger
 from polar.meter.aggregation import UniqueAggregation
@@ -255,13 +255,6 @@ class OutpostService:
     async def get_configuration(
         self, session: AsyncReadSession, organization: Organization
     ) -> Configuration:
-        # Polar bills these organizations from their meter events, not from the
-        # reducer buckets Outpost reads.
-        if not organization.is_reducer_billing_enabled:
-            raise NotPermitted(
-                "Outpost isn't available for this organization yet. "
-                "Contact support to enable it."
-            )
         reducer_repository = ReducerRepository.from_session(session)
         reducers = await reducer_repository.get_all_active_by_organization_and_kinds(
             organization.id,
@@ -628,11 +621,14 @@ class OutpostService:
             for identity, customer in customers.items():
                 unique_hashes: str | None = None
                 if reducer.kind == ReducerKind.credit:
-                    cold_until, (count, total, minimum, maximum) = (
-                        version,
-                        credits[(reducer.id, customer.id)]
+                    # Outpost only reads the sum of credits, and the state webhook
+                    # only sends the sum. Sending the same here lets Outpost skip
+                    # the Redis write when the sum has not changed.
+                    cold_until, count, minimum, maximum = version, 0, None, None
+                    total = (
+                        credits[(reducer.id, customer.id)][1]
                         if customer is not None
-                        else (0, 0, None, None),
+                        else 0
                     )
                 else:
                     cold_until, (count, total, minimum, maximum, hashes) = cold_usage[

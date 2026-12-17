@@ -17,6 +17,20 @@ from .exceptions import PolarAuthRedirectionError
 OIDC_ERROR_MESSAGE = "An authentication error occurred. Please try again."
 
 
+def set_apple_session_cookie(
+    request: Request, response: Response, token: str, expires_at: int
+) -> None:
+    response.set_cookie(
+        settings.AUTHENTICATION_SESSION_APPLE_COOKIE_KEY,
+        token,
+        path=request.url_for("auth.apple.callback").path,
+        secure=True,
+        httponly=True,
+        samesite="none",
+        expires=datetime.fromtimestamp(expires_at, tz=UTC),
+    )
+
+
 def set_state_cookie(
     request: Request,
     response: Response,
@@ -31,6 +45,11 @@ def set_state_cookie(
     `cross_site` must be enabled for providers that call us back with a cross-site
     POST (e.g. Apple `form_post`), so the cookie is still sent with the callback.
     """
+    if cross_site:
+        token = (
+            request.cookies[settings.AUTHENTICATION_SESSION_COOKIE_KEY] if state else ""
+        )
+        set_apple_session_cookie(request, response, token, expires_at)
     expires_datetime = datetime.fromtimestamp(expires_at, tz=UTC)
     response.set_cookie(
         settings.OAUTH2_SESSION_STATE_COOKIE_KEY,

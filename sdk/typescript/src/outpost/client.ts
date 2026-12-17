@@ -153,6 +153,7 @@ interface CustomerStateChanged {
       member_id?: string | null;
       external_member_id?: string | null;
     }[];
+    active_meters: { meter_id: string; credited_units: number }[];
   };
 }
 
@@ -397,7 +398,10 @@ const customerArguments = (customer: string): Customer => {
 };
 
 export interface OutpostOptions {
-  client: Pick<ClientBase, "buildRequest" | "sendRequest" | "parseResponse">;
+  client: Pick<
+    ClientBase,
+    "buildRequest" | "sendRequest" | "parseResponse" | "workloadIdentityResource"
+  >;
   /** How long a read of a cold customer waits for its first snapshot, in milliseconds. */
   snapshotTimeout?: number;
   /**
@@ -742,16 +746,39 @@ export class Outpost {
 
   /**
    * Applies a webhook event Polar sent, already checked with `validateEvent`. A
-   * `customer.state_changed` replaces the grants of a customer Outpost holds, so `benefit()`
-   * answers it before the next pull. Any other event is ignored.
+   * `customer.state_changed` replaces the grants and credits of a customer Outpost holds, so
+   * `benefit()` and `meter()` answer them before the next pull. Any other event is ignored.
    *
    * @internal
    */
   async apply(event: { type: string }): Promise<void> {
     if (event.type !== "customer.state_changed") return;
-    const snapshots = grantsSnapshots(event as unknown as CustomerStateChanged);
+    const stateChanged = event as unknown as CustomerStateChanged;
+    const snapshots = grantsSnapshots(stateChanged);
     this.requireRunning();
-    await Promise.all(snapshots.map((snapshot) => this.receiveGrants(snapshot, true, null)));
+    const credits = stateChanged.data.active_meters.flatMap(({ meter_id, credited_units }) => {
+      const reducer = this.findReducer("credit", meter_id);
+      return reducer ? [{ reducer_id: reducer.id, sum: credited_units }] : [];
+    });
+    // Polar counts every credit, so their sum alone replaces the credit reducer's state.
+    const creditSnapshots = snapshots.flatMap(
+      ({ customer_id, external_customer_id, customer_exists, version }) =>
+        credits.map((credit) => ({
+          ...credit,
+          customer_id,
+          external_customer_id,
+          customer_exists,
+          version,
+          cold_until: version,
+          count: 0,
+          min: null,
+          max: null,
+        })),
+    );
+    await Promise.all([
+      ...snapshots.map((snapshot) => this.receiveGrants(snapshot, true, null)),
+      ...creditSnapshots.map((snapshot) => this.receiveSnapshot(snapshot, true, null)),
+    ]);
   }
 
   /** Wait for in-flight snapshot and customer fetch work. */
@@ -838,13 +865,18 @@ export class Outpost {
     return `${this.prefix}:cold:lock`;
   }
 
-  // The instances of a token share its configuration in Redis, where a new instance reads it
-  // instead of asking Polar. The key hashes the token: Redis never sees it.
+  // Share configuration across instances using the same token or WIF resource.
   private get configurationKey(): string {
     const [url, { headers }] = this.options.client.buildRequest("GET", "/v1/outpost/configuration");
     const sent = new Headers(headers);
     const identity = createHash("sha256")
-      .update(JSON.stringify([url, sent.get("authorization"), sent.get("polar-organization")]))
+      .update(
+        JSON.stringify([
+          url,
+          this.options.client.workloadIdentityResource ?? sent.get("authorization"),
+          sent.get("polar-organization"),
+        ]),
+      )
       .digest("hex");
     return `${KEY_VERSION}:configuration:${identity}`;
   }

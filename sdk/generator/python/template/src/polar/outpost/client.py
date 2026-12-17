@@ -44,6 +44,7 @@ from {{ module_name }}._redis import (
     release_lock,
     take_lock,
 )
+from {{ module_name }}.auth import AsyncExchange
 from {{ module_name }}.base import PolarAsyncBase, PolarError
 from {{ module_name }}.logging import get_logger
 from {{ module_name }}.metering.errors import (
@@ -823,14 +824,39 @@ class Outpost:
     @_raise_redis_unavailable
     async def _apply(self, event: typing.Any) -> None:
         """Applies a webhook event Polar sent, already checked with `validate_event`. A
-        `customer.state_changed` replaces the grants of a customer Outpost holds, so
-        `benefit()` answers it before the next pull. Any other event is ignored."""
+        `customer.state_changed` replaces the grants and credits of a customer Outpost
+        holds, so `benefit()` and `meter()` answer them before the next pull. Any other
+        event is ignored."""
         if event.type != "customer.state_changed":
             return
         snapshots = grants_snapshots(event)
         self._require_running()
+        credits = [
+            (reducer["id"], meter.credited_units)
+            for meter in event.data.active_meters
+            if (reducer := self._find_reducer("credit", meter.meter_id)) is not None
+        ]
         for snapshot in snapshots:
             await self._receive_grants(snapshot, pulled=True, resets=None)
+            # Polar counts every credit, so their sum alone replaces the credit
+            # reducer's state.
+            for reducer_id, credited_units in credits:
+                await self._receive_snapshot(
+                    {
+                        "reducer_id": reducer_id,
+                        "customer_id": snapshot["customer_id"],
+                        "external_customer_id": snapshot["external_customer_id"],
+                        "customer_exists": snapshot["customer_exists"],
+                        "version": snapshot["version"],
+                        "cold_until": snapshot["version"],
+                        "count": 0,
+                        "sum": credited_units,
+                        "min": None,
+                        "max": None,
+                    },
+                    pulled=True,
+                    resets=None,
+                )
 
     async def flush(self, *, timeout: float = 30.0) -> None:
         """Wait for in-flight snapshot and customer fetch work."""
@@ -951,12 +977,12 @@ class Outpost:
 
     @property
     def _configuration_key(self) -> str:
-        """A new instance reads its token's configuration from Redis instead of Polar.
-        The key hashes the token: Redis never sees it."""
+        """Share configuration across instances using the same token or WIF resource."""
         headers = self._client.headers
+        auth = self._client.auth
         sent = [
             str(self._client.base_url.join("/v1/outpost/configuration")),
-            headers.get("authorization"),
+            auth.resource if isinstance(auth, AsyncExchange) else headers.get("authorization"),
             headers.get("polar-organization"),
         ]
         # Compact, as JSON.stringify writes it: both SDKs share the key.

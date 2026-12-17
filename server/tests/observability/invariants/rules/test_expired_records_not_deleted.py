@@ -118,7 +118,8 @@ async def create_deletable_records(
     epoch_deletable_at = int(deletable_at.timestamp())
 
     authentication_session = AuthenticationSession(
-        token_hash="a" * 64,
+        token_identifier="a" * 16,
+        token_verifier="verifier",
         expires_at=epoch_deletable_at,
         step=0,
         authentication_method_references=[],
@@ -130,7 +131,7 @@ async def create_deletable_records(
 
     await save_fixture(
         EmailOTP(
-            code_hash="b" * 64,
+            code_verifier="b" * 64,
             expires_at=epoch_deletable_at,
             email=user.email,
             identity_id=user.id,
@@ -139,7 +140,8 @@ async def create_deletable_records(
     )
     await save_fixture(
         OAuth2State(
-            state_hash="c" * 64,
+            token_identifier="c" * 16,
+            token_verifier="verifier",
             provider="google",
             code_verifier="code-verifier",
             nonce="nonce",
@@ -151,7 +153,8 @@ async def create_deletable_records(
         )
     )
     customer_session_authentication_session = CustomerSessionAuthenticationSession(
-        token_hash="a" * 64,
+        token_identifier="a" * 16,
+        token_verifier="verifier",
         expires_at=epoch_deletable_at,
         step=0,
         authentication_method_references=[],
@@ -163,7 +166,7 @@ async def create_deletable_records(
 
     await save_fixture(
         CustomerSessionEmailOTP(
-            code_hash="b" * 64,
+            code_verifier="b" * 64,
             expires_at=epoch_deletable_at,
             email=member.email,
             identity_id=member.id,
@@ -335,7 +338,8 @@ class TestCheck:
     ) -> None:
         await save_fixture(
             AuthenticationSession(
-                token_hash="a" * 64,
+                token_identifier="a" * 16,
+                token_verifier="verifier",
                 expires_at=int((utc_now() - OVERDUE).timestamp()),
                 step=0,
                 authentication_method_references=[],

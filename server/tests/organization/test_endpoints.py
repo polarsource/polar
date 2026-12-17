@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock
 
 import pytest
@@ -9,6 +9,7 @@ from sqlalchemy import select
 
 from polar.agent.repository import AgentRepository
 from polar.auth.models import AuthSubject
+from polar.auth.scope import Scope
 from polar.auth.service import auth as auth_service
 from polar.config import settings
 from polar.integrations.polar.service import PolarSelfService
@@ -87,6 +88,36 @@ class TestListOrganizations:
         assert response.status_code == 200
         response = await client.get(f"/v1/organizations/{organization_second.id}")
         assert response.status_code == 404
+
+    @pytest.mark.api_version(V2026_10, V2027_01)
+    @pytest.mark.auth(AuthSubjectFixture(subject="platform"))
+    async def test_external_id_filter(
+        self,
+        api_version: APIVersion,
+        client: AsyncClient,
+        organization: Organization,
+        organization_second: Organization,
+        save_fixture: SaveFixture,
+    ) -> None:
+        organization.external_id = "acme"
+        organization_second.platform = Platform(name="Other")
+        organization_second.external_id = "other"
+        await save_fixture(organization_second)
+
+        response = await client.get(
+            "/v1/organizations/", params={"external_id": "other"}
+        )
+        assert response.status_code == 200
+        assert response.json()["pagination"]["total_count"] == (
+            0 if api_version == V2027_01 else 1
+        )
+
+        response = await client.get(
+            "/v1/organizations/", params={"external_id": ["other", "acme"]}
+        )
+        assert [item["id"] for item in response.json()["items"]] == [
+            str(organization.id)
+        ]
 
     @pytest.mark.auth
     async def test_slug_filter_excludes_platform_organizations(
@@ -182,6 +213,162 @@ class TestListRoles:
         for entry in roles:
             assert isinstance(entry["permissions"], list)
             assert len(entry["permissions"]) > 0
+
+
+@pytest.mark.anyio
+@pytest.mark.api_version(V2027_01)
+class TestOrganizationExternalID:
+    @pytest.mark.auth(
+        AuthSubjectFixture(subject="platform", scopes={Scope.organizations_write}),
+        AuthSubjectFixture(subject="user"),
+        AuthSubjectFixture(subject="organization"),
+        AuthSubjectFixture(subject="agent"),
+    )
+    async def test_update_and_get(
+        self,
+        client: AsyncClient,
+        organization: Organization,
+        platform: Platform,
+        user_organization: UserOrganization,
+        save_fixture: SaveFixture,
+    ) -> None:
+        organization.external_id = "slug"
+        await save_fixture(organization)
+
+        response = await client.patch(
+            "/v1/organizations/external/slug", json={"name": "Acme"}
+        )
+        assert response.status_code == 200
+        assert response.json()["id"] == str(organization.id)
+
+        response = await client.get("/v1/organizations/external/slug")
+        assert response.status_code == 200
+        assert response.json()["name"] == "Acme"
+
+    @pytest.mark.auth(
+        AuthSubjectFixture(subject="platform", scopes={Scope.organizations_read})
+    )
+    async def test_read_only(
+        self,
+        client: AsyncClient,
+        organization: Organization,
+        save_fixture: SaveFixture,
+    ) -> None:
+        organization.external_id = "acme"
+        await save_fixture(organization)
+
+        response = await client.get("/v1/organizations/external/acme")
+        assert response.status_code == 200
+        response = await client.patch(
+            "/v1/organizations/external/acme", json={"name": "Updated"}
+        )
+        assert response.status_code == 403
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="platform"))
+    async def test_other_platform(
+        self,
+        client: AsyncClient,
+        organization_second: Organization,
+        save_fixture: SaveFixture,
+    ) -> None:
+        organization_second.platform = Platform(name="Other")
+        organization_second.external_id = "acme"
+        await save_fixture(organization_second)
+
+        response = await client.get("/v1/organizations/external/acme")
+        assert response.status_code == 404
+        response = await client.patch(
+            "/v1/organizations/external/acme", json={"name": "Updated"}
+        )
+        assert response.status_code == 404
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="platform"))
+    async def test_outside_requested_organization(
+        self,
+        client: AsyncClient,
+        auth_subject: AuthSubject[Platform],
+        organization: Organization,
+        organization_second: Organization,
+        save_fixture: SaveFixture,
+    ) -> None:
+        organization.external_id = "acme"
+        organization_second.platform = auth_subject.subject
+        await save_fixture(organization)
+        await save_fixture(organization_second)
+        auth_subject.organization_ids = frozenset({organization_second.id})
+
+        response = await client.get("/v1/organizations/external/acme")
+        assert response.status_code == 404
+        response = await client.patch(
+            "/v1/organizations/external/acme", json={"name": "Updated"}
+        )
+        assert response.status_code == 404
+
+    @pytest.mark.auth
+    async def test_member_cannot_update(
+        self,
+        client: AsyncClient,
+        organization: Organization,
+        platform: Platform,
+        user_organization: UserOrganization,
+        save_fixture: SaveFixture,
+    ) -> None:
+        organization.external_id = "acme"
+        user_organization.role = OrganizationRole.member
+        await save_fixture(user_organization)
+
+        response = await client.get("/v1/organizations/external/acme")
+        assert response.status_code == 200
+        response = await client.patch(
+            "/v1/organizations/external/acme", json={"name": "Updated"}
+        )
+        assert response.status_code == 403
+
+    @pytest.mark.auth
+    async def test_ambiguous_external_id(
+        self,
+        client: AsyncClient,
+        organization: Organization,
+        organization_second: Organization,
+        platform: Platform,
+        user: User,
+        user_organization: UserOrganization,
+        save_fixture: SaveFixture,
+    ) -> None:
+        organization.external_id = organization_second.external_id = "acme"
+        organization_second.platform = Platform(name="Other")
+        await save_fixture(
+            UserOrganization(user=user, organization=organization_second)
+        )
+
+        response = await client.get("/v1/organizations/external/acme")
+        assert response.status_code == 409
+        response = await client.patch(
+            "/v1/organizations/external/acme", json={"name": "Updated"}
+        )
+        assert response.status_code == 409
+
+        response = await client.get(
+            "/v1/organizations/", params={"external_id": "acme"}
+        )
+        assert {item["id"] for item in response.json()["items"]} == {
+            str(organization.id),
+            str(organization_second.id),
+        }
+
+    async def test_anonymous(self, client: AsyncClient) -> None:
+        response = await client.get("/v1/organizations/external/acme")
+        assert response.status_code == 401
+        response = await client.patch("/v1/organizations/external/acme", json={})
+        assert response.status_code == 401
+
+    @pytest.mark.api_version(V2026_10)
+    @pytest.mark.auth(AuthSubjectFixture(subject="platform"))
+    async def test_frozen_version(self, client: AsyncClient) -> None:
+        response = await client.get("/v1/organizations/external/acme")
+        assert response.status_code == 404
+        response = await client.patch("/v1/organizations/external/acme", json={})
+        assert response.status_code == 404
 
 
 @pytest.mark.anyio
@@ -2065,6 +2252,74 @@ class TestUpdateSlug:
         )
         assert response.status_code == 403
 
+    @pytest.mark.auth
+    async def test_second_change_after_the_interval(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        user_organization: UserOrganization,
+    ) -> None:
+        await create_order(save_fixture, customer=customer)
+        changed_at = (datetime.now(UTC) - timedelta(days=181)).isoformat()
+        organization.slug_history = [{"slug": "old-slug", "changed_at": changed_at}]
+        await save_fixture(organization)
+
+        response = await client.patch(
+            f"/v1/organizations/{organization.id}/slug", json={"slug": "new-slug"}
+        )
+        assert response.status_code == 200
+
+
+@pytest.mark.anyio
+class TestGetSlugState:
+    @pytest.mark.auth
+    async def test_change_without_orders(
+        self,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        old_slug = organization.slug
+        await client.patch(
+            f"/v1/organizations/{organization.id}/slug", json={"slug": "new-slug"}
+        )
+
+        response = await client.get(f"/v1/organizations/{organization.id}/slug")
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["slug"] == "new-slug"
+        assert json["editable"] is True
+        [change] = json["history"]
+        assert change["slug"] == old_slug
+        assert change["released_at"] == change["changed_at"]
+
+    @pytest.mark.auth
+    async def test_change_after_an_order(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        user_organization: UserOrganization,
+    ) -> None:
+        await create_order(save_fixture, customer=customer)
+        old_slug = organization.slug
+        await client.patch(
+            f"/v1/organizations/{organization.id}/slug", json={"slug": "new-slug"}
+        )
+
+        response = await client.get(f"/v1/organizations/{organization.id}/slug")
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["editable"] is False
+        [change] = json["history"]
+        assert change["slug"] == old_slug
+        assert change["released_at"] is None
+
 
 @pytest.mark.anyio
 class TestDeleteOrganization:
@@ -2336,7 +2591,8 @@ class TestGetReview:
 class TestCheckSlugAvailability:
     async def test_anonymous(self, client: AsyncClient) -> None:
         response = await client.post(
-            "/v1/organizations/check-slug", json={"slug": "available-slug"}
+            "/v1/organizations/check-slug",
+            json={"slug": "available-slug", "name": "Acme Inc"},
         )
 
         assert response.status_code == 401
@@ -2344,7 +2600,8 @@ class TestCheckSlugAvailability:
     @pytest.mark.auth(AuthSubjectFixture(subject="platform"))
     async def test_platform(self, client: AsyncClient) -> None:
         response = await client.post(
-            "/v1/organizations/check-slug", json={"slug": "available-slug"}
+            "/v1/organizations/check-slug",
+            json={"slug": "available-slug", "name": "Acme Inc"},
         )
 
         assert response.status_code == 401
@@ -2354,11 +2611,33 @@ class TestCheckSlugAvailability:
     )
     async def test_taken(self, client: AsyncClient, organization: Organization) -> None:
         response = await client.post(
-            "/v1/organizations/check-slug", json={"slug": organization.slug}
+            "/v1/organizations/check-slug",
+            json={"slug": organization.slug, "name": "Acme Inc"},
         )
 
         assert response.status_code == 200
-        assert response.json() == {"available": False}
+        json = response.json()
+        assert json["available"] is False
+        assert json["preview"] is not None
+
+    @pytest.mark.auth
+    async def test_preview(self, client: AsyncClient) -> None:
+        response = await client.post(
+            "/v1/organizations/check-slug",
+            json={"slug": "a-very-long-organization-slug", "name": "Acme Inc"},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["preview"] == {
+            "customer_portal_url": f"{settings.FRONTEND_BASE_URL.rstrip('/')}"
+            "/a-very-long-organization-slug/portal",
+            "statement_descriptor": "POLAR* A-VERY-LONG-ORG",
+            "invoice_prefix": "A-VERY-LONG-ORGANIZATION-SLUG",
+            "invoice_sender_name": f"Acme Inc via {settings.INVOICES_NAME}",
+            "email_sender_name": f"Acme Inc (via {settings.EMAIL_FROM_NAME})",
+            "email_sender_address": "a-very-long-organization-slug"
+            f"@{settings.EMAIL_FROM_DOMAIN}",
+        }
 
     @pytest.mark.auth
     @pytest.mark.parametrize(
@@ -2376,11 +2655,11 @@ class TestCheckSlugAvailability:
         self, client: AsyncClient, slug: str, available: bool
     ) -> None:
         response = await client.post(
-            "/v1/organizations/check-slug", json={"slug": slug}
+            "/v1/organizations/check-slug", json={"slug": slug, "name": "Acme Inc"}
         )
 
         assert response.status_code == 200
-        assert response.json() == {"available": available}
+        assert response.json()["available"] is available
 
 
 @pytest.mark.anyio

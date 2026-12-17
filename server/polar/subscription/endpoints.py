@@ -27,7 +27,7 @@ from polar.routing import APIRouter
 from polar.subscription.schemas import SubscriptionListParams
 from polar.version import V2027_01
 
-from . import auth, sorting
+from . import auth, legacy_schemas, sorting
 from .export import (
     SubscriptionExportParams,
     generate_csv,
@@ -42,7 +42,6 @@ from .schemas import (
     SubscriptionChangeSeats,
     SubscriptionChangeUnits,
     SubscriptionChargePreview,
-    SubscriptionCreate,
     SubscriptionCreateV2027_01,
     SubscriptionID,
     SubscriptionMeterChargePreview,
@@ -106,6 +105,7 @@ async def list(
         started_after=filters.started_after,
         started_before=filters.started_before,
         query=filters.query,
+        catalog_migration_id=filters.catalog_migration_id,
         metadata=metadata,
         pagination=pagination,
         sorting=sorting,
@@ -269,7 +269,7 @@ async def list_billing_intervals(
     """List the subscription's billing intervals with their usage, newest first."""
     subscription = await subscription_service.get(session, auth_subject, id)
 
-    if subscription is None or not subscription.organization.is_reducer_billing_enabled:
+    if subscription is None:
         raise ResourceNotFound()
 
     return await billing_interval_service.list_usage(session, subscription)
@@ -368,7 +368,7 @@ async def preview_change(
     openapi_extra=open_world(),
 )
 async def create(
-    subscription_create: SubscriptionCreate,
+    subscription_create: legacy_schemas.SubscriptionCreate,
     auth_subject: auth.SubscriptionsWrite,
     session: AsyncSession = Depends(get_db_session),
 ) -> Subscription:

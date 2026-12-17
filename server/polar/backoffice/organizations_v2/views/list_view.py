@@ -12,7 +12,7 @@ from fastapi import Request
 from sqlalchemy import Select, case, func, select
 from tagflow import tag, text
 
-from polar.models import Organization, PayoutAccount
+from polar.models import Organization, PayoutAccount, Platform
 from polar.models.organization import (
     FIRST_REVIEW_THRESHOLD_CENTS,
     OrganizationStatus,
@@ -23,6 +23,7 @@ from ... import formatters
 from ...components import (
     Tab,
     empty_state,
+    input,
     status_badge,
     support_tier_badge,
     tab_nav,
@@ -553,6 +554,8 @@ class OrganizationListView:
         current_direction: str = "asc",
         countries: list[str] | None = None,
         selected_country: str | None = None,
+        platforms: Sequence[Platform] = (),
+        selected_platform_id: uuid.UUID | None = None,
         selected_first_reviews: str | None = None,
         selected_q: str | None = None,
         selected_risk_level: str | None = None,
@@ -832,6 +835,25 @@ class OrganizationListView:
                                             opt_attrs["selected"] = ""
                                         with tag.option(**opt_attrs):
                                             text(opt_label)
+
+                            if platforms:
+                                with tag.div():
+                                    with tag.label(
+                                        classes="label text-xs font-semibold",
+                                        **{"for": "platform_id"},
+                                    ):
+                                        text("Platform")
+                                    with input.select(
+                                        [(p.name, str(p.id)) for p in platforms],
+                                        str(selected_platform_id)
+                                        if selected_platform_id
+                                        else None,
+                                        placeholder="All Platforms",
+                                        classes="select-bordered select-sm w-full filter-select",
+                                        id="platform_id",
+                                        name="platform_id",
+                                    ):
+                                        pass
 
                             # Only meaningful on the Review tab
                             if status_filter == OrganizationStatus.REVIEW:

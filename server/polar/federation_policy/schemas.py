@@ -1,16 +1,29 @@
 from typing import Annotated
 
-from pydantic import MISSING, UUID4, Field, StringConstraints
+from pydantic import MISSING, UUID4, AfterValidator, Field, StringConstraints
 
 from polar.auth.scope import Scope
+from polar.config import settings
 from polar.kit.schemas import IDSchema, Schema, TimestampedSchema
 from polar.kit.versioning import Omissible
 from polar.organization_access_token.schemas import AvailableScope
 
+
+def _validate_issuer(value: str) -> str:
+    if value.startswith("http://") and not (
+        settings.is_development() and value == settings.BASE_URL
+    ):
+        raise ValueError("An HTTPS issuer URL is required.")
+    return value
+
+
 # Compared as is with the `iss` claim: no URL normalization.
 Issuer = Annotated[
     str,
-    StringConstraints(strip_whitespace=True, pattern=r"^https://\S+$", max_length=2083),
+    StringConstraints(
+        strip_whitespace=True, pattern=r"^https?://\S+$", max_length=2083
+    ),
+    AfterValidator(_validate_issuer),
 ]
 Claim = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1024)
@@ -19,7 +32,9 @@ Scopes = Annotated[list[AvailableScope], Field(min_length=1)]  # pyright: ignore
 
 ISSUER_DESCRIPTION = "Issuer of the trusted ID tokens: their `iss` claim."
 AUDIENCE_DESCRIPTION = "Audience the ID tokens must be issued for: their `aud` claim."
-SUBJECT_DESCRIPTION = "Workload the ID tokens must identify: their `sub` claim."
+SUBJECT_DESCRIPTION = (
+    "Exact value of the `sub` claim the issuer assigns to the workload."
+)
 SCOPES_DESCRIPTION = "Maximal set of scopes of the access tokens issued by the policy."
 
 
@@ -35,7 +50,10 @@ class FederationPolicy(IDSchema, TimestampedSchema):
 
 class FederationPolicyCreate(Schema):
     issuer: Issuer = Field(description=ISSUER_DESCRIPTION)
-    audience: Claim = Field(description=AUDIENCE_DESCRIPTION)
+    audience: Claim = Field(
+        default_factory=lambda: settings.BASE_URL,
+        description=f"{AUDIENCE_DESCRIPTION} Defaults to the Polar API base URL.",
+    )
     subject: Claim = Field(description=SUBJECT_DESCRIPTION)
     scopes: Scopes = Field(description=SCOPES_DESCRIPTION)
 

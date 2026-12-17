@@ -469,11 +469,21 @@ class TestOrganization:
 
         assert request.headers["Polar-Organization"] == "org_1"
 
+    @pytest.mark.parametrize("polar_class", [Polar, PolarAsync])
+    def test_external_organization(self, polar_class: type[Polar | PolarAsync]) -> None:
+        polar = polar_class("token", organization_external_id="acme")
+        request = polar._client.build_request(method="GET", url="/v1/items/")
+        assert request.headers["Polar-Organization"] == "external/acme"
+        with pytest.raises(ValueError, match="empty"):
+            polar_class("token", organization_external_id="")
+        with pytest.raises(ValueError, match="at most one"):
+            polar_class("token", organization_id="org", organization_external_id="acme")  # ty: ignore[no-matching-overload]
+
 
 def test_user_agent(client: SyncClientBase | AsyncClientBase) -> None:
     request = client.build_request(method="GET", url="/v1/items/")
 
-    assert request.headers["User-Agent"] == "polar-sdk-python/1.6.0"
+    assert request.headers["User-Agent"] == "polar-sdk-python/1.8.0"
 
 
 def test_parse_response_json_empty_body() -> None:

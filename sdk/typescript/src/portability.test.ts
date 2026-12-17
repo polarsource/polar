@@ -5,7 +5,12 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const SRC = import.meta.dirname;
-const NODE_ONLY = new Set(["outpost", "redis.ts", join("metering", "queue", "redis.ts")]);
+const NODE_ONLY = new Set([
+  "outpost",
+  "redis.ts",
+  join("metering", "queue", "redis.ts"),
+  join("auth", "polar-cli.ts"),
+]);
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -41,14 +46,17 @@ it("uses the memory queue without loading optional Outpost dependencies", () => 
       `
     import { registerHooks } from "node:module";
     registerHooks({ resolve(specifier, context, next) {
-      if (specifier === "ioredis" || specifier === "ws" || specifier.startsWith("@opentelemetry/")) {
+      if (["node:child_process", "@aws-sdk/client-sts", "@vercel/oidc", "google-auth-library", "ioredis", "ws"].includes(specifier) || specifier.startsWith("@opentelemetry/")) {
         throw new Error("Optional dependency loaded: " + specifier);
       }
       return next(specifier, context);
     }});
     const { createPolar } = await import("@polar-sh/sdk/2026-10");
-    const polar = createPolar({ accessToken: "token" });
-    globalThis.fetch = async () => new Response('{"inserted":1,"duplicates":0}');
+    const { workloadIdentity } = await import("@polar-sh/sdk/auth");
+    const polar = createPolar({ accessToken: workloadIdentity({organizationId: "org", provider: () => "id"}) });
+    globalThis.fetch = async url => String(url).endsWith("/v1/oauth2/token")
+      ? Response.json({ access_token: "token", expires_in: 3600 })
+      : Response.json({ inserted: 1, duplicates: 0 });
     const actor = polar.actor({ external_customer_id: "alice" });
     await actor.warmup();
     await actor.track({ name: "usage" });

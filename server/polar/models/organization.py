@@ -251,6 +251,25 @@ def _default_dispute_settings() -> OrganizationDisputeSettings:
     }
 
 
+def build_hosted_portal_url(slug: str) -> str:
+    return f"{settings.FRONTEND_BASE_URL.rstrip('/')}/{slug}/portal"
+
+
+def build_email_sender_name(name: str) -> str:
+    return f"{name} (via {settings.EMAIL_FROM_NAME})"
+
+
+def build_sender_email_address(slug: str) -> str:
+    return f"{slug}@{settings.EMAIL_FROM_DOMAIN}"
+
+
+def build_statement_descriptor(slug: str, suffix: str = "") -> str:
+    max_length = settings.stripe_descriptor_suffix_max_length
+    if suffix:
+        return slug[: max_length - len(suffix)] + suffix
+    return slug[:max_length]
+
+
 class OrganizationIndividualLegalEntity(TypedDict):
     type: Literal["individual"]
 
@@ -568,6 +587,7 @@ FIRST_REVIEW_THRESHOLD_CENTS = 1000
 
 # How long a deleted organization keeps the slugs it reserved.
 SLUG_RESERVATION_AFTER_DELETION = timedelta(days=120)
+SLUG_CHANGE_INTERVAL = timedelta(days=180)
 
 
 class Organization(RateLimitGroupMixin, RecordModel):
@@ -822,6 +842,12 @@ class Organization(RateLimitGroupMixin, RecordModel):
         return self.feature_settings.get("config_as_code_enabled", False)
 
     @property
+    def is_catalog_versioning_enabled(self) -> bool:
+        return self.is_config_as_code_enabled or self.feature_settings.get(
+            "catalog_versioning_enabled", False
+        )
+
+    @property
     def is_reducer_billing_enabled(self) -> bool:
         return self.feature_settings.get("reducer_billing_enabled", False)
 
@@ -1025,7 +1051,8 @@ class Organization(RateLimitGroupMixin, RecordModel):
     def hosted_portal_url(self) -> str:
         if not self.has_hosted_portal:
             raise HostedPortalUnavailable()
-        return f"{settings.FRONTEND_BASE_URL.rstrip('/')}/{self.slug}/portal"
+        assert self.slug is not None
+        return build_hosted_portal_url(self.slug)
 
     @property
     def account_url(self) -> str:
@@ -1174,11 +1201,14 @@ class Organization(RateLimitGroupMixin, RecordModel):
         )
 
     @property
-    def has_reserved_a_slug(self) -> bool:
+    def has_recently_reserved_a_slug(self) -> bool:
         # A change without orders releases the old slug
         # any other change reserved it
+        cutoff = datetime.now(UTC) - SLUG_CHANGE_INTERVAL
         return any(
-            "changed_at" in entry and entry.get("released_at") != entry["changed_at"]
+            "changed_at" in entry
+            and entry.get("released_at") != entry["changed_at"]
+            and datetime.fromisoformat(entry["changed_at"]) > cutoff
             for entry in self.slug_history
         )
 
@@ -1187,11 +1217,7 @@ class Organization(RateLimitGroupMixin, RecordModel):
             raise ValueError(
                 "A card statement descriptor requires an organization slug."
             )
-        max_length = settings.stripe_descriptor_suffix_max_length
-        if suffix:
-            space_for_slug = max_length - len(suffix)
-            return self.slug[:space_for_slug] + suffix
-        return self.slug[:max_length]
+        return build_statement_descriptor(self.slug, suffix)
 
     @property
     def statement_descriptor_prefixed(self) -> str:
@@ -1204,8 +1230,8 @@ class Organization(RateLimitGroupMixin, RecordModel):
             raise ValueError("A sender email address requires an organization slug.")
         name = self.name or self.slug
         return {
-            "from_name": f"{name} (via {settings.EMAIL_FROM_NAME})",
-            "from_email_addr": f"{self.slug}@{settings.EMAIL_FROM_DOMAIN}",
+            "from_name": build_email_sender_name(name),
+            "from_email_addr": build_sender_email_address(self.slug),
             "reply_to_name": name,
             "reply_to_email_addr": self.email
             or settings.EMAIL_DEFAULT_REPLY_TO_EMAIL_ADDRESS,

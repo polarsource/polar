@@ -47,6 +47,7 @@ import {
 } from './PortalPrimitives'
 import { PendingUpdateRows, SubscriptionDateRows } from './SubscriptionDateRows'
 import { SeatManagementTable } from './SeatManagementTable'
+import { MigrationChangeDetails } from './ScheduledMigrationChange'
 import { TrialEndedSubscriptionActions } from './TrialSubscriptionActions'
 
 const CustomerPortalSubscription = ({
@@ -242,24 +243,37 @@ const CustomerPortalSubscription = ({
         <PortalSection
           title="Scheduled change"
           actions={
-            canManageBilling && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowClearPendingUpdateModal(true)}
-                loading={clearPendingUpdate.isPending}
-              >
-                Cancel change
-              </Button>
+            pendingUpdate.catalog_migration_id ? (
+              <PortalText tone="tertiary" className="text-sm whitespace-nowrap">
+                Set by {subscription.product.organization.name}
+              </PortalText>
+            ) : (
+              canManageBilling && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowClearPendingUpdateModal(true)}
+                  loading={clearPendingUpdate.isPending}
+                >
+                  Cancel change
+                </Button>
+              )
             )
           }
         >
-          <PortalRows>
-            <PendingUpdateRows
+          {pendingUpdate.catalog_migration_id ? (
+            <MigrationChangeDetails
               subscription={subscription}
               products={products}
             />
-          </PortalRows>
+          ) : (
+            <PortalRows>
+              <PendingUpdateRows
+                subscription={subscription}
+                products={products}
+              />
+            </PortalRows>
+          )}
         </PortalSection>
       )}
 

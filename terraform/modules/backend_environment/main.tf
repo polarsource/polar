@@ -64,9 +64,6 @@ locals {
     var.backend_config.stripe_business_profile_id != "" ? {
       POLAR_STRIPE_BUSINESS_PROFILE_ID = var.backend_config.stripe_business_profile_id
     } : {},
-    var.backend_config.customer_meter_units_from_reducer ? {
-      POLAR_CUSTOMER_METER_UNITS_FROM_REDUCER = "true"
-    } : {},
   )
 
   backend_secrets = merge(

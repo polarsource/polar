@@ -1,10 +1,16 @@
-import { getLoginPath } from '@/utils/login'
+import Auth from '@/components/Auth/Auth'
+import {
+  checkAuthenticationSession,
+  getAuthenticationSessionRedirectPath,
+  type LoginMethod,
+} from '@/utils/auth'
+import { getServerSideAPI } from '@/utils/client/serverside'
 import { getAuthenticatedUser } from '@/utils/user'
-import { Button } from '@polar-sh/orbit'
 import { Metadata } from 'next'
-import Link from 'next/link'
+import { cookies } from 'next/headers'
+import { redirect } from 'next/navigation'
 import AcceptInvitation from './AcceptInvitation'
-import { InvitationShell } from './InvitationShell'
+import { InvitationShell, invitationSummary } from './InvitationShell'
 
 export const metadata: Metadata = {
   title: 'Organization invitation',
@@ -14,20 +20,60 @@ export default async function Page(props: {
   params: Promise<{ token: string }>
 }) {
   const { token } = await props.params
+  const api = await getServerSideAPI()
+  const { data: invitation, response } = await api.GET(
+    '/v1/organization-invitations/{token}',
+    { params: { path: { token } }, cache: 'no-store' },
+  )
+
+  if (!invitation) {
+    if (response.status !== 404) {
+      throw new Error(`Unexpected invitation status ${response.status}`)
+    }
+    return (
+      <InvitationShell
+        title="This invitation isn't valid"
+        description="It may have expired, been revoked, or already been used. Ask an admin of the organization to invite you again."
+      />
+    )
+  }
+
   const user = await getAuthenticatedUser()
 
   if (!user) {
+    const authenticationSession = await checkAuthenticationSession(api)
+    const redirectPath = getAuthenticationSessionRedirectPath(
+      authenticationSession,
+    )
+    if (redirectPath) {
+      redirect(redirectPath)
+    }
+    const lastLoginMethod =
+      (await cookies()).get('polar_last_login_method')?.value ?? null
+
     return (
       <InvitationShell
-        title="Log in to accept your invitation"
-        description="Log in with the email address the invitation was sent to. You'll come back here to accept it."
+        title={`Join ${invitation.organization_name}`}
+        description={`${invitationSummary(invitation)} Sign in with ${invitation.email} to accept.`}
       >
-        <Link href={getLoginPath(`/invitations/${token}`)}>
-          <Button size="lg">Log in</Button>
-        </Link>
+        <Auth
+          authenticationSession={authenticationSession}
+          lastLoginMethod={lastLoginMethod as LoginMethod | null}
+          returnTo={`/invitations/${token}`}
+          email={invitation.email}
+        />
       </InvitationShell>
     )
   }
 
-  return <AcceptInvitation token={token} email={user.email} />
+  if (user.email.toLowerCase() !== invitation.email) {
+    return (
+      <InvitationShell
+        title={`This invitation was sent to ${invitation.email}`}
+        description={`You're signed in as ${user.email}. Sign in with ${invitation.email} to accept it.`}
+      />
+    )
+  }
+
+  return <AcceptInvitation token={token} invitation={invitation} />
 }

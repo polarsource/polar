@@ -26,12 +26,14 @@ const Auth = ({
   lastLoginMethod,
   returnTo,
   signup,
+  email,
   onCodeSent,
 }: {
   authenticationSession: schemas['AuthenticationSession'] | null
   lastLoginMethod?: LoginMethod | null
   returnTo?: string
   signup?: boolean
+  email?: string
   onCodeSent?: (email: string) => void
 }) => {
   const pathname = usePathname()
@@ -123,6 +125,7 @@ const Auth = ({
             authenticationSession={authenticationSession}
             returnTo={returnTo}
             signup={signup}
+            email={email}
             onCodeSent={onCodeSent}
             onSubmitted={() => setHasSubmittedEmail(true)}
           />

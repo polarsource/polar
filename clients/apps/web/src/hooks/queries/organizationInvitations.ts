@@ -6,18 +6,6 @@ import * as Sentry from '@sentry/nextjs'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { defaultRetry } from './retry'
 
-export const useOrganizationInvitation = (token: string) =>
-  useQuery({
-    queryKey: ['organizationInvitation', token],
-    queryFn: () =>
-      unwrap(
-        api.GET('/v1/organization-invitations/{token}', {
-          params: { path: { token } },
-        }),
-      ),
-    retry: false,
-  })
-
 export const useAcceptOrganizationInvitation = () =>
   useMutation({
     mutationFn: (token: string) =>

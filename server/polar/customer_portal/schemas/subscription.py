@@ -37,6 +37,7 @@ from polar.subscription.schemas import (
     SubscriptionBase,
     SubscriptionChargePreview,
     SubscriptionMeterBase,
+    SubscriptionPreviewChangeRevoke,
 )
 from polar.version import V2026_10, V2027_01
 
@@ -152,6 +153,15 @@ CustomerSubscriptionChange = Annotated[
     | CustomerSubscriptionChangeSeats
     | CustomerSubscriptionChangeUnits,
     SetSchemaReference("CustomerSubscriptionChange"),
+]
+
+
+CustomerSubscriptionPreviewChange = Annotated[
+    CustomerSubscriptionChangeProduct
+    | CustomerSubscriptionChangeSeats
+    | CustomerSubscriptionChangeUnits
+    | SubscriptionPreviewChangeRevoke,
+    SetSchemaReference("CustomerSubscriptionPreviewChange"),
 ]
 
 

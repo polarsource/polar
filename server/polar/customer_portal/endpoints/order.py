@@ -20,7 +20,13 @@ from polar.order.service import (
     PaymentError,
 )
 from polar.postgres import get_db_session
+from polar.redis import Redis, get_redis
 from polar.routing import APIRouter
+from polar.subscription.service import (
+    AlreadyCanceledSubscription,
+    InactiveSubscription,
+    SubscriptionOrdersPreview,
+)
 from polar.version import V2027_01
 
 from .. import auth
@@ -29,12 +35,22 @@ from ..schemas.order import (
     CustomerOrderCreate,
     CustomerOrderInvoice,
     CustomerOrderPay,
+    CustomerOrderPreviewRequest,
+    CustomerOrderPreviewResponse,
     CustomerOrderReceipt,
     CustomerOrderUpdate,
     CustomerPortalOrderListParams,
 )
 from ..service.order import CustomerOrderSortProperty
 from ..service.order import customer_order as customer_order_service
+from ..service.subscription import (
+    UpdateSubscriptionPlanNotAllowed,
+    UpdateSubscriptionSeatsNotAllowed,
+    UpdateSubscriptionUnitsNotAllowed,
+)
+from ..service.subscription import (
+    customer_subscription as customer_subscription_service,
+)
 
 router = APIRouter(prefix="/orders", tags=["orders", APITag.public])
 
@@ -70,6 +86,57 @@ ListSorting = Annotated[
     list[Sorting[CustomerOrderSortProperty]],
     Depends(SortingGetter(CustomerOrderSortProperty, ["-created_at"])),
 ]
+
+
+@router.post(
+    "/preview",
+    summary="Preview Orders",
+    response_model=CustomerOrderPreviewResponse,
+    responses={
+        403: {
+            "description": (
+                "Previewing this change is not allowed, or the subscription is "
+                "already canceled or will be at the end of the period."
+            ),
+            "model": AlreadyCanceledSubscription.schema()
+            | InactiveSubscription.schema()
+            | UpdateSubscriptionPlanNotAllowed.schema()
+            | UpdateSubscriptionSeatsNotAllowed.schema()
+            | UpdateSubscriptionUnitsNotAllowed.schema(),
+        },
+        404: {
+            "description": "Customer subscription was not found.",
+            "model": ResourceNotFound.schema(),
+        },
+    },
+    tags=[APITag.private],
+)
+async def preview(
+    preview_request: CustomerOrderPreviewRequest,
+    auth_subject: auth.CustomerPortalUnionRead,
+    session: AsyncSession = Depends(get_db_session),
+    redis: Redis = Depends(get_redis),
+) -> SubscriptionOrdersPreview:
+    """
+    Preview the orders a subscription of the authenticated customer would bill,
+    without saving anything.
+
+    Without a `change`, returns the upcoming orders. With a `change`, returns
+    what it would bill now, the upcoming orders after it, and the pending
+    orders it would void. Previewing a change requires billing permissions.
+    """
+    if preview_request.change is not None:
+        await auth.require_union_billing_write(auth_subject)
+
+    subscription = await customer_subscription_service.get_by_id(
+        session, auth_subject, preview_request.subscription_id
+    )
+    if subscription is None:
+        raise ResourceNotFound()
+
+    return await customer_subscription_service.preview_orders(
+        session, redis, subscription, change=preview_request.change
+    )
 
 
 @router.get("/", summary="List Orders", response_model=ListResource[CustomerOrder])

@@ -1,7 +1,7 @@
 import contextlib
 import dataclasses
 import uuid
-from collections.abc import AsyncGenerator, AsyncIterable, Sequence
+from collections.abc import AsyncGenerator, AsyncIterable, Collection, Sequence
 from datetime import datetime
 from decimal import Decimal
 from typing import cast
@@ -27,6 +27,7 @@ from polar.product.guard import (
     is_unit_price,
 )
 from polar.product.repository import ProductPriceRepository, ProductRepository
+from polar.redis import Redis
 from polar.reducer.bucket_repository import ReducerBucketRepository
 from polar.reducer.helpers import get_customer_identities
 from polar.reducer.repository import ReducerRepository
@@ -64,6 +65,17 @@ async def _no_line_items() -> AsyncGenerator[tuple[StaticLineItem, uuid.UUID]]:
     yield
 
 
+def _flatten_metered_items(
+    items_by_meter: dict[uuid.UUID, list[OrderItem]],
+    legacy_items_by_meter: dict[uuid.UUID, dict[uuid.UUID, OrderItem]],
+) -> list[OrderItem]:
+    return [
+        item
+        for meter_id, items in items_by_meter.items()
+        for item in (*items, *legacy_items_by_meter.get(meter_id, {}).values())
+    ]
+
+
 class BillingEntryService:
     @contextlib.asynccontextmanager
     async def _create_static_order_items(
@@ -77,18 +89,7 @@ class BillingEntryService:
 
         item_entries_map: dict[OrderItem, uuid.UUID] = {}
         async for line_item, entry_id in line_items:
-            order_item = OrderItem(
-                id=uuid.uuid4(),
-                label=line_item.label,
-                amount=line_item.amount,
-                net_amount=line_item.amount,
-                tax_amount=0,
-                proration=line_item.proration,
-                start_timestamp=line_item.start_timestamp,
-                end_timestamp=line_item.end_timestamp,
-                product_price=line_item.price,
-            )
-            item_entries_map[order_item] = entry_id
+            item_entries_map[self._get_static_order_item(line_item)] = entry_id
 
         yield list(item_entries_map.keys())
 
@@ -140,35 +141,16 @@ class BillingEntryService:
                 else ({}, {})
             )
             legacy_cutoff = utc_now()
-            legacy_usage = (
-                await self._get_legacy_usage(
-                    session,
-                    subscription,
-                    usage,
-                    before=period_start,
-                    cutoff=legacy_cutoff,
-                )
-                if period_start is not None
-                else {}
+            items_by_meter, legacy_items_by_meter = await self._get_metered_order_items(
+                session,
+                subscription,
+                usage,
+                period_start=period_start,
+                legacy_cutoff=legacy_cutoff,
             )
-            items_by_meter = {
-                meter_id: await self._get_reducer_order_items(session, charge)
-                for meter_id, charge in usage.items()
-            }
-            legacy_items_by_meter = {
-                meter_id: await self._get_legacy_order_items(
-                    session, usage[meter_id], legacy_units
-                )
-                for meter_id, legacy_units in legacy_usage.items()
-            }
-            metered_items = [
-                item
-                for meter_id, items in items_by_meter.items()
-                for item in (
-                    *items,
-                    *legacy_items_by_meter.get(meter_id, {}).values(),
-                )
-            ]
+            metered_items = _flatten_metered_items(
+                items_by_meter, legacy_items_by_meter
+            )
 
             yield [*static_items, *metered_items]
 
@@ -210,6 +192,110 @@ class BillingEntryService:
                     await repository.link_pending_by_subscription_and_meter(
                         subscription.id, meter_id, items[0].id, cutoff=legacy_cutoff
                     )
+
+    def _get_static_order_item(self, line_item: StaticLineItem) -> OrderItem:
+        return OrderItem(
+            id=uuid.uuid4(),
+            label=line_item.label,
+            amount=line_item.amount,
+            net_amount=line_item.amount,
+            tax_amount=0,
+            proration=line_item.proration,
+            start_timestamp=line_item.start_timestamp,
+            end_timestamp=line_item.end_timestamp,
+            product_price=line_item.price,
+        )
+
+    async def _get_metered_order_items(
+        self,
+        session: AsyncSession,
+        subscription: Subscription,
+        usage: dict[uuid.UUID, MeterCharge],
+        *,
+        period_start: datetime | None,
+        legacy_cutoff: datetime,
+    ) -> tuple[
+        dict[uuid.UUID, list[OrderItem]], dict[uuid.UUID, dict[uuid.UUID, OrderItem]]
+    ]:
+        """The order items of the metered usage by meter, and those of the usage
+        legacy billing left pending by meter and by price."""
+        legacy_usage = (
+            await self._get_legacy_usage(
+                session,
+                subscription,
+                usage,
+                before=period_start,
+                cutoff=legacy_cutoff,
+            )
+            if period_start is not None
+            else {}
+        )
+        items_by_meter = {
+            meter_id: await self._get_reducer_order_items(session, charge)
+            for meter_id, charge in usage.items()
+        }
+        legacy_items_by_meter = {
+            meter_id: await self._get_legacy_order_items(
+                session, usage[meter_id], legacy_units
+            )
+            for meter_id, legacy_units in legacy_usage.items()
+        }
+        return items_by_meter, legacy_items_by_meter
+
+    async def preview_order_items(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        subscription: Subscription,
+        *,
+        cutoff: datetime,
+        period_start: datetime | None,
+        include_static: bool = True,
+        include_metered: bool = True,
+        exclude_entry_ids: Collection[uuid.UUID] = (),
+    ) -> tuple[list[OrderItem], set[uuid.UUID]]:
+        """The items `create_order_items_from_pending` (or, without static items,
+        `create_metered_order_items_from_pending`) would build for an order
+        billing the period from `period_start` to `cutoff`, without locking,
+        sealing, marking or linking anything. Also returns the pending billing
+        entries the items bill, so a later preview doesn't bill them again."""
+        static_items: list[OrderItem] = []
+        entry_ids: set[uuid.UUID] = set()
+        if include_static:
+            async for (
+                line_item,
+                entry_id,
+            ) in self.compute_pending_subscription_line_items(
+                session, subscription, cutoff=cutoff
+            ):
+                if entry_id in exclude_entry_ids:
+                    continue
+                static_items.append(self._get_static_order_item(line_item))
+                entry_ids.add(entry_id)
+
+        metered_items: list[OrderItem] = []
+        if include_metered and await billing_interval_service.get_meter_ids(
+            session, subscription
+        ):
+            usage = await billing_interval_service.get_pending_usage(
+                session,
+                redis,
+                subscription,
+                period_start=period_start,
+                cutoff=cutoff,
+            )
+            items_by_meter, legacy_items_by_meter = await self._get_metered_order_items(
+                session,
+                subscription,
+                usage,
+                period_start=period_start,
+                legacy_cutoff=utc_now(),
+            )
+            metered_items = _flatten_metered_items(
+                items_by_meter, legacy_items_by_meter
+            )
+
+        return [*static_items, *metered_items], entry_ids
 
     async def _get_legacy_usage(
         self,

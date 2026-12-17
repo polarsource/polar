@@ -25,7 +25,7 @@ from polar.custom_field.data import (
 )
 from polar.customer.schemas.customer import CustomerBase, CustomerID, ExternalCustomerID
 from polar.discount.schemas import DiscountMinimal
-from polar.enums import TaxBehavior
+from polar.enums import SubscriptionProrationBehavior, TaxBehavior
 from polar.exceptions import ResourceNotFound
 from polar.kit.address import Address, AddressInput
 from polar.kit.catalog_reference import CatalogReference
@@ -42,6 +42,8 @@ from polar.kit.schemas import (
     empty_str_to_none,
 )
 from polar.kit.versioning import Omissible, QuerySchema, Version
+from polar.models import Order as OrderModel
+from polar.models import OrderItem
 from polar.models.order import (
     OrderBillingReason,
     OrderBillingReasonInternal,
@@ -55,7 +57,11 @@ from polar.product.schemas import (
     ProductPrice,
     ProductVersionOutputMixin,
 )
-from polar.subscription.schemas import SubscriptionBase, SubscriptionID
+from polar.subscription.schemas import (
+    SubscriptionBase,
+    SubscriptionID,
+    SubscriptionPreviewChange,
+)
 from polar.tax.tax_id import TaxID
 from polar.version import V2026_10, V2027_01
 
@@ -334,6 +340,157 @@ class Order(CustomFieldDataOutputMixin, MetadataOutputMixin, OrderBase):
     items: list[OrderItemSchema] = Field(description="Line items composing the order.")
     description: str = Field(
         description="A summary description of the order.", examples=["Pro Plan"]
+    )
+
+
+class OrderPreviewItem(Schema):
+    """A line item of an order preview."""
+
+    label: str = Field(
+        description="Description of the line item charge.", examples=["Pro Plan"]
+    )
+    amount: int = Field(
+        description="Amount in cents, before discounts and taxes.", examples=[10000]
+    )
+    tax_amount: int = Field(description="Sales tax amount in cents.", examples=[0])
+    proration: bool = Field(
+        description="Whether this charge is due to a proration.", examples=[False]
+    )
+    product_price_id: UUID4 | None = Field(description="Associated price ID, if any.")
+    start_timestamp: datetime | None = Field(
+        description="Start of the period covered by this line item, if any."
+    )
+    end_timestamp: datetime | None = Field(
+        description="End of the period covered by this line item, if any."
+    )
+
+    @classmethod
+    def from_order_item(cls, item: OrderItem) -> Self:
+        price = item.product_price
+        return cls(
+            label=item.label,
+            amount=item.amount,
+            tax_amount=item.tax_amount,
+            proration=item.proration,
+            product_price_id=price.id if price is not None else None,
+            start_timestamp=item.start_timestamp,
+            end_timestamp=item.end_timestamp,
+        )
+
+
+class OrderPreview(Schema):
+    """An order that would be created, without being saved."""
+
+    billing_reason: OrderBillingReasonInternal
+    billed_at: datetime = Field(description="When the order would be created.")
+    currency: str = Field(examples=["usd"])
+    subtotal_amount: int = Field(
+        description="Amount in cents, before discounts and taxes.", examples=[10000]
+    )
+    discount_amount: int = Field(
+        description="Discount amount in cents.", examples=[1000]
+    )
+    net_amount: int = Field(
+        description="Amount in cents, after discounts but before taxes.",
+        examples=[9000],
+    )
+    tax_amount: int = Field(description="Sales tax amount in cents.", examples=[720])
+    total_amount: int = Field(
+        description="Amount in cents, after discounts and taxes.", examples=[9720]
+    )
+    applied_balance_amount: int = Field(
+        description=(
+            "Customer's balance amount applied to this order. "
+            "Can increase the total amount paid, if the customer has a negative "
+            "balance, or decrease it, if the customer has a positive balance. "
+            "Amount in cents."
+        ),
+        examples=[0],
+    )
+    due_amount: int = Field(
+        description="Amount in cents that would be due for this order.", examples=[0]
+    )
+    customer_id: UUID4
+    subscription_id: UUID4
+    product_id: UUID4 | None
+    discount_id: UUID4 | None
+    items: list[OrderPreviewItem] = Field(description="Line items composing the order.")
+
+    @field_serializer("billing_reason")
+    def serialize_billing_reason(
+        self, value: OrderBillingReasonInternal
+    ) -> OrderBillingReason:
+        return OrderBillingReasonInternal.to_public(value)
+
+    @classmethod
+    def from_order(cls, order: OrderModel, *, billed_at: datetime) -> Self:
+        """Read an unsaved subscription order, whose foreign keys aren't set."""
+        assert order.subscription is not None
+        return cls(
+            billing_reason=order.billing_reason,
+            billed_at=billed_at,
+            currency=order.currency,
+            subtotal_amount=order.subtotal_amount,
+            discount_amount=order.discount_amount,
+            net_amount=order.net_amount,
+            tax_amount=order.tax_amount,
+            total_amount=order.total_amount,
+            applied_balance_amount=order.applied_balance_amount,
+            due_amount=order.due_amount,
+            customer_id=order.customer.id,
+            subscription_id=order.subscription.id,
+            product_id=order.product.id if order.product is not None else None,
+            discount_id=order.discount.id if order.discount is not None else None,
+            items=[OrderPreviewItem.from_order_item(item) for item in order.items],
+        )
+
+
+IMMEDIATE_ORDER_DESCRIPTION = (
+    "The order billed right away: the invoice of a change billed now, "
+    "the first charge of a trial ended by a change, or the usage billed when "
+    "revoking. Its totals are those of the real order, so they're negative "
+    "when the change credits the customer. `null` if nothing is billed now."
+)
+UPCOMING_ORDERS_DESCRIPTION = (
+    "The next scheduled orders, sorted by billing date, on the subscription "
+    "as it would be after the change: the usage settled at the end of the meter "
+    "cycle, and the renewal. Usage keeps accruing until then, so their metered "
+    "items only reflect the usage so far."
+)
+PRORATION_BEHAVIOR_DESCRIPTION = (
+    "How the change would be billed, resolved from the requested or organization "
+    "setting. `null` if there's no product, seats or units change."
+)
+
+
+class OrderPreviewResponse(Schema):
+    """Preview of the orders a subscription would bill, with an optional change."""
+
+    immediate_order: OrderPreview | None = Field(
+        description=IMMEDIATE_ORDER_DESCRIPTION
+    )
+    upcoming_orders: list[OrderPreview] = Field(description=UPCOMING_ORDERS_DESCRIPTION)
+    voided_orders: list[Order] = Field(
+        description=(
+            "Pending orders the change would void and stop collecting. "
+            "Only set when revoking."
+        )
+    )
+    proration_behavior: SubscriptionProrationBehavior | None = Field(
+        description=PRORATION_BEHAVIOR_DESCRIPTION
+    )
+
+
+class OrderPreviewRequest(Schema):
+    """Schema to preview the orders a subscription would bill."""
+
+    subscription_id: UUID4 = Field(description="ID of the subscription to preview.")
+    change: SubscriptionPreviewChange | None = Field(
+        None,
+        description=(
+            "A change to preview, without applying it. "
+            "If not set, previews the upcoming orders."
+        ),
     )
 
 

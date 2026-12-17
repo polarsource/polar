@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
 import pytest
@@ -8,20 +8,25 @@ from pytest_mock import MockerFixture
 
 from polar.auth.models import AuthSubject
 from polar.auth.scope import Scope
-from polar.enums import TaxBehavior
+from polar.enums import SubscriptionRecurringInterval, TaxBehavior
+from polar.kit.utils import utc_now
 from polar.models import Customer, Order, Organization, Product, User, UserOrganization
 from polar.models.discount import DiscountDuration, DiscountType
 from polar.models.order import OrderStatus
+from polar.models.subscription import SubscriptionStatus
 from polar.order.service import PaymentFailed, PaymentFailedReason
 from polar.tax.tax_id import TaxIDFormat
 from polar.version import V2026_10, V2027_01
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
+    create_active_subscription,
     create_discount,
     create_order,
     create_product,
     create_product_unit_based,
+    create_subscription,
+    create_subscription_with_units,
 )
 
 
@@ -1351,3 +1356,315 @@ class TestFinalizeOrderEndpoint:
         )
         response = await client.post(f"/v1/orders/{order.id}/finalize", json={})
         assert response.status_code == 402
+
+
+@pytest.mark.anyio
+class TestPreview:
+    async def test_anonymous(self, client: AsyncClient) -> None:
+        response = await client.post(
+            "/v1/orders/preview", json={"subscription_id": str(uuid.uuid4())}
+        )
+
+        assert response.status_code == 401
+
+    @pytest.mark.auth
+    async def test_other_organization_subscription(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        user_organization: UserOrganization,
+        product_organization_second: Product,
+        customer_organization_second: Customer,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture,
+            product=product_organization_second,
+            customer=customer_organization_second,
+        )
+
+        response = await client.post(
+            "/v1/orders/preview", json={"subscription_id": str(subscription.id)}
+        )
+
+        assert response.status_code == 404
+
+    @pytest.mark.auth(
+        AuthSubjectFixture(subject="user"),
+        AuthSubjectFixture(subject="organization"),
+        AuthSubjectFixture(scopes={Scope.subscriptions_read}),
+    )
+    async def test_upcoming_orders(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        user_organization: UserOrganization,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+
+        response = await client.post(
+            "/v1/orders/preview", json={"subscription_id": str(subscription.id)}
+        )
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["immediate_order"] is None
+        assert json["voided_orders"] == []
+        assert json["proration_behavior"] is None
+        [renewal] = json["upcoming_orders"]
+        assert renewal["billing_reason"] == "subscription_cycle"
+        assert renewal["subscription_id"] == str(subscription.id)
+        assert renewal["customer_id"] == str(customer.id)
+        assert renewal["product_id"] == str(product.id)
+        assert renewal["total_amount"] == 1000
+        [item] = renewal["items"]
+        assert item["product_price_id"] == str(product.prices[0].id)
+        assert item["proration"] is False
+
+    @pytest.mark.auth(AuthSubjectFixture(scopes={Scope.subscriptions_read}))
+    async def test_change_requires_write_scope(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        user_organization: UserOrganization,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+
+        response = await client.post(
+            "/v1/orders/preview",
+            json={"subscription_id": str(subscription.id), "change": {"revoke": True}},
+        )
+
+        assert response.status_code == 403
+
+    @pytest.mark.auth(
+        AuthSubjectFixture(subject="user"),
+        AuthSubjectFixture(subject="organization"),
+        AuthSubjectFixture(scopes={Scope.subscriptions_write}),
+    )
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.parametrize("reference", ["product_id", "external_product_id"])
+    async def test_product_change(
+        self,
+        reference: str,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        user_organization: UserOrganization,
+        organization: Organization,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+        new_product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=product.recurring_interval,
+            prices=[(5000, "usd")],
+            external_id="pro",
+        )
+
+        response = await client.post(
+            "/v1/orders/preview",
+            json={
+                "subscription_id": str(subscription.id),
+                "change": {
+                    reference: str(new_product.id)
+                    if reference == "product_id"
+                    else "pro",
+                    "proration_behavior": "prorate",
+                },
+            },
+        )
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["proration_behavior"] == "prorate"
+        [renewal] = json["upcoming_orders"]
+        assert renewal["product_id"] == str(new_product.id)
+
+    @pytest.mark.auth
+    async def test_seats_change(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        user_organization: UserOrganization,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            prices=[("seat", 1000, "usd")],
+        )
+        subscription = await create_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=SubscriptionStatus.active,
+            current_period_start=utc_now() - timedelta(days=10),
+            seats=2,
+        )
+
+        response = await client.post(
+            "/v1/orders/preview",
+            json={
+                "subscription_id": str(subscription.id),
+                "change": {"seats": 5, "proration_behavior": "invoice"},
+            },
+        )
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["proration_behavior"] == "invoice"
+        assert json["immediate_order"]["billing_reason"] == "subscription_update"
+        [renewal] = json["upcoming_orders"]
+        assert renewal["total_amount"] == 5000
+
+    @pytest.mark.auth
+    async def test_units_change(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        user_organization: UserOrganization,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        product = await create_product_unit_based(
+            save_fixture, organization=organization
+        )
+        subscription = await create_subscription_with_units(
+            save_fixture, product=product, customer=customer, units=3
+        )
+
+        response = await client.post(
+            "/v1/orders/preview",
+            json={
+                "subscription_id": str(subscription.id),
+                "change": {"units": 5, "proration_behavior": "next_period"},
+            },
+        )
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["proration_behavior"] == "next_period"
+        assert json["immediate_order"] is None
+        [renewal] = json["upcoming_orders"]
+        assert renewal["subtotal_amount"] == 5000
+
+    @pytest.mark.auth
+    async def test_units_change_on_non_unit_subscription(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        user_organization: UserOrganization,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+
+        response = await client.post(
+            "/v1/orders/preview",
+            json={"subscription_id": str(subscription.id), "change": {"units": 5}},
+        )
+
+        assert response.status_code == 422
+
+    @pytest.mark.auth
+    async def test_rejects_ambiguous_change(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        user_organization: UserOrganization,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+
+        response = await client.post(
+            "/v1/orders/preview",
+            json={
+                "subscription_id": str(subscription.id),
+                "change": {"product_id": str(product.id), "seats": 5},
+            },
+        )
+
+        assert response.status_code == 422
+
+    @pytest.mark.auth
+    async def test_change_on_canceled_subscription(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        user_organization: UserOrganization,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product, customer=customer, cancel_at_period_end=True
+        )
+
+        response = await client.post(
+            "/v1/orders/preview",
+            json={
+                "subscription_id": str(subscription.id),
+                "change": {"product_id": str(product.id)},
+            },
+        )
+
+        assert response.status_code == 403
+
+    @pytest.mark.auth
+    async def test_revoke(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        user_organization: UserOrganization,
+        organization: Organization,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        organization.subscription_settings = {
+            **organization.subscription_settings,
+            "benefit_revocation_grace_period": 0,
+        }
+        await save_fixture(organization)
+        subscription = await create_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=SubscriptionStatus.past_due,
+            past_due_at=utc_now(),
+        )
+        pending_order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=subscription,
+            status=OrderStatus.pending,
+        )
+
+        response = await client.post(
+            "/v1/orders/preview",
+            json={"subscription_id": str(subscription.id), "change": {"revoke": True}},
+        )
+
+        assert response.status_code == 200
+        json = response.json()
+        [voided_order] = json["voided_orders"]
+        assert voided_order["id"] == str(pending_order.id)
+        assert voided_order["due_amount"] == pending_order.due_amount
+        assert json["immediate_order"] is None

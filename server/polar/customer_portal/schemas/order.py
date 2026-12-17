@@ -3,12 +3,20 @@ from typing import Annotated
 from pydantic import UUID4, AliasChoices, AliasPath, ConfigDict, Field
 from pydantic.json_schema import SkipJsonSchema
 
-from polar.enums import PaymentProcessor
+from polar.enums import PaymentProcessor, SubscriptionProrationBehavior
 from polar.kit.schemas import MultipleQueryFilter, Schema, SetSchemaReference
 from polar.kit.versioning import QuerySchema, Version
 from polar.models.order import OrderStatus
 from polar.models.product import ProductBillingType
-from polar.order.schemas import OrderBase, OrderItemSchema, OrderUpdateBase
+from polar.order.schemas import (
+    IMMEDIATE_ORDER_DESCRIPTION,
+    PRORATION_BEHAVIOR_DESCRIPTION,
+    UPCOMING_ORDERS_DESCRIPTION,
+    OrderBase,
+    OrderItemSchema,
+    OrderPreview,
+    OrderUpdateBase,
+)
 from polar.product.schemas import (
     BenefitPublicList,
     ProductBase,
@@ -21,6 +29,7 @@ from polar.subscription.schemas import SubscriptionBase, SubscriptionID
 from polar.version import V2026_10, V2027_01
 
 from .organization import CustomerOrganization
+from .subscription import CustomerSubscriptionPreviewChange
 
 
 class CustomerOrderProduct(ProductBase):
@@ -89,6 +98,37 @@ class CustomerOrderReceipt(Schema):
 class CustomerOrderCreate(Schema):
     subscription_id: SubscriptionID = Field(
         description="ID of the subscription whose trial ended."
+    )
+
+
+class CustomerOrderPreviewRequest(Schema):
+    """Schema to preview the orders a subscription would bill."""
+
+    subscription_id: UUID4 = Field(description="ID of the subscription to preview.")
+    change: CustomerSubscriptionPreviewChange | None = Field(
+        None,
+        description=(
+            "A change to preview, without applying it. "
+            "If not set, previews the upcoming orders."
+        ),
+    )
+
+
+class CustomerOrderPreviewResponse(Schema):
+    """Preview of the orders a subscription would bill, with an optional change."""
+
+    immediate_order: OrderPreview | None = Field(
+        description=IMMEDIATE_ORDER_DESCRIPTION
+    )
+    upcoming_orders: list[OrderPreview] = Field(description=UPCOMING_ORDERS_DESCRIPTION)
+    voided_orders: list[CustomerOrder] = Field(
+        description=(
+            "Pending orders the change would void and stop collecting. "
+            "Only set when revoking."
+        )
+    )
+    proration_behavior: SubscriptionProrationBehavior | None = Field(
+        description=PRORATION_BEHAVIOR_DESCRIPTION
     )
 
 

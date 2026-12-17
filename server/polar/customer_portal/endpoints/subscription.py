@@ -11,7 +11,9 @@ from polar.models import Subscription
 from polar.openapi import APITag
 from polar.order.service import PaymentFailed
 from polar.postgres import get_db_session
+from polar.redis import Redis, get_redis
 from polar.routing import APIRouter
+from polar.subscription import legacy_preview
 from polar.subscription.schemas import (
     SubscriptionCancelPreview,
     SubscriptionChangePreview,
@@ -124,6 +126,7 @@ async def get_charge_preview(
     id: SubscriptionID,
     auth_subject: auth.CustomerPortalUnionRead,
     session: AsyncSession = Depends(get_db_session),
+    redis: Redis = Depends(get_redis),
 ) -> SubscriptionChargePreview:
     """Get current period usage and cost breakdown for a subscription."""
     subscription = await customer_subscription_service.get_by_id(
@@ -147,7 +150,12 @@ async def get_charge_preview(
     ) and subscription.ended_at:
         raise ResourceNotFound()
 
-    return await subscription_service.calculate_charge_preview(session, subscription)
+    charge_preview = await legacy_preview.to_charge_preview(
+        session, await subscription_service.preview_orders(session, redis, subscription)
+    )
+    if charge_preview is None:
+        raise ResourceNotFound()
+    return charge_preview
 
 
 @router.get(
@@ -161,6 +169,7 @@ async def get_meter_charge_preview(
     id: SubscriptionID,
     auth_subject: auth.CustomerPortalUnionRead,
     session: AsyncSession = Depends(get_db_session),
+    redis: Redis = Depends(get_redis),
 ) -> SubscriptionMeterChargePreview:
     """
     Get a preview of the usage charge settled at the end of the current meter cycle.
@@ -177,8 +186,8 @@ async def get_meter_charge_preview(
     ):
         raise ResourceNotFound()
 
-    return await subscription_service.calculate_meter_charge_preview(
-        session, subscription
+    return legacy_preview.to_meter_charge_preview(
+        await subscription_service.preview_orders(session, redis, subscription)
     )
 
 
@@ -193,6 +202,7 @@ async def get_cancel_preview(
     id: SubscriptionID,
     auth_subject: auth.CustomerPortalUnionRead,
     session: AsyncSession = Depends(get_db_session),
+    redis: Redis = Depends(get_redis),
 ) -> SubscriptionCancelPreview:
     """Preview the effect of cancelling a subscription right now."""
     subscription = await customer_subscription_service.get_by_id(
@@ -202,7 +212,19 @@ async def get_cancel_preview(
     if subscription is None:
         raise ResourceNotFound()
 
-    return await subscription_service.calculate_cancel_preview(session, subscription)
+    if not subscription.can_cancel(True):
+        return SubscriptionCancelPreview(
+            stops_collection=False, outstanding_amount=None
+        )
+    stops_collection = await subscription_service.revoke_stops_collection(
+        session, subscription
+    )
+    return legacy_preview.to_cancel_preview(
+        await subscription_service.preview_revoke_orders(
+            session, redis, subscription, bill_usage=False
+        ),
+        stops_collection=stops_collection,
+    )
 
 
 @router.post(
@@ -226,6 +248,7 @@ async def preview_change(
     change: CustomerSubscriptionChange,
     auth_subject: auth.CustomerPortalUnionBillingWrite,
     session: AsyncSession = Depends(get_db_session),
+    redis: Redis = Depends(get_redis),
 ) -> SubscriptionChangePreview:
     """Preview what a subscription change would cost, without applying it."""
     subscription = await customer_subscription_service.get_by_id(
@@ -235,8 +258,10 @@ async def preview_change(
     if subscription is None:
         raise ResourceNotFound()
 
-    return await customer_subscription_service.preview_change(
-        session, subscription, change=change
+    return legacy_preview.to_change_preview(
+        await customer_subscription_service.preview_orders(
+            session, redis, subscription, change=change
+        )
     )
 
 

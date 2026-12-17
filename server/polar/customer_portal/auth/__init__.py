@@ -118,7 +118,18 @@ CustomerPortalUnionBillingRead = Annotated[
     Depends(_UnionBillingRoleCheckRead(allowed_roles=_union_billing_roles)),
 ]
 
+_union_billing_write = _UnionBillingRoleCheck(allowed_roles=_union_billing_roles)
+
 CustomerPortalUnionBillingWrite = Annotated[
-    AuthSubject[Customer | Member],
-    Depends(_UnionBillingRoleCheck(allowed_roles=_union_billing_roles)),
+    AuthSubject[Customer | Member], Depends(_union_billing_write)
 ]
+
+
+async def require_union_billing_write(
+    auth_subject: AuthSubject[Customer | Member],
+) -> None:
+    """Apply `CustomerPortalUnionBillingWrite` to a subject authenticated by
+    `CustomerPortalUnionRead`, for an endpoint that only writes depending on
+    its input."""
+    await _CustomerPortalUnionWrite(auth_subject)
+    _union_billing_write._check_billing_permission(auth_subject)

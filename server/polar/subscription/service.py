@@ -1,4 +1,5 @@
 import contextlib
+import dataclasses
 import json
 import uuid
 from collections.abc import AsyncGenerator, Collection, Sequence
@@ -83,6 +84,7 @@ from polar.invoice.generator import format_date
 from polar.kit.db.postgres import AsyncReadSession, AsyncSession
 from polar.kit.metadata import MetadataQuery, apply_metadata_clause
 from polar.kit.pagination import PaginationParams
+from polar.kit.repository import Options
 from polar.kit.sorting import Sorting
 from polar.kit.utils import utc_now
 from polar.kit.visibility import Visibility
@@ -96,6 +98,7 @@ from polar.models import (
     Checkout,
     Customer,
     Discount,
+    Event,
     Meter,
     Order,
     OrderItem,
@@ -131,7 +134,9 @@ from polar.notifications.notification import (
 )
 from polar.notifications.service import PartialNotification
 from polar.notifications.service import notifications as notifications_service
+from polar.order.amounts import get_balance_change
 from polar.order.repository import OrderRepository
+from polar.order.schemas import OrderPreview
 from polar.organization.repository import (
     SUBSCRIPTION_CANCELLATION_STATUSES,
     OrganizationRepository,
@@ -150,20 +155,16 @@ from polar.product.repository import ProductRepository
 from polar.product.service import product as product_service
 from polar.redis import Redis
 from polar.trial_redemption.service import trial_redemption as trial_redemption_service
+from polar.wallet.service import wallet as wallet_service
 from polar.webhook.service import webhook as webhook_service
 from polar.worker import enqueue_job, make_bulk_job_delay_calculator
 
 from .repository import SubscriptionRepository, SubscriptionUpdateRepository
 from .schemas import (
     SubscriptionCancel,
-    SubscriptionCancelPreview,
-    SubscriptionChangePreview,
-    SubscriptionChargePreview,
-    SubscriptionChargePreviewProration,
     SubscriptionCreate,
     SubscriptionCreateCustomer,
     SubscriptionCreateExternal,
-    SubscriptionMeterChargePreview,
     SubscriptionPause,
     SubscriptionResume,
     SubscriptionRevoke,
@@ -182,6 +183,26 @@ from .update import (
 )
 
 log: Logger = structlog.get_logger()
+
+
+@dataclasses.dataclass(frozen=True)
+class SubscriptionOrdersPreview:
+    immediate_order: OrderPreview | None
+    upcoming_orders: Sequence[OrderPreview]
+    voided_orders: Sequence[Order]
+    proration_behavior: SubscriptionProrationBehavior | None
+
+
+@dataclasses.dataclass
+class _OrdersPreviewState:
+    """What the orders previewed so far consumed, so the next ones don't bill it
+    again: the wallet balance, the pending billing entries and the usage."""
+
+    redis: Redis
+    customer_balance: int
+    billed_entry_ids: set[uuid.UUID] = dataclasses.field(default_factory=set)
+    usage_settled: bool = False
+
 
 SUBSCRIPTION_CANCELLATION_BATCH_SIZE = 50
 """Max subscriptions cancelled per ``cancel_for_organization`` job, so a large
@@ -1400,9 +1421,7 @@ class SubscriptionService:
 
         cycle_at = subscription.current_period_end
         # With a meter cycle, the renewal only bills the usage since its last settlement.
-        usage_period_start = (
-            subscription.current_meter_period_start or subscription.current_period_start
-        )
+        usage_period_start = self._get_usage_period_start(subscription)
         revoke = subscription.cancel_at_period_end
 
         # Subscription is due to pause: it enters the paused state at the end of
@@ -1443,30 +1462,13 @@ class SubscriptionService:
             pending_update_resets_cycle = False
             if pending_update is not None:
                 previous_meters = await self._get_meters(session, subscription)
-                pending_update.subscription = subscription
-                if pending_update.product_id is not None:
-                    product_repository = ProductRepository.from_session(session)
-                    pending_update.product = await product_repository.get_by_id(
-                        pending_update.product_id,
-                        options=product_repository.get_eager_options(),
-                    )
-                else:
-                    pending_update.product = None
-                if pending_update.discount_id is not None:
-                    discount_repository = DiscountRepository.from_session(session)
-                    pending_update.discount = await discount_repository.get_by_id(
-                        pending_update.discount_id
-                    )
-                else:
-                    pending_update.discount = None
+                await self._load_pending_update(session, subscription, pending_update)
                 subscription_update_repository = (
                     SubscriptionUpdateRepository.from_session(session)
                 )
                 # Check before apply_update() changes subscription.product
-                pending_update_resets_cycle = (
-                    pending_update.is_interval_changed()
-                    or pending_update.proration_behavior
-                    == SubscriptionProrationBehavior.reset
+                pending_update_resets_cycle = self._pending_update_resets_cycle(
+                    pending_update
                 )
                 try:
                     pending_update.apply_update()
@@ -1497,16 +1499,9 @@ class SubscriptionService:
                 subscription.pending_update = None
 
             if update_cycle_dates and not pending_update_resets_cycle:
-                current_period_end = subscription.current_period_end
-                subscription.current_period_start = current_period_end
-                if previous_status == SubscriptionStatus.trialing:
-                    subscription.anchor_day = current_period_end.day
-                subscription.current_period_end = (
-                    subscription.recurring_interval.get_next_period(
-                        current_period_end,
-                        subscription.anchor_day,
-                        subscription.recurring_interval_count,
-                    )
+                self._advance_period(
+                    subscription,
+                    was_trialing=previous_status == SubscriptionStatus.trialing,
                 )
 
             self._clear_expired_discount(subscription)
@@ -1583,12 +1578,9 @@ class SubscriptionService:
                 subscription=subscription,
             )
 
-        if revoke:
-            billing_reason = OrderBillingReasonInternal.subscription_cancel
-        elif previous_status == SubscriptionStatus.trialing:
-            billing_reason = OrderBillingReasonInternal.subscription_cycle_after_trial
-        else:
-            billing_reason = OrderBillingReasonInternal.subscription_cycle
+        billing_reason = self._get_cycle_billing_reason(
+            revoke=revoke, was_trialing=previous_status == SubscriptionStatus.trialing
+        )
 
         if payment_mode == PaymentMode.sync:
             await self._create_subscription_update_order(
@@ -1716,22 +1708,36 @@ class SubscriptionService:
         order: Order | None = None,
     ) -> None:
         event = await event_service.create_event(
-            session,
-            build_system_event(
-                SystemEvent.subscription_cycled,
-                customer=subscription.customer,
-                organization=subscription.organization,
-                metadata=SubscriptionCycledMetadata(
-                    subscription_id=str(subscription.id),
-                    product_id=str(subscription.product_id),
-                    amount=subscription.amount,
-                    currency=subscription.currency,
-                    recurring_interval=subscription.recurring_interval.value,
-                    recurring_interval_count=subscription.recurring_interval_count,
-                ),
-            ),
+            session, self._build_cycle_event(subscription)
         )
         billing_entry_repository = BillingEntryRepository.from_session(session)
+        for entry in self._build_cycle_billing_entries(
+            subscription, event, order=order
+        ):
+            await billing_entry_repository.create(entry)
+
+    def _build_cycle_event(self, subscription: Subscription) -> Event:
+        return build_system_event(
+            SystemEvent.subscription_cycled,
+            customer=subscription.customer,
+            organization=subscription.organization,
+            metadata=SubscriptionCycledMetadata(
+                subscription_id=str(subscription.id),
+                product_id=str(subscription.product_id),
+                amount=subscription.amount,
+                currency=subscription.currency,
+                recurring_interval=subscription.recurring_interval.value,
+                recurring_interval_count=subscription.recurring_interval_count,
+            ),
+        )
+
+    def _build_cycle_billing_entries(
+        self,
+        subscription: Subscription,
+        event: Event,
+        *,
+        order: Order | None = None,
+    ) -> Sequence[BillingEntry]:
         prices: list[tuple[ProductPrice, int, OrderItem | None]]
         if order is None:
             prices = [
@@ -1761,13 +1767,14 @@ class SubscriptionService:
                 else [0] * len(prices)
             )
 
+        entries: list[BillingEntry] = []
         for (product_price, amount, order_item), discount_amount in zip(
             prices, discounts, strict=True
         ):
             if order_item is not None:
                 order_item.start_timestamp = subscription.current_period_start
                 order_item.end_timestamp = subscription.current_period_end
-            await billing_entry_repository.create(
+            entries.append(
                 BillingEntry(
                     start_timestamp=subscription.current_period_start,
                     end_timestamp=subscription.current_period_end,
@@ -1784,6 +1791,7 @@ class SubscriptionService:
                     order_item=order_item,
                 )
             )
+        return entries
 
     async def _get_meters(
         self, session: AsyncSession, subscription: Subscription
@@ -2095,10 +2103,7 @@ class SubscriptionService:
             cutoff.isoformat(),
             [spp.product_price_id for spp in subscription.subscription_product_prices],
             subscription.product_id,
-            period_start=(
-                subscription.current_meter_period_start
-                or subscription.current_period_start
-            ).isoformat(),
+            period_start=self._get_usage_period_start(subscription).isoformat(),
         )
 
     def check_meter_cycle_lag(self, subscription: Subscription) -> None:
@@ -2672,17 +2677,7 @@ class SubscriptionService:
 
         # Add event for the subscription plan change
         event = await event_service.create_event(
-            session,
-            build_system_event(
-                SystemEvent.subscription_product_updated,
-                customer=subscription.customer,
-                organization=subscription.organization,
-                metadata={
-                    "subscription_id": str(subscription.id),
-                    "old_product_id": str(previous_product.id),
-                    "new_product_id": str(product.id),
-                },
-            ),
+            session, self._build_product_updated_event(subscription, product)
         )
 
         organization_repository = OrganizationRepository.from_session(session)
@@ -2741,9 +2736,8 @@ class SubscriptionService:
 
                 # Settle the old product's overage before the switch: its metered
                 # prices and meters disappear once apply_update() runs.
-                if (
-                    not was_trialing
-                    and subscription.current_meter_period_end is not None
+                if self._settles_usage_on_product_change(
+                    subscription, was_trialing=was_trialing
                 ):
                     self._enqueue_meter_cycle_order(
                         subscription, subscription_update.applies_at
@@ -2754,23 +2748,10 @@ class SubscriptionService:
                 )
                 ctx.set_previous_product(previous_product)
                 await subscription_update_repository.create(subscription_update)
-                subscription = subscription_update.apply_update()
-                if was_trialing:
-                    if ends_trial:
-                        # End the trial immediately - cycle() below will transition
-                        # to active and bill the customer for the new period.
-                        subscription.trial_end = subscription.current_period_end = (
-                            subscription_update.applies_at
-                        )
-                    else:
-                        assert new_trial_end is not None
-                        subscription.trial_end = new_trial_end
-                        subscription.current_period_end = new_trial_end
-                # Re-arm the meter clock from the new product's cadence (cleared if
-                # it has none) so it isn't left on a stale boundary. None in a trial.
-                subscription.initialize_meter_period(
-                    None if was_trialing else subscription.current_period_start,
-                    containing=utc_now(),
+                subscription = self._apply_product_update(
+                    subscription_update,
+                    was_trialing=was_trialing,
+                    new_trial_end=new_trial_end,
                 )
                 session.add(subscription)
                 await session.flush()
@@ -2781,10 +2762,10 @@ class SubscriptionService:
                     ctx.record_billing_state(
                         effective_at=subscription_update.applies_at
                     )
-                    if (
-                        effective_proration_behavior.is_immediate()
-                        and not was_trialing
-                        and billing_entries
+                    if self._invoices_change_now(
+                        effective_proration_behavior,
+                        trialing=was_trialing,
+                        billing_entries=billing_entries,
                     ):
                         ctx.set_billing_effect("invoice")
 
@@ -3139,17 +3120,9 @@ class SubscriptionService:
         )
 
         if old_seats == seats:
-            # Re-asserting the current seat count cancels a pending seat
-            # change. Drop the row if nothing else is scheduled on it.
-            pending = subscription.pending_update
-            if pending is not None and pending.seats is not None:
-                if pending.product_id is None:
-                    await subscription_update_repository.soft_delete(pending)
-                    subscription.pending_update = None
-                else:
-                    pending.seats = None
-                    await subscription_update_repository.update(pending)
-            else:
+            if not await self._cancel_pending_count_change(
+                session, subscription, "seats"
+            ):
                 # Nothing changed: re-asserting the current seat count with no
                 # pending seat change to cancel is a true no-op, so don't emit
                 # a `subscription.updated` webhook.
@@ -3158,16 +3131,8 @@ class SubscriptionService:
 
         event = await event_service.create_event(
             session,
-            build_system_event(
-                SystemEvent.subscription_seats_updated,
-                customer=subscription.customer,
-                organization=subscription.organization,
-                metadata={
-                    "subscription_id": str(subscription.id),
-                    "old_seats": old_seats,
-                    "new_seats": seats,
-                    "proration_behavior": proration_behavior.value,
-                },
+            self._build_count_updated_event(
+                subscription, "seats", seats, proration_behavior
             ),
         )
 
@@ -3180,21 +3145,7 @@ class SubscriptionService:
                 subscription_update
             )
         else:
-            existing_pending = subscription.pending_update
-            if existing_pending is not None and existing_pending.product_id is not None:
-                # Preserve the scheduled product change. `apply_update`
-                # will read the updated `subscription.seats` at cycle
-                # time, so the new count applies to the new product.
-                # The pending row's own seats field is cleared; otherwise
-                # the cycle would reset the live count to that value.
-                if existing_pending.seats is not None:
-                    existing_pending.seats = None
-                    await subscription_update_repository.update(existing_pending)
-            else:
-                await subscription_update_repository.soft_delete_unapplied_by_subscription_id(
-                    subscription.id
-                )
-                subscription.pending_update = None
+            await self._discard_pending_count_change(session, subscription, "seats")
 
             # Skip proration for trialing subscriptions - no billing during trial
             if not subscription.trialing:
@@ -3215,10 +3166,10 @@ class SubscriptionService:
                 new_amount=subscription.amount,
             )
 
-            if (
-                proration_behavior.is_immediate()
-                and not subscription.trialing
-                and billing_entries
+            if self._invoices_change_now(
+                proration_behavior,
+                trialing=subscription.trialing,
+                billing_entries=billing_entries,
             ):
                 # Invoice and attempt to pay immediately
                 ctx.set_billing_effect("invoice")
@@ -3261,17 +3212,9 @@ class SubscriptionService:
         )
 
         if old_units == units:
-            # Re-asserting the current unit count cancels a pending unit
-            # change. Drop the row if nothing else is scheduled on it.
-            pending = subscription.pending_update
-            if pending is not None and pending.units is not None:
-                if pending.product_id is None:
-                    await subscription_update_repository.soft_delete(pending)
-                    subscription.pending_update = None
-                else:
-                    pending.units = None
-                    await subscription_update_repository.update(pending)
-            else:
+            if not await self._cancel_pending_count_change(
+                session, subscription, "units"
+            ):
                 # Nothing changed: re-asserting the current unit count with no
                 # pending unit change to cancel is a true no-op, so don't emit
                 # a `subscription.updated` webhook.
@@ -3280,16 +3223,8 @@ class SubscriptionService:
 
         event = await event_service.create_event(
             session,
-            build_system_event(
-                SystemEvent.subscription_units_updated,
-                customer=subscription.customer,
-                organization=subscription.organization,
-                metadata={
-                    "subscription_id": str(subscription.id),
-                    "old_units": old_units,
-                    "new_units": units,
-                    "proration_behavior": proration_behavior.value,
-                },
+            self._build_count_updated_event(
+                subscription, "units", units, proration_behavior
             ),
         )
 
@@ -3302,21 +3237,7 @@ class SubscriptionService:
                 subscription_update
             )
         else:
-            existing_pending = subscription.pending_update
-            if existing_pending is not None and existing_pending.product_id is not None:
-                # Preserve the scheduled product change. `apply_update`
-                # will read the updated `subscription.units` at cycle
-                # time, so the new count applies to the new product.
-                # The pending row's own units field is cleared; otherwise
-                # the cycle would reset the live count to that value.
-                if existing_pending.units is not None:
-                    existing_pending.units = None
-                    await subscription_update_repository.update(existing_pending)
-            else:
-                await subscription_update_repository.soft_delete_unapplied_by_subscription_id(
-                    subscription.id
-                )
-                subscription.pending_update = None
+            await self._discard_pending_count_change(session, subscription, "units")
 
             # Skip proration for trialing subscriptions - no billing during trial
             if not subscription.trialing:
@@ -3337,10 +3258,10 @@ class SubscriptionService:
                 new_amount=subscription.amount,
             )
 
-            if (
-                proration_behavior.is_immediate()
-                and not subscription.trialing
-                and billing_entries
+            if self._invoices_change_now(
+                proration_behavior,
+                trialing=subscription.trialing,
+                billing_entries=billing_entries,
             ):
                 # Invoice and attempt to pay immediately
                 ctx.set_billing_effect("invoice")
@@ -3642,14 +3563,7 @@ class SubscriptionService:
         *,
         order: Order | None = None,
     ) -> Subscription:
-        subscription.current_period_start = now
-        subscription.anchor_day = now.day
-        subscription.current_period_end = (
-            subscription.recurring_interval.get_next_period(
-                now, subscription.anchor_day, subscription.recurring_interval_count
-            )
-        )
-        subscription.initialize_meter_period(now)
+        self._start_period_at(subscription, now)
 
         # A change scheduled before the subscription stopped snapshots the old
         # period, which this fresh one supersedes.
@@ -3789,7 +3703,7 @@ class SubscriptionService:
             subscription.customer_cancellation_comment = customer_comment
 
         if immediately:
-            if bill_usage and subscription.status == SubscriptionStatus.active:
+            if self._revoke_bills_usage(subscription, bill_usage=bill_usage):
                 self._enqueue_meter_cycle_order(subscription, now)
             # Trial usage is never billed: drop it when an ended trial is closed.
             if subscription.status == SubscriptionStatus.trial_ended:
@@ -3818,7 +3732,7 @@ class SubscriptionService:
         session.add(subscription)
         return subscription
 
-    async def _revoke_stops_collection(
+    async def revoke_stops_collection(
         self, session: AsyncSession, subscription: Subscription
     ) -> bool:
         """Whether revoking this subscription would stop collecting its pending order.
@@ -3862,127 +3776,6 @@ class SubscriptionService:
 
         return subscription
 
-    async def calculate_charge_preview(
-        self, session: AsyncSession, subscription: Subscription
-    ) -> SubscriptionChargePreview:
-        """
-        Calculate a preview of the next charge for a subscription.
-
-        Args:
-            session: Database session
-            subscription: The subscription to calculate the preview for
-
-        Returns:
-            SubscriptionChargePreview with breakdown of charges
-        """
-        nested = await session.begin_nested()
-        try:
-            return await self._compute_charge_preview(session, subscription)
-        finally:
-            await nested.rollback()
-
-    async def _compute_charge_preview(
-        self, session: AsyncSession, subscription: Subscription
-    ) -> SubscriptionChargePreview:
-        next_period_start = subscription.current_period_end
-        # Usage of the current meter cycle is settled before any pending update
-        # applies, on its own order ahead of this invoice.
-        usage_billed_on_meter_cycle = self.bills_usage_on_meter_cycle(subscription)
-        # The renewal order bills the current product's usage; summed before the
-        # pending update replaces its prices and drops its meters.
-        metered_amount = (
-            0
-            if usage_billed_on_meter_cycle
-            else sum(meter.amount for meter in subscription.meters)
-        )
-
-        # Apply any pending subscription update (product change, seats change)
-        pending_update = subscription.pending_update
-        if pending_update is not None:
-            pending_update.subscription = subscription
-            if pending_update.product_id is not None:
-                product_repository = ProductRepository.from_session(session)
-                pending_update.product = await product_repository.get_by_id(
-                    pending_update.product_id,
-                    options=product_repository.get_eager_options(),
-                )
-            else:
-                pending_update.product = None
-            if pending_update.discount_id is not None:
-                discount_repository = DiscountRepository.from_session(session)
-                pending_update.discount = await discount_repository.get_by_id(
-                    pending_update.discount_id
-                )
-            else:
-                pending_update.discount = None
-            try:
-                pending_update.apply_update()
-            except NoPricesForCurrencies:
-                log.warning(
-                    "Skipping scheduled subscription update in charge preview: "
-                    "target product has no price for the subscription currency",
-                    subscription_id=subscription.id,
-                    subscription_update_id=pending_update.id,
-                    product_id=pending_update.product_id,
-                    currency=subscription.currency,
-                )
-
-        # If subscription is set to cancel at period end, there's no base charge
-        # Only metered charges accumulated during the period will be billed
-        if subscription.cancel_at_period_end or subscription.ends_at:
-            base_price = 0
-        else:
-            base_price = sum(p.amount for p in subscription.subscription_product_prices)
-
-        items = [
-            OrderItem(
-                label="Subscription",
-                amount=base_price,
-                net_amount=base_price,
-                tax_amount=0,
-                proration=False,
-            ),
-            OrderItem(
-                label="Metered usage",
-                amount=metered_amount,
-                net_amount=metered_amount,
-                tax_amount=0,
-                proration=False,
-            ),
-        ]
-
-        # Pending mid-period prorations (seat/product changes) already exist as
-        # billing entries; surface them so the preview matches the next invoice.
-        (
-            prorations,
-            proration_items,
-            proration_amount,
-        ) = await self._collect_pending_prorations(session, subscription)
-        items.extend(proration_items)
-
-        applicable_discount = None
-        # Ensure the discount has not expired yet for the next charge
-        if subscription.discount is not None:
-            # If discount hasn't been applied yet, it will be applied at the next cycle
-            discount_applied_at = subscription.discount_applied_at or next_period_start
-            if not subscription.discount.is_repetition_expired(
-                discount_applied_at,
-                next_period_start,
-            ):
-                applicable_discount = subscription.discount
-
-        return await self._build_preview(
-            session,
-            subscription,
-            items,
-            billing_reason=OrderBillingReasonInternal.subscription_cycle,
-            discount=applicable_discount,
-            base_amount=base_price,
-            metered_amount=metered_amount,
-            prorations=prorations,
-            proration_amount=proration_amount,
-        )
-
     def bills_usage_on_meter_cycle(self, subscription: Subscription) -> bool:
         """Whether the current usage is settled at the end of the meter cycle,
         on its own order, before the next subscription invoice.
@@ -3997,265 +3790,6 @@ class SubscriptionService:
             and meter_period_end is not None
             and meter_period_end < subscription.current_period_end
             and len(subscription.meters) > 0
-        )
-
-    async def calculate_meter_charge_preview(
-        self, session: AsyncSession, subscription: Subscription
-    ) -> SubscriptionMeterChargePreview:
-        """
-        Calculate a preview of the usage charge settled at the end of the current
-        meter cycle. Only valid when ``bills_usage_on_meter_cycle`` holds.
-        """
-        meter_period_end = subscription.current_meter_period_end
-        assert meter_period_end is not None
-
-        discount = subscription.discount
-        if discount is not None and discount.is_repetition_expired(
-            subscription.discount_applied_at or subscription.current_period_start,
-            meter_period_end,
-        ):
-            discount = None
-
-        metered_amount = sum(meter.amount for meter in subscription.meters)
-        items = [
-            OrderItem(
-                label="Metered usage",
-                amount=metered_amount,
-                net_amount=metered_amount,
-                tax_amount=0,
-                proration=False,
-            )
-        ]
-
-        nested = await session.begin_nested()
-        try:
-            order = await self._build_preview_order(
-                session,
-                subscription,
-                items,
-                billing_reason=OrderBillingReasonInternal.subscription_meter_cycle,
-                discount=discount,
-            )
-        finally:
-            await nested.rollback()
-
-        return SubscriptionMeterChargePreview(
-            metered_amount=metered_amount,
-            subtotal_amount=order.subtotal_amount,
-            discount_amount=order.discount_amount,
-            net_amount=order.net_amount,
-            tax_amount=order.tax_amount,
-            total_amount=order.total_amount,
-        )
-
-    async def calculate_cancel_preview(
-        self, session: AsyncSession, subscription: Subscription
-    ) -> SubscriptionCancelPreview:
-        stops_collection = await self._revoke_stops_collection(session, subscription)
-
-        outstanding_amount: int | None = None
-        if stops_collection:
-            order_repository = OrderRepository.from_session(session)
-            pending_orders = await order_repository.get_pending_orders_for_subscription(
-                subscription.id
-            )
-            if pending_orders:
-                outstanding_amount = sum(order.due_amount for order in pending_orders)
-
-        return SubscriptionCancelPreview(
-            stops_collection=stops_collection,
-            outstanding_amount=outstanding_amount,
-        )
-
-    async def calculate_change_preview(
-        self,
-        session: AsyncSession,
-        subscription: Subscription,
-        *,
-        product_id: uuid.UUID | None = None,
-        seats: int | None = None,
-        units: int | None = None,
-        proration_behavior: ProrationBehaviorSetting | None = None,
-        discount: uuid.UUID | Literal["unset"] | None = None,
-        allowed_visibilities: frozenset[Visibility] = frozenset(Visibility),
-    ) -> SubscriptionChangePreview:
-        # The change is applied inside a savepoint: the preview prices the rows the
-        # invoice would bill.
-        nested = await session.begin_nested()
-        try:
-            return await self._compute_change_preview(
-                session,
-                subscription,
-                product_id=product_id,
-                seats=seats,
-                units=units,
-                proration_behavior=proration_behavior,
-                discount=discount,
-                allowed_visibilities=allowed_visibilities,
-            )
-        finally:
-            await nested.rollback()
-
-    async def _compute_change_preview(
-        self,
-        session: AsyncSession,
-        subscription: Subscription,
-        *,
-        product_id: uuid.UUID | None,
-        seats: int | None,
-        units: int | None,
-        proration_behavior: ProrationBehaviorSetting | None,
-        discount: uuid.UUID | Literal["unset"] | None,
-        allowed_visibilities: frozenset[Visibility],
-    ) -> SubscriptionChangePreview:
-        provided = [product_id is not None, seats is not None, units is not None]
-        assert sum(provided) == 1, "exactly one change per preview"
-        assert discount is None or product_id is not None, (
-            "a discount is only previewed with a product change"
-        )
-
-        organization_repository = OrganizationRepository.from_session(session)
-        organization = await organization_repository.get_by_id(
-            subscription.product.organization_id
-        )
-        assert organization is not None
-
-        product: Product | None = None
-        currency_prices: PriceSet | None = None
-        if product_id is not None:
-            product, currency_prices = await self.validate_product_change(
-                session,
-                subscription,
-                product_id=product_id,
-                allowed_visibilities=allowed_visibilities,
-            )
-
-        new_discount: Discount | Literal["unset"] | None = None
-        if discount == "unset":
-            new_discount = "unset"
-        elif discount is not None:
-            assert product is not None
-            new_discount = await self._get_applicable_discount(
-                session, subscription, discount_id=discount, product=product
-            )
-
-        proration_behavior = resolve_proration_behavior(
-            subscription,
-            proration_behavior or organization.proration_behavior,
-            product=product,
-            seats=seats,
-            units=units,
-        )
-
-        if product is not None and currency_prices is not None:
-            self._promote_seats_for_seat_transition(
-                subscription, currency_prices, proration_behavior, product.id
-            )
-            self._promote_units_for_unit_transition(
-                subscription, currency_prices, proration_behavior, product.id
-            )
-            event = build_system_event(
-                SystemEvent.subscription_product_updated,
-                customer=subscription.customer,
-                organization=subscription.organization,
-                metadata={
-                    "subscription_id": str(subscription.id),
-                    "old_product_id": str(subscription.product.id),
-                    "new_product_id": str(product.id),
-                },
-            )
-        elif seats is not None:
-            await self.validate_seats_change(session, subscription, seats=seats)
-            event = build_system_event(
-                SystemEvent.subscription_seats_updated,
-                customer=subscription.customer,
-                organization=subscription.organization,
-                metadata={
-                    "subscription_id": str(subscription.id),
-                    "old_seats": subscription.seats or 1,
-                    "new_seats": seats,
-                    "proration_behavior": proration_behavior.value,
-                },
-            )
-        else:
-            assert units is not None
-            await self.validate_units_change(session, subscription, units=units)
-            event = build_system_event(
-                SystemEvent.subscription_units_updated,
-                customer=subscription.customer,
-                organization=subscription.organization,
-                metadata={
-                    "subscription_id": str(subscription.id),
-                    "old_units": subscription.units or 1,
-                    "new_units": units,
-                    "proration_behavior": proration_behavior.value,
-                },
-            )
-
-        subscription_update, billing_entries = generate_subscription_update(
-            subscription,
-            proration_behavior,
-            product=product,
-            seats=seats,
-            units=units,
-            discount=new_discount,
-        )
-        discount_after_update = subscription_update.after_update_discount
-        effective_proration_behavior = (
-            subscription_update.get_effective_proration_behavior()
-        )
-
-        applies_now = proration_behavior != SubscriptionProrationBehavior.next_period
-
-        items: Sequence[OrderItem] = []
-        prorations: Sequence[SubscriptionChargePreviewProration] = []
-        proration_amount = 0
-        if applies_now and subscription.trialing:
-            # Ending the trial bills a full period of the new product; keeping it
-            # bills nothing today. Either way, a trial has no proration to surface.
-            if (
-                product is not None
-                and self._resolve_trial_end(subscription, product) is None
-            ):
-                subscription_update.apply_update()
-                items = [
-                    OrderItem(
-                        label="Subscription",
-                        amount=spp.amount,
-                        net_amount=spp.amount,
-                        tax_amount=0,
-                        proration=False,
-                    )
-                    for spp in subscription.subscription_product_prices
-                    if is_static_price(spp.product_price)
-                ]
-        else:
-            if applies_now:
-                session.add(event)
-                for entry in billing_entries:
-                    entry.event = event
-                    session.add(entry)
-                await session.flush()
-
-            (
-                prorations,
-                items,
-                proration_amount,
-            ) = await self._collect_pending_prorations(session, subscription)
-
-        preview = await self._build_preview(
-            session,
-            subscription,
-            items,
-            billing_reason=OrderBillingReasonInternal.subscription_update,
-            discount=discount_after_update,
-            base_amount=0,
-            metered_amount=0,
-            prorations=prorations,
-            proration_amount=proration_amount,
-        )
-        return SubscriptionChangePreview(
-            **preview.model_dump(), proration_behavior=effective_proration_behavior
         )
 
     def _promote_seats_for_seat_transition(
@@ -4392,74 +3926,6 @@ class SubscriptionService:
                 await billing_entry_service.get_reducer_charge_amount(session, charge)
             )
 
-    async def _collect_pending_prorations(
-        self, session: AsyncSession, subscription: Subscription
-    ) -> tuple[Sequence[SubscriptionChargePreviewProration], Sequence[OrderItem], int]:
-        """Pending proration billing entries as display rows, order items and net."""
-        prorations: list[SubscriptionChargePreviewProration] = []
-        items: list[OrderItem] = []
-        proration_amount = 0
-        async for (
-            line_item,
-            _,
-        ) in billing_entry_service.compute_pending_subscription_line_items(
-            session, subscription
-        ):
-            if not line_item.proration:
-                continue
-            prorations.append(
-                SubscriptionChargePreviewProration(
-                    label=line_item.label, amount=line_item.amount
-                )
-            )
-            items.append(
-                OrderItem(
-                    label=line_item.label,
-                    amount=line_item.amount,
-                    net_amount=line_item.amount,
-                    tax_amount=0,
-                    proration=True,
-                )
-            )
-            proration_amount += line_item.amount
-        return prorations, items, proration_amount
-
-    async def _build_preview(
-        self,
-        session: AsyncSession,
-        subscription: Subscription,
-        items: Sequence[OrderItem],
-        *,
-        billing_reason: OrderBillingReasonInternal,
-        discount: Discount | None,
-        base_amount: int,
-        metered_amount: int,
-        prorations: Sequence[SubscriptionChargePreviewProration],
-        proration_amount: int,
-    ) -> SubscriptionChargePreview:
-        """Price ``items`` through the cycle's builder and read the resulting order."""
-        order = await self._build_preview_order(
-            session,
-            subscription,
-            items,
-            billing_reason=billing_reason,
-            discount=discount,
-        )
-
-        return SubscriptionChargePreview(
-            base_amount=base_amount,
-            metered_amount=metered_amount,
-            proration_amount=proration_amount,
-            prorations=list(prorations),
-            subtotal_amount=order.subtotal_amount,
-            discount_amount=order.discount_amount,
-            net_amount=order.net_amount,
-            tax_amount=order.tax_amount,
-            total_amount=order.total_amount,
-            applied_balance_amount=order.applied_balance_amount,
-            due_amount=order.due_amount,
-        )
-
     async def _build_preview_order(
         self,
         session: AsyncSession,
@@ -4468,6 +3934,8 @@ class SubscriptionService:
         *,
         billing_reason: OrderBillingReasonInternal,
         discount: Discount | None,
+        product: Product | None = None,
+        customer_balance: int | None = None,
     ) -> Order:
         """Non-locking and keyed on the subscription: a preview must not lock the
         balance, and repeated identical previews reuse the tax calculation."""
@@ -4481,7 +3949,802 @@ class SubscriptionService:
             lock_balance=False,
             discount=discount,
             reference=str(subscription.id),
+            product=product,
+            customer_balance=customer_balance,
         )
+
+    def _get_usage_period_start(self, subscription: Subscription) -> datetime:
+        """The start of the usage the next settlement bills."""
+        return (
+            subscription.current_meter_period_start or subscription.current_period_start
+        )
+
+    def _advance_period(
+        self, subscription: Subscription, *, was_trialing: bool
+    ) -> None:
+        """Roll the billing period over to the next one, as `cycle` does."""
+        current_period_end = subscription.current_period_end
+        subscription.current_period_start = current_period_end
+        if was_trialing:
+            subscription.anchor_day = current_period_end.day
+        subscription.current_period_end = (
+            subscription.recurring_interval.get_next_period(
+                current_period_end,
+                subscription.anchor_day,
+                subscription.recurring_interval_count,
+            )
+        )
+
+    def _start_period_at(self, subscription: Subscription, start: datetime) -> None:
+        """Start a fresh billing period at ``start``, anchored on it."""
+        subscription.current_period_start = start
+        subscription.anchor_day = start.day
+        subscription.current_period_end = (
+            subscription.recurring_interval.get_next_period(
+                start, subscription.anchor_day, subscription.recurring_interval_count
+            )
+        )
+        subscription.initialize_meter_period(start)
+
+    def _get_cycle_billing_reason(
+        self, *, revoke: bool, was_trialing: bool
+    ) -> OrderBillingReasonInternal:
+        if revoke:
+            return OrderBillingReasonInternal.subscription_cancel
+        if was_trialing:
+            return OrderBillingReasonInternal.subscription_cycle_after_trial
+        return OrderBillingReasonInternal.subscription_cycle
+
+    async def _load_pending_update(
+        self,
+        session: AsyncSession,
+        subscription: Subscription,
+        pending_update: SubscriptionUpdateModel,
+    ) -> None:
+        """Load what `apply_update` reads of the pending update."""
+        pending_update.subscription = subscription
+        if pending_update.product_id is not None:
+            product_repository = ProductRepository.from_session(session)
+            pending_update.product = await product_repository.get_by_id(
+                pending_update.product_id,
+                options=product_repository.get_eager_options(),
+            )
+        else:
+            pending_update.product = None
+        if pending_update.discount_id is not None:
+            discount_repository = DiscountRepository.from_session(session)
+            pending_update.discount = await discount_repository.get_by_id(
+                pending_update.discount_id
+            )
+        else:
+            pending_update.discount = None
+
+    def _pending_update_resets_cycle(
+        self, pending_update: SubscriptionUpdateModel
+    ) -> bool:
+        """Whether applying the pending update starts the period over, instead of
+        `cycle` rolling it forward. Check before `apply_update` runs."""
+        return (
+            pending_update.is_interval_changed()
+            or pending_update.proration_behavior == SubscriptionProrationBehavior.reset
+        )
+
+    def _build_product_updated_event(
+        self, subscription: Subscription, product: Product
+    ) -> Event:
+        return build_system_event(
+            SystemEvent.subscription_product_updated,
+            customer=subscription.customer,
+            organization=subscription.organization,
+            metadata={
+                "subscription_id": str(subscription.id),
+                "old_product_id": str(subscription.product.id),
+                "new_product_id": str(product.id),
+            },
+        )
+
+    def _build_count_updated_event(
+        self,
+        subscription: Subscription,
+        field: Literal["seats", "units"],
+        count: int,
+        proration_behavior: SubscriptionProrationBehavior,
+    ) -> Event:
+        if field == "seats":
+            return build_system_event(
+                SystemEvent.subscription_seats_updated,
+                customer=subscription.customer,
+                organization=subscription.organization,
+                metadata={
+                    "subscription_id": str(subscription.id),
+                    "old_seats": subscription.seats or 1,
+                    "new_seats": count,
+                    "proration_behavior": proration_behavior.value,
+                },
+            )
+        return build_system_event(
+            SystemEvent.subscription_units_updated,
+            customer=subscription.customer,
+            organization=subscription.organization,
+            metadata={
+                "subscription_id": str(subscription.id),
+                "old_units": subscription.units or 1,
+                "new_units": count,
+                "proration_behavior": proration_behavior.value,
+            },
+        )
+
+    async def _cancel_pending_count_change(
+        self,
+        session: AsyncSession,
+        subscription: Subscription,
+        field: Literal["seats", "units"],
+    ) -> bool:
+        """Cancel a pending change of the seat or unit count, as re-asserting the
+        current count does, dropping the row if nothing else is scheduled on it.
+        Returns whether there was one."""
+        pending = subscription.pending_update
+        if pending is None or getattr(pending, field) is None:
+            return False
+        subscription_update_repository = SubscriptionUpdateRepository.from_session(
+            session
+        )
+        if pending.product_id is None:
+            await subscription_update_repository.soft_delete(pending)
+            subscription.pending_update = None
+        else:
+            setattr(pending, field, None)
+            await subscription_update_repository.update(pending)
+        return True
+
+    async def _discard_pending_count_change(
+        self,
+        session: AsyncSession,
+        subscription: Subscription,
+        field: Literal["seats", "units"],
+    ) -> None:
+        """Drop the pending update for a count change applied now, except a
+        scheduled product change.
+
+        `apply_update` reads the updated count at cycle time, so the new count
+        applies to the new product. The pending row's own count is cleared;
+        otherwise the cycle would reset the live count to that value.
+        """
+        subscription_update_repository = SubscriptionUpdateRepository.from_session(
+            session
+        )
+        existing_pending = subscription.pending_update
+        if existing_pending is not None and existing_pending.product_id is not None:
+            if getattr(existing_pending, field) is not None:
+                setattr(existing_pending, field, None)
+                await subscription_update_repository.update(existing_pending)
+        else:
+            await (
+                subscription_update_repository.soft_delete_unapplied_by_subscription_id(
+                    subscription.id
+                )
+            )
+            subscription.pending_update = None
+
+    def _settles_usage_on_product_change(
+        self, subscription: Subscription, *, was_trialing: bool
+    ) -> bool:
+        """Whether a product change bills the old product's usage on its own order."""
+        return not was_trialing and subscription.current_meter_period_end is not None
+
+    def _apply_product_update(
+        self,
+        subscription_update: SubscriptionUpdateModel,
+        *,
+        was_trialing: bool,
+        new_trial_end: datetime | None,
+    ) -> Subscription:
+        """Apply a product change now. A trial ends now if ``new_trial_end`` is
+        None, `cycle` then bills the first period; otherwise it ends then."""
+        subscription = subscription_update.apply_update()
+        if was_trialing:
+            if new_trial_end is None:
+                subscription.trial_end = subscription.current_period_end = (
+                    subscription_update.applies_at
+                )
+            else:
+                subscription.trial_end = new_trial_end
+                subscription.current_period_end = new_trial_end
+        # Re-arm the meter clock from the new product's cadence (cleared if
+        # it has none) so it isn't left on a stale boundary. None in a trial.
+        subscription.initialize_meter_period(
+            None if was_trialing else subscription.current_period_start,
+            containing=utc_now(),
+        )
+        return subscription
+
+    def _invoices_change_now(
+        self,
+        proration_behavior: SubscriptionProrationBehavior,
+        *,
+        trialing: bool,
+        billing_entries: Sequence[BillingEntry],
+    ) -> bool:
+        """Whether a change applied now is invoiced right away."""
+        return (
+            proration_behavior.is_immediate() and not trialing and bool(billing_entries)
+        )
+
+    def _revoke_bills_usage(
+        self, subscription: Subscription, *, bill_usage: bool
+    ) -> bool:
+        return bill_usage and subscription.status == SubscriptionStatus.active
+
+    async def preview_orders(
+        self, session: AsyncSession, redis: Redis, subscription: Subscription
+    ) -> SubscriptionOrdersPreview:
+        """Preview the next orders the subscription would bill."""
+        nested = await session.begin_nested()
+        try:
+            state = await self._get_orders_preview_state(session, redis, subscription)
+            upcoming_orders = await self._preview_upcoming_orders(
+                session, subscription, state
+            )
+        finally:
+            await nested.rollback()
+
+        return SubscriptionOrdersPreview(
+            immediate_order=None,
+            upcoming_orders=upcoming_orders,
+            voided_orders=[],
+            proration_behavior=None,
+        )
+
+    async def preview_change_orders(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        subscription: Subscription,
+        *,
+        product_id: uuid.UUID | None = None,
+        external_product_id: str | None = None,
+        seats: int | None = None,
+        units: int | None = None,
+        proration_behavior: ProrationBehaviorSetting | None = None,
+        discount: uuid.UUID | Literal["unset"] | None = None,
+        allowed_visibilities: frozenset[Visibility] = frozenset(Visibility),
+    ) -> SubscriptionOrdersPreview:
+        """Preview the orders a product, seats or units change would bill.
+
+        The change is applied as `update_product`, `update_seats` or
+        `update_units` would, inside a savepoint that is rolled back, without
+        their side effects: the orders are built from the rows the real orders
+        would bill.
+        """
+        nested = await session.begin_nested()
+        try:
+            return await self._preview_change_orders(
+                session,
+                redis,
+                subscription,
+                product_id=product_id,
+                external_product_id=external_product_id,
+                seats=seats,
+                units=units,
+                proration_behavior=proration_behavior,
+                discount=discount,
+                allowed_visibilities=allowed_visibilities,
+            )
+        finally:
+            await nested.rollback()
+
+    async def preview_revoke_orders(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        subscription: Subscription,
+        *,
+        bill_usage: bool,
+        voided_order_options: Options | None = None,
+    ) -> SubscriptionOrdersPreview:
+        """Preview what revoking the subscription now would bill and void,
+        without revoking it.
+
+        ``bill_usage`` mirrors `revoke`'s: only a merchant's revoke bills the
+        usage of an active subscription. ``voided_order_options`` loads what the
+        caller serializes of the voided orders.
+        """
+        if not subscription.can_cancel(True):
+            raise AlreadyCanceledSubscription(subscription)
+
+        voided_orders: Sequence[Order] = []
+        if await self.revoke_stops_collection(session, subscription):
+            order_repository = OrderRepository.from_session(session)
+            voided_orders = await order_repository.get_pending_orders_for_subscription(
+                subscription.id,
+                options=(
+                    voided_order_options
+                    if voided_order_options is not None
+                    else order_repository.get_eager_options()
+                ),
+            )
+
+        immediate_order: OrderPreview | None = None
+        if self._revoke_bills_usage(subscription, bill_usage=bill_usage):
+            nested = await session.begin_nested()
+            try:
+                state = await self._get_orders_preview_state(
+                    session, redis, subscription
+                )
+                immediate_order = await self._preview_usage_order(
+                    session,
+                    subscription,
+                    state,
+                    cutoff=utc_now(),
+                    product=subscription.product,
+                )
+            finally:
+                await nested.rollback()
+
+        return SubscriptionOrdersPreview(
+            immediate_order=immediate_order,
+            upcoming_orders=[],
+            voided_orders=voided_orders,
+            proration_behavior=None,
+        )
+
+    async def _preview_change_orders(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        subscription: Subscription,
+        *,
+        product_id: uuid.UUID | None,
+        external_product_id: str | None,
+        seats: int | None,
+        units: int | None,
+        proration_behavior: ProrationBehaviorSetting | None,
+        discount: uuid.UUID | Literal["unset"] | None,
+        allowed_visibilities: frozenset[Visibility],
+    ) -> SubscriptionOrdersPreview:
+        changes_product = product_id is not None or external_product_id is not None
+        provided = [changes_product, seats is not None, units is not None]
+        assert sum(provided) == 1, "exactly one change per preview"
+        assert discount is None or changes_product, (
+            "a discount is only previewed with a product change"
+        )
+
+        state = await self._get_orders_preview_state(session, redis, subscription)
+
+        organization_repository = OrganizationRepository.from_session(session)
+        organization = await organization_repository.get_by_id(
+            subscription.product.organization_id
+        )
+        assert organization is not None
+
+        product: Product | None = None
+        currency_prices: PriceSet | None = None
+        if changes_product:
+            product, currency_prices = await self.validate_product_change(
+                session,
+                subscription,
+                product_id=product_id,
+                external_product_id=external_product_id,
+                allowed_visibilities=allowed_visibilities,
+            )
+
+        new_discount: Discount | Literal["unset"] | None = None
+        if discount == "unset":
+            new_discount = "unset"
+        elif discount is not None:
+            assert product is not None
+            new_discount = await self._get_applicable_discount(
+                session, subscription, discount_id=discount, product=product
+            )
+
+        resolved_proration_behavior = resolve_proration_behavior(
+            subscription,
+            proration_behavior or organization.proration_behavior,
+            product=product,
+            seats=seats,
+            units=units,
+        )
+
+        was_trialing = subscription.trialing
+        previous_product = subscription.product
+        new_trial_end: datetime | None = None
+        if product is not None and currency_prices is not None:
+            if was_trialing:
+                new_trial_end = self._resolve_trial_end(subscription, product)
+            self._promote_seats_for_seat_transition(
+                subscription, currency_prices, resolved_proration_behavior, product.id
+            )
+            self._promote_units_for_unit_transition(
+                subscription, currency_prices, resolved_proration_behavior, product.id
+            )
+            event = self._build_product_updated_event(subscription, product)
+        elif seats is not None:
+            await self.validate_seats_change(session, subscription, seats=seats)
+            event = self._build_count_updated_event(
+                subscription, "seats", seats, resolved_proration_behavior
+            )
+        else:
+            assert units is not None
+            await self.validate_units_change(session, subscription, units=units)
+            event = self._build_count_updated_event(
+                subscription, "units", units, resolved_proration_behavior
+            )
+
+        subscription_update_repository = SubscriptionUpdateRepository.from_session(
+            session
+        )
+        unchanged_count = (
+            seats is not None and seats == (subscription.seats or 1)
+        ) or (units is not None and units == (subscription.units or 1))
+        if unchanged_count:
+            # As `update_seats` and `update_units`: re-asserting the current count
+            # only cancels a pending change of it.
+            await self._cancel_pending_count_change(
+                session, subscription, "seats" if seats is not None else "units"
+            )
+            return SubscriptionOrdersPreview(
+                immediate_order=None,
+                upcoming_orders=await self._preview_upcoming_orders(
+                    session, subscription, state
+                ),
+                voided_orders=[],
+                proration_behavior=resolved_proration_behavior,
+            )
+
+        subscription_update, billing_entries = generate_subscription_update(
+            subscription,
+            resolved_proration_behavior,
+            product=product,
+            seats=seats,
+            units=units,
+            discount=new_discount,
+        )
+        effective_proration_behavior = (
+            subscription_update.get_effective_proration_behavior()
+        )
+
+        immediate_order: OrderPreview | None = None
+        settlement_order: OrderPreview | None = None
+        if resolved_proration_behavior == SubscriptionProrationBehavior.next_period:
+            subscription.pending_update = await subscription_update_repository.upsert(
+                subscription_update, flush=True
+            )
+        else:
+            if product is None:
+                await self._discard_pending_count_change(
+                    session, subscription, "seats" if seats is not None else "units"
+                )
+            else:
+                await subscription_update_repository.soft_delete_unapplied_by_subscription_id(
+                    subscription.id
+                )
+                subscription.pending_update = None
+
+            if not was_trialing:
+                session.add(event)
+                for entry in billing_entries:
+                    entry.event = event
+                    session.add(entry)
+
+            # As `update_product`: the old product's usage is settled on its own
+            # order before its metered prices disappear. Its items are read
+            # before the change, but it's billed after the change's invoice.
+            settlement_items: list[OrderItem] | None = None
+            if product is not None and self._settles_usage_on_product_change(
+                subscription, was_trialing=was_trialing
+            ):
+                settlement_items, _ = await billing_entry_service.preview_order_items(
+                    session,
+                    state.redis,
+                    subscription,
+                    cutoff=subscription_update.applies_at,
+                    period_start=self._get_usage_period_start(subscription),
+                    include_static=False,
+                )
+
+            if product is not None:
+                subscription = self._apply_product_update(
+                    subscription_update,
+                    was_trialing=was_trialing,
+                    new_trial_end=new_trial_end,
+                )
+            else:
+                subscription = subscription_update.apply_update()
+            session.add(subscription)
+            await session.flush()
+
+            if product is not None and was_trialing and new_trial_end is None:
+                immediate_order = await self._preview_renewal_order(
+                    session, subscription, state
+                )
+            elif self._invoices_change_now(
+                effective_proration_behavior
+                if product is not None
+                else resolved_proration_behavior,
+                trialing=was_trialing,
+                billing_entries=billing_entries,
+            ):
+                immediate_order = await self._preview_update_order(
+                    session, subscription, state
+                )
+
+            if settlement_items is not None:
+                state.usage_settled = True
+                if settlement_items:
+                    settlement_order = await self._build_order_preview(
+                        session,
+                        subscription,
+                        state,
+                        settlement_items,
+                        billing_reason=OrderBillingReasonInternal.subscription_meter_cycle,
+                        discount=subscription.discount,
+                        product=previous_product,
+                        billed_at=subscription_update.applies_at,
+                    )
+
+        upcoming_orders = await self._preview_upcoming_orders(
+            session, subscription, state
+        )
+        if settlement_order is not None:
+            upcoming_orders = sorted(
+                [settlement_order, *upcoming_orders], key=lambda o: o.billed_at
+            )
+
+        return SubscriptionOrdersPreview(
+            immediate_order=immediate_order,
+            upcoming_orders=upcoming_orders,
+            voided_orders=[],
+            proration_behavior=(
+                effective_proration_behavior
+                if product is not None
+                else resolved_proration_behavior
+            ),
+        )
+
+    async def _get_orders_preview_state(
+        self, session: AsyncSession, redis: Redis, subscription: Subscription
+    ) -> "_OrdersPreviewState":
+        customer_balance = await wallet_service.get_billing_wallet_balance(
+            session, subscription.customer, subscription.currency
+        )
+        return _OrdersPreviewState(redis=redis, customer_balance=customer_balance)
+
+    async def _preview_upcoming_orders(
+        self,
+        session: AsyncSession,
+        subscription: Subscription,
+        state: "_OrdersPreviewState",
+    ) -> Sequence[OrderPreview]:
+        """The meter-cycle order, if the usage is settled before the renewal, then
+        the renewal order. Mutates the subscription as `cycle` does."""
+        if subscription.ended_at is not None or subscription.status not in {
+            SubscriptionStatus.active,
+            SubscriptionStatus.trialing,
+            SubscriptionStatus.paused,
+        }:
+            return []
+
+        upcoming_orders: list[OrderPreview] = []
+        if self.bills_usage_on_meter_cycle(subscription):
+            meter_period_end = subscription.current_meter_period_end
+            assert meter_period_end is not None
+            # As `cycle_meters`: a lapsed discount is dropped at the boundary.
+            self._clear_expired_discount(subscription, period_start=meter_period_end)
+            meter_cycle_order = await self._preview_usage_order(
+                session,
+                subscription,
+                state,
+                cutoff=meter_period_end,
+                product=subscription.product,
+            )
+            if meter_cycle_order is not None:
+                upcoming_orders.append(meter_cycle_order)
+
+        renewal_order = await self._preview_renewal_order(session, subscription, state)
+        if renewal_order is not None:
+            upcoming_orders.append(renewal_order)
+
+        return sorted(upcoming_orders, key=lambda order: order.billed_at)
+
+    async def _preview_renewal_order(
+        self,
+        session: AsyncSession,
+        subscription: Subscription,
+        state: "_OrdersPreviewState",
+    ) -> OrderPreview | None:
+        """The order the next renewal would create: `cycle` at the period end, or
+        `resume` at the scheduled resume. Mutates the subscription as they do."""
+        include_metered = (
+            not self.bills_usage_on_meter_cycle(subscription)
+            and not state.usage_settled
+        )
+        usage_period_start: datetime | None = self._get_usage_period_start(subscription)
+        pauses = subscription.status == SubscriptionStatus.paused or (
+            subscription.pause_at_period_end and not subscription.cancel_at_period_end
+        )
+
+        if pauses:
+            # A paused subscription is renewed by `resume`, on a fresh period.
+            billed_at = subscription.resumes_at
+            if billed_at is None:
+                return None
+            self._start_period_at(subscription, billed_at)
+            subscription.pending_update = None
+            self._clear_expired_discount(subscription)
+            await self._add_preview_cycle_billing_entries(session, subscription)
+            billing_reason = OrderBillingReasonInternal.subscription_cycle
+            usage_period_start = None
+            include_metered = not state.usage_settled
+        elif subscription.cancel_at_period_end:
+            billed_at = subscription.current_period_end
+            billing_reason = self._get_cycle_billing_reason(
+                revoke=True, was_trialing=subscription.trialing
+            )
+        else:
+            billed_at = subscription.current_period_end
+            was_trialing = subscription.trialing
+            resets_cycle = await self._apply_pending_update_for_preview(
+                session, subscription
+            )
+            if not resets_cycle:
+                self._advance_period(subscription, was_trialing=was_trialing)
+            self._clear_expired_discount(subscription)
+            await self._add_preview_cycle_billing_entries(session, subscription)
+            billing_reason = self._get_cycle_billing_reason(
+                revoke=False, was_trialing=was_trialing
+            )
+            if was_trialing:
+                subscription.status = SubscriptionStatus.active
+            subscription.initialize_meter_period(subscription.current_period_start)
+
+        items, entry_ids = await billing_entry_service.preview_order_items(
+            session,
+            state.redis,
+            subscription,
+            cutoff=billed_at,
+            period_start=usage_period_start,
+            include_metered=include_metered,
+            exclude_entry_ids=state.billed_entry_ids,
+        )
+        state.billed_entry_ids |= entry_ids
+        if include_metered:
+            state.usage_settled = True
+
+        return await self._build_order_preview(
+            session,
+            subscription,
+            state,
+            items,
+            billing_reason=billing_reason,
+            discount=subscription.discount,
+            billed_at=billed_at,
+        )
+
+    async def _preview_update_order(
+        self,
+        session: AsyncSession,
+        subscription: Subscription,
+        state: "_OrdersPreviewState",
+    ) -> OrderPreview | None:
+        """The invoice `_create_subscription_update_order` would create now."""
+        billed_at = utc_now()
+        items, entry_ids = await billing_entry_service.preview_order_items(
+            session,
+            state.redis,
+            subscription,
+            cutoff=billed_at,
+            period_start=None,
+            include_metered=False,
+            exclude_entry_ids=state.billed_entry_ids,
+        )
+        if not items:
+            return None
+        state.billed_entry_ids |= entry_ids
+        return await self._build_order_preview(
+            session,
+            subscription,
+            state,
+            items,
+            billing_reason=OrderBillingReasonInternal.subscription_update,
+            discount=subscription.discount,
+            billed_at=billed_at,
+        )
+
+    async def _preview_usage_order(
+        self,
+        session: AsyncSession,
+        subscription: Subscription,
+        state: "_OrdersPreviewState",
+        *,
+        cutoff: datetime,
+        product: Product,
+    ) -> OrderPreview | None:
+        """The meter-cycle order `settle_meter_cycle_order` would create for the
+        usage until ``cutoff``, as `_enqueue_meter_cycle_order` schedules it."""
+        items: list[OrderItem] = []
+        if not state.usage_settled:
+            items, _ = await billing_entry_service.preview_order_items(
+                session,
+                state.redis,
+                subscription,
+                cutoff=cutoff,
+                period_start=self._get_usage_period_start(subscription),
+                include_static=False,
+            )
+            state.usage_settled = True
+        if not items:
+            return None
+        return await self._build_order_preview(
+            session,
+            subscription,
+            state,
+            items,
+            billing_reason=OrderBillingReasonInternal.subscription_meter_cycle,
+            discount=subscription.discount,
+            product=product,
+            billed_at=cutoff,
+        )
+
+    async def _apply_pending_update_for_preview(
+        self, session: AsyncSession, subscription: Subscription
+    ) -> bool:
+        """Apply the pending update as `cycle` does, and return whether it resets
+        the cycle."""
+        pending_update = subscription.pending_update
+        if pending_update is None:
+            return False
+
+        await self._load_pending_update(session, subscription, pending_update)
+        resets_cycle = self._pending_update_resets_cycle(pending_update)
+        try:
+            pending_update.apply_update()
+        except NoPricesForCurrencies:
+            log.warning(
+                "Skipping scheduled subscription update in order preview: "
+                "target product has no price for the subscription currency",
+                subscription_id=subscription.id,
+                subscription_update_id=pending_update.id,
+                product_id=pending_update.product_id,
+                currency=subscription.currency,
+            )
+            resets_cycle = False
+        subscription.pending_update = None
+        return resets_cycle
+
+    async def _add_preview_cycle_billing_entries(
+        self, session: AsyncSession, subscription: Subscription
+    ) -> None:
+        """The billing entries `_create_cycle_billing_entries` would create, without
+        dispatching the cycle event."""
+        event = self._build_cycle_event(subscription)
+        session.add(event)
+        for entry in self._build_cycle_billing_entries(subscription, event):
+            session.add(entry)
+        await session.flush()
+
+    async def _build_order_preview(
+        self,
+        session: AsyncSession,
+        subscription: Subscription,
+        state: "_OrdersPreviewState",
+        items: Sequence[OrderItem],
+        *,
+        billing_reason: OrderBillingReasonInternal,
+        discount: Discount | None,
+        billed_at: datetime,
+        product: Product | None = None,
+    ) -> OrderPreview:
+        order = await self._build_preview_order(
+            session,
+            subscription,
+            items,
+            billing_reason=billing_reason,
+            discount=discount,
+            product=product,
+            customer_balance=state.customer_balance,
+        )
+        state.customer_balance += get_balance_change(order)
+        return OrderPreview.from_order(order, billed_at=billed_at)
 
     async def _after_subscription_updated(
         self,

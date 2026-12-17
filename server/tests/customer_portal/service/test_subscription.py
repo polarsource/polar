@@ -43,6 +43,7 @@ from polar.models.payment_method import SHARED_PAYMENT_TOKEN_TYPE
 from polar.models.subscription import CustomerCancellationReason, SubscriptionStatus
 from polar.notifications.notification import NotificationType
 from polar.postgres import AsyncSession
+from polar.redis import Redis
 from polar.subscription.service import AlreadyCanceledSubscription
 from polar.subscription.update import generate_subscription_update
 from tests.fixtures.auth import AuthSubjectFixture
@@ -318,6 +319,7 @@ class TestUpdate:
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
+        redis: Redis,
         subscription: Subscription,
         product_second: Product,
         organization: Organization,
@@ -329,8 +331,9 @@ class TestUpdate:
         await save_fixture(organization)
 
         with pytest.raises(UpdateSubscriptionPlanNotAllowed):
-            await customer_subscription_service.preview_change(
+            await customer_subscription_service.preview_orders(
                 session,
+                redis,
                 subscription,
                 change=CustomerSubscriptionChangeProduct(product_id=product_second.id),
             )
@@ -386,6 +389,7 @@ class TestUpdateUnits:
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
+        redis: Redis,
         organization: Organization,
         customer: Customer,
     ) -> None:
@@ -397,8 +401,9 @@ class TestUpdateUnits:
         )
 
         with pytest.raises(UpdateSubscriptionUnitsNotAllowed):
-            await customer_subscription_service.preview_change(
+            await customer_subscription_service.preview_orders(
                 session,
+                redis,
                 subscription,
                 change=CustomerSubscriptionChangeUnits(units=5),
             )

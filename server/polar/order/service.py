@@ -151,7 +151,12 @@ from polar.wallet.service import wallet as wallet_service
 from polar.webhook.service import webhook as webhook_service
 from polar.worker import enqueue_job, make_bulk_job_delay_calculator
 
-from .amounts import apply_wallet_balance, calculate_tax, compute_order_amounts
+from .amounts import (
+    apply_wallet_balance,
+    calculate_tax,
+    compute_order_amounts,
+    get_balance_change,
+)
 from .repository import OrderRepository, order_benefits_revoked_clause
 from .schemas import (
     OrderCreate,
@@ -1779,11 +1784,14 @@ class OrderService:
         discount: Discount | None,
         reference: str | None = None,
         product: Product | None = None,
+        customer_balance: int | None = None,
     ) -> Order:
         """Build the subscription order for ``items`` without persisting: no invoice
         number, no side effects. ``lock_balance`` locks the wallet balance (the
         persist path must; a preview must not); ``reference`` keys the tax calc;
-        ``product`` overrides the subscription's current product."""
+        ``product`` overrides the subscription's current product;
+        ``customer_balance`` overrides the wallet balance, for a preview of an
+        order following other previewed orders."""
         order_id = uuid.uuid4()
         customer = subscription.customer
         product = product or subscription.product
@@ -1815,9 +1823,10 @@ class OrderService:
         )
         total_amount = amounts.total_amount
 
-        customer_balance = await wallet_service.get_billing_wallet_balance(
-            session, customer, subscription.currency, for_update=lock_balance
-        )
+        if customer_balance is None:
+            customer_balance = await wallet_service.get_billing_wallet_balance(
+                session, customer, subscription.currency, for_update=lock_balance
+            )
         applied_balance_amount = apply_wallet_balance(total_amount, customer_balance)
 
         return Order(
@@ -1871,11 +1880,7 @@ class OrderService:
             discount=subscription.discount,
             product=product,
         )
-        balance_change = (
-            order.applied_balance_amount
-            if order.total_amount >= 0
-            else -order.total_amount
-        )
+        balance_change = get_balance_change(order)
 
         order.invoice_number = await organization_service.get_next_invoice_number(
             session, subscription.organization, customer

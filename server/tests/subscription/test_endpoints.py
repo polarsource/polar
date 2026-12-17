@@ -2597,6 +2597,37 @@ class TestGetChargePreview:
         assert response.status_code == 200
 
     @pytest.mark.auth
+    async def test_usage_billed_on_renewal(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        period_end = utc_now() + timedelta(days=30)
+        subscription = await create_active_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            current_period_end=period_end,
+        )
+        subscription.meter_interval = SubscriptionRecurringInterval.month
+        subscription.meter_interval_count = 1
+        subscription.current_meter_period_end = period_end
+        await add_reducer_usage(save_fixture, subscription=subscription, units=10)
+
+        response = await client.get(
+            f"/v1/subscriptions/{subscription.id}/charge-preview"
+        )
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["base_amount"] == 1000
+        assert json["metered_amount"] == 300
+        assert json["subtotal_amount"] == 1300
+
+    @pytest.mark.auth
     async def test_paused_indefinitely_not_found(
         self,
         save_fixture: SaveFixture,
@@ -2679,10 +2710,7 @@ class TestGetMeterChargePreview:
         subscription.meter_interval = SubscriptionRecurringInterval.month
         subscription.meter_interval_count = 1
         subscription.current_meter_period_end = utc_now() + timedelta(days=10)
-        meter = await create_meter(save_fixture, organization=organization)
-        await save_fixture(
-            SubscriptionMeter(subscription=subscription, meter=meter, amount=500)
-        )
+        await add_reducer_usage(save_fixture, subscription=subscription, units=10)
 
         response = await client.get(
             f"/v1/subscriptions/{subscription.id}/meter-charge-preview"
@@ -2690,8 +2718,86 @@ class TestGetMeterChargePreview:
 
         assert response.status_code == 200
         json = response.json()
-        assert json["metered_amount"] == 500
-        assert json["total_amount"] == 500
+        assert json["metered_amount"] == 300
+        assert json["total_amount"] == 300
+
+    @pytest.mark.auth
+    async def test_no_usage(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            current_period_end=utc_now() + timedelta(days=60),
+        )
+        subscription.meter_interval = SubscriptionRecurringInterval.month
+        subscription.meter_interval_count = 1
+        subscription.current_meter_period_end = utc_now() + timedelta(days=10)
+        await add_reducer_usage(save_fixture, subscription=subscription, units=0)
+
+        response = await client.get(
+            f"/v1/subscriptions/{subscription.id}/meter-charge-preview"
+        )
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["metered_amount"] == 0
+        assert json["total_amount"] == 0
+
+    @pytest.mark.auth
+    async def test_repeating_discount_covers_usage_but_not_renewal(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        organization: Organization,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        now = utc_now()
+        discount = await create_discount(
+            save_fixture,
+            type=DiscountType.percentage,
+            basis_points=2500,
+            duration=DiscountDuration.repeating,
+            duration_in_months=12,
+            organization=organization,
+        )
+        subscription = await create_active_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            discount=discount,
+            current_period_start=now - timedelta(days=300),
+            current_period_end=now + timedelta(days=65),
+        )
+        subscription.meter_interval = SubscriptionRecurringInterval.month
+        subscription.meter_interval_count = 1
+        subscription.current_meter_period_start = now - timedelta(days=25)
+        subscription.current_meter_period_end = now + timedelta(days=5)
+        await add_reducer_usage(save_fixture, subscription=subscription, units=10)
+
+        meter_response = await client.get(
+            f"/v1/subscriptions/{subscription.id}/meter-charge-preview"
+        )
+        renewal_response = await client.get(
+            f"/v1/subscriptions/{subscription.id}/charge-preview"
+        )
+
+        assert meter_response.status_code == 200
+        assert meter_response.json()["discount_amount"] == 75
+        assert meter_response.json()["total_amount"] == 225
+        assert renewal_response.status_code == 200
+        renewal = renewal_response.json()
+        assert renewal["metered_amount"] == 0
+        assert renewal["discount_amount"] == 0
+        assert renewal["total_amount"] == 1000
 
 
 START = datetime(2026, 11, 1, tzinfo=UTC)
@@ -2723,6 +2829,30 @@ async def create_metered_interval(
             product_price=price,
             period_start=START,
             usage_policy=usage_policy,
+        )
+    )
+
+
+async def add_reducer_usage(
+    save_fixture: SaveFixture, *, subscription: Subscription, units: int
+) -> None:
+    """Unbilled usage, at 30 cents a unit, of a meter of the subscription."""
+    organization = subscription.customer.organization
+    meter = await create_meter(save_fixture, organization=organization)
+    await save_fixture(SubscriptionMeter(subscription=subscription, meter=meter))
+    await create_metered_interval(save_fixture, subscription=subscription, meter=meter)
+    reducer = await create_reducer(
+        save_fixture, organization=organization, meters=[meter]
+    )
+    await save_fixture(
+        ReducerBucket(
+            organization=organization,
+            reducer=reducer,
+            customer=subscription.customer,
+            bucket_start=START,
+            bucket_end=START + timedelta(minutes=5),
+            count=units,
+            sum=Decimal(units),
         )
     )
 
@@ -2977,6 +3107,31 @@ class TestGetCancelPreview:
         json = response.json()
         assert json["stops_collection"] is True
         assert json["outstanding_amount"] == 1000
+
+    @pytest.mark.auth
+    async def test_past_due_no_grace_without_pending_order(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+        subscription.status = SubscriptionStatus.past_due
+        subscription.past_due_at = utc_now()
+        await save_fixture(subscription)
+
+        response = await client.get(
+            f"/v1/subscriptions/{subscription.id}/cancel-preview"
+        )
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["stops_collection"] is True
+        assert json["outstanding_amount"] is None
 
     @pytest.mark.auth
     async def test_past_due_within_grace_keeps_collecting(

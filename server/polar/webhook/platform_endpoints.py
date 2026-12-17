@@ -3,7 +3,7 @@ from fastapi import Depends
 from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.kit.versioning import version
 from polar.models import WebhookEndpoint
-from polar.openapi import APITag, open_world
+from polar.openapi import APITag, destructive, open_world
 from polar.postgres import (
     AsyncReadSession,
     AsyncSession,
@@ -102,4 +102,26 @@ async def update_endpoint(
     endpoint = await webhook_service.get_platform_endpoint(session, auth_subject, id)
     return await webhook_service.update_endpoint(
         session, auth_subject, endpoint=endpoint, update_schema=update
+    )
+
+
+@router.patch(
+    "/endpoints/{id}/secret",
+    response_model=PlatformWebhookEndpointWithSecret,
+    responses={404: WebhookEndpointNotFound},
+    openapi_extra=destructive(),
+)
+@version(starting_from=V2027_01)
+async def reset_endpoint_secret(
+    id: WebhookEndpointID,
+    auth_subject: PlatformWebhooksWrite,
+    session: AsyncSession = Depends(get_db_session),
+) -> PlatformWebhookEndpointWithSecret:
+    """Rotate the signing secret for a platform webhook endpoint."""
+    endpoint = await webhook_service.get_platform_endpoint(session, auth_subject, id)
+    updated = await webhook_service.reset_endpoint_secret(
+        session, auth_subject, endpoint=endpoint
+    )
+    return PlatformWebhookEndpointWithSecret.model_validate_overlay(
+        updated, secret=await updated.get_secret()
     )

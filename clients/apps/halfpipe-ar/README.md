@@ -1,40 +1,65 @@
 # Halfpipe AR
 
-A prototype of a partner integration: **Halfpipe** (a stand-in for a spend
-platform with an accounts-receivable product) uses Polar purely as a metering
-backend for its customers. You're logged in as Tony Stock, who runs the
-"Ramp - Northstar" business and bills his own clients through Halfpipe.
+Halfpipe is a local accounts receivable demo for the [Polar Platform API](https://polar.sh/docs/integrate/platform/overview).
+Each merchant has a Polar organization. Halfpipe owns contracts, prices, billing
+periods and invoices. Polar stores customers, meters and usage events.
 
-The split:
+## Run locally
 
-| Halfpipe owns                         | Polar owns                     |
-| ------------------------------------- | ------------------------------ |
-| Contracts and billing schedules       | Meters (what to count)         |
-| Prices and the period boundaries      | Customers (who usage is for)   |
-| Invoices, with frozen quantities      | Raw events and quantities      |
+Use Node.js 24 or newer and a recent Polar CLI with `polar auth identity-token`
+on your PATH. The demo defaults to the sandbox.
 
-There are no subscriptions or products in Polar. At billing time Halfpipe asks
-`GET /v1/meters/{id}/quantities` for the closed period, prices the result itself
-and freezes it on an invoice.
+1. Run `polar auth login --sandbox` and `polar auth identity --sandbox`.
+2. Ask the Polar team to configure a sandbox platform federation policy with
+   the issuer, audience and subject from that command. Grant `organizations:write`,
+   `customers:write`, `meters:write` and `events:write`.
+3. Put `POLAR_PLATFORM_ID=<your sandbox platform UUID>` in
+   `clients/apps/halfpipe-ar/.env.local`.
+4. Run `pnpm install` from `clients/`, then `pnpm dev` from this directory.
+   Open [Halfpipe](http://127.0.0.1:3002).
 
-## Run it
+For a local API, use a current Polar backend with platform and CLI identity
+support. Set `POLAR_BASE_URL=http://127.0.0.1:8000`, use `--local` for both
+CLI commands and configure the local platform ID and federation policy.
 
-1. Start the Polar stack locally (API on `http://127.0.0.1:8000`).
-2. Create an **organization access token** for organization
-   `18788976-eaf1-459d-a0b5-b453dc4a9dfd` with the organizations (read), customers, events and
-   meters scopes.
-3. `cp .env.example .env.local` and paste the token.
-4. `pnpm install` from `clients/`, then `pnpm dev` here. It runs on
-   http://localhost:3002.
+The demo assumes one trusted operator. Anyone who can reach it can manage
+every organization on the configured platform. Keep it on localhost.
 
-Halfpipe's own state lives in `.data/halfpipe.json`. "Reset demo" clears it but
-leaves the Polar customers, meters and events in place.
+## Try two organizations
 
-## Demo script
+1. Create Northstar or select an existing organization. Halfpipe assigns each
+   new merchant a unique external ID.
+2. Create a schedule starting two months ago. Halfpipe provisions the default
+   meters and creates a customer in that organization.
+3. Backfill usage, grant credits and run billing. Halfpipe prices the quantities
+   from Polar and freezes them on each invoice.
+4. Choose **Switch organization** in the sidebar and create a second merchant.
+   Open both in separate tabs and compare their API logs.
 
-1. **New schedule**: create a contract that started two months ago. Halfpipe
-   provisions two meters (`halfpipe_api_calls`, `halfpipe_compute_minutes`) on
-   first use and creates a Polar customer with Halfpipe's external ID.
-2. **Backfill since start**: ingests randomly spread, backdated events for every
-   period so far. Use the `+100 API calls` buttons for live usage.
-3. **Run billing**: invoices each closed period from Polar's quantities.
+Live usage buttons and the simulator use `sdk.track()`. Each server process
+reuses one SDK client and in-memory queue per organization. Actions flush
+the queue before refreshing. The API log shows the batches Polar accepted,
+which can include events from several actions, and flags delivery failures.
+Historical backfills use `sdk.events.ingest()` in batches of up to 500 events.
+
+The simulator groups ten seconds of traffic per refresh. Halfpipe caches meter
+IDs per organization and reuses closed-period previews for up to a minute.
+Backfills clear those previews. Billing always reads fresh usage from Polar.
+
+On a 429, direct API calls share a cooldown across organizations in the same
+server process and retry up to twice, honoring `Retry-After`. The SDK queue
+handles retries for live events.
+
+The SDK exchanges a CLI identity token for a short-lived platform token using
+Workload Identity Federation. The platform client lists and creates organizations.
+
+Halfpipe links to merchants by `/external-<external-id>`. It verifies access with
+`organizations.getExternal()` and scopes the SDK client with
+`organizationExternalId`. Expand a log entry to see
+`Polar-Organization: external/<external-id>`. The cURL examples use
+`$POLAR_ACCESS_TOKEN` as a placeholder for a temporary platform token.
+
+The picker only lists organizations with an external ID safe for use in URLs.
+Halfpipe stores local data in `.data/` under a hash of the API URL, platform ID
+and external organization ID. **Reset this organization** clears only that
+organization's local state. Polar keeps its customers, meters and events.

@@ -1,8 +1,7 @@
 import Link from 'next/link'
-import { describeMeter, type Meter } from '../../lib/meters'
-import { curl, meterQuantities, recentMeterEvents } from '../../lib/polar'
-import { load } from '../../lib/store'
-import { Shell } from '../shell'
+import { describeMeter, type Meter } from '../../../lib/meters'
+import { workspace, type Workspace } from '../../../lib/polar'
+import { Shell } from '../../shell'
 
 export const dynamic = 'force-dynamic'
 
@@ -31,12 +30,15 @@ const tick = (timestamp: string, range: Range) =>
         : { month: 'short', day: '2-digit' }),
   })
 
-const ingestCurl = (event: {
-  name: string
-  external_customer_id: string | null
-  timestamp: string
-  metadata: object
-}) => {
+const ingestCurl = (
+  org: Workspace,
+  event: {
+    name: string
+    external_customer_id: string | null
+    timestamp: string
+    metadata: object
+  },
+) => {
   const body = {
     events: [
       {
@@ -49,24 +51,30 @@ const ingestCurl = (event: {
       },
     ],
   }
-  return curl('POST', '/v1/events/ingest', { body })
+  return org.curl('POST', '/v1/events/ingest', { body })
 }
 
 export default async function UsagePage({
+  params: routeParams,
   searchParams,
 }: {
+  params: Promise<{ organizationId: string }>
   searchParams: Promise<{ meter?: string; range?: string }>
 }) {
+  const { organizationId } = await routeParams
+  const org = await workspace(organizationId)
   const params = await searchParams
-  const { meters } = await load()
+  const { meters } = await org.load()
   const meter = meters.find(({ key }) => key === params.meter) ?? meters[0]
   const range = (
     params.range && params.range in RANGES ? params.range : '30d'
   ) as Range
-  const href = (m: string, r: Range) => `/usage?meter=${m}&range=${r}`
+  const href = (m: string, r: Range) =>
+    `/${org.organization.key}/usage?meter=${m}&range=${r}`
 
   return (
     <Shell
+      org={org}
       section="usage"
       sidebar={
         <div className="subnav">
@@ -87,10 +95,11 @@ export default async function UsagePage({
       }
     >
       {meter ? (
-        <MeterUsage meter={meter} range={range} href={href} />
+        <MeterUsage org={org} meter={meter} range={range} href={href} />
       ) : (
         <p className="muted">
-          No meters yet. <Link href="/meters">Set one up</Link>.
+          No meters yet.{' '}
+          <Link href={`/${org.organization.key}/meters`}>Set one up</Link>.
         </p>
       )}
     </Shell>
@@ -98,10 +107,12 @@ export default async function UsagePage({
 }
 
 async function MeterUsage({
+  org,
   meter,
   range,
   href,
 }: {
+  org: Workspace
   meter: Meter
   range: Range
   href: (m: string, r: Range) => string
@@ -109,16 +120,16 @@ async function MeterUsage({
   const { ms, interval, label } = RANGES[range]
   const end = new Date()
   const start = new Date(end.getTime() - ms)
-  const { schedules } = await load()
+  const { schedules } = await org.load()
 
   const [current, previous, customers, events] = await Promise.all([
-    meterQuantities(meter, start, end, interval),
-    meterQuantities(meter, new Date(start.getTime() - ms), start, interval),
+    org.meterQuantities(meter, start, end, interval),
+    org.meterQuantities(meter, new Date(start.getTime() - ms), start, interval),
     Promise.all(
       schedules.map(async (schedule) => ({
         schedule,
         total: (
-          await meterQuantities(
+          await org.meterQuantities(
             meter,
             start,
             end,
@@ -128,7 +139,7 @@ async function MeterUsage({
         ).total,
       })),
     ),
-    recentMeterEvents(meter),
+    org.recentMeterEvents(meter),
   ])
   const clientName = (externalId: string | null) =>
     schedules.find((s) => s.externalCustomerId === externalId)?.clientName ??
@@ -213,7 +224,9 @@ async function MeterUsage({
                 .map(({ schedule, total }) => (
                   <tr key={schedule.id}>
                     <td>
-                      <Link href={`/schedules/${schedule.id}`}>
+                      <Link
+                        href={`/${org.organization.key}/schedules/${schedule.id}`}
+                      >
                         {schedule.clientName}
                       </Link>
                     </td>
@@ -262,7 +275,7 @@ async function MeterUsage({
                         .join(', ') || '—'}
                     </span>
                   </summary>
-                  <pre>{ingestCurl(event)}</pre>
+                  <pre>{ingestCurl(org, event)}</pre>
                 </details>
               </li>
             ))}

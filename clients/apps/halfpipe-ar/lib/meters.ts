@@ -1,4 +1,6 @@
-// What Tony (Northstar) bills his clients for. Halfpipe keeps the definitions
+export const SIMULATION_SECONDS = 10
+
+// What each organization bills its clients for. Halfpipe keeps the definitions
 // and provisions a matching meter in the connected Polar organization.
 export const AGGREGATIONS = ['count', 'sum', 'max', 'min', 'avg'] as const
 
@@ -14,6 +16,13 @@ export type Meter = {
   aggregation: Aggregation
   // Default price for new schedules, in cents per unit, may be fractional
   rate: number
+}
+
+export type UsageEvent = {
+  meter: Meter
+  timestamp: Date
+  // The aggregated property's value, for meters that don't just count
+  value?: number
 }
 
 export const DEFAULT_METERS: Meter[] = [

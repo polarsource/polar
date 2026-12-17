@@ -1,13 +1,16 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { simulateTick } from './actions'
+import { SIMULATION_SECONDS } from '../lib/meters'
+import { simulateTick } from './usage-actions'
 
-// Roughly one batch a second, so the meters tick up live
-const nextDelay = () => 800 + Math.random() * 400
-
-// Sends a second's worth of usage at a time while running
-export function UsageLoop({ scheduleId }: { scheduleId: string }) {
+export function UsageLoop({
+  organizationId,
+  scheduleId,
+}: {
+  organizationId: string
+  scheduleId: string
+}) {
   const [running, setRunning] = useState(false)
 
   useEffect(() => {
@@ -18,12 +21,12 @@ export function UsageLoop({ scheduleId }: { scheduleId: string }) {
     // Each batch waits for the previous one, so requests never pile up
     const tick = async () => {
       try {
-        await simulateTick(scheduleId)
+        await simulateTick(organizationId, scheduleId)
       } catch {
         setRunning(false)
         return
       }
-      if (!stopped) timeout = setTimeout(tick, nextDelay())
+      if (!stopped) timeout = setTimeout(tick, SIMULATION_SECONDS * 1000)
     }
     void tick()
 
@@ -31,7 +34,7 @@ export function UsageLoop({ scheduleId }: { scheduleId: string }) {
       stopped = true
       clearTimeout(timeout)
     }
-  }, [running, scheduleId])
+  }, [running, organizationId, scheduleId])
 
   return (
     <button

@@ -1,7 +1,7 @@
-import { load } from '../../../lib/store'
-import { createSchedule } from '../../actions'
-import { Shell } from '../../shell'
-import { SubmitButton } from '../../submit-button'
+import { workspace } from '../../../../lib/polar'
+import { createSchedule } from '../../../actions'
+import { Shell } from '../../../shell'
+import { SubmitButton } from '../../../submit-button'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,10 +14,16 @@ const firstOfMonthsAgo = (months: number) => {
     .slice(0, 10)
 }
 
-export default async function NewSchedulePage() {
-  const { meters } = await load()
+export default async function NewSchedulePage({
+  params,
+}: {
+  params: Promise<{ organizationId: string }>
+}) {
+  const { organizationId } = await params
+  const org = await workspace(organizationId)
+  const { meters } = await org.load()
   return (
-    <Shell>
+    <Shell org={org}>
       <section className="stack">
         <div>
           <h1>New billing schedule</h1>
@@ -26,7 +32,10 @@ export default async function NewSchedulePage() {
             customer to attach usage to.
           </p>
         </div>
-        <form action={createSchedule} className="card form">
+        <form
+          action={createSchedule.bind(null, org.organization.key)}
+          className="card form"
+        >
           <label>
             Client
             <input name="clientName" defaultValue="Acme Robotics" required />

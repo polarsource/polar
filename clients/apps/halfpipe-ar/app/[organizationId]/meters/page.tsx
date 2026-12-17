@@ -1,23 +1,34 @@
-import { formatMoney } from '../../lib/billing'
-import { AGGREGATIONS, describeMeter, meterExternalId } from '../../lib/meters'
-import { load } from '../../lib/store'
-import { createMeter } from '../actions'
-import { Shell } from '../shell'
-import { SubmitButton } from '../submit-button'
+import { formatMoney } from '../../../lib/billing'
+import {
+  AGGREGATIONS,
+  describeMeter,
+  meterExternalId,
+} from '../../../lib/meters'
+import { workspace } from '../../../lib/polar'
+import { createMeter } from '../../actions'
+import { Shell } from '../../shell'
+import { SubmitButton } from '../../submit-button'
 
 export const dynamic = 'force-dynamic'
 
-export default async function MetersPage() {
-  const { meters } = await load()
+export default async function MetersPage({
+  params,
+}: {
+  params: Promise<{ organizationId: string }>
+}) {
+  const { organizationId } = await params
+  const org = await workspace(organizationId)
+  const { meters } = await org.load()
 
   return (
-    <Shell section="meters">
+    <Shell org={org} section="meters">
       <section className="stack">
         <div>
           <h1>Meters</h1>
           <p className="muted">
-            What Northstar bills its clients for. Halfpipe creates a matching
-            meter in Polar, which counts the events; prices stay in Halfpipe.
+            What {org.organization.name} bills its clients for. Halfpipe creates
+            a matching meter in Polar, which counts the events; prices stay in
+            Halfpipe.
           </p>
         </div>
 
@@ -48,7 +59,10 @@ export default async function MetersPage() {
           </table>
         </div>
 
-        <form action={createMeter} className="card form">
+        <form
+          action={createMeter.bind(null, org.organization.key)}
+          className="card form"
+        >
           <h2>New meter</h2>
           <div className="row">
             <label>

@@ -1,8 +1,8 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { currentPeriod, formatDate } from '../lib/billing'
-import { getOrganization, ORGANIZATION_ID } from '../lib/polar'
-import { load, type ApiCall, type Invoice, type Schedule } from '../lib/store'
+import type { Workspace } from '../lib/polar'
+import type { ApiCall, Invoice, Schedule } from '../lib/store'
 import { resetDemo } from './actions'
 import { SubmitButton } from './submit-button'
 
@@ -12,22 +12,20 @@ const USER = { name: 'Tony Stock', initials: 'TS' }
 type Section = 'ar' | 'usage' | 'meters'
 
 export async function Shell({
+  org,
   section = 'ar',
   activeId,
   sidebar,
   children,
 }: {
+  org: Workspace
   section?: Section
   activeId?: string
   sidebar?: ReactNode
   children: ReactNode
 }) {
-  const organization = process.env.POLAR_ACCESS_TOKEN
-    ? await getOrganization()
-    : null
-  if (!organization) return <Setup />
-
-  const { schedules, invoices, apiLog } = await load()
+  const { organization } = org
+  const { schedules, invoices, apiLog } = await org.load()
 
   return (
     <div className="shell">
@@ -36,11 +34,15 @@ export async function Shell({
           <Logo />
           Halfpipe
         </div>
+        <Link href="/" className="subnav-item">
+          {organization.name}
+          <span className="muted small">Switch organization</span>
+        </Link>
         <nav className="nav">
           {SECTIONS.map((s) => (
             <div key={s.section} className="nav-group">
               <Link
-                href={s.href}
+                href={`/${organization.key}${s.href}`}
                 className="nav-item"
                 aria-current={s.section === section ? 'page' : undefined}
               >
@@ -50,6 +52,7 @@ export async function Shell({
               {s.section === section &&
                 (sidebar ?? (
                   <ScheduleNav
+                    organizationId={organization.key}
                     schedules={schedules}
                     invoices={invoices}
                     activeId={activeId}
@@ -59,8 +62,10 @@ export async function Shell({
           ))}
         </nav>
         <div className="sidebar-footer">
-          <form action={resetDemo}>
-            <SubmitButton className="ghost small">Reset demo</SubmitButton>
+          <form action={resetDemo.bind(null, organization.key)}>
+            <SubmitButton className="ghost small">
+              Reset this organization
+            </SubmitButton>
           </form>
           <div className="user">
             <span className="avatar">{USER.initials}</span>
@@ -74,16 +79,18 @@ export async function Shell({
 
       <main className="main">{children}</main>
 
-      <ApiLog calls={apiLog} />
+      <ApiLog name={organization.name} calls={apiLog} />
     </div>
   )
 }
 
 function ScheduleNav({
+  organizationId,
   schedules,
   invoices,
   activeId,
 }: {
+  organizationId: string
   schedules: Schedule[]
   invoices: Invoice[]
   activeId?: string
@@ -93,7 +100,7 @@ function ScheduleNav({
       {schedules.map((schedule) => (
         <Link
           key={schedule.id}
-          href={`/schedules/${schedule.id}`}
+          href={`/${organizationId}/schedules/${schedule.id}`}
           className="subnav-item"
           aria-current={schedule.id === activeId ? 'page' : undefined}
         >
@@ -103,7 +110,10 @@ function ScheduleNav({
           </span>
         </Link>
       ))}
-      <Link href="/schedules/new" className="subnav-item subnav-add">
+      <Link
+        href={`/${organizationId}/schedules/new`}
+        className="subnav-item subnav-add"
+      >
         + New schedule
       </Link>
     </div>
@@ -131,7 +141,7 @@ const SECTIONS: {
 }[] = [
   {
     section: 'ar',
-    href: '/',
+    href: '',
     label: 'Receivables',
     icon: icon(
       'M3 2.5h10v11l-2-1.2-1.5 1.2L8 12.3l-1.5 1.2L5 12.3l-2 1.2zM5.5 5.5h5M5.5 8h5',
@@ -166,33 +176,12 @@ function Logo() {
   )
 }
 
-function Setup() {
-  return (
-    <main className="setup card">
-      <h1>Connect Polar</h1>
-      <p className="muted">
-        Halfpipe couldn&apos;t reach organization <code>{ORGANIZATION_ID}</code>
-        . Create an organization access token for it on your local Polar and add
-        it to <code>.env.local</code>:
-      </p>
-      <pre>
-        POLAR_ACCESS_TOKEN=polar_oat_...{'\n'}
-        POLAR_BASE_URL=http://127.0.0.1:8000
-      </pre>
-      <p className="muted small">
-        The token needs the customers, events and meters scopes. Restart{' '}
-        <code>pnpm dev</code> after editing the file.
-      </p>
-    </main>
-  )
-}
-
-function ApiLog({ calls }: { calls: ApiCall[] }) {
+function ApiLog({ name, calls }: { name: string; calls: ApiCall[] }) {
   return (
     <aside className="apilog">
       <div className="apilog-header">
         <h2>Halfpipe → Polar</h2>
-        <p className="small">API calls made on behalf of Northstar</p>
+        <p className="small">API calls made on behalf of {name}</p>
       </div>
       <ol className="calls">
         {calls.map((call) => (

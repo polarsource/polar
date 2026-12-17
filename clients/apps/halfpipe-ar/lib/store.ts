@@ -1,3 +1,4 @@
+import { hash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { DEFAULT_METERS, type Meter } from './meters'
@@ -55,8 +56,6 @@ type State = {
   apiLog: ApiCall[]
 }
 
-const FILE = path.join(process.cwd(), '.data', 'halfpipe.json')
-
 const empty = (): State => ({
   meters: [...DEFAULT_METERS],
   schedules: [],
@@ -64,28 +63,40 @@ const empty = (): State => ({
   apiLog: [],
 })
 
-export const load = async (): Promise<State> => {
-  try {
-    return { ...empty(), ...JSON.parse(await readFile(FILE, 'utf8')) }
-  } catch {
-    return empty()
-  }
-}
-
-// Read-modify-write on a JSON file is fine for a single-user demo, as long as
-// writes run one at a time: parallel Polar calls each log an entry
+// Parallel Polar calls each append to the log.
 let queue: Promise<unknown> = Promise.resolve()
 
-export const update = <T>(fn: (state: State) => T): Promise<T> => {
-  const run = queue.then(async () => {
-    const state = await load()
-    const result = fn(state)
-    await mkdir(path.dirname(FILE), { recursive: true })
-    await writeFile(FILE, JSON.stringify(state, null, 2))
-    return result
-  })
-  queue = run.catch(() => {})
-  return run
-}
+export function store(baseUrl: string, platformId: string, externalId: string) {
+  const key = hash('sha256', JSON.stringify([baseUrl, platformId, externalId]))
+  const file = path.join(process.cwd(), '.data', key + '.json')
+  const load = async (): Promise<State> => {
+    try {
+      return { ...empty(), ...JSON.parse(await readFile(file, 'utf8')) }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+      return empty()
+    }
+  }
 
-export const reset = () => update((state) => Object.assign(state, empty()))
+  const update = <T>(fn: (state: State) => T): Promise<T> => {
+    const run = queue.then(async () => {
+      const state = await load()
+      const result = fn(state)
+      await mkdir(path.dirname(file), { recursive: true })
+      await writeFile(file, JSON.stringify(state, null, 2))
+      return result
+    })
+    queue = run.catch(() => {})
+    return run
+  }
+
+  const reset = () => update((state) => Object.assign(state, empty()))
+
+  const getSchedule = async (id: string) => {
+    const schedule = (await load()).schedules.find((s) => s.id === id)
+    if (!schedule) throw new Error(`Unknown schedule ${id}`)
+    return schedule
+  }
+
+  return { load, update, reset, getSchedule }
+}

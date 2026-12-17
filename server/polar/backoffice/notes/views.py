@@ -1,4 +1,3 @@
-import re
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 
@@ -6,22 +5,7 @@ from tagflow import tag, text
 
 from polar.models import BackofficeNote
 
-_URL = re.compile(r"(https?://[^\s<>\"']+)")
-
-
-def _render_body(body: str) -> None:
-    for index, part in enumerate(_URL.split(body)):
-        if index % 2 == 0:
-            text(part)
-            continue
-        url = part.rstrip(".,;:")
-        while url.endswith(")") and url.count("(") < url.count(")"):
-            url = url[:-1].rstrip(".,;:")
-        with tag.a(
-            href=url, classes="link", target="_blank", rel="noopener noreferrer"
-        ):
-            text(url)
-        text(part[len(url) :])
+from ..components import linked_text
 
 
 def time_ago(value: datetime, now: datetime | None = None) -> str:
@@ -68,7 +52,7 @@ def _render_entry(
                 ):
                     text("Edit")
         with tag.div(classes="whitespace-pre-wrap wrap-anywhere leading-relaxed"):
-            _render_body(body)
+            linked_text(body)
 
 
 def render_notes(

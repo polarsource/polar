@@ -42,6 +42,7 @@ from ....components import (
     card,
     dispute_status_badge,
     evidence_due_label,
+    linked_text,
     waiting_on,
     waiting_on_label,
 )
@@ -846,7 +847,7 @@ class SupportCaseSection:
         with tag.div(classes="whitespace-pre-wrap break-words leading-relaxed"):
             if is_long:
                 classes("line-clamp-4")
-            text(value)
+            linked_text(value)
         if is_long:
             with tag.button(
                 type="button",
@@ -1085,7 +1086,7 @@ class SupportCaseSection:
                     with tag.div(
                         classes=f"max-w-md text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere p-3 rounded-s {self._bubble(message, internal)}"
                     ):
-                        text(message.body)
+                        linked_text(message.body)
             for attachment in attachments:
                 with tag.div(classes=f"flex {justify}"):
                     render_attachment_pill(request, attachment)

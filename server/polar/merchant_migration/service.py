@@ -1405,9 +1405,14 @@ class MerchantMigrationService:
         enqueue_job(_PAST_PURCHASES_TASK, merchant_migration_id=migration.id, page=1)
 
     async def execute_past_purchases(
-        self, session: AsyncSession, redis: Redis, migration_id: UUID, page: int
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        migration_id: UUID,
+        page: int,
+        snapshot: SnapshotSession | None = None,
     ) -> None:
-        migration = await self._load(session, migration_id)
+        migration = await self._load(session, migration_id, snapshot)
         if migration is None or not migration.source_credentials.get(
             "api_key_encrypted"
         ):

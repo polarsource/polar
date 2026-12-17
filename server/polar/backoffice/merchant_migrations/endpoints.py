@@ -18,6 +18,7 @@ from polar.kit.sorting import Sorting, SortingGetter
 from polar.merchant_migration import card_mapping_import
 from polar.merchant_migration.card_mapping_import import CardMappingImportFile
 from polar.merchant_migration.cards import PaymentMethodMappingCSVError
+from polar.merchant_migration.errors import MerchantMigrationError
 from polar.merchant_migration.pan_transfer import (
     STEP_STRIPE_COPY,
     PanStepOwner,

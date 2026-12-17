@@ -7149,7 +7149,7 @@ def _benefits_adapter(
 
 
 @pytest.mark.anyio
-class TestPastPurchases:
+class TestExecutePastPurchases:
     @pytest.mark.auth
     async def test_grants_buyers_the_migration_left_out(
         self,
@@ -7206,6 +7206,8 @@ class TestPastPurchases:
         assert dict(grant.properties) == {"user_provided_key": "KEY-BOB"}
         enqueue.assert_not_called()
 
+
+class TestQueuePastPurchases:
     def test_needs_the_source_key(
         self, benefits_only_migration: MerchantMigration
     ) -> None:

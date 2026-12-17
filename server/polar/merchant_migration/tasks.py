@@ -98,7 +98,11 @@ async def merchant_migration_grant_past_purchases(
 ) -> None:
     session = SQLAlchemyMiddleware.get()
     await merchant_migration_service.execute_past_purchases(
-        session, RedisMiddleware.get(), merchant_migration_id, page
+        session,
+        RedisMiddleware.get(),
+        merchant_migration_id,
+        page,
+        snapshot=SQLAlchemyMiddleware.transaction,
     )
 
 

@@ -98,17 +98,6 @@ async def _create_migration(
     return migration
 
 
-async def _lemon_squeezy_migration(
-    save_fixture: SaveFixture, organization: Organization
-) -> MerchantMigration:
-    return await _create_migration(
-        save_fixture,
-        organization,
-        source_platform=MerchantMigrationSourcePlatform.lemon_squeezy,
-        source_credentials={"api_key_encrypted": "key", "store_id": "1"},
-    )
-
-
 def _advance_to(key: str) -> list[PanTransferStep]:
     steps = pan_transfer.build(PanTransferMethod.pan_copy)
     while True:
@@ -694,7 +683,12 @@ class TestPastPurchases:
         response = await backoffice_client.get(f"/merchant-migrations/{stripe.id}")
         assert "Grant past purchases again" not in response.text
 
-        migration = await _lemon_squeezy_migration(save_fixture, organization)
+        migration = await _create_migration(
+            save_fixture,
+            organization,
+            source_platform=MerchantMigrationSourcePlatform.lemon_squeezy,
+            source_credentials={"api_key_encrypted": "key", "store_id": "1"},
+        )
         response = await backoffice_client.get(f"/merchant-migrations/{migration.id}")
         assert "Grant past purchases again" in response.text
 
@@ -706,7 +700,12 @@ class TestPastPurchases:
         organization: Organization,
     ) -> None:
         enqueue_job = mocker.patch("polar.merchant_migration.service.enqueue_job")
-        migration = await _lemon_squeezy_migration(save_fixture, organization)
+        migration = await _create_migration(
+            save_fixture,
+            organization,
+            source_platform=MerchantMigrationSourcePlatform.lemon_squeezy,
+            source_credentials={"api_key_encrypted": "key", "store_id": "1"},
+        )
 
         await _post_action(
             backoffice_client, f"/merchant-migrations/{migration.id}/past-purchases"

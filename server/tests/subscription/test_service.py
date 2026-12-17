@@ -916,6 +916,44 @@ class TestCreate:
         assert e.value.errors()[0]["loc"] == ("body", "discount_id")
 
     @pytest.mark.auth
+    async def test_discount_redeemed_concurrently(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        product_recurring_free_price: Product,
+        customer: Customer,
+        user_organization: UserOrganization,
+    ) -> None:
+        discount = await create_discount(
+            save_fixture,
+            type=DiscountType.percentage,
+            basis_points=5000,
+            duration=DiscountDuration.forever,
+            organization=product_recurring_free_price.organization,
+        )
+        mocker.patch(
+            "polar.discount.service.DiscountService.is_redeemable_discount",
+            side_effect=[True, False],
+        )
+
+        with pytest.raises(PolarRequestValidationError) as e:
+            await subscription_service.create(
+                session,
+                SubscriptionCreateCustomer(
+                    product_id=product_recurring_free_price.id,
+                    customer_id=customer.id,
+                    discount_id=discount.id,
+                ),
+                auth_subject,
+            )
+
+        errors = e.value.errors()
+        assert errors[0]["loc"] == ("body", "discount_id")
+        assert errors[0]["msg"] == "Discount is no longer redeemable."
+
+    @pytest.mark.auth
     async def test_discount_per_customer_limit_reached(
         self,
         save_fixture: SaveFixture,

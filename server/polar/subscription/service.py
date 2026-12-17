@@ -40,6 +40,7 @@ from polar.customer_meter.repository import CustomerMeterRepository
 from polar.customer_meter.service import customer_meter as customer_meter_service
 from polar.customer_seat.service import seat_service
 from polar.discount.repository import DiscountRedemptionRepository, DiscountRepository
+from polar.discount.service import DiscountNotRedeemableError
 from polar.discount.service import discount as discount_service
 from polar.email.billing_migration import previous_billing_provider_for_notice
 from polar.email.deduplication import (
@@ -1062,10 +1063,22 @@ class SubscriptionService:
         repository = SubscriptionRepository.from_session(session)
         subscription = await repository.create(subscription, flush=True)
         if discount is not None:
-            async with discount_service.redeem_discount(
-                session, discount
-            ) as redemption:
-                redemption.subscription = subscription
+            try:
+                async with discount_service.redeem_discount(
+                    session, discount
+                ) as redemption:
+                    redemption.subscription = subscription
+            except DiscountNotRedeemableError as e:
+                raise PolarRequestValidationError(
+                    [
+                        {
+                            "type": "value_error",
+                            "loc": ("body", "discount_id"),
+                            "msg": "Discount is no longer redeemable.",
+                            "input": discount.id,
+                        }
+                    ]
+                ) from e
         if is_trial:
             await trial_redemption_service.create_trial_redemption(
                 session, customer=customer, product=product

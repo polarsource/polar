@@ -12518,6 +12518,199 @@
         ]
       }
     },
+    "/v1/organizations/external/{external_id}": {
+      "get": {
+        "tags": [
+          "organizations",
+          "public"
+        ],
+        "summary": "Get Organization by External ID",
+        "description": "Get an organization by its ID in your platform. Requires a platform access token.\n\n**Scopes**: `organizations:read` `organizations:write`",
+        "operationId": "organizations:get_external",
+        "security": [
+          {
+            "oidc": [
+              "organizations:read",
+              "organizations:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "external_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "External Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organization"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Organization not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-polar-allowed-subjects": [
+          "Platform"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_at_p_xxx\")\n\nresponse = polar.organizations.get_external(\n    'string',\n)\nprint(response)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_at_p_xxx\",\n});\n\nconst response = await polar.organizations.getExternal(\n  \"string\",\n);\nconsole.log(response);\n"
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "organizations",
+          "public"
+        ],
+        "summary": "Update Organization by External ID",
+        "description": "Update an organization by its ID in your platform. Requires a platform access token.\n\n**Scopes**: `organizations:write`",
+        "operationId": "organizations:update_external",
+        "security": [
+          {
+            "oidc": [
+              "organizations:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "external_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "External Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrganizationUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Organization updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organization"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "You don't have the permission to update this organization, or dispute auto-accept isn't enabled for it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NotPermitted"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DisputeAutoAcceptNotEnabled"
+                    }
+                  ],
+                  "title": "Response 403 Organizations:Update External"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Organization not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Cannot enforce SSO without an enabled connection and a verified domain.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SSOEnforcementRequiresConnection"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SSORequiresVerifiedDomain"
+                    }
+                  ],
+                  "title": "Response 409 Organizations:Update External"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-polar-allowed-subjects": [
+          "Platform"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_at_p_xxx\")\n\nresponse = polar.organizations.update_external(\n    'string',\n)\nprint(response)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_at_p_xxx\",\n});\n\nconst response = await polar.organizations.updateExternal(\n  \"string\",\n  {},\n);\nconsole.log(response);\n"
+          }
+        ]
+      }
+    },
     "/v1/organizations/{id}/embed-hosts": {
       "get": {
         "tags": [

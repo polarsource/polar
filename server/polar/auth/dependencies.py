@@ -18,6 +18,7 @@ from .models import (
     Customer,
     Member,
     Organization,
+    Platform,
     Subject,
     SubjectType,
     User,
@@ -81,7 +82,8 @@ def _get_auth_subject_factory(
         )
     ]
     if (
-        User in allowed_subjects
+        Platform in allowed_subjects
+        or User in allowed_subjects
         or Organization in allowed_subjects
         or Agent in allowed_subjects
     ):

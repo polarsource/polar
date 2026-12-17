@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import Depends, Query, Request, Response, status
@@ -207,6 +207,56 @@ async def get(
 ) -> Organization:
     """Get an organization by ID."""
     return authz.organization
+
+
+@router.get(
+    "/external/{external_id}",
+    summary="Get Organization by External ID",
+    response_model=OrganizationSchema,
+    responses={404: OrganizationNotFound},
+    tags=[APITag.public],
+)
+@version(starting_from=V2027_01)
+async def get_external(authz: auth.OrganizationsAccessExternal) -> Organization:
+    """Get an organization by its ID in your platform. Requires a platform access token."""
+    return authz.organization
+
+
+OrganizationUpdateResponses: dict[int | str, dict[str, Any]] = {
+    200: {"description": "Organization updated."},
+    403: {
+        "description": (
+            "You don't have the permission to update this organization, or "
+            "dispute auto-accept isn't enabled for it."
+        ),
+        "model": NotPermitted.schema() | DisputeAutoAcceptNotEnabled.schema(),
+    },
+    404: OrganizationNotFound,
+    409: {
+        "description": (
+            "Cannot enforce SSO without an enabled connection and a verified domain."
+        ),
+        "model": SSOEnforcementRequiresConnection.schema()
+        | SSORequiresVerifiedDomain.schema(),
+    },
+}
+
+
+@router.patch(
+    "/external/{external_id}",
+    summary="Update Organization by External ID",
+    response_model=OrganizationSchema,
+    responses=OrganizationUpdateResponses,
+    tags=[APITag.public],
+)
+@version(starting_from=V2027_01)
+async def update_external(
+    authz: auth.OrganizationsManageExternal,
+    organization_update: OrganizationUpdate,
+    session: AsyncSession = Depends(get_db_session),
+) -> Organization:
+    """Update an organization by its ID in your platform. Requires a platform access token."""
+    return await _update(authz, organization_update, session)
 
 
 @router.get(
@@ -536,25 +586,7 @@ async def update(
     name="update",
     response_model=OrganizationSchema,
     summary="Update Organization",
-    responses={
-        200: {"description": "Organization updated."},
-        403: {
-            "description": (
-                "You don't have the permission to update this organization, or "
-                "dispute auto-accept isn't enabled for it."
-            ),
-            "model": NotPermitted.schema() | DisputeAutoAcceptNotEnabled.schema(),
-        },
-        404: OrganizationNotFound,
-        409: {
-            "description": (
-                "Cannot enforce SSO without an enabled connection and a verified "
-                "domain."
-            ),
-            "model": SSOEnforcementRequiresConnection.schema()
-            | SSORequiresVerifiedDomain.schema(),
-        },
-    },
+    responses=OrganizationUpdateResponses,
     tags=[APITag.public],
 )
 @version(starting_from=V2027_01)

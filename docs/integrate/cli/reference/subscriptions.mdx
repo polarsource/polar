@@ -90,6 +90,7 @@ polar subscriptions list [flags]
 | `--started-after` | `string` | Only include subscriptions started after this date. |
 | `--started-before` | `string` | Only include subscriptions started before this date. |
 | `--query` | `string` | Filter by customer name, email or external ID, or a subscription or customer ID. |
+| `--catalog-migration-id` | `string` | Filter by the catalog migration that scheduled the subscription's product change, whether the change is pending or already applied. |
 | `--page` | `integer` | Page number, defaults to 1. |
 | `--limit` | `integer` | Size of a page, defaults to 10. Maximum is 100. |
 | `--sorting` | `choice` | Sorting criterion. Several criteria can be used simultaneously and will be applied in order. Add a minus sign `-` before the criteria name to sort by descending order. (choices: customer, -customer, status, -status, started_at, -started_at, current_period_end, -current_period_end, ended_at, -ended_at, ends_at, -ends_at, amount, -amount, product, -product, discount, -discount) |

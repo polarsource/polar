@@ -1154,6 +1154,17 @@ class CatalogService:
         await session.flush()
         return copy
 
+    async def draft_lists_product(
+        self, session: AsyncReadSession, organization: Organization, external_id: str
+    ) -> bool:
+        draft = await CatalogRepository.from_session(session).get_draft(organization.id)
+        if draft is None:
+            return False
+        products = await CatalogProductRepository.from_session(
+            session
+        ).get_products_by_external_ids(draft.id, [external_id], options=())
+        return len(products) > 0
+
     async def add_to_draft(
         self, session: AsyncSession, organization: Organization, product: Product
     ) -> bool:

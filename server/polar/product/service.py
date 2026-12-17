@@ -797,10 +797,12 @@ class ProductService:
 
         await session.refresh(product, {"prices", "all_prices"})
 
-        if version is not None:
-            await self._send_draft_webhook(session, product)
-        else:
-            await self.notify_updated(session, product)
+        created = version is not None and await catalog_service.add_to_draft(
+            session, product.organization, product
+        )
+        await (self.notify_created if created else self.notify_updated)(
+            session, product
+        )
         self._enqueue_organization_review(product)
 
         return product
@@ -910,10 +912,13 @@ class ProductService:
             # risk profile, so it does not warrant a review.
             self._enqueue_organization_review(product)
 
-        if version is not None:
-            await self._send_draft_webhook(session, product, notify=notify)
-        elif notify:
-            await self.notify_updated(session, product)
+        created = version is not None and await catalog_service.add_to_draft(
+            session, product.organization, product
+        )
+        if notify:
+            await (self.notify_created if created else self.notify_updated)(
+                session, product
+            )
 
         return product, added_benefits, deleted_benefits
 
@@ -1227,23 +1232,6 @@ class ProductService:
 
     async def notify_updated(self, session: AsyncSession, product: Product) -> None:
         await self._send_webhook(session, product, WebhookEventType.product_updated)
-
-    async def _send_draft_webhook(
-        self, session: AsyncSession, product: Product, *, notify: bool = True
-    ) -> None:
-        """Add the draft version to the draft, announcing it as created the first
-        time."""
-        created = await catalog_service.add_to_draft(
-            session, product.organization, product
-        )
-        if notify:
-            await self._send_webhook(
-                session,
-                product,
-                WebhookEventType.product_created
-                if created
-                else WebhookEventType.product_updated,
-            )
 
     async def notify_retired(self, session: AsyncSession, product: Product) -> None:
         """Send `product.updated` for a version that stopped being current,

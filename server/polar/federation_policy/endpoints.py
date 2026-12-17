@@ -103,7 +103,7 @@ async def create(
 ) -> FederationPolicy:
     ensure_session_fresh(authz.auth_subject)
     return await federation_policy_service.create(
-        session, authz.auth_subject, authz.organization, create_schema
+        session, authz.auth_subject.scopes, authz.organization, create_schema
     )
 
 
@@ -130,7 +130,7 @@ async def update(
     if federation_policy is None:
         raise ResourceNotFound()
     return await federation_policy_service.update(
-        session, authz.auth_subject, federation_policy, update_schema
+        session, authz.auth_subject.scopes, federation_policy, update_schema
     )
 
 

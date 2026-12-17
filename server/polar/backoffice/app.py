@@ -23,6 +23,7 @@ from .orders.endpoints import router as orders_router
 from .organizations_v2.endpoints import router as organizations_v2_router
 from .payout_accounts.endpoints import router as payout_accounts_router
 from .payouts.endpoints import router as payouts_router
+from .platforms.endpoints import router as platforms_router
 from .products.endpoints import router as products_router
 from .responses import TagResponse
 from .subscriptions.endpoints import router as subscriptions_router
@@ -57,6 +58,7 @@ protected_router = APIRouter(dependencies=[Depends(get_admin)])
 protected_router.include_router(home_router)
 protected_router.include_router(command_palette_router, prefix="/command-palette")
 protected_router.include_router(users_router, prefix="/users")
+protected_router.include_router(platforms_router, prefix="/platforms")
 protected_router.include_router(
     organizations_v2_router
 )  # Primary organizations interface

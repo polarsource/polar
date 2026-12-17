@@ -36,8 +36,8 @@ export const CreateCustomerModal = ({
 
   return (
     <CustomerFormModal
-      title="Create customer"
-      submitLabel="Create customer"
+      title="Create Customer"
+      submitLabel="Create Customer"
       organizationId={organization.id}
       onSubmit={handleSubmit}
       onClose={onClose}

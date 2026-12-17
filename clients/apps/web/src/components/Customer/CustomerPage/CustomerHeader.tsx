@@ -155,7 +155,7 @@ export const CustomerHeader = ({
             <a href={`mailto:${customer.email ?? ''}`}>Contact Customer</a>
           </DropdownMenuItem>
           <DropdownMenuItem onClick={showEditCustomerModal}>
-            Edit customer
+            Edit Customer
           </DropdownMenuItem>
           {canManageCustomers && (
             <DropdownMenuItem onClick={showAddCreditsModal}>

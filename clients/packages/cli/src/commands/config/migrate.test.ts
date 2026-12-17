@@ -142,7 +142,7 @@ const run = async (
           catalogs: () => Effect.die('unused'),
           publish: () => Effect.die('unused'),
           reviewMigration: previewed,
-          previewMigration: () => Effect.die('unused'),
+          outdated: () => Effect.die('unused'),
           migrate: migrated,
           migrations: () => Effect.die('unused'),
           init: () => Effect.die('unused'),

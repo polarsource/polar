@@ -76,7 +76,7 @@ const requestErrors = {
   HttpBodyError: transportErrors.HttpBodyError,
 }
 
-export const previewMigration =
+const previewMigration =
   (clients: Clients) =>
   (organization: ActiveOrganization, customerIds: ReadonlyArray<string>) =>
     Effect.gen(function* () {
@@ -133,7 +133,7 @@ const list = (
     return items
   })
 
-const outdated = (clients: Clients, organization: ActiveOrganization) =>
+const readOutdated = (clients: Clients, organization: ActiveOrganization) =>
   Effect.gen(function* () {
     const response = yield* get(clients, organization, '/catalogs/outdated')
     if (response.status === 409) return null
@@ -157,12 +157,19 @@ const versions = (clients: Clients, organization: ActiveOrganization) =>
     return items
   })
 
+export const outdated =
+  (clients: Clients) => (organization: ActiveOrganization) =>
+    readOutdated(clients, organization).pipe(
+      Effect.scoped,
+      Effect.catchTags(responseErrors),
+    )
+
 export const migrations =
   (clients: Clients) => (organization: ActiveOrganization, limit: number) =>
     Effect.all(
       {
         migrations: list(clients, organization, limit),
-        outdated: outdated(clients, organization),
+        outdated: readOutdated(clients, organization),
         catalogs: versions(clients, organization),
       },
       { concurrency: 'unbounded' },

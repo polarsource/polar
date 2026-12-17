@@ -5,7 +5,7 @@ import { Auth } from '@/services/auth'
 import {
   migrate,
   migrations,
-  previewMigration,
+  outdated,
   reviewMigration,
 } from '@/services/billing-config/migrate'
 import { authenticatedClient } from '@/services/client'
@@ -50,7 +50,7 @@ beforeEach(() => {
 })
 
 const run = <A>(
-  call: typeof migrate | typeof previewMigration | typeof reviewMigration,
+  call: typeof migrate | typeof reviewMigration,
   customerIds: ReadonlyArray<string> = [],
 ) =>
   Effect.runPromise(
@@ -74,48 +74,6 @@ const failure = (promise: Promise<unknown>) =>
     },
     (error: unknown) => error as { message: string; hint?: string },
   )
-
-describe('previewMigration', () => {
-  test('asks for a dry run of the given customers', async () => {
-    api.routes[`POST ${migrationsUrl}`] = Response.json(preview)
-
-    const result = await run(previewMigration, ['customer-1'])
-
-    expect(result).toMatchObject({ subscriptions_count: 2 })
-    expect(api.requests[0]?.headers.get('Polar-Organization')).toBe('org-1')
-    expect(api.requests[0]?.headers.get('Polar-Version')).toBe('2027-01')
-    expect(await api.requests[0]?.json()).toEqual({
-      dry_run: true,
-      customer_ids: ['customer-1'],
-    })
-  })
-
-  test('reports a migration that is already running', async () => {
-    api.routes[`POST ${migrationsUrl}`] = Response.json(
-      { error: 'CatalogMigrationRunning', detail: 'Running.' },
-      { status: 409 },
-    )
-
-    const error = await failure(run(previewMigration))
-
-    expect(error.message).toBe('A migration is already running for Acme')
-    expect(error.hint).toBe(
-      'Run polar config migrations to list the latest migrations and check their progress.',
-    )
-  })
-
-  test('reports an organization without a live catalog', async () => {
-    api.routes[`POST ${migrationsUrl}`] = Response.json(
-      { error: 'NoLiveCatalog', detail: 'No live catalog.' },
-      { status: 409 },
-    )
-
-    const error = await failure(run(previewMigration))
-
-    expect(error.message).toBe('Acme has no live catalog')
-    expect(error.hint).toBe('Run polar config publish first.')
-  })
-})
 
 describe('migrate', () => {
   test('starts the migration without waiting for it', async () => {
@@ -302,29 +260,39 @@ describe('reviewMigration', () => {
       takes_effect: null,
       canceling_ends: null,
     })
+    const dryRun = api.requests.find((request) => request.method === 'POST')
+    expect(dryRun?.headers.get('Polar-Organization')).toBe('org-1')
+    expect(dryRun?.headers.get('Polar-Version')).toBe('2027-01')
+    expect(await dryRun?.json()).toEqual({
+      dry_run: true,
+      customer_ids: ['customer-1'],
+    })
   })
 
-  test('stops before the review while a migration is running', async () => {
-    latest([running])
+  test('reports a running migration from the dry run', async () => {
+    api.routes[`POST ${migrationsUrl}`] = Response.json(
+      { error: 'CatalogMigrationRunning', detail: 'Running.' },
+      { status: 409 },
+    )
 
-    const error = await failure(run(reviewMigration))
+    const error = await failure(run(reviewMigration, ['customer-1']))
 
     expect(error.message).toBe('A migration is already running for Acme')
-    expect(api.urls()).not.toContain(`${base}/catalogs/outdated`)
+    expect(error.hint).toBe(
+      'Run polar config migrations to list the latest migrations and check their progress.',
+    )
   })
 
-  test('reviews an organization that never migrated', async () => {
-    latest([])
-    api.routes[`GET ${base}/catalogs/outdated`] = Response.json({
-      ...preview,
-      subscriptions_count: 0,
-      canceling_subscriptions_count: 0,
-      items: [],
-    })
+  test('reports no live catalog from the dry run', async () => {
+    api.routes[`POST ${migrationsUrl}`] = Response.json(
+      { error: 'NoLiveCatalog', detail: 'No live catalog.' },
+      { status: 409 },
+    )
 
-    const result = await run(reviewMigration)
+    const error = await failure(run(reviewMigration, ['customer-1']))
 
-    expect(result).toMatchObject({ items: [], takes_effect: null })
+    expect(error.message).toBe('Acme has no live catalog')
+    expect(error.hint).toBe('Run polar config publish first.')
   })
 
   test('reports an organization without a live catalog', async () => {
@@ -336,5 +304,38 @@ describe('reviewMigration', () => {
     const error = await failure(run(reviewMigration))
 
     expect(error.message).toBe('Acme has no live catalog')
+  })
+})
+
+describe('outdated', () => {
+  const read = () =>
+    Effect.runPromise(
+      Effect.gen(function* () {
+        const clients = {
+          sandbox: yield* authenticatedClient('sandbox'),
+          production: yield* authenticatedClient('production'),
+          local: yield* authenticatedClient('local'),
+        }
+        return yield* outdated(clients)(acme)
+      }).pipe(
+        Effect.provide(api.layer),
+        Effect.provideService(Auth, fakeAuth({ environment: 'sandbox' }).auth),
+      ),
+    )
+  const url = 'GET https://sandbox-api.polar.sh/v1/catalogs/outdated'
+
+  test('counts what is still on older versions', async () => {
+    api.routes[url] = Response.json({ ...preview, items: [] })
+
+    expect(await read()).toMatchObject({ subscriptions_count: 2 })
+  })
+
+  test('has nothing without a live catalog', async () => {
+    api.routes[url] = Response.json(
+      { error: 'NoLiveCatalog', detail: 'No live catalog.' },
+      { status: 409 },
+    )
+
+    expect(await read()).toBeNull()
   })
 })

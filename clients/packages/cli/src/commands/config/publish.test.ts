@@ -79,7 +79,7 @@ const run = async (
           catalogs: () => Effect.succeed(catalogs),
           publish: published,
           reviewMigration: () => Effect.die('unused'),
-          previewMigration: () =>
+          outdated: () =>
             Effect.succeed({
               subscriptions_count: toMigrate,
               scheduled_subscriptions_count: 0,

@@ -255,7 +255,7 @@ export const publish = Command.make('publish', {
           rename,
         )
         const toMigrate = yield* billing
-          .previewMigration(organization, [])
+          .outdated(organization)
           .pipe(Effect.orElseSucceed(() => null))
         return {
           organization,

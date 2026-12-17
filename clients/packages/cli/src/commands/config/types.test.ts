@@ -60,7 +60,7 @@ const run = async (
           catalogs: () => Effect.die('unused'),
           publish: () => Effect.die('unused'),
           reviewMigration: () => Effect.die('unused'),
-          previewMigration: () => Effect.die('unused'),
+          outdated: () => Effect.die('unused'),
           migrate: () => Effect.die('unused'),
           migrations: () => Effect.die('unused'),
           generate: write(fs),

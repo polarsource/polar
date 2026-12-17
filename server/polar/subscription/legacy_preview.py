@@ -49,7 +49,7 @@ async def to_charge_preview(
 
 def to_meter_charge_preview(
     preview: SubscriptionOrdersPreview,
-) -> SubscriptionMeterChargePreview | None:
+) -> SubscriptionMeterChargePreview:
     meter_cycle_order = next(
         (
             order
@@ -60,7 +60,14 @@ def to_meter_charge_preview(
         None,
     )
     if meter_cycle_order is None:
-        return None
+        return SubscriptionMeterChargePreview(
+            metered_amount=0,
+            subtotal_amount=0,
+            discount_amount=0,
+            net_amount=0,
+            tax_amount=0,
+            total_amount=0,
+        )
     totals = _get_totals(meter_cycle_order)
     del totals["applied_balance_amount"], totals["due_amount"]
     return SubscriptionMeterChargePreview(

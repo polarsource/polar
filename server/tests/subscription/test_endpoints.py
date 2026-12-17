@@ -2722,6 +2722,35 @@ class TestGetMeterChargePreview:
         assert json["total_amount"] == 300
 
     @pytest.mark.auth
+    async def test_no_usage(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            current_period_end=utc_now() + timedelta(days=60),
+        )
+        subscription.meter_interval = SubscriptionRecurringInterval.month
+        subscription.meter_interval_count = 1
+        subscription.current_meter_period_end = utc_now() + timedelta(days=10)
+        await add_reducer_usage(save_fixture, subscription=subscription, units=0)
+
+        response = await client.get(
+            f"/v1/subscriptions/{subscription.id}/meter-charge-preview"
+        )
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["metered_amount"] == 0
+        assert json["total_amount"] == 0
+
+    @pytest.mark.auth
     async def test_repeating_discount_covers_usage_but_not_renewal(
         self,
         save_fixture: SaveFixture,

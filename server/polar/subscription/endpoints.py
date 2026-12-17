@@ -257,12 +257,9 @@ async def get_meter_charge_preview(
     ):
         raise ResourceNotFound()
 
-    meter_charge_preview = legacy_preview.to_meter_charge_preview(
+    return legacy_preview.to_meter_charge_preview(
         await subscription_service.preview_orders(session, redis, subscription)
     )
-    if meter_charge_preview is None:
-        raise ResourceNotFound()
-    return meter_charge_preview
 
 
 @router.get(

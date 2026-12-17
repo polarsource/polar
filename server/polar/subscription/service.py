@@ -4277,7 +4277,6 @@ class SubscriptionService:
                     state,
                     cutoff=utc_now(),
                     product=subscription.product,
-                    skip_empty=True,
                 )
             finally:
                 await nested.rollback()
@@ -4537,10 +4536,9 @@ class SubscriptionService:
                 state,
                 cutoff=meter_period_end,
                 product=subscription.product,
-                skip_empty=False,
             )
-            assert meter_cycle_order is not None
-            upcoming_orders.append(meter_cycle_order)
+            if meter_cycle_order is not None:
+                upcoming_orders.append(meter_cycle_order)
 
         renewal_order = await self._preview_renewal_order(session, subscription, state)
         if renewal_order is not None:
@@ -4660,7 +4658,6 @@ class SubscriptionService:
         *,
         cutoff: datetime,
         product: Product,
-        skip_empty: bool,
     ) -> OrderPreview | None:
         """The meter-cycle order `settle_meter_cycle_order` would create for the
         usage until ``cutoff``, as `_enqueue_meter_cycle_order` schedules it."""
@@ -4675,7 +4672,7 @@ class SubscriptionService:
                 include_static=False,
             )
             state.usage_settled = True
-        if not items and skip_empty:
+        if not items:
             return None
         return await self._build_order_preview(
             session,

@@ -396,6 +396,43 @@ class TestPreviewOrders:
         assert renewal.subtotal_amount == 10000
         assert renewal.applied_balance_amount == -40
 
+    async def test_meter_cycle_without_usage_bills_no_usage_order(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        meter = await create_meter(save_fixture, organization=organization)
+        product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.year,
+            meter_interval=SubscriptionRecurringInterval.month,
+            prices=[(meter, Decimal(30), None, "usd"), (10000, "usd")],
+        )
+        now = utc_now()
+        subscription = await create_active_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            current_period_start=now - timedelta(days=40),
+        )
+        subscription.meter_interval = SubscriptionRecurringInterval.month
+        subscription.meter_interval_count = 1
+        subscription.current_meter_period_start = now - timedelta(days=10)
+        subscription.current_meter_period_end = now + timedelta(days=20)
+        await save_fixture(subscription)
+        assert subscription_service.bills_usage_on_meter_cycle(subscription)
+
+        preview = await subscription_service.preview_orders(
+            session, redis, subscription
+        )
+
+        [renewal] = preview.upcoming_orders
+        assert renewal.billing_reason == OrderBillingReasonInternal.subscription_cycle
+
     async def test_cancel_at_period_end_bills_no_renewal(
         self,
         session: AsyncSession,

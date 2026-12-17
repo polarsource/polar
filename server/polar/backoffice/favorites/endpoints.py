@@ -74,15 +74,20 @@ def _render_star(
                 pass
 
 
-def _icon_for(request: Request, path: str) -> str:
-    prefixes = [
-        (urlsplit(str(request.url_for(item.route_name))).path, item.icon)
+def _icon_for(request: Request, path: str, title: str) -> str:
+    items = [
+        (item.label, urlsplit(str(request.url_for(item.route_name))).path, item.icon)
         for group in NAVIGATION
         for item in group.children
         if item.route_name is not None and item.icon is not None
     ]
-    matches = [(prefix, icon) for prefix, icon in prefixes if path.startswith(prefix)]
-    return max(matches, key=lambda match: len(match[0]), default=("", "star"))[1]
+    matches = [
+        (len(prefix), icon) for _, prefix, icon in items if path.startswith(prefix)
+    ]
+    if matches:
+        return max(matches)[1]
+    category = title.rsplit(" · ", 1)[-1]
+    return next((icon for label, _, icon in items if label == category), "star")
 
 
 def render_favorites(
@@ -109,13 +114,14 @@ def _render_favorite(request: Request, favorite: BackofficeUserItem) -> None:
             classes="pr-7 group-hover:bg-base-content/10",
             title=title,
         ):
-            icon(_icon_for(request, favorite.key), "opacity-70")
+            icon(_icon_for(request, favorite.key, title), "opacity-70")
             name, separator, category = title.partition(" · ")
-            with tag.span(classes="truncate"):
-                text(name)
+            with tag.span(classes="flex min-w-0"):
+                with tag.span(classes="max-w-full shrink-0 truncate"):
+                    text(name)
                 if separator:
-                    with tag.span(classes="text-base-content/50"):
-                        text(f"{separator}{category}")
+                    with tag.span(classes="truncate text-base-content/50"):
+                        text(f"\u00a0·\u00a0{category}")
         with tag.button(
             type="button",
             title="Remove",

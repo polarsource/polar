@@ -46,8 +46,10 @@ class TestFavorites:
         assert 'hx-swap-oob="true"' in response.text
         sidebar = await backoffice_client.get("/favorites/")
         assert f'href="{PATH}"' in sidebar.text.replace("&amp;", "&")
-        assert '>Acme Inc.<span class="text-base-content/50"> · Cases</span>' in (
-            sidebar.text
+        assert ">Acme Inc.</span>" in sidebar.text
+        assert (
+            '<span class="truncate text-base-content/50">\u00a0·\u00a0Cases</span>'
+            in (sidebar.text)
         )
 
         response = await backoffice_client.post(
@@ -110,7 +112,12 @@ class TestFavorites:
     async def test_icon_comes_from_the_matching_navigation_item(
         self, backoffice_client: httpx2.AsyncClient
     ) -> None:
-        for path, title in (("/orders/123", "Order"), ("/unknown", "Somewhere")):
+        for path, title in (
+            ("/orders/123", "Order"),
+            ("/support-cases/123", "Acme · Disputes"),
+            ("/support-cases/456", "Globex · Appeals"),
+            ("/unknown", "Somewhere"),
+        ):
             await backoffice_client.post(
                 "/favorites/set",
                 data={"path": path, "title": title, "favorite": "true"},
@@ -121,10 +128,12 @@ class TestFavorites:
         items = {
             title: item
             for item in sidebar.text.split("<li")
-            for title in ("Order", "Somewhere")
+            for title in ("Order", "Acme", "Globex", "Somewhere")
             if f">{title}</span>" in item
         }
         assert "icon-receipt" in items["Order"]
+        assert "icon-shield-alert" in items["Acme"]
+        assert "icon-scale" in items["Globex"]
         assert "icon-star" in items["Somewhere"]
 
     @pytest.mark.parametrize(

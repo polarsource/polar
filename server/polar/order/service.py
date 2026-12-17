@@ -1934,10 +1934,7 @@ class OrderService:
         # Async mode, allow payment to fail and be retried later
         else:
             payment_method_id = (
-                None
-                if payment_mode == PaymentMode.customer
-                else subscription.payment_method_id
-                or customer.default_payment_method_id
+                subscription.payment_method_id or customer.default_payment_method_id
             )
             if payment_method_id is None:
                 previous_status = order.status
@@ -3477,6 +3474,24 @@ class OrderService:
     async def _on_order_paid(self, session: AsyncSession, order: Order) -> None:
         assert order.paid
 
+        # Orders settled without a charge (wallet balance, under the currency
+        # minimum) skip `handle_payment`, which starts a created subscription.
+        if (
+            order.billing_reason == OrderBillingReasonInternal.subscription_create
+            and order.subscription is not None
+            and order.subscription.status == SubscriptionStatus.past_due
+        ):
+            subscription_repository = SubscriptionRepository.from_session(session)
+            subscription = await subscription_repository.get_by_id(
+                order.subscription.id,
+                options=subscription_repository.get_eager_options(),
+                for_update=True,
+            )
+            assert subscription is not None
+            order.subscription = await subscription_service.mark_active(
+                session, subscription, first_activation=True
+            )
+
         enqueue_job("order.confirmation_email", order.id)
 
         await receipt_service.allocate(session, order)
@@ -3669,6 +3684,20 @@ class OrderService:
             return await self._handle_meter_cycle_dunning_attempt(session, order)
 
         if order.subscription is None:
+            return order
+
+        # A subscription the merchant created waits for its first payment instead
+        # of being dunned into revocation.
+        if order.billing_reason == OrderBillingReasonInternal.subscription_create:
+            subscription_repository = SubscriptionRepository.from_session(session)
+            subscription = await subscription_repository.get_by_id(
+                order.subscription.id,
+                options=subscription_repository.get_eager_options(),
+            )
+            assert subscription is not None
+            await subscription_service.send_payment_required_email(
+                session, subscription, order
+            )
             return order
 
         if order.next_payment_attempt_at is None:

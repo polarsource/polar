@@ -99,3 +99,7 @@ def _subscription_date_key_sql(
         ":",
         func.to_char(func.timezone("UTC", date_column), "YYYY-MM-DD"),
     )
+
+
+def subscription_payment_required_key(order_id: UUID) -> str:
+    return f"{EmailTemplate.subscription_payment_required}:{order_id}"

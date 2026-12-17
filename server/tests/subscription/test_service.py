@@ -75,6 +75,7 @@ from polar.models.discount import DiscountDuration, DiscountType
 from polar.models.merchant_migration_record import MerchantMigrationCutoverStatus
 from polar.models.order import OrderBillingReasonInternal, OrderStatus
 from polar.models.organization import OrganizationStatus
+from polar.models.payment import PaymentTrigger
 from polar.models.product_price import ProductPriceAmountType, ProductPriceSeatUnit
 from polar.models.subscription import CustomerCancellationReason, SubscriptionStatus
 from polar.models.webhook_endpoint import WebhookEventType
@@ -131,6 +132,7 @@ from polar.subscription.service import subscription as subscription_service
 from polar.subscription.update import generate_subscription_update
 from polar.trial_redemption.repository import TrialRedemptionRepository
 from polar.trial_redemption.service import trial_redemption as trial_redemption_service
+from polar.wallet.service import wallet as wallet_service
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.events import get_all_by_name
@@ -470,6 +472,7 @@ class TestCreate:
         enqueue_benefits_grants_mock.assert_called_once_with(session, subscription)
 
     @pytest.mark.auth
+    @pytest.mark.parametrize("has_payment_method", [True, False])
     async def test_valid_paid(
         self,
         mocker: MockerFixture,
@@ -483,11 +486,13 @@ class TestCreate:
         frozen_time: datetime,
         subscription_hooks: Hooks,
         enqueue_email_mock: MagicMock,
+        has_payment_method: bool,
     ) -> None:
-        customer.default_payment_method = await create_payment_method(
-            save_fixture, customer
-        )
-        await save_fixture(customer)
+        if has_payment_method:
+            customer.default_payment_method = await create_payment_method(
+                save_fixture, customer
+            )
+            await save_fixture(customer)
         order_enqueue_job_mock = mocker.patch("polar.order.service.enqueue_job")
         subscription_create = SubscriptionCreateCustomer(
             product_id=product.id, customer_id=customer.id
@@ -499,7 +504,7 @@ class TestCreate:
 
         assert subscription.status == SubscriptionStatus.past_due
         assert subscription.past_due_at == frozen_time
-        assert subscription.payment_method_id is None
+        subscription_hooks.activated.assert_not_called()
 
         orders = await OrderRepository.from_session(session).get_all_by_subscription(
             subscription.id
@@ -510,19 +515,50 @@ class TestCreate:
         assert order.billing_reason == OrderBillingReasonInternal.subscription_create
         assert order.subtotal_amount == 1000
         assert order.invoice_number is not None
-        assert order.next_payment_attempt_at is not None
-        assert "order.trigger_payment" not in [
-            enqueued.args[0] for enqueued in order_enqueue_job_mock.call_args_list
-        ]
+        assert order.next_payment_attempt_at is None
 
-        subscription_hooks.activated.assert_not_called()
+        if has_payment_method:
+            order_enqueue_job_mock.assert_any_call(
+                "order.trigger_payment",
+                order_id=order.id,
+                payment_method_id=customer.default_payment_method_id,
+                payment_trigger=PaymentTrigger.subscription_cycle,
+            )
+            enqueue_email_mock.assert_not_called()
+        else:
+            enqueue_email_mock.assert_called_once()
+            email = enqueue_email_mock.call_args[0][0]
+            assert isinstance(email, SubscriptionPaymentRequiredEmail)
+            assert f"/{organization.slug}/portal/orders/{order.id}/pay?" in (
+                email.props.url
+            )
 
-        enqueue_email_mock.assert_called_once()
-        email = enqueue_email_mock.call_args[0][0]
-        assert isinstance(email, SubscriptionPaymentRequiredEmail)
-        assert f"/{organization.slug}/portal/orders/{order.id}/pay?" in (
-            email.props.url
+    @pytest.mark.auth
+    async def test_paid_covered_by_wallet_balance(
+        self,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        product: Product,
+        customer: Customer,
+        user_organization: UserOrganization,
+        enqueue_email_mock: MagicMock,
+    ) -> None:
+        await wallet_service.create_balance_transaction(session, customer, 5000, "usd")
+        subscription_create = SubscriptionCreateCustomer(
+            product_id=product.id, customer_id=customer.id
         )
+
+        subscription = await subscription_service.create(
+            session, subscription_create, auth_subject
+        )
+
+        assert subscription.status == SubscriptionStatus.active
+        assert subscription.past_due_at is None
+        orders = await OrderRepository.from_session(session).get_all_by_subscription(
+            subscription.id
+        )
+        assert [order.status for order in orders] == [OrderStatus.paid]
+        enqueue_email_mock.assert_not_called()
 
     @pytest.mark.auth
     async def test_paid_organization_cannot_accept_payments(

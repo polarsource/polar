@@ -4669,6 +4669,40 @@ class TestHandlePaymentFailure:
         assert discount.redemptions_count == 1
         assert await session.get(DiscountRedemption, existing_redemption.id) is not None
 
+    async def test_first_order_of_created_subscription_skips_dunning(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        customer: Customer,
+        product: Product,
+        mocker: MockerFixture,
+    ) -> None:
+        send_email = mocker.patch.object(
+            SubscriptionService, "send_payment_required_email"
+        )
+        subscription = await create_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=SubscriptionStatus.past_due,
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=subscription,
+            status=OrderStatus.pending,
+            billing_reason=OrderBillingReasonInternal.subscription_create,
+        )
+
+        result = await order_service.handle_payment_failure(session, order)
+
+        assert result.status == OrderStatus.pending
+        assert result.next_payment_attempt_at is None
+        assert subscription.status == SubscriptionStatus.past_due
+        send_email.assert_called_once()
+        assert send_email.call_args.args[2] is order
+
     @time_machine.travel("2024-01-01T12:00:00Z", tick=False)
     async def test_subscription_order(
         self,

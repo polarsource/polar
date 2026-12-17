@@ -42,6 +42,7 @@ from polar.discount.repository import DiscountRedemptionRepository, DiscountRepo
 from polar.discount.service import discount as discount_service
 from polar.email.billing_migration import previous_billing_provider_for_notice
 from polar.email.deduplication import (
+    subscription_payment_required_key,
     subscription_renewal_reminder_key,
     subscription_trial_conversion_reminder_key,
 )
@@ -1069,13 +1070,9 @@ class SubscriptionService:
             from polar.order.service import order as order_service
 
             await self._create_cycle_billing_entries(session, subscription)
-            order = await order_service.create_subscription_order(
-                session,
-                subscription,
-                OrderBillingReasonInternal.subscription_create,
-                payment_mode=PaymentMode.customer,
+            await order_service.create_subscription_order(
+                session, subscription, OrderBillingReasonInternal.subscription_create
             )
-            await self.send_payment_required_email(session, subscription, order)
 
         return subscription
 
@@ -5340,6 +5337,7 @@ class SubscriptionService:
             subject_template="Complete your payment for {product.name}",
             template_name="subscription_payment_required",
             portal_path=f"orders/{order.id}/pay",
+            deduplication_key=subscription_payment_required_key(order.id),
         )
 
     def _has_payment_method(self, subscription: Subscription) -> bool:

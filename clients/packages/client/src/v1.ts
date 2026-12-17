@@ -1715,11 +1715,11 @@ export interface paths {
      *     - Paid products with a trial start the trial. If the customer has no payment
      *       method when it ends, they can reactivate the subscription from the customer
      *       portal.
-     *     - Other paid products start a `past_due` subscription with a pending first
-     *       order. The customer is emailed a link to pay it, and the subscription
-     *       becomes active once they do. If it stays unpaid, the subscription is
-     *       revoked like any other past-due subscription. The organization must be
-     *       able to accept payments.
+     *     - Other paid products start a `past_due` subscription with a first order,
+     *       charged to the customer's saved payment method if they have one. If there
+     *       is none, or the charge fails, the customer is emailed a link to pay it.
+     *       The subscription becomes active once the order is paid, and stays
+     *       `past_due` until then. The organization must be able to accept payments.
      *
      *     Reference the customer by Polar ID or external ID. Reference the product by
      *     Polar ID, or by external ID together with an external customer ID.

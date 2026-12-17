@@ -141,16 +141,21 @@ export const useSubscription = (
     enabled: options?.enabled ?? true,
   })
 
-export const useSubscriptionChargePreview = (
+const orderPreviewKey = (id: string) =>
+  ['subscriptions', { id }, 'order-preview'] as const
+
+export const useSubscriptionOrderPreview = (
   id: string,
+  change: schemas['SubscriptionPreviewChange'] | null = null,
   options?: { enabled?: boolean },
 ) =>
   useQuery({
-    queryKey: ['subscriptions', { id }, 'charge-preview'],
+    queryKey:
+      change === null ? orderPreviewKey(id) : [...orderPreviewKey(id), change],
     queryFn: () =>
       unwrap(
-        api.GET('/v1/subscriptions/{id}/charge-preview', {
-          params: { path: { id } },
+        api.POST('/v1/orders/preview', {
+          body: { subscription_id: id, change },
         }),
       ),
     retry: defaultRetry,
@@ -166,55 +171,6 @@ export const useSubscriptionBillingIntervals = (
     queryFn: () =>
       unwrap(
         api.GET('/v1/subscriptions/{id}/billing-intervals', {
-          params: { path: { id } },
-        }),
-      ),
-    retry: defaultRetry,
-    enabled: options?.enabled ?? true,
-  })
-
-export const useSubscriptionMeterChargePreview = (
-  id: string,
-  options?: { enabled?: boolean },
-) =>
-  useQuery({
-    queryKey: ['subscriptions', { id }, 'meter-charge-preview'],
-    queryFn: () =>
-      unwrap(
-        api.GET('/v1/subscriptions/{id}/meter-charge-preview', {
-          params: { path: { id } },
-        }),
-      ),
-    retry: defaultRetry,
-    enabled: options?.enabled ?? true,
-  })
-
-export const useSubscriptionChangePreview = (
-  id: string,
-  change: schemas['SubscriptionChangeProduct'] | null,
-) =>
-  useQuery({
-    queryKey: ['subscriptions', { id }, 'change-preview', change],
-    queryFn: () =>
-      unwrap(
-        api.POST('/v1/subscriptions/{id}/change-preview', {
-          params: { path: { id } },
-          body: change!,
-        }),
-      ),
-    retry: defaultRetry,
-    enabled: change !== null,
-  })
-
-export const useSubscriptionCancelPreview = (
-  id: string,
-  options?: { enabled?: boolean },
-) =>
-  useQuery({
-    queryKey: ['subscriptions', { id }, 'cancel-preview'],
-    queryFn: () =>
-      unwrap(
-        api.GET('/v1/subscriptions/{id}/cancel-preview', {
           params: { path: { id } },
         }),
       ),
@@ -271,18 +227,7 @@ export const useUpdateSubscription = (id: string) =>
         },
       )
 
-      queryClient.invalidateQueries({
-        queryKey: ['subscriptions', { id }, 'charge-preview'],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['subscriptions', { id }, 'meter-charge-preview'],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['subscriptions', { id }, 'cancel-preview'],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['subscriptions', { id }, 'change-preview'],
-      })
+      queryClient.invalidateQueries({ queryKey: orderPreviewKey(id) })
     },
   })
 
@@ -346,18 +291,7 @@ export const useUncancelSubscription = (id: string) =>
         },
       )
 
-      queryClient.invalidateQueries({
-        queryKey: ['subscriptions', { id }, 'charge-preview'],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['subscriptions', { id }, 'meter-charge-preview'],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['subscriptions', { id }, 'cancel-preview'],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['subscriptions', { id }, 'change-preview'],
-      })
+      queryClient.invalidateQueries({ queryKey: orderPreviewKey(id) })
     },
   })
 
@@ -395,18 +329,7 @@ const applySubscriptionUpdateToCache = (
             },
           },
   )
-  queryClient.invalidateQueries({
-    queryKey: ['subscriptions', { id }, 'charge-preview'],
-  })
-  queryClient.invalidateQueries({
-    queryKey: ['subscriptions', { id }, 'meter-charge-preview'],
-  })
-  queryClient.invalidateQueries({
-    queryKey: ['subscriptions', { id }, 'cancel-preview'],
-  })
-  queryClient.invalidateQueries({
-    queryKey: ['subscriptions', { id }, 'change-preview'],
-  })
+  queryClient.invalidateQueries({ queryKey: orderPreviewKey(id) })
   queryClient.invalidateQueries({
     queryKey: [
       'subscriptions',
@@ -545,17 +468,6 @@ export const useClearPendingSubscriptionUpdate = (id: string) =>
         },
       )
 
-      queryClient.invalidateQueries({
-        queryKey: ['subscriptions', { id }, 'charge-preview'],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['subscriptions', { id }, 'meter-charge-preview'],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['subscriptions', { id }, 'cancel-preview'],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['subscriptions', { id }, 'change-preview'],
-      })
+      queryClient.invalidateQueries({ queryKey: orderPreviewKey(id) })
     },
   })

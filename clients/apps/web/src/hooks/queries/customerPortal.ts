@@ -386,69 +386,24 @@ export const useCustomerOrders = (
     retry: defaultRetry,
   })
 
-export const useCustomerSubscriptionChargePreview = (
+const CUSTOMER_ORDER_PREVIEW_KEY = ['customer_order_preview']
+
+export const useCustomerOrderPreview = (
   api: Client,
   id: string,
+  change: schemas['CustomerSubscriptionPreviewChange'] | null = null,
   enabled = true,
 ) =>
   useQuery({
-    queryKey: ['customer_subscription_charge_preview', { id }],
+    queryKey: [
+      ...CUSTOMER_ORDER_PREVIEW_KEY,
+      { id },
+      ...(change === null ? [] : [change]),
+    ],
     queryFn: () =>
       unwrap(
-        api.GET('/v1/customer-portal/subscriptions/{id}/charge-preview', {
-          params: { path: { id } },
-        }),
-      ),
-    retry: defaultRetry,
-    enabled,
-  })
-
-export const useCustomerSubscriptionMeterChargePreview = (
-  api: Client,
-  id: string,
-  enabled = true,
-) =>
-  useQuery({
-    queryKey: ['customer_subscription_meter_charge_preview', { id }],
-    queryFn: () =>
-      unwrap(
-        api.GET('/v1/customer-portal/subscriptions/{id}/meter-charge-preview', {
-          params: { path: { id } },
-        }),
-      ),
-    retry: defaultRetry,
-    enabled,
-  })
-
-export const useCustomerSubscriptionChangePreview = (
-  api: Client,
-  id: string,
-  productId: string | undefined,
-) =>
-  useQuery({
-    queryKey: ['customer_subscription_change_preview', { id, productId }],
-    queryFn: () =>
-      unwrap(
-        api.POST('/v1/customer-portal/subscriptions/{id}/change-preview', {
-          params: { path: { id } },
-          body: { product_id: productId as string },
-        }),
-      ),
-    retry: defaultRetry,
-    enabled: !!productId,
-  })
-
-export const useCustomerSubscriptionCancelPreview = (
-  api: Client,
-  id: string,
-  enabled = true,
-) =>
-  useQuery({
-    queryKey: ['customer_subscription_cancel_preview', { id }],
-    queryFn: () =>
-      unwrap(
-        api.GET('/v1/customer-portal/subscriptions/{id}/cancel-preview', {
-          params: { path: { id } },
+        api.POST('/v1/customer-portal/orders/preview', {
+          body: { subscription_id: id, change },
         }),
       ),
     retry: defaultRetry,
@@ -473,15 +428,7 @@ export const useCustomerUpdateSubscription = (api: Client) =>
       queryClient.invalidateQueries({
         queryKey: ['customer_subscriptions'],
       })
-      queryClient.invalidateQueries({
-        queryKey: ['customer_subscription_charge_preview'],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['customer_subscription_meter_charge_preview'],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['customer_subscription_change_preview'],
-      })
+      queryClient.invalidateQueries({ queryKey: CUSTOMER_ORDER_PREVIEW_KEY })
       queryClient.invalidateQueries({
         queryKey: ['customer_seats'],
       })
@@ -506,15 +453,7 @@ export const useCustomerCancelSubscription = (api: Client) =>
       queryClient.invalidateQueries({
         queryKey: ['customer_subscriptions'],
       })
-      queryClient.invalidateQueries({
-        queryKey: ['customer_subscription_charge_preview'],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['customer_subscription_meter_charge_preview'],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['customer_subscription_change_preview'],
-      })
+      queryClient.invalidateQueries({ queryKey: CUSTOMER_ORDER_PREVIEW_KEY })
     },
   })
 
@@ -536,15 +475,7 @@ export const useCustomerRevokeSubscription = (api: Client) =>
       queryClient.invalidateQueries({
         queryKey: ['customer_subscriptions'],
       })
-      queryClient.invalidateQueries({
-        queryKey: ['customer_subscription_charge_preview'],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['customer_subscription_meter_charge_preview'],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['customer_subscription_change_preview'],
-      })
+      queryClient.invalidateQueries({ queryKey: CUSTOMER_ORDER_PREVIEW_KEY })
     },
   })
 
@@ -564,15 +495,7 @@ export const useCustomerUncancelSubscription = (api: Client) =>
       queryClient.invalidateQueries({
         queryKey: ['customer_subscriptions'],
       })
-      queryClient.invalidateQueries({
-        queryKey: ['customer_subscription_charge_preview'],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['customer_subscription_meter_charge_preview'],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['customer_subscription_change_preview'],
-      })
+      queryClient.invalidateQueries({ queryKey: CUSTOMER_ORDER_PREVIEW_KEY })
     },
   })
 
@@ -601,15 +524,7 @@ export const useCustomerPauseSubscription = (api: Client) =>
       queryClient.invalidateQueries({
         queryKey: ['customer_subscriptions'],
       })
-      queryClient.invalidateQueries({
-        queryKey: ['customer_subscription_charge_preview'],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['customer_subscription_meter_charge_preview'],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['customer_subscription_change_preview'],
-      })
+      queryClient.invalidateQueries({ queryKey: CUSTOMER_ORDER_PREVIEW_KEY })
     },
   })
 
@@ -637,15 +552,7 @@ export const useCustomerResumeSubscription = (api: Client) =>
       queryClient.invalidateQueries({
         queryKey: ['customer_subscriptions'],
       })
-      queryClient.invalidateQueries({
-        queryKey: ['customer_subscription_charge_preview'],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['customer_subscription_meter_charge_preview'],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['customer_subscription_change_preview'],
-      })
+      queryClient.invalidateQueries({ queryKey: CUSTOMER_ORDER_PREVIEW_KEY })
     },
   })
 
@@ -725,6 +632,7 @@ export const invalidatePaidOrder = () => {
     ['customer-portal', 'customer'],
     ['customer_subscriptions'],
     ['customer_benefit_grants'],
+    CUSTOMER_ORDER_PREVIEW_KEY,
   ]) {
     queryClient.invalidateQueries({ queryKey })
   }

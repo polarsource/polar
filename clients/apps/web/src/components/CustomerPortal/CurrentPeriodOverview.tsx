@@ -1,4 +1,5 @@
-import { useCustomerSubscriptionChargePreview } from '@/hooks/queries/customerPortal'
+import { useCustomerOrderPreview } from '@/hooks/queries/customerPortal'
+import { itemsOfType, renewalOrder, sumItems } from '@/utils/orderPreview'
 import {
   getUnitLabels,
   isFreePrice,
@@ -51,11 +52,9 @@ export const CurrentPeriodOverview = ({
   const shouldShowPreview =
     (isActive || isTrialing || isResumingCharge) && !isPausingIndefinitely
 
-  const { data: subscriptionPreview } = useCustomerSubscriptionChargePreview(
-    api,
-    subscription.id,
-    shouldShowPreview,
-  )
+  const { data: orderPreview, isSuccess: isPreviewLoaded } =
+    useCustomerOrderPreview(api, subscription.id, null, shouldShowPreview)
+  const subscriptionPreview = renewalOrder(orderPreview)
   const productId = useMemo(() => {
     if (subscription.pending_update && subscription.pending_update.product_id) {
       return subscription.pending_update.product_id
@@ -86,14 +85,16 @@ export const CurrentPeriodOverview = ({
     return subscription.units
   }, [subscription])
 
-  if (!shouldShowPreview) {
+  // No renewal is scheduled, e.g. pausing without a resume date.
+  if (!shouldShowPreview || (isPreviewLoaded && !subscriptionPreview)) {
     return null
   }
 
   // Usage settled on an earlier meter cycle is shown by UpcomingUsageCharge
   const hasMeters =
     subscription.meters.length > 0 && !billsUsageOnMeterCycle(subscription)
-  const prorations = subscriptionPreview?.prorations ?? []
+  const prorations = itemsOfType(subscriptionPreview, 'proration')
+  const baseAmount = sumItems(subscriptionPreview, 'recurring')
   const hasProrations = prorations.length > 0
   const hasTaxes = subscriptionPreview && subscriptionPreview.tax_amount > 0
   const hasDiscount =
@@ -118,9 +119,7 @@ export const CurrentPeriodOverview = ({
   // on their old prices if a product price is updated
   const hasPendingProduct = subscription.pending_update?.product_id != null
   const showLockedBaseAmount =
-    !hasPendingProduct &&
-    subscriptionPreview != null &&
-    subscriptionPreview.base_amount > 0
+    !hasPendingProduct && subscriptionPreview != null && baseAmount > 0
 
   // For subscriptions set to cancel, only show if there's still something to
   // bill: metered usage or pending prorations.
@@ -130,10 +129,7 @@ export const CurrentPeriodOverview = ({
 
   // Don't show for free subscriptions with nothing to bill
   const hasNextInvoice =
-    !isFreeProduct ||
-    hasMeters ||
-    hasProrations ||
-    (subscriptionPreview?.base_amount ?? 0) > 0
+    !isFreeProduct || hasMeters || hasProrations || baseAmount > 0
   if (!hasNextInvoice) {
     return null
   }
@@ -225,7 +221,7 @@ export const CurrentPeriodOverview = ({
                 'Canceled'
               ) : showLockedBaseAmount ? (
                 <AmountLabel
-                  amount={subscriptionPreview.base_amount}
+                  amount={baseAmount}
                   currency={subscription.currency}
                   interval={subscription.recurring_interval}
                   intervalCount={subscription.recurring_interval_count}

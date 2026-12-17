@@ -1,10 +1,14 @@
 'use client'
 
 import {
-  useSubscriptionCancelPreview,
+  useSubscriptionOrderPreview,
   useUpdateSubscription,
 } from '@/hooks/queries'
 import { extractApiErrorMessage, setValidationErrors } from '@/utils/api/errors'
+import {
+  stopsCollection as revokeStopsCollection,
+  voidedDueAmount,
+} from '@/utils/orderPreview'
 import { isValidationError, schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
 import { Alert, Button, InlineModalHeader } from '@polar-sh/orbit'
@@ -67,12 +71,12 @@ const CancelSubscriptionModal = ({
   hide,
 }: CancelSubscriptionModalProps) => {
   const cancelSubscription = useUpdateSubscription(subscription.id)
-  const { data: cancelPreview } = useSubscriptionCancelPreview(
+  const { data: revokePreview } = useSubscriptionOrderPreview(
     subscription.id,
-    {
-      enabled: subscription.status === 'past_due',
-    },
+    { revoke: true },
+    { enabled: subscription.status === 'past_due' },
   )
+  const outstandingAmount = voidedDueAmount(revokePreview)
   const form = useForm<SubscriptionCancelForm>({
     defaultValues: {
       cancellation_action: 'cancel_at_period_end',
@@ -84,8 +88,7 @@ const CancelSubscriptionModal = ({
   const cancellationAction = useWatch({ control, name: 'cancellation_action' })
 
   const stopsCollection =
-    subscription.status === 'past_due' &&
-    (cancelPreview?.stops_collection ?? false)
+    subscription.status === 'past_due' && revokeStopsCollection(revokePreview)
 
   // The warning only applies to immediate cancellation: ending at period end
   // keeps collecting the outstanding payment.
@@ -167,11 +170,11 @@ const CancelSubscriptionModal = ({
                   variant="warning"
                   title="This subscription has a failed payment"
                   description={
-                    cancelPreview?.outstanding_amount != null
+                    outstandingAmount != null
                       ? `Cancelling now ends it immediately and stops retrying that payment — the outstanding ${formatCurrency(
                           'standard',
                         )(
-                          cancelPreview.outstanding_amount,
+                          outstandingAmount,
                           subscription.currency,
                         )} won't be collected.`
                       : 'Cancelling now ends it immediately and stops retrying that payment.'

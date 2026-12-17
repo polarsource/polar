@@ -72,7 +72,7 @@ export const UpdateSubscriptionPlanForm = ({
   const isChangingProduct = !!selectedProductId
   const isChangingDiscount = (selectedDiscountId ?? null) !== currentDiscountId
 
-  const previewChange: schemas['SubscriptionChangeProduct'] | null =
+  const previewChange: schemas['SubscriptionPreviewChangeProduct'] | null =
     selectedProductId
       ? {
           product_id: selectedProductId,

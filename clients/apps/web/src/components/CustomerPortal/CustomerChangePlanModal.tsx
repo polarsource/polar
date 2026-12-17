@@ -1,8 +1,8 @@
 'use client'
 
 import {
+  useCustomerOrderPreview,
   useCustomerPaymentMethods,
-  useCustomerSubscriptionChangePreview,
   useCustomerUpdateSubscription,
 } from '@/hooks/queries/customerPortal'
 import { isFreePrice } from '@/utils/product'
@@ -136,10 +136,10 @@ const BenefitChanges = ({
 )
 
 const getNextInvoiceType = (
-  preview: schemas['CustomerSubscriptionChangePreview'],
+  order: schemas['OrderPreview'] | null,
 ): 'charge' | 'balance' | 'credit' => {
-  if (preview.total_amount <= 0) return 'credit'
-  if (preview.due_amount === 0) return 'balance'
+  if (!order || order.total_amount <= 0) return 'credit'
+  if (order.due_amount === 0) return 'balance'
   return 'charge'
 }
 
@@ -221,10 +221,11 @@ const ChangePlanDialog = ({
     prorationBehavior,
   )
 
-  const changePreview = useCustomerSubscriptionChangePreview(
+  const changePreview = useCustomerOrderPreview(
     api,
     subscription.id,
-    selectedProduct?.id,
+    selectedProduct ? { product_id: selectedProduct.id } : null,
+    !!selectedProduct,
   )
 
   const preview =
@@ -256,7 +257,7 @@ const ChangePlanDialog = ({
       const newPeriod =
         count > 1 ? `${count}-${interval}` : INTERVAL_ADJECTIVES[interval]
 
-      switch (getNextInvoiceType(preview)) {
+      switch (getNextInvoiceType(preview.immediate_order)) {
         case 'charge':
           return `You'll be charged immediately for the new ${newPeriod} plan.`
         case 'balance':
@@ -275,6 +276,8 @@ const ChangePlanDialog = ({
         return 'The new plan will be applied on your next billing cycle.'
       case 'reset':
         return "You'll be charged the full amount for the new plan immediately, and your billing period restarts today."
+      default:
+        return null
     }
   }, [selectedProduct, subscription, preview, trialOutcome])
 

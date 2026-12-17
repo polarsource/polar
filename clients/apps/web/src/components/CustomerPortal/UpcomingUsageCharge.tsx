@@ -1,4 +1,5 @@
-import { useCustomerSubscriptionMeterChargePreview } from '@/hooks/queries/customerPortal'
+import { useCustomerOrderPreview } from '@/hooks/queries/customerPortal'
+import { meterCycleOrder } from '@/utils/orderPreview'
 import { billsUsageOnMeterCycle } from '@/utils/subscription'
 import { Client, schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
@@ -22,13 +23,11 @@ export const UpcomingUsageCharge = ({
   const meters = subscription.meters.filter((meter) => meter.amount > 0)
   const showsCharge = billsUsageOnMeterCycle(subscription) && meters.length > 0
 
-  const { data: preview } = useCustomerSubscriptionMeterChargePreview(
-    api,
-    subscription.id,
-    showsCharge,
-  )
+  const { data: orderPreview, isSuccess: isPreviewLoaded } =
+    useCustomerOrderPreview(api, subscription.id, null, showsCharge)
+  const preview = meterCycleOrder(orderPreview)
 
-  if (!showsCharge) {
+  if (!showsCharge || (isPreviewLoaded && !preview)) {
     return null
   }
 

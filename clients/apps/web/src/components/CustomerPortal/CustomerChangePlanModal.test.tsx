@@ -1,16 +1,20 @@
 import {
+  useCustomerOrderPreview,
   useCustomerPaymentMethods,
-  useCustomerSubscriptionChangePreview,
   useCustomerUpdateSubscription,
 } from '@/hooks/queries/customerPortal'
+import {
+  createOrderPreview,
+  createOrderPreviewResponse,
+} from '@/test-utils/orderPreview'
 import { Client, schemas } from '@polar-sh/client'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import CustomerChangePlanModal from './CustomerChangePlanModal'
 
 vi.mock('@/hooks/queries/customerPortal', () => ({
+  useCustomerOrderPreview: vi.fn(),
   useCustomerPaymentMethods: vi.fn(),
-  useCustomerSubscriptionChangePreview: vi.fn(),
   useCustomerUpdateSubscription: vi.fn(),
 }))
 
@@ -67,11 +71,20 @@ const mockPreview = (
     | undefined,
   state: { isFetching?: boolean; isError?: boolean } = {},
 ) =>
-  vi.mocked(useCustomerSubscriptionChangePreview).mockReturnValue({
-    data: preview && { proration_behavior: 'invoice', ...preview },
+  vi.mocked(useCustomerOrderPreview).mockReturnValue({
+    data:
+      preview &&
+      createOrderPreviewResponse({
+        proration_behavior: preview.proration_behavior ?? 'invoice',
+        immediate_order: createOrderPreview({
+          billing_reason: 'subscription_update',
+          total_amount: preview.total_amount,
+          due_amount: preview.due_amount,
+        }),
+      }),
     isFetching: state.isFetching ?? false,
     isError: state.isError ?? false,
-  } as unknown as ReturnType<typeof useCustomerSubscriptionChangePreview>)
+  } as unknown as ReturnType<typeof useCustomerOrderPreview>)
 
 const immediateCycleNotice =
   /charged immediately|credit on your next invoice|from your balance/
@@ -109,10 +122,11 @@ describe('CustomerChangePlanModal', () => {
 
     renderAndSelectSeatPlan()
 
-    expect(useCustomerSubscriptionChangePreview).toHaveBeenLastCalledWith(
+    expect(useCustomerOrderPreview).toHaveBeenLastCalledWith(
       {},
       'subscription-1',
-      'product-seats-yearly',
+      { product_id: 'product-seats-yearly' },
+      true,
     )
     expect(
       screen.getByText(

@@ -1,11 +1,16 @@
-import { useCustomerSubscriptionMeterChargePreview } from '@/hooks/queries/customerPortal'
+import { useCustomerOrderPreview } from '@/hooks/queries/customerPortal'
+import {
+  createOrderPreview,
+  createOrderPreviewItem,
+  createOrderPreviewResponse,
+} from '@/test-utils/orderPreview'
 import { Client, schemas } from '@polar-sh/client'
 import { render } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { UpcomingUsageCharge } from './UpcomingUsageCharge'
 
 vi.mock('@/hooks/queries/customerPortal', () => ({
-  useCustomerSubscriptionMeterChargePreview: vi.fn(() => ({ data: undefined })),
+  useCustomerOrderPreview: vi.fn(() => ({ data: undefined })),
 }))
 
 const subscription = (amount: number) =>
@@ -22,18 +27,23 @@ const subscription = (amount: number) =>
 
 describe('UpcomingUsageCharge', () => {
   it('shows the usage charge with its discount', () => {
-    vi.mocked(useCustomerSubscriptionMeterChargePreview).mockReturnValue({
-      data: {
-        metered_amount: 1840,
-        subtotal_amount: 1840,
-        discount_amount: 460,
-        net_amount: 1380,
-        tax_amount: 0,
-        total_amount: 1380,
-      },
-    } as unknown as ReturnType<
-      typeof useCustomerSubscriptionMeterChargePreview
-    >)
+    vi.mocked(useCustomerOrderPreview).mockReturnValue({
+      data: createOrderPreviewResponse({
+        upcoming_orders: [
+          createOrderPreview({
+            billing_reason: 'subscription_meter_cycle',
+            items: [createOrderPreviewItem({ type: 'metered', amount: 1840 })],
+            discount_amount: 460,
+            net_amount: 1380,
+            total_amount: 1380,
+          }),
+          createOrderPreview({
+            items: [createOrderPreviewItem({ amount: 9900 })],
+          }),
+        ],
+      }),
+      isSuccess: true,
+    } as unknown as ReturnType<typeof useCustomerOrderPreview>)
 
     const { container } = render(
       <UpcomingUsageCharge
@@ -55,9 +65,10 @@ describe('UpcomingUsageCharge', () => {
     )
 
     expect(container.textContent).toBe('')
-    expect(useCustomerSubscriptionMeterChargePreview).toHaveBeenLastCalledWith(
+    expect(useCustomerOrderPreview).toHaveBeenLastCalledWith(
       {},
       'subscription-1',
+      null,
       false,
     )
   })

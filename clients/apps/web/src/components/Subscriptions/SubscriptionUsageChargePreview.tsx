@@ -2,7 +2,8 @@
 
 import { InvoicePreview } from '@/components/Orders/InvoicePreview'
 import { OrderSection } from '@/components/Orders/OrderSection'
-import { useSubscriptionMeterChargePreview } from '@/hooks/queries/subscriptions'
+import { useSubscriptionOrderPreview } from '@/hooks/queries/subscriptions'
+import { meterCycleOrder } from '@/utils/orderPreview'
 import { billsUsageOnMeterCycle } from '@/utils/subscription'
 import { schemas } from '@polar-sh/client'
 import { Text } from '@polar-sh/orbit'
@@ -17,9 +18,12 @@ const SubscriptionUsageChargePreview = ({
   const meters = subscription.meters.filter((meter) => meter.amount > 0)
   const showsCharge = billsUsageOnMeterCycle(subscription) && meters.length > 0
 
-  const { data: preview } = useSubscriptionMeterChargePreview(subscription.id, {
-    enabled: showsCharge,
-  })
+  const { data: orderPreview } = useSubscriptionOrderPreview(
+    subscription.id,
+    null,
+    { enabled: showsCharge },
+  )
+  const preview = meterCycleOrder(orderPreview)
 
   if (!showsCharge || !preview) {
     return null

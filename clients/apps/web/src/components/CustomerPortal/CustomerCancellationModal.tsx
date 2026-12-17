@@ -3,10 +3,11 @@
 import revalidate from '@/app/actions'
 import {
   useCustomerCancelSubscription,
+  useCustomerOrderPreview,
   useCustomerRevokeSubscription,
-  useCustomerSubscriptionCancelPreview,
 } from '@/hooks/queries/customerPortal'
 import { setValidationErrors } from '@/utils/api/errors'
+import { stopsCollection as revokeStopsCollection } from '@/utils/orderPreview'
 import { Client, isValidationError, schemas } from '@polar-sh/client'
 import { Alert, Button } from '@polar-sh/orbit'
 import { TextArea } from '@polar-sh/orbit'
@@ -59,9 +60,10 @@ const CancellationDialog = ({
 }: Omit<CustomerCancellationModalProps, 'isShown'>) => {
   const router = useRouter()
 
-  const { data: cancelPreview } = useCustomerSubscriptionCancelPreview(
+  const { data: revokePreview } = useCustomerOrderPreview(
     api,
     subscription.id,
+    { revoke: true },
     subscription.status === 'past_due',
   )
 
@@ -70,13 +72,13 @@ const CancellationDialog = ({
   // Past-due with no grace period: cancelling stops collection, so revoke
   // immediately instead of scheduling a cancellation at period end.
   const stopsCollection =
-    subscription.status === 'past_due' && !!cancelPreview?.stops_collection
+    subscription.status === 'past_due' && revokeStopsCollection(revokePreview)
 
   // Block submission until the preview has loaded successfully. Otherwise a fast
   // click — or a failed preview request — would fall back to the
   // cancel-at-period-end path on a subscription that should be revoked, leaving
   // dunning running.
-  const previewPending = subscription.status === 'past_due' && !cancelPreview
+  const previewPending = subscription.status === 'past_due' && !revokePreview
 
   const isPending = cancelSubscription.isPending || revokeSubscription.isPending
   const noun = subscription.status === 'trialing' ? 'trial' : 'subscription'
@@ -165,14 +167,13 @@ const CancellationDialog = ({
         </>
       }
     >
-      {subscription.status === 'past_due' &&
-        cancelPreview?.stops_collection && (
-          <Alert
-            variant="warning"
-            title="Your latest payment didn't go through"
-            description="Cancelling now ends your subscription immediately and stops any further payment attempts."
-          />
-        )}
+      {stopsCollection && (
+        <Alert
+          variant="warning"
+          title="Your latest payment didn't go through"
+          description="Cancelling now ends your subscription immediately and stops any further payment attempts."
+        />
+      )}
       <Form {...form}>
         <form
           className="flex flex-col gap-y-6"

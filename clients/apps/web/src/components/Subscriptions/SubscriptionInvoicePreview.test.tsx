@@ -1,4 +1,9 @@
-import { useSubscriptionChargePreview } from '@/hooks/queries/subscriptions'
+import { useSubscriptionOrderPreview } from '@/hooks/queries/subscriptions'
+import {
+  createOrderPreview,
+  createOrderPreviewItem,
+  createOrderPreviewResponse,
+} from '@/test-utils/orderPreview'
 import { schemas } from '@polar-sh/client'
 import { render } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -22,18 +27,25 @@ vi.mock('@/hooks/queries', () => ({
 }))
 
 vi.mock('@/hooks/queries/subscriptions', () => ({
-  useSubscriptionChargePreview: vi.fn(),
+  useSubscriptionOrderPreview: vi.fn(),
 }))
 
 vi.mock('@/components/Orders/InvoicePreview', () => ({
   InvoicePreview: ({
+    items,
     appliedBalanceAmount,
     dueAmount,
   }: {
+    items: { id: string; label: string; amount: number }[]
     appliedBalanceAmount?: number | null
     dueAmount?: number | null
   }) => (
     <div>
+      {items.map((item) => (
+        <span key={item.id}>
+          {item.label} {item.amount};
+        </span>
+      ))}
       <span>Applied balance {appliedBalanceAmount}</span>
       <span>To be paid {dueAmount}</span>
     </div>
@@ -57,19 +69,19 @@ const subscription = {
   current_period_end: '2026-10-27T00:00:00Z',
 } as unknown as schemas['Subscription']
 
-const chargePreview: schemas['SubscriptionChargePreview'] = {
-  base_amount: 1000,
-  metered_amount: 0,
-  proration_amount: 0,
-  prorations: [],
-  subtotal_amount: 1000,
-  discount_amount: 0,
-  net_amount: 1000,
-  tax_amount: 0,
-  total_amount: 1000,
-  applied_balance_amount: -500,
-  due_amount: 500,
-}
+const mockRenewal = (
+  renewal: schemas['OrderPreview'] | null = createOrderPreview({
+    items: [createOrderPreviewItem({ type: 'recurring', amount: 1000 })],
+    applied_balance_amount: -500,
+    due_amount: 500,
+  }),
+) =>
+  vi.mocked(useSubscriptionOrderPreview).mockReturnValue({
+    data: createOrderPreviewResponse({
+      upcoming_orders: renewal ? [renewal] : [],
+    }),
+    isLoading: false,
+  } as unknown as ReturnType<typeof useSubscriptionOrderPreview>)
 
 const UpcomingCharge = ({
   subscription,
@@ -87,9 +99,7 @@ const UpcomingCharge = ({
 
 describe('SubscriptionInvoicePreview', () => {
   beforeEach(() => {
-    vi.mocked(useSubscriptionChargePreview).mockReturnValue({
-      data: chargePreview,
-    } as unknown as ReturnType<typeof useSubscriptionChargePreview>)
+    mockRenewal()
   })
 
   it('passes the customer credit through to the invoice preview', () => {
@@ -146,5 +156,35 @@ describe('SubscriptionInvoicePreview', () => {
     )
 
     expect(container.textContent).toContain('Upcoming renewal')
+  })
+
+  it('shows the recurring items as one base row next to the prorations', () => {
+    mockRenewal(
+      createOrderPreview({
+        items: [
+          createOrderPreviewItem({ type: 'recurring', amount: 1000 }),
+          createOrderPreviewItem({ type: 'recurring', amount: 500 }),
+          createOrderPreviewItem({
+            type: 'proration',
+            proration: true,
+            label: 'Seats increase',
+            amount: 250,
+          }),
+        ],
+      }),
+    )
+
+    const { container } = render(<UpcomingCharge subscription={subscription} />)
+
+    expect(container.textContent).toContain('Starter 1500;')
+    expect(container.textContent).toContain('Seats increase 250;')
+  })
+
+  it('renders nothing when no renewal is scheduled', () => {
+    mockRenewal(null)
+
+    const { container } = render(<UpcomingCharge subscription={subscription} />)
+
+    expect(container.textContent).toBe('')
   })
 })

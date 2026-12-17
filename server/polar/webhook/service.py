@@ -76,6 +76,7 @@ from .schemas import (
     DeprecatedWebhookEndpointCreateWithSecret,
     PlatformWebhookEndpointCreate,
     PlatformWebhookEndpointUpdate,
+    WebhookDeliveryListParams,
     WebhookEndpointCreate,
     WebhookEndpointUpdate,
     validate_hostname,
@@ -364,6 +365,30 @@ class WebhookService:
             query=query,
             http_code_class=http_code_class,
             event_type=event_type,
+        )
+        return await repository.paginate(
+            statement, limit=pagination.limit, page=pagination.page
+        )
+
+    async def list_platform_deliveries(
+        self,
+        session: AsyncReadSession,
+        auth_subject: AuthSubject[Platform],
+        filters: WebhookDeliveryListParams,
+        pagination: PaginationParams,
+    ) -> tuple[Sequence[WebhookDelivery], int]:
+        repository = WebhookDeliveryRepository.from_session(session)
+        statement = repository.get_statement_by_platform(
+            auth_subject.subject.id, filters.endpoint_id
+        )
+        statement = repository.apply_filters(
+            statement,
+            start_timestamp=filters.start_timestamp,
+            end_timestamp=filters.end_timestamp,
+            succeeded=filters.succeeded,
+            query=filters.query,
+            http_code_class=filters.http_code_class,
+            event_type=filters.event_type,
         )
         return await repository.paginate(
             statement, limit=pagination.limit, page=pagination.page

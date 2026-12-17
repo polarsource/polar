@@ -1,4 +1,6 @@
-from fastapi import Depends
+from typing import Annotated
+
+from fastapi import Depends, Query
 
 from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.kit.versioning import version
@@ -20,6 +22,8 @@ from .schemas import (
     PlatformWebhookEndpointCreate,
     PlatformWebhookEndpointUpdate,
     PlatformWebhookEndpointWithSecret,
+    WebhookDelivery,
+    WebhookDeliveryListParams,
 )
 from .service import webhook as webhook_service
 
@@ -139,3 +143,22 @@ async def delete_endpoint(
     """Delete a platform webhook endpoint."""
     endpoint = await webhook_service.get_platform_endpoint(session, auth_subject, id)
     await webhook_service.delete_endpoint(session, auth_subject, endpoint=endpoint)
+
+
+@router.get("/deliveries", response_model=ListResource[WebhookDelivery])
+@version(starting_from=V2027_01)
+async def list_deliveries(
+    filters: Annotated[WebhookDeliveryListParams, Query()],
+    auth_subject: PlatformWebhooksRead,
+    pagination: PaginationParamsQuery,
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> ListResource[WebhookDelivery]:
+    """List delivery attempts to platform-owned endpoints."""
+    results, count = await webhook_service.list_platform_deliveries(
+        session, auth_subject, filters, pagination
+    )
+    return ListResource.from_paginated_results(
+        [WebhookDelivery.model_validate(delivery) for delivery in results],
+        count,
+        pagination,
+    )

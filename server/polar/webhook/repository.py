@@ -192,6 +192,18 @@ class WebhookDeliveryRepository(
             WebhookDelivery.platform_id.is_(None),
         )
 
+    def get_statement_by_platform(
+        self, platform_id: UUID, endpoint_ids: Sequence[UUID] | None
+    ) -> Select[WebhookDelivery]:
+        statement = self.get_base_statement().where(
+            WebhookDelivery.platform_id == platform_id
+        )
+        if endpoint_ids is not None:
+            statement = statement.where(
+                WebhookDelivery.webhook_endpoint_id.in_(endpoint_ids)
+            )
+        return statement
+
     def apply_filters(
         self,
         statement: Select[WebhookDelivery],

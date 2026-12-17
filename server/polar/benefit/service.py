@@ -19,18 +19,12 @@ from polar.declarative_config.guard import (
 )
 from polar.exceptions import NotPermitted, PolarRequestValidationError
 from polar.kit.db.postgres import AsyncReadSession, AsyncSession
+from polar.kit.external_id import require_external_id
 from polar.kit.metadata import MetadataQuery, apply_metadata_clause
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
 from polar.kit.visibility import Visibility
-from polar.models import (
-    Benefit,
-    Organization,
-    Platform,
-    Product,
-    ProductBenefit,
-    User,
-)
+from polar.models import Benefit, Organization, Platform, ProductBenefit, User
 from polar.models.benefit import BenefitType
 from polar.models.catalog import CatalogStatus
 from polar.models.webhook_endpoint import WebhookEventType
@@ -169,17 +163,9 @@ class BenefitService:
         if not declarative_config and organization.is_config_as_code_enabled:
             raise DeclarativeConfigManaged()
         in_draft = not declarative_config and organization.is_catalog_versioning_enabled
-        if in_draft and not isinstance(create_schema.external_id, str):
-            raise PolarRequestValidationError(
-                [
-                    {
-                        "type": "missing",
-                        "loc": ("body", "external_id"),
-                        "msg": "An external ID is required when catalog versioning is enabled.",
-                        "input": None,
-                    }
-                ]
-            )
+        if in_draft:
+            require_external_id(create_schema.external_id)
+            await CatalogRepository.from_session(session).lock(organization.id)
 
         if (
             create_schema.type == BenefitType.slack_shared_channel
@@ -282,7 +268,7 @@ class BenefitService:
         enqueue_outpost_event(organization.id, {"type": "configuration"})
 
         if in_draft:
-            await catalog_service.add_benefit_to_draft(session, organization, benefit)
+            await catalog_service.add_to_draft(session, organization, benefit)
         if notify:
             await webhook_service.send(
                 session, organization, WebhookEventType.benefit_created, benefit
@@ -307,7 +293,7 @@ class BenefitService:
         if not declarative_config:
             await assert_catalog_editable(session, benefit.organization_id)
             if benefit.organization.is_catalog_versioning_enabled:
-                version = await catalog_service.draft_benefit_version(
+                version = await catalog_service.draft_member_version(
                     session, benefit.organization, benefit
                 )
                 benefit = version
@@ -409,24 +395,17 @@ class BenefitService:
         )
         enqueue_outpost_event(benefit.organization_id, {"type": "configuration"})
 
-        if version is None:
-            await webhook_service.send(
-                session, benefit.organization, WebhookEventType.benefit_updated, benefit
-            )
-        else:
-            new_draft_version = benefit.catalog_id is None
-            products = await catalog_service.add_benefit_to_draft(
-                session, benefit.organization, benefit
-            )
-            await webhook_service.send(
-                session,
-                benefit.organization,
-                WebhookEventType.benefit_created
-                if new_draft_version
-                else WebhookEventType.benefit_updated,
-                benefit,
-            )
-            await self._notify_draft_products(session, benefit.organization, products)
+        new_draft_version = version is not None and await catalog_service.add_to_draft(
+            session, benefit.organization, benefit
+        )
+        await webhook_service.send(
+            session,
+            benefit.organization,
+            WebhookEventType.benefit_created
+            if new_draft_version
+            else WebhookEventType.benefit_updated,
+            benefit,
+        )
 
         return benefit
 
@@ -445,10 +424,9 @@ class BenefitService:
             raise NotPermitted()
 
         if benefit.organization.is_catalog_versioning_enabled:
-            products = await catalog_service.remove_from_draft(
+            await catalog_service.remove_from_draft(
                 session, benefit.organization, benefit
             )
-            await self._notify_draft_products(session, benefit.organization, products)
             return benefit
 
         repository = BenefitRepository.from_session(session)
@@ -466,19 +444,6 @@ class BenefitService:
         )
 
         return benefit
-
-    async def _notify_draft_products(
-        self,
-        session: AsyncSession,
-        organization: Organization,
-        products: Sequence[Product],
-    ) -> None:
-        """Announce the draft versions products got to follow a benefit change,
-        as config does."""
-        for product in products:
-            await webhook_service.send(
-                session, organization, WebhookEventType.product_created, product
-            )
 
 
 benefit = BenefitService()

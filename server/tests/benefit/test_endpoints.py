@@ -1185,8 +1185,8 @@ class TestCatalogVersioning:
         version = response.json()
         assert version["id"] != str(benefit_organization.id)
         assert [(call.args[2], call.args[3].id) for call in send.call_args_list] == [
-            (WebhookEventType.benefit_created, uuid.UUID(version["id"])),
             (WebhookEventType.product_created, mocker.ANY),
+            (WebhookEventType.benefit_created, uuid.UUID(version["id"])),
         ]
 
         response = await client.patch(

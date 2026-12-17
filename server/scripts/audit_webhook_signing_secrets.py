@@ -106,7 +106,9 @@ async def audit(endpoints: list[WebhookEndpoint]) -> list[InvalidSecretFinding]:
             invalid_secrets.append(
                 InvalidSecretFinding(
                     endpoint_id=endpoint.id,
-                    organization_label=endpoint.organization.display_name,
+                    organization_label=endpoint.organization.display_name
+                    if endpoint.organization is not None
+                    else f"Platform {endpoint.platform_id}",
                     url=endpoint.url,
                     enabled=endpoint.enabled,
                     invalid_reason=e,

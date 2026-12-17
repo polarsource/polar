@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from polar.auth.models import AuthSubject
 from polar.auth.scope import Scope
+from polar.config import settings
 from polar.models import (
     FederationPolicy,
     OAuth2Client,
@@ -156,6 +157,11 @@ class TestCreateFederationPolicy:
             {"subject": ""},
             {"scopes": []},
             {"scopes": ["organization_access_tokens:write"]},
+            {"scopes": ["openid"]},
+            {"scopes": ["profile"]},
+            {"scopes": ["email"]},
+            {"scopes": ["user:read"]},
+            {"scopes": ["orders:read", "user:write"]},
         ],
     )
     @pytest.mark.auth
@@ -194,6 +200,20 @@ class TestCreateFederationPolicy:
         assert response.status_code == 409
 
     @pytest.mark.auth
+    async def test_default_audience(
+        self,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        payload = PAYLOAD.copy()
+        del payload["audience"]
+        response = await client.post(_url(organization), json=payload)
+
+        assert response.status_code == 201
+        assert response.json()["audience"] == settings.BASE_URL
+
+    @pytest.mark.auth
     async def test_valid(
         self,
         client: AsyncClient,
@@ -206,6 +226,7 @@ class TestCreateFederationPolicy:
         assert response.status_code == 201
         json = response.json()
         assert json["issuer"] == PAYLOAD["issuer"]
+        assert json["audience"] == PAYLOAD["audience"]
         assert json["scopes"] == PAYLOAD["scopes"]
 
         oauth2_client = await session.scalar(
@@ -225,6 +246,20 @@ class TestCreateFederationPolicy:
 
 @pytest.mark.anyio
 class TestUpdateFederationPolicy:
+    @pytest.mark.auth
+    async def test_identity_scope(
+        self,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+        federation_policy: FederationPolicy,
+    ) -> None:
+        response = await client.patch(
+            _url(organization, federation_policy.id),
+            json={"scopes": ["orders:read", "email"]},
+        )
+        assert response.status_code == 422
+
     @pytest.mark.auth
     async def test_stale_session(
         self,
@@ -288,6 +323,7 @@ class TestUpdateFederationPolicy:
         json = response.json()
         assert json["scopes"] == ["products:read"]
         assert json["subject"] == federation_policy.subject
+        assert json["audience"] == federation_policy.audience
 
         oauth2_client = await session.scalar(
             select(OAuth2Client)

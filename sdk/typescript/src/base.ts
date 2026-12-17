@@ -1,3 +1,5 @@
+import type { WorkloadIdentity } from "./auth";
+
 export class PolarError extends Error {}
 
 export class PolarNetworkError extends PolarError {
@@ -51,11 +53,22 @@ interface QueryParams {
   [key: string]: QueryParamValue | QueryParams;
 }
 
-const networkError = (error: unknown): PolarNetworkError =>
+export const networkError = (error: unknown): PolarNetworkError =>
   new PolarNetworkError(error instanceof Error ? error.message : String(error));
 
+export async function fetchWithNetworkErrors(
+  url: string | URL,
+  init: RequestInit,
+): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch (error) {
+    throw networkError(error);
+  }
+}
+
 // The request's timeout and signal still apply while the body arrives.
-const readText = async (response: Response): Promise<string> => {
+export const readText = async (response: Response): Promise<string> => {
   try {
     return await response.text();
   } catch (error) {
@@ -109,15 +122,24 @@ const buildUrl = (url: string, pathParams?: PathParams, queryParams?: QueryParam
   return formattedUrl;
 };
 
-export interface ClientOptions {
-  baseUrl: string;
-  version: string;
-  accessToken: string;
+export type ClientOptions = {
+  accessToken: string | WorkloadIdentity;
   /** Default request timeout, in seconds. */
   timeout?: number;
-  /** Organization to act on, sent in the `Polar-Organization` header. */
-  organizationId?: string | undefined;
-}
+} & (
+  | {
+      /** Organization ID to send in the `Polar-Organization` header. */
+      organizationId?: string | undefined;
+      organizationExternalId?: never;
+    }
+  | {
+      /** Raw external organization ID, sent as `Polar-Organization: external/<id>`. */
+      organizationExternalId?: string | undefined;
+      organizationId?: never;
+    }
+);
+
+type ResolvedClientOptions = ClientOptions & { baseUrl: string; version: string };
 
 export interface RequestOptions {
   signal?: AbortSignal;
@@ -147,13 +169,26 @@ export const resolveBaseUrl = (
 };
 
 export class ClientBase {
-  protected readonly options: ClientOptions;
+  protected readonly options: ResolvedClientOptions;
+  private readonly exchange?: ReturnType<WorkloadIdentity>;
 
-  constructor(options: ClientOptions) {
+  readonly workloadIdentityResource?: string;
+
+  constructor(options: ResolvedClientOptions) {
+    if (options.organizationExternalId !== undefined && options.organizationId !== undefined) {
+      throw new TypeError("Provide at most one of organizationId or organizationExternalId");
+    }
+    if (options.organizationExternalId === "") {
+      throw new TypeError("organizationExternalId cannot be empty");
+    }
     this.options = {
       timeout: 5.0,
       ...options,
     };
+    if (typeof options.accessToken === "function") {
+      this.exchange = options.accessToken(options.baseUrl, this.options.timeout);
+      this.workloadIdentityResource = this.exchange.resource;
+    }
   }
 
   public buildRequest(
@@ -167,11 +202,15 @@ export class ClientBase {
     const headers = new Headers({
       "Content-Type": "application/json",
       "Polar-Version": this.options.version,
-      Authorization: `Bearer ${this.options.accessToken}`,
-      "User-Agent": "polar-sdk-typescript/1.6.0",
+      "User-Agent": "polar-sdk-typescript/1.8.0",
     });
+    if (typeof this.options.accessToken === "string") {
+      headers.set("Authorization", `Bearer ${this.options.accessToken}`);
+    }
     if (this.options.organizationId !== undefined) {
       headers.set("Polar-Organization", this.options.organizationId);
+    } else if (this.options.organizationExternalId !== undefined) {
+      headers.set("Polar-Organization", `external/${this.options.organizationExternalId}`);
     }
     return [
       fullUrl,
@@ -189,11 +228,6 @@ export class ClientBase {
   ): Promise<Response> {
     const [fullUrl, requestInit] = request;
     const timeout = requestOptions?.timeout ?? this.options.timeout;
-    let headers = requestInit.headers;
-    if (requestOptions?.accessToken !== undefined) {
-      headers = new Headers(headers);
-      headers.set("Authorization", `Bearer ${requestOptions.accessToken}`);
-    }
     let signal =
       requestOptions?.signal && requestInit.signal
         ? AbortSignal.any([requestOptions.signal, requestInit.signal])
@@ -212,15 +246,20 @@ export class ClientBase {
       const timeoutSignal = AbortSignal.timeout(timeoutMilliseconds);
       signal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
     }
-    try {
-      return await fetch(fullUrl, {
-        ...requestInit,
-        headers,
-        ...(signal ? { signal } : {}),
-      });
-    } catch (error) {
-      throw networkError(error);
+    let headers = requestInit.headers;
+    let token = requestOptions?.accessToken;
+    if (token === undefined && this.exchange) {
+      token = await this.exchange.getAccessToken(signal ?? undefined);
     }
+    if (token !== undefined) {
+      headers = new Headers(headers);
+      headers.set("Authorization", `Bearer ${token}`);
+    }
+    return fetchWithNetworkErrors(fullUrl, {
+      ...requestInit,
+      headers,
+      ...(signal ? { signal } : {}),
+    });
   }
 
   public async parseResponse<T>(

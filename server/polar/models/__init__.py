@@ -7,6 +7,7 @@ from .authentication_session import AuthenticationSession
 from .backoffice_authentication_session import BackofficeAuthenticationSession
 from .backoffice_note import BackofficeNote
 from .backoffice_user import BackofficeUser
+from .backoffice_user_item import BackofficeUserItem
 from .backoffice_user_session import BackofficeUserSession
 from .backup_codes_enrollment import BackupCodesEnrollment
 from .benefit import Benefit
@@ -20,6 +21,7 @@ from .catalog_custom_field import CatalogCustomField
 from .catalog_meter import CatalogMeter
 from .catalog_migration import CatalogMigration
 from .catalog_product import CatalogProduct
+from .chargeback_stop_alert_decision import ChargebackStopAlertDecision
 from .checkout import Checkout
 from .checkout_link import CheckoutLink
 from .checkout_link_product import CheckoutLinkProduct
@@ -75,7 +77,6 @@ from .merchant_migration_record import (
     MerchantMigrationRecordType,
 )
 from .meter import Meter
-from .meter_event import MeterEvent
 from .meter_reducer import MeterReducer
 from .metric_dashboard import MetricDashboard
 from .notification import Notification
@@ -95,6 +96,7 @@ from .organization_access_token import OrganizationAccessToken
 from .organization_agent_review import OrganizationAgentReview
 from .organization_domain import OrganizationDomain
 from .organization_email import OrganizationEmail
+from .organization_invitation import OrganizationInvitation
 from .organization_review import OrganizationReview
 from .organization_review_feedback import OrganizationReviewFeedback
 from .organization_risk_signal import OrganizationRiskSignal
@@ -164,6 +166,7 @@ __all__ = [
     "BackofficeAuthenticationSession",
     "BackofficeNote",
     "BackofficeUser",
+    "BackofficeUserItem",
     "BackofficeUserSession",
     "BackupCodesEnrollment",
     "Benefit",
@@ -177,6 +180,7 @@ __all__ = [
     "CatalogMeter",
     "CatalogMigration",
     "CatalogProduct",
+    "ChargebackStopAlertDecision",
     "Checkout",
     "CheckoutLink",
     "CheckoutLinkProduct",
@@ -229,7 +233,6 @@ __all__ = [
     "MerchantMigrationSourcePlatform",
     "MerchantMigrationStep",
     "Meter",
-    "MeterEvent",
     "MeterReducer",
     "MetricDashboard",
     "Model",
@@ -251,6 +254,7 @@ __all__ = [
     "OrganizationAgentReview",
     "OrganizationDomain",
     "OrganizationEmail",
+    "OrganizationInvitation",
     "OrganizationReview",
     "OrganizationReviewFeedback",
     "OrganizationRiskSignal",

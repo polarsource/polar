@@ -139,6 +139,12 @@ class EmitterBase(abc.ABC):
                 )
             )
             == 2,
+            # Outpost applies a customer's state webhook once it lists each grant's member.
+            "state_webhooks": any(
+                model.name == "CustomerStateBenefitGrant"
+                and any(field.name == "member_id" for field in model.fields)
+                for model in api.output_models
+            ),
             "version": self.get_version_string(api),
             "webhook_event_types": self._get_webhook_event_types(api),
         }

@@ -4,6 +4,12 @@ from decimal import Decimal
 from uuid import UUID
 
 from polar.meter.aggregation import AggregationFunction
+from polar.models import Reducer
+
+type CustomerIdentity = tuple[UUID | None, str | None]
+type BucketId = tuple[Reducer, datetime, UUID | None, str | None]
+type Contributions = dict[BucketId, list[tuple[datetime, Decimal]]]
+type UniqueContributions = dict[BucketId, list[tuple[datetime, UUID]]]
 
 
 @dataclass(frozen=True)

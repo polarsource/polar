@@ -11,7 +11,7 @@ from fastapi.responses import RedirectResponse
 from polar_currency import format_currency, get_currency_decimal_factor
 from pydantic import UUID4, BeforeValidator, ValidationError
 from pydantic_core import PydanticCustomError
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, select, union
 from sqlalchemy.orm import contains_eager, joinedload
 from tagflow import attr, tag, text
 
@@ -43,6 +43,7 @@ from polar.postgres import (
 )
 from polar.refund.repository import RefundRepository
 from polar.refund.service import refund as refund_service
+from polar.support_case.repository import SupportCaseMessageRepository
 from polar.tax.calculation.base import TaxabilityReason, round_tax_breakdown
 from polar.worker import enqueue_job
 
@@ -55,6 +56,7 @@ from ..components import (
     input,
     modal,
     section,
+    waiting_on,
 )
 from ..components._button import Variant
 from ..components._clipboard_button import clipboard_button
@@ -455,10 +457,26 @@ async def list(
             ts_query_simple = func.websearch_to_tsquery("simple", query)
             ts_query_english = func.websearch_to_tsquery("english", query)
             statement = statement.where(
-                or_(
-                    Order.search_vector.op("@@")(ts_query_simple),
-                    Customer.search_vector.op("@@")(ts_query_simple),
-                    Product.search_vector.op("@@")(ts_query_english),
+                Order.id.in_(
+                    union(
+                        select(Order.id).where(
+                            Order.search_vector.op("@@")(ts_query_simple)
+                        ),
+                        select(Order.id).where(
+                            Order.customer_id.in_(
+                                select(Customer.id).where(
+                                    Customer.search_vector.op("@@")(ts_query_simple)
+                                )
+                            )
+                        ),
+                        select(Order.id).where(
+                            Order.product_id.in_(
+                                select(Product.id).where(
+                                    Product.search_vector.op("@@")(ts_query_english)
+                                )
+                            )
+                        ),
+                    )
                 )
             )
 
@@ -600,6 +618,16 @@ async def get(
     payments = await payment_repository.get_all_by_order(order.id)
     refunds = await RefundRepository.from_session(session).get_all_by_order(order.id)
     disputes = await DisputeRepository.from_session(session).get_all_by_order(order.id)
+    case_states = await SupportCaseMessageRepository.from_session(
+        session
+    ).get_open_and_awaiting_platform(
+        [dispute.case_id for dispute in disputes if dispute.case_id is not None]
+    )
+    dispute_waiting_on = {
+        dispute.id: waiting_on(*case_states[dispute.case_id], dispute.status)
+        for dispute in disputes
+        if dispute.case_id in case_states
+    }
     retries_remaining = await order_service.get_dunning_retries_remaining(
         session, order
     )
@@ -703,7 +731,7 @@ async def get(
 
             if disputes:
                 with section("Disputes"):
-                    with disputes_datatable(request, disputes):
+                    with disputes_datatable(request, disputes, dispute_waiting_on):
                         pass
 
             with tag.div(classes="grid grid-cols-1 xl:grid-cols-5 gap-x-12 gap-y-8"):

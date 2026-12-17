@@ -24,11 +24,11 @@ from polar.auth.permission import OrganizationPermission
 from polar.authz.service import assert_resource_permission
 from polar.authz.types import AccessibleOrganizationID
 from polar.benefit.grant.repository import BenefitGrantRepository
+from polar.benefit.grant.scope import plan_change_args
 from polar.benefit.strategies.meter_credit.properties import (
     BenefitMeterCreditProperties,
 )
 from polar.billing_entry.repository import BillingEntryRepository
-from polar.billing_entry.service import MeteredLineItem
 from polar.billing_entry.service import billing_entry as billing_entry_service
 from polar.billing_interval.service import billing_interval as billing_interval_service
 from polar.checkout.eventstream import CheckoutEvent, publish_checkout_event
@@ -119,6 +119,9 @@ from polar.models.product_price import (
     ProductPriceUnit,
 )
 from polar.models.subscription import CustomerCancellationReason, SubscriptionStatus
+from polar.models.subscription_update import (
+    SubscriptionUpdate as SubscriptionUpdateModel,
+)
 from polar.models.webhook_endpoint import WebhookEventType
 from polar.notifications.notification import (
     MaintainerNewPaidSubscriptionNotificationPayload,
@@ -657,6 +660,7 @@ class SubscriptionService:
         started_after: datetime | None = None,
         started_before: datetime | None = None,
         query: str | None = None,
+        catalog_migration_id: Sequence[uuid.UUID] | None = None,
         metadata: MetadataQuery | None = None,
         pagination: PaginationParams,
         sorting: Sequence[Sorting[SubscriptionSortProperty]] = (
@@ -737,6 +741,19 @@ class SubscriptionService:
                 statement = statement.where(
                     CustomerRepository.from_session(session).get_search_clause(query)
                 )
+
+        if catalog_migration_id is not None:
+            statement = statement.where(
+                select(SubscriptionUpdateModel.id)
+                .where(
+                    SubscriptionUpdateModel.subscription_id == Subscription.id,
+                    SubscriptionUpdateModel.catalog_migration_id.in_(
+                        catalog_migration_id
+                    ),
+                    SubscriptionUpdateModel.deleted_at.is_(None),
+                )
+                .exists()
+            )
 
         if metadata is not None:
             statement = apply_metadata_clause(Subscription, statement, metadata)
@@ -2627,6 +2644,7 @@ class SubscriptionService:
         discount: uuid.UUID | Literal["unset"] | None = None,
         trial_end: datetime | Literal["now"] | None = None,
         allowed_visibilities: frozenset[Visibility] = frozenset(Visibility),
+        catalog_migration: CatalogMigration | None = None,
     ) -> Subscription:
         previous_product = subscription.product
         previous_prices = [*subscription.prices]
@@ -2703,6 +2721,8 @@ class SubscriptionService:
                 product=product,
                 discount=resolved_discount,
             )
+            if catalog_migration is not None:
+                subscription_update.catalog_migration_id = catalog_migration.id
             if proration_behavior == SubscriptionProrationBehavior.next_period:
                 subscription.pending_update = (
                     await subscription_update_repository.upsert(subscription_update)
@@ -2733,6 +2753,7 @@ class SubscriptionService:
                     subscription_update.get_effective_proration_behavior()
                 )
                 ctx.set_previous_product(previous_product)
+                await subscription_update_repository.create(subscription_update)
                 subscription = subscription_update.apply_update()
                 if was_trialing:
                     if ends_trial:
@@ -2780,21 +2801,24 @@ class SubscriptionService:
                             subscription,
                             customer_id=subscription.customer_id,
                             immediate_claim=True,
+                            plan_change_id=subscription_update.id,
                         )
 
-                await self.enqueue_benefits_grants(session, subscription)
+                await self.enqueue_benefits_grants(
+                    session, subscription, plan_change_id=subscription_update.id
+                )
 
                 # Seat-based subscriptions short-circuit enqueue_benefits_grants
                 # while active, so existing claimed seats won't pick up the new
                 # product's benefits without an explicit re-sync.
                 if product.has_seat_based_price and subscription.active:
                     await seat_service.update_subscription_benefits_grants(
-                        session, subscription
+                        session, subscription, plan_change_id=subscription_update.id
                     )
 
                 # Send product change email notification
                 await self.send_subscription_updated_email(
-                    session, subscription, product, proration_behavior
+                    session, subscription, proration_behavior
                 )
 
             if resolved_discount is not None:
@@ -3826,10 +3850,7 @@ class SubscriptionService:
         for subscription_meter in subscription.meters:
             subscription_meter.reset()
 
-        if subscription.organization.is_reducer_billing_enabled:
-            await self._update_meters_from_reducers(session, redis, subscription)
-        else:
-            await self._update_meters_from_billing_entries(session, subscription)
+        await self._update_meters_from_reducers(session, redis, subscription)
 
         session.add(subscription)
         await self._after_subscription_updated(
@@ -4348,25 +4369,6 @@ class SubscriptionService:
         )
         return None if candidate_trial_end <= utc_now() else candidate_trial_end
 
-    async def _update_meters_from_billing_entries(
-        self, session: AsyncSession, subscription: Subscription
-    ) -> None:
-        async for (
-            line_item,
-            _,
-        ) in billing_entry_service.compute_pending_subscription_line_items(
-            session, subscription
-        ):
-            if not isinstance(line_item, MeteredLineItem):
-                continue
-            subscription_meter_line = subscription.get_meter(line_item.price.meter)
-            if subscription_meter_line is not None:
-                subscription_meter_line.consumed_units += Decimal(
-                    line_item.consumed_units
-                )
-                subscription_meter_line.credited_units += line_item.credited_units
-                subscription_meter_line.amount += line_item.amount
-
     async def _update_meters_from_reducers(
         self, session: AsyncSession, redis: Redis, subscription: Subscription
     ) -> None:
@@ -4401,7 +4403,7 @@ class SubscriptionService:
             line_item,
             _,
         ) in billing_entry_service.compute_pending_subscription_line_items(
-            session, subscription, include_metered=False
+            session, subscription
         ):
             if not line_item.proration:
                 continue
@@ -5062,6 +5064,7 @@ class SubscriptionService:
         subscription: Subscription,
         *,
         delay: int | None = None,
+        plan_change_id: uuid.UUID | None = None,
     ) -> None:
         product_repository = ProductRepository.from_session(session)
         product = await product_repository.get_by_id(subscription.product_id)
@@ -5107,6 +5110,7 @@ class SubscriptionService:
             product_id=product.id,
             subscription_id=subscription.id,
             delay=delay,
+            **plan_change_args(plan_change_id),
         )
 
     async def update_product_benefits_grants(
@@ -5212,7 +5216,6 @@ class SubscriptionService:
         self,
         session: AsyncSession,
         subscription: Subscription,
-        new_product: Product,
         proration_behavior: SubscriptionProrationBehavior,
     ) -> None:
         # Don't send email if invoicing immediately
@@ -5220,12 +5223,10 @@ class SubscriptionService:
         if proration_behavior == SubscriptionProrationBehavior.invoice:
             return
 
-        subject = f"Your subscription has changed to {new_product.name}"
-
         return await self._send_customer_email(
             session,
             subscription,
-            subject_template=subject,
+            subject_template="Your subscription has changed to {product.name}",
             template_name="subscription_updated",
             extra_context={
                 "order": None,

@@ -19,12 +19,16 @@ export const StripeEarlyInit = ({
       var script = document.createElement('script');
       script.src = ${JSON.stringify(STRIPE_JS_URL)};
       script.async = true;
-      script.onload = function () {
-        resolve(window.Stripe ? window.Stripe(key, ${JSON.stringify(STRIPE_OPTIONS)}) : null);
-      };
-      script.onerror = function () {
+      // A failed tag left in the head makes @stripe/stripe-js wait on it forever.
+      var fail = function () {
+        script.remove();
         resolve(null);
       };
+      script.onload = function () {
+        if (!window.Stripe) return fail();
+        resolve(window.Stripe(key, ${JSON.stringify(STRIPE_OPTIONS)}));
+      };
+      script.onerror = fail;
       document.head.appendChild(script);
     }),
   };

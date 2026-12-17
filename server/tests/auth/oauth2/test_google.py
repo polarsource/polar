@@ -20,7 +20,7 @@ class TestGoogleGetEmail:
         use_id_token: bool,
         verified: bool,
     ) -> None:
-        factor = GoogleFactor(session, OAuth2StateService(session))
+        factor = GoogleFactor(session, OAuth2StateService(await session.connection()))
         oauth_account.id_token = "id-token" if use_id_token else None
         get_claims = mocker.patch.object(
             factor,

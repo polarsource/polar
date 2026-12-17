@@ -4,8 +4,8 @@ from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import Depends, Query, Request
-from sqlalchemy import func, or_
-from sqlalchemy.orm import contains_eager, joinedload, selectinload
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import joinedload, selectinload
 from tagflow import tag, text
 
 from polar.customer.repository import CustomerRepository
@@ -262,9 +262,8 @@ async def _render_matches(
         request,
         await order_repository.get_all(
             order_repository.get_base_statement()
-            .join(Order.customer)
-            .where(customer_match)
-            .options(contains_eager(Order.customer), joinedload(Order.organization))
+            .where(Order.customer_id.in_(select(Customer.id).where(customer_match)))
+            .options(joinedload(Order.customer), joinedload(Order.organization))
             .order_by(Order.created_at.desc())
             .limit(_RESULTS_PER_KIND)
         ),

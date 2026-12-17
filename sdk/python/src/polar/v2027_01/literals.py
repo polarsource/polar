@@ -889,21 +889,6 @@ OrderStatus: typing.TypeAlias = typing.Annotated[
 OrganizationPaymentUnavailableReason: typing.TypeAlias = typing.Annotated[
     typing.Literal["test_mode", "denied", "unavailable"], _OPEN_ENUM
 ]
-OrganizationSocialPlatforms: typing.TypeAlias = typing.Annotated[
-    typing.Literal[
-        "x",
-        "github",
-        "facebook",
-        "instagram",
-        "youtube",
-        "tiktok",
-        "linkedin",
-        "threads",
-        "discord",
-        "other",
-    ],
-    _OPEN_ENUM,
-]
 OrganizationSortProperty: typing.TypeAlias = typing.Annotated[
     typing.Literal[
         "created_at",
@@ -1169,6 +1154,7 @@ Scope: typing.TypeAlias = typing.Annotated[
         "email",
         "user:read",
         "user:write",
+        "identity_tokens:write",
         "organizations:read",
         "organizations:write",
         "custom_fields:read",

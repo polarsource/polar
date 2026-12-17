@@ -58,6 +58,7 @@ const config = {
     'events:write',
     'files:read',
     'files:write',
+    'identity_tokens:write',
     'license_keys:read',
     'license_keys:write',
     'member_sessions:write',

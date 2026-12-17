@@ -9,8 +9,10 @@ import { MigrationsTable } from './MigrationsTable'
 
 export const MigrationsPage = ({
   organization,
+  linkedMigrationId,
 }: {
   organization: schemas['Organization']
+  linkedMigrationId?: string
 }) => {
   const {
     data,
@@ -45,6 +47,7 @@ export const MigrationsPage = ({
           <MigrationsTable
             organization={organization}
             migrations={migrations}
+            linkedMigrationId={linkedMigrationId}
           />
           {isFetchNextPageError ? (
             <Alert

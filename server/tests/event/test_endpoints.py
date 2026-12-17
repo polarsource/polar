@@ -9,8 +9,9 @@ from httpx2 import AsyncClient
 from polar.auth.models import AuthSubject, Platform
 from polar.integrations.tinybird.client import TinybirdClient
 from polar.kit.utils import utc_now
+from polar.kit.versioning import APIVersion
 from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
-from polar.models import Event, Organization, UserOrganization
+from polar.models import Customer, Event, Organization, UserOrganization
 from polar.version import V2026_10, V2027_01
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
@@ -541,6 +542,54 @@ class TestIngest:
         response = await client.post("/v1/events/ingest", json={"events": events})
 
         assert response.status_code == 200
+
+    @pytest.mark.api_version(V2026_10, V2027_01)
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    @pytest.mark.parametrize(
+        ("fields", "conflict"),
+        [
+            (
+                {"customer_id", "external_customer_id"},
+                "customer_id and external_customer_id",
+            ),
+            (
+                {"customer_id", "external_member_id"},
+                "customer_id and external_member_id",
+            ),
+            (
+                {"external_customer_id", "member_id"},
+                "member_id and external_customer_id",
+            ),
+        ],
+    )
+    async def test_polar_and_external_ids(
+        self,
+        fields: set[str],
+        conflict: str,
+        api_version: APIVersion,
+        client: AsyncClient,
+        customer_external_id: Customer,
+    ) -> None:
+        event = {
+            "name": "event1",
+            "customer_id": str(customer_external_id.id),
+            "external_customer_id": customer_external_id.external_id,
+            "member_id": str(uuid4()),
+            "external_member_id": "ext_member_123",
+        }
+        events = [
+            {key: value for key, value in event.items() if key in fields | {"name"}}
+        ]
+
+        response = await client.post("/v1/events/ingest", json={"events": events})
+
+        if api_version == V2027_01:
+            assert response.status_code == 422
+            error = response.json()["detail"][0]
+            assert error["loc"] == ["body", "events", 0]
+            assert conflict in error["msg"]
+        else:
+            assert response.status_code == 200
 
     @pytest.mark.api_version(V2026_10, V2027_01)
     @pytest.mark.auth(AuthSubjectFixture(subject="agent"))

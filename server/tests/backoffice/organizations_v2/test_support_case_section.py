@@ -98,6 +98,20 @@ class TestRenderMerchantResponse:
 
         assert "They never canceled." not in doc.to_html()
 
+    def test_links_in_messages_are_clickable(self) -> None:
+        message = SupportCaseMessage(
+            id=uuid4(),
+            author_kind=SupportCaseMessageAuthorKind.platform,
+            body="See https://app.plain.com/thread/th_1.",
+        )
+        section = _section({"uncategorized_text": "x"}, [message])
+
+        with document() as doc:
+            with tag.div():
+                section._render_content(MagicMock(), message, False, True)
+
+        assert 'href="https://app.plain.com/thread/th_1"' in doc.to_html()
+
     def test_every_evidence_field_has_a_label(self) -> None:
         assert set(_EVIDENCE_FIELD_LABELS) == set(DisputeEvidenceField)
 

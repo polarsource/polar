@@ -5236,6 +5236,7 @@
           "Platform",
           "User"
         ],
+        "x-polar-cli-api-version": "2027-01",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -5462,6 +5463,7 @@
           "Platform",
           "User"
         ],
+        "x-polar-cli-api-version": "2027-01",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -5787,6 +5789,7 @@
           "Platform",
           "User"
         ],
+        "x-polar-cli-api-version": "2027-01",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -6662,7 +6665,9 @@
       "post": {
         "tags": [
           "checkouts",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Create Checkout Session",
         "description": "Create a checkout session.\n\n**Scopes**: `checkouts:write`",
@@ -6716,6 +6721,9 @@
             }
           }
         },
+        "x-tool-name": "checkouts_create",
+        "x-tool-title": "Create Checkout Session",
+        "x-tool-description": "Create a checkout session.",
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
@@ -6838,7 +6846,9 @@
       "patch": {
         "tags": [
           "checkouts",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Update Checkout Session",
         "description": "Update a checkout session.\n\n**Scopes**: `checkouts:write`",
@@ -6926,6 +6936,9 @@
             }
           }
         },
+        "x-tool-name": "checkouts_update",
+        "x-tool-title": "Update Checkout Session",
+        "x-tool-description": "Update a checkout session.",
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
@@ -7716,7 +7729,9 @@
       "post": {
         "tags": [
           "subscriptions",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Create Subscription",
         "description": "Create a subscription programmatically.\n\nThis endpoint only allows to create subscription on free products.\nFor paid products, use the checkout flow.\n\nNo initial order will be created and no confirmation email will be sent.\n\n**Scopes**: `subscriptions:write`",
@@ -7778,6 +7793,12 @@
             }
           }
         },
+        "x-tool-name": "subscriptions_create",
+        "x-tool-title": "Create Subscription",
+        "x-tool-description": "Create a subscription programmatically.\n\nThis endpoint only allows to create subscription on free products.\nFor paid products, use the checkout flow.\n\nNo initial order will be created and no confirmation email will be sent.",
+        "x-tool-annotations": [
+          "open_world"
+        ],
         "x-polar-allowed-subjects": [
           "Organization",
           "Platform",
@@ -10433,7 +10454,9 @@
       "post": {
         "tags": [
           "orders",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Create Order",
         "description": "Create a draft order for an off-session charge against a saved payment\nmethod. The order is created with `status=draft` and no invoice number;\ncall `POST /v1/orders/{id}/finalize` to attempt the charge.\n\nThe organization must have the `off_session_charges_enabled` feature flag.\n\n**Scopes**: `orders:write`",
@@ -10487,6 +10510,9 @@
             }
           }
         },
+        "x-tool-name": "orders_create",
+        "x-tool-title": "Create Order",
+        "x-tool-description": "Create a draft order for an off-session charge against a saved payment\nmethod. The order is created with `status=draft` and no invoice number;\ncall `POST /v1/orders/{id}/finalize` to attempt the charge.\n\nThe organization must have the `off_session_charges_enabled` feature flag.",
         "x-polar-allowed-subjects": [
           "Organization",
           "Platform",
@@ -10935,7 +10961,9 @@
       "post": {
         "tags": [
           "orders",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Finalize Order",
         "description": "Finalize a draft order and synchronously attempt an off-session charge.\n\nOn success, the order transitions to `paid` and benefit grants fire\nbefore the response returns. On failure (decline, missing payment method,\nSCA challenge), the order stays in `draft` and a 4xx error is returned.\n\nIf the charge requires customer authentication (`PaymentActionRequired`),\nsend the customer to `https://polar.sh/<org-slug>/portal/orders/<order-id>/pay`\n(`https://sandbox.polar.sh/...` in the sandbox) to authenticate and pay it in\nthe customer portal.\n\nThe request fails with 412 if the order is not in `draft` status.\n\n**Scopes**: `orders:write`",
@@ -11059,6 +11087,13 @@
             }
           }
         },
+        "x-tool-name": "orders_finalize",
+        "x-tool-title": "Finalize Order",
+        "x-tool-description": "Finalize a draft order and synchronously attempt an off-session charge.\n\nOn success, the order transitions to `paid` and benefit grants fire\nbefore the response returns. On failure (decline, missing payment method,\nSCA challenge), the order stays in `draft` and a 4xx error is returned.\n\nIf the charge requires customer authentication (`PaymentActionRequired`),\nsend the customer to `https://polar.sh/<org-slug>/portal/orders/<order-id>/pay`\n(`https://sandbox.polar.sh/...` in the sandbox) to authenticate and pay it in\nthe customer portal.\n\nThe request fails with 412 if the order is not in `draft` status.",
+        "x-tool-annotations": [
+          "destructive",
+          "open_world"
+        ],
         "x-polar-allowed-subjects": [
           "Organization",
           "Platform",
@@ -17022,7 +17057,9 @@
       "get": {
         "tags": [
           "disputes",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "List Disputes",
         "description": "List disputes.\n\n**Scopes**: `disputes:read` `disputes:write`",
@@ -17207,6 +17244,13 @@
             }
           }
         },
+        "x-tool-name": "disputes_list",
+        "x-tool-title": "List Disputes",
+        "x-tool-description": "List disputes.",
+        "x-tool-annotations": [
+          "read_only",
+          "idempotent"
+        ],
         "x-polar-allowed-subjects": [
           "Organization",
           "Platform",
@@ -17234,7 +17278,9 @@
       "get": {
         "tags": [
           "disputes",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Get Dispute",
         "description": "Get a dispute by ID.\n\n**Scopes**: `disputes:read` `disputes:write`",
@@ -17305,6 +17351,13 @@
             }
           }
         },
+        "x-tool-name": "disputes_get",
+        "x-tool-title": "Get Dispute",
+        "x-tool-description": "Get a dispute by ID.",
+        "x-tool-annotations": [
+          "read_only",
+          "idempotent"
+        ],
         "x-polar-allowed-subjects": [
           "Organization",
           "Platform",
@@ -17326,7 +17379,9 @@
       "post": {
         "tags": [
           "disputes",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Accept Dispute",
         "description": "Accept a dispute, conceding the chargeback.\n\nCloses the dispute with the processor (settling it as `lost`) and records\nthe merchant's decision on the dispute's support case.\n\n**Scopes**: `disputes:write`",
@@ -17404,6 +17459,12 @@
             }
           }
         },
+        "x-tool-name": "disputes_accept",
+        "x-tool-title": "Accept Dispute",
+        "x-tool-description": "Accept a dispute, conceding the chargeback.\n\nCloses the dispute with the processor (settling it as `lost`) and records\nthe merchant's decision on the dispute's support case.",
+        "x-tool-annotations": [
+          "destructive"
+        ],
         "x-polar-allowed-subjects": [
           "Organization",
           "Platform",
@@ -25992,6 +26053,7 @@
               "email": "Read your email address",
               "user:read": "Read your user account",
               "user:write": "Manage your user account",
+              "identity_tokens:write": "Issue short-lived CLI identity tokens",
               "organizations:read": "Read your organizations",
               "organizations:write": "Create or modify organizations",
               "custom_fields:read": "Read custom fields",
@@ -26116,6 +26178,7 @@
               "email": "Read your email address",
               "user:read": "Read your user account",
               "user:write": "Manage your user account",
+              "identity_tokens:write": "Issue short-lived CLI identity tokens",
               "organizations:read": "Read your organizations",
               "organizations:write": "Create or modify organizations",
               "custom_fields:read": "Read custom fields",
@@ -71246,6 +71309,7 @@
           "email",
           "user:read",
           "user:write",
+          "identity_tokens:write",
           "organizations:read",
           "organizations:write",
           "custom_fields:read",
@@ -71336,6 +71400,7 @@
           "events:write": "Create events",
           "files:read": "Read file uploads",
           "files:write": "Create or modify file uploads",
+          "identity_tokens:write": "Issue short-lived CLI identity tokens",
           "license_keys:read": "Read license keys",
           "license_keys:write": "Modify license keys",
           "member_sessions:write": "Create or modify member sessions",
@@ -79630,18 +79695,30 @@
             "title": "Token Type Hint"
           },
           "client_id": {
-            "title": "Client Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
           },
           "client_secret": {
-            "title": "Client Secret",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Secret"
           }
         },
         "required": [
-          "token",
-          "client_id",
-          "client_secret"
+          "token"
         ],
         "title": "RevokeTokenRequest",
         "type": "object"

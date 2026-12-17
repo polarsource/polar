@@ -2,6 +2,9 @@ import { ClientBase, ClientOptions, resolveBaseUrl, type RequestOptions } from "
 import type { ActorInput,{% if benefit_checks %} BenefitSelector,{% endif %} Actor as MeteringActor } from "../metering/actor";
 import { PolarEventClient, type PolarEventOptions } from "../metering/client";
 import { parseEventMetadata, type EventInput, type TrackedEventInput } from "../metering/event";
+{% if state_webhooks %}
+import { validateEvent } from "./webhooks";
+{% endif %}
 import type { CatalogReferences, HasCatalogReferences, NoConfig,{% if meter_selectors.values() | selectattr("catalog_reference") | first %} CatalogReference,{% endif %} References, CatalogReferencesOf } from "../references";
 {% for service in api.services %}
 import { create{{ service.name }}Service } from "./services/{{ service.name | snake }}";
@@ -33,16 +36,16 @@ type IngestBody<R extends References, Body extends { events: unknown[] }> = R ex
   ? Omit<Body, "events"> & { events: TrackedEventInput<R>[] }
   : Body;
 
-export interface PolarOptions<Config extends HasCatalogReferences | undefined = undefined>
-  extends Omit<ClientOptions, "baseUrl" | "version">, PolarEventOptions {
-  environment?: Environment;
-  baseUrl?: string;
-  /**
-   * Your `defineConfig` from `@polar-sh/config`. Requests then accept only its
-   * keys where they take an external ID, and its custom fields' answers.
-   */
-  config?: Config;
-}
+export type PolarOptions<Config extends HasCatalogReferences | undefined = undefined> =
+  ClientOptions & PolarEventOptions & {
+    environment?: Environment;
+    baseUrl?: string;
+    /**
+     * Your `defineConfig` from `@polar-sh/config`. Requests then accept only its
+     * keys where they take an external ID, and its custom fields' answers.
+     */
+    config?: Config;
+  };
 
 export function createPolarCore(options: PolarOptions<HasCatalogReferences | undefined>) {
   return new ClientBase({
@@ -111,6 +114,20 @@ export function createPolar<Config extends HasCatalogReferences | undefined = un
     meter: (input: CustomerSelector & MeterSelector<CatalogReferencesOf<Config>>) => events.meter(input),
 {% if benefit_checks %}
     benefit: (input: ActorInput & BenefitSelector) => events.benefit(input),
+{% endif %}
+{% if state_webhooks %}
+    /**
+     * Verify a raw Polar webhook request and return its typed payload, like `validateEvent`.
+     * With Outpost, a `customer.state_changed` also updates the customer's benefits before the
+     * next pull; while Redis is out of reach, the pull catches up.
+     *
+     * @throws TypeError if a `customer.state_changed` comes from an API version before 2027-01.
+     */
+    validateEvent: async (body: string | Uint8Array, headers: Record<string, string>, secret: string) => {
+      const event = await validateEvent(body, headers, secret);
+      await events.apply(event);
+      return event;
+    },
 {% endif %}
     flush: events.flush.bind(events),
     close: events.close.bind(events),

@@ -27,16 +27,23 @@ class OrganizationMember(Schema):
     )
 
 
+AssignableOrganizationRole = Literal[
+    OrganizationRole.admin,
+    OrganizationRole.finance,
+    OrganizationRole.member,
+]
+
+
 class OrganizationMemberInvite(Schema):
     email: EmailStrDNS = Field(description="Email address of the user to invite")
+    role: AssignableOrganizationRole = Field(
+        default=OrganizationRole.member,
+        description="The role the user gets once they accept the invitation.",
+    )
 
 
 class OrganizationMemberRoleUpdate(Schema):
-    role: Literal[
-        OrganizationRole.admin,
-        OrganizationRole.finance,
-        OrganizationRole.member,
-    ] = Field(
+    role: AssignableOrganizationRole = Field(
         description=(
             "The role to assign. `owner` is rejected — ownership transfers "
             "go through a separate flow."

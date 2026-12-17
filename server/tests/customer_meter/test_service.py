@@ -7,9 +7,10 @@ from pytest_mock import MockerFixture
 from redis import RedisError
 
 from polar.auth.models import AuthSubject
-from polar.config import settings
+from polar.benefit.strategies.meter_credit.service import BenefitMeterCreditService
 from polar.customer.service import customer as customer_service
 from polar.customer_meter.repository import CustomerMeterRepository
+from polar.customer_meter.service import CreditBalance
 from polar.customer_meter.service import customer_meter as customer_meter_service
 from polar.enums import SubscriptionRecurringInterval
 from polar.event.repository import EventRepository
@@ -32,15 +33,16 @@ from polar.models import (
     User,
     UserOrganization,
 )
+from polar.models.benefit import BenefitType
 from polar.models.event import EventSource
 from polar.postgres import AsyncSession
 from polar.redis import Redis
 from polar.reducer.service import reducer as reducer_service
-from polar.reducer.types import UsageSummary
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     METER_TEST_EVENT,
     create_active_subscription,
+    create_benefit,
     create_customer,
     create_event,
     create_meter,
@@ -685,7 +687,7 @@ class TestUpdateCustomerMeter:
         assert customer_meter.credited_units == Decimal("1876.5")
         assert customer_meter.balance == Decimal("1876.5")
 
-    async def test_non_negative_running_sum_behavior(
+    async def test_clamped_revoke_preserves_subsequent_credits(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
@@ -693,46 +695,32 @@ class TestUpdateCustomerMeter:
         customer: Customer,
         meter: Meter,
     ) -> None:
-        timestamp = utc_now()
-        # Credits sequence: [100, -150, 50] should yield 50 (not -100)
-        # The running sum goes: 100 -> max(0, 100-150)=0 -> 0+50=50
-        await create_event(
+        first_benefit = await create_benefit(
             save_fixture,
-            timestamp=timestamp + timedelta(seconds=1),
             organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={"units": 100, "meter_id": str(meter.id)},
+            type=BenefitType.meter_credit,
+            properties={"meter_id": str(meter.id), "units": 100, "rollover": False},
         )
-        await create_event(
+        second_benefit = await create_benefit(
             save_fixture,
-            timestamp=timestamp + timedelta(seconds=2),
             organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={"units": -150, "meter_id": str(meter.id)},
+            type=BenefitType.meter_credit,
+            properties={"meter_id": str(meter.id), "units": 50, "rollover": False},
         )
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=3),
-            organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={"units": 50, "meter_id": str(meter.id)},
-        )
+        benefit_service = BenefitMeterCreditService(session, redis)
+        grant_properties = await benefit_service.grant(first_benefit, customer, {})
+        await benefit_service.revoke(first_benefit, customer, grant_properties)
+        await benefit_service.revoke(first_benefit, customer, grant_properties)
+        await benefit_service.grant(second_benefit, customer, {})
 
-        customer_meter, updated = await customer_meter_service.update_customer_meter(
-            session, redis, customer, meter
-        )
+        customer_meter = await CustomerMeterRepository.from_session(
+            session
+        ).get_by_customer_and_meter(customer.id, meter.id)
 
         assert customer_meter is not None
         assert customer_meter.consumed_units == Decimal(0)
         assert customer_meter.credited_units == Decimal(50)
         assert customer_meter.balance == Decimal(50)
-        assert updated is True
 
     async def test_zero_token_events_counted(
         self,
@@ -1084,150 +1072,6 @@ class TestUpdateCustomerMeter:
 
 
 @pytest.mark.anyio
-class TestGetLateUsage:
-    async def test_ingested_after_reset_timestamped_before(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        customer: Customer,
-        meter: Meter,
-    ) -> None:
-        reset_timestamp = utc_now() - timedelta(hours=1)
-        await create_event(
-            save_fixture,
-            timestamp=reset_timestamp,
-            ingested_at=reset_timestamp,
-            organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_reset,
-            metadata={"meter_id": str(meter.id)},
-        )
-        await create_event(
-            save_fixture,
-            timestamp=reset_timestamp - timedelta(hours=7),
-            ingested_at=reset_timestamp + timedelta(minutes=15),
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 20, "model": "lite"},
-        )
-        await create_event(
-            save_fixture,
-            timestamp=reset_timestamp + timedelta(minutes=1),
-            ingested_at=reset_timestamp + timedelta(minutes=15),
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 5, "model": "lite"},
-        )
-
-        assert await customer_meter_service._get_late_usage(
-            session, customer, meter
-        ) == UsageSummary(
-            count=1, total=Decimal(20), minimum=Decimal(20), maximum=Decimal(20)
-        )
-
-    async def test_without_reset(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        customer: Customer,
-        meter: Meter,
-    ) -> None:
-        await create_event(
-            save_fixture,
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 20, "model": "lite"},
-        )
-
-        assert await customer_meter_service._get_late_usage(
-            session, customer, meter
-        ) == UsageSummary(count=0, total=Decimal(0), minimum=None, maximum=None)
-
-
-@pytest.mark.anyio
-class TestGetUsageIngestedBefore:
-    async def test_without_reset(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        customer: Customer,
-        meter: Meter,
-    ) -> None:
-        before = utc_now() - timedelta(hours=1)
-        await create_event(
-            save_fixture,
-            timestamp=before + timedelta(minutes=1),
-            ingested_at=before - timedelta(days=30),
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 20, "model": "lite"},
-        )
-        await create_event(
-            save_fixture,
-            timestamp=before - timedelta(days=1),
-            ingested_at=before + timedelta(minutes=1),
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 5, "model": "lite"},
-        )
-
-        assert await customer_meter_service._get_usage_ingested_before(
-            session, customer, meter, before
-        ) == UsageSummary(
-            count=1, total=Decimal(20), minimum=Decimal(20), maximum=Decimal(20)
-        )
-
-    async def test_since_reset(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        customer: Customer,
-        meter: Meter,
-    ) -> None:
-        before = utc_now() - timedelta(hours=1)
-        reset_timestamp = before - timedelta(days=1)
-        await create_event(
-            save_fixture,
-            timestamp=reset_timestamp,
-            ingested_at=reset_timestamp,
-            organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_reset,
-            metadata={"meter_id": str(meter.id)},
-        )
-        await create_event(
-            save_fixture,
-            ingested_at=reset_timestamp - timedelta(minutes=1),
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 20, "model": "lite"},
-        )
-        await create_event(
-            save_fixture,
-            ingested_at=reset_timestamp + timedelta(minutes=1),
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 5, "model": "lite"},
-        )
-        await create_event(
-            save_fixture,
-            timestamp=reset_timestamp - timedelta(hours=1),
-            ingested_at=reset_timestamp + timedelta(minutes=1),
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 7, "model": "lite"},
-        )
-
-        assert await customer_meter_service._get_usage_ingested_before(
-            session, customer, meter, before
-        ) == UsageSummary(
-            count=1, total=Decimal(5), minimum=Decimal(5), maximum=Decimal(5)
-        )
-
-
-@pytest.mark.anyio
 class TestGetRolloverUnits:
     async def test_excludes_usage_at_or_after_cutoff(
         self,
@@ -1488,43 +1332,31 @@ class TestGetRolloverUnits:
         # Only the 50 for our meter should be counted
         assert rollover_units == 50
 
-    async def test_non_negative_running_sum_with_negative_credits(
+    async def test_clamped_revoke_preserves_subsequent_rollover_credits(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
+        redis: Redis,
         customer: Customer,
         meter: Meter,
     ) -> None:
-        timestamp = utc_now()
-        # Credits sequence: [100, -150, 50] should yield 50 (not -100)
-        # The running sum goes: 100 -> max(0, 100-150)=0 -> 0+50=50
-        await create_event(
+        first_benefit = await create_benefit(
             save_fixture,
-            timestamp=timestamp + timedelta(seconds=1),
             organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={"units": 100, "meter_id": str(meter.id), "rollover": True},
+            type=BenefitType.meter_credit,
+            properties={"meter_id": str(meter.id), "units": 100, "rollover": True},
         )
-        await create_event(
+        second_benefit = await create_benefit(
             save_fixture,
-            timestamp=timestamp + timedelta(seconds=2),
             organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={"units": -150, "meter_id": str(meter.id), "rollover": True},
+            type=BenefitType.meter_credit,
+            properties={"meter_id": str(meter.id), "units": 50, "rollover": True},
         )
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=3),
-            organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={"units": 50, "meter_id": str(meter.id), "rollover": True},
-        )
+        benefit_service = BenefitMeterCreditService(session, redis)
+        grant_properties = await benefit_service.grant(first_benefit, customer, {})
+        await benefit_service.revoke(first_benefit, customer, grant_properties)
+        await benefit_service.revoke(first_benefit, customer, grant_properties)
+        await benefit_service.grant(second_benefit, customer, {})
 
         rollover_units = await customer_meter_service.get_rollover_units(
             session, customer, meter
@@ -1923,10 +1755,6 @@ async def late_usage(
 
 @pytest.mark.anyio
 class TestUpdateCustomerMeterFromReducer:
-    @pytest.fixture(autouse=True)
-    def enabled(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(settings, "CUSTOMER_METER_UNITS_FROM_REDUCER", True)
-
     async def test_counts_usage_timestamped_since_the_reset(
         self,
         session: AsyncSession,
@@ -1996,9 +1824,8 @@ class TestUpdateCustomerMeterFromReducer:
 
 @pytest.mark.anyio
 class TestUpdateCustomerOnReducerBilling:
-    async def test_reads_usage_from_the_reducer_without_comparing(
+    async def test_reads_usage_from_the_reducer(
         self,
-        mocker: MockerFixture,
         save_fixture: SaveFixture,
         session: AsyncSession,
         redis: Redis,
@@ -2008,34 +1835,12 @@ class TestUpdateCustomerOnReducerBilling:
         organization = customer.organization
         organization.feature_settings = {"reducer_billing_enabled": True}
         await save_fixture(organization)
-        compare = mocker.patch.object(reducer_service, "log_customer_meter_comparison")
 
         await customer_meter_service.update_customer(session, redis, customer)
 
         customer_meter = await CustomerMeterRepository.from_session(
             session
         ).get_by_customer_and_meter(customer.id, meter.id)
-        assert customer_meter is not None
-        assert customer_meter.consumed_units == Decimal(3)
-        compare.assert_not_called()
-
-    async def test_direct_meter_update_reads_usage_from_the_reducer(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        late_usage: tuple[Customer, Meter],
-    ) -> None:
-        customer, meter = late_usage
-        organization = customer.organization
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
-
-        customer_meter, updated = await customer_meter_service.update_customer_meter(
-            session, redis, customer, meter, activate_meter=True
-        )
-
-        assert updated is True
         assert customer_meter is not None
         assert customer_meter.consumed_units == Decimal(3)
 
@@ -2115,6 +1920,89 @@ class TestUpdateCustomerOnReducerBilling:
             if call.args[0] == "subscription.update_meters"
         ] == [mocker.call("subscription.update_meters", subscription.id)]
 
+    async def test_reads_credits_from_credit_reducer(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        organization: Organization,
+        customer: Customer,
+        meter: Meter,
+    ) -> None:
+        organization.feature_settings = {"reducer_billing_enabled": True}
+        await save_fixture(organization)
+        await reducer_service.sync_meter(session, meter)
+        credit_event = await create_event(
+            save_fixture,
+            organization=organization,
+            customer=customer,
+            source=EventSource.system,
+            name=SystemEvent.meter_credited,
+            metadata={"meter_id": str(meter.id), "units": 75, "rollover": False},
+        )
+        await reducer_service.handle_system_event(session, credit_event)
+        get_credit_balance = mocker.patch.object(
+            customer_meter_service, "_get_credit_balance"
+        )
+
+        customer_meter, updated = await customer_meter_service.update_customer_meter(
+            session, redis, customer, meter, activate_meter=True
+        )
+
+        assert updated is True
+        assert customer_meter is not None
+        assert customer_meter.credited_units == 75
+        assert customer_meter.balance == Decimal(75)
+        get_credit_balance.assert_not_called()
+
+    async def test_update_customer_meter_preserves_negative_overdraft_and_decimals(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        organization.feature_settings = {"reducer_billing_enabled": True}
+        await save_fixture(organization)
+        meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=PropertyAggregation(
+                func=AggregationFunction.sum, property="tokens"
+            ),
+        )
+        await reducer_service.sync_meter(session, meter)
+        overdraft_event = await create_event(
+            save_fixture,
+            organization=organization,
+            customer=customer,
+            source=EventSource.system,
+            name=SystemEvent.meter_credited,
+            metadata={
+                "meter_id": str(meter.id),
+                "units": -123.5,
+                "rollover": False,
+                "reason": "overdraft",
+            },
+        )
+        await reducer_service.handle_system_event(session, overdraft_event)
+        get_credit_balance = mocker.patch.object(
+            customer_meter_service, "_get_credit_balance"
+        )
+
+        customer_meter, updated = await customer_meter_service.update_customer_meter(
+            session, redis, customer, meter, activate_meter=True
+        )
+
+        assert updated is True
+        assert customer_meter is not None
+        assert customer_meter.credited_units == Decimal("-123.5")
+        assert customer_meter.balance == Decimal("-123.5")
+        get_credit_balance.assert_not_called()
+
 
 @pytest.fixture
 async def stale_customer_meter(
@@ -2158,23 +2046,6 @@ class TestGetReducerUnits:
         assert customer_meter.credited_units == 0
         assert customer_meter.balance == Decimal(-3)
         assert customer_meter not in session.dirty
-
-    @pytest.mark.auth
-    async def test_reads_the_stored_units_without_reducer_billing(
-        self,
-        session: AsyncSession,
-        redis: Redis,
-        auth_subject: AuthSubject[User],
-        user_organization: UserOrganization,
-        stale_customer_meter: CustomerMeter,
-    ) -> None:
-        session.expunge_all()
-
-        results, _ = await customer_meter_service.list(
-            session, redis, auth_subject, pagination=PaginationParams(1, 10)
-        )
-
-        assert [result.consumed_units for result in results] == [Decimal(0)]
 
     @pytest.mark.auth
     async def test_reads_the_stored_units_when_redis_fails(
@@ -2247,32 +2118,186 @@ class TestCustomerStateReducerUnits:
 
         assert [meter.consumed_units for meter in state.active_meters] == [0]
 
-    async def test_caches_the_stored_units_without_reducer_billing(
+
+class TestCreditBalance:
+    @pytest.mark.parametrize(
+        ("non_rollover", "rollover", "overdraft", "consumed", "expected_unused"),
+        [
+            (
+                Decimal(100),
+                Decimal(50),
+                Decimal(0),
+                Decimal(0),
+                (Decimal(50), Decimal(100)),
+            ),
+            (
+                Decimal(100),
+                Decimal(50),
+                Decimal(0),
+                Decimal(-20),
+                (Decimal(50), Decimal(100)),
+            ),
+            (
+                Decimal(100),
+                Decimal(50),
+                Decimal(0),
+                Decimal(60),
+                (Decimal(50), Decimal(40)),
+            ),
+            (
+                Decimal(100),
+                Decimal(50),
+                Decimal(0),
+                Decimal(120),
+                (Decimal(30), Decimal(0)),
+            ),
+            (
+                Decimal(100),
+                Decimal(50),
+                Decimal(0),
+                Decimal(200),
+                (Decimal(0), Decimal(0)),
+            ),
+            (
+                Decimal(-10),
+                Decimal(50),
+                Decimal(0),
+                Decimal(10),
+                (Decimal(30), Decimal(0)),
+            ),
+            (
+                Decimal(0),
+                Decimal(100),
+                Decimal(-30),
+                Decimal(0),
+                (Decimal(70), Decimal(0)),
+            ),
+            (
+                Decimal(2000),
+                Decimal(0),
+                Decimal("-123.5"),
+                Decimal(0),
+                (Decimal(0), Decimal("1876.5")),
+            ),
+            (
+                Decimal(0),
+                Decimal(10),
+                Decimal(-30),
+                Decimal(0),
+                (Decimal(0), Decimal(0)),
+            ),
+        ],
+    )
+    def test_unused_after_draws_non_rollover_first(
         self,
-        session: AsyncSession,
-        redis: Redis,
-        stale_customer_meter: CustomerMeter,
+        non_rollover: Decimal,
+        rollover: Decimal,
+        overdraft: Decimal,
+        consumed: Decimal,
+        expected_unused: tuple[Decimal, Decimal],
     ) -> None:
-        customer = stale_customer_meter.customer
+        balance = CreditBalance(
+            non_rollover=non_rollover, rollover=rollover, overdraft=overdraft
+        )
+        assert balance.unused_after(consumed) == expected_unused
 
-        state = await customer_service.get_state(session, redis, customer)
-
-        assert [meter.consumed_units for meter in state.active_meters] == [0]
-        assert await redis.get(f"polar:customer_state:v11:{customer.id}") is not None
-
-    async def test_skips_a_state_cached_before_reducer_billing(
+    @pytest.mark.parametrize(
+        ("non_rollover", "rollover", "overdraft", "consumed", "expected_overdraft"),
+        [
+            (Decimal(100), Decimal(0), Decimal(0), Decimal("123.5"), Decimal("23.5")),
+            (Decimal(100), Decimal(0), Decimal(0), Decimal(50), Decimal(0)),
+            (Decimal(0), Decimal(0), Decimal("-123.5"), Decimal(0), Decimal("123.5")),
+            (Decimal(0), Decimal(0), Decimal("-123.5"), Decimal(10), Decimal("133.5")),
+            (Decimal(0), Decimal(10), Decimal(-30), Decimal(0), Decimal(20)),
+            (Decimal(0), Decimal(100), Decimal(-30), Decimal(80), Decimal(10)),
+            (Decimal(-20), Decimal(5), Decimal(0), Decimal(0), Decimal(0)),
+        ],
+    )
+    def test_overdraft_after(
         self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        stale_customer_meter: CustomerMeter,
+        non_rollover: Decimal,
+        rollover: Decimal,
+        overdraft: Decimal,
+        consumed: Decimal,
+        expected_overdraft: Decimal,
     ) -> None:
-        customer = stale_customer_meter.customer
-        await customer_service.get_state(session, redis, customer)
-        organization = customer.organization
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
+        balance = CreditBalance(
+            non_rollover=non_rollover, rollover=rollover, overdraft=overdraft
+        )
+        assert balance.overdraft_after(consumed) == expected_overdraft
 
-        state = await customer_service.get_state(session, redis, customer)
-
-        assert [meter.consumed_units for meter in state.active_meters] == [3]
+    @pytest.mark.parametrize(
+        (
+            "non_rollover",
+            "rollover",
+            "overdraft",
+            "expected_raw_total",
+            "expected_total",
+            "expected_non_rollover",
+            "expected_rollover",
+        ),
+        [
+            (
+                Decimal(40),
+                Decimal(60),
+                Decimal(0),
+                Decimal(100),
+                Decimal(100),
+                Decimal(40),
+                Decimal(60),
+            ),
+            (
+                Decimal(-20),
+                Decimal(50),
+                Decimal(0),
+                Decimal(30),
+                Decimal(30),
+                Decimal(0),
+                Decimal(30),
+            ),
+            (
+                Decimal(-20),
+                Decimal(5),
+                Decimal(0),
+                Decimal(-15),
+                Decimal(0),
+                Decimal(0),
+                Decimal(0),
+            ),
+            (
+                Decimal(0),
+                Decimal(0),
+                Decimal("-123.5"),
+                Decimal("-123.5"),
+                Decimal("-123.5"),
+                Decimal(0),
+                Decimal(0),
+            ),
+            (
+                Decimal(2000),
+                Decimal(0),
+                Decimal("-123.5"),
+                Decimal("1876.5"),
+                Decimal("1876.5"),
+                Decimal(2000),
+                Decimal(0),
+            ),
+        ],
+    )
+    def test_totals_and_available_for_debit(
+        self,
+        non_rollover: Decimal,
+        rollover: Decimal,
+        overdraft: Decimal,
+        expected_raw_total: Decimal,
+        expected_total: Decimal,
+        expected_non_rollover: Decimal,
+        expected_rollover: Decimal,
+    ) -> None:
+        balance = CreditBalance(
+            non_rollover=non_rollover, rollover=rollover, overdraft=overdraft
+        )
+        assert balance.raw_total == expected_raw_total
+        assert balance.total == expected_total
+        assert balance.available_for_debit(rollover=False) == expected_non_rollover
+        assert balance.available_for_debit(rollover=True) == expected_rollover

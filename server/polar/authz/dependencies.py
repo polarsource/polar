@@ -44,18 +44,27 @@ class AuthzContext[S: Platform | User | Organization | Agent]:
     auth_subject: AuthSubject[S]
 
 
+def _organization_id(id: OrganizationID) -> UUID:
+    return id
+
+
+def _external_organization_id(external_id: str) -> str:
+    return external_id
+
+
 def OrgPolicyGuard(
     policy_fn: PolicyFn | None = None,
     *,
     allowed_subjects: set[type] | None = None,
     required_scopes: set[Scope] | None = None,
+    by_external_id: bool = False,
 ) -> Any:
     """Create a FastAPI dependency that authenticates, resolves an organization,
     and (optionally) checks a policy.
 
     Steps:
     1. Authenticate the subject via Authenticator.
-    2. Resolve the organization from the ``{id}`` path parameter.
+    2. Resolve the organization by ID or external ID.
     3. Verify the subject is a member of the organization.
     4. Evaluate the policy function if provided.
     5. Return an ``AuthzContext`` (organization + auth_subject).
@@ -82,8 +91,10 @@ def OrgPolicyGuard(
         required_scopes=_scopes,
     )
 
+    identifier = _external_organization_id if by_external_id else _organization_id
+
     async def dependency(
-        id: OrganizationID,
+        id: Annotated[UUID | str, Depends(identifier)],
         auth_subject: Annotated[
             AuthSubject[Platform | User | Organization | Agent], Depends(_authenticator)
         ],

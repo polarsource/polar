@@ -469,13 +469,13 @@ class TestUpsert:
         assert await _archived_sibling(repository, organization) is not None
         assert [price["source_id"] for price in staged.canonical["prices"]] == expected
 
-    @pytest.mark.parametrize("sibling_staged", [True, False])
-    async def test_an_imported_row_stages_new_inactive_prices_on_its_sibling(
+    @pytest.mark.parametrize("new_price_active", [True, False])
+    async def test_an_imported_row_takes_prices_it_does_not_hold(
         self,
         session: AsyncSession,
         save_fixture: SaveFixture,
         organization: Organization,
-        sibling_staged: bool,
+        new_price_active: bool,
     ) -> None:
         first_migration = await _create_migration(save_fixture, organization)
         second_migration = await _create_migration(save_fixture, organization)
@@ -488,32 +488,86 @@ class TestUpsert:
             canonical=serialize(_live_product()),
         )
         await save_fixture(imported)
-        if sibling_staged:
-            await _stage_archived_sibling(
-                save_fixture,
-                first_migration,
-                organization,
-                MerchantMigrationRecordStatus.pending,
-            )
         repository = MerchantMigrationRecordRepository.from_session(session)
         product = _live_product()
-        product.prices.append(replace(_OLD_PRICE, active=False))
+        product.prices.append(
+            replace(_OLD_PRICE, active=new_price_active, is_default=new_price_active)
+        )
 
         staged = await repository.upsert(
             second_migration, organization, product, merge_product_prices=True
         )
 
         assert staged.id == imported.id
+        assert staged.status == MerchantMigrationRecordStatus.imported
+        assert staged.merchant_migration_id == first_migration.id
+        assert [
+            (price["source_id"], price["active"], price["is_default"])
+            for price in staged.canonical["prices"]
+        ] == [("price_new", True, False), ("price_old", False, False)]
+        assert await _archived_sibling(repository, organization) is None
+
+    async def test_an_imported_row_takes_in_a_pending_archived_sibling(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await _create_migration(save_fixture, organization)
+        await save_fixture(
+            MerchantMigrationRecord(
+                merchant_migration=migration,
+                organization=organization,
+                type=MerchantMigrationRecordType.product,
+                status=MerchantMigrationRecordStatus.imported,
+                source_id="prod_1:month:1",
+                canonical=serialize(_live_product()),
+            )
+        )
+        await _stage_archived_sibling(
+            save_fixture, migration, organization, MerchantMigrationRecordStatus.pending
+        )
+        repository = MerchantMigrationRecordRepository.from_session(session)
+
+        staged = await repository.upsert(
+            migration, organization, _live_product(), merge_product_prices=True
+        )
+
+        assert await _archived_sibling(repository, organization) is None
+        assert [price["source_id"] for price in staged.canonical["prices"]] == [
+            "price_new",
+            "price_old",
+        ]
+
+    async def test_a_skipped_row_is_left_as_it_is(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await _create_migration(save_fixture, organization)
+        await save_fixture(
+            MerchantMigrationRecord(
+                merchant_migration=migration,
+                organization=organization,
+                type=MerchantMigrationRecordType.product,
+                status=MerchantMigrationRecordStatus.skipped,
+                source_id="prod_1:month:1",
+                canonical=serialize(_live_product()),
+            )
+        )
+        repository = MerchantMigrationRecordRepository.from_session(session)
+        product = _live_product()
+        product.prices.append(replace(_OLD_PRICE, active=False))
+
+        staged = await repository.upsert(
+            migration, organization, product, merge_product_prices=True
+        )
+
         assert [price["source_id"] for price in staged.canonical["prices"]] == [
             "price_new"
         ]
-        sibling = await _archived_sibling(repository, organization)
-        assert sibling is not None
-        assert sibling.status == MerchantMigrationRecordStatus.pending
-        assert sibling.merchant_migration_id == second_migration.id
-        assert [price["source_id"] for price in sibling.canonical["prices"]] == [
-            "price_old"
-        ]
+        assert await _archived_sibling(repository, organization) is None
 
     async def test_merges_promotion_codes_onto_a_pending_coupon(
         self,

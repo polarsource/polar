@@ -3,7 +3,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import ANY, AsyncMock, MagicMock
 from uuid import UUID
 
 import pytest
@@ -450,7 +450,9 @@ class TestUpdateProductProrations:
             assert billing_entries[1].currency == new_price.price_currency
             # fmt: on
 
-            enqueue_benefits_grants_mock.assert_called_once_with(session, subscription)
+            enqueue_benefits_grants_mock.assert_called_once_with(
+                session, subscription, plan_change_id=ANY
+            )
 
             if (
                 old_product.recurring_interval != new_product.recurring_interval

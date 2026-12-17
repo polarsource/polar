@@ -78,7 +78,8 @@ class DisputeStatus(StrEnum):
             "warning_needs_response",
             "warning_under_review",
             "won",
-        ],
+        ]
+        | str,
     ) -> "DisputeStatus":
         match status:
             case "lost":
@@ -91,6 +92,8 @@ class DisputeStatus(StrEnum):
                 return DisputeStatus.won
             case "warning_closed" | "prevented":
                 return DisputeStatus.prevented
+            case _:
+                raise ValueError(f"Unknown Stripe dispute status: {status}")
 
 
 class DisputeAlertProcessor(StrEnum):
@@ -176,14 +179,11 @@ class Dispute(RecordModel):
 
     @property
     def merchant_evidence_due_by(self) -> datetime | None:
-        # Merchants on the disputes dashboard send evidence to Polar, which needs
-        # time to review it before the processor's deadline.
-        disputes_enabled = self.order.organization.feature_settings.get(
-            "disputes_enabled", False
-        )
-        if disputes_enabled and self.evidence_due_by is not None:
-            return self.evidence_due_by - EVIDENCE_REVIEW_MARGIN
-        return self.evidence_due_by
+        # Merchants send evidence to Polar, which needs time to review it before
+        # the processor's deadline.
+        if self.evidence_due_by is None:
+            return None
+        return self.evidence_due_by - EVIDENCE_REVIEW_MARGIN
 
     @property
     def merchant_past_due(self) -> bool:

@@ -16,7 +16,7 @@ dependencies = [
   "githubkit==0.17.1",
   "redis[hiredis]>=5.0.4",
   "sse-starlette>=3.4.5",
-  "stripe>=14.4.2,<15",
+  "stripe>=15.6.2,<16",
   "pyjwt>=2.13.0",
   "pydantic>=2.14",
   "sentry-sdk[fastapi,sqlalchemy]>=2.64.0",
@@ -68,7 +68,7 @@ dependencies = [
   "anyio==4.16.0", # Potential culprit for Sep 23-24 memory leak
   "markdown-it-py>=4.2.0",
   "tzdata>=2026.2",
-  "reauth==0.5.0",
+  "reauth[sqlalchemy]==0.6.1",
   "langcodes>=3.5.1",
   "pypdf>=6.21.4",
   "google-auth[urllib3]>=2.38.0",
@@ -76,11 +76,14 @@ dependencies = [
   "joserfc>=1.7.4",
   "py-svg-hush>=0.3.0",
   "dnspython>=2.9.2",
+  "gunicorn>=27.0.1",
+  "uvicorn-worker>=0.4.0",
 ]
 
 [dependency-groups]
 dev = [
   "event-mover",
+  "polar-internal-sdk[vercel]",
   "mypy>=2.1.0",
   "ty>=0.0.109",
   # pytest 9.2 breaks xdist grouping: https://github.com/pytest-dev/pytest/issues/15303

@@ -52,18 +52,14 @@ class TestSeal:
             ANY, customer, meter.id, at=seal_at, boundaries=()
         )
 
-    @pytest.mark.parametrize("reducer_billing", [True, False])
-    async def test_refreshes_subscription_meters_on_reducer_billing(
+    async def test_refreshes_subscription_meters(
         self,
-        reducer_billing: bool,
         mocker: MockerFixture,
         save_fixture: SaveFixture,
         organization: Organization,
         customer: Customer,
         meter: Meter,
     ) -> None:
-        organization.feature_settings = {"reducer_billing_enabled": reducer_billing}
-        await save_fixture(organization)
         product = await create_product(
             save_fixture,
             organization=organization,
@@ -80,9 +76,6 @@ class TestSeal:
             customer.id, meter.id, datetime(2026, 10, 7, 12, tzinfo=UTC).isoformat()
         )
 
-        if reducer_billing:
-            enqueue_job.assert_called_once_with(
-                "subscription.update_meters", subscription.id
-            )
-        else:
-            enqueue_job.assert_not_called()
+        enqueue_job.assert_called_once_with(
+            "subscription.update_meters", subscription.id
+        )

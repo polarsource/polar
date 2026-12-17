@@ -1,8 +1,7 @@
 from uuid import UUID
 
-from reauth.authentication_session import AuthenticationSession
 from reauth.timestamp import get_current_timestamp
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, select
 from sqlalchemy.orm import contains_eager
 
 from polar.kit.crypto import get_token_hash_candidates
@@ -20,49 +19,12 @@ class BackofficeAuthenticationSessionRepository(
 ):
     model = BackofficeAuthenticationSession
 
-    async def get_by_token_hash(self, token_hash: str) -> AuthenticationSession | None:
-        statement = (
-            select(BackofficeAuthenticationSession)
-            .where(
-                BackofficeAuthenticationSession.token_hash == token_hash,
-                BackofficeAuthenticationSession.deleted_at.is_(None),
-            )
-            .with_for_update()
-        )
-        session = await self.get_one_or_none(statement)
-        return session.to_dataclass() if session is not None else None
-
-    async def insert_session(self, session: AuthenticationSession) -> UUID:
-        record = await self.create(
-            BackofficeAuthenticationSession(
-                token_hash=session.token_hash,
-                expires_at=session.expires_at,
-                step=session.step,
-                authentication_method_references=session.amr,
-                used_factors=session.used_factors,
-                context=session.context,
-                identity_id=session.identity_id,
-            ),
-            flush=True,
-        )
-        return record.id
-
-    async def update_session(self, session: AuthenticationSession) -> None:
-        await self.session.execute(
-            update(BackofficeAuthenticationSession)
-            .where(BackofficeAuthenticationSession.id == session.id)
-            .values(
-                step=session.step,
-                authentication_method_references=session.amr,
-                used_factors=session.used_factors,
-                identity_id=session.identity_id,
-            )
-        )
-
-    async def delete_session(self, session: AuthenticationSession) -> None:
-        await self.session.execute(
-            delete(BackofficeAuthenticationSession).where(
-                BackofficeAuthenticationSession.id == session.id
+    async def is_deleted(self, id: UUID) -> bool:
+        return bool(
+            await self.session.scalar(
+                select(BackofficeAuthenticationSession.deleted_at).where(
+                    BackofficeAuthenticationSession.id == id
+                )
             )
         )
 

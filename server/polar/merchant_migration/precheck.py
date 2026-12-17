@@ -1788,14 +1788,15 @@ def plan_product_imports(
 
 
 def _importable_prices(product: CanonicalProduct) -> list[CanonicalPrice]:
+    return [price for price in product.prices if is_importable_price(product, price)]
+
+
+def is_importable_price(product: CanonicalProduct, price: CanonicalPrice) -> bool:
     # An inactive one-time price bills nobody, so there's nothing to keep it for.
-    return [
-        price
-        for price in product.prices
-        if (price.active or product.recurring_interval is not None)
-        and _drop_reason(precheck_engine._check_price(product, price), PRICE_DROP_CODES)
+    return (price.active or product.recurring_interval is not None) and (
+        _drop_reason(precheck_engine._check_price(product, price), PRICE_DROP_CODES)
         is None
-    ]
+    )
 
 
 def _sale_rank(price: CanonicalPrice) -> tuple[bool, bool, datetime]:

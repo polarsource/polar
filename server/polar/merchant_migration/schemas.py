@@ -295,8 +295,9 @@ class MerchantMigrationRecordItem(Schema):
     )
     renews_at: datetime | None = Field(
         description=(
-            "When the subscription next renews on the source, as staged at import. "
-            "Null for non-subscription rows or when the source reported none."
+            "When the subscription is expected to next renew on the source, "
+            "estimated from the import. None for non-subscription rows or when the "
+            "source reported none."
         ),
     )
     card_status: MerchantMigrationCardStatus | None = Field(

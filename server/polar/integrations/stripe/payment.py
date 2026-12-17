@@ -63,7 +63,7 @@ async def _resolve_organization(
     if object.metadata is None:
         return None
 
-    if (organization_id := object.metadata.get("organization_id")) is None:
+    if (organization_id := getattr(object.metadata, "organization_id", None)) is None:
         log.warning(
             "Legacy payment resolution: no organization_id in metadata",
             object_id=object.id,
@@ -96,7 +96,7 @@ async def resolve_checkout(
     if object.metadata is None:
         return None
 
-    if (checkout_id := object.metadata.get("checkout_id")) is None:
+    if (checkout_id := getattr(object.metadata, "checkout_id", None)) is None:
         return None
 
     repository = CheckoutRepository.from_session(session)
@@ -119,7 +119,7 @@ async def resolve_order(
     order_repository = OrderRepository.from_session(session)
     if (
         object.metadata is not None
-        and (order_id := object.metadata.get("order_id")) is not None
+        and (order_id := getattr(object.metadata, "order_id", None)) is not None
     ):
         order = await order_repository.get_by_id(
             uuid.UUID(order_id), options=order_repository.get_eager_options()
@@ -138,7 +138,9 @@ async def resolve_order(
                 )
                 if (
                     updated_intent.metadata
-                    and updated_intent.metadata.get("polar_failed_sync_payment")
+                    and getattr(
+                        updated_intent.metadata, "polar_failed_sync_payment", None
+                    )
                     == "true"
                 ):
                     return None
@@ -158,7 +160,7 @@ def _resolve_trigger(
 ) -> PaymentTrigger | None:
     if object.metadata is None:
         return None
-    raw = object.metadata.get(STRIPE_METADATA_PAYMENT_TRIGGER)
+    raw = getattr(object.metadata, STRIPE_METADATA_PAYMENT_TRIGGER, None)
     if raw is not None:
         try:
             return PaymentTrigger(raw)
@@ -168,7 +170,7 @@ def _resolve_trigger(
                 object_id=object.id,
                 raw_trigger=raw,
             )
-    if object.metadata.get("checkout_id") is not None:
+    if getattr(object.metadata, "checkout_id", None) is not None:
         return PaymentTrigger.purchase
     return None
 
@@ -187,7 +189,9 @@ async def handle_success(
         payment = await payment_service.upsert_from_stripe_charge(
             session, object, organization, checkout, order, trigger=trigger
         )
-        payment_retry_alert_service.enqueue_outcome_report(object.metadata, payment)
+        payment_retry_alert_service.enqueue_outcome_report(
+            object.metadata.to_dict() if object.metadata is not None else None, payment
+        )
 
     if checkout is not None:
         if object.OBJECT_NAME == "setup_intent":
@@ -267,7 +271,9 @@ async def handle_failure(
         intent_id = object.id
 
     if payment is not None:
-        payment_retry_alert_service.enqueue_outcome_report(object.metadata, payment)
+        payment_retry_alert_service.enqueue_outcome_report(
+            object.metadata.to_dict() if object.metadata is not None else None, payment
+        )
 
     if checkout is not None:
         current_intent_id = checkout.payment_processor_metadata.get("intent_id")

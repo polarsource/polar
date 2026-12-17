@@ -426,15 +426,16 @@ class TestSubscriptionCycle:
         previous_period_end = subscription.current_period_end
         session.expunge_all()
 
-        with time_machine.travel(previous_period_end, tick=False):
+        revoked_at = previous_period_end + timedelta(seconds=1)
+        with time_machine.travel(revoked_at, tick=False):
             await subscription_cycle(subscription.id)
 
         updated_subscription = await session.get(Subscription, subscription.id)
         assert updated_subscription is not None
         assert updated_subscription.status == SubscriptionStatus.canceled
-        assert updated_subscription.ended_at == previous_period_end
-        assert updated_subscription.ends_at == previous_period_end
-        assert updated_subscription.canceled_at == previous_period_end
+        assert updated_subscription.ended_at == revoked_at
+        assert updated_subscription.ends_at == revoked_at
+        assert updated_subscription.canceled_at == revoked_at
         assert updated_subscription.current_period_end == previous_period_end
         assert updated_subscription.scheduler_locked_at is None
         webhook_events = [call.args[2] for call in webhook_send_mock.call_args_list]
@@ -454,7 +455,7 @@ class TestSubscriptionCycle:
         event_repository = EventRepository.from_session(session)
         meter_reset = await event_repository.get_latest_meter_reset(customer, meter.id)
         assert meter_reset is not None
-        assert meter_reset.timestamp == previous_period_end
+        assert meter_reset.timestamp == revoked_at
 
     async def test_trial_end_with_pending_update_converts(
         self,

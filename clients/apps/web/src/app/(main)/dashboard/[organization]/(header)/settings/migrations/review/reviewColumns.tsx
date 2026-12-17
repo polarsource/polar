@@ -5,6 +5,7 @@ import { ReviewStatusIndicator } from './ReviewStatusIndicator'
 import { SelectCheckbox } from '../SelectCheckbox'
 import { HeaderCheckState } from '../selection'
 import { renewsLabel } from '../recordFormat'
+import { RenewsHeader } from '../RenewsHeader'
 import { AmountCell } from './AmountCell'
 import { isImported, isSelectable, ReviewRow } from './reviewRows'
 
@@ -63,7 +64,7 @@ export function buildReviewColumns({
     {
       id: 'renews',
       size: 140,
-      header: 'Renews',
+      header: () => <RenewsHeader />,
       cell: ({ row }) => <RenewsCell row={row.original} />,
     },
     {

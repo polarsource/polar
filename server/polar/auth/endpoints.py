@@ -5,11 +5,11 @@ from fastapi import Depends, Request, Response
 from fastapi.responses import RedirectResponse
 from reauth.authentication_session import (
     AuthenticationSession,
-    FactorsRemainingException,
-    IdentityNotAttachedException,
+    AuthenticationSessionException,
 )
 from reauth.factors.backup_codes import (
     AlreadyUsedBackupCodeException,
+    BackupCodesFactor,
     InvalidBackupCodeException,
 )
 from reauth.factors.email_otp import ExpiredOTPException, InvalidOTPException
@@ -51,7 +51,6 @@ from .authentication_session import (
     get_optional_authentication_session,
 )
 from .factors import (
-    BackupCodesFactor,
     EmailOTPFactor,
     TOTPFactor,
     get_backup_codes_factor,
@@ -161,9 +160,9 @@ async def complete(
 
     try:
         identity_id, _ = await authentication_session_service.complete(
-            authentication_session
+            request.cookies[settings.AUTHENTICATION_SESSION_COOKIE_KEY]
         )
-    except (IdentityNotAttachedException, FactorsRemainingException) as e:
+    except AuthenticationSessionException as e:
         raise PolarAuthRedirectionError(
             "Authentication session cannot be completed"
         ) from e
@@ -222,6 +221,7 @@ async def complete(
 async def email_otp_request(
     email_otp_request: EmailOTPRequest,
     request: Request,
+    session: AsyncSession = Depends(get_db_session),
     authentication_session: AuthenticationSession = Depends(get_authentication_session),
     authentication_session_service: AuthenticationSessionService = Depends(
         get_authentication_session_service
@@ -237,7 +237,7 @@ async def email_otp_request(
         raise UnavailableFactorError(email_otp_factor.identifier)
 
     sso_redirect_url = await get_sso_redirect_url(
-        authentication_session_service.session,
+        session,
         email_otp_request.email,
         authentication_session.context,
     )
@@ -257,6 +257,7 @@ async def email_otp_request(
     },
 )
 async def email_otp_verify(
+    request: Request,
     email_otp_verify: EmailOTPVerify,
     authentication_session: AuthenticationSession = Depends(get_authentication_session),
     authentication_session_service: AuthenticationSessionService = Depends(
@@ -285,10 +286,11 @@ async def email_otp_verify(
         session.add(user)
         identity_id = user.id
 
-    authentication_session = await authentication_session_service.advance(
-        authentication_session, identity_id, email_otp_factor
+    return await authentication_session_service.advance_and_get_schema(
+        request,
+        identity_id,
+        email_otp_factor,
     )
-    return await authentication_session_service.to_schema(authentication_session)
 
 
 @router.get("/totp", responses={404: {"description": "TOTP factor not enrolled"}})
@@ -380,6 +382,7 @@ async def totp_delete(
 
 @router.post("/totp/verify")
 async def totp_verify(
+    request: Request,
     enable: TOTPEnable,
     authentication_session: AuthenticationSession = Depends(get_authentication_session),
     authentication_session_service: AuthenticationSessionService = Depends(
@@ -400,10 +403,11 @@ async def totp_verify(
     except InvalidTOTPCodeException as e:
         raise PolarAuthError("Invalid TOTP code", 403) from e
 
-    authentication_session = await authentication_session_service.advance(
-        authentication_session, authentication_session.identity_id, totp_factor
+    return await authentication_session_service.advance_and_get_schema(
+        request,
+        authentication_session.identity_id,
+        totp_factor,
     )
-    return await authentication_session_service.to_schema(authentication_session)
 
 
 @router.get(
@@ -419,7 +423,7 @@ async def backup_codes_status(
     if enrollment is None:
         raise ResourceNotFound()
     return BackupCodesStatus(
-        codes=len(enrollment.codes_hashes), used_codes=len(enrollment.used_codes_hashes)
+        codes=len(enrollment.codes), used_codes=len(enrollment.used_codes)
     )
 
 
@@ -439,6 +443,7 @@ async def backup_codes_enroll(
 
 @router.post("/backup-codes/verify")
 async def backup_codes_verify(
+    request: Request,
     verify: BackupCodesVerify,
     authentication_session: AuthenticationSession = Depends(get_authentication_session),
     authentication_session_service: AuthenticationSessionService = Depends(
@@ -459,7 +464,8 @@ async def backup_codes_verify(
     except (InvalidBackupCodeException, AlreadyUsedBackupCodeException) as e:
         raise PolarAuthError("Invalid or expired backup code", 400) from e
 
-    authentication_session = await authentication_session_service.advance(
-        authentication_session, authentication_session.identity_id, backup_codes_factor
+    return await authentication_session_service.advance_and_get_schema(
+        request,
+        authentication_session.identity_id,
+        backup_codes_factor,
     )
-    return await authentication_session_service.to_schema(authentication_session)

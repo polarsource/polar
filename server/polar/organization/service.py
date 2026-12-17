@@ -75,6 +75,10 @@ from polar.models.organization import (
     OrganizationDisputeSettings,
     OrganizationStatus,
     SnoozeType,
+    build_email_sender_name,
+    build_hosted_portal_url,
+    build_sender_email_address,
+    build_statement_descriptor,
 )
 from polar.models.organization_review import OrganizationReview
 from polar.models.transaction import TransactionType
@@ -142,6 +146,9 @@ from .schemas import (
     OrganizationReviewSubmissionBody,
     OrganizationReviewVerdict,
     OrganizationSlugAvailability,
+    OrganizationSlugChange,
+    OrganizationSlugPreview,
+    OrganizationSlugState,
     OrganizationUpdate,
     SlugInput,
 )
@@ -150,6 +157,22 @@ from .sorting import OrganizationSortProperty
 log = structlog.get_logger()
 
 _slug_input_adapter: TypeAdapter[str] = TypeAdapter(SlugInput)
+
+
+def _build_slug_preview(slug: str, name: str) -> OrganizationSlugPreview:
+    display_name = name.strip() or slug
+    descriptor = build_statement_descriptor(slug)
+    return OrganizationSlugPreview(
+        customer_portal_url=build_hosted_portal_url(slug),
+        statement_descriptor=(
+            f"{settings.STRIPE_STATEMENT_DESCRIPTOR}* {descriptor}".upper()
+        ),
+        invoice_prefix=slug.upper(),
+        invoice_sender_name=f"{display_name} via {settings.INVOICES_NAME}",
+        email_sender_name=build_email_sender_name(display_name),
+        email_sender_address=build_sender_email_address(slug),
+    )
+
 
 _MIN_REVIEW_THRESHOLD = 10_000
 SNOOZE_MIN_DAYS = 1
@@ -218,9 +241,10 @@ def _append_internal_note(
     message: str,
     *,
     reason: str | None = None,
+    author: BackofficeUser | None = None,
 ) -> None:
     body = f"{message}\nReason: {reason}" if reason else message
-    session.add(BackofficeNote(organization=organization, body=body))
+    session.add(BackofficeNote(organization=organization, author=author, body=body))
 
 
 def _payout_account_missing(payout_account: PayoutAccount | None) -> str | None:
@@ -404,8 +428,8 @@ class SSOEnforcementRequiresConnection(OrganizationError):
 class SlugChangeLimitReached(OrganizationError):
     def __init__(self) -> None:
         super().__init__(
-            "This organization has already changed its slug. "
-            "Contact support to change it again.",
+            "You already changed your slug. "
+            "You can only change your slug once every 180 days.",
             403,
         )
 
@@ -426,6 +450,7 @@ class OrganizationService:
         auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         slug: str | None = None,
+        external_id: Sequence[str] | None = None,
         pagination: PaginationParams,
         sorting: Sequence[Sorting[OrganizationSortProperty]] = (
             (OrganizationSortProperty.created_at, False),
@@ -441,6 +466,8 @@ class OrganizationService:
             statement = statement.where(
                 Organization.platform_id.is_(None), Organization.slug == slug
             )
+        if external_id is not None:
+            statement = statement.where(Organization.external_id.in_(external_id))
 
         statement = repository.apply_sorting(statement, sorting)
 
@@ -486,7 +513,7 @@ class OrganizationService:
         return await repository.get_one_or_none(statement)
 
     async def check_slug_availability(
-        self, session: AsyncReadSession, slug: str
+        self, session: AsyncReadSession, slug: str, name: str
     ) -> OrganizationSlugAvailability:
         """Check whether a slug is valid and available for a new organization.
 
@@ -497,13 +524,13 @@ class OrganizationService:
         try:
             normalized = _slug_input_adapter.validate_python(slug)
         except PydanticValidationError:
-            return OrganizationSlugAvailability(available=False)
+            return OrganizationSlugAvailability(available=False, preview=None)
 
         repository = OrganizationRepository.from_session(session)
-        if await repository.slug_exists(normalized):
-            return OrganizationSlugAvailability(available=False)
-
-        return OrganizationSlugAvailability(available=True)
+        return OrganizationSlugAvailability(
+            available=not await repository.slug_exists(normalized),
+            preview=_build_slug_preview(normalized, name),
+        )
 
     async def create(
         self,
@@ -838,6 +865,28 @@ class OrganizationService:
         await self._after_update(session, organization)
         return organization
 
+    async def get_slug_state(
+        self, session: AsyncReadSession, organization: Organization
+    ) -> OrganizationSlugState:
+        repository = OrganizationRepository.from_session(session)
+        editable = not (
+            organization.has_recently_reserved_a_slug
+            and await repository.has_orders(organization.id)
+        )
+        return OrganizationSlugState(
+            slug=organization.slug,
+            editable=editable,
+            history=[
+                OrganizationSlugChange(
+                    slug=entry["slug"],
+                    changed_at=entry["changed_at"],
+                    released_at=entry.get("released_at"),
+                )
+                for entry in organization.slug_history
+                if "changed_at" in entry
+            ],
+        )
+
     async def update_slug(
         self,
         session: AsyncSession,
@@ -851,7 +900,11 @@ class OrganizationService:
 
         repository = OrganizationRepository.from_session(session)
         has_orders = await repository.has_orders(organization.id)
-        if isinstance(user, User) and has_orders and organization.has_reserved_a_slug:
+        if (
+            isinstance(user, User)
+            and has_orders
+            and organization.has_recently_reserved_a_slug
+        ):
             raise SlugChangeLimitReached()
 
         existing = await repository.get_by_slug(
@@ -1043,6 +1096,7 @@ class OrganizationService:
         organization: Organization,
         *,
         reset_by: str,
+        author: BackofficeUser | None = None,
     ) -> Organization:
         await session.refresh(organization, with_for_update=True)
 
@@ -1084,6 +1138,7 @@ class OrganizationService:
             "Onboarding reset from "
             f"{previous_status.get_display_name()} to Created by {reset_by}. "
             "The organization must review and resubmit its information.",
+            author=author,
         )
         session.add(organization)
         log.info(
@@ -1736,6 +1791,7 @@ class OrganizationService:
         note: str,
         reason: str | None,
         next_review_threshold: int | None = None,
+        author: BackofficeUser | None = None,
     ) -> OrganizationStatus:
         """Synchronously transition a DENIED/BLOCKED org to ACTIVE or CREATED.
 
@@ -1761,7 +1817,9 @@ class OrganizationService:
 
         self.set_status(organization, target_status)
         organization.next_review_threshold = next_review_threshold
-        _append_internal_note(session, organization, full_note, reason=reason)
+        _append_internal_note(
+            session, organization, full_note, reason=reason, author=author
+        )
 
         if organization.initially_reviewed_at is None:
             organization.initially_reviewed_at = datetime.now(UTC)
@@ -1833,6 +1891,7 @@ class OrganizationService:
             note=note,
             reason=None if internal_note is not None else reason,
             next_review_threshold=next_review_threshold,
+            author=staff_user,
         )
         log.info(
             "organization.backoffice_approve.activated"
@@ -1844,10 +1903,15 @@ class OrganizationService:
         return organization
 
     async def add_internal_note(
-        self, session: AsyncSession, organization: Organization, message: str
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        message: str,
+        *,
+        author: BackofficeUser | None = None,
     ) -> None:
         """Append a timestamped, admin-only internal note (append-only)."""
-        _append_internal_note(session, organization, message)
+        _append_internal_note(session, organization, message, author=author)
         session.add(organization)
 
     async def handle_ongoing_review_verdict(
@@ -1906,6 +1970,7 @@ class OrganizationService:
         days: int,
         snooze_type: SnoozeType,
         reason: str | None = None,
+        author: BackofficeUser | None = None,
     ) -> Organization:
         """Snooze an organization under review for ``days`` days.
 
@@ -1946,6 +2011,7 @@ class OrganizationService:
             f"Organization snoozed (#{organization.snooze_count}) "
             f"for {days} day(s) — {trigger}.",
             reason=reason,
+            author=author,
         )
         session.add(organization)
         return organization
@@ -2077,7 +2143,11 @@ class OrganizationService:
         return organizations
 
     async def set_organization_offboarded(
-        self, session: AsyncSession, organization: Organization
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        *,
+        author: BackofficeUser | None = None,
     ) -> Organization:
         """Manually transition an offboarding org to the terminal offboarded state.
 
@@ -2091,15 +2161,23 @@ class OrganizationService:
                 403,
             )
         self._transition_to_offboarded(
-            session, organization, "Manually offboarded from the backoffice."
+            session,
+            organization,
+            "Manually offboarded from the backoffice.",
+            author=author,
         )
         return organization
 
     def _transition_to_offboarded(
-        self, session: AsyncSession, organization: Organization, note: str
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        note: str,
+        *,
+        author: BackofficeUser | None = None,
     ) -> None:
         self.set_status(organization, OrganizationStatus.OFFBOARDED)
-        _append_internal_note(session, organization, note)
+        _append_internal_note(session, organization, note, author=author)
         session.add(organization)
         enqueue_job("organization.offboarded", organization_id=organization.id)
 
@@ -2362,6 +2440,7 @@ class OrganizationService:
         organization: Organization,
         *,
         reason: str | None = None,
+        author: BackofficeUser | None = None,
     ) -> Organization:
         if organization.status not in (
             OrganizationStatus.REVIEW,
@@ -2373,7 +2452,11 @@ class OrganizationService:
             )
         self.set_status(organization, OrganizationStatus.OFFBOARDING)
         _append_internal_note(
-            session, organization, "Organization set to offboarding.", reason=reason
+            session,
+            organization,
+            "Organization set to offboarding.",
+            reason=reason,
+            author=author,
         )
         session.add(organization)
         self._enqueue_cancel_pending_payouts(organization)
@@ -2975,6 +3058,7 @@ class OrganizationService:
         *,
         reason: str,
         admin_email: str | None = None,
+        author: BackofficeUser | None = None,
     ) -> Organization:
         """Override a single capability on an organization.
 
@@ -2997,6 +3081,7 @@ class OrganizationService:
             organization,
             f"Capability '{capability}' {action}{by}",
             reason=reason,
+            author=author,
         )
         if capability == "checkout_payments":
             organization_domain_service.on_organization_checkout_payments_changed(

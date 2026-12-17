@@ -43,7 +43,7 @@ class AuthService:
             session=session,
             user=user,
             user_agent=request.headers.get("User-Agent", ""),
-            scopes=list(Scope),
+            scopes=[s for s in Scope if s != Scope.identity_tokens_write],
             organization_ids=organization_ids,
         )
 

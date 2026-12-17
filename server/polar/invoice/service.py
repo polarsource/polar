@@ -20,7 +20,7 @@ from .generator import (
 )
 from .render import render_invoice_pdf
 
-INVOICE_TEMPLATE_VERSION = 2
+INVOICE_TEMPLATE_VERSION = 3
 """Bump when the invoice template/rendering or seller-side settings
 (e.g. INVOICES_NAME, INVOICES_ADDRESS) change in a way that should
 invalidate previously generated invoices."""

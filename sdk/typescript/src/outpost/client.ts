@@ -40,7 +40,7 @@ import {
   isRedisConnectionError,
   redisUnavailable,
 } from "./errors";
-import { customerKey, parseEvent } from "./event";
+import { customerKey, parseEvent, parseTimestamp } from "./event";
 import {
   matchEvent,
   withMatchers,
@@ -140,6 +140,52 @@ interface GrantsSnapshot {
   version: number;
   benefits: SnapshotBenefit[];
 }
+// The fields of `customer.state_changed` Outpost applies, in API version 2027-01 or later.
+interface CustomerStateChanged {
+  timestamp: string;
+  data: {
+    id: string;
+    external_id: string | null;
+    deleted_at: string | null;
+    granted_benefits: {
+      benefit_id: string;
+      external_benefit_id: string | null;
+      member_id?: string | null;
+      external_member_id?: string | null;
+    }[];
+    active_meters: { meter_id: string; credited_units: number }[];
+  };
+}
+
+/** The grants snapshots of a customer's state webhook: one for each of its IDs. */
+export const grantsSnapshots = (event: CustomerStateChanged): GrantsSnapshot[] => {
+  const { id, external_id, deleted_at, granted_benefits } = event.data;
+  const benefits = granted_benefits.map(({ member_id, external_member_id, ...grant }) => {
+    if (member_id === undefined || external_member_id === undefined)
+      throw new TypeError(
+        "customer.state_changed lists each grant's member from API version 2027-01",
+      );
+    return {
+      id: grant.benefit_id,
+      external_id: grant.external_benefit_id,
+      member_id,
+      external_member_id,
+    };
+  });
+  // The webhook's timestamp, on Polar's database clock like a pulled snapshot's version.
+  const version = parseTimestamp(event.timestamp);
+  const identities: Pick<GrantsSnapshot, "customer_id" | "external_customer_id">[] = [
+    { customer_id: id, external_customer_id: null },
+  ];
+  if (external_id !== null)
+    identities.push({ customer_id: null, external_customer_id: external_id });
+  return identities.map((identity) => ({
+    ...identity,
+    customer_exists: deleted_at === null,
+    version,
+    benefits,
+  }));
+};
 interface Changes {
   changes: Snapshot[];
   grants?: GrantsSnapshot[];
@@ -352,7 +398,10 @@ const customerArguments = (customer: string): Customer => {
 };
 
 export interface OutpostOptions {
-  client: Pick<ClientBase, "buildRequest" | "sendRequest" | "parseResponse">;
+  client: Pick<
+    ClientBase,
+    "buildRequest" | "sendRequest" | "parseResponse" | "workloadIdentityResource"
+  >;
   /** How long a read of a cold customer waits for its first snapshot, in milliseconds. */
   snapshotTimeout?: number;
   /**
@@ -695,6 +744,43 @@ export class Outpost {
     });
   }
 
+  /**
+   * Applies a webhook event Polar sent, already checked with `validateEvent`. A
+   * `customer.state_changed` replaces the grants and credits of a customer Outpost holds, so
+   * `benefit()` and `meter()` answer them before the next pull. Any other event is ignored.
+   *
+   * @internal
+   */
+  async apply(event: { type: string }): Promise<void> {
+    if (event.type !== "customer.state_changed") return;
+    const stateChanged = event as unknown as CustomerStateChanged;
+    const snapshots = grantsSnapshots(stateChanged);
+    this.requireRunning();
+    const credits = stateChanged.data.active_meters.flatMap(({ meter_id, credited_units }) => {
+      const reducer = this.findReducer("credit", meter_id);
+      return reducer ? [{ reducer_id: reducer.id, sum: credited_units }] : [];
+    });
+    // Polar counts every credit, so their sum alone replaces the credit reducer's state.
+    const creditSnapshots = snapshots.flatMap(
+      ({ customer_id, external_customer_id, customer_exists, version }) =>
+        credits.map((credit) => ({
+          ...credit,
+          customer_id,
+          external_customer_id,
+          customer_exists,
+          version,
+          cold_until: version,
+          count: 0,
+          min: null,
+          max: null,
+        })),
+    );
+    await Promise.all([
+      ...snapshots.map((snapshot) => this.receiveGrants(snapshot, true, null)),
+      ...creditSnapshots.map((snapshot) => this.receiveSnapshot(snapshot, true, null)),
+    ]);
+  }
+
   /** Wait for in-flight snapshot and customer fetch work. */
   async flush(): Promise<void> {
     this.releaseFlush?.();
@@ -779,13 +865,18 @@ export class Outpost {
     return `${this.prefix}:cold:lock`;
   }
 
-  // The instances of a token share its configuration in Redis, where a new instance reads it
-  // instead of asking Polar. The key hashes the token: Redis never sees it.
+  // Share configuration across instances using the same token or WIF resource.
   private get configurationKey(): string {
     const [url, { headers }] = this.options.client.buildRequest("GET", "/v1/outpost/configuration");
     const sent = new Headers(headers);
     const identity = createHash("sha256")
-      .update(JSON.stringify([url, sent.get("authorization"), sent.get("polar-organization")]))
+      .update(
+        JSON.stringify([
+          url,
+          this.options.client.workloadIdentityResource ?? sent.get("authorization"),
+          sent.get("polar-organization"),
+        ]),
+      )
       .digest("hex");
     return `${KEY_VERSION}:configuration:${identity}`;
   }
@@ -1349,6 +1440,7 @@ export class Outpost {
     if (!snapshot.customer_exists) {
       if (pulled && !(await this.requireRedis().exists(key))) return false;
       await this.backOff(missingKey, { forget: 2 * MAX_PULL_RETRY_DELAY });
+      await this.requireRedis().del(key);
       return false;
     }
     if (!Number.isSafeInteger(snapshot.version))

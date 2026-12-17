@@ -15,7 +15,6 @@ from polar.auth.models import AuthSubject
 from polar.auth.permission import OrganizationPermission
 from polar.authz.service import (
     assert_organization_permission,
-    assert_resource_permission,
     get_accessible_org_ids,
 )
 from polar.checkout.eventstream import CheckoutEvent, publish_checkout_event
@@ -212,9 +211,7 @@ class WebhookService:
         endpoint: WebhookEndpoint,
         update_schema: WebhookEndpointUpdate,
     ) -> WebhookEndpoint:
-        await assert_resource_permission(
-            session, auth_subject, endpoint, OrganizationPermission.organization_manage
-        )
+        await self._authorize_endpoint_write(session, auth_subject, endpoint)
         update_dict = update_schema.model_dump()
         if endpoint.format == WebhookFormat.mcp and update_dict.keys() - {"enabled"}:
             raise MCPWebhookEndpointReadOnly()
@@ -254,9 +251,7 @@ class WebhookService:
         *,
         endpoint: WebhookEndpoint,
     ) -> WebhookEndpoint:
-        await assert_resource_permission(
-            session, auth_subject, endpoint, OrganizationPermission.organization_manage
-        )
+        await self._authorize_endpoint_write(session, auth_subject, endpoint)
         if endpoint.format == WebhookFormat.mcp:
             raise MCPWebhookEndpointReadOnly()
         repository = WebhookEndpointRepository.from_session(session)
@@ -278,9 +273,7 @@ class WebhookService:
         *,
         endpoint: WebhookEndpoint,
     ) -> WebhookEndpoint:
-        await assert_resource_permission(
-            session, auth_subject, endpoint, OrganizationPermission.organization_manage
-        )
+        await self._authorize_endpoint_write(session, auth_subject, endpoint)
         repository = WebhookEndpointRepository.from_session(session)
         return await repository.soft_delete(endpoint)
 
@@ -450,6 +443,8 @@ class WebhookService:
 
             # Send email to all organization members
             organization_id = endpoint.organization_id
+            if organization_id is None:
+                return
             user_organizations = await user_organization_service.list_by_org(
                 session, organization_id
             )
@@ -1022,6 +1017,21 @@ class WebhookService:
                 await asyncio.sleep(sleep_seconds)
 
         return total_deleted
+
+    async def _authorize_endpoint_write(
+        self,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Platform | User | Organization],
+        endpoint: WebhookEndpoint,
+    ) -> None:
+        if endpoint.organization_id is None:
+            raise ResourceNotFound()
+        await assert_organization_permission(
+            session,
+            auth_subject,
+            endpoint.organization_id,
+            OrganizationPermission.organization_manage,
+        )
 
     async def _get_event_target_endpoints(
         self,

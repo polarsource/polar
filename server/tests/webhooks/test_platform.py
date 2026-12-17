@@ -5,10 +5,13 @@ import httpx2
 import pytest
 from pytest_mock import MockerFixture
 
+from polar.checkout.eventstream import CheckoutEvent
+from polar.checkout.service import checkout as checkout_service
 from polar.config import settings
 from polar.models import (
     Organization,
     Platform,
+    Product,
     Subscription,
     WebhookEndpoint,
     WebhookEvent,
@@ -18,6 +21,8 @@ from polar.postgres import AsyncSession
 from polar.webhook.repository import WebhookDeliveryRepository
 from polar.webhook.service import webhook as webhook_service
 from polar.webhook.tasks import _rate_limit_key, _webhook_event_send
+from tests.fixtures.database import SaveFixture
+from tests.fixtures.random_objects import create_checkout
 
 
 @pytest.mark.anyio
@@ -99,6 +104,32 @@ class TestPlatformDispatch:
             session, organization, WebhookEventType.subscription_created, subscription
         )
         assert events == []
+
+    async def test_platform_delivery_does_not_gate_checkout(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        platform_endpoint: WebhookEndpoint,
+        mocker: MockerFixture,
+    ) -> None:
+        checkout = await create_checkout(save_fixture, products=[product])
+        enqueue = mocker.patch("polar.webhook.service.enqueue_job")
+        publish = mocker.patch("polar.checkout.service.publish_checkout_event")
+        await checkout_service._after_checkout_updated(session, checkout)
+        publish.assert_awaited_with(
+            checkout.client_secret,
+            CheckoutEvent.webhook_event_delivered,
+            {"status": checkout.status},
+        )
+        enqueue.assert_called_once()
+        event_id = enqueue.call_args.kwargs["webhook_event_id"]
+        event = await session.get(WebhookEvent, event_id)
+        assert event is not None
+        event.succeeded = True
+        other_publish = mocker.patch("polar.webhook.service.publish_checkout_event")
+        await webhook_service.on_event_success(session, event_id)
+        other_publish.assert_not_awaited()
 
     async def test_disable_without_notifying_merchants(
         self,

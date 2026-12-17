@@ -25,7 +25,7 @@ from polar.email.schemas import EmailAdapter
 from polar.email.sender import enqueue_email_template
 from polar.exceptions import PolarError, PolarRequestValidationError, ResourceNotFound
 from polar.kit.crypto import generate_token
-from polar.kit.db.postgres import AsyncSession
+from polar.kit.db.postgres import AsyncReadSession, AsyncSession
 from polar.kit.pagination import PaginationParams
 from polar.kit.utils import generate_uuid, utc_now
 from polar.logging import Logger
@@ -201,6 +201,29 @@ class WebhookService:
             flush=True,
         )
 
+        return endpoint
+
+    async def list_platform_endpoints(
+        self,
+        session: AsyncReadSession,
+        auth_subject: AuthSubject[Platform],
+        pagination: PaginationParams,
+    ) -> tuple[Sequence[WebhookEndpoint], int]:
+        repository = WebhookEndpointRepository.from_session(session)
+        statement = repository.get_statement_by_platform(
+            auth_subject.subject.id
+        ).order_by(WebhookEndpoint.created_at.desc())
+        return await repository.paginate(
+            statement, limit=pagination.limit, page=pagination.page
+        )
+
+    async def get_platform_endpoint(
+        self, session: AsyncReadSession, auth_subject: AuthSubject[Platform], id: UUID
+    ) -> WebhookEndpoint:
+        repository = WebhookEndpointRepository.from_session(session)
+        endpoint = await repository.get_by_platform(auth_subject.subject.id, id)
+        if endpoint is None:
+            raise ResourceNotFound()
         return endpoint
 
     async def update_endpoint(

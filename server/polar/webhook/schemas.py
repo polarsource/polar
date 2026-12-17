@@ -251,6 +251,20 @@ class DeprecatedWebhookEndpointUpdateWithSecret(WebhookEndpointUpdate):
     )
 
 
+class PlatformWebhookEndpoint(IDSchema, TimestampedSchema):
+    platform_id: UUID4 = Field(description="The platform that owns the endpoint.")
+    url: str = Field(
+        description=ENDPOINT_URL_DESCRIPTION, examples=["https://example.com/webhooks"]
+    )
+    name: str | None = Field(description="The name of the endpoint.")
+    api_version: APIVersion = Field(
+        description="The API version used for event payloads."
+    )
+    format: Literal[WebhookFormat.raw]
+    events: EndpointEvents
+    enabled: bool = Field(description="Whether the endpoint receives events.")
+
+
 class WebhookEvent(IDSchema, TimestampedSchema):
     """
     A webhook event.

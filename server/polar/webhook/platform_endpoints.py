@@ -1,0 +1,56 @@
+from fastapi import Depends
+
+from polar.kit.pagination import ListResource, PaginationParamsQuery
+from polar.kit.versioning import version
+from polar.models import WebhookEndpoint
+from polar.openapi import APITag
+from polar.postgres import (
+    AsyncReadSession,
+    get_db_read_session,
+)
+from polar.routing import APIRouter
+from polar.version import V2027_01
+
+from .auth import PlatformWebhooksRead
+from .endpoints import WebhookEndpointID, WebhookEndpointNotFound
+from .schemas import (
+    PlatformWebhookEndpoint,
+)
+from .service import webhook as webhook_service
+
+router = APIRouter(
+    prefix="/platforms/webhooks", tags=["platform_webhooks", APITag.public]
+)
+
+
+@router.get("/endpoints", response_model=ListResource[PlatformWebhookEndpoint])
+@version(starting_from=V2027_01)
+async def list_endpoints(
+    auth_subject: PlatformWebhooksRead,
+    pagination: PaginationParamsQuery,
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> ListResource[PlatformWebhookEndpoint]:
+    """List webhook endpoints owned by the platform."""
+    results, count = await webhook_service.list_platform_endpoints(
+        session, auth_subject, pagination
+    )
+    return ListResource.from_paginated_results(
+        [PlatformWebhookEndpoint.model_validate(endpoint) for endpoint in results],
+        count,
+        pagination,
+    )
+
+
+@router.get(
+    "/endpoints/{id}",
+    response_model=PlatformWebhookEndpoint,
+    responses={404: WebhookEndpointNotFound},
+)
+@version(starting_from=V2027_01)
+async def get_endpoint(
+    id: WebhookEndpointID,
+    auth_subject: PlatformWebhooksRead,
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> WebhookEndpoint:
+    """Get a platform webhook endpoint by ID."""
+    return await webhook_service.get_platform_endpoint(session, auth_subject, id)

@@ -275,6 +275,20 @@ class WebhookEndpointRepository(
             ),
         )
 
+    def get_statement_by_platform(self, platform_id: UUID) -> Select[WebhookEndpoint]:
+        return self.get_base_statement().where(
+            WebhookEndpoint.platform_id == platform_id
+        )
+
+    async def get_by_platform(
+        self, platform_id: UUID, endpoint_id: UUID
+    ) -> WebhookEndpoint | None:
+        return await self.get_one_or_none(
+            self.get_statement_by_platform(platform_id).where(
+                WebhookEndpoint.id == endpoint_id
+            )
+        )
+
     async def get_event_targets(
         self, organization: Organization, event: WebhookEventType
     ) -> Sequence[WebhookEndpoint]:

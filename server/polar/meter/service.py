@@ -101,6 +101,39 @@ class AmbiguousExternalMeterID(PolarError):
         )
 
 
+def _assert_draft_update(meter: Meter, meter_update: MeterUpdate) -> None:
+    """Reject what an update can't do to a meter in a versioned catalog."""
+    if meter_update.is_archived is True and meter_update.model_dump(
+        exclude_unset=True, exclude={"is_archived"}
+    ):
+        raise PolarRequestValidationError(
+            [
+                {
+                    "type": "value_error",
+                    "loc": ("body", "is_archived"),
+                    "msg": "A meter can't be changed and archived in the same "
+                    "request when catalog versioning is enabled.",
+                    "input": True,
+                }
+            ]
+        )
+    if (
+        meter_update.external_id is not MISSING
+        and meter_update.external_id != meter.external_id
+    ):
+        raise PolarRequestValidationError(
+            [
+                {
+                    "type": "value_error",
+                    "loc": ("body", "external_id"),
+                    "msg": "The external ID of a meter can't be changed when "
+                    "catalog versioning is enabled.",
+                    "input": meter_update.external_id,
+                }
+            ]
+        )
+
+
 class MeterService:
     async def list(
         self,
@@ -355,41 +388,12 @@ class MeterService:
         if not declarative_config:
             organization = await assert_catalog_editable(session, meter.organization_id)
             if organization is not None and organization.is_catalog_versioning_enabled:
+                _assert_draft_update(meter, meter_update)
                 if meter_update.is_archived is True:
-                    if meter_update.model_dump(
-                        exclude_unset=True, exclude={"is_archived"}
-                    ):
-                        raise PolarRequestValidationError(
-                            [
-                                {
-                                    "type": "value_error",
-                                    "loc": ("body", "is_archived"),
-                                    "msg": "A meter can't be changed and "
-                                    "archived in the same request "
-                                    "when catalog versioning is enabled.",
-                                    "input": True,
-                                }
-                            ]
-                        )
                     await catalog_service.remove_from_draft(
                         session, organization, meter
                     )
                     return meter
-                if (
-                    meter_update.external_id is not MISSING
-                    and meter_update.external_id != meter.external_id
-                ):
-                    raise PolarRequestValidationError(
-                        [
-                            {
-                                "type": "value_error",
-                                "loc": ("body", "external_id"),
-                                "msg": "The external ID of a meter can't be changed "
-                                "when catalog versioning is enabled.",
-                                "input": meter_update.external_id,
-                            }
-                        ]
-                    )
                 meter = await catalog_service.draft_member_version(
                     session, organization, meter
                 )

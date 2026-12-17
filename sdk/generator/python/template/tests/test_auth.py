@@ -410,6 +410,14 @@ def test_cli_rejects_mismatches_before_launch(
     run.assert_not_called()
 
 
+def test_cli_local(monkeypatch: pytest.MonkeyPatch) -> None:
+    token = cli_token("http://127.0.0.1:8000", "1")
+    run = Mock(return_value=subprocess.CompletedProcess([], 0, token.encode()))
+    monkeypatch.setattr(subprocess, "run", run)
+    assert PolarCLI()("http://127.0.0.1:8000") == token
+    assert run.call_args.args[0] == ["polar", "auth", "identity-token", "--local"]
+
+
 @pytest.mark.parametrize(
     ("result", "message"),
     [

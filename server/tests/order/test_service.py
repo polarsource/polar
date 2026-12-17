@@ -6287,7 +6287,7 @@ class TestTriggerPayment:
 
         params = stripe_service_mock.create_payment_intent.call_args.kwargs
         assert params["off_session"] is True
-        assert params["payment_method_types"] == [method_type]
+        assert params["allowed_payment_method_types"] == [method_type]
         assert "automatic_payment_methods" not in params
 
         await session.refresh(order)
@@ -6547,7 +6547,7 @@ class TestTriggerPayment:
         assert params["amount"] == order.due_amount
         assert params["metadata"][STRIPE_METADATA_SHARED_PAYMENT_TOKEN] == "spt_123"
         assert "payment_method" not in params
-        assert "payment_method_types" not in params
+        assert "allowed_payment_method_types" not in params
 
     @pytest.mark.parametrize(
         "granted_token",
@@ -7183,7 +7183,7 @@ class TestHandleOnSessionPayment:
         assert result.payment_processor_metadata["intent_status"] == "succeeded"
         params = stripe_service_mock.create_payment_intent.call_args.kwargs
         assert params["payment_method"] == payment_method.processor_id
-        assert params["payment_method_types"] == [method_type]
+        assert params["allowed_payment_method_types"] == [method_type]
         assert "automatic_payment_methods" not in params
 
     async def test_handle_on_session_payment_success(

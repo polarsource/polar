@@ -348,7 +348,7 @@ class StripeService:
     ) -> stripe_lib.PaymentIntent:
         if (
             params.get("setup_future_usage") == "off_session"
-            and "payment_method_types" not in params
+            and "allowed_payment_method_types" not in params
         ):
             params["excluded_payment_method_types"] = [
                 *params.get("excluded_payment_method_types", []),
@@ -375,7 +375,7 @@ class StripeService:
         params["stripe_version"] = SHARED_PAYMENT_TOKENS_API_VERSION
         # Stripe rejects return_url on SPT-backed intents: the agent owns it.
         params.pop("return_url", None)
-        if "payment_method_types" not in params:
+        if "allowed_payment_method_types" not in params:
             params["automatic_payment_methods"] = {
                 "enabled": True,
                 "allow_redirects": "never",
@@ -401,7 +401,7 @@ class StripeService:
     async def create_setup_intent(
         self, **params: Unpack[SetupIntentCreateParams]
     ) -> stripe_lib.SetupIntent:
-        if "payment_method_types" not in params:
+        if "allowed_payment_method_types" not in params:
             params["excluded_payment_method_types"] = [
                 *params.get("excluded_payment_method_types", []),
                 *SEPA_PAYMENT_METHOD_TYPES,

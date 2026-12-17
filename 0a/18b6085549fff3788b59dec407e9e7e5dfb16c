@@ -1,0 +1,21 @@
+docs/docs.json
+  s_32696f3c08f2e3::t_d03243b570e7b5 1387
+docs/integrate/platform/overview.mdx
+  s_32696f3c08f2e3::t_9468e7d0e2d500 1-208
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0a18b6085549fff3788b59dec407e9e7e5dfb16c",
+  "prompts": {},
+  "sessions": {
+    "s_32696f3c08f2e3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2832c-c534-7e32-bf42-8f95b10b4f09",
+        "model": "unknown"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

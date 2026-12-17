@@ -71,6 +71,7 @@ def code_samples_spec() -> op.OpenAPI:
                 "/widgets": {
                     "post": {
                         "operationId": "widgets:create",
+                        "x-polar-allowed-subjects": ["Platform"],
                         "requestBody": {
                             "required": True,
                             "content": {

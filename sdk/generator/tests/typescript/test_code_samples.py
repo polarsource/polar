@@ -32,6 +32,7 @@ def test_renders_code_samples(
     assert "async function" not in pagination
 
     widget = sources['$["paths"]["/widgets"]["post"]']
+    assert "polar_at_p_xxx" in widget
     assert '"kind": "physical"' in widget
     assert '"type": "physical"' in widget
     assert '"note": "Limited edition"' in widget

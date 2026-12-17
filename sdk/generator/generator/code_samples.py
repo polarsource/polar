@@ -46,6 +46,12 @@ class OperationSample:
     query_parameters: tuple[SampleParameter, ...]
     body: typing.Any | None
 
+    @property
+    def access_token(self) -> str:
+        if self.method.allowed_subjects == ["Platform"]:
+            return "polar_at_p_xxx"
+        return "polar_oat_xxx"
+
 
 type CodeSampleRenderer = typing.Callable[[OperationSample], str]
 

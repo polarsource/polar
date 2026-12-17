@@ -31,6 +31,7 @@ def test_renders_code_samples(
     assert "with Polar" not in pagination
 
     widget = sources['$["paths"]["/widgets"]["post"]']
+    assert "polar_at_p_xxx" in widget
     assert "kind='physical'" in widget
     assert "details={'type': 'physical', 'weight': 1.0}" in widget
     assert "note='Limited edition'" in widget

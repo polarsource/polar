@@ -45,6 +45,7 @@ def render_code_sample(sample: OperationSample) -> str:
     )
     return (
         TEMPLATE.render(
+            access_token=sample.access_token,
             version=f"v{sample.api.version.replace('-', '_').replace('.', '_')}",
             call_path=f"polar.{client_path}.{method_name}",
             positional_arguments=positional_arguments,

@@ -1,0 +1,21 @@
+server/pyproject.toml
+  s_e9b99bd6de2711::t_749cd076896b84 86
+server/uv.lock
+  s_e9b99bd6de2711::t_e5212e19623b8b 3096,3199
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ed4df4d31778d81675310bcca11a5d0d6df7ba21",
+  "prompts": {},
+  "sessions": {
+    "s_e9b99bd6de2711": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27fca-5ad6-7f02-9d0c-d227d5fa2a42",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

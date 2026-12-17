@@ -1,0 +1,26 @@
+sdk/generator/python/template/tests/metering/queue/test_redis.py
+  s_e9b99bd6de2711::t_16691acde1dba0 222,228,239
+sdk/python/tests/metering/queue/test_redis.py
+  s_e9b99bd6de2711::t_07546f0e0f7c5d 224,230,245
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "66e85ccac001483c0fac7268c18d8312a26f9929",
+  "prompts": {},
+  "humans": {
+    "h_868de2c7aaf22e": {
+      "author": "François Voron <me@fvoron.com>"
+    }
+  },
+  "sessions": {
+    "s_e9b99bd6de2711": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27fca-5ad6-7f02-9d0c-d227d5fa2a42",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

@@ -1,0 +1,81 @@
+server/polar/authz/dependencies.py
+  s_32696f3c08f2e3::t_c4a97162e6f091 60
+  s_32696f3c08f2e3::t_3ae081a1bdf529 28,47-54,67,90,94-95,97,113
+clients/packages/client/src/v1.ts
+  s_32696f3c08f2e3::t_74e9414ae76793 2566-2574,2576-2586,2588-2593,56150-56231,56241-56264
+  s_32696f3c08f2e3::t_e793c007b84757 2575,2587,9467-9477,55971-55972,56232-56240,56296,56305
+docs/docs.json
+  s_32696f3c08f2e3::t_81212c835743df 1638-1639
+server/polar/organization/auth.py
+  s_32696f3c08f2e3::t_76fec4aecab20b 63-64,71-73,75-77,78,81-83
+  s_32696f3c08f2e3::t_3ae081a1bdf529 65-70,74,79-80
+server/polar/organization/endpoints.py
+  s_32696f3c08f2e3::t_5f545c04d81354 2,214-217,225-228,230-256,268-275,277-279,607
+  s_32696f3c08f2e3::t_3ae081a1bdf529 23,188,218-224,229,257-267,276
+docs/openapi/2027-01.openapi.json
+  s_32696f3c08f2e3::t_67ef4c4ca02417 12545-12551,12553-12559,12572-12605,12616-12627,12632-12635,12637-12639,12641-12649,12651-12656,12667-12729,12731-12739,12743-12761,12766-12769,12771-12773,12775-12778
+  s_32696f3c08f2e3::t_7266de5150592f 12099-12122,12552,12560-12571,12606-12615,12628-12631,12636,12640,12650,12657-12666,12730,12740-12742,12762-12765,12770,12774,28773-28794
+server/tests/organization/test_endpoints.py
+  s_32696f3c08f2e3::t_e48ae8d947f437 12,218-221,226-230,233-306,360-373
+  s_32696f3c08f2e3::t_9b2a5ae629aa3c 92-121,222-225,231-232,307-359
+server/polar/auth/dependencies.py
+  s_32696f3c08f2e3::t_3ae081a1bdf529 84
+sdk/generator/python/template/code_sample.py.jinja
+  s_32696f3c08f2e3::t_3ae081a1bdf529 13
+server/polar/authz/repository.py
+  s_32696f3c08f2e3::t_3ae081a1bdf529 153,155,160-164
+sdk/generator/typescript/template/code_sample.ts.jinja
+  s_32696f3c08f2e3::t_3ae081a1bdf529 13
+server/polar/organization/service.py
+  s_32696f3c08f2e3::t_3ae081a1bdf529 453,469-470
+server/polar/authz/service.py
+  s_32696f3c08f2e3::t_3ae081a1bdf529 4-5,18,55-63,67,69,71-76
+server/polar/organization/schemas.py
+  s_32696f3c08f2e3::t_3ae081a1bdf529 32,1232-1238
+server/packages/sdk/src/polar_sdk/v2027_01/services/organizations.py
+  s_32696f3c08f2e3::t_8c41db26d1d056 42,56,76,94,108,128,272-364,508,522,542,560,574,594,739-818
+  s_88f887d04ec273::t_b1119ad1a58b7e 13,18-19,819-831
+server/packages/sdk/src/polar_sdk/v2027_01/errors.py
+  s_32696f3c08f2e3::t_8c41db26d1d056 16-18,881-927
+server/packages/sdk/src/polar_sdk/v2027_01/outputs.py
+  s_32696f3c08f2e3::t_8c41db26d1d056 131-134
+  s_88f887d04ec273::t_ec50167d95d4ae 129-130,135
+sdk/CHANGELOG.md
+  s_88f887d04ec273::t_6df1dc205039a6 13-16
+sdk/python/src/polar/v2027_01/errors.py
+  s_88f887d04ec273::t_81252a139ee05a 16-18,881-927
+sdk/python/src/polar/v2027_01/outputs.py
+  s_88f887d04ec273::t_157874353da780 129-135
+sdk/python/src/polar/v2027_01/services/organizations.py
+  s_88f887d04ec273::t_7956950f1bf29d 13,18-19,42,56,76,94,108,128,272-364,508,522,542,560,574,594,739-831
+sdk/typescript/src/2027-01/errors.ts
+  s_88f887d04ec273::t_18adcf410fdac9 6,934-978
+sdk/typescript/src/2027-01/models.ts
+  s_88f887d04ec273::t_0e285c556eadf5 2145-2158
+sdk/typescript/src/2027-01/services/organizations.ts
+  s_88f887d04ec273::t_865da8a5f8f0a3 13,18-19,40,50,85,221-299,427-428
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "79337e03a8dec589d1e771c7fe24c548c4601563",
+  "prompts": {},
+  "sessions": {
+    "s_32696f3c08f2e3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2832c-c534-7e32-bf42-8f95b10b4f09",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_88f887d04ec273": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a282f0-72ec-7072-96b7-09b4e5c1f075",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

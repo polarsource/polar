@@ -19,6 +19,7 @@ from polar.kit.crypto import get_token_hash
 from polar.kit.db.postgres import Session
 from polar.kit.utils import utc_now
 from polar.models import Customer, Member, MemberSession, Organization, Product
+from polar.models.customer import CustomerType
 from polar.models.member import MemberRole
 from polar.models.member_session import MEMBER_SESSION_TOKEN_PREFIX
 from polar.models.payment_method import SHARED_PAYMENT_TOKEN_TYPE
@@ -114,14 +115,30 @@ async def subscription(
 
 @pytest.mark.anyio
 class TestSharedPaymentTokenProofGrant:
+    @pytest.mark.parametrize(
+        "customer_type", [CustomerType.individual, CustomerType.team]
+    )
     async def test_valid(
         self,
+        customer_type: CustomerType,
         client: AsyncClient,
         sync_session: Session,
+        save_fixture: SaveFixture,
+        customer: Customer,
+        organization: Organization,
         subscription: Subscription,
         owner: Member,
         current_token_mock: MagicMock,
     ) -> None:
+        customer.type = customer_type
+        await save_fixture(customer)
+        await create_member(
+            save_fixture,
+            customer=customer,
+            organization=organization,
+            email="member@example.com",
+        )
+
         response = await client.post("/v1/oauth2/token", data=_data(subscription.id))
 
         assert response.status_code == 200, response.text

@@ -45849,6 +45849,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       /** Benefit */
@@ -45879,6 +45890,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       /** BenefitGrantWebhook */
@@ -45910,6 +45932,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       /** BenefitGrantWebhook */
@@ -45940,6 +45973,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       /** BenefitGrantWebhook */
@@ -45970,6 +46014,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       /** BenefitGrantWebhook */
@@ -46000,6 +46055,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       /** Benefit */
@@ -46030,6 +46096,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Checkout']
@@ -46062,6 +46139,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Checkout']
@@ -46091,6 +46179,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Checkout']
@@ -46125,6 +46224,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Customer']
@@ -46154,6 +46264,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Customer']
@@ -46184,6 +46305,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['CustomerSeat']
@@ -46213,6 +46345,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['CustomerSeat']
@@ -46242,6 +46385,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['CustomerSeat']
@@ -46277,6 +46431,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['CustomerState']
@@ -46310,6 +46475,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Customer']
@@ -46380,6 +46556,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       /** Discount */
@@ -46410,6 +46597,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       /** Discount */
@@ -46440,6 +46638,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       /** Discount */
@@ -46470,6 +46679,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Dispute']
@@ -46499,6 +46719,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Dispute']
@@ -46805,6 +47036,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Member']
@@ -46837,6 +47079,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Member']
@@ -46869,6 +47122,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Member']
@@ -46908,6 +47172,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Order']
@@ -46939,6 +47214,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Order']
@@ -46968,6 +47254,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Order']
@@ -47002,6 +47299,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Order']
@@ -47031,6 +47339,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Organization']
@@ -47060,6 +47379,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Product']
@@ -47089,6 +47419,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Product']
@@ -47118,6 +47459,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Refund']
@@ -47147,6 +47499,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Refund']
@@ -47177,6 +47540,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -47207,6 +47581,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -47238,6 +47623,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -47275,6 +47671,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -47308,6 +47715,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -47354,6 +47772,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -47386,6 +47815,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -47417,6 +47857,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -47449,6 +47900,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -47482,6 +47944,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -47515,6 +47988,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']

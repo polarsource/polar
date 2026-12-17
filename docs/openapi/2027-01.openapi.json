@@ -82757,6 +82757,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -82770,6 +82788,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -82800,6 +82820,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -82813,6 +82851,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -82843,6 +82883,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -82856,6 +82914,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -82886,6 +82946,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -82899,6 +82977,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -82929,6 +83009,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -82942,6 +83040,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -82972,6 +83072,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -82985,6 +83103,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83015,6 +83135,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83027,6 +83165,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83057,6 +83197,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83069,6 +83227,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83099,6 +83259,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83111,6 +83289,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83141,6 +83321,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83153,6 +83351,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83183,6 +83383,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83195,6 +83413,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83225,6 +83445,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83237,6 +83475,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83267,6 +83507,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83279,6 +83537,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83309,6 +83569,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83321,6 +83599,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83351,6 +83631,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83363,6 +83661,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83393,6 +83693,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83405,6 +83723,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83515,6 +83835,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83528,6 +83866,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83558,6 +83898,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83571,6 +83929,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83601,6 +83961,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83614,6 +83992,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83644,6 +84024,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83656,6 +84054,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83686,6 +84086,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83698,6 +84116,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84167,6 +84587,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84179,6 +84617,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84209,6 +84649,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84221,6 +84679,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84251,6 +84711,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84263,6 +84741,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84293,6 +84773,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84305,6 +84803,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84335,6 +84835,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84347,6 +84865,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84377,6 +84897,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84389,6 +84927,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84419,6 +84959,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84431,6 +84989,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84461,6 +85021,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84473,6 +85051,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84503,6 +85083,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84515,6 +85113,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84545,6 +85145,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84557,6 +85175,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84587,6 +85207,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84599,6 +85237,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84629,6 +85269,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84641,6 +85299,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84671,6 +85331,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84683,6 +85361,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84713,6 +85393,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84725,6 +85423,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84755,6 +85455,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84767,6 +85485,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84797,6 +85517,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84809,6 +85547,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84839,6 +85579,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84867,6 +85625,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data",
           "provider",
@@ -84899,6 +85659,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84911,6 +85689,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84941,6 +85721,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84953,6 +85751,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84983,6 +85783,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84995,6 +85813,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -85025,6 +85845,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -85037,6 +85875,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -85067,6 +85907,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -85079,6 +85937,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -85109,6 +85969,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -85121,6 +85999,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],

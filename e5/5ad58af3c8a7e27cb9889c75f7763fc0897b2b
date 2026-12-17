@@ -1,0 +1,21 @@
+server/tests/e2e/infra/task_drain.py
+  s_a6296d1576dc8e::t_0f3db47ec72503 15,80-88,295
+server/tests/e2e/lifecycle/test_catalog_migration.py
+  s_a6296d1576dc8e::t_8dcc97a6afe8a5 354-355,357
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e55ad58af3c8a7e27cb9889c75f7763fc0897b2b",
+  "prompts": {},
+  "sessions": {
+    "s_a6296d1576dc8e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f8a0fe8c-ca68-47b8-8811-e79a233648c0",
+        "model": "unknown"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

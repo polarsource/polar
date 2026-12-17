@@ -125,6 +125,12 @@ const run = async (
 process.env['TZ'] = 'Europe/Stockholm'
 
 describe('polar config migrations', () => {
+  const rows = (output: string) =>
+    output
+      .split('\n')
+      .filter((line) => line.startsWith('  │  '))
+      .map((line) => line.slice(5, -1).trimEnd())
+
   test('lists the latest migrations with their progress', async () => {
     const { output, limits } = await run(
       [],
@@ -134,47 +140,57 @@ describe('polar config migrations', () => {
         completed,
       ],
     )
-    expect(output).toContain(
-      [
-        '  MIGRATIONS',
-        '                    To              Status      Switched   Credits      Scope',
-        '  2026-12-16 11:30  Summer pricing  scheduling  80 so far  —            all',
-        '  2026-12-07 14:02  Untitled        at renewal  40 / 120   2 customers  all',
-        '  2026-12-05 09:10  Untitled        done        1 / 1      —            1 customer',
-      ].join('\n'),
-    )
+    expect(output).toContain('02 / Migrations')
+    expect(rows(output).slice(2)).toEqual([
+      '●  2026-12-16  Summer pricing  80 so far',
+      "◐  2026-12-07  Untitled        40 of 120 switched  2 customers' credits",
+      '✔  2026-12-05  Untitled        1 of 1 switched     1 customer only',
+    ])
     expect(limits).toEqual([10])
   })
 
   test('says when a migration stopped making progress', async () => {
     const { output } = await run([], [scheduling])
-    expect(output).toMatch(/Summer pricing {2}stalled {2}80 so far/)
+    expect(rows(output)).toContain(
+      '▲  2026-12-16  Summer pricing  80 so far  stalled',
+    )
   })
 
-  test('shows a dash when a migration switched nothing', async () => {
+  test('says when a migration moved nothing', async () => {
     const { output } = await run(
       [],
-      [{ ...completed, switched_subscriptions_count: 0, customer_ids: null }],
-    )
-    expect(output).toMatch(/Untitled {2}done {4}— {9}— {8}all/)
-  })
-
-  test('counts what is still on older versions', async () => {
-    const { output } = await run([], [completed], { outdated })
-    expect(output).toContain(
       [
-        '  OUTDATED',
-        '  Subscriptions  7 on older versions',
-        '  Credits        2 customers',
-      ].join('\n'),
+        { ...completed, switched_subscriptions_count: 0, customer_ids: null },
+        {
+          ...completed,
+          switched_subscriptions_count: 0,
+          customers_count: 3,
+          customer_ids: null,
+        },
+      ],
+    )
+    expect(rows(output).slice(2)).toEqual([
+      '✔  2026-12-05  Untitled  Nothing moved',
+      "✔  2026-12-05  Untitled  No subscriptions  3 customers' credits",
+    ])
+  })
+
+  test('counts what is still on older versions and points to migrate', async () => {
+    const { output } = await run([], [completed], { outdated })
+    expect(rows(output)).toContain(
+      'Outdated      7 subscriptions, credits of 2 customers',
+    )
+    expect(output).toContain(
+      'Run polar config migrate to move 7 subscriptions on older versions.',
     )
   })
 
-  test('hides the older versions when nothing is left', async () => {
+  test('leaves out the outdated row when nothing is left', async () => {
     const { output } = await run([], [completed], {
       outdated: { ...outdated, subscriptions_count: 0, customers_count: 0 },
     })
-    expect(output).not.toContain('OUTDATED')
+    expect(output).not.toContain('Outdated')
+    expect(output).not.toContain('03 / Next')
   })
 
   test('passes the limit', async () => {
@@ -184,8 +200,8 @@ describe('polar config migrations', () => {
 
   test('says when there are no migrations yet', async () => {
     const { output } = await run([], [], { outdated })
-    expect(output).toContain('OUTDATED')
-    expect(output).toContain('No migrations for Acme (sandbox) yet')
+    expect(output).toContain('Outdated')
+    expect(output).toContain('No migrations yet')
   })
 
   test('prints the migrations as JSON', async () => {

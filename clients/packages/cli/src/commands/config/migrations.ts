@@ -10,9 +10,10 @@ import {
 import { BillingConfig } from '@/services/billing-config/service'
 import { Organizations } from '@/services/organizations'
 import { plural } from '@/utils/billing-config/problems'
-import { target } from '@/utils/billing-config/review'
+import { migrateHint } from '@/utils/billing-config/review'
 import { output } from '@/utils/command'
 import { org } from '@/utils/flags'
+import { section } from '@/utils/sections'
 import * as ui from '@/utils/ui'
 
 const limit = Flag.Int('limit').pipe(
@@ -46,71 +47,84 @@ const table = (rows: ReadonlyArray<ReadonlyArray<Cell>>) => {
     .join('\n')
 }
 
-// sv-SE formats local time as YYYY-MM-DD HH:MM:SS
+// sv-SE formats local dates as YYYY-MM-DD
 const started = (migration: Migration) =>
-  cell(new Date(migration.created_at).toLocaleString('sv-SE').slice(0, 16))
+  cell(new Date(migration.created_at).toLocaleDateString('sv-SE'))
 
 const STALLED_AFTER_MS = 10 * 60 * 1000
+const VERSION_WIDTH = 24
+
+const stalled = (migration: Migration) =>
+  migration.status === 'running' &&
+  Date.now() - Date.parse(migration.modified_at ?? migration.created_at) >
+    STALLED_AFTER_MS
+
+const switchedTotal = (migration: Migration) =>
+  migration.switched_subscriptions_count + migration.pending_subscriptions_count
+
+// Follows the subscription switches, not the job that scheduled them
+const glyph = (migration: Migration) => {
+  if (stalled(migration)) return cell('▲', ui.yellow)
+  if (migration.status === 'running') return cell('●', ui.yellow)
+  if (migration.pending_subscriptions_count > 0) return cell('◐', ui.dim)
+  return cell('✔', ui.green)
+}
 
 const version = (
   migration: Migration,
   catalogs: ReadonlyArray<CatalogVersion>,
 ) =>
   cell(
-    catalogs.find(({ id }) => id === migration.catalog_id)?.name ?? 'Untitled',
+    ui.truncate(
+      catalogs.find(({ id }) => id === migration.catalog_id)?.name ??
+        'Untitled',
+      VERSION_WIDTH,
+    ),
   )
 
-const stalled = (migration: Migration) =>
-  Date.now() - Date.parse(migration.modified_at ?? migration.created_at) >
-  STALLED_AFTER_MS
-
-// Follows the subscription switches, not the job that scheduled them
-const status = (migration: Migration) => {
-  if (migration.status === 'running') {
-    return stalled(migration) ? cell('stalled', ui.red) : cell('scheduling')
-  }
-  if (migration.pending_subscriptions_count > 0) return cell('at renewal')
-  return cell('done', ui.green)
-}
-
-const switched = (migration: Migration) => {
+const progress = (migration: Migration) => {
   if (migration.status === 'running') {
     return cell(`${migration.subscriptions_count} so far`)
   }
-  const total =
-    migration.switched_subscriptions_count +
-    migration.pending_subscriptions_count
-  return total > 0
-    ? cell(`${migration.switched_subscriptions_count} / ${total}`)
-    : cell('—', ui.dim)
+  const total = switchedTotal(migration)
+  if (total > 0) {
+    return cell(
+      `${migration.switched_subscriptions_count} of ${total} switched`,
+    )
+  }
+  return migration.customers_count > 0
+    ? cell('No subscriptions', ui.dim)
+    : cell('Nothing moved', ui.dim)
 }
 
-const credits = (migration: Migration) =>
-  migration.customers_count > 0
-    ? cell(plural(migration.customers_count, 'customer'))
-    : cell('—', ui.dim)
+const detail = (migration: Migration) =>
+  cell(
+    [
+      ...(stalled(migration) ? ['stalled'] : []),
+      ...(migration.customers_count > 0
+        ? [
+            `${plural(migration.customers_count, "customer's", "customers'")} credits`,
+          ]
+        : []),
+      ...(migration.customer_ids
+        ? [`${plural(migration.customer_ids.length, 'customer')} only`]
+        : []),
+    ].join(', '),
+    ui.dim,
+  )
 
-const scope = (migration: Migration) =>
-  migration.customer_ids
-    ? cell(plural(migration.customer_ids.length, 'customer'))
-    : cell('all')
-
-const outdatedRows = (outdated: MigrationPreview | null) => {
-  if (outdated === null) return []
-  const rows: Array<readonly [string, string]> = []
-  if (outdated.subscriptions_count > 0) {
-    rows.push([
-      'Subscriptions',
-      `${outdated.subscriptions_count} on older versions`,
-    ])
-  }
-  if (outdated.customers_count > 0) {
-    rows.push(['Credits', plural(outdated.customers_count, 'customer')])
-  }
-  return rows
+const outdatedValue = (outdated: MigrationPreview | null) => {
+  if (outdated === null) return null
+  const parts = [
+    ...(outdated.subscriptions_count > 0
+      ? [plural(outdated.subscriptions_count, 'subscription')]
+      : []),
+    ...(outdated.customers_count > 0
+      ? [`credits of ${plural(outdated.customers_count, 'customer')}`]
+      : []),
+  ]
+  return parts.length > 0 ? parts.join(', ') : null
 }
-
-const title = (text: string) => `${ui.INDENT}${ui.dim(text.toUpperCase())}`
 
 const render = ({
   organization,
@@ -123,30 +137,31 @@ const render = ({
   readonly outdated: MigrationPreview | null
   readonly catalogs: ReadonlyArray<CatalogVersion>
 }) => {
-  const rows = outdatedRows(outdated)
+  const stillOutdated = outdatedValue(outdated)
   return [
-    ...(rows.length > 0
-      ? [ui.blank, title('Outdated'), ui.keyValue(rows)]
-      : []),
-    ui.blank,
-    ...(migrations.length === 0
-      ? [ui.step(`No migrations for ${target(organization)} yet`)]
-      : [
-          title('Migrations'),
-          table([
-            ['', 'To', 'Status', 'Switched', 'Credits', 'Scope'].map((text) =>
-              cell(text, ui.dim),
-            ),
-            ...migrations.map((migration) => [
+    ...section(
+      'Summary',
+      ui.keyValue([
+        ['Organization', organization.name],
+        ['Environment', organization.environment],
+        ...(stillOutdated ? [['Outdated', stillOutdated] as const] : []),
+      ]),
+    ),
+    ...section(
+      'Migrations',
+      migrations.length === 0
+        ? ui.step('No migrations yet')
+        : table(
+            migrations.map((migration) => [
+              glyph(migration),
               started(migration),
               version(migration, catalogs),
-              status(migration),
-              switched(migration),
-              credits(migration),
-              scope(migration),
+              progress(migration),
+              detail(migration),
             ]),
-          ]),
-        ]),
+          ),
+    ),
+    ...migrateHint(outdated),
     ui.blank,
   ]
 }

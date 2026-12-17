@@ -36,6 +36,7 @@ async def webhook_event_user(
     webhook_endpoint_user: WebhookEndpoint,
 ) -> WebhookEvent:
     event = WebhookEvent(
+        organization_id=webhook_endpoint_user.organization_id,
         webhook_endpoint_id=webhook_endpoint_user.id,
         last_http_code=200,
         succeeded=True,
@@ -67,6 +68,7 @@ async def webhook_event_organization(
     webhook_endpoint_organization: WebhookEndpoint,
 ) -> WebhookEvent:
     event = WebhookEvent(
+        organization_id=webhook_endpoint_organization.organization_id,
         webhook_endpoint_id=webhook_endpoint_organization.id,
         last_http_code=200,
         succeeded=True,

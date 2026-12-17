@@ -335,6 +335,7 @@ async def test_webhook_send(
 
     event = events[0]
     assert event.webhook_endpoint == endpoint
+    assert event.organization_id == organization.id
 
     enqueue_job_mock.assert_called_once_with(
         "webhook_event.send", webhook_event_id=event.id
@@ -506,6 +507,7 @@ async def test_webhook_delivery_success(
     await save_fixture(endpoint)
 
     event = WebhookEvent(
+        organization_id=endpoint.organization_id,
         webhook_endpoint_id=endpoint.id,
         type=WebhookEventType.customer_created,
         api_version=CURRENT_API_VERSION,
@@ -544,6 +546,7 @@ async def test_webhook_delivery_500(
     await save_fixture(endpoint)
 
     event = WebhookEvent(
+        organization_id=endpoint.organization_id,
         webhook_endpoint_id=endpoint.id,
         type=WebhookEventType.customer_created,
         api_version=CURRENT_API_VERSION,
@@ -601,6 +604,7 @@ async def test_webhook_delivery_http_error(
     await save_fixture(endpoint)
 
     event = WebhookEvent(
+        organization_id=endpoint.organization_id,
         webhook_endpoint_id=endpoint.id,
         type=WebhookEventType.customer_created,
         api_version=CURRENT_API_VERSION,
@@ -654,6 +658,7 @@ async def test_webhook_standard_webhooks_compatible(
     await save_fixture(endpoint)
 
     event = WebhookEvent(
+        organization_id=endpoint.organization_id,
         webhook_endpoint_id=endpoint.id,
         type=WebhookEventType.customer_created,
         api_version=CURRENT_API_VERSION,
@@ -691,6 +696,7 @@ async def test_webhook_legacy_signature_when_secret_generated_before_cutoff(
     await save_fixture(endpoint)
 
     event = WebhookEvent(
+        organization_id=endpoint.organization_id,
         webhook_endpoint_id=endpoint.id,
         type=WebhookEventType.customer_created,
         api_version=CURRENT_API_VERSION,
@@ -728,6 +734,7 @@ async def test_webhook_spec_signature_when_secret_generated_at_cutoff(
     await save_fixture(endpoint)
 
     event = WebhookEvent(
+        organization_id=endpoint.organization_id,
         webhook_endpoint_id=endpoint.id,
         type=WebhookEventType.customer_created,
         api_version=CURRENT_API_VERSION,

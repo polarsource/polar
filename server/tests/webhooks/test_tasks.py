@@ -55,6 +55,7 @@ class TestWebhookEventSend:
 
         # Create an event for the disabled endpoint
         event = WebhookEvent(
+            organization_id=webhook_endpoint_organization.organization_id,
             webhook_endpoint_id=webhook_endpoint_organization.id,
             type=WebhookEventType.customer_created,
             api_version=CURRENT_API_VERSION,
@@ -119,6 +120,7 @@ class TestWebhookEventSend:
             return_value=httpx2.Response(410)
         )
         event = WebhookEvent(
+            organization_id=webhook_endpoint_mcp.organization_id,
             webhook_endpoint=webhook_endpoint_mcp,
             type=WebhookEventType.subscription_created,
             api_version=CURRENT_API_VERSION,
@@ -146,6 +148,7 @@ class TestWebhookEventSend:
             return_value=httpx2.Response(413)
         )
         event = WebhookEvent(
+            organization_id=webhook_endpoint_mcp.organization_id,
             webhook_endpoint=webhook_endpoint_mcp,
             type=WebhookEventType.subscription_created,
             api_version=CURRENT_API_VERSION,
@@ -172,6 +175,7 @@ class TestWebhookEventSend:
         save_fixture: SaveFixture,
     ) -> None:
         event = WebhookEvent(
+            organization_id=webhook_endpoint_organization.organization_id,
             webhook_endpoint=webhook_endpoint_organization,
             type=WebhookEventType.customer_created,
             api_version=CURRENT_API_VERSION,
@@ -197,6 +201,7 @@ class TestWebhookEventSend:
         enqueue_job_mock: MagicMock,
     ) -> None:
         event = WebhookEvent(
+            organization_id=webhook_endpoint_organization.organization_id,
             webhook_endpoint=webhook_endpoint_organization,
             type=WebhookEventType.customer_created,
             api_version=CURRENT_API_VERSION,
@@ -238,6 +243,7 @@ class TestWebhookEventSend:
         enqueue_job_mock: MagicMock,
     ) -> None:
         event = WebhookEvent(
+            organization_id=webhook_endpoint_organization.organization_id,
             webhook_endpoint=webhook_endpoint_organization,
             type=WebhookEventType.customer_created,
             api_version=CURRENT_API_VERSION,
@@ -272,6 +278,7 @@ class TestWebhookEventSend:
         webhook_endpoint_organization.enabled = False
         await save_fixture(webhook_endpoint_organization)
         event = WebhookEvent(
+            organization_id=webhook_endpoint_organization.organization_id,
             webhook_endpoint=webhook_endpoint_organization,
             type=WebhookEventType.customer_created,
             api_version=CURRENT_API_VERSION,
@@ -294,6 +301,7 @@ class TestWebhookEventSend:
         save_fixture: SaveFixture,
     ) -> None:
         event = WebhookEvent(
+            organization_id=webhook_endpoint_organization.organization_id,
             webhook_endpoint=webhook_endpoint_organization,
             type=WebhookEventType.customer_created,
             api_version=CURRENT_API_VERSION,
@@ -323,6 +331,7 @@ class TestWebhookEventSend:
         save_fixture: SaveFixture,
     ) -> None:
         event = WebhookEvent(
+            organization_id=webhook_endpoint_organization.organization_id,
             webhook_endpoint=webhook_endpoint_organization,
             type=WebhookEventType.customer_created,
             api_version=CURRENT_API_VERSION,
@@ -350,6 +359,7 @@ class TestWebhookEventSend:
         save_fixture: SaveFixture,
     ) -> None:
         event = WebhookEvent(
+            organization_id=webhook_endpoint_organization.organization_id,
             webhook_endpoint=webhook_endpoint_organization,
             type=WebhookEventType.customer_created,
             api_version=CURRENT_API_VERSION,
@@ -385,6 +395,7 @@ class TestWebhookEventSend:
         save_fixture: SaveFixture,
     ) -> None:
         event = WebhookEvent(
+            organization_id=webhook_endpoint_organization.organization_id,
             webhook_endpoint=webhook_endpoint_organization,
             type=WebhookEventType.customer_created,
             api_version=CURRENT_API_VERSION,
@@ -420,6 +431,7 @@ class TestWebhookEventSend:
         save_fixture: SaveFixture,
     ) -> None:
         event = WebhookEvent(
+            organization_id=webhook_endpoint_organization.organization_id,
             webhook_endpoint=webhook_endpoint_organization,
             type=WebhookEventType.customer_created,
             api_version=CURRENT_API_VERSION,
@@ -452,6 +464,7 @@ class TestOnEventFailed:
         events = []
         for i in range(settings.WEBHOOK_FAILURE_THRESHOLD):
             event = WebhookEvent(
+                organization_id=webhook_endpoint_organization.organization_id,
                 webhook_endpoint_id=webhook_endpoint_organization.id,
                 type=WebhookEventType.customer_created,
                 api_version=CURRENT_API_VERSION,
@@ -478,6 +491,7 @@ class TestOnEventFailed:
         events = []
         for i in range(settings.WEBHOOK_FAILURE_THRESHOLD - 1):
             event = WebhookEvent(
+                organization_id=webhook_endpoint_organization.organization_id,
                 webhook_endpoint_id=webhook_endpoint_organization.id,
                 type=WebhookEventType.customer_created,
                 api_version=CURRENT_API_VERSION,
@@ -504,6 +518,7 @@ class TestOnEventFailed:
         events = []
         for i in range(settings.WEBHOOK_FAILURE_THRESHOLD - 2):
             event = WebhookEvent(
+                organization_id=webhook_endpoint_organization.organization_id,
                 webhook_endpoint_id=webhook_endpoint_organization.id,
                 type=WebhookEventType.customer_created,
                 api_version=CURRENT_API_VERSION,
@@ -515,6 +530,7 @@ class TestOnEventFailed:
 
         # Add a successful event in the middle
         success_event = WebhookEvent(
+            organization_id=webhook_endpoint_organization.organization_id,
             webhook_endpoint_id=webhook_endpoint_organization.id,
             type=WebhookEventType.customer_created,
             api_version=CURRENT_API_VERSION,
@@ -526,6 +542,7 @@ class TestOnEventFailed:
         # Add more failed events
         for i in range(2):
             event = WebhookEvent(
+                organization_id=webhook_endpoint_organization.organization_id,
                 webhook_endpoint_id=webhook_endpoint_organization.id,
                 type=WebhookEventType.customer_created,
                 api_version=CURRENT_API_VERSION,
@@ -554,6 +571,7 @@ class TestOnEventFailed:
 
         # Create a failed event
         event = WebhookEvent(
+            organization_id=webhook_endpoint_organization.organization_id,
             webhook_endpoint_id=webhook_endpoint_organization.id,
             type=WebhookEventType.customer_created,
             api_version=CURRENT_API_VERSION,
@@ -579,6 +597,7 @@ class TestOnEventFailed:
         events = []
         for i in range(settings.WEBHOOK_FAILURE_THRESHOLD):
             event = WebhookEvent(
+                organization_id=webhook_endpoint_organization.organization_id,
                 webhook_endpoint_id=webhook_endpoint_organization.id,
                 type=WebhookEventType.customer_created,
                 api_version=CURRENT_API_VERSION,
@@ -591,6 +610,7 @@ class TestOnEventFailed:
         # Add some pending events (succeeded=None) - these should be ignored
         for i in range(5):
             pending_event = WebhookEvent(
+                organization_id=webhook_endpoint_organization.organization_id,
                 webhook_endpoint_id=webhook_endpoint_organization.id,
                 type=WebhookEventType.customer_created,
                 api_version=CURRENT_API_VERSION,
@@ -616,6 +636,7 @@ class TestOnEventFailed:
         events = []
         for i in range(settings.WEBHOOK_FAILURE_THRESHOLD):
             event = WebhookEvent(
+                organization_id=webhook_endpoint_organization.organization_id,
                 webhook_endpoint_id=webhook_endpoint_organization.id,
                 type=WebhookEventType.customer_created,
                 api_version=CURRENT_API_VERSION,
@@ -629,6 +650,7 @@ class TestOnEventFailed:
         pending_events = []
         for i in range(3):
             pending_event = WebhookEvent(
+                organization_id=webhook_endpoint_organization.organization_id,
                 webhook_endpoint_id=webhook_endpoint_organization.id,
                 type=WebhookEventType.customer_created,
                 api_version=CURRENT_API_VERSION,
@@ -664,6 +686,7 @@ class TestOnEventFailed:
         )
         for _ in range(settings.WEBHOOK_FAILURE_THRESHOLD):
             event = WebhookEvent(
+                organization_id=webhook_endpoint_mcp.organization_id,
                 webhook_endpoint=webhook_endpoint_mcp,
                 type=WebhookEventType.subscription_created,
                 api_version=CURRENT_API_VERSION,

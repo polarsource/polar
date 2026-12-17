@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { expect, test, vi } from 'vitest'
 import { DEFAULT_METERS } from './meters'
+import { store } from './store'
 
 vi.mock('@polar-sh/sdk/auth/polar-cli', () => ({
   polarCLI: () => () => 'cli.assertion.test',
@@ -28,7 +29,6 @@ test('one platform exchange serves isolated organization workspaces', async ({
   const organizations = [
     { id: ids[0], external_id: 'hp_northstar' },
     { id: ids[1], external_id: ids[0] },
-    { id: randomUUID(), external_id: null },
   ]
   const lookups: string[] = []
   let meterLookups = 0
@@ -52,9 +52,7 @@ test('one platform exchange serves isolated organization workspaces', async ({
       const key = pathname.slice('/v1/organizations/'.length)
       lookups.push(key)
       const organization = organizations.find(
-        (o) =>
-          o.id === key ||
-          (o.external_id && 'external/' + o.external_id === key),
+        (o) => 'external/' + o.external_id === key,
       )
       return organization
         ? Response.json(organization)
@@ -106,9 +104,15 @@ test('one platform exchange serves isolated organization workspaces', async ({
     await org.ingest('backfill', 'same-customer', events)
     expect(batches.splice(0)).toEqual([{ org: header, size: 101 }])
   }
-  const secondTab = await workspace(ids[0])
-  expect(lookups.at(-1)).toBe(ids[0])
-  expect(secondTab.organization.key).toBe(a.organization.key)
+  const api = 'https://sandbox-api.polar.sh'
+  expect(
+    (await store(api, 'halfpipe', 'hp_northstar').load()).apiLog,
+  ).toHaveLength(3)
+  expect(
+    (await store(api, 'another', 'hp_northstar').load()).apiLog,
+  ).toHaveLength(0)
+  const secondTab = await workspace(a.organization.key)
+  expect(lookups.at(-1)).toBe('external/hp_northstar')
   expect((await secondTab.load()).apiLog).toHaveLength(3)
   const event = { meter, timestamp: new Date() }
   await Promise.all([
@@ -144,11 +148,8 @@ test('one platform exchange serves isolated organization workspaces', async ({
   expect(apiLog[0].curl).toContain('Polar-Organization: external/' + ids[0])
   expect(apiLog[0].curl).not.toContain('platform-token')
 
-  const legacy = await workspace(organizations[2].id)
-  expect(legacy.organization.key).toBe(organizations[2].id)
-  await legacy.ingest('live', customer, [event])
-  expect(batches.at(-1)).toEqual({ org: organizations[2].id, size: 1 })
   await expect(workspace('external-missing')).rejects.toThrow('404')
+  await expect(workspace(ids[0])).rejects.toThrow('404')
   await expect(workspace('external-../escape')).rejects.toThrow('404')
   expect(lookups.at(-1)).toBe('external/missing')
 })

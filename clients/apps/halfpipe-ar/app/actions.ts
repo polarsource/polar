@@ -41,7 +41,9 @@ export async function createOrganization(formData: FormData) {
     external_id: `hp_${slug(name)}_${randomBytes(6).toString('hex')}`,
   }
   const organization = await polarRequest(() => api.create(body))
-  redirect(`/${organizationKey(organization)}`)
+  const key = organizationKey(organization.external_id)
+  if (!key) throw new Error('Missing external organization ID')
+  redirect(`/${key}`)
 }
 
 export async function createSchedule(

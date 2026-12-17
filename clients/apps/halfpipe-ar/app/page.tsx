@@ -11,12 +11,17 @@ export const dynamic = 'force-dynamic'
 export default async function Page() {
   const api = platform?.organizations
   const organizations = api
-    ? await polarRequest(() =>
-        Array.fromAsync(api.iterList({ limit: 100 })),
-      ).catch((error) => {
-        console.error('Could not list platform organizations', error)
-        return null
-      })
+    ? await polarRequest(() => Array.fromAsync(api.iterList({ limit: 100 })))
+        .then((items) =>
+          items.flatMap(({ name, external_id }) => {
+            const key = organizationKey(external_id)
+            return key ? [{ key, name, external_id }] : []
+          }),
+        )
+        .catch((error) => {
+          console.error('Could not list platform organizations', error)
+          return null
+        })
     : null
 
   return (
@@ -40,19 +45,13 @@ export default async function Page() {
                 Create your first organization to start billing.
               </Text>
             )}
-            {organizations.map((organization) => (
-              <Link
-                key={organization.id}
-                href={`/${organizationKey(organization)}`}
-                className="subnav-item"
-              >
+            {organizations.map(({ key, name, external_id }) => (
+              <Link key={key} href={`/${key}`} className="subnav-item">
                 <Text as="span" weight="medium">
-                  {organization.name ??
-                    organization.external_id ??
-                    organization.id}
+                  {name ?? external_id}
                 </Text>
                 <Text as="span" variant="caption" color="muted">
-                  {organization.external_id ?? organization.id}
+                  {external_id}
                 </Text>
               </Link>
             ))}

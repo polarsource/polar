@@ -59,10 +59,7 @@ Halfpipe links to merchants by `/external-<external-id>`. It verifies access wit
 `Polar-Organization: external/<external-id>`. The cURL examples use
 `$POLAR_ACCESS_TOKEN` as a placeholder for a temporary platform token.
 
-Existing Polar UUID links still work. Halfpipe also uses UUID links when an
-organization has no external ID or it cannot be used as a single URL segment.
-Both routes share the same SDK client, queue and local file.
-
-**Reset this organization** clears only its local state in
-`.data/<organization-id>.json`. Polar keeps its customers, meters and events.
-The previous single-organization file `.data/halfpipe.json` stays untouched.
+The picker only lists organizations with an external ID safe for use in URLs.
+Halfpipe stores local data in `.data/` under a hash of the API URL, platform ID
+and external organization ID. **Reset this organization** clears only that
+organization's local state. Polar keeps its customers, meters and events.

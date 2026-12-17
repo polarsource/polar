@@ -1,3 +1,4 @@
+import { hash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { DEFAULT_METERS, type Meter } from './meters'
@@ -65,8 +66,9 @@ const empty = (): State => ({
 // Parallel Polar calls each append to the log.
 let queue: Promise<unknown> = Promise.resolve()
 
-export function store(organizationId: string) {
-  const file = path.join(process.cwd(), '.data', organizationId + '.json')
+export function store(baseUrl: string, platformId: string, externalId: string) {
+  const key = hash('sha256', JSON.stringify([baseUrl, platformId, externalId]))
+  const file = path.join(process.cwd(), '.data', key + '.json')
   const load = async (): Promise<State> => {
     try {
       return { ...empty(), ...JSON.parse(await readFile(file, 'utf8')) }

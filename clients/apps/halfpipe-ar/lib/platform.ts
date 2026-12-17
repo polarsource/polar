@@ -1,10 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import {
-  createPolar,
-  errors,
-  type models,
-  type Polar,
-} from '@polar-sh/sdk/2027-01'
+import { createPolar, errors, type Polar } from '@polar-sh/sdk/2027-01'
 import { workloadIdentity } from '@polar-sh/sdk/auth'
 import { polarCLI } from '@polar-sh/sdk/auth/polar-cli'
 import { MeteringDeliveryError, type EventInput } from '@polar-sh/sdk/metering'
@@ -42,38 +37,31 @@ type Request = {
 }
 
 const externalPrefix = 'external-'
-const isRouteSafe = (id: string) =>
-  id !== '.' && id !== '..' && /^[a-zA-Z0-9._~:@-]+$/.test(id)
 
-export function organizationKey({ id, external_id }: models.Organization) {
-  return external_id && isRouteSafe(external_id)
-    ? `${externalPrefix}${external_id}`
-    : id
+export function organizationKey(externalId: string | null) {
+  if (
+    !externalId ||
+    externalId === '.' ||
+    externalId === '..' ||
+    !/^[a-zA-Z0-9._~:@-]+$/.test(externalId)
+  ) {
+    return null
+  }
+  return externalPrefix + externalId
 }
 
 export async function connect(key: string) {
-  if (!accessToken || !platform) redirect('/')
+  if (!platformId || !accessToken || !platform) redirect('/')
   if (typeof key !== 'string') notFound()
-  const organization = await polarRequest(() => {
-    if (key.startsWith(externalPrefix)) {
-      const externalId = key.slice(externalPrefix.length)
-      if (!isRouteSafe(externalId)) notFound()
-      return platform.organizations.getExternal(externalId)
-    }
-    if (!/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(key)) notFound()
-    return platform.organizations.get(key)
-  }).catch((error) => {
+  const organizationExternalId = key.slice(externalPrefix.length)
+  if (organizationKey(organizationExternalId) !== key) notFound()
+  const organization = await polarRequest(() =>
+    platform.organizations.getExternal(organizationExternalId),
+  ).catch((error) => {
     if (error instanceof errors.ResourceNotFound) notFound()
     throw error
   })
-  const organizationId = organization.id
-  const organizationExternalId = organization.external_id
-  const useExternal =
-    organizationExternalId && isRouteSafe(organizationExternalId)
-  const header = useExternal
-    ? `external/${organizationExternalId}`
-    : organizationId
-  const local = store(organizationId)
+  const local = store(baseUrl, platformId, organizationExternalId)
 
   const curl = (method: string, path: string, { query, body }: Request) => {
     const params = new URLSearchParams(
@@ -85,7 +73,7 @@ export async function connect(key: string) {
       `curl -X ${method} "${baseUrl}${path}${params ? `?${params}` : ''}"`,
       `  -H "Authorization: Bearer $POLAR_ACCESS_TOKEN"`,
       `  -H "Polar-Version: 2027-01"`,
-      `  -H "Polar-Organization: ${header}"`,
+      `  -H "Polar-Organization: external/${organizationExternalId}"`,
       ...(body === undefined
         ? []
         : [
@@ -131,16 +119,16 @@ export async function connect(key: string) {
     return record('POST', '/v1/events/ingest', detail, { body: { events } }, ok)
   }
 
-  let client = clients.get(organizationId)
+  let client = clients.get(organizationExternalId)
   if (!client) {
     const sdk = createPolar({
       baseUrl,
       accessToken,
-      ...(useExternal ? { organizationExternalId } : { organizationId }),
+      organizationExternalId,
       onEventAck: (events) => recordEvents(events, true),
     })
     client = { sdk, meterIds: new Map(), previews: new Map() }
-    clients.set(organizationId, client)
+    clients.set(organizationExternalId, client)
   }
 
   const { sdk, previews } = client
@@ -203,8 +191,8 @@ export async function connect(key: string) {
 
   return {
     organization: {
-      key: organizationKey(organization),
-      name: organization.name ?? organization.external_id ?? organization.id,
+      key,
+      name: organization.name ?? organizationExternalId,
     },
     ...client,
     ingest,

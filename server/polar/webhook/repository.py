@@ -16,6 +16,7 @@ from polar.kit.repository import (
 )
 from polar.kit.utils import utc_now
 from polar.models import (
+    Organization,
     WebhookDelivery,
     WebhookEndpoint,
     WebhookEvent,
@@ -273,6 +274,20 @@ class WebhookEndpointRepository(
                 WebhookEndpoint.expires_at > utc_now(),
             ),
         )
+
+    async def get_event_targets(
+        self, organization: Organization, event: WebhookEventType
+    ) -> Sequence[WebhookEndpoint]:
+        statement = self.get_base_statement().where(
+            WebhookEndpoint.organization_id == organization.id,
+            WebhookEndpoint.enabled,
+            or_(
+                WebhookEndpoint.expires_at.is_(None),
+                WebhookEndpoint.expires_at > utc_now(),
+            ),
+            WebhookEndpoint.events.contains([event]),
+        )
+        return await self.get_all(statement)
 
     async def get_mcp_subscription(
         self, organization_id: UUID, url: str, event: WebhookEventType

@@ -66,7 +66,6 @@ from polar.kit.address import STATE_REQUIRED_COUNTRIES, AddressInput
 from polar.kit.crypto import generate_token
 from polar.kit.db.locking import is_lock_not_available_error
 from polar.kit.email import EmailNotValidError, validate_email_syntax
-from polar.kit.operator import attrgetter
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
 from polar.kit.utils import generate_uuid, utc_now
@@ -95,7 +94,6 @@ from polar.models.checkout import (
 from polar.models.checkout_product import CheckoutProduct
 from polar.models.customer import CustomerType
 from polar.models.order import OrderBillingReasonInternal
-from polar.models.organization import OrganizationStatus
 from polar.models.product_price import ProductPriceSource
 from polar.models.webhook_endpoint import WebhookEventType
 from polar.observability.checkout_metrics import (
@@ -133,13 +131,18 @@ from polar.subscription.repository import SubscriptionRepository
 from polar.subscription.service import subscription as subscription_service
 from polar.tax.calculation import TaxCode
 from polar.tax.calculation import tax_calculation as tax_calculation_service
-from polar.tax.calculation.base import InvalidTaxIDError, TaxCalculationLogicalError
+from polar.tax.calculation.base import TaxCalculationLogicalError
 from polar.tax.tax_id import InvalidTaxID, TaxID, validate_tax_id
 from polar.trial_redemption.service import trial_redemption as trial_redemption_service
 from polar.webhook.service import webhook as webhook_service
 from polar.worker import enqueue_job
 
 from . import ip_geolocation
+from .confirm_validation import (
+    is_ready_for_payment,
+    tax_calculation_error,
+    validate_confirm,
+)
 from .eventstream import CheckoutEvent, publish_checkout_event
 from .payment_methods import get_payment_method_country
 from .payment_plan import (
@@ -1148,7 +1151,7 @@ class CheckoutService:
         checkout: Checkout,
         checkout_confirm: CheckoutConfirm,
     ) -> Checkout:
-        errors: list[ValidationError] = []
+        tax_errors: list[ValidationError] = []
         try:
             checkout = await self._update_checkout_tax(session, checkout)
         except TaxCalculationLogicalError as e:
@@ -1163,42 +1166,12 @@ class CheckoutService:
                 billing_country=billing_address.country if billing_address else None,
                 billing_state=billing_address.state if billing_address else None,
             )
-            errors.append(
-                {
-                    "type": "value_error",
-                    "loc": (
-                        "body",
-                        "customer_tax_id"
-                        if isinstance(e, InvalidTaxIDError)
-                        else "customer_billing_address",
-                    ),
-                    "msg": e.message,  # pyright: ignore
-                    "input": None,
-                }
-            )
+            tax_errors.append(tax_calculation_error(e))
 
         self._reset_payment_form_fields_if_needed(checkout)
 
-        # Case where the price was archived after the checkout was created
-        if has_product_checkout(checkout) and checkout.product_price.is_archived:
-            errors.append(
-                {
-                    "type": "value_error",
-                    "loc": ("body", "product_price_id"),
-                    "msg": "Price is archived.",
-                    "input": checkout.product_price_id,
-                }
-            )
-
-        if checkout.organization.status == OrganizationStatus.DENIED:
+        if not is_ready_for_payment(checkout):
             raise PaymentNotReady()
-
-        if not checkout.organization.can_accept_payments:
-            if checkout.is_payment_required:
-                raise PaymentNotReady()
-
-            if checkout.has_future_charges:
-                raise PaymentNotReady()
 
         billing_address = checkout.customer_billing_address
         matching_countries = (
@@ -1276,48 +1249,8 @@ class CheckoutService:
                     checkout.customer_name = wallet_name
                     session.add(checkout)
 
-        required_fields = self._get_required_confirm_fields(checkout)
-        for required_field in required_fields:
-            if attrgetter(checkout, required_field) is None and attrgetter(
-                checkout_confirm, required_field
-            ) in (None, MISSING):
-                errors.append(
-                    {
-                        "type": "missing",
-                        "loc": ("body", *required_field),
-                        "msg": "Field is required.",
-                        "input": None,
-                    }
-                )
-
-        if checkout.is_billing_address_required and (
-            checkout.customer_billing_address is None
-            or not checkout.customer_billing_address.has_address()
-        ):
-            errors.append(
-                {
-                    "type": "value_error",
-                    "loc": ("body", "customer_billing_address"),
-                    "msg": "Full billing address is required.",
-                    "input": checkout.customer_billing_address,
-                }
-            )
-
-        if (
-            checkout.is_payment_form_required
-            and isinstance(checkout_confirm, CheckoutConfirmStripe)
-            and checkout_confirm.confirmation_token_id is MISSING
-        ):
-            errors.append(
-                {
-                    "type": "missing",
-                    "loc": ("body", "confirmation_token_id"),
-                    "msg": "Confirmation token is required.",
-                    "input": None,
-                }
-            )
-
-        if len(errors) > 0:
+        errors = [*tax_errors, *validate_confirm(checkout, checkout_confirm)]
+        if errors:
             raise PolarRequestValidationError(errors)
 
         if checkout.payment_processor == PaymentProcessor.stripe and isinstance(
@@ -3383,23 +3316,6 @@ class CheckoutService:
                     }
                 ]
             )
-
-    def _get_required_confirm_fields(self, checkout: Checkout) -> set[tuple[str, ...]]:
-        fields: set[tuple[str, ...]] = set()
-        # Email is not required when the customer is already identified
-        if checkout.customer_id is None:
-            fields.add(("customer_email",))
-        if checkout.is_payment_form_required:
-            fields.update({("customer_billing_address",)})
-            for (
-                address_field,
-                required,
-            ) in checkout.customer_billing_address_fields.items():
-                if required:
-                    fields.add(("customer_billing_address", address_field))
-        if checkout.is_business_customer:
-            fields.update({("customer_billing_name",), ("customer_billing_address",)})
-        return fields
 
     @contextlib.asynccontextmanager
     async def _create_or_update_customer(

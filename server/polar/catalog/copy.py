@@ -6,6 +6,7 @@ from sqlalchemy import Column, inspect
 from polar.kit.db.models import RecordModel
 from polar.models import (
     Benefit,
+    CustomField,
     Product,
     ProductBenefit,
     ProductCustomField,
@@ -72,11 +73,10 @@ def copy_product(product: Product) -> tuple[Product, dict[uuid.UUID, ProductPric
     return copy, copies
 
 
-def copy_benefit(benefit: Benefit) -> Benefit:
-    """A new version of `benefit`."""
-    return Benefit(
-        **_copied_columns(benefit),
-        external_id=benefit.external_id,
-        is_current=False,
-        organization=benefit.organization,
-    )
+def copy_member[M: Benefit | CustomField](member: M) -> M:
+    """A new version of `member`."""
+    values = _copied_columns(member)
+    # A custom field's key is its slug, which is one of the copied columns.
+    if not isinstance(member, CustomField):
+        values["external_id"] = member.external_id
+    return type(member)(**values, is_current=False)

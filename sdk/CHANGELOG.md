@@ -10,6 +10,11 @@ History up to [1.0.0-alpha.22] is available in the existing GitHub releases.
 
 ## [Unreleased]
 
+### Added
+
+- In API version `2027-01`, use `platformWebhooks` in TypeScript or `platform_webhooks` in Python to manage platform webhook endpoints, rotate signing secrets, list deliveries and replay events.
+- Webhook payloads in `2027-01` include `organization_id` and nullable `external_organization_id` to identify the organization that triggered the event.
+
 ## [1.8.0] - 2026-12-17
 
 ### Added

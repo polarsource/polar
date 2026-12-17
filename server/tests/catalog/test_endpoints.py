@@ -7,6 +7,7 @@ from httpx2 import AsyncClient
 from pytest_mock import MockerFixture
 
 from polar.auth.scope import Scope
+from polar.catalog.repository import CatalogRepository
 from polar.enums import SubscriptionRecurringInterval
 from polar.kit.utils import utc_now
 from polar.models import (
@@ -15,12 +16,15 @@ from polar.models import (
     CatalogMeter,
     CatalogProduct,
     Customer,
+    Meter,
     Organization,
     Product,
     UserOrganization,
 )
 from polar.models.catalog import CatalogStatus
 from polar.models.user_organization import OrganizationRole
+from polar.postgres import AsyncSession
+from polar.version import V2027_01
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
@@ -787,3 +791,115 @@ class TestReadScopes:
         for url in read_urls:
             response = await client.get(url)
             assert response.status_code == 403, url
+
+
+@pytest.mark.anyio
+@pytest.mark.api_version(V2027_01)
+@pytest.mark.usefixtures("user_organization")
+class TestEnable:
+    @pytest.mark.auth
+    async def test_versioning_not_enabled(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        meter = await create_meter(save_fixture, organization=organization)
+
+        response = await client.post(
+            "/v1/catalogs/enable",
+            json={
+                "organization_id": str(organization.id),
+                "external_ids": [
+                    {"resource": "meter", "id": str(meter.id), "external_id": "calls"}
+                ],
+            },
+        )
+
+        assert response.status_code == 403
+        unchanged = await session.get(Meter, meter.id)
+        assert unchanged is not None
+        assert unchanged.external_id is None
+        live = await CatalogRepository.from_session(session).get_live(organization.id)
+        assert live is None
+
+    @pytest.mark.auth
+    @pytest.mark.usefixtures("catalog_versioning_enabled")
+    async def test_adopts_the_catalog_and_sends_api_edits_to_the_draft(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        meter = await create_meter(save_fixture, organization=organization)
+        product = await create_product(
+            save_fixture, organization=organization, recurring_interval=None
+        )
+        archived = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=None,
+            is_archived=True,
+        )
+
+        response = await client.post(
+            "/v1/catalogs/enable",
+            json={
+                "organization_id": str(organization.id),
+                "external_ids": [
+                    {"resource": "meter", "id": str(meter.id), "external_id": "calls"},
+                    {
+                        "resource": "product",
+                        "id": str(product.id),
+                        "external_id": "pro",
+                    },
+                ],
+            },
+        )
+
+        assert response.status_code == 204
+        archived_product = await session.get(Product, archived.id)
+        assert archived_product is not None
+        assert archived_product.is_current is False
+        response = await client.get(
+            "/v1/catalogs/", params={"organization_id": str(organization.id)}
+        )
+        [live] = response.json()["items"]
+        assert live["status"] == "live"
+        response = await client.patch(
+            f"/v1/meters/{meter.id}", json={"name": "API calls"}
+        )
+
+        assert response.status_code == 200
+        assert response.json()["id"] != str(meter.id)
+        assert response.json()["external_id"] == "calls"
+
+    @pytest.mark.auth(
+        AuthSubjectFixture(scopes={Scope.organizations_write, Scope.products_write})
+    )
+    @pytest.mark.usefixtures("catalog_versioning_enabled")
+    async def test_assigning_needs_the_write_scope_of_the_resource(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        meter = await create_meter(save_fixture, organization=organization)
+
+        response = await client.post(
+            "/v1/catalogs/enable",
+            json={
+                "organization_id": str(organization.id),
+                "external_ids": [
+                    {"resource": "meter", "id": str(meter.id), "external_id": "calls"}
+                ],
+            },
+        )
+
+        assert response.status_code == 403
+        unchanged = await session.get(Meter, meter.id)
+        assert unchanged is not None
+        assert unchanged.external_id is None

@@ -6,7 +6,9 @@ from pydantic_core import CoreSchema
 
 CATALOG_REFERENCE = "x-polar-catalog-reference"
 
-type CatalogResource = Literal["products", "benefits", "meters", "custom_fields"]
+type CatalogReferenceResource = Literal[
+    "products", "benefits", "meters", "custom_fields"
+]
 
 
 class CatalogReference:
@@ -25,7 +27,7 @@ class CatalogReference:
         ```
     """
 
-    def __init__(self, resource: CatalogResource) -> None:
+    def __init__(self, resource: CatalogReferenceResource) -> None:
         self.resource = resource
 
     def __get_pydantic_json_schema__(

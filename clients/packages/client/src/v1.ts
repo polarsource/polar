@@ -42122,6 +42122,36 @@ export interface components {
       /** @description The currency of the subscription. The product must have a free price in this currency or have a trial with no upfront payment setup required. If not set, the organization's default currency is used. */
       currency?: components['schemas']['PresentmentCurrency']
       /**
+       * Discount Id
+       * Format: uuid4
+       * @description ID of the discount to apply to the subscription. It must be applicable to the product and redeemable by the customer. On a trial, it applies from the first paid cycle.
+       */
+      discount_id?: string
+      /**
+       * Trial End
+       * Format: date-time
+       * @description End of the trial, overriding the product's trial length. The product must have a trial with no upfront payment setup required.
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      trial_end?: string
+      /**
+       * Seats
+       * @description Number of seats for a seat-based product. Defaults to the price's minimum number of seats.
+       */
+      seats?: number
+      /**
+       * Units
+       * @description Number of units for a unit-based product. Defaults to the price's minimum number of units.
+       */
+      units?: number
+      /**
+       * Custom Field Data
+       * @description Key-value object storing values for the custom fields attached to the product.
+       */
+      custom_field_data?: {
+        [key: string]: string | number | boolean | null
+      }
+      /**
        * Customer Id
        * Format: uuid4
        * @description The ID of the customer to create the subscription for. Can't be combined with `external_customer_id`.
@@ -42170,6 +42200,36 @@ export interface components {
       organization_id?: string | null
       /** @description The currency of the subscription. The product must have a free price in this currency or have a trial with no upfront payment setup required. If not set, the organization's default currency is used. */
       currency?: components['schemas']['PresentmentCurrency']
+      /**
+       * Discount Id
+       * Format: uuid4
+       * @description ID of the discount to apply to the subscription. It must be applicable to the product and redeemable by the customer. On a trial, it applies from the first paid cycle.
+       */
+      discount_id?: string
+      /**
+       * Trial End
+       * Format: date-time
+       * @description End of the trial, overriding the product's trial length. The product must have a trial with no upfront payment setup required.
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      trial_end?: string
+      /**
+       * Seats
+       * @description Number of seats for a seat-based product. Defaults to the price's minimum number of seats.
+       */
+      seats?: number
+      /**
+       * Units
+       * @description Number of units for a unit-based product. Defaults to the price's minimum number of units.
+       */
+      units?: number
+      /**
+       * Custom Field Data
+       * @description Key-value object storing values for the custom fields attached to the product.
+       */
+      custom_field_data?: {
+        [key: string]: string | number | boolean | null
+      }
     }
     /**
      * SubscriptionCreateExternalCustomer
@@ -42202,6 +42262,36 @@ export interface components {
       product_id: string
       /** @description The currency of the subscription. The product must have a free price in this currency or have a trial with no upfront payment setup required. If not set, the organization's default currency is used. */
       currency?: components['schemas']['PresentmentCurrency']
+      /**
+       * Discount Id
+       * Format: uuid4
+       * @description ID of the discount to apply to the subscription. It must be applicable to the product and redeemable by the customer. On a trial, it applies from the first paid cycle.
+       */
+      discount_id?: string
+      /**
+       * Trial End
+       * Format: date-time
+       * @description End of the trial, overriding the product's trial length. The product must have a trial with no upfront payment setup required.
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      trial_end?: string
+      /**
+       * Seats
+       * @description Number of seats for a seat-based product. Defaults to the price's minimum number of seats.
+       */
+      seats?: number
+      /**
+       * Units
+       * @description Number of units for a unit-based product. Defaults to the price's minimum number of units.
+       */
+      units?: number
+      /**
+       * Custom Field Data
+       * @description Key-value object storing values for the custom fields attached to the product.
+       */
+      custom_field_data?: {
+        [key: string]: string | number | boolean | null
+      }
       /**
        * External Customer Id
        * @description The ID of the customer in your system to create the subscription for. It must already exist in Polar. Can't be combined with `customer_id`.

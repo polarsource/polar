@@ -2,22 +2,28 @@
   "name": "halfpipe-ar",
   "private": true,
   "scripts": {
-    "dev": "next dev -p 3002",
+    "dev": "next dev -H 127.0.0.1 -p 3002",
+    "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "format": "oxfmt",
     "format:check": "oxfmt --check"
   },
   "dependencies": {
+    "@polar-sh/orbit": "workspace:*",
     "@polar-sh/sdk": "1.8.0",
+    "@stylexjs/stylex": "catalog:",
     "next": "^16.4.6",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@stylexjs/babel-plugin": "catalog:",
+    "@stylexjs/postcss-plugin": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@typescript/native": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

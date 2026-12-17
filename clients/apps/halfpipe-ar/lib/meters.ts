@@ -1,4 +1,4 @@
-// What Tony (Northstar) bills his clients for. Halfpipe keeps the definitions
+// What each organization bills its clients for. Halfpipe keeps the definitions
 // and provisions a matching meter in the connected Polar organization.
 export const AGGREGATIONS = ['count', 'sum', 'max', 'min', 'avg'] as const
 

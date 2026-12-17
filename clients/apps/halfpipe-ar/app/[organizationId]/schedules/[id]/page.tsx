@@ -7,21 +7,16 @@ import {
   periods as schedulePeriods,
   rateFor,
   sum,
-} from '../../../lib/billing'
-import type { Meter } from '../../../lib/meters'
-import { getCredits, getQuantities } from '../../../lib/polar'
-import { load, type Invoice, type Schedule } from '../../../lib/store'
-import {
-  backfillUsage,
-  grantCredits,
-  invoicePeriod,
-  runBilling,
-  sendLiveUsage,
-} from '../../actions'
-import { Shell } from '../../shell'
-import { Counter } from '../../counter'
-import { SubmitButton } from '../../submit-button'
-import { UsageLoop } from '../../usage-loop'
+} from '../../../../lib/billing'
+import type { Meter } from '../../../../lib/meters'
+import { workspace, type Workspace } from '../../../../lib/polar'
+import { type Invoice, type Schedule } from '../../../../lib/store'
+import { grantCredits, invoicePeriod, runBilling } from '../../../actions'
+import { backfillUsage, sendLiveUsage } from '../../../usage-actions'
+import { Shell } from '../../../shell'
+import { Counter } from '../../../counter'
+import { SubmitButton } from '../../../submit-button'
+import { UsageLoop } from '../../../usage-loop'
 
 export const dynamic = 'force-dynamic'
 
@@ -39,16 +34,18 @@ const number = (value: number) =>
 export default async function SchedulePage({
   params,
 }: {
-  params: Promise<{ id: string }>
+  params: Promise<{ id: string; organizationId: string }>
 }) {
-  const { id } = await params
-  const { schedules, invoices, meters } = await load()
+  const { id, organizationId } = await params
+  const org = await workspace(organizationId)
+  const { schedules, invoices, meters } = await org.load()
   const schedule = schedules.find((s) => s.id === id)
   if (!schedule) notFound()
 
   return (
-    <Shell activeId={schedule.id}>
+    <Shell org={org} activeId={schedule.id}>
       <ScheduleDetail
+        org={org}
         schedule={schedule}
         meters={meters}
         invoices={invoices.filter((i) => i.scheduleId === schedule.id)}
@@ -58,14 +55,17 @@ export default async function SchedulePage({
 }
 
 async function ScheduleDetail({
+  org,
   schedule,
   meters,
   invoices,
 }: {
+  org: Workspace
   schedule: Schedule
   meters: Meter[]
   invoices: Invoice[]
 }) {
+  const organizationId = org.organization.id
   const now = new Date()
   const all = schedulePeriods(schedule, invoices, now)
   const period = all.at(-1)!
@@ -81,10 +81,10 @@ async function ScheduleDetail({
       const [quantities, credits] = invoice
         ? [invoice.quantities, null]
         : await Promise.all([
-            getQuantities(schedule.externalCustomerId, p.start, end, {
+            org.getQuantities(schedule.externalCustomerId, p.start, end, {
               log: false,
             }),
-            getCredits(schedule.externalCustomerId, p.start, end),
+            org.getCredits(schedule.externalCustomerId, p.start, end),
           ])
       const status: PeriodStatus = invoice
         ? 'invoiced'
@@ -159,7 +159,10 @@ async function ScheduleDetail({
             </div>
           ))}
         </div>
-        <form className="actions" action={grantCredits.bind(null, schedule.id)}>
+        <form
+          className="actions"
+          action={grantCredits.bind(null, organizationId, schedule.id)}
+        >
           <span className="muted small">Grant credits</span>
           <input
             name="units"
@@ -213,11 +216,16 @@ async function ScheduleDetail({
         </div>
         <div className="actions">
           <span className="muted small">Simulate usage</span>
-          <UsageLoop scheduleId={schedule.id} />
+          <UsageLoop organizationId={organizationId} scheduleId={schedule.id} />
           {meters.map((meter) => (
             <form
               key={meter.key}
-              action={sendLiveUsage.bind(null, schedule.id, meter.key)}
+              action={sendLiveUsage.bind(
+                null,
+                organizationId,
+                schedule.id,
+                meter.key,
+              )}
             >
               <SubmitButton className="secondary small">
                 {meter.aggregation.func === 'count'
@@ -226,7 +234,7 @@ async function ScheduleDetail({
               </SubmitButton>
             </form>
           ))}
-          <form action={backfillUsage.bind(null, schedule.id)}>
+          <form action={backfillUsage.bind(null, organizationId, schedule.id)}>
             <SubmitButton className="secondary small">
               Backfill since {formatDate(schedule.startDate)}
             </SubmitButton>
@@ -244,7 +252,7 @@ async function ScheduleDetail({
               Y&rdquo;.
             </p>
           </div>
-          <form action={runBilling.bind(null, schedule.id)}>
+          <form action={runBilling.bind(null, organizationId, schedule.id)}>
             <SubmitButton className="primary small">
               {unbilled.length > 0
                 ? `Invoice ${unbilled.length} ready + current`
@@ -292,7 +300,12 @@ async function ScheduleDetail({
                 <td className="amount">
                   {p.status === 'ready' && (
                     <form
-                      action={invoicePeriod.bind(null, schedule.id, p.index)}
+                      action={invoicePeriod.bind(
+                        null,
+                        organizationId,
+                        schedule.id,
+                        p.index,
+                      )}
                     >
                       <SubmitButton className="secondary small">
                         Invoice

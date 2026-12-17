@@ -1,26 +1,13 @@
 'use server'
 
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { buildLines, periods, sum, type Period } from '../lib/billing'
 import { AGGREGATIONS, type Aggregation, type Meter } from '../lib/meters'
-import {
-  creditMeter,
-  ensureCustomer,
-  ensureMeters,
-  getCredits,
-  getQuantities,
-  ingest,
-  type UsageEvent,
-} from '../lib/polar'
-import { load, reset, update, type Schedule } from '../lib/store'
-
-const getSchedule = async (id: string) => {
-  const schedule = (await load()).schedules.find((s) => s.id === id)
-  if (!schedule) throw new Error(`Unknown schedule ${id}`)
-  return schedule
-}
+import { platform } from '../lib/platform'
+import { workspace, type Workspace } from '../lib/polar'
+import type { Schedule } from '../lib/store'
 
 const field = (formData: FormData, name: string) => {
   const value = formData.get(name)
@@ -43,7 +30,22 @@ const slug = (value: string) =>
     .replace(/^_|_$/g, '')
     .slice(0, 24)
 
-export async function createSchedule(formData: FormData) {
+export async function createOrganization(formData: FormData) {
+  if (!platform) throw new Error('Missing POLAR_PLATFORM_ID')
+  const name = field(formData, 'name')
+  if (name.length < 3) throw new Error('Organization name is too short')
+  const organization = await platform.organizations.create({
+    name,
+    external_id: `hp_${randomUUID()}`,
+  })
+  redirect(`/${organization.id}`)
+}
+
+export async function createSchedule(
+  organizationId: string,
+  formData: FormData,
+) {
+  const org = await workspace(organizationId)
   const clientName = field(formData, 'clientName')
   const clientEmail = field(formData, 'clientEmail').toLowerCase()
   const startDate = new Date(`${field(formData, 'startDate')}T00:00:00Z`)
@@ -51,7 +53,7 @@ export async function createSchedule(formData: FormData) {
     throw new Error('Start date must be today or earlier')
   }
 
-  const { meters } = await load()
+  const { meters } = await org.load()
   const schedule: Schedule = {
     id: randomBytes(4).toString('hex'),
     clientName,
@@ -70,111 +72,27 @@ export async function createSchedule(formData: FormData) {
 
   // The only things Polar needs to know about: who the usage belongs to and
   // what to count. The contract terms stay in Halfpipe.
-  await ensureMeters(meters)
-  await ensureCustomer(schedule.externalCustomerId, clientEmail, clientName)
-  await update((state) => {
+  await org.ensureMeters(meters)
+  await org.ensureCustomer(schedule.externalCustomerId, clientEmail, clientName)
+  await org.update((state) => {
     state.schedules.push(schedule)
   })
 
-  redirect(`/schedules/${schedule.id}`)
+  redirect(`/${organizationId}/schedules/${schedule.id}`)
 }
 
-const randomBetween = (start: Date, end: Date) =>
-  new Date(start.getTime() + Math.random() * (end.getTime() - start.getTime()))
-
-const randomValue = () => Math.round((1 + Math.random() * 14) * 10) / 10
-
-// Counted meters get many small events, the others fewer events that each
-// carry a value for the aggregated property
-const generate = (
-  meters: Meter[],
-  start: Date,
-  end: Date,
-  count: (meter: Meter) => number,
-) =>
-  meters.flatMap((meter) =>
-    Array.from({ length: count(meter) }, (): UsageEvent => ({
-      meter,
-      timestamp: randomBetween(start, end),
-      value: meter.aggregation.func === 'count' ? undefined : randomValue(),
-    })),
-  )
-
-const isCounted = (meter: Meter) => meter.aggregation.func === 'count'
-
-const ingestInBatches = async (
-  externalCustomerId: string,
-  events: UsageEvent[],
-) => {
-  for (let i = 0; i < events.length; i += 500) {
-    await ingest(externalCustomerId, events.slice(i, i + 500))
-  }
-}
-
-export async function sendLiveUsage(scheduleId: string, meterKey: string) {
-  const schedule = await getSchedule(scheduleId)
-  const meter = (await load()).meters.find((m) => m.key === meterKey)
-  if (!meter) throw new Error(`Unknown meter ${meterKey}`)
-  const now = new Date()
-  await ingest(
-    schedule.externalCustomerId,
-    generate([meter], now, now, () => (isCounted(meter) ? 100 : 3)),
-  )
-  revalidatePath('/', 'layout')
-}
-
-// One second of simulated live traffic: 0 to 20 events per counted meter,
-// and now and then one for the others
-export async function simulateTick(scheduleId: string) {
-  const schedule = await getSchedule(scheduleId)
-  const { meters } = await load()
-  const now = new Date()
-  const events = generate(
-    meters,
-    new Date(now.getTime() - 1000),
-    now,
-    (meter) =>
-      isCounted(meter)
-        ? Math.floor(Math.random() * 21)
-        : Math.random() < 0.1
-          ? 1
-          : 0,
-  )
-  // A quiet second: nothing to send
-  if (events.length === 0) return
-  await ingest(schedule.externalCustomerId, events)
-  revalidatePath('/', 'layout')
-}
-
-// Simulates the client having used the product since the contract started
-export async function backfillUsage(scheduleId: string) {
-  const schedule = await getSchedule(scheduleId)
-  const now = new Date()
-  const { invoices, meters } = await load()
-
-  const events = periods(schedule, invoices, now).flatMap(({ start, end }) =>
-    generate(meters, start, end > now ? now : end, (meter) =>
-      isCounted(meter)
-        ? 200 + Math.floor(Math.random() * 600)
-        : 10 + Math.floor(Math.random() * 30),
-    ),
-  )
-  await ingestInBatches(schedule.externalCustomerId, events)
-  revalidatePath('/', 'layout')
-}
-
-const invoice = async (schedule: Schedule, period: Period) => {
-  const { meters } = await load()
+const invoice = async (org: Workspace, schedule: Schedule, period: Period) => {
+  const { meters } = await org.load()
   const [quantities, credits] = await Promise.all([
-    getQuantities(schedule.externalCustomerId, period.start, period.end),
-    getCredits(schedule.externalCustomerId, period.start, period.end),
+    org.getQuantities(schedule.externalCustomerId, period.start, period.end),
+    org.getCredits(schedule.externalCustomerId, period.start, period.end),
   ])
   const lines = buildLines(schedule, meters, quantities, credits)
 
-  await update((state) => {
+  await org.update((state) => {
     state.invoices.push({
       id: randomBytes(4).toString('hex'),
-      number: `NS-${String(state.invoices.length + 1001)}`,
+      number: `INV-${String(state.invoices.length + 1001)}`,
       scheduleId: schedule.id,
       periodStart: period.start.toISOString(),
       periodEnd: period.end.toISOString(),
@@ -187,8 +105,12 @@ const invoice = async (schedule: Schedule, period: Period) => {
 }
 
 // Closed periods without an invoice, and the current one
-const billablePeriods = async (schedule: Schedule, now: Date) => {
-  const { invoices } = await load()
+const billablePeriods = async (
+  org: Workspace,
+  schedule: Schedule,
+  now: Date,
+) => {
+  const { invoices } = await org.load()
   const all = periods(schedule, invoices, now)
   const current = all.pop()!
   const billed = new Set(
@@ -202,40 +124,53 @@ const billablePeriods = async (schedule: Schedule, now: Date) => {
   }
 }
 
-export async function invoicePeriod(scheduleId: string, index: number) {
-  const schedule = await getSchedule(scheduleId)
-  const { unbilled } = await billablePeriods(schedule, new Date())
+export async function invoicePeriod(
+  organizationId: string,
+  scheduleId: string,
+  index: number,
+) {
+  const org = await workspace(organizationId)
+  const schedule = await org.getSchedule(scheduleId)
+  const { unbilled } = await billablePeriods(org, schedule, new Date())
   const period = unbilled.find((p) => p.index === index)
   // Already invoiced, or not closed yet
-  if (period) await invoice(schedule, period)
-  revalidatePath('/', 'layout')
+  if (period) await invoice(org, schedule, period)
+  revalidatePath(`/${organizationId}`, 'layout')
 }
 
 // Invoices every closed period, then ends the current one early at now so a
 // new period starts
-export async function runBilling(scheduleId: string) {
-  const schedule = await getSchedule(scheduleId)
+export async function runBilling(organizationId: string, scheduleId: string) {
+  const org = await workspace(organizationId)
+  const schedule = await org.getSchedule(scheduleId)
   const now = new Date()
-  const { unbilled, current } = await billablePeriods(schedule, now)
+  const { unbilled, current } = await billablePeriods(org, schedule, now)
   for (const period of unbilled) {
-    await invoice(schedule, period)
+    await invoice(org, schedule, period)
   }
-  if (current.start < now) await invoice(schedule, { ...current, end: now })
-  revalidatePath('/', 'layout')
+  if (current.start < now)
+    await invoice(org, schedule, { ...current, end: now })
+  revalidatePath(`/${organizationId}`, 'layout')
 }
 
-export async function grantCredits(scheduleId: string, formData: FormData) {
-  const schedule = await getSchedule(scheduleId)
+export async function grantCredits(
+  organizationId: string,
+  scheduleId: string,
+  formData: FormData,
+) {
+  const org = await workspace(organizationId)
+  const schedule = await org.getSchedule(scheduleId)
   const key = field(formData, 'meter')
-  const meter = (await load()).meters.find((m) => m.key === key)
+  const meter = (await org.load()).meters.find((m) => m.key === key)
   if (!meter) throw new Error(`Unknown meter ${key}`)
   const units = Number(field(formData, 'units'))
   if (!Number.isInteger(units) || units <= 0) throw new Error('Invalid units')
-  await creditMeter(schedule.externalCustomerId, meter, units)
-  revalidatePath('/', 'layout')
+  await org.creditMeter(schedule.externalCustomerId, meter, units)
+  revalidatePath(`/${organizationId}`, 'layout')
 }
 
-export async function createMeter(formData: FormData) {
+export async function createMeter(organizationId: string, formData: FormData) {
+  const org = await workspace(organizationId)
   const name = field(formData, 'name')
   const key = slug(name)
   if (!key) throw new Error('Name needs a letter or digit')
@@ -255,18 +190,19 @@ export async function createMeter(formData: FormData) {
     aggregation,
     rate: dollarsToCents(field(formData, 'rate')),
   }
-  if ((await load()).meters.some((m) => m.key === key)) {
+  if ((await org.load()).meters.some((m) => m.key === key)) {
     throw new Error(`A meter called ${name} already exists`)
   }
 
-  await ensureMeters([meter])
-  await update((state) => {
+  await org.ensureMeters([meter])
+  await org.update((state) => {
     state.meters.push(meter)
   })
-  revalidatePath('/', 'layout')
+  revalidatePath(`/${organizationId}`, 'layout')
 }
 
-export async function resetDemo() {
-  await reset()
-  redirect('/')
+export async function resetDemo(organizationId: string) {
+  const org = await workspace(organizationId)
+  await org.reset()
+  redirect(`/${organizationId}`)
 }

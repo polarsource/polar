@@ -1,9 +1,16 @@
+import uuid
 from typing import Any
 
 from sqlalchemy import Column, inspect
 
 from polar.kit.db.models import RecordModel
-from polar.models import Product, ProductBenefit, ProductCustomField, ProductMedia
+from polar.models import (
+    Product,
+    ProductBenefit,
+    ProductCustomField,
+    ProductMedia,
+    ProductPrice,
+)
 
 # Identity, catalog membership and derived columns belong to the version itself.
 _NOT_COPIED = frozenset(
@@ -31,9 +38,13 @@ def _copied_columns(member: RecordModel) -> dict[str, Any]:
     }
 
 
-def copy_product(product: Product) -> Product:
-    prices = [type(price)(**_copied_columns(price)) for price in product.prices]
-    return Product(
+def copy_product(product: Product) -> tuple[Product, dict[uuid.UUID, ProductPrice]]:
+    """A new version of `product`, and its prices by the ID of the price each copies."""
+    copies = {
+        price.id: type(price)(**_copied_columns(price)) for price in product.prices
+    }
+    prices = list(copies.values())
+    copy = Product(
         **_copied_columns(product),
         external_id=product.external_id,
         is_current=False,
@@ -57,3 +68,4 @@ def copy_product(product: Product) -> Product:
             for attached in product.attached_custom_fields
         ],
     )
+    return copy, copies

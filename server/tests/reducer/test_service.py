@@ -3256,6 +3256,117 @@ class TestGetCustomerMeterUnits:
         assert consumed_units == Decimal(0)
         assert credited_units == Decimal(-25)
 
+    async def test_reads_usage_without_redis_up_to_cutoff(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        sum_meter = await create_meter(
+            save_fixture,
+            id=uuid.uuid4(),
+            organization=organization,
+            aggregation=PropertyAggregation(
+                func=AggregationFunction.sum, property="tokens"
+            ),
+        )
+        last_meter = await create_meter(
+            save_fixture,
+            id=uuid.uuid4(),
+            organization=organization,
+            aggregation=LastAggregation(property="tokens"),
+        )
+        await reducer_service.sync_meter(session, sum_meter)
+        await reducer_service.sync_meter(session, last_meter)
+
+        now = utc_now()
+        current_slot = get_reducer_bucket_start(now)
+        reset_slot = current_slot - 4 * REDUCER_BUCKET_SIZE
+        cold_slot = current_slot - 3 * REDUCER_BUCKET_SIZE
+        cutoff_slot = current_slot - 2 * REDUCER_BUCKET_SIZE
+        reset_at = reset_slot + timedelta(minutes=2)
+        cutoff = cutoff_slot + timedelta(minutes=3)
+
+        for meter in (sum_meter, last_meter):
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                source=EventSource.system,
+                name=SystemEvent.meter_reset,
+                timestamp=reset_at,
+                ingested_at=reset_at,
+                metadata={"meter_id": str(meter.id)},
+            )
+            await add_credit(save_fixture, session, customer, meter, 100, cold_slot)
+
+        events = [
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=reset_at - timedelta(seconds=10),
+                ingested_at=reset_at - timedelta(seconds=10),
+                metadata={"tokens": 50},
+            ),
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=reset_at + timedelta(seconds=10),
+                ingested_at=reset_at + timedelta(seconds=10),
+                metadata={"tokens": 2},
+            ),
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=cold_slot + timedelta(minutes=1),
+                ingested_at=cold_slot + timedelta(minutes=1),
+                metadata={"tokens": 5},
+            ),
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=cutoff_slot + timedelta(minutes=1),
+                ingested_at=cutoff_slot + timedelta(minutes=1),
+                metadata={"tokens": 9},
+            ),
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=cutoff + timedelta(seconds=10),
+                ingested_at=cutoff + timedelta(seconds=10),
+                metadata={"tokens": 40},
+            ),
+        ]
+        await reducer_service.rollup(session, redis, organization.id, events)
+        # Seal through cutoff_slot so the cutoff slot has a sealed bucket.
+        for meter in (sum_meter, last_meter):
+            usage_reducer = await ReducerRepository.from_session(
+                session
+            ).get_by_meter_and_kind(meter.id, ReducerKind.usage)
+            assert usage_reducer is not None
+            await reducer_service._seal_buckets(
+                session,
+                [usage_reducer],
+                customer,
+                until=cutoff_slot + REDUCER_BUCKET_SIZE,
+            )
+
+        results = await reducer_service.get_customer_meter_units(
+            session,
+            None,
+            [(customer, sum_meter.id), (customer, last_meter.id)],
+            cutoff=cutoff,
+        )
+
+        assert results == [(Decimal(16), None), (Decimal(9), None)]
+
 
 async def get_meter_reducers(session: AsyncSession, meter: Meter) -> list[Reducer]:
     return list(

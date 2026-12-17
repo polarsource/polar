@@ -473,6 +473,8 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
     async def aggregate_events_batch(
         self,
         requests: Sequence[_EventBatchRequest],
+        *,
+        include_sealed: bool = False,
     ) -> dict[int, UsageSummary]:
         """Usage summary of each request's stored and staged events, keyed by
         request index. Requests with no matching events are omitted."""
@@ -495,19 +497,27 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                 customer_id,
                 external_customer_id,
             ) in group:
-                sealed_at = self._latest_sealed_at_subquery(
-                    reducer, bucket_start, customer_id, external_customer_id
+                sealed_at = (
+                    None
+                    if include_sealed
+                    else self._latest_sealed_at_subquery(
+                        reducer, bucket_start, customer_id, external_customer_id
+                    )
                 )
                 for model in (Event, StagedEvent):
+                    clauses: list[ColumnExpressionArgument[bool]] = [
+                        *_event_clauses(model, reducer, bucket_start, bucket_end),
+                        _is_customer(model, customer_id, external_customer_id),
+                    ]
+                    if sealed_at is not None:
+                        clauses.append(
+                            or_(sealed_at.is_(None), model.ingested_at > sealed_at)
+                        )
                     branches.append(
                         select(
                             literal(index).label("group_key"),
                             *_event_columns(model, reducer.aggregation),
-                        ).where(
-                            *_event_clauses(model, reducer, bucket_start, bucket_end),
-                            _is_customer(model, customer_id, external_customer_id),
-                            or_(sealed_at.is_(None), model.ingested_at > sealed_at),
-                        )
+                        ).where(*clauses)
                     )
             matched = union_all(*branches).subquery("matched_events")
             statement = _aggregate_matched_events(
@@ -876,10 +886,12 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         customer_meters: Sequence[tuple[Customer, UUID]],
         *,
         usage_closed_before: datetime,
+        cutoff: datetime | None = None,
     ) -> list[CustomerMeterTotals]:
         """For each customer and meter id: the cold usage summary across all
-        identities before `usage_closed_before` since the latest reset, any
-        unsplit identities in the reset slot, and credited units."""
+        identities before `usage_closed_before` since the latest reset before
+        `cutoff`, any unsplit identities in the reset slot, and credited units
+        (omitted when `cutoff` is set)."""
         if not customer_meters:
             return []
 
@@ -895,7 +907,9 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
 
         latest_resets = await EventRepository.from_session(
             self.session
-        ).get_latest_meter_reset_timestamps_by_customer_meter(customer_meters)
+        ).get_latest_meter_reset_timestamps_by_customer_meter(
+            customer_meters, cutoff=cutoff
+        )
 
         targets_by_mode: dict[AggregationMode, list[_CustomerMeterTarget]] = (
             defaultdict(list)
@@ -922,7 +936,7 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                                 reducer,
                             )
                         )
-                    case ReducerKind.credit:
+                    case ReducerKind.credit if cutoff is None:
                         credit_reducer_ids.add(reducer.id)
                         targets_by_mode[AggregationMode.numeric].append(
                             (index, customer.id, None, since, None, reducer)

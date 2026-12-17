@@ -3,13 +3,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
-from typing import Any
 
 import logfire
 from redis import RedisError
 from sqlalchemy import (
     Select,
-    func,
     or_,
     select,
     union_all,
@@ -35,19 +33,11 @@ from polar.event.system import (
 )
 from polar.exceptions import PolarError, PolarRequestValidationError, ResourceNotFound
 from polar.kit.db.locking import is_lock_not_available_error
-from polar.kit.metadata import get_nested_metadata_attr
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
 from polar.kit.utils import utc_now
-from polar.meter.aggregation import (
-    AggregationFunction,
-    LastAggregation,
-    PropertyAggregation,
-    UniqueAggregation,
-)
 from polar.meter.repository import MeterRepository
-from polar.models import Customer, CustomerMeter, Event, Meter, Platform, StagedEvent
-from polar.models.event import EventSource
+from polar.models import Customer, CustomerMeter, Event, Meter, Platform
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.redis import Redis
 from polar.reducer.credit_service import credit_reducer as credit_reducer_service
@@ -335,13 +325,14 @@ class CustomerMeterService:
             return customer_meter, False
 
         with logfire.span("get_usage"):
-            consumed_units, credited_units = await self._get_reducer_units(
-                session, redis, customer, meter
-            )
+            units = await self.get_reducer_units(session, redis, [(customer, meter.id)])
+            if units is None:
+                units = await reducer_service.get_customer_meter_units(
+                    session, None, [(customer, meter.id)]
+                )
+            consumed_units, credited_units = units[0]
             customer_meter.consumed_units = (
-                consumed_units
-                if consumed_units is not None
-                else await self._get_usage_quantity(session, customer, meter)
+                Decimal(0) if consumed_units is None else consumed_units
             )
 
         with logfire.span("get_credits"):
@@ -571,7 +562,7 @@ class CustomerMeterService:
 
         # customer_meter.balance can be stale, it only refreshes when a recent event arrives.
         credit_balance = await self._get_credit_balance(session, customer, meter)
-        usage_units = await self._get_consumed_units(session, redis, customer, meter)
+        usage_units = await self._get_usage_units(session, customer, meter, redis=redis)
         unused_rollover, unused_non_rollover = credit_balance.unused_after(usage_units)
         unused = (
             unused_rollover if credit.user_metadata["rollover"] else unused_non_rollover
@@ -671,7 +662,7 @@ class CustomerMeterService:
         if last_event is None:
             return CreditBalance(Decimal(0), Decimal(0)), Decimal(0)
 
-        usage_units = await self._get_usage_quantity(
+        usage_units = await self._get_usage_units(
             session, customer, meter, cutoff=cutoff
         )
         credit_balance = await self._get_credit_balance(
@@ -759,28 +750,34 @@ class CustomerMeterService:
             )
             return result.scalar_one_or_none()
 
-    def _build_events_statement(
+    def _build_latest_event_statement(
         self,
         event_repository: EventRepository,
         customer: Customer,
         meter: Meter,
         meter_reset_event: Event | None,
         by_external_id: bool = False,
+        ingested_at_lower_bound: datetime | None = None,
         cutoff: datetime | None = None,
-        *,
-        include_system_events: bool = True,
     ) -> Select[Event]:
-        """Build statement for events by customer_id or external_id (no LIMIT)."""
+        """Build a LIMIT 1 statement for getting the latest event."""
         statement = event_repository.get_base_statement().where(
             Event.organization_id == meter.organization_id,
         )
 
         if by_external_id:
             statement = statement.where(
-                Event.external_customer_id == customer.external_id
+                Event.external_customer_id == customer.external_id,
+                event_repository.get_meter_clause(meter),
             )
         else:
-            statement = statement.where(Event.customer_id == customer.id)
+            statement = statement.where(
+                Event.customer_id == customer.id,
+                or_(
+                    event_repository.get_meter_clause(meter),
+                    event_repository.get_meter_system_clause(meter),
+                ),
+            )
 
         if meter_reset_event is not None:
             # A reset without an explicit timestamp is ingested a moment before its
@@ -793,178 +790,31 @@ class CustomerMeterService:
         if cutoff is not None:
             statement = statement.where(Event.timestamp < cutoff)
 
-        if by_external_id or not include_system_events:
-            statement = statement.where(event_repository.get_meter_clause(meter))
-        else:
-            statement = statement.where(
-                or_(
-                    event_repository.get_meter_clause(meter),
-                    event_repository.get_meter_system_clause(meter),
-                ),
-            )
-
-        return statement
-
-    def _build_latest_event_statement(
-        self,
-        event_repository: EventRepository,
-        customer: Customer,
-        meter: Meter,
-        meter_reset_event: Event | None,
-        by_external_id: bool = False,
-        ingested_at_lower_bound: datetime | None = None,
-        cutoff: datetime | None = None,
-    ) -> Select[Event]:
-        """Build a LIMIT 1 statement for getting the latest event."""
-        statement = self._build_events_statement(
-            event_repository,
-            customer,
-            meter,
-            meter_reset_event,
-            by_external_id,
-            cutoff,
-        )
         if ingested_at_lower_bound is not None:
             statement = statement.where(Event.ingested_at >= ingested_at_lower_bound)
         return statement.order_by(Event.ingested_at.desc()).limit(1)
 
-    async def _get_reducer_units(
+    async def _get_usage_units(
         self,
-        session: AsyncSession,
-        redis: Redis,
-        customer: Customer,
-        meter: Meter,
-    ) -> tuple[Decimal | None, Decimal | None]:
-        units = await self.get_reducer_units(session, redis, [(customer, meter.id)])
-        return (None, None) if units is None else units[0]
-
-    async def _get_consumed_units(
-        self,
-        session: AsyncSession,
-        redis: Redis,
-        customer: Customer,
-        meter: Meter,
-    ) -> Decimal:
-        """The customer's usage since the meter's latest reset: from the reducer, or
-        from the events when the reducer can't answer."""
-        consumed_units, _ = await self._get_reducer_units(
-            session, redis, customer, meter
-        )
-        if consumed_units is not None:
-            return consumed_units
-        return await self._get_usage_quantity(session, customer, meter)
-
-    async def _get_usage_quantity(
-        self,
-        session: AsyncSession,
+        session: AsyncReadSession,
         customer: Customer,
         meter: Meter,
         *,
+        redis: Redis | None = None,
         cutoff: datetime | None = None,
     ) -> Decimal:
-        """
-        Get the aggregated usage quantity for a customer's meter.
-
-        This method avoids the expensive nested loop that occurs when fetching
-        IDs first and then re-querying to aggregate. For summable aggregations
-        (COUNT, SUM), we aggregate each branch and sum the results. For
-        non-summable aggregations (MAX, MIN, AVG, UNIQUE), we aggregate over
-        the raw values from the union.
-        """
-        aggregation = meter.aggregation
-        if isinstance(aggregation, LastAggregation):
-            raise NotImplementedError("LastAggregation is served from reducer buckets.")
-
-        event_repository = EventRepository.from_session(session)
-        meter_reset_event = await event_repository.get_latest_meter_reset(
-            customer, meter.id, cutoff=cutoff
+        """The customer's usage since the meter's latest reset before `cutoff`."""
+        units = (
+            await self.get_reducer_units(session, redis, [(customer, meter.id)])
+            if redis is not None and cutoff is None
+            else None
         )
-
-        by_customer_id = self._build_events_statement(
-            event_repository,
-            customer,
-            meter,
-            meter_reset_event,
-            by_external_id=False,
-            cutoff=cutoff,
-            include_system_events=False,
-        ).where(Event.source == EventSource.user)
-
-        branches: list[tuple[type[Event | StagedEvent], Select[Any]]] = [
-            (Event, by_customer_id)
-        ]
-        if customer.external_id is not None:
-            by_external_id = self._build_events_statement(
-                event_repository,
-                customer,
-                meter,
-                meter_reset_event,
-                by_external_id=True,
-                cutoff=cutoff,
-                include_system_events=False,
-            ).where(Event.source == EventSource.user)
-            branches.append((Event, by_external_id))
-        branches.append(
-            (
-                StagedEvent,
-                event_repository.get_staged_meter_statement(
-                    customer, meter, meter_reset_event, cutoff
-                ),
+        if units is None:
+            units = await reducer_service.get_customer_meter_units(
+                session, None, [(customer, meter.id)], cutoff=cutoff
             )
-        )
-
-        if aggregation.is_summable():
-            union_subquery = union_all(
-                *(
-                    branch.with_only_columns(
-                        func.coalesce(aggregation.get_sql_column(model), 0).label(
-                            "value"
-                        ),
-                        maintain_column_froms=True,
-                    )
-                    for model, branch in branches
-                )
-            ).subquery()
-
-            result = await session.scalar(
-                select(func.coalesce(func.sum(union_subquery.c.value), 0))
-            )
-            return Decimal(result or 0)
-
-        union_subquery = union_all(
-            *(
-                branch.with_only_columns(
-                    self._get_raw_aggregation_column(meter, model).label("value")
-                )
-                for model, branch in branches
-            )
-        ).subquery()
-
-        outer_agg = self._get_outer_aggregation(meter, union_subquery.c.value)
-        result = await session.scalar(select(func.coalesce(outer_agg, 0)))
-        return Decimal(result or 0)
-
-    def _get_raw_aggregation_column(
-        self, meter: Meter, model: type[Event | StagedEvent] = Event
-    ) -> Any:
-        if isinstance(meter.aggregation, PropertyAggregation):
-            return meter.aggregation.get_sql_value(model)
-        elif isinstance(meter.aggregation, UniqueAggregation):
-            return get_nested_metadata_attr(model, meter.aggregation.property)
-        return model.id
-
-    def _get_outer_aggregation(self, meter: Meter, column: Any) -> Any:
-        if isinstance(meter.aggregation, PropertyAggregation):
-            match meter.aggregation.func:
-                case AggregationFunction.max:
-                    return func.max(column)
-                case AggregationFunction.min:
-                    return func.min(column)
-                case AggregationFunction.avg:
-                    return func.avg(column)
-        elif isinstance(meter.aggregation, UniqueAggregation):
-            return func.count(func.distinct(column))
-        return func.sum(column)
+        consumed_units = units[0][0]
+        return Decimal(0) if consumed_units is None else consumed_units
 
     async def _get_credit_balance(
         self,

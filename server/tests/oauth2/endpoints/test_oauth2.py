@@ -18,6 +18,7 @@ from polar.auth.models import AuthSubject
 from polar.auth.scope import (
     CLAIMED_AGENT_SCOPES,
     DEFAULT_CLIENT_SCOPES,
+    READ_ONLY_SCOPES,
     SCOPES_SUPPORTED,
     UNCLAIMED_AGENT_SCOPES,
     WORKLOAD_SCOPES,
@@ -646,10 +647,11 @@ class TestOAuth2ConfigureDelete:
 
 
 @pytest.mark.parametrize("value", ["platform:webhooks:read", "platform:webhooks:write"])
-def test_platform_webhook_scope_is_recognized_only(
+def test_platform_webhook_scope_is_reserved_for_platforms(
     sync_session: Session, value: str
 ) -> None:
     scope = Scope(value)
+    assert scope not in READ_ONLY_SCOPES
     assert scope_to_set(value) == {scope}
     assert scope not in DEFAULT_CLIENT_SCOPES
     assert scope not in CLAIMED_AGENT_SCOPES

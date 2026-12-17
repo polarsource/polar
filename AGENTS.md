@@ -260,7 +260,7 @@ If upstream fixes cover every affected path, remove the manual mitigations consi
 the `sed` root exclusions and `trust extract` blocklists in Dockerfiles under `server/`,
 `docker/` and `infra/`, the EC2 host mitigations in `terraform/modules/`
 (e.g. `ec2_tailscale/tailscale-init.sh.tftpl` and `planetscale_migration/user-data.sh`).
-Keep patched dependency versions and security minimums, including Stripe Python 15.6.2
+Keep patched dependency versions and security minimums, including Stripe Python 17.1.0
 or later for the SDK's bundled roots.
 
 Before removing a mitigation, verify the replacement without that workaround rejects all

@@ -2,7 +2,7 @@ import json
 import uuid
 from unittest.mock import AsyncMock, Mock
 
-import httpx
+import httpx2
 import pytest
 import stripe as stripe_lib
 from dramatiq import Message
@@ -214,7 +214,7 @@ class TestEvaluateWebsiteRisk:
         save_fixture: SaveFixture,
         organization: Organization,
         current_message: Message[None],
-        oauth_http_mocks: dict[tuple[str, str], Mock],
+        http_mocks: dict[tuple[str, str], Mock],
     ) -> None:
         mocker.patch.object(
             settings, "STRIPE_ACCOUNT_RISK_WEBHOOK_SECRET", "whsec_test"
@@ -222,11 +222,11 @@ class TestEvaluateWebsiteRisk:
         organization.website = "  https://example.com  "
         await save_fixture(organization)
         evaluate_mock = Mock(
-            return_value=httpx.Response(200, json={"id": "acctevl_123"})
+            return_value=httpx2.Response(200, json={"id": "acctevl_123"})
         )
-        oauth_http_mocks[
-            "POST", "https://api.stripe.com/v2/signals/account_evaluations"
-        ] = evaluate_mock
+        http_mocks["POST", "https://api.stripe.com/v2/signals/account_evaluations"] = (
+            evaluate_mock
+        )
 
         await evaluate_website_risk(organization.id)
 

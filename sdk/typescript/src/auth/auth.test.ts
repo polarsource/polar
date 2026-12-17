@@ -70,6 +70,26 @@ it("lets callers abort or time out independently while sharing a provider", asyn
   await acme.close();
 });
 
+it("isolates pending exchanges by client timeout but shares the cached token", async () => {
+  const provider = vi
+    .fn()
+    .mockReturnValueOnce(new Promise(() => {}))
+    .mockResolvedValue("id");
+  const identity = workloadIdentity({ platformId: "platform", provider });
+  const short = identity(sandbox, 0.01);
+  const long = identity(sandbox, 5);
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    Response.json({ access_token: "polar", expires_in: 3600 }),
+  );
+
+  await Promise.all([
+    expect(short.getAccessToken()).rejects.toBeInstanceOf(PolarNetworkError),
+    expect(long.getAccessToken()).resolves.toBe("polar"),
+  ]);
+  await expect(short.getAccessToken()).resolves.toBe("polar");
+  expect(provider).toHaveBeenCalledTimes(2);
+});
+
 it("retries after a stalled provider reaches the client timeout", async () => {
   const provider = vi
     .fn()

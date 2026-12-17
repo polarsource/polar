@@ -31,7 +31,7 @@ export type WorkloadIdentity = (
 type TokenState = {
   token: string;
   refreshAt: number;
-  pending?: Promise<string>;
+  pending: Map<number | undefined, Promise<string>>;
 };
 
 function waitForToken(token: Promise<string>, signal?: AbortSignal): Promise<string> {
@@ -71,7 +71,7 @@ export function workloadIdentity(options: WorkloadIdentityOptions): WorkloadIden
       : `${base}/v1/organizations/${organizationId}`;
     if (organizationExternalId) resource += `/organizations/external/${organizationExternalId}`;
 
-    const state = tokens.get(base) ?? { token: "", refreshAt: 0 };
+    const state: TokenState = tokens.get(base) ?? { token: "", refreshAt: 0, pending: new Map() };
     tokens.set(base, state);
 
     async function exchange(): Promise<string> {
@@ -109,10 +109,12 @@ export function workloadIdentity(options: WorkloadIdentityOptions): WorkloadIden
       async getAccessToken(signal) {
         if (signal?.aborted) throw networkError(signal.reason);
         if (Date.now() < state.refreshAt) return state.token;
-        state.pending ??= exchange().finally(() => {
-          state.pending = undefined;
-        });
-        return waitForToken(state.pending, signal);
+        let pending = state.pending.get(timeout);
+        if (!pending) {
+          pending = exchange().finally(() => state.pending.delete(timeout));
+          state.pending.set(timeout, pending);
+        }
+        return waitForToken(pending, signal);
       },
     };
   };

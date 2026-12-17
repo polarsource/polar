@@ -6,14 +6,13 @@ import pytest
 from polar.backoffice.app import app as backoffice_app
 from polar.backoffice.dependencies import get_admin
 from polar.models import BackofficeUserSession
-from polar.postgres import AsyncSession, get_db_read_session, get_db_session
+from polar.postgres import AsyncSession, get_db_session
 
 
 @pytest.fixture
 async def backoffice_client(
     session: AsyncSession, backoffice_user_session: BackofficeUserSession
 ) -> AsyncGenerator[httpx2.AsyncClient]:
-    backoffice_app.dependency_overrides[get_db_read_session] = lambda: session
     backoffice_app.dependency_overrides[get_db_session] = lambda: session
     backoffice_app.dependency_overrides[get_admin] = lambda: backoffice_user_session
     try:
@@ -23,7 +22,6 @@ async def backoffice_client(
         ) as client:
             yield client
     finally:
-        backoffice_app.dependency_overrides.pop(get_db_read_session, None)
         backoffice_app.dependency_overrides.pop(get_db_session, None)
         backoffice_app.dependency_overrides.pop(get_admin, None)
 

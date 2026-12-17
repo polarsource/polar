@@ -8,7 +8,7 @@ from tagflow import tag, text
 
 from polar.models import BackofficeUserItem, BackofficeUserSession
 from polar.models.backoffice_user_item import BackofficeUserItemKind
-from polar.postgres import AsyncSession, get_db_read_session, get_db_session
+from polar.postgres import AsyncSession, get_db_session
 
 from ..components._icon import icon
 from ..dependencies import get_admin
@@ -135,7 +135,7 @@ def _render_favorite(request: Request, favorite: BackofficeUserItem) -> None:
 @router.get("/", name="favorites:list")
 async def list_favorites(
     request: Request,
-    session: AsyncSession = Depends(get_db_read_session),
+    session: AsyncSession = Depends(get_db_session),
     user_session: BackofficeUserSession = Depends(get_admin),
 ) -> None:
     render_favorites(
@@ -151,7 +151,7 @@ async def star(
     request: Request,
     path: str = Query(),
     title: str = Query(),
-    session: AsyncSession = Depends(get_db_read_session),
+    session: AsyncSession = Depends(get_db_session),
     user_session: BackofficeUserSession = Depends(get_admin),
 ) -> None:
     favorite = await BackofficeUserItemRepository.from_session(session).get_by_key(

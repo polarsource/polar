@@ -1,0 +1,46 @@
+clients/apps/web/src/components/Meter/MeterFilterReadOnlyConfiguration.tsx
+  h_6aa6f5c50f181e 26,134
+clients/apps/web/src/components/Meter/MeterPreview.tsx
+  h_6aa6f5c50f181e 53
+clients/apps/web/src/components/Meter/meterDefinition.ts
+  h_6aa6f5c50f181e 6,26,36,46,83-84
+clients/packages/client/src/v1.ts
+  h_6aa6f5c50f181e 9383-9390,18847,18889,19762,28261-28270,30580,30677,30953,77876,79198-79200
+server/polar/customer_meter/service.py
+  h_6aa6f5c50f181e 44,933-956
+server/polar/meter/aggregation.py
+  h_6aa6f5c50f181e 2,10,26,29,31,81,97-135,168,174,190,231-277
+server/polar/reducer/bucket_repository.py
+  h_6aa6f5c50f181e 40,52,85,103-104,117-120,126-127,134-140,227,229,233-235,237-243,245-257,260-264,320-394,397,405-406,414-423,437-438,459-460,470-471,473-491,539-547,559-614,765,1191-1192,1361-1394,1525,1532
+server/polar/reducer/buckets.py
+  h_6aa6f5c50f181e 16,77-97,106-108,112,121-122,140-141,155-156,390,429-451,485,566-569
+server/polar/reducer/helpers.py
+  h_6aa6f5c50f181e 42-50
+server/polar/reducer/redis_store.py
+  h_6aa6f5c50f181e 2,5,53-76,144-156,216-217,264-282
+server/polar/reducer/types.py
+  h_6aa6f5c50f181e 1,36-38,51-52,63-64
+server/tests/customer_meter/test_service.py
+  h_6aa6f5c50f181e 22,976-1061
+server/tests/meter/test_aggregation.py
+  h_6aa6f5c50f181e 3,14,48-49,61,63,251-321,424-476
+server/tests/reducer/test_bucket_repository.py
+  h_6aa6f5c50f181e 8-12,163-247,376-419,473-539,684,700-706,711-712,742-758,767,772,786-793
+server/tests/reducer/test_cache.py
+  h_6aa6f5c50f181e 9,14,26,39,75-94
+server/tests/reducer/test_redis_store.py
+  h_6aa6f5c50f181e 2,12,21,192,195-196,225-228,258,267-313
+server/tests/reducer/test_service.py
+  h_6aa6f5c50f181e 22,3379,3386-3387,3396-3397,3405-3406,3413-3440,3450,3457-3897
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9c7816842424fcc7843360717fd542a0e6ae1026",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

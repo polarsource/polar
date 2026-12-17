@@ -3644,8 +3644,9 @@ class CheckoutService:
         events = await webhook_service.send(
             session, checkout.organization, WebhookEventType.checkout_updated, checkout
         )
-        # No webhook to send, publish the webhook_event immediately
-        if len(events) == 0:
+        if not any(
+            event.webhook_endpoint.organization_id is not None for event in events
+        ):
             await publish_checkout_event(
                 checkout.client_secret,
                 CheckoutEvent.webhook_event_delivered,

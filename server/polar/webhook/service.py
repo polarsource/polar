@@ -355,6 +355,9 @@ class WebhookService:
         if not event.succeeded:
             raise EventNotSuccessul(id)
 
+        if event.webhook_endpoint.platform_id is not None:
+            return
+
         if event.webhook_endpoint.format != WebhookFormat.raw:
             return
 

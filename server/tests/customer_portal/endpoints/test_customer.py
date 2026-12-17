@@ -183,6 +183,46 @@ class TestSharedPaymentToken:
 
 
 @pytest.mark.anyio
+class TestGetPaymentMethodSetup:
+    async def test_anonymous(self, client: AsyncClient) -> None:
+        response = await client.get(
+            "/v1/customer-portal/customers/me/payment-methods/setup"
+        )
+        assert response.status_code == 401
+
+    @pytest.mark.auth(MEMBER_AUTH_SUBJECT)
+    async def test_regular_member_forbidden(self, client: AsyncClient) -> None:
+        response = await client.get(
+            "/v1/customer-portal/customers/me/payment-methods/setup"
+        )
+        assert response.status_code == 403
+
+    @pytest.mark.auth(CUSTOMER_AUTH_SUBJECT, MEMBER_BILLING_MANAGER_AUTH_SUBJECT)
+    async def test_valid(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        customer.billing_address = Address(country=CountryAlpha2("BE"))
+        await save_fixture(customer)
+        await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+
+        response = await client.get(
+            "/v1/customer-portal/customers/me/payment-methods/setup"
+        )
+
+        assert response.status_code == 200
+        assert response.json() == {
+            "currency": "usd",
+            "payment_method_types": ["card", "link"],
+        }
+
+
+@pytest.mark.anyio
 class TestDeletePaymentMethod:
     async def test_anonymous(
         self,

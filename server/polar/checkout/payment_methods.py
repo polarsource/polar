@@ -164,3 +164,11 @@ def get_payment_method_types(
             mode=mode, country=country, currency=currency, amount=amount
         )
     ]
+
+
+def get_reusable_payment_method_types(
+    *, country: str | None, currency: str
+) -> list[str]:
+    return get_payment_method_types(
+        mode="setup", country=country, currency=currency, amount=0
+    )

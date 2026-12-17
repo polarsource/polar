@@ -49,7 +49,7 @@ interface Props {
   setAsDefault: boolean
   locale?: AcceptedLocale
   customerBillingDetails: CustomerBillingDetails
-  setupCurrency: string
+  paymentMethodSetup: schemas['CustomerPaymentMethodSetup']
   onProcessingStart?: () => void
   onProcessingError?: () => void
   onPaymentMethodAdded?: (
@@ -79,7 +79,7 @@ export const PaymentMethodForm = ({
   setAsDefault,
   locale = DEFAULT_LOCALE,
   customerBillingDetails,
-  setupCurrency,
+  paymentMethodSetup,
   onProcessingStart,
   onProcessingError,
   onPaymentMethodAdded,
@@ -266,15 +266,10 @@ export const PaymentMethodForm = ({
       options={{
         locale: stripeElementLocale,
         mode: 'setup',
-        excludedPaymentMethodTypes: [
-          'bancontact',
-          'ideal',
-          'sepa_debit',
-          'sofort',
-        ],
+        allowedPaymentMethodTypes: paymentMethodSetup.payment_method_types,
         paymentMethodCreation: 'manual',
         setupFutureUsage: 'off_session',
-        currency: setupCurrency,
+        currency: paymentMethodSetup.currency,
         appearance: themePreset.stripe,
       }}
     >

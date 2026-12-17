@@ -32,6 +32,7 @@ from ..schemas.customer import (
     CustomerPaymentMethodConfirm,
     CustomerPaymentMethodCreate,
     CustomerPaymentMethodCreateResponse,
+    CustomerPaymentMethodSetup,
     CustomerPaymentMethodTypeAdapter,
     CustomerPortalCustomer,
     CustomerPortalCustomerUpdate,
@@ -161,6 +162,22 @@ async def list_payment_methods(
         ],
         count,
         pagination,
+    )
+
+
+@router.get(
+    "/me/payment-methods/setup",
+    summary="Get Customer Payment Method Setup",
+    response_model=CustomerPaymentMethodSetup,
+    tags=[APITag.private],
+)
+async def get_payment_method_setup(
+    auth_subject: auth.CustomerPortalUnionBillingRead,
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> CustomerPaymentMethodSetup:
+    """Get the currency and payment method types to add a payment method with."""
+    return await customer_service.get_payment_method_setup(
+        session, get_customer(auth_subject)
     )
 
 

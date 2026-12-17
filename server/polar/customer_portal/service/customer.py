@@ -9,6 +9,7 @@ from sqlalchemy.orm import joinedload
 
 from polar.auth.models import AuthSubject, Customer, Member
 from polar.checkout import ip_geolocation
+from polar.checkout.payment_methods import get_reusable_payment_method_types
 from polar.customer.repository import CustomerRepository
 from polar.exceptions import PolarError, PolarRequestValidationError
 from polar.integrations.stripe.service import stripe as stripe_service
@@ -20,7 +21,7 @@ from polar.models import PaymentMethod, Subscription
 from polar.order.service import order as order_service
 from polar.payment_method.repository import PaymentMethodRepository
 from polar.payment_method.service import payment_method as payment_method_service
-from polar.postgres import AsyncSession
+from polar.postgres import AsyncReadSession, AsyncSession
 from polar.subscription.repository import SubscriptionRepository
 from polar.subscription.service import subscription as subscription_service
 from polar.tax.tax_id import InvalidTaxID, validate_tax_id
@@ -32,6 +33,7 @@ from ..schemas.customer import (
     CustomerPaymentMethodCreateRequiresActionResponse,
     CustomerPaymentMethodCreateResponse,
     CustomerPaymentMethodCreateSucceededResponse,
+    CustomerPaymentMethodSetup,
     CustomerPortalCustomerUpdate,
 )
 
@@ -310,6 +312,27 @@ class CustomerService:
         )
         return await repository.get_one_or_none(statement)
 
+    async def get_payment_method_setup(
+        self, session: AsyncReadSession, customer: CustomerModel
+    ) -> CustomerPaymentMethodSetup:
+        subscriptions = await SubscriptionRepository.from_session(
+            session
+        ).list_active_by_customer(customer.id)
+        currency = (
+            max(subscriptions, key=lambda s: s.created_at).currency
+            if subscriptions
+            else "usd"
+        )
+        return CustomerPaymentMethodSetup(
+            currency=currency,
+            payment_method_types=get_reusable_payment_method_types(
+                country=customer.billing_address.country
+                if customer.billing_address
+                else None,
+                currency=currency,
+            ),
+        )
+
     async def add_payment_method(
         self,
         session: AsyncSession,
@@ -329,15 +352,13 @@ class CustomerService:
             )
             assert customer.stripe_customer_id is not None
 
+        payment_method_setup = await self.get_payment_method_setup(session, customer)
         setup_intent = await stripe_service.create_setup_intent(
-            automatic_payment_methods={"enabled": True},
+            allowed_payment_method_types=payment_method_setup.payment_method_types,
             customer=customer.stripe_customer_id,
             metadata={
                 "organization_id": str(customer.organization_id),
                 "customer_id": str(customer.id),
-            },
-            payment_method_options={
-                "klarna": {"currency": "usd"},
             },
         )
         return_url = add_query_parameters(

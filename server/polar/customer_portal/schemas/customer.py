@@ -68,6 +68,13 @@ CustomerPaymentMethodTypeAdapter: TypeAdapter[CustomerPaymentMethod] = TypeAdapt
 )
 
 
+class CustomerPaymentMethodSetup(Schema):
+    currency: str = Field(description="Currency to set up the payment method in.")
+    payment_method_types: list[str] = Field(
+        description="Payment method types that can be saved for off-session charges."
+    )
+
+
 class CustomerPaymentMethodCreate(Schema):
     confirmation_token_id: str
     set_default: bool

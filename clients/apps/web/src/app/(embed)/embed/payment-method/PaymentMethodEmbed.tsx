@@ -28,7 +28,7 @@ interface Props {
   locale?: AcceptedLocale
   serverURL: string
   customerBillingDetails: CustomerBillingDetails
-  setupCurrency: string
+  paymentMethodSetup: schemas['CustomerPaymentMethodSetup']
   redirectStatus?: string
   setupIntentId?: string
 }
@@ -43,7 +43,7 @@ export const PaymentMethodEmbed = ({
   locale = DEFAULT_LOCALE,
   serverURL,
   customerBillingDetails,
-  setupCurrency,
+  paymentMethodSetup,
   redirectStatus,
   setupIntentId,
 }: Props) => {
@@ -133,7 +133,7 @@ export const PaymentMethodEmbed = ({
       setAsDefault={setAsDefault}
       locale={locale}
       customerBillingDetails={customerBillingDetails}
-      setupCurrency={setupCurrency}
+      paymentMethodSetup={paymentMethodSetup}
       onProcessingStart={handleProcessingStart}
       onPaymentMethodAdded={handleSuccess}
       onProcessingError={handleProcessingError}

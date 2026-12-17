@@ -15,6 +15,7 @@ from polar.customer_portal.service.customer import (
 from polar.customer_portal.service.customer import (
     customer as customer_service,
 )
+from polar.enums import SubscriptionRecurringInterval
 from polar.event.system import SystemEvent
 from polar.exceptions import PolarRequestValidationError
 from polar.integrations.stripe.service import StripeService
@@ -30,6 +31,7 @@ from tests.fixtures.random_objects import (
     create_checkout,
     create_customer,
     create_payment_method,
+    create_product,
 )
 from tests.fixtures.stripe import build_stripe_payment_method
 
@@ -39,6 +41,55 @@ def stripe_service_mock(mocker: MockerFixture) -> MagicMock:
     mock = MagicMock(spec=StripeService)
     mocker.patch("polar.customer_portal.service.customer.stripe_service", new=mock)
     return mock
+
+
+@pytest.mark.anyio
+class TestGetPaymentMethodSetup:
+    async def test_without_subscription(
+        self, session: AsyncSession, save_fixture: SaveFixture, customer: Customer
+    ) -> None:
+        customer.billing_address = Address(country=CountryAlpha2("US"))
+        await save_fixture(customer)
+
+        setup = await customer_service.get_payment_method_setup(session, customer)
+
+        assert setup.currency == "usd"
+        assert setup.payment_method_types == [
+            "card",
+            "link",
+            "amazon_pay",
+            "cashapp",
+        ]
+
+    async def test_active_subscription_currency(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        customer: Customer,
+        organization: Organization,
+    ) -> None:
+        customer.billing_address = Address(country=CountryAlpha2("KR"))
+        await save_fixture(customer)
+        product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            prices=[(10000, "krw")],
+        )
+        await create_active_subscription(
+            save_fixture, product=product, customer=customer, currency="krw"
+        )
+
+        setup = await customer_service.get_payment_method_setup(session, customer)
+
+        assert setup.currency == "krw"
+        assert setup.payment_method_types == [
+            "card",
+            "link",
+            "kr_card",
+            "kakao_pay",
+            "naver_pay",
+        ]
 
 
 @pytest.mark.anyio
@@ -64,6 +115,9 @@ class TestAddPaymentMethod:
             )
 
         assert exc_info.value is error
+        assert stripe_service_mock.create_setup_intent.call_args.kwargs[
+            "allowed_payment_method_types"
+        ] == ["card", "link"]
         stripe_service_mock.confirm_setup_intent.assert_not_called()
         stripe_service_mock.update_customer.assert_not_called()
 

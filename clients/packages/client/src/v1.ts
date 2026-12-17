@@ -362,6 +362,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/customer-portal/customers/me/payment-methods/setup': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Customer Payment Method Setup
+     * @description Get the currency and payment method types to add a payment method with.
+     */
+    get: operations['customer_portal:customers:get_payment_method_setup']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/customer-portal/customers/me/payment-methods/confirm': {
     parameters: {
       query?: never
@@ -23505,6 +23525,19 @@ export interface components {
        * @example false
        */
       is_default: boolean
+    }
+    /** CustomerPaymentMethodSetup */
+    CustomerPaymentMethodSetup: {
+      /**
+       * Currency
+       * @description Currency to set up the payment method in.
+       */
+      currency: string
+      /**
+       * Payment Method Types
+       * @description Payment method types that can be saved for off-session charges.
+       */
+      payment_method_types: string[]
     }
     /** CustomerPortalCustomer */
     CustomerPortalCustomer: {
@@ -50834,6 +50867,26 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'customer_portal:customers:get_payment_method_setup': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CustomerPaymentMethodSetup']
         }
       }
     }

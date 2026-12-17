@@ -6,7 +6,7 @@ import {
   isAcceptedLocale,
   type AcceptedLocale,
 } from '@polar-sh/i18n'
-import { unwrap, UnauthorizedResponseError } from '@polar-sh/client'
+import { schemas, unwrap, UnauthorizedResponseError } from '@polar-sh/client'
 import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import { EmbedError } from './EmbedError'
@@ -96,17 +96,18 @@ export default async function Page(props: {
 
   const embedReturnUrl = resolveEmbedReturnUrl(embed_return_url, embedOrigin)
 
-  let setupCurrency = 'usd'
+  let paymentMethodSetup: schemas['CustomerPaymentMethodSetup'] = {
+    currency: 'usd',
+    payment_method_types: ['card'],
+  }
   try {
-    const subscriptions = await unwrap(
-      api.GET('/v1/customer-portal/subscriptions/', {
-        params: { query: { active: true, limit: 1 } },
+    paymentMethodSetup = await unwrap(
+      api.GET('/v1/customer-portal/customers/me/payment-methods/setup', {
         cache: 'no-store',
       }),
     )
-    setupCurrency = subscriptions.items[0]?.currency ?? 'usd'
   } catch {
-    // A failed request only narrows the offered payment methods to the USD set
+    // A failed request only narrows the offered payment methods to cards
   }
 
   return (
@@ -124,7 +125,7 @@ export default async function Page(props: {
         email: customer.email ?? null,
         address: customer.billing_address ?? null,
       }}
-      setupCurrency={setupCurrency}
+      paymentMethodSetup={paymentMethodSetup}
       redirectStatus={redirect_status}
       setupIntentId={polar_setup_intent}
     />

@@ -1,8 +1,11 @@
+import { randomUUID } from 'node:crypto'
 import { createPolar, errors, type Polar } from '@polar-sh/sdk/2027-01'
 import { workloadIdentity } from '@polar-sh/sdk/auth'
 import { polarCLI } from '@polar-sh/sdk/auth/polar-cli'
-import type { EventInput } from '@polar-sh/sdk/metering'
+import { MeteringDeliveryError, type EventInput } from '@polar-sh/sdk/metering'
 import { notFound, redirect } from 'next/navigation'
+import type { UsageEvent } from './meters'
+import { polarRequest } from './rate-limit'
 import { store } from './store'
 
 const baseUrl = process.env.POLAR_BASE_URL ?? 'https://sandbox-api.polar.sh'
@@ -14,7 +17,18 @@ export const platform = accessToken
   ? createPolar({ baseUrl, accessToken })
   : null
 
-const clients = new Map<string, Polar>()
+type Preview = {
+  expires: number
+  usage: [Record<string, number>, Record<string, number>]
+}
+const clients = new Map<
+  string,
+  {
+    sdk: Polar
+    meterIds: Map<string, Promise<string>>
+    previews: Map<string, Preview>
+  }
+>()
 
 type Request = {
   path?: string
@@ -30,12 +44,12 @@ export async function connect(organizationId: string) {
   ) {
     notFound()
   }
-  const organization = await platform.organizations
-    .get(organizationId)
-    .catch((error) => {
-      if (error instanceof errors.ResourceNotFound) notFound()
-      throw error
-    })
+  const organization = await polarRequest(() =>
+    platform.organizations.get(organizationId),
+  ).catch((error) => {
+    if (error instanceof errors.ResourceNotFound) notFound()
+    throw error
+  })
   const local = store(organizationId)
 
   const curl = (method: string, path: string, { query, body }: Request) => {
@@ -94,15 +108,57 @@ export async function connect(organizationId: string) {
     return record('POST', '/v1/events/ingest', detail, { body: { events } }, ok)
   }
 
-  let sdk = clients.get(organizationId)
-  if (!sdk) {
-    sdk = createPolar({
+  let client = clients.get(organizationId)
+  if (!client) {
+    const sdk = createPolar({
       baseUrl,
       accessToken,
       organizationId,
       onEventAck: (events) => recordEvents(events, true),
     })
-    clients.set(organizationId, sdk)
+    client = { sdk, meterIds: new Map(), previews: new Map() }
+    clients.set(organizationId, client)
+  }
+
+  const { sdk, previews } = client
+  for (const [key, preview] of previews) {
+    if (preview.expires <= Date.now()) previews.delete(key)
+  }
+
+  const ingest = async (
+    mode: 'live' | 'backfill',
+    externalCustomerId: string,
+    events: UsageEvent[],
+  ) => {
+    const batch = events.map(({ meter, timestamp, value }) => ({
+      external_id: randomUUID(),
+      name: meter.event,
+      external_customer_id: externalCustomerId,
+      timestamp: timestamp.toISOString(),
+      ...(meter.aggregation.func !== 'count' && value !== undefined
+        ? { metadata: { [meter.aggregation.property]: value } }
+        : {}),
+    }))
+    if (mode === 'live') {
+      for (const event of batch) await sdk.track(event)
+      try {
+        await sdk.flush({ timeoutMs: 90_000 })
+      } catch (error) {
+        if (error instanceof MeteringDeliveryError)
+          await recordEvents(error.events, false)
+        throw error
+      }
+      return
+    }
+
+    try {
+      await polarRequest(() => sdk.events.ingest({ events: batch }))
+      previews.clear()
+    } catch (error) {
+      await recordEvents(batch, false)
+      throw error
+    }
+    await recordEvents(batch, true)
   }
 
   const call = async <T>(
@@ -113,7 +169,7 @@ export async function connect(organizationId: string) {
     request: Request = {},
   ): Promise<T> => {
     try {
-      const result = await fn()
+      const result = await polarRequest(fn)
       await record(method, path, detail, request, true)
       return result
     } catch (error) {
@@ -127,9 +183,14 @@ export async function connect(organizationId: string) {
       id: organization.id,
       name: organization.name ?? organization.external_id ?? organization.id,
     },
-    sdk,
-    recordEvents,
+    ...client,
+    ingest,
     ...local,
+    reset: async () => {
+      previews.clear()
+      client.meterIds.clear()
+      await local.reset()
+    },
     curl,
     call,
   }

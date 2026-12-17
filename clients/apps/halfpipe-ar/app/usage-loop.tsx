@@ -1,12 +1,9 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { SIMULATION_SECONDS } from '../lib/meters'
 import { simulateTick } from './usage-actions'
 
-// Roughly one batch a second, so the meters tick up live
-const nextDelay = () => 800 + Math.random() * 400
-
-// Sends a second's worth of usage at a time while running
 export function UsageLoop({
   organizationId,
   scheduleId,
@@ -29,7 +26,7 @@ export function UsageLoop({
         setRunning(false)
         return
       }
-      if (!stopped) timeout = setTimeout(tick, nextDelay())
+      if (!stopped) timeout = setTimeout(tick, SIMULATION_SECONDS * 1000)
     }
     void tick()
 

@@ -1,21 +1,23 @@
-import { randomUUID } from 'node:crypto'
 import { errors } from '@polar-sh/sdk/2027-01'
-import { MeteringDeliveryError } from '@polar-sh/sdk/metering'
-import { meterExternalId, type Meter, type UsageEvent } from './meters'
+import type { Period } from './billing'
+import { meterExternalId, type Meter } from './meters'
 import { connect } from './platform'
+import { polarRequest } from './rate-limit'
 
 export type Workspace = Awaited<ReturnType<typeof workspace>>
 
 export async function workspace(organizationId: string) {
-  const { sdk, load, call, recordEvents, ...local } =
+  const { sdk, load, call, meterIds, previews, ...local } =
     await connect(organizationId)
-
-  const meterIds = new Map<string, Promise<string>>()
 
   const ensureMeter = (meter: Meter) => {
     const cached = meterIds.get(meter.key)
     if (cached) return cached
-    const pending = resolveMeter(meter)
+    previews.clear()
+    const pending = resolveMeter(meter).catch((error) => {
+      meterIds.delete(meter.key)
+      throw error
+    })
     meterIds.set(meter.key, pending)
     return pending
   }
@@ -23,7 +25,9 @@ export async function workspace(organizationId: string) {
   const resolveMeter = async (meter: Meter) => {
     const externalId = meterExternalId(meter.key)
 
-    const existing = await sdk.meters.getExternal(externalId).catch((error) => {
+    const existing = await polarRequest(() =>
+      sdk.meters.getExternal(externalId),
+    ).catch((error) => {
       if (error instanceof errors.ResourceNotFound) return null
       throw error
     })
@@ -67,7 +71,7 @@ export async function workspace(organizationId: string) {
     name: string,
   ) => {
     try {
-      return await sdk.customers.getExternal(externalId)
+      return await polarRequest(() => sdk.customers.getExternal(externalId))
     } catch (error) {
       if (!(error instanceof errors.ResourceNotFound)) throw error
     }
@@ -79,41 +83,6 @@ export async function workspace(organizationId: string) {
       () => sdk.customers.create(body),
       { body },
     )
-  }
-
-  const ingest = async (
-    mode: 'live' | 'backfill',
-    externalCustomerId: string,
-    events: UsageEvent[],
-  ) => {
-    const batch = events.map(({ meter, timestamp, value }) => ({
-      external_id: randomUUID(),
-      name: meter.event,
-      external_customer_id: externalCustomerId,
-      timestamp: timestamp.toISOString(),
-      ...(meter.aggregation.func !== 'count' && value !== undefined
-        ? { metadata: { [meter.aggregation.property]: value } }
-        : {}),
-    }))
-    if (mode === 'live') {
-      for (const event of batch) await sdk.track(event)
-      try {
-        await sdk.flush()
-      } catch (error) {
-        if (error instanceof MeteringDeliveryError)
-          await recordEvents(error.events, false)
-        throw error
-      }
-      return
-    }
-
-    try {
-      await sdk.events.ingest({ events: batch })
-    } catch (error) {
-      await recordEvents(batch, false)
-      throw error
-    }
-    await recordEvents(batch, true)
   }
 
   const getQuantities = async (
@@ -139,7 +108,7 @@ export async function workspace(organizationId: string) {
               fetch,
               { path: `/v1/meters/${id}/quantities`, query },
             )
-          : await fetch()
+          : await polarRequest(fetch)
         return [meter.key, total] as const
       }),
     )
@@ -154,21 +123,25 @@ export async function workspace(organizationId: string) {
     externalCustomerId?: string,
   ) => {
     const id = await ensureMeter(meter)
-    return sdk.meters.quantities(id, {
-      start_timestamp: start.toISOString(),
-      end_timestamp: end.toISOString(),
-      interval,
-      external_customer_id: externalCustomerId,
-    })
+    return polarRequest(() =>
+      sdk.meters.quantities(id, {
+        start_timestamp: start.toISOString(),
+        end_timestamp: end.toISOString(),
+        interval,
+        external_customer_id: externalCustomerId,
+      }),
+    )
   }
 
   const recentMeterEvents = async (meter: Meter) => {
     const id = await ensureMeter(meter)
-    const { items } = await sdk.events.list({
-      meter_id: id,
-      sorting: ['-timestamp'],
-      limit: 10,
-    })
+    const { items } = await polarRequest(() =>
+      sdk.events.list({
+        meter_id: id,
+        sorting: ['-timestamp'],
+        limit: 10,
+      }),
+    )
     return items
   }
 
@@ -191,15 +164,17 @@ export async function workspace(organizationId: string) {
       { body },
     )
     // Event listing reads from Tinybird, which gets the event shortly after
-    for (let attempt = 0; attempt < 20; attempt++) {
-      const { items } = await sdk.events.list({
-        name: 'meter.credited',
-        external_customer_id: externalCustomerId,
-        start_timestamp: event.timestamp,
-        limit: 100,
-      })
+    for (const delay of [250, 500, 1000, 1500, 1750]) {
+      await new Promise((resolve) => setTimeout(resolve, delay))
+      const { items } = await polarRequest(() =>
+        sdk.events.list({
+          name: 'meter.credited',
+          external_customer_id: externalCustomerId,
+          start_timestamp: event.timestamp,
+          limit: 100,
+        }),
+      )
       if (items.some(({ id }) => id === event.id)) break
-      await new Promise((resolve) => setTimeout(resolve, 250))
     }
     return event
   }
@@ -214,13 +189,15 @@ export async function workspace(organizationId: string) {
     const meters = await ensureMeters()
     const keyById = new Map(meters.map(({ meter, id }) => [id, meter.key]))
     // shortcut: first 100 credit events only, paginate if a period can have more
-    const { items } = await sdk.events.list({
-      name: 'meter.credited',
-      external_customer_id: externalCustomerId,
-      start_timestamp: start.toISOString(),
-      end_timestamp: end.toISOString(),
-      limit: 100,
-    })
+    const { items } = await polarRequest(() =>
+      sdk.events.list({
+        name: 'meter.credited',
+        external_customer_id: externalCustomerId,
+        start_timestamp: start.toISOString(),
+        end_timestamp: end.toISOString(),
+        limit: 100,
+      }),
+    )
     const credits: Record<string, number> = Object.fromEntries(
       meters.map(({ meter }) => [meter.key, 0]),
     )
@@ -235,12 +212,26 @@ export async function workspace(organizationId: string) {
     return credits
   }
 
+  const preview = async (customer: string, period: Period, now: Date) => {
+    const { start, end } = period
+    const key = `${customer}:${start.getTime()}:${end.getTime()}`
+    const cached = previews.get(key)
+    if (end <= now && cached) return cached.usage
+    const until = end > now ? now : end
+    const usage = await Promise.all([
+      getQuantities(customer, start, until, { log: false }),
+      getCredits(customer, start, until),
+    ])
+    if (end <= now) previews.set(key, { usage, expires: Date.now() + 60_000 })
+    return usage
+  }
+
   return {
     ...local,
     load,
     ensureCustomer,
     ensureMeters,
-    ingest,
+    preview,
     getQuantities,
     meterQuantities,
     recentMeterEvents,

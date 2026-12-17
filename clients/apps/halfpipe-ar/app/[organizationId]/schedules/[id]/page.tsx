@@ -70,22 +70,14 @@ async function ScheduleDetail({
   const all = schedulePeriods(schedule, invoices, now)
   const period = all.at(-1)!
 
-  // Every period so far. Invoiced periods use the lines frozen on the
-  // invoice; the rest are read live from Polar.
   const periods = await Promise.all(
     all.map(async (p) => {
       const invoice = invoices.find(
         (i) => i.periodStart === p.start.toISOString(),
       )
-      const end = p.end > now ? now : p.end
       const [quantities, credits] = invoice
         ? [invoice.quantities, null]
-        : await Promise.all([
-            org.getQuantities(schedule.externalCustomerId, p.start, end, {
-              log: false,
-            }),
-            org.getCredits(schedule.externalCustomerId, p.start, end),
-          ])
+        : await org.preview(schedule.externalCustomerId, p, now)
       const status: PeriodStatus = invoice
         ? 'invoiced'
         : p.end <= now

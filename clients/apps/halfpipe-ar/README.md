@@ -42,6 +42,14 @@ the queue before refreshing. The API log shows the batches Polar accepted,
 which can include events from several actions, and flags delivery failures.
 Historical backfills use `sdk.events.ingest()` in batches of up to 500 events.
 
+The simulator groups ten seconds of traffic per refresh. Halfpipe caches meter
+IDs per organization and reuses closed-period previews for up to a minute.
+Backfills clear those previews. Billing always reads fresh usage from Polar.
+
+On a 429, direct API calls share a cooldown across organizations in the same
+server process and retry up to twice, honoring `Retry-After`. The SDK queue
+handles retries for live events.
+
 The SDK exchanges a CLI identity token for a short-lived platform token using
 Workload Identity Federation. The platform client lists and creates organizations.
 After verifying access, Halfpipe uses a client scoped by `organizationId` for

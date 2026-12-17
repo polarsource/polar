@@ -2,15 +2,17 @@ import { Box } from '@polar-sh/orbit/Box'
 import { Text } from '@polar-sh/orbit/Text'
 import Link from 'next/link'
 import { platform } from '../lib/platform'
+import { polarRequest } from '../lib/rate-limit'
 import { createOrganization } from './actions'
 import { SubmitButton } from './submit-button'
 
 export const dynamic = 'force-dynamic'
 
 export default async function Page() {
-  const organizations = platform
-    ? await Array.fromAsync(
-        platform.organizations.iterList({ limit: 100 }),
+  const api = platform?.organizations
+  const organizations = api
+    ? await polarRequest(() =>
+        Array.fromAsync(api.iterList({ limit: 100 })),
       ).catch((error) => {
         console.error('Could not list platform organizations', error)
         return null

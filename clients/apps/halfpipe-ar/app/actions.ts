@@ -7,6 +7,7 @@ import { buildLines, periods, sum, type Period } from '../lib/billing'
 import { AGGREGATIONS, type Aggregation, type Meter } from '../lib/meters'
 import { platform } from '../lib/platform'
 import { workspace, type Workspace } from '../lib/polar'
+import { polarRequest } from '../lib/rate-limit'
 import type { Schedule } from '../lib/store'
 
 const field = (formData: FormData, name: string) => {
@@ -31,13 +32,12 @@ const slug = (value: string) =>
     .slice(0, 24)
 
 export async function createOrganization(formData: FormData) {
-  if (!platform) throw new Error('Missing POLAR_PLATFORM_ID')
+  const api = platform?.organizations
+  if (!api) throw new Error('Missing POLAR_PLATFORM_ID')
   const name = field(formData, 'name')
   if (name.length < 3) throw new Error('Organization name is too short')
-  const organization = await platform.organizations.create({
-    name,
-    external_id: `hp_${randomUUID()}`,
-  })
+  const body = { name, external_id: `hp_${randomUUID()}` }
+  const organization = await polarRequest(() => api.create(body))
   redirect(`/${organization.id}`)
 }
 

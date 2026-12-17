@@ -25,6 +25,8 @@ test('one platform exchange serves isolated organization workspaces', async ({
   vi.spyOn(process, 'cwd').mockReturnValue(dir)
   let exchanges = 0
   let lookups = 0
+  let meterLookups = 0
+  let reads = 0
   const batches: { org: string | null; size: number }[] = []
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     const { pathname } = new URL(url)
@@ -44,8 +46,18 @@ test('one platform exchange serves isolated organization workspaces', async ({
       expect(org).toBeNull()
       return Response.json({ id: pathname.split('/').at(-1) })
     }
-    if (pathname === '/v1/meters/external/halfpipe_api_calls')
+    if (pathname.startsWith('/v1/meters/external/')) {
+      meterLookups++
       return Response.json({ id: 'meter-' + org })
+    }
+    if (pathname.endsWith('/quantities')) {
+      reads++
+      return Response.json({ total: reads })
+    }
+    if (pathname === '/v1/events/') {
+      reads++
+      return Response.json({ items: [] })
+    }
     expect(pathname).toBe('/v1/events/ingest')
     const { events } = await new Response(init.body).json()
     if (events[0].external_customer_id === 'invalid') {
@@ -88,6 +100,19 @@ test('one platform exchange serves isolated organization workspaces', async ({
   const [failed] = (await a.load()).apiLog
   expect(failed.ok).toBe(false)
   expect(failed.curl).toContain('"external_customer_id": "invalid"')
+  const closed = { index: 0, start: new Date(0), end: new Date(1000) }
+  const customer = 'same-customer'
+  const first = await a.preview(customer, closed, new Date())
+  expect(reads).toBe(3)
+  expect(await secondTab.preview(customer, closed, new Date())).toEqual(first)
+  expect(reads).toBe(3)
+  expect(meterLookups).toBe(3)
+  await secondTab.getQuantities(customer, closed.start, closed.end)
+  expect(reads).toBe(5)
+  await a.ingest('backfill', customer, [event])
+  await secondTab.preview(customer, closed, new Date())
+  expect(reads).toBe(8)
+  expect(meterLookups).toBe(3)
   expect(exchanges).toBe(1)
   await a.reset()
   expect((await a.load()).apiLog).toHaveLength(0)

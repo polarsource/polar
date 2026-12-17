@@ -1,3 +1,5 @@
+export const SIMULATION_SECONDS = 10
+
 // What each organization bills its clients for. Halfpipe keeps the definitions
 // and provisions a matching meter in the connected Polar organization.
 export const AGGREGATIONS = ['count', 'sum', 'max', 'min', 'avg'] as const

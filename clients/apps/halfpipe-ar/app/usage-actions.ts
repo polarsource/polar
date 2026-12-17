@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { periods } from '../lib/billing'
-import type { Meter, UsageEvent } from '../lib/meters'
+import { SIMULATION_SECONDS, type Meter, type UsageEvent } from '../lib/meters'
 import { workspace, type Workspace } from '../lib/polar'
 
 const randomBetween = (start: Date, end: Date) =>
@@ -56,25 +56,21 @@ export async function sendLiveUsage(
   revalidatePath(`/${organizationId}`, 'layout')
 }
 
-// One second of simulated live traffic: 0 to 20 events per counted meter,
-// and now and then one for the others
 export async function simulateTick(organizationId: string, scheduleId: string) {
   const org = await workspace(organizationId)
   const schedule = await org.getSchedule(scheduleId)
   const { meters } = await org.load()
   const now = new Date()
-  const events = generate(
-    meters,
-    new Date(now.getTime() - 1000),
-    now,
-    (meter) =>
+  const events = Array.from({ length: SIMULATION_SECONDS }, (_, i) => {
+    const end = now.getTime() - i * 1000
+    return generate(meters, new Date(end - 1000), new Date(end), (meter) =>
       isCounted(meter)
         ? Math.floor(Math.random() * 21)
         : Math.random() < 0.1
           ? 1
           : 0,
-  )
-  // A quiet second: nothing to send
+    )
+  }).flat()
   if (events.length === 0) return
   await org.ingest('live', schedule.externalCustomerId, events)
   revalidatePath(`/${organizationId}`, 'layout')

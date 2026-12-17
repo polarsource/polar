@@ -26,6 +26,7 @@ CLAIM_POLL_INTERVAL = 5
 TOKEN_EXCHANGE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:token-exchange"
 ID_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:id_token"
 ACCESS_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token"
+JWT_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:jwt"
 TOKEN_EXCHANGE_EXPIRES_IN = 3600
 
 ISSUER = settings.BASE_URL

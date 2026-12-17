@@ -310,10 +310,14 @@ async def get_cancel_preview(
         return SubscriptionCancelPreview(
             stops_collection=False, outstanding_amount=None
         )
+    stops_collection = await subscription_service.revoke_stops_collection(
+        session, subscription
+    )
     return legacy_preview.to_cancel_preview(
         await subscription_service.preview_revoke_orders(
             session, redis, subscription, bill_usage=False
-        )
+        ),
+        stops_collection=stops_collection,
     )
 
 

@@ -107,9 +107,11 @@ def to_change_preview(preview: SubscriptionOrdersPreview) -> SubscriptionChangeP
     )
 
 
-def to_cancel_preview(preview: SubscriptionOrdersPreview) -> SubscriptionCancelPreview:
+def to_cancel_preview(
+    preview: SubscriptionOrdersPreview, *, stops_collection: bool
+) -> SubscriptionCancelPreview:
     return SubscriptionCancelPreview(
-        stops_collection=bool(preview.voided_orders),
+        stops_collection=stops_collection,
         outstanding_amount=(
             sum(order.due_amount for order in preview.voided_orders)
             if preview.voided_orders

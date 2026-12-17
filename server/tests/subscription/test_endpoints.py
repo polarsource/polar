@@ -3109,6 +3109,31 @@ class TestGetCancelPreview:
         assert json["outstanding_amount"] == 1000
 
     @pytest.mark.auth
+    async def test_past_due_no_grace_without_pending_order(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+        subscription.status = SubscriptionStatus.past_due
+        subscription.past_due_at = utc_now()
+        await save_fixture(subscription)
+
+        response = await client.get(
+            f"/v1/subscriptions/{subscription.id}/cancel-preview"
+        )
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["stops_collection"] is True
+        assert json["outstanding_amount"] is None
+
+    @pytest.mark.auth
     async def test_past_due_within_grace_keeps_collecting(
         self,
         save_fixture: SaveFixture,

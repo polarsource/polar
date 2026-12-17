@@ -1622,6 +1622,23 @@ class TestCatalogVersioning:
         assert response.status_code == 409
         assert response.json()["error"] == "CatalogExternalIDRequired"
 
+    async def test_archive_rejected(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        product: Product,
+        user_organization: UserOrganization,
+    ) -> None:
+        product.external_id = "pro"
+        await save_fixture(product)
+
+        response = await client.patch(
+            f"/v1/products/{product.id}", json={"is_archived": True}
+        )
+
+        assert response.status_code == 409
+        assert response.json()["error"] == "CatalogArchiveNotSupported"
+
     async def test_updates_announce_the_draft_version_once_as_created(
         self,
         mocker: MockerFixture,

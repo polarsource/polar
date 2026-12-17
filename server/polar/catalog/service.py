@@ -348,6 +348,15 @@ class CatalogExternalIDRequired(PolarError):
         )
 
 
+class CatalogArchiveNotSupported(PolarError):
+    def __init__(self) -> None:
+        super().__init__(
+            "This organization versions its catalog, so products aren't "
+            "archived. Delete the product to remove it from the next version.",
+            409,
+        )
+
+
 class CatalogVersionNotEditable(PolarError):
     def __init__(self) -> None:
         super().__init__(

@@ -876,7 +876,10 @@ class LemonSqueezyAdapter:
                 add(
                     variant["id"],
                     "license_keys",
-                    _license_key_group(str(attributes["product_id"]), settings),
+                    f"{attributes['product_id']}:"
+                    f"{settings.activation_limit or 'unlimited'}:"
+                    f"{settings.expires_ttl or 'never'}:"
+                    f"{settings.expires_timeframe or 'never'}",
                     _description(product_name, "license key"),
                     license_keys=settings,
                 )
@@ -1251,19 +1254,9 @@ def _customer_countries(included: list[dict[str, Any]]) -> dict[str, str]:
     }
 
 
-def _license_key_group(product_id: str, settings: CanonicalLicenseKeySettings) -> str:
-    return (
-        f"{product_id}:"
-        f"{settings.activation_limit or 'unlimited'}:"
-        f"{settings.expires_ttl or 'never'}:"
-        f"{settings.expires_timeframe or 'never'}"
-    )
-
-
 def license_key_benefit_product_id(benefit: CanonicalBenefit) -> str:
     """The source product whose variants give the license key benefit, from
-    its source id, ``{store}:license_keys:{group}``."""
-    assert benefit.kind == "license_keys"
+    its source id, ``{store}:license_keys:{product}:...``."""
     return benefit.source_id.split(":")[2]
 
 

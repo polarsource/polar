@@ -7799,26 +7799,33 @@ class TestExecuteBenefits:
             mocker, session, save_fixture, auth_subject, organization
         )
 
-        def purchase(
-            source_id: str, variant_id: str, email: str, key: str | None
-        ) -> CanonicalPurchase:
-            return CanonicalPurchase(
-                source_id=source_id,
-                product_source_id=variant_id,
-                source_product_id="3",
-                email=email,
-                name=None,
-                license_key=CanonicalLicenseKey(key=key, activations=[])
-                if key
-                else None,
-            )
-
         adapter = _benefits_adapter(
             mocker,
             purchases=[
-                purchase("order_1", "variant_deleted", "bob@example.com", "KEY-BOB"),
-                purchase("order_2", "variant_deleted", "carol@example.com", None),
-                purchase("order_3", "variant_free", "dan@example.com", "KEY-DAN"),
+                CanonicalPurchase(
+                    source_id="order_1",
+                    product_source_id="variant_deleted",
+                    source_product_id="3",
+                    email="bob@example.com",
+                    name=None,
+                    license_key=CanonicalLicenseKey(key="KEY-BOB", activations=[]),
+                ),
+                CanonicalPurchase(
+                    source_id="order_2",
+                    product_source_id="variant_deleted",
+                    source_product_id="3",
+                    email="carol@example.com",
+                    name=None,
+                    license_key=None,
+                ),
+                CanonicalPurchase(
+                    source_id="order_3",
+                    product_source_id="variant_free",
+                    source_product_id="3",
+                    email="dan@example.com",
+                    name=None,
+                    license_key=CanonicalLicenseKey(key="KEY-DAN", activations=[]),
+                ),
             ],
         )
         adapter.variant_exists = mocker.AsyncMock(

@@ -26,6 +26,7 @@ as `2026-10`, and apply to API requests, responses, webhook payloads, and SDK ty
 
 - Use `auto` proration to prorate upgrades and schedule downgrades for the next billing period. Pending subscription updates expose `discount_id` and `discount_unset` so you can tell whether a discount will be applied or removed. Subscription responses now type `started_at` as a non-null timestamp.
 - Use `PATCH /v1/customer-portal/orders/{id}/pay` to submit payment. HTTP 202 returns the order for asynchronous settlement. Use `is_payment_required` and `is_payment_setup_required` to tell whether the customer owes money or needs to save a payment method for future charges. If the payment requires customer authentication, use the returned `payment_processor_metadata` to complete it. A failed payment returns HTTP 402.
+- Set `billing_name` when creating or updating a customer, alongside `billing_address` and `tax_id`. Invoices show it instead of the customer's name. Send `null` on update to fall back to the name.
 
 ### External IDs and list filters
 

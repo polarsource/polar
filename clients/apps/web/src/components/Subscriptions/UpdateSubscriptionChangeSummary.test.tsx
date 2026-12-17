@@ -20,7 +20,6 @@ vi.mock('@/hooks/queries/subscriptions', () => ({
 
 const proration = (label: string, amount: number, tax_amount = 0) =>
   createOrderPreviewItem({
-    type: 'proration',
     proration: true,
     label,
     amount,
@@ -53,7 +52,7 @@ const renderSummary = () =>
 
 const renewal = createOrderPreview({
   items: [
-    createOrderPreviewItem({ type: 'recurring', amount: 10000 }),
+    createOrderPreviewItem({ amount: 10000 }),
     proration('Remaining time on Yearly — Oct 1 – Dec 1', 9000, 900),
   ],
 })

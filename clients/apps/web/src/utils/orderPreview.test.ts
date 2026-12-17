@@ -6,8 +6,10 @@ import {
 import { schemas } from '@polar-sh/client'
 import { describe, expect, it } from 'vitest'
 import {
-  itemsOfType,
+  classifyItem,
+  itemsOfKind,
   meterCycleOrder,
+  prorationItems,
   renewalOrder,
   stopsCollection,
   sumItems,
@@ -17,37 +19,96 @@ import {
 
 const proration = (amount: number, tax_amount = 0) =>
   createOrderPreviewItem({
-    type: 'proration',
     proration: true,
     label: `Proration ${amount}`,
     amount,
     tax_amount,
   })
 
+const prices = [
+  { id: 'price-fixed', amount_type: 'fixed' },
+  { id: 'price-metered-unit', amount_type: 'metered_unit' },
+  { id: 'price-metered-tiers', amount_type: 'metered_tiers' },
+] as schemas['ProductPrice'][]
+
 const renewal = createOrderPreview({
   billing_reason: 'subscription_cycle',
   items: [
-    createOrderPreviewItem({ type: 'recurring', amount: 1000 }),
-    createOrderPreviewItem({ type: 'recurring', amount: 500 }),
-    createOrderPreviewItem({ type: 'metered', amount: 300 }),
+    createOrderPreviewItem({ product_price_id: 'price-fixed', amount: 1000 }),
+    createOrderPreviewItem({ product_price_id: 'price-next', amount: 500 }),
+    createOrderPreviewItem({
+      product_price_id: 'price-metered-unit',
+      amount: 300,
+    }),
+    createOrderPreviewItem({
+      product_price_id: 'price-metered-tiers',
+      amount: 100,
+    }),
     proration(-200, -20),
   ],
 })
 const meterCycle = createOrderPreview({
   billing_reason: 'subscription_meter_cycle',
-  items: [createOrderPreviewItem({ type: 'metered', amount: 300 })],
+  items: [
+    createOrderPreviewItem({
+      product_price_id: 'price-metered-unit',
+      amount: 300,
+    }),
+  ],
 })
 
-describe('itemsOfType and sumItems', () => {
-  it('filters and sums the items of a type', () => {
-    expect(itemsOfType(renewal, 'metered')).toHaveLength(1)
-    expect(sumItems(renewal, 'recurring')).toBe(1500)
-    expect(sumItems(renewal, 'proration')).toBe(-200)
+describe('classifyItem', () => {
+  it('classifies prorations by their flag, before their price', () => {
+    expect(
+      classifyItem(
+        createOrderPreviewItem({
+          proration: true,
+          product_price_id: 'price-metered-unit',
+        }),
+        prices,
+      ),
+    ).toBe('proration')
+  })
+
+  it.each(['price-metered-unit', 'price-metered-tiers'])(
+    'classifies an item on the metered price %s as metered',
+    (priceId) => {
+      expect(
+        classifyItem(
+          createOrderPreviewItem({ product_price_id: priceId }),
+          prices,
+        ),
+      ).toBe('metered')
+    },
+  )
+
+  it.each([
+    ['a static price', 'price-fixed'],
+    ['a price the subscription does not list', 'price-next'],
+    ['no price', null],
+  ])('classifies an item on %s as recurring', (_, priceId) => {
+    expect(
+      classifyItem(
+        createOrderPreviewItem({ product_price_id: priceId }),
+        prices,
+      ),
+    ).toBe('recurring')
+  })
+})
+
+describe('itemsOfKind, sumItems and prorationItems', () => {
+  it('filters and sums the items of a kind', () => {
+    expect(itemsOfKind(renewal, 'metered', prices)).toHaveLength(2)
+    expect(sumItems(renewal, 'recurring', prices)).toBe(1500)
+    expect(sumItems(renewal, 'metered', prices)).toBe(400)
+    expect(sumItems(renewal, 'proration', prices)).toBe(-200)
+    expect(prorationItems(renewal).map((item) => item.amount)).toEqual([-200])
   })
 
   it('treats a missing order as empty', () => {
-    expect(itemsOfType(null, 'recurring')).toEqual([])
-    expect(sumItems(undefined, 'recurring')).toBe(0)
+    expect(itemsOfKind(null, 'recurring', prices)).toEqual([])
+    expect(sumItems(undefined, 'recurring', prices)).toBe(0)
+    expect(prorationItems(null)).toEqual([])
   })
 })
 

@@ -32,7 +32,7 @@ describe('UpcomingUsageCharge', () => {
         upcoming_orders: [
           createOrderPreview({
             billing_reason: 'subscription_meter_cycle',
-            items: [createOrderPreviewItem({ type: 'metered', amount: 1840 })],
+            items: [createOrderPreviewItem({ amount: 1840 })],
             discount_amount: 460,
             net_amount: 1380,
             total_amount: 1380,

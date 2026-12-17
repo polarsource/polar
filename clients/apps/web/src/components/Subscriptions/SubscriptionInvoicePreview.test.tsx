@@ -71,7 +71,7 @@ const subscription = {
 
 const mockRenewal = (
   renewal: schemas['OrderPreview'] | null = createOrderPreview({
-    items: [createOrderPreviewItem({ type: 'recurring', amount: 1000 })],
+    items: [createOrderPreviewItem({ amount: 1000 })],
     applied_balance_amount: -500,
     due_amount: 500,
   }),
@@ -162,10 +162,16 @@ describe('SubscriptionInvoicePreview', () => {
     mockRenewal(
       createOrderPreview({
         items: [
-          createOrderPreviewItem({ type: 'recurring', amount: 1000 }),
-          createOrderPreviewItem({ type: 'recurring', amount: 500 }),
           createOrderPreviewItem({
-            type: 'proration',
+            product_price_id: 'price-fixed',
+            amount: 1000,
+          }),
+          createOrderPreviewItem({ amount: 500 }),
+          createOrderPreviewItem({
+            product_price_id: 'price-metered',
+            amount: 999,
+          }),
+          createOrderPreviewItem({
             proration: true,
             label: 'Seats increase',
             amount: 250,
@@ -174,9 +180,31 @@ describe('SubscriptionInvoicePreview', () => {
       }),
     )
 
-    const { container } = render(<UpcomingCharge subscription={subscription} />)
+    const { container } = render(
+      <UpcomingCharge
+        subscription={
+          {
+            ...subscription,
+            prices: [
+              {
+                id: 'price-fixed',
+                amount_type: 'fixed',
+                price_amount: 1000,
+                price_currency: 'usd',
+              },
+              {
+                id: 'price-metered',
+                amount_type: 'metered_unit',
+                price_currency: 'usd',
+              },
+            ],
+          } as unknown as schemas['Subscription']
+        }
+      />,
+    )
 
     expect(container.textContent).toContain('Starter 1500;')
+    expect(container.textContent).not.toContain('999')
     expect(container.textContent).toContain('Seats increase 250;')
   })
 

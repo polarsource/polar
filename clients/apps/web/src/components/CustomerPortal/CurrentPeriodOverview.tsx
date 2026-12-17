@@ -1,5 +1,5 @@
 import { useCustomerOrderPreview } from '@/hooks/queries/customerPortal'
-import { itemsOfType, renewalOrder, sumItems } from '@/utils/orderPreview'
+import { prorationItems, renewalOrder, sumItems } from '@/utils/orderPreview'
 import {
   getUnitLabels,
   isFreePrice,
@@ -93,8 +93,12 @@ export const CurrentPeriodOverview = ({
   // Usage settled on an earlier meter cycle is shown by UpcomingUsageCharge
   const hasMeters =
     subscription.meters.length > 0 && !billsUsageOnMeterCycle(subscription)
-  const prorations = itemsOfType(subscriptionPreview, 'proration')
-  const baseAmount = sumItems(subscriptionPreview, 'recurring')
+  const prorations = prorationItems(subscriptionPreview)
+  const baseAmount = sumItems(
+    subscriptionPreview,
+    'recurring',
+    subscription.prices,
+  )
   const hasProrations = prorations.length > 0
   const hasTaxes = subscriptionPreview && subscriptionPreview.tax_amount > 0
   const hasDiscount =

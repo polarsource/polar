@@ -7,7 +7,6 @@ export const createOrderPreviewItem = (
   amount: 0,
   tax_amount: 0,
   proration: false,
-  type: 'recurring',
   product_price_id: null,
   start_timestamp: null,
   end_timestamp: null,

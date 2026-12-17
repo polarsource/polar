@@ -1,24 +1,45 @@
+import { isMeteredPrice } from '@/utils/product'
 import { schemas } from '@polar-sh/client'
 
 type OrderPreview = schemas['OrderPreview']
-type OrderPreviewItemType = schemas['OrderPreviewItemType']
+type OrderPreviewItem = schemas['OrderPreviewItem']
 
 type PreviewResponse = Pick<
   schemas['OrderPreviewResponse'] | schemas['CustomerOrderPreviewResponse'],
   'immediate_order' | 'upcoming_orders' | 'proration_behavior'
 > & { voided_orders: Pick<schemas['Order'], 'due_amount'>[] }
 
-export const itemsOfType = (
+export type OrderPreviewItemKind = 'recurring' | 'metered' | 'proration'
+
+// Items carry only their price, so the subscription's prices tell a metered
+// charge from a recurring one. A price the subscription no longer lists, such
+// as the next product's, is recurring: usage is billed on the current prices.
+export const classifyItem = (
+  item: OrderPreviewItem,
+  prices: schemas['ProductPrice'][],
+): OrderPreviewItemKind => {
+  if (item.proration) return 'proration'
+  const price = prices.find(({ id }) => id === item.product_price_id)
+  return price && isMeteredPrice(price) ? 'metered' : 'recurring'
+}
+
+export const itemsOfKind = (
   order: OrderPreview | null | undefined,
-  type: OrderPreviewItemType,
-): schemas['OrderPreviewItem'][] =>
-  order?.items.filter((item) => item.type === type) ?? []
+  kind: OrderPreviewItemKind,
+  prices: schemas['ProductPrice'][],
+): OrderPreviewItem[] =>
+  order?.items.filter((item) => classifyItem(item, prices) === kind) ?? []
 
 export const sumItems = (
   order: OrderPreview | null | undefined,
-  type: OrderPreviewItemType,
+  kind: OrderPreviewItemKind,
+  prices: schemas['ProductPrice'][],
 ): number =>
-  itemsOfType(order, type).reduce((sum, item) => sum + item.amount, 0)
+  itemsOfKind(order, kind, prices).reduce((sum, item) => sum + item.amount, 0)
+
+export const prorationItems = (
+  order: OrderPreview | null | undefined,
+): OrderPreviewItem[] => order?.items.filter((item) => item.proration) ?? []
 
 export const meterCycleOrder = (
   preview: PreviewResponse | null | undefined,
@@ -46,7 +67,7 @@ export const voidedDueAmount = (
     : null
 
 export interface ChangeSummary {
-  prorations: schemas['OrderPreviewItem'][]
+  prorations: OrderPreviewItem[]
   totalAmount: number
   dueAmount: number
 }
@@ -64,12 +85,12 @@ export const summarizeChange = (preview: PreviewResponse): ChangeSummary => {
       BILLED_NOW.has(preview.proration_behavior))
   ) {
     return {
-      prorations: itemsOfType(immediate, 'proration'),
+      prorations: prorationItems(immediate),
       totalAmount: immediate?.total_amount ?? 0,
       dueAmount: immediate?.due_amount ?? 0,
     }
   }
-  const prorations = itemsOfType(renewalOrder(preview), 'proration')
+  const prorations = prorationItems(renewalOrder(preview))
   const totalAmount = prorations.reduce(
     (sum, item) => sum + item.amount + item.tax_amount,
     0,

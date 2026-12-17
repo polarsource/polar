@@ -83,10 +83,7 @@ const mockChargePreview = (
   appliedBalanceAmount = 0,
   extraItems: schemas['OrderPreviewItem'][] = [],
 ) => {
-  const items = [
-    createOrderPreviewItem({ type: 'recurring', amount: baseAmount }),
-    ...extraItems,
-  ]
+  const items = [createOrderPreviewItem({ amount: baseAmount }), ...extraItems]
   const total = items.reduce((sum, item) => sum + item.amount, 0)
   vi.mocked(useCustomerOrderPreview).mockReturnValue({
     data: createOrderPreviewResponse({
@@ -216,7 +213,6 @@ describe('CurrentPeriodOverview', () => {
   it('lists the pending prorations on the next charge', () => {
     mockChargePreview(5000, 0, [
       createOrderPreviewItem({
-        type: 'proration',
         proration: true,
         label: 'Seats increase',
         amount: 1250,

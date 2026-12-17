@@ -6,7 +6,7 @@ import {
 } from '@/components/Orders/InvoicePreview'
 import { useProduct } from '@/hooks/queries'
 import { useSubscriptionOrderPreview } from '@/hooks/queries/subscriptions'
-import { itemsOfType, renewalOrder, sumItems } from '@/utils/orderPreview'
+import { prorationItems, renewalOrder, sumItems } from '@/utils/orderPreview'
 import { isFreePrice, isSeatBasedPrice } from '@/utils/product'
 import {
   billsUsageOnMeterCycle,
@@ -76,8 +76,8 @@ export const useSubscriptionUpcomingCharge = (
     return null
   }
 
-  const baseAmount = sumItems(chargePreview, 'recurring')
-  const prorations = itemsOfType(chargePreview, 'proration')
+  const baseAmount = sumItems(chargePreview, 'recurring', subscription.prices)
+  const prorations = prorationItems(chargePreview)
 
   const hasNextInvoice =
     !isFreeProduct || hasMeters || baseAmount > 0 || prorations.length > 0

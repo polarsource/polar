@@ -1,17 +1,23 @@
 import json
+from unittest.mock import Mock
 
+import httpx2
 import pytest
 from pytest_mock import MockerFixture
 
+from polar.config import settings
 from polar.models import (
     Organization,
     Platform,
     Subscription,
     WebhookEndpoint,
+    WebhookEvent,
 )
 from polar.models.webhook_endpoint import WebhookEventType
 from polar.postgres import AsyncSession
+from polar.webhook.repository import WebhookDeliveryRepository
 from polar.webhook.service import webhook as webhook_service
+from polar.webhook.tasks import _rate_limit_key, _webhook_event_send
 
 
 @pytest.mark.anyio
@@ -24,6 +30,7 @@ class TestPlatformDispatch:
         webhook_endpoint_organization: WebhookEndpoint,
         platform_endpoint: WebhookEndpoint,
         mocker: MockerFixture,
+        http_mocks: dict[tuple[str, str], Mock],
     ) -> None:
         enqueue = mocker.patch("polar.webhook.service.enqueue_job")
         publish = mocker.patch("polar.webhook.service.publish_webhook_event")
@@ -49,6 +56,24 @@ class TestPlatformDispatch:
         assert payload["organization_id"] == str(organization.id)
         assert payload["external_organization_id"] == "merchant_123"
         assert payload["event_id"] == str(event.id)
+        assert _rate_limit_key(platform_endpoint) != _rate_limit_key(
+            webhook_endpoint_organization
+        )
+        route = http_mocks["POST", platform_endpoint.url] = Mock(
+            return_value=httpx2.Response(200)
+        )
+        await _webhook_event_send(session, webhook_event_id=event.id)
+        organization.external_id = "changed"
+        await _webhook_event_send(session, webhook_event_id=event.id, redeliver=True)
+        assert route.call_count == 2
+        assert json.loads(route.call_args.args[0].content) == payload
+        deliveries = await WebhookDeliveryRepository.from_session(
+            session
+        ).get_all_by_event(event.id)
+        assert len(deliveries) == 2
+        for delivery in deliveries:
+            assert delivery.platform_id == platform_endpoint.platform_id
+            assert delivery.organization_id == organization.id
 
     @pytest.mark.parametrize("target", ["independent", "another_platform", "disabled"])
     async def test_no_matching_platform(
@@ -74,3 +99,27 @@ class TestPlatformDispatch:
             session, organization, WebhookEventType.subscription_created, subscription
         )
         assert events == []
+
+    async def test_disable_without_notifying_merchants(
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        platform_endpoint: WebhookEndpoint,
+        mocker: MockerFixture,
+    ) -> None:
+        members = mocker.patch(
+            "polar.webhook.service.user_organization_service.list_by_org"
+        )
+        mocker.patch.object(settings, "WEBHOOK_FAILURE_THRESHOLD", 1)
+        event = WebhookEvent(
+            organization=organization,
+            webhook_endpoint=platform_endpoint,
+            type=WebhookEventType.subscription_created,
+            payload="{}",
+            succeeded=False,
+        )
+        session.add(event)
+        await session.flush()
+        await webhook_service.on_event_failed(session, event.id)
+        assert not platform_endpoint.enabled
+        members.assert_not_awaited()

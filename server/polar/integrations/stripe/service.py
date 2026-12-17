@@ -55,7 +55,7 @@ SEPA_PAYMENT_METHOD_TYPES: Final = ("bancontact", "ideal", "sepa_debit", "sofort
 
 
 stripe_lib.api_key = settings.STRIPE_SECRET_KEY
-stripe_lib.api_version = "2026-01-28.clover"
+stripe_lib.api_version = "2026-08-26.dahlia"
 
 # HTTPXClient takes no SSL context: swap in clients that require TLS 1.3 and
 # keep Stripe's bundled roots.

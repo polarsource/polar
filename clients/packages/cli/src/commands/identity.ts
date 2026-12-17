@@ -1,12 +1,12 @@
 import { Effect, Redacted, Schema } from 'effect'
 import { Command } from 'effect/cli'
-import { AuthError, PolarEnvironment } from '@/schemas/Auth'
+import { AuthError, environments, PolarEnvironment } from '@/schemas/Auth'
 import { getIdentity, issueIdentityToken } from '@/services/identity'
 import { output, textOnly } from '@/utils/command'
-import { production, sandbox } from '@/utils/flags'
+import { local, production, sandbox } from '@/utils/flags'
 import * as ui from '@/utils/ui'
 
-const flags = { sandbox, production }
+const flags = { sandbox, production, local }
 
 const Identity = Schema.Struct({
   environment: PolarEnvironment,
@@ -15,18 +15,18 @@ const Identity = Schema.Struct({
   subject: Schema.String,
 })
 
-const environment = (input: {
-  sandbox: boolean
-  production: boolean
-}): Effect.Effect<PolarEnvironment, AuthError> => {
-  if (input.sandbox === input.production) {
+const environment = (
+  input: Record<PolarEnvironment, boolean>,
+): Effect.Effect<PolarEnvironment, AuthError> => {
+  const chosen = environments.filter((environment) => input[environment])
+  if (chosen.length !== 1) {
     return Effect.fail(
       new AuthError({
         message: 'Pass exactly one of --sandbox or --production.',
       }),
     )
   }
-  return Effect.succeed(input.sandbox ? 'sandbox' : 'production')
+  return Effect.succeed(chosen[0]!)
 }
 
 export const identity = Command.make('identity', flags).pipe(

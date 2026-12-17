@@ -9,7 +9,7 @@ from tagflow import tag, text
 
 from polar.models import Organization
 
-from ....components import card, dispute_status_badge, needs_action_badge
+from ....components import card, dispute_status_badge, needs_action_badge, waiting_on
 from ....support_cases.queries import TYPE_LABELS, Row
 from ....support_cases.urls import case_detail_url
 
@@ -80,7 +80,14 @@ class SupportCasesListSection:
                                     with tag.div(classes=f"badge {variant} badge-sm"):
                                         text("Open" if is_open else "Closed")
                                     if dispute_status is not None:
-                                        dispute_status_badge(dispute_status)
+                                        dispute_status_badge(
+                                            dispute_status,
+                                            waiting_on=waiting_on(
+                                                is_open,
+                                                awaiting_platform,
+                                                dispute_status,
+                                            ),
+                                        )
                                     if needs_action:
                                         needs_action_badge(case.type)
                                     elif awaiting_platform:

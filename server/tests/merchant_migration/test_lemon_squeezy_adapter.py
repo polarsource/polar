@@ -1012,6 +1012,45 @@ class TestGetSubscription:
 
         assert subscription is not None
         assert subscription.current_period_start == datetime(2027, 1, 31, tzinfo=UTC)
+        assert subscription.anchor_day == 31
+
+    async def test_renewal_date_wins_over_a_stale_anchor(self) -> None:
+        adapter, _ = _adapter(
+            {
+                "/v1/subscriptions/100": {
+                    "data": _subscription(
+                        billing_anchor=29, renews_at="2027-01-04T00:00:00Z"
+                    )
+                }
+            }
+        )
+
+        subscription = await adapter.get_subscription("100")
+
+        assert subscription is not None
+        assert subscription.current_period_start == datetime(2026, 12, 4, tzinfo=UTC)
+        assert subscription.current_period_end == datetime(2027, 1, 4, tzinfo=UTC)
+        assert subscription.anchor_day == 4
+
+    async def test_pending_end_ignores_a_stale_anchor(self) -> None:
+        adapter, _ = _adapter(
+            {
+                "/v1/subscriptions/100": {
+                    "data": _subscription(
+                        status="cancelled",
+                        cancelled=True,
+                        billing_anchor=27,
+                        ends_at="2027-01-06T00:00:00Z",
+                    )
+                }
+            }
+        )
+
+        subscription = await adapter.get_subscription("100")
+
+        assert subscription is not None
+        assert subscription.current_period_start == datetime(2026, 12, 6, tzinfo=UTC)
+        assert subscription.anchor_day == 6
 
     async def test_cancelled_is_a_pending_end(self) -> None:
         adapter, _ = _adapter(

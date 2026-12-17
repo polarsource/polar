@@ -16,7 +16,6 @@ on:
       - "server/polar/models/event.py"
       - "server/polar/models/event_type.py"
       - "server/polar/models/meter.py"
-      - "server/polar/models/meter_event.py"
       - "server/polar/models/meter_reducer.py"
       - "server/polar/models/reducer.py"
       - "server/polar/models/reducer_bucket.py"
@@ -38,7 +37,6 @@ on:
       - "server/polar/models/event.py"
       - "server/polar/models/event_type.py"
       - "server/polar/models/meter.py"
-      - "server/polar/models/meter_event.py"
       - "server/polar/models/meter_reducer.py"
       - "server/polar/models/reducer.py"
       - "server/polar/models/reducer_bucket.py"
@@ -116,7 +114,6 @@ jobs:
               - 'server/polar/models/event.py'
               - 'server/polar/models/event_type.py'
               - 'server/polar/models/meter.py'
-              - 'server/polar/models/meter_event.py'
               - 'server/polar/models/meter_reducer.py'
               - 'server/polar/models/reducer.py'
               - 'server/polar/models/reducer_bucket.py'

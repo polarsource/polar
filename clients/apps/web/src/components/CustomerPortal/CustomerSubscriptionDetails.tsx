@@ -20,7 +20,12 @@ import { InlineModal } from '@polar-sh/orbit'
 import { useModal } from '../Modal/useModal'
 import { CurrentPeriodOverview } from './CurrentPeriodOverview'
 import { PortalConfirmDialog, PortalDrawerHeader } from './PortalDialog'
-import { PortalCard, PortalRow, PortalRows } from './PortalPrimitives'
+import {
+  PortalCard,
+  PortalRow,
+  PortalRows,
+  PortalText,
+} from './PortalPrimitives'
 import { SubscriptionRetryPaymentButton } from './SubscriptionRetryPaymentButton'
 import { UpcomingUsageCharge } from './UpcomingUsageCharge'
 import { PendingUpdateRows, SubscriptionDateRows } from './SubscriptionDateRows'
@@ -28,6 +33,7 @@ import CustomerChangePlanModal from './CustomerChangePlanModal'
 import { ManageSubscriptionButton } from './ManageSubscriptionButton'
 import { CustomerSubscriptionHeader } from './CustomerSubscriptionHeader'
 import UncancelSubscriptionButton from './UncancelSubscriptionButton'
+import { MigrationChangeDetails } from './ScheduledMigrationChange'
 import {
   TrialBillingDetailsAlert,
   TrialEndedAlert,
@@ -141,23 +147,36 @@ const CustomerSubscriptionDetails = ({
             <Box as="span" color="text-primary">
               Scheduled change
             </Box>
-            {canManageBilling && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowClearPendingUpdateModal(true)}
-                loading={clearPendingUpdate.isPending}
-              >
-                Cancel change
-              </Button>
+            {pendingUpdate.catalog_migration_id ? (
+              <PortalText tone="tertiary" className="text-sm whitespace-nowrap">
+                Set by {subscription.product.organization.name}
+              </PortalText>
+            ) : (
+              canManageBilling && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowClearPendingUpdateModal(true)}
+                  loading={clearPendingUpdate.isPending}
+                >
+                  Cancel change
+                </Button>
+              )
             )}
           </Box>
-          <PortalRows>
-            <PendingUpdateRows
+          {pendingUpdate.catalog_migration_id ? (
+            <MigrationChangeDetails
               subscription={subscription}
               products={products}
             />
-          </PortalRows>
+          ) : (
+            <PortalRows>
+              <PendingUpdateRows
+                subscription={subscription}
+                products={products}
+              />
+            </PortalRows>
+          )}
         </Box>
       )}
 

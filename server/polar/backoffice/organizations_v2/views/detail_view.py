@@ -51,6 +51,7 @@ class OrganizationDetailView:
         has_risk_signals: bool = False,
         has_flagged_names: bool = False,
         notes: Sequence[BackofficeNote] = (),
+        viewer_id: UUID | None = None,
     ):
         self.org = organization
         self.ai_verdict = ai_verdict
@@ -60,6 +61,7 @@ class OrganizationDetailView:
         self.has_risk_signals = has_risk_signals
         self.has_flagged_names = has_flagged_names
         self.notes = notes
+        self.viewer_id = viewer_id
         # Startup Program status string is derived via the Polar API and
         # populated by the endpoint; ``None`` means "feature disabled" OR
         # "not invited". The card collapses both into the same rendering.
@@ -804,6 +806,17 @@ class OrganizationDetailView:
                     self.notes,
                     self.org.internal_notes,
                     earlier_label="Earlier notes and system log",
+                    edit_url=lambda note: (
+                        str(
+                            request.url_for(
+                                "organizations:edit_note",
+                                organization_id=self.org.id,
+                                note_id=note.id,
+                            )
+                        )
+                        if self.viewer_id and note.author_id == self.viewer_id
+                        else None
+                    ),
                 )
                 with tag.div(classes="mt-3 pt-3 border-t border-base-300"):
                     with button(

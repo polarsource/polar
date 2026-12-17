@@ -127,6 +127,13 @@ it.each([
   expect(existsSync(calls)).toBe(false);
 });
 
+it("uses the local CLI login for a local Polar API", async () => {
+  const token = signedToken("http://127.0.0.1:8000", "1");
+  installCLI(`echo ${token}`);
+  await expect(polarCLI()("http://127.0.0.1:8000")).resolves.toBe(token);
+  expect(readFileSync(calls, "utf8")).toBe("auth identity-token --local\n");
+});
+
 it("explains how to install the CLI when missing", async () => {
   await expect(polarCLI()(sandbox)).rejects.toThrow("Install the Polar CLI");
 });

@@ -22,10 +22,7 @@ import { getFederationPolicyPreset } from './federationPolicyPresets'
 import { FederationPolicyModal } from './FederationPolicyModal'
 import { FederationPolicyProviderIcon } from './FederationPolicyProviders'
 import { formatScopeCount } from './federationPolicyScopes'
-import {
-  FEDERATION_POLICY_SNIPPET_HINT,
-  FederationPolicySnippet,
-} from './FederationPolicySnippet'
+import { FederationPolicySnippet } from './FederationPolicySnippet'
 
 export const FederationPolicyRow = ({
   organization,
@@ -135,12 +132,7 @@ export const FederationPolicyRow = ({
               paddingHorizontal="2xl"
               paddingBottom="2xl"
             >
-              <Text color="muted">{FEDERATION_POLICY_SNIPPET_HINT}</Text>
-              <FederationPolicySnippet
-                preset={preset}
-                policy={policy}
-                organizationId={organization.id}
-              />
+              <FederationPolicySnippet preset={preset} policy={policy} />
             </Box>
           </>
         }

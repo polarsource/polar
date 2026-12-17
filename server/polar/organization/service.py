@@ -450,6 +450,7 @@ class OrganizationService:
         auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         slug: str | None = None,
+        external_id: Sequence[str] | None = None,
         pagination: PaginationParams,
         sorting: Sequence[Sorting[OrganizationSortProperty]] = (
             (OrganizationSortProperty.created_at, False),
@@ -465,6 +466,8 @@ class OrganizationService:
             statement = statement.where(
                 Organization.platform_id.is_(None), Organization.slug == slug
             )
+        if external_id is not None:
+            statement = statement.where(Organization.external_id.in_(external_id))
 
         statement = repository.apply_sorting(statement, sorting)
 

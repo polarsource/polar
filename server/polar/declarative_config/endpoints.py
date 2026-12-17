@@ -33,7 +33,6 @@ from .service import (
     ConfigAsCodeNotEnabled,
     ConfigBenefitConflict,
     ConfigCatalogPublished,
-    ConfigCustomFieldConflict,
     ConfigInvalid,
     ConfigMeterConflict,
     ConfigMultipleSubscriptionsNotSupported,
@@ -236,15 +235,8 @@ async def disable(
             "model": NotPermitted.schema() | ConfigAsCodeNotEnabled.schema(),
         },
         409: {
-            "description": (
-                "The config has blocking issues, "
-                "or another request created the same resource concurrently."
-            ),
-            "model": ConfigInvalid.schema()
-            | ConfigMeterConflict.schema()
-            | ConfigBenefitConflict.schema()
-            | ConfigProductConflict.schema()
-            | ConfigCustomFieldConflict.schema(),
+            "description": "The config has blocking issues.",
+            "model": ConfigInvalid.schema(),
         },
     },
 )
@@ -274,9 +266,7 @@ async def draft(
 
     Each section requires the write scope for its resource.
     """
-    return await declarative_config_service.apply(
-        session, redis, auth_subject, config, publish=False
-    )
+    return await declarative_config_service.apply(session, redis, auth_subject, config)
 
 
 @router.post(

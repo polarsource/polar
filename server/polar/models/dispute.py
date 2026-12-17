@@ -78,7 +78,8 @@ class DisputeStatus(StrEnum):
             "warning_needs_response",
             "warning_under_review",
             "won",
-        ],
+        ]
+        | str,
     ) -> "DisputeStatus":
         match status:
             case "lost":
@@ -91,6 +92,8 @@ class DisputeStatus(StrEnum):
                 return DisputeStatus.won
             case "warning_closed" | "prevented":
                 return DisputeStatus.prevented
+            case _:
+                raise ValueError(f"Unknown Stripe dispute status: {status}")
 
 
 class DisputeAlertProcessor(StrEnum):

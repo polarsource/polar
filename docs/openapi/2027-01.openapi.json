@@ -7973,6 +7973,32 @@
             "description": "Filter by customer name, email or external ID, or a subscription or customer ID."
           },
           {
+            "name": "catalog_migration_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid4"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid4"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CatalogMigrationID Filter",
+              "description": "Filter by the catalog migration that scheduled the subscription's product change, whether the change is pending or already applied."
+            },
+            "description": "Filter by the catalog migration that scheduled the subscription's product change, whether the change is pending or already applied."
+          },
+          {
             "name": "page",
             "in": "query",
             "required": false,
@@ -12071,6 +12097,30 @@
             "description": "Filter by slug."
           },
           {
+            "name": "external_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "ExternalID Filter",
+              "description": "Filter by organization external ID."
+            },
+            "description": "Filter by organization external ID."
+          },
+          {
             "name": "page",
             "in": "query",
             "required": false,
@@ -12488,6 +12538,240 @@
           {
             "lang": "typescript",
             "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.organizations.update(\n  \"1dbfc517-0bbf-4301-9ba8-555ca42b9737\",\n  {},\n);\nconsole.log(response);\n"
+          }
+        ]
+      }
+    },
+    "/v1/organizations/external/{external_id}": {
+      "get": {
+        "tags": [
+          "organizations",
+          "public"
+        ],
+        "summary": "Get Organization by External ID",
+        "description": "Get an organization by external ID.\n\n**Scopes**: `organizations:read` `organizations:write`",
+        "operationId": "organizations:get_external",
+        "security": [
+          {
+            "oidc": [
+              "organizations:read",
+              "organizations:write"
+            ]
+          },
+          {
+            "pat": [
+              "organizations:read",
+              "organizations:write"
+            ]
+          },
+          {
+            "oat": [
+              "organizations:read",
+              "organizations:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "external_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "External Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organization"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Organization not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Several accessible organizations share this external ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AmbiguousExternalOrganizationID"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-polar-allowed-subjects": [
+          "Agent",
+          "Organization",
+          "Platform",
+          "User"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.organizations.get_external(\n    'string',\n)\nprint(response)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.organizations.getExternal(\n  \"string\",\n);\nconsole.log(response);\n"
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "organizations",
+          "public"
+        ],
+        "summary": "Update Organization by External ID",
+        "description": "Update an organization by external ID.\n\n**Scopes**: `organizations:write`",
+        "operationId": "organizations:update_external",
+        "security": [
+          {
+            "oidc": [
+              "organizations:write"
+            ]
+          },
+          {
+            "pat": [
+              "organizations:write"
+            ]
+          },
+          {
+            "oat": [
+              "organizations:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "external_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "External Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrganizationUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Organization updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organization"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "You don't have the permission to update this organization, or dispute auto-accept isn't enabled for it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NotPermitted"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DisputeAutoAcceptNotEnabled"
+                    }
+                  ],
+                  "title": "Response 403 Organizations:Update External"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Organization not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Several accessible organizations share this external ID, or SSO cannot be enforced without an enabled connection and a verified domain.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SSOEnforcementRequiresConnection"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SSORequiresVerifiedDomain"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AmbiguousExternalOrganizationID"
+                    }
+                  ],
+                  "title": "Response 409 Organizations:Update External"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-polar-allowed-subjects": [
+          "Agent",
+          "Organization",
+          "Platform",
+          "User"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.organizations.update_external(\n    'string',\n)\nprint(response)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.organizations.updateExternal(\n  \"string\",\n  {},\n);\nconsole.log(response);\n"
           }
         ]
       }
@@ -28486,6 +28770,28 @@
         ],
         "title": "AmbiguousExternalMeterID"
       },
+      "AmbiguousExternalOrganizationID": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "const": "AmbiguousExternalOrganizationID",
+            "title": "Error",
+            "examples": [
+              "AmbiguousExternalOrganizationID"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error",
+          "detail"
+        ],
+        "title": "AmbiguousExternalOrganizationID"
+      },
       "AttachedCustomField": {
         "properties": {
           "custom_field_id": {
@@ -28648,6 +28954,7 @@
               "email": "Read your email address",
               "user:read": "Read your user account",
               "user:write": "Manage your user account",
+              "identity_tokens:write": "Issue short-lived CLI identity tokens",
               "organizations:read": "Read your organizations",
               "organizations:write": "Create or modify organizations",
               "custom_fields:read": "Read custom fields",
@@ -28772,6 +29079,7 @@
               "email": "Read your email address",
               "user:read": "Read your user account",
               "user:write": "Manage your user account",
+              "identity_tokens:write": "Issue short-lived CLI identity tokens",
               "organizations:read": "Read your organizations",
               "organizations:write": "Create or modify organizations",
               "custom_fields:read": "Read custom fields",
@@ -72282,6 +72590,19 @@
             "type": "boolean",
             "title": "Discount Unset",
             "description": "Whether the subscription's current discount will be removed."
+          },
+          "catalog_migration_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid4"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog Migration Id",
+            "description": "ID of the catalog migration that scheduled this update. `null` if the update wasn't scheduled by a catalog migration."
           }
         },
         "type": "object",
@@ -72294,7 +72615,8 @@
           "seats",
           "units",
           "discount_id",
-          "discount_unset"
+          "discount_unset",
+          "catalog_migration_id"
         ],
         "title": "PendingSubscriptionUpdate",
         "description": "Pending update to be applied to a subscription at the beginning of the next period."
@@ -75697,6 +76019,7 @@
           "email",
           "user:read",
           "user:write",
+          "identity_tokens:write",
           "organizations:read",
           "organizations:write",
           "custom_fields:read",
@@ -75787,6 +76110,7 @@
           "events:write": "Create events",
           "files:read": "Read file uploads",
           "files:write": "Create or modify file uploads",
+          "identity_tokens:write": "Issue short-lived CLI identity tokens",
           "license_keys:read": "Read license keys",
           "license_keys:write": "Modify license keys",
           "member_sessions:write": "Create or modify member sessions",

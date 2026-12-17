@@ -15,7 +15,12 @@ from polar.exceptions import NotPermitted, PolarError
 from polar.kit.pagination import PaginationParams
 from polar.kit.utils import utc_now
 from polar.logging import Logger
-from polar.models import CatalogMigration, Organization, Platform, Subscription
+from polar.models import (
+    CatalogMigration,
+    Organization,
+    Platform,
+    Subscription,
+)
 from polar.organization.repository import OrganizationRepository
 from polar.organization.resolver import get_payload_organization
 from polar.postgres import AsyncReadSession, AsyncSession
@@ -29,6 +34,7 @@ from .schemas import (
     CatalogMigrationCreate,
     CatalogMigrationPreview,
     CatalogOutdatedParams,
+    CatalogOutdatedSubscriptionsParams,
     CatalogOutdatedSummary,
     OutdatedCatalogItem,
     OutdatedCatalogItemResource,
@@ -84,6 +90,37 @@ class CatalogMigrationService:
         auth_subject: AuthSubject[Platform | User | Organization | Agent],
         params: CatalogOutdatedParams,
     ) -> CatalogOutdatedSummary:
+        organization = await self._get_outdated_organization(
+            session, auth_subject, params
+        )
+        return await self._count_outdated(session, organization)
+
+    async def list_outdated_subscriptions(
+        self,
+        session: AsyncReadSession,
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
+        params: CatalogOutdatedSubscriptionsParams,
+        pagination: PaginationParams,
+    ) -> tuple[Sequence[Subscription], int]:
+        organization = await self._get_outdated_organization(
+            session, auth_subject, params
+        )
+        repository = SubscriptionRepository.from_session(session)
+        statement = (
+            repository.get_catalog_outdated_statement(organization.id, params.outcome)
+            .order_by(Subscription.current_period_end, Subscription.id)
+            .options(*repository.get_eager_options())
+        )
+        return await repository.paginate(
+            statement, limit=pagination.limit, page=pagination.page
+        )
+
+    async def _get_outdated_organization(
+        self,
+        session: AsyncReadSession,
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
+        params: CatalogOutdatedParams,
+    ) -> Organization:
         organization = await get_payload_organization(session, auth_subject, params)
         if organization.id not in await get_accessible_org_ids(
             session, auth_subject, permission=OrganizationPermission.sales_read
@@ -93,7 +130,7 @@ class CatalogMigrationService:
             raise NotPermitted(
                 "Catalog versioning isn't enabled for this organization."
             )
-        return await self._count_outdated(session, organization)
+        return organization
 
     async def preview(
         self,

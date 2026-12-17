@@ -65,6 +65,7 @@ from polar.models import (
     SubscriptionUpdate,
 )
 from polar.models.benefit import BenefitType
+from polar.models.catalog_migration import OutdatedSubscriptionOutcome
 from polar.models.customer_seat import SeatStatus
 from polar.models.email_log import EmailLog
 from polar.models.subscription import SubscriptionStatus
@@ -127,18 +128,10 @@ class SubscriptionRepository(
         *,
         customer_ids: Sequence[UUID] | None = None,
     ) -> Sequence[CatalogMigrationProductCounts]:
-        """Per live product, count the subscriptions a catalog migration moves,
-        and split the ones it leaves alone into canceling, already switching to
-        the live version, and with another change pending. By product name."""
+        """Per live product, count the subscriptions on an archived version by
+        what a catalog migration started now would do with them. By product name."""
         live_product = aliased(Product)
-        switching = sa.exists().where(
-            SubscriptionUpdate.subscription_id == Subscription.id,
-            SubscriptionUpdate.applied_at.is_(None),
-            SubscriptionUpdate.deleted_at.is_(None),
-            SubscriptionUpdate.product_id == live_product.id,
-        )
-        movable = sa.and_(*self._get_movable_clauses())
-        canceling = Subscription.cancel_at_period_end
+        outcomes = self._get_catalog_outdated_clauses()
         statement = (
             self._get_catalog_migration_base_statement(
                 organization_id, customer_ids=customer_ids
@@ -148,16 +141,62 @@ class SubscriptionRepository(
                 live_product.id,
                 live_product.external_id,
                 live_product.name,
-                sa.func.count().filter(movable),
-                sa.func.count().filter(~movable, canceling),
-                sa.func.count().filter(~movable, ~canceling, switching),
-                sa.func.count().filter(~movable, ~canceling, ~switching),
+                sa.func.count().filter(
+                    outcomes[OutdatedSubscriptionOutcome.switch_at_renewal]
+                ),
+                sa.func.count().filter(outcomes[OutdatedSubscriptionOutcome.canceling]),
+                sa.func.count().filter(
+                    outcomes[OutdatedSubscriptionOutcome.already_switching]
+                ),
+                sa.func.count().filter(outcomes[OutdatedSubscriptionOutcome.changing]),
             )
             .group_by(live_product.id)
             .order_by(live_product.name, live_product.id)
         )
         result = await self.session.execute(statement)
         return [CatalogMigrationProductCounts._make(row) for row in result.all()]
+
+    def get_catalog_outdated_statement(
+        self,
+        organization_id: UUID,
+        outcomes: Sequence[OutdatedSubscriptionOutcome] | None = None,
+    ) -> Select[Subscription]:
+        """The subscriptions `count_catalog_migration_by_product` counts, with
+        one of `outcomes` if given."""
+        statement = self._get_catalog_migration_base_statement(
+            organization_id, customer_ids=None
+        )
+        if outcomes is not None:
+            clauses = self._get_catalog_outdated_clauses()
+            statement = statement.where(sa.or_(*(clauses[o] for o in outcomes)))
+        return statement
+
+    def _get_catalog_outdated_clauses(
+        self,
+    ) -> dict[OutdatedSubscriptionOutcome, ColumnElement[bool]]:
+        live_product = aliased(Product)
+        pending = sa.exists().where(
+            SubscriptionUpdate.subscription_id == Subscription.id,
+            SubscriptionUpdate.applied_at.is_(None),
+            SubscriptionUpdate.deleted_at.is_(None),
+        )
+        switching = pending.where(
+            SubscriptionUpdate.product_id == live_product.id,
+            *self._get_live_version_clauses(live_product),
+        )
+        canceling = Subscription.cancel_at_period_end
+        return {
+            OutdatedSubscriptionOutcome.switch_at_renewal: sa.and_(
+                *self._get_movable_clauses()
+            ),
+            OutdatedSubscriptionOutcome.already_switching: sa.and_(
+                ~canceling, switching
+            ),
+            OutdatedSubscriptionOutcome.canceling: canceling.is_(True),
+            OutdatedSubscriptionOutcome.changing: sa.and_(
+                ~canceling, pending, ~switching
+            ),
+        }
 
     def _get_catalog_migration_base_statement(
         self, organization_id: UUID, *, customer_ids: Sequence[UUID] | None

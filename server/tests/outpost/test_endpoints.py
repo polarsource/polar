@@ -1087,20 +1087,6 @@ class TestRequests:
         }
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
-    async def test_configuration_legacy_metering(
-        self,
-        save_fixture: SaveFixture,
-        client: httpx2.AsyncClient,
-        organization: Organization,
-        meter: Meter,
-    ) -> None:
-        await create_reducer(save_fixture, organization=organization, meters=[meter])
-
-        response = await client.get("/v1/outpost/configuration")
-
-        assert response.status_code == 403
-
-    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_configuration_every_kind(
         self,
         save_fixture: SaveFixture,

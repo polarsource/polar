@@ -66,6 +66,7 @@ class SubscriptionsSync(SyncServiceBase):
         started_after: str | None = None,
         started_before: str | None = None,
         query: str | None = None,
+        catalog_migration_id: str | builtins.list[str] | None = None,
         page: int = 1,
         limit: int = 10,
         sorting: builtins.list[SubscriptionSortProperty] | None = ["-started_at"],
@@ -94,6 +95,7 @@ class SubscriptionsSync(SyncServiceBase):
             started_after: Only include subscriptions started after this date.
             started_before: Only include subscriptions started before this date.
             query: Filter by customer name, email or external ID, or a subscription or customer ID.
+            catalog_migration_id: Filter by the catalog migration that scheduled the subscription's product change, whether the change is pending or already applied.
             page: Page number, defaults to 1.
             limit: Size of a page, defaults to 10. Maximum is 100.
             sorting: Sorting criterion. Several criteria can be used simultaneously and will be applied in order. Add a minus sign `-` before the criteria name to sort by descending order.
@@ -128,6 +130,7 @@ class SubscriptionsSync(SyncServiceBase):
                 "started_after": started_after,
                 "started_before": started_before,
                 "query": query,
+                "catalog_migration_id": catalog_migration_id,
                 "page": page,
                 "limit": limit,
                 "sorting": sorting,
@@ -162,6 +165,7 @@ class SubscriptionsSync(SyncServiceBase):
         started_after: str | None = None,
         started_before: str | None = None,
         query: str | None = None,
+        catalog_migration_id: str | builtins.list[str] | None = None,
         page: int = 1,
         limit: int = 10,
         sorting: builtins.list[SubscriptionSortProperty] | None = ["-started_at"],
@@ -190,6 +194,7 @@ class SubscriptionsSync(SyncServiceBase):
             started_after: Only include subscriptions started after this date.
             started_before: Only include subscriptions started before this date.
             query: Filter by customer name, email or external ID, or a subscription or customer ID.
+            catalog_migration_id: Filter by the catalog migration that scheduled the subscription's product change, whether the change is pending or already applied.
             page: Page number, defaults to 1.
             limit: Size of a page, defaults to 10. Maximum is 100.
             sorting: Sorting criterion. Several criteria can be used simultaneously and will be applied in order. Add a minus sign `-` before the criteria name to sort by descending order.
@@ -224,6 +229,7 @@ class SubscriptionsSync(SyncServiceBase):
                 started_after=started_after,
                 started_before=started_before,
                 query=query,
+                catalog_migration_id=catalog_migration_id,
                 page=page,
                 limit=limit,
                 sorting=sorting,
@@ -564,6 +570,7 @@ class SubscriptionsAsync(AsyncServiceBase):
         started_after: str | None = None,
         started_before: str | None = None,
         query: str | None = None,
+        catalog_migration_id: str | builtins.list[str] | None = None,
         page: int = 1,
         limit: int = 10,
         sorting: builtins.list[SubscriptionSortProperty] | None = ["-started_at"],
@@ -592,6 +599,7 @@ class SubscriptionsAsync(AsyncServiceBase):
             started_after: Only include subscriptions started after this date.
             started_before: Only include subscriptions started before this date.
             query: Filter by customer name, email or external ID, or a subscription or customer ID.
+            catalog_migration_id: Filter by the catalog migration that scheduled the subscription's product change, whether the change is pending or already applied.
             page: Page number, defaults to 1.
             limit: Size of a page, defaults to 10. Maximum is 100.
             sorting: Sorting criterion. Several criteria can be used simultaneously and will be applied in order. Add a minus sign `-` before the criteria name to sort by descending order.
@@ -626,6 +634,7 @@ class SubscriptionsAsync(AsyncServiceBase):
                 "started_after": started_after,
                 "started_before": started_before,
                 "query": query,
+                "catalog_migration_id": catalog_migration_id,
                 "page": page,
                 "limit": limit,
                 "sorting": sorting,
@@ -660,6 +669,7 @@ class SubscriptionsAsync(AsyncServiceBase):
         started_after: str | None = None,
         started_before: str | None = None,
         query: str | None = None,
+        catalog_migration_id: str | builtins.list[str] | None = None,
         page: int = 1,
         limit: int = 10,
         sorting: builtins.list[SubscriptionSortProperty] | None = ["-started_at"],
@@ -688,6 +698,7 @@ class SubscriptionsAsync(AsyncServiceBase):
             started_after: Only include subscriptions started after this date.
             started_before: Only include subscriptions started before this date.
             query: Filter by customer name, email or external ID, or a subscription or customer ID.
+            catalog_migration_id: Filter by the catalog migration that scheduled the subscription's product change, whether the change is pending or already applied.
             page: Page number, defaults to 1.
             limit: Size of a page, defaults to 10. Maximum is 100.
             sorting: Sorting criterion. Several criteria can be used simultaneously and will be applied in order. Add a minus sign `-` before the criteria name to sort by descending order.
@@ -722,6 +733,7 @@ class SubscriptionsAsync(AsyncServiceBase):
                 started_after=started_after,
                 started_before=started_before,
                 query=query,
+                catalog_migration_id=catalog_migration_id,
                 page=page,
                 limit=limit,
                 sorting=sorting,

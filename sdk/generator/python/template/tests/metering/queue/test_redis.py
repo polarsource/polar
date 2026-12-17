@@ -219,11 +219,13 @@ async def test_delivers_what_it_queued_on_its_own_without_a_flush(
 
 @pytest.mark.anyio
 async def test_delivers_the_stream_in_batches_of_a_thousand_whichever_instance_flushes(
+    monkeypatch: pytest.MonkeyPatch,
     redis_connection: tuple[str, Redis],
     polar_client: httpx2.AsyncClient,
     ingest: dict[str, typing.Any],
 ) -> None:
     url, redis = redis_connection
+    monkeypatch.setattr("polar.metering.queue.redis.DRAIN_INTERVAL", float("inf"))
     async with (
         RedisEventQueue(url, stream=QUEUE).open(ingest=functools.partial(ingest_events, polar_client)) as first,
         RedisEventQueue(url, stream=QUEUE).open(ingest=functools.partial(ingest_events, polar_client)) as second,
@@ -234,8 +236,7 @@ async def test_delivers_the_stream_in_batches_of_a_thousand_whichever_instance_f
         async with anyio.create_task_group() as group:
             for queue in outposts:
                 group.start_soon(queue.flush)
-    # The periodic drain may send part of the stream while it is written.
-    assert max(len(events) for events in ingest["requests"]) == 1000
+    assert sorted(len(events) for events in ingest["requests"]) == [500, 1000, 1000]
     assert (
         len({external_id for ids in _delivered(ingest) for external_id in ids}) == 2500
     )

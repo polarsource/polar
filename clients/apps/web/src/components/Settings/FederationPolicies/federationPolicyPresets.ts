@@ -1,9 +1,21 @@
+import { CONFIG } from '@/utils/config'
+
 type FederationPolicyPresetValue =
   | 'github'
   | 'vercel'
   | 'aws'
   | 'google'
+  | 'cli'
   | 'custom'
+
+const HOSTED_CLI_ENVIRONMENTS: Record<string, 'production' | 'sandbox'> = {
+  'https://api.polar.sh': 'production',
+  'https://sandbox-api.polar.sh': 'sandbox',
+}
+
+export const IS_HOSTED_API = CONFIG.BASE_URL in HOSTED_CLI_ENVIRONMENTS
+
+export const POLAR_CLI_FLAG = `--${HOSTED_CLI_ENVIRONMENTS[CONFIG.BASE_URL] ?? 'local'}`
 
 export interface FederationPolicyPreset {
   value: FederationPolicyPresetValue
@@ -38,7 +50,7 @@ export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
     label: 'Vercel',
     runs: 'Functions and builds',
     explainer:
-      'Each Vercel team has its own issuer. Turn on OIDC federation in your project settings; your functions then fetch ID tokens with @vercel/oidc.',
+      'Each Vercel team has its own issuer. Set OIDC federation to Team in your project’s security settings.',
     issuerPattern: /^https:\/\/oidc\.vercel\.com\/[a-z0-9-]+$/,
     issuerPatternMessage:
       'Enter https://oidc.vercel.com/ followed by your team slug',
@@ -74,6 +86,17 @@ export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
     subjectPlaceholder: '112233445566778899000',
     subjectDescription:
       'The numeric unique ID of the service account your workload runs as, not its email.',
+  },
+  {
+    value: 'cli',
+    label: 'Polar CLI',
+    runs: 'Local development',
+    explainer:
+      'Use your saved Polar CLI session to authenticate your app during local development.',
+    issuer: CONFIG.BASE_URL,
+    subjectLabel: 'Polar user ID',
+    subjectPlaceholder: 'User ID from your CLI session',
+    subjectDescription: `Defaults to your Polar user ID. Run polar auth identity ${POLAR_CLI_FLAG} to check the subject of your CLI session.`,
   },
   {
     value: 'custom',

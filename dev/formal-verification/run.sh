@@ -25,7 +25,9 @@ run_tlc() {
 }
 for config in real real_large no_due_check no_for_update; do run_tlc SubscriptionCycle "$config"; done
 for config in usage_same_subscription usage_shared_meter_background usage_shared_meter_sync \
-  usage_no_rowcount_check; do run_tlc UsageBilling "$config"; done
+  usage_no_rowcount_check usage_owned_windows_sync usage_owned_windows_no_check; do
+  run_tlc UsageBilling "$config"
+done
 for config in migration_real migration_no_for_update migration_leaves_no_one; do
   run_tlc CatalogMigration "$config"
 done

@@ -18,10 +18,14 @@
 (* that are not serialized read the same customer buckets, e.g. two        *)
 (* subscriptions of one customer on one meter.                             *)
 (* CheckRowcount = FALSE removes the `billed != len(bucket_ids)` check.    *)
+(* OwnedWindows = TRUE: each bucket's time belongs to one subscription     *)
+(* (resolve_ownership: the earliest started one covering it), and an order *)
+(* seals only its own subscription's windows (select_settlement_windows).  *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets
 
-CONSTANTS Orders, Sync, NumBuckets, MaxRetries, SameSubscription, CheckRowcount
+CONSTANTS Orders, Sync, NumBuckets, MaxRetries, SameSubscription, CheckRowcount, OwnedWindows,
+          FirstOrder
 
 None == "none"
 Buckets == 1..NumBuckets
@@ -54,11 +58,15 @@ Close ==
 
 Unbilled == {b \in 1..closed : billedBy[b] = None}
 
+\* A fixed split of time between two subscriptions: alternating buckets.
+Owner(b) == IF b % 2 = 1 THEN FirstOrder ELSE CHOOSE o \in Orders \ {FirstOrder} : TRUE
+Sealable(o) == IF OwnedWindows THEN {b \in Unbilled : Owner(b) = o} ELSE Unbilled
+
 Seal(o) ==
     /\ pc[o] = "idle"
     /\ SameSubscription => lock = None
-    /\ Unbilled /= {}
-    /\ seen' = [seen EXCEPT ![o] = Unbilled]
+    /\ Sealable(o) /= {}
+    /\ seen' = [seen EXCEPT ![o] = Sealable(o)]
     /\ pc' = [pc EXCEPT ![o] = "sealed"]
     /\ lock' = IF SameSubscription THEN o ELSE lock
     /\ UNCHANGED <<closed, billedBy, charged, retries>>
@@ -94,7 +102,7 @@ Mark(o) ==
 \* A finished order bills later usage as a new order (next cycle, next change).
 Next_Order(o) ==
     /\ pc[o] = "done"
-    /\ Unbilled /= {}
+    /\ Sealable(o) /= {}
     /\ pc' = [pc EXCEPT ![o] = "idle"]
     /\ seen' = [seen EXCEPT ![o] = {}]
     /\ UNCHANGED <<closed, billedBy, charged, lock, retries>>

@@ -104,17 +104,36 @@ only logs.
 | Config | Result |
 |---|---|
 | `usage_same_subscription` (orders serialized by the subscription row lock, one sync) | ✅ no error |
-| `usage_shared_meter_background` (two unserialized orders, both background) | ✅ no error: the count check rolls back the loser |
-| `usage_shared_meter_sync` (two unserialized orders, one sync) | ❌ `NoDoubleBilling`: the sync order pays for buckets the other order marks first |
-| `usage_no_rowcount_check` (check removed) | ❌ `NoDoubleBilling` |
+| `usage_shared_meter_background` (two unserialized orders read the same buckets, both background) | ✅ no error: the count check rolls back the loser |
+| `usage_shared_meter_sync` (same, one sync) | ❌ `NoDoubleBilling`: the sync order pays for buckets the other order marks first |
+| `usage_no_rowcount_check` (count check removed) | ❌ `NoDoubleBilling` |
+| `usage_owned_windows_sync` (each bucket's time owned by one subscription, one sync) | ✅ no error |
+| `usage_owned_windows_no_check` (same, count check removed) | ✅ no error: ownership alone prevents it |
 
-The count check in `_create_order_items_from_reducers` is load-bearing. The double
-charge needs two orders that read the same customer buckets while not serialized by
-one subscription row: for example, two subscriptions of one customer on the same meter.
-The code anticipates this case (`"Reducer usage was billed by another order after the
-order was paid"`). The seal also takes advisory locks on the buckets at the window
-edges; the model leaves them out, so it overstates the overlap when two orders share
-an edge.
+**Is the failing case reachable in production? No, as far as the code shows.**
+
+- Two orders on one subscription are serialized by the subscription row lock and the
+  `billing_entry.pending` advisory lock.
+- Two subscriptions of one customer can bill the same meter when the organization
+  enables `allow_multiple_subscriptions`. But `resolve_ownership` gives each slice of
+  time to the earliest started subscription covering it, and an order seals only its own
+  subscription's windows (`select_settlement_windows`). The two orders read disjoint
+  usage buckets, which is `usage_owned_windows_*`. Ownership is covered by
+  `tests/billing_interval/test_service.py::test_earliest_subscription_owns_overlapping_usage`.
+- The only sync order that seals usage is ending a trial now (`cycle_sync`). Usage
+  before its cutoff falls in the trial interval (`UsagePolicy.trial`), which is never
+  charged, so it creates no metered items and marks no buckets.
+
+So the count check and its log are defense in depth today. They become load-bearing
+if a change ever lets two orders read the same usage buckets: overlapping ownership,
+or a sync order that bills charged usage.
+
+Not covered by this argument: the credit buckets that `seal_usage` settles are per
+customer and meter, not per subscription. Two concurrent orders of two subscriptions
+sharing a meter could read the same credits. A background order rolls back, so only a
+sync order with metered items could apply them twice (an undercharge, not a double
+charge), and no sync order has metered items today. When a meter reset exists, the
+seal's advisory lock on the bucket at the reset serializes them anyway.
 
 ### TLA+: `tla/CatalogMigration.tla`
 
@@ -150,7 +169,10 @@ the behavior changes.
    subtracted before pricing, so they inherit that. Random search rarely lands on it;
    the counterexample comes from the Lean theorem. Whether to cap the credited charge
    at the uncredited one is a product decision.
-4. **A catalog migration does not catch subscriptions that become movable later**
+4. *(Checked, not reachable.)* The `usage_shared_meter_sync` double charge needs two
+   orders reading the same usage buckets with one paid on creation. Window ownership
+   and the trial usage policy rule that out today; see the usage billing section.
+5. **A catalog migration does not catch subscriptions that become movable later**
    (un-canceled, or a pending change dropped) after the cursor passed them. Probably
    intended, since the outdated list shows them, but worth confirming.
 

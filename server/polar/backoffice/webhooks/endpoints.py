@@ -8,8 +8,13 @@ from tagflow import attr, tag, text
 
 from polar.backoffice.routing import BackofficeRouter
 from polar.kit.pagination import PaginationParamsQuery
-from polar.models import Organization, WebhookEndpoint
-from polar.postgres import AsyncSession, get_db_read_session, get_db_session
+from polar.models import Organization, Platform, WebhookEndpoint
+from polar.postgres import (
+    AsyncReadSession,
+    AsyncSession,
+    get_db_read_session,
+    get_db_session,
+)
 from polar.webhook.repository import WebhookEndpointRepository
 from polar.webhook.schemas import validate_hostname
 from polar.webhook.sorting import WebhookSortProperty
@@ -22,18 +27,54 @@ from ..toast import add_toast
 router = BackofficeRouter()
 
 
+def _owner(
+    request: Request, endpoint: WebhookEndpoint
+) -> tuple[str, Organization | Platform, str]:
+    if endpoint.platform is not None:
+        return (
+            "Platform",
+            endpoint.platform,
+            str(request.url_for("platforms:policies", id=endpoint.platform.id)),
+        )
+
+    assert endpoint.organization is not None
+    return (
+        "Organization",
+        endpoint.organization,
+        str(
+            request.url_for(
+                "organizations:detail", organization_id=endpoint.organization.id
+            )
+        ),
+    )
+
+
+class OwnerColumn(datatable.DatatableColumn[WebhookEndpoint]):
+    def render(self, request: Request, item: WebhookEndpoint) -> None:
+        label, owner, href = _owner(request, item)
+        with tag.div(classes="flex items-center gap-2"):
+            with tag.span(classes="badge badge-sm"):
+                text(label)
+            with tag.a(href=href, classes="link"):
+                text(owner.name or str(owner.id))
+
+
 @router.get("/", name="webhooks:list")
-async def list(
+async def list_webhooks(
     request: Request,
     pagination: PaginationParamsQuery,
     query: str | None = Query(None),
-    session: AsyncSession = Depends(get_db_read_session),
+    session: AsyncReadSession = Depends(get_db_read_session),
 ) -> None:
     repository = WebhookEndpointRepository.from_session(session)
     statement = (
         repository.get_base_statement()
-        .join(Organization, WebhookEndpoint.organization_id == Organization.id)
-        .options(contains_eager(WebhookEndpoint.organization))
+        .outerjoin(WebhookEndpoint.organization)
+        .outerjoin(WebhookEndpoint.platform)
+        .options(
+            contains_eager(WebhookEndpoint.organization),
+            contains_eager(WebhookEndpoint.platform),
+        )
         .order_by(WebhookEndpoint.created_at.desc())
     )
 
@@ -44,6 +85,7 @@ async def list(
                 or_(
                     WebhookEndpoint.id == query_uuid,
                     WebhookEndpoint.organization_id == query_uuid,
+                    WebhookEndpoint.platform_id == query_uuid,
                 )
             )
         except ValueError:
@@ -51,6 +93,7 @@ async def list(
                 or_(
                     WebhookEndpoint.url.ilike(f"%{query}%"),
                     organization_ilike(f"%{query}%"),
+                    Platform.name.ilike(f"%{query}%"),
                 )
             )
 
@@ -73,7 +116,7 @@ async def list(
                 with input.search(
                     "query",
                     query,
-                    placeholder="Search by ID, URL, organization name/slug",
+                    placeholder="Search by ID, URL, organization name/slug or platform name",
                 ):
                     pass
                 with button(type="submit"):
@@ -87,15 +130,7 @@ async def list(
                 datatable.DatatableAttrColumn("url", "URL"),
                 datatable.DatatableAttrColumn("format", "Format"),
                 datatable.DatatableBooleanColumn("enabled", "Enabled"),
-                datatable.DatatableAttrColumn(
-                    "organization.name",
-                    "Organization",
-                    external_href=lambda r, i: str(
-                        r.url_for(
-                            "organizations:detail", organization_id=i.organization_id
-                        )
-                    ),
-                ),
+                OwnerColumn("Owner"),
             ).render(request, items):
                 pass
 

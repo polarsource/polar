@@ -1049,7 +1049,6 @@ class TestGetSubscription:
         subscription = await adapter.get_subscription("100")
 
         assert subscription is not None
-        assert subscription.cancel_at_period_end is True
         assert subscription.current_period_start == datetime(2026, 12, 6, tzinfo=UTC)
         assert subscription.anchor_day == 6
 

@@ -39,13 +39,18 @@ from polar.declarative_config.guard import (
 )
 from polar.event.repository import EventRepository
 from polar.event.tinybird_repository import TinybirdEventRepository
-from polar.exceptions import PolarError, PolarRequestValidationError, ValidationError
+from polar.exceptions import (
+    BadRequest,
+    PolarError,
+    PolarRequestValidationError,
+    ValidationError,
+)
 from polar.kit.concurrency import create_task_group
 from polar.kit.metadata import MetadataQuery, apply_metadata_clause, get_metadata_clause
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
 from polar.kit.time_queries import TimeInterval, get_timestamp_series_cte
-from polar.meter.aggregation import AggregationFunction
+from polar.meter.aggregation import AggregationFunction, LastAggregation
 from polar.models import (
     Benefit,
     Customer,
@@ -554,6 +559,12 @@ class MeterService:
         metadata: MetadataQuery | None = None,
         customer_aggregation_function: AggregationFunction | None = None,
     ) -> MeterQuantities:
+        aggregation = meter.aggregation
+        if isinstance(aggregation, LastAggregation):
+            raise BadRequest(
+                "Meters with last aggregation require API version 2027-01 or later."
+            )
+
         await session.execute(text(f"SET LOCAL TIME ZONE '{timezone.key}'"))
         timestamp_series = get_timestamp_series_cte(
             start_timestamp, end_timestamp, interval
@@ -621,7 +632,7 @@ class MeterService:
                 select(
                     day_column.label("day"),
                     Event.resolved_customer_id.label("customer"),
-                    meter.aggregation.get_sql_column(Event).label("quantity"),
+                    aggregation.get_sql_column(Event).label("quantity"),
                 )
                 .where(and_(*event_clauses))
                 .group_by(day_column, Event.resolved_customer_id)
@@ -646,7 +657,7 @@ class MeterService:
                 # For avg/unique: compute total directly over all events via subquery
                 # This is slower but necessary for correctness
                 total_subquery = (
-                    select(meter.aggregation.get_sql_column(Event))
+                    select(aggregation.get_sql_column(Event))
                     .where(
                         and_(
                             *event_clauses,
@@ -677,7 +688,7 @@ class MeterService:
             daily_metrics = cte(
                 select(
                     day_column.label("day"),
-                    meter.aggregation.get_sql_column(Event).label("quantity"),
+                    aggregation.get_sql_column(Event).label("quantity"),
                 )
                 .where(and_(*event_clauses))
                 .group_by(day_column)
@@ -694,7 +705,7 @@ class MeterService:
                 # For avg/unique: compute total directly over all events via subquery
                 # This is slower but necessary for correctness
                 total_subquery = (
-                    select(meter.aggregation.get_sql_column(Event))
+                    select(aggregation.get_sql_column(Event))
                     .where(
                         and_(
                             *event_clauses,
@@ -740,11 +751,12 @@ class MeterService:
         meter: Meter,
         events_statement: Select[Event],
     ) -> float:
+        aggregation = meter.aggregation
+        if isinstance(aggregation, LastAggregation):
+            raise NotImplementedError("LastAggregation is served from reducer buckets.")
         statement = (
-            events_statement.where(meter.aggregation.get_sql_clause(Event))
-            .with_only_columns(
-                func.coalesce(meter.aggregation.get_sql_column(Event), 0)
-            )
+            events_statement.where(aggregation.get_sql_clause(Event))
+            .with_only_columns(func.coalesce(aggregation.get_sql_column(Event), 0))
             .order_by(None)
         )
         return float(await session.scalar(statement) or 0)

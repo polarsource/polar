@@ -20,6 +20,7 @@ from polar.kit.utils import generate_uuid, utc_now
 from polar.meter.aggregation import (
     AggregationFunction,
     CountAggregation,
+    LastAggregation,
     PropertyAggregation,
 )
 from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
@@ -1813,6 +1814,48 @@ class TestUpdateCustomerMeterFromReducer:
             session, redis, customer, meter, activate_meter=True
         )
 
+        assert updated is True
+        assert customer_meter is not None
+        assert customer_meter.consumed_units == Decimal(4)
+
+    async def test_last_meter_updates_from_reducer(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        organization: Organization,
+    ) -> None:
+        last_meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=LastAggregation(property="seats"),
+        )
+        await reducer_service.sync_meter(session, last_meter)
+        customer = await create_customer(save_fixture, organization=organization)
+        now = utc_now()
+        events = [
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=now - timedelta(seconds=20),
+                ingested_at=now - timedelta(seconds=20),
+                metadata={"seats": 10},
+            ),
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=now - timedelta(seconds=10),
+                ingested_at=now - timedelta(seconds=10),
+                metadata={"seats": 4},
+            ),
+        ]
+        await reducer_service.rollup(session, redis, organization.id, events)
+
+        customer_meter, updated = await customer_meter_service.update_customer_meter(
+            session, redis, customer, last_meter, activate_meter=True
+        )
         assert updated is True
         assert customer_meter is not None
         assert customer_meter.consumed_units == Decimal(4)

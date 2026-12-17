@@ -41,6 +41,7 @@ from polar.kit.sorting import Sorting
 from polar.kit.utils import utc_now
 from polar.meter.aggregation import (
     AggregationFunction,
+    LastAggregation,
     PropertyAggregation,
     UniqueAggregation,
 )
@@ -870,6 +871,10 @@ class CustomerMeterService:
         non-summable aggregations (MAX, MIN, AVG, UNIQUE), we aggregate over
         the raw values from the union.
         """
+        aggregation = meter.aggregation
+        if isinstance(aggregation, LastAggregation):
+            raise NotImplementedError("LastAggregation is served from reducer buckets.")
+
         event_repository = EventRepository.from_session(session)
         meter_reset_event = await event_repository.get_latest_meter_reset(
             customer, meter.id, cutoff=cutoff
@@ -908,11 +913,11 @@ class CustomerMeterService:
             )
         )
 
-        if meter.aggregation.is_summable():
+        if aggregation.is_summable():
             union_subquery = union_all(
                 *(
                     branch.with_only_columns(
-                        func.coalesce(meter.aggregation.get_sql_column(model), 0).label(
+                        func.coalesce(aggregation.get_sql_column(model), 0).label(
                             "value"
                         ),
                         maintain_column_froms=True,

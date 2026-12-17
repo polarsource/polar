@@ -9511,10 +9511,7 @@ export interface components {
       prices: components['schemas']['ProductPrice'][]
     }
     AggregateField: string
-    /**
-     * AggregationFunction
-     * @enum {string}
-     */
+    /** @enum {string} */
     AggregationFunction: 'count' | 'sum' | 'max' | 'min' | 'avg' | 'unique'
     /** AlreadyActiveSubscription */
     AlreadyActiveSubscription: {
@@ -18983,6 +18980,7 @@ export interface components {
         | components['schemas']['CountAggregation']
         | components['schemas']['PropertyAggregation']
         | components['schemas']['UniqueAggregation']
+        | components['schemas']['LastAggregation']
       /**
        * Deprecated
        * @description Keeps the resource for customers who still use it, but active products and benefits can't reference it. Leaving it empty is the same as `false`.
@@ -19024,6 +19022,7 @@ export interface components {
         | components['schemas']['CountAggregation']
         | components['schemas']['PropertyAggregation']
         | components['schemas']['UniqueAggregation']
+        | components['schemas']['LastAggregation']
       metadata: components['schemas']['MetadataOutputType']
     }
     /** ConfigMultipleSubscriptionsNotSupported */
@@ -19896,6 +19895,7 @@ export interface components {
         | components['schemas']['CountAggregation']
         | components['schemas']['PropertyAggregation']
         | components['schemas']['UniqueAggregation']
+        | components['schemas']['LastAggregation']
       /** Meters */
       meters: components['schemas']['ConfigurationMeter'][]
     }
@@ -28488,6 +28488,16 @@ export interface components {
        */
       total_tokens: number
     }
+    /** LastAggregation */
+    LastAggregation: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      func: 'last'
+      /** Property */
+      property: string
+    }
     /** LastSSOConnectionRequired */
     LastSSOConnectionRequired: {
       /**
@@ -30803,6 +30813,7 @@ export interface components {
         | components['schemas']['CountAggregation']
         | components['schemas']['PropertyAggregation']
         | components['schemas']['UniqueAggregation']
+        | components['schemas']['LastAggregation']
       /**
        * Organization Id
        * Format: uuid4
@@ -30899,6 +30910,7 @@ export interface components {
         | components['schemas']['CountAggregation']
         | components['schemas']['PropertyAggregation']
         | components['schemas']['UniqueAggregation']
+        | components['schemas']['LastAggregation']
       /**
        * Organization Id
        * @description The ID of the organization owning the meter. **Required unless you use an organization token.**
@@ -31174,6 +31186,7 @@ export interface components {
         | components['schemas']['CountAggregation']
         | components['schemas']['PropertyAggregation']
         | components['schemas']['UniqueAggregation']
+        | components['schemas']['LastAggregation']
       /**
        * Is Archived
        * @description Whether the meter is archived. Archived meters are no longer used for billing.
@@ -79873,6 +79886,9 @@ export const identityVerificationStatusValues: ReadonlyArray<
 export const introspectTokenResponseToken_typeValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['IntrospectTokenResponse']['token_type']
 > = ['access_token', 'refresh_token']
+export const lastAggregationFuncValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['LastAggregation']['func']
+> = ['last']
 export const licenseKeyStatusValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['LicenseKeyStatus']
 > = ['granted', 'revoked', 'disabled']

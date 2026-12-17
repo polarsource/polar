@@ -1,13 +1,15 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
 from pytest_mock import MockerFixture
 
 from polar.meter.aggregation import (
+    Aggregation,
     AggregationFunction,
     CountAggregation,
+    LastAggregation,
     PropertyAggregation,
     UniqueAggregation,
 )
@@ -27,7 +29,7 @@ BUCKET_START = datetime(2026, 10, 7, 12, 5, tzinfo=UTC)
 
 
 def _make_reducer(
-    aggregation: CountAggregation | PropertyAggregation | UniqueAggregation,
+    aggregation: Aggregation,
 ) -> Reducer:
     return Reducer(
         id=uuid.uuid4(),
@@ -252,3 +254,51 @@ class TestUniqueBuckets:
             reducer_id=str(reducer.id),
             max_hashes=2,
         )
+
+
+@pytest.mark.anyio
+class TestLastBuckets:
+    async def test_keeps_latest_value_and_overwrites_on_tie(self, redis: Redis) -> None:
+        reducer = _make_reducer(LastAggregation(property="seats"))
+        bucket_id = (reducer, BUCKET_START, None, "external")
+        t1 = BUCKET_START + timedelta(seconds=10)
+        t2 = BUCKET_START + timedelta(seconds=30)
+
+        await add_to_buckets(redis, {bucket_id: [(t2, 20), (t1, 10)]})
+        [summary] = await get_bucket_totals(
+            redis,
+            reducer.id,
+            AggregationFunction.last,
+            [BUCKET_START],
+            [(None, "external")],
+        )
+        assert summary == UsageSummary(count=2, last=20, last_at=t2)
+
+        # Older event ignored; equal timestamp overwrites; zero value preserved.
+        await add_to_buckets(redis, {bucket_id: [(t1, 99), (t2, 0)]})
+        [summary] = await get_bucket_totals(
+            redis,
+            reducer.id,
+            AggregationFunction.last,
+            [BUCKET_START],
+            [(None, "external")],
+        )
+        assert summary == UsageSummary(count=4, last=0, last_at=t2)
+
+    async def test_stores_arbitrary_jsonb_values(self, redis: Redis) -> None:
+        reducer = _make_reducer(LastAggregation(property="state"))
+        bucket_id = (reducer, BUCKET_START, None, "external")
+        t1 = BUCKET_START + timedelta(seconds=5)
+        t2 = BUCKET_START + timedelta(seconds=15)
+
+        await add_to_buckets(
+            redis, {bucket_id: [(t1, "pending"), (t2, {"tier": "pro"})]}
+        )
+        [summary] = await get_bucket_totals(
+            redis,
+            reducer.id,
+            AggregationFunction.last,
+            [BUCKET_START],
+            [(None, "external")],
+        )
+        assert summary == UsageSummary(count=2, last={"tier": "pro"}, last_at=t2)

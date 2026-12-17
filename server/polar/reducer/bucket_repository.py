@@ -2,7 +2,7 @@ from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime, timedelta
 from decimal import Decimal
-from typing import Any, assert_never
+from typing import Any, Literal, assert_never
 from uuid import UUID
 
 from sqlalchemy import (
@@ -34,7 +34,7 @@ from sqlalchemy import (
     union_all,
     update,
 )
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.orm import InstrumentedAttribute, aliased
 
 from polar.event.repository import EventRepository
@@ -44,6 +44,7 @@ from polar.kit.repository import RepositoryBase
 from polar.meter.aggregation import (
     Aggregation,
     CountAggregation,
+    LastAggregation,
     PropertyAggregation,
     UniqueAggregation,
 )
@@ -86,6 +87,8 @@ def _summary_from_row(row: RowMapping) -> UsageSummary:
         minimum=row.get("min"),
         maximum=row.get("max"),
         unique_hashes=frozenset(row.get("hashes") or ()),
+        last=row.get("last"),
+        last_at=row.get("last_at"),
     )
 
 
@@ -182,6 +185,13 @@ def _event_columns(
             return (aggregation.get_sql_value(model).label("value"),)
         case UniqueAggregation():
             return (aggregation.get_sql_hash(model).label("hash"),)
+        case LastAggregation():
+            return (
+                aggregation.get_sql_jsonb_value(model).label("last"),
+                model.timestamp.label("timestamp"),
+                model.ingested_at.label("ingested_at"),
+                model.id.label("id"),
+            )
         case _:
             assert_never(aggregation)
 
@@ -205,6 +215,23 @@ def _aggregate_matched_events(
             columns = (
                 func.count().label("count"),
                 func.array_agg(distinct(matched.c.hash)).label("hashes"),
+            )
+        case LastAggregation():
+            return (
+                select(
+                    group_col,
+                    func.count().over(partition_by=group_col).label("count"),
+                    matched.c.last.label("last"),
+                    matched.c.timestamp.label("last_at"),
+                )
+                .select_from(matched)
+                .ext(distinct_on(group_col))
+                .order_by(
+                    group_col,
+                    matched.c.timestamp.desc(),
+                    matched.c.ingested_at.desc(),
+                    matched.c.id.desc(),
+                )
             )
         case _:
             assert_never(aggregation)
@@ -263,10 +290,41 @@ def _with_distinct_hashes(statement: Select[Any]) -> Select[Any]:
     )
 
 
+def _latest_last_lateral(
+    *clauses: ColumnElement[bool], single_identity: bool = False
+) -> Any:
+    order_by: tuple[Any, ...] = (
+        (
+            ReducerBucket.bucket_start.desc(),
+            ReducerBucket.last_at.desc(),
+            ReducerBucket.generation.desc(),
+            ReducerBucket.id.desc(),
+        )
+        if single_identity
+        else (
+            ReducerBucket.last_at.desc(),
+            ReducerBucket.generation.desc(),
+            ReducerBucket.id.desc(),
+        )
+    )
+    return (
+        select(
+            ReducerBucket.last.label("last"),
+            ReducerBucket.last_at.label("last_at"),
+        )
+        .where(*clauses, ReducerBucket.last_at.is_not(None))
+        .order_by(*order_by)
+        .limit(1)
+        .correlate_except(ReducerBucket)
+        .lateral("latest_last")
+    )
+
+
 def _bucket_summary_select(
     mode: AggregationMode,
     clauses: Sequence[ColumnElement[bool]],
     *extra_columns: Any,
+    single_identity: bool = False,
 ) -> Select[Any]:
     """Ungrouped summary query over `ReducerBucket` matching `clauses`."""
     count_col = func.coalesce(func.sum(ReducerBucket.count), 0).label("count")
@@ -285,11 +343,25 @@ def _bucket_summary_select(
                 count_col,
                 _distinct_hashes(*clauses).label("hashes"),
             ).where(*clauses)
+        case AggregationMode.last:
+            agg = (
+                select(*extra_columns, count_col)
+                .select_from(ReducerBucket)
+                .where(*clauses)
+                .correlate_except(ReducerBucket)
+                .lateral("agg")
+            )
+            latest = _latest_last_lateral(*clauses, single_identity=single_identity)
+            return select(*agg.c, latest.c.last, latest.c.last_at).select_from(
+                agg.outerjoin(latest, true())
+            )
         case _:
             assert_never(mode)
 
 
-def _grouped_summary_columns(mode: AggregationMode) -> tuple[Any, ...]:
+def _grouped_summary_columns(
+    mode: Literal[AggregationMode.numeric, AggregationMode.unique],
+) -> tuple[Any, ...]:
     count_col = func.coalesce(func.sum(ReducerBucket.count), 0).label("count")
     match mode:
         case AggregationMode.numeric:
@@ -304,6 +376,61 @@ def _grouped_summary_columns(mode: AggregationMode) -> tuple[Any, ...]:
                 count_col,
                 func.array_agg(ReducerBucket.id).label("bucket_ids"),
             )
+        case _:
+            assert_never(mode)
+
+
+def _unsealed_group_statement(
+    mode: AggregationMode,
+    index: int,
+    clauses: Sequence[ColumnElement[bool]],
+) -> Select[Any]:
+    identity_cols = (
+        ReducerBucket.reducer_id,
+        ReducerBucket.customer_id,
+        ReducerBucket.external_customer_id,
+    )
+    match mode:
+        case AggregationMode.numeric | AggregationMode.unique:
+            statement = (
+                select(
+                    literal(index).label("group_index"),
+                    *identity_cols,
+                    *_grouped_summary_columns(mode),
+                )
+                .where(*clauses)
+                .group_by(*identity_cols)
+            )
+            return (
+                _with_distinct_hashes(statement)
+                if mode == AggregationMode.unique
+                else statement
+            )
+        case AggregationMode.last:
+            last_subq = (
+                select(
+                    literal(index).label("group_index"),
+                    *identity_cols,
+                    func.coalesce(
+                        func.sum(ReducerBucket.count).over(partition_by=identity_cols),
+                        0,
+                    ).label("count"),
+                    ReducerBucket.last.label("last"),
+                    ReducerBucket.last_at.label("last_at"),
+                )
+                .where(*clauses)
+                .ext(distinct_on(*identity_cols))
+                .order_by(
+                    *identity_cols,
+                    ReducerBucket.last_at.is_(None),
+                    ReducerBucket.bucket_start.desc(),
+                    ReducerBucket.last_at.desc(),
+                    ReducerBucket.generation.desc(),
+                    ReducerBucket.id.desc(),
+                )
+                .subquery()
+            )
+            return select(*last_subq.c)
         case _:
             assert_never(mode)
 
@@ -502,22 +629,86 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             ReducerBucket.order_id,
         )
         mode = get_strategy(reducer.aggregation).mode
-        statement = (
-            select(
-                *keys,
-                *_grouped_summary_columns(mode),
-                func.min(ReducerBucket.bucket_start).label("bucket_start"),
-                func.max(ReducerBucket.bucket_end).label("bucket_end"),
-                func.bool_or(ReducerBucket.sealed_at.is_(None)).label("has_open"),
-                func.bool_or(ReducerBucket.billed_at.is_(None)).label("has_unbilled"),
-            )
-            .select_from(ReducerBucket)
-            .outerjoin(root, root_join)
-            .where(*where_clauses)
-            .group_by(*keys)
-        )
-        if mode == AggregationMode.unique:
-            statement = _with_distinct_hashes(statement)
+        match mode:
+            case AggregationMode.numeric | AggregationMode.unique:
+                statement = (
+                    select(
+                        *keys,
+                        *_grouped_summary_columns(mode),
+                        func.min(ReducerBucket.bucket_start).label("bucket_start"),
+                        func.max(ReducerBucket.bucket_end).label("bucket_end"),
+                        func.bool_or(ReducerBucket.sealed_at.is_(None)).label(
+                            "has_open"
+                        ),
+                        func.bool_or(ReducerBucket.billed_at.is_(None)).label(
+                            "has_unbilled"
+                        ),
+                    )
+                    .select_from(ReducerBucket)
+                    .outerjoin(root, root_join)
+                    .where(*where_clauses)
+                    .group_by(*keys)
+                )
+                if mode == AggregationMode.unique:
+                    statement = _with_distinct_hashes(statement)
+            case AggregationMode.last:
+                base = (
+                    select(
+                        *keys,
+                        ReducerBucket.count.label("count"),
+                        ReducerBucket.last.label("last"),
+                        ReducerBucket.last_at.label("last_at"),
+                        ReducerBucket.bucket_start.label("bucket_start"),
+                        ReducerBucket.bucket_end.label("bucket_end"),
+                        ReducerBucket.sealed_at.label("sealed_at"),
+                        ReducerBucket.billed_at.label("billed_at"),
+                        ReducerBucket.id.label("id"),
+                    )
+                    .select_from(ReducerBucket)
+                    .outerjoin(root, root_join)
+                    .where(*where_clauses)
+                    .subquery("window_buckets")
+                )
+                partition = (
+                    base.c.window,
+                    base.c.root_order_id,
+                    base.c.root_open,
+                    base.c.generation,
+                    base.c.order_id,
+                )
+                statement = (
+                    select(
+                        *partition,
+                        func.sum(base.c.count)
+                        .over(partition_by=partition)
+                        .label("count"),
+                        base.c.last.label("last"),
+                        base.c.last_at.label("last_at"),
+                        func.min(base.c.bucket_start)
+                        .over(partition_by=partition)
+                        .label("bucket_start"),
+                        func.max(base.c.bucket_end)
+                        .over(partition_by=partition)
+                        .label("bucket_end"),
+                        func.bool_or(base.c.sealed_at.is_(None))
+                        .over(partition_by=partition)
+                        .label("has_open"),
+                        func.bool_or(base.c.billed_at.is_(None))
+                        .over(partition_by=partition)
+                        .label("has_unbilled"),
+                    )
+                    .select_from(base)
+                    .ext(distinct_on(*partition))
+                    .order_by(
+                        *partition,
+                        base.c.last_at.is_(None),
+                        base.c.last_at.desc(),
+                        base.c.generation.desc(),
+                        base.c.id.desc(),
+                    )
+                )
+            case _:
+                assert_never(mode)
         return {
             (
                 row["window"],
@@ -666,26 +857,7 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                     else true(),
                     ReducerBucket.bucket_start < end if end is not None else true(),
                 )
-                statement = (
-                    select(
-                        literal(index).label("group_index"),
-                        ReducerBucket.reducer_id,
-                        ReducerBucket.customer_id,
-                        ReducerBucket.external_customer_id,
-                        *_grouped_summary_columns(mode),
-                    )
-                    .where(*clauses)
-                    .group_by(
-                        ReducerBucket.reducer_id,
-                        ReducerBucket.customer_id,
-                        ReducerBucket.external_customer_id,
-                    )
-                )
-                statements.append(
-                    _with_distinct_hashes(statement)
-                    if mode == AggregationMode.unique
-                    else statement
-                )
+                statements.append(_unsealed_group_statement(mode, index, clauses))
             result = await self.session.execute(
                 statements[0] if len(statements) == 1 else union_all(*statements)
             )
@@ -879,7 +1051,9 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             False,
         ).label("split_at_reset")
         # Lateral, the target's values bound the bucket index scan, `since` included.
-        totals = _bucket_summary_select(mode, bucket_clauses, split_at_reset).lateral()
+        totals = _bucket_summary_select(
+            mode, bucket_clauses, split_at_reset, single_identity=True
+        ).lateral()
         statement = select(
             targets.c.index,
             targets.c.reducer_id,

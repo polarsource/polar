@@ -239,6 +239,12 @@ export default {
         tryAgain: 'Réessayer',
         requestInvite: 'Demander une invitation Slack',
       },
+      downloadables: {
+        sessionExpiredTitle: 'Votre session a expiré',
+        sessionExpiredDescription:
+          'Reconnectez-vous pour télécharger vos fichiers.',
+        signInAgain: 'Se reconnecter',
+      },
     },
     confirmation: {
       confirmPayment: 'Confirmer le paiement',

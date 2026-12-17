@@ -15,13 +15,14 @@ from polar.models import (
     Member,
     Organization,
     Subscription,
+    User,
     UserOrganization,
 )
 from polar.models.benefit import BenefitType
 from polar.models.catalog import CatalogStatus
 from polar.models.downloadable import DownloadableStatus
 from polar.models.file import FileServiceTypes
-from polar.version import V2027_01
+from polar.version import V2026_04, V2026_10, V2027_01
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
@@ -324,6 +325,148 @@ class TestGetBenefit:
 
         assert response.status_code == 200
         assert response.json()["catalog_id"] == str(catalog.id)
+
+
+@pytest.mark.anyio
+class TestGetExternalBenefit:
+    @pytest.mark.api_version(V2027_01)
+    async def test_anonymous(self, client: AsyncClient) -> None:
+        response = await client.get("/v1/benefits/external/discord_role")
+
+        assert response.status_code == 401
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth(
+        AuthSubjectFixture(subject="user"),
+        AuthSubjectFixture(subject="organization"),
+    )
+    async def test_valid(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        organization: Organization,
+    ) -> None:
+        benefit = await create_benefit(
+            save_fixture, organization=organization, external_id="discord_role"
+        )
+
+        response = await client.get("/v1/benefits/external/discord_role")
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["id"] == str(benefit.id)
+        assert json["external_id"] == "discord_role"
+        assert "properties" in json
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
+    async def test_not_existing(
+        self, client: AsyncClient, user_organization: UserOrganization
+    ) -> None:
+        response = await client.get("/v1/benefits/external/discord_role")
+
+        assert response.status_code == 404
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
+    async def test_deleted(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        organization: Organization,
+    ) -> None:
+        benefit = await create_benefit(
+            save_fixture, organization=organization, external_id="discord_role"
+        )
+        benefit.set_deleted_at()
+        await save_fixture(benefit)
+
+        response = await client.get("/v1/benefits/external/discord_role")
+
+        assert response.status_code == 404
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
+    async def test_returns_the_current_version(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        organization: Organization,
+    ) -> None:
+        await create_benefit(
+            save_fixture,
+            organization=organization,
+            external_id="discord_role",
+            is_current=False,
+        )
+        current = await create_benefit(
+            save_fixture, organization=organization, external_id="discord_role"
+        )
+
+        response = await client.get("/v1/benefits/external/discord_role")
+
+        assert response.status_code == 200
+        assert response.json()["id"] == str(current.id)
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
+    async def test_user_cannot_access_other_organization_benefit(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        organization_second: Organization,
+    ) -> None:
+        await create_benefit(
+            save_fixture, organization=organization_second, external_id="discord_role"
+        )
+
+        response = await client.get("/v1/benefits/external/discord_role")
+
+        assert response.status_code == 404
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
+    async def test_ambiguous_across_organizations(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user: User,
+        user_organization: UserOrganization,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        await save_fixture(
+            UserOrganization(user=user, organization=organization_second)
+        )
+        for org in (organization, organization_second):
+            await create_benefit(
+                save_fixture, organization=org, external_id="discord_role"
+            )
+
+        response = await client.get("/v1/benefits/external/discord_role")
+
+        assert response.status_code == 409
+
+    @pytest.mark.api_version(V2026_04, V2026_10)
+    @pytest.mark.auth
+    async def test_not_available_before_2027_01(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        organization: Organization,
+    ) -> None:
+        await create_benefit(
+            save_fixture, organization=organization, external_id="discord_role"
+        )
+
+        response = await client.get("/v1/benefits/external/discord_role")
+
+        assert response.status_code == 404
 
 
 @pytest.mark.anyio

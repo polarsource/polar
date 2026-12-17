@@ -3,6 +3,7 @@ from collections.abc import Sequence
 
 from pydantic import MISSING, BaseModel
 from sqlalchemy import case, delete
+from sqlalchemy.exc import MultipleResultsFound
 
 from polar.auth.models import Agent, AuthSubject
 from polar.auth.permission import OrganizationPermission
@@ -16,7 +17,7 @@ from polar.declarative_config.guard import (
     DeclarativeConfigManaged,
     assert_catalog_editable,
 )
-from polar.exceptions import NotPermitted, PolarRequestValidationError
+from polar.exceptions import NotPermitted, PolarError, PolarRequestValidationError
 from polar.kit.db.postgres import AsyncReadSession, AsyncSession
 from polar.kit.metadata import MetadataQuery, apply_metadata_clause
 from polar.kit.pagination import PaginationParams
@@ -37,6 +38,17 @@ from .registry import get_benefit_strategy
 from .repository import BenefitRepository
 from .schemas import BenefitCreate, BenefitUpdate
 from .sorting import BenefitSortProperty
+
+
+class AmbiguousExternalBenefitID(PolarError):
+    def __init__(self, external_id: str) -> None:
+        self.external_id = external_id
+        super().__init__(
+            "Several benefits across your organizations share this external ID. "
+            "Use an organization-scoped token, the Polar benefit ID, "
+            "or a unique external ID to disambiguate.",
+            409,
+        )
 
 
 class BenefitService:
@@ -136,6 +148,26 @@ class BenefitService:
             .options(*repository.get_eager_options())
         )
         return await repository.get_one_or_none(statement)
+
+    async def get_external(
+        self,
+        session: AsyncReadSession,
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
+        external_id: str,
+    ) -> Benefit | None:
+        repository = BenefitRepository.from_session(session)
+        org_ids = await get_accessible_org_ids(
+            session, auth_subject, permission=OrganizationPermission.products_read
+        )
+        statement = (
+            repository.get_statement_by_org_ids(org_ids)
+            .where(Benefit.external_id == external_id, Benefit.is_current)
+            .options(*repository.get_eager_options())
+        )
+        try:
+            return await repository.get_one_or_none(statement)
+        except MultipleResultsFound as e:
+            raise AmbiguousExternalBenefitID(external_id) from e
 
     async def user_create(
         self,

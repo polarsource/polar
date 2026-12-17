@@ -9130,6 +9130,131 @@
         ]
       }
     },
+    "/v1/products/external/{external_id}": {
+      "get": {
+        "tags": [
+          "products",
+          "public",
+          "mcp",
+          "cli"
+        ],
+        "summary": "Get Product by External ID",
+        "description": "Get a product by external ID.\n\n**Scopes**: `products:read` `products:write`",
+        "operationId": "products:get_external",
+        "security": [
+          {
+            "oidc": [
+              "products:read",
+              "products:write"
+            ]
+          },
+          {
+            "pat": [
+              "products:read",
+              "products:write"
+            ]
+          },
+          {
+            "oat": [
+              "products:read",
+              "products:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "external_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "External Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Product"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Product not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The external ID matches products in several accessible organizations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AmbiguousExternalProductID"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-tool-name": "products_get_external",
+        "x-tool-title": "Get Product by External ID",
+        "x-tool-description": "Get a product by external ID.",
+        "x-tool-annotations": [
+          "read_only",
+          "idempotent"
+        ],
+        "x-polar-allowed-subjects": [
+          "Agent",
+          "Organization",
+          "Platform",
+          "User"
+        ],
+        "x-polar-cli-preview": {
+          "fields": [
+            {
+              "key": "id",
+              "label": "ID"
+            },
+            {
+              "key": "name",
+              "label": "Name"
+            },
+            {
+              "key": "is_archived",
+              "label": "Archived"
+            }
+          ]
+        },
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.products.get_external(\n    'string',\n)\nprint(response)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.products.getExternal(\n  \"string\",\n);\nconsole.log(response);\n"
+          }
+        ]
+      }
+    },
     "/v1/products/{id}": {
       "get": {
         "tags": [
@@ -17745,6 +17870,132 @@
           {
             "lang": "typescript",
             "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.benefits.create(\n  {\n    \"external_id\": \"ext_1337\",\n    \"type\": \"custom\",\n    \"description\": \"string\",\n    \"properties\": {}\n  },\n);\nconsole.log(response);\n"
+          }
+        ]
+      }
+    },
+    "/v1/benefits/external/{external_id}": {
+      "get": {
+        "tags": [
+          "benefits",
+          "public",
+          "mcp",
+          "cli"
+        ],
+        "summary": "Get Benefit by External ID",
+        "description": "Get a benefit by external ID.\n\n**Scopes**: `benefits:read` `benefits:write`",
+        "operationId": "benefits:get_external",
+        "security": [
+          {
+            "oidc": [
+              "benefits:read",
+              "benefits:write"
+            ]
+          },
+          {
+            "pat": [
+              "benefits:read",
+              "benefits:write"
+            ]
+          },
+          {
+            "oat": [
+              "benefits:read",
+              "benefits:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "external_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "External Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Benefit",
+                  "title": "Benefit"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Benefit not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The external ID matches benefits in several accessible organizations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AmbiguousExternalBenefitID"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-tool-name": "benefits_get_external",
+        "x-tool-title": "Get Benefit by External ID",
+        "x-tool-description": "Get a benefit by external ID.",
+        "x-tool-annotations": [
+          "read_only",
+          "idempotent"
+        ],
+        "x-polar-allowed-subjects": [
+          "Agent",
+          "Organization",
+          "Platform",
+          "User"
+        ],
+        "x-polar-cli-preview": {
+          "fields": [
+            {
+              "key": "id",
+              "label": "ID"
+            },
+            {
+              "key": "type",
+              "label": "Type"
+            },
+            {
+              "key": "description",
+              "label": "Description"
+            }
+          ]
+        },
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.benefits.get_external(\n    'string',\n)\nprint(response)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.benefits.getExternal(\n  \"string\",\n);\nconsole.log(response);\n"
           }
         ]
       }
@@ -28755,6 +29006,28 @@
         ],
         "title": "AlreadyCanceledSubscription"
       },
+      "AmbiguousExternalBenefitID": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "const": "AmbiguousExternalBenefitID",
+            "title": "Error",
+            "examples": [
+              "AmbiguousExternalBenefitID"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error",
+          "detail"
+        ],
+        "title": "AmbiguousExternalBenefitID"
+      },
       "AmbiguousExternalCustomerID": {
         "properties": {
           "error": {
@@ -28820,6 +29093,28 @@
           "detail"
         ],
         "title": "AmbiguousExternalOrganizationID"
+      },
+      "AmbiguousExternalProductID": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "const": "AmbiguousExternalProductID",
+            "title": "Error",
+            "examples": [
+              "AmbiguousExternalProductID"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error",
+          "detail"
+        ],
+        "title": "AmbiguousExternalProductID"
       },
       "AttachedCustomField": {
         "properties": {

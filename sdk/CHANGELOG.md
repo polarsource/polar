@@ -12,8 +12,11 @@ History up to [1.0.0-alpha.22] is available in the existing GitHub releases.
 
 ### Added
 
-- In API version `2027-01`, use `platformWebhooks` in TypeScript or `platform_webhooks` in Python to manage platform webhook endpoints, rotate signing secrets, list deliveries and replay events.
-- Webhook payloads in `2027-01` include `organization_id` and nullable `external_organization_id` to identify the organization that triggered the event.
+- 2027-01: manage platform webhook endpoints, rotate signing secrets, list deliveries and replay events with `platformWebhooks` (`platform_webhooks` in Python).
+- 2027-01: webhook payloads include `organization_id` and nullable `external_organization_id` to identify the organization that triggered the event.
+- 2027-01: get products and benefits by external ID with `products.getExternal` and `benefits.getExternal` (`get_external` in Python).
+- 2027-01: pass `billing_name` when creating or updating a customer.
+- 2027-01: customer portal products and subscription products include `external_id`.
 
 ## [1.8.0] - 2026-12-17
 

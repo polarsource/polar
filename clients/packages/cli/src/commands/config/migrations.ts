@@ -19,28 +19,35 @@ import * as ui from '@/utils/ui'
 const limit = Flag.Int('limit').pipe(
   Flag.withDescription('How many of the latest migrations to list'),
   Flag.withDefault(10),
+  Flag.filter(
+    (value) => value >= 1,
+    () => 'Expected a number of 1 or more',
+  ),
 )
 
-type Cell = readonly [plain: string, styled: string]
+interface Cell {
+  readonly text: string
+  readonly style: (text: string) => string
+}
 
-const cell = (text: string, style: (text: string) => string = String): Cell => [
+const cell = (text: string, style: Cell['style'] = String): Cell => ({
   text,
-  style(text),
-]
+  style,
+})
 
 const table = (rows: ReadonlyArray<ReadonlyArray<Cell>>) => {
   const widths = rows[0]!.map((_, index) =>
-    Math.max(...rows.map((row) => Bun.stringWidth(row[index]![0]))),
+    Math.max(...rows.map((row) => Bun.stringWidth(row[index]!.text))),
   )
   return rows
     .map(
       (row) =>
         ui.INDENT +
         row
-          .map(([plain, styled], index) =>
-            index === row.length - 1
-              ? styled
-              : styled + ' '.repeat(widths[index]! - Bun.stringWidth(plain)),
+          .map(({ text, style }, index) =>
+            style(
+              index === row.length - 1 ? text : ui.pad(text, widths[index]!),
+            ),
           )
           .join('  '),
     )
@@ -58,9 +65,6 @@ const stalled = (migration: Migration) =>
   migration.status === 'running' &&
   Date.now() - Date.parse(migration.modified_at ?? migration.created_at) >
     STALLED_AFTER_MS
-
-const switchedTotal = (migration: Migration) =>
-  migration.switched_subscriptions_count + migration.pending_subscriptions_count
 
 // Follows the subscription switches, not the job that scheduled them
 const glyph = (migration: Migration) => {
@@ -86,7 +90,9 @@ const progress = (migration: Migration) => {
   if (migration.status === 'running') {
     return cell(`${migration.subscriptions_count} so far`)
   }
-  const total = switchedTotal(migration)
+  const total =
+    migration.switched_subscriptions_count +
+    migration.pending_subscriptions_count
   if (total > 0) {
     return cell(
       `${migration.switched_subscriptions_count} of ${total} switched`,
@@ -173,7 +179,7 @@ const render = ({
 
 export const migrations = Command.make('migrations', { org, limit }).pipe(
   Command.withDescription(
-    'List the latest migrations: the version each moved customers to, what it affects, and how many of its subscriptions have switched. A migration schedules each subscription to switch at its next renewal, so it shows how many have switched until all have. Also counts what is still on older versions',
+    'List the latest migrations and how far each has got. A migration schedules each subscription to switch to the live version at its next renewal, so progress counts the subscriptions that have switched so far. The summary shows what is still on older versions',
   ),
   Command.withExamples([
     {

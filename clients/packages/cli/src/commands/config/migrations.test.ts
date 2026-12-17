@@ -199,6 +199,20 @@ describe('polar config migrations', () => {
     expect(limits).toEqual([3])
   })
 
+  test('refuses a limit below 1', async () => {
+    const error = await run(['--limit', '0'], [completed]).catch(
+      (error: unknown) => error,
+    )
+    expect(error).toMatchObject({
+      errors: [
+        {
+          message:
+            'Invalid value for flag --limit: "0". Expected a number of 1 or more',
+        },
+      ],
+    })
+  })
+
   test('says when there are no migrations yet', async () => {
     const { output } = await run([], [], { outdated })
     expect(output).toContain('On older versions')

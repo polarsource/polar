@@ -8,8 +8,7 @@ import { useSubscriptionBillingIntervals } from '@/hooks/queries/subscriptions'
 import { schemas } from '@polar-sh/client'
 import { Box } from '@polar-sh/orbit/Box'
 
-// What the customer's usage on the meter was billed at, period by period,
-// for organizations billing from the reducers.
+// What the customer's usage on the meter was billed at, period by period.
 export const CustomerMeterBilling = ({
   organization,
   meter,
@@ -19,14 +18,10 @@ export const CustomerMeterBilling = ({
   meter: schemas['Meter']
   subscription: schemas['Subscription'] | null
 }) => {
-  const reducerBilling =
-    !!organization.feature_settings?.reducer_billing_enabled
-  const enabled = reducerBilling && !!subscription
   const { data, isLoading, isError } = useSubscriptionBillingIntervals(
     subscription?.id ?? '',
-    { enabled },
+    { enabled: !!subscription },
   )
-  if (!reducerBilling) return null
   if (!subscription) {
     return (
       <Box flexDirection="column" rowGap="m">

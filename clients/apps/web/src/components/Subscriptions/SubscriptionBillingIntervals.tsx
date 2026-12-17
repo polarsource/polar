@@ -122,8 +122,7 @@ export const SubscriptionBillingIntervals = ({
   organization: schemas['Organization']
   subscription: schemas['Subscription']
 }) => {
-  const enabled = !!organization.feature_settings?.reducer_billing_enabled
-  const { data } = useSubscriptionBillingIntervals(subscription.id, { enabled })
+  const { data } = useSubscriptionBillingIntervals(subscription.id)
   if (!data?.length) {
     return null
   }

@@ -8,7 +8,7 @@ import { Alert, Button } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Form } from '@polar-sh/ui/components/ui/form'
 import { useElements, useStripe } from '@stripe/react-stripe-js'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm, useFormState } from 'react-hook-form'
 import {
   type CustomerPortalCustomerUpdate,
@@ -36,11 +36,17 @@ export const OrderPaymentForm = ({
 }) => {
   const stripe = useStripe()
   const elements = useElements()
-  const { state, pay, clearError } = useOrderPayment({
+  const { state, pay, resume, clearError } = useOrderPayment({
     api,
     orderId: order.id,
     onSucceeded,
   })
+  useEffect(() => {
+    if (stripe) {
+      resume(stripe)
+    }
+  }, [stripe, resume])
+
   const [selectedPaymentMethodId, setSelectedPaymentMethodId] = useState<
     string | null
   >(customer.default_payment_method_id ?? null)

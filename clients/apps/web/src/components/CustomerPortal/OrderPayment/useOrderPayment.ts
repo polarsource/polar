@@ -10,6 +10,15 @@ export const MAX_POLL_ATTEMPTS = 60
 const PAYMENT_FAILED = 'Your payment failed. Try again or use another card.'
 const PAYMENT_NOT_COMPLETED = "Your payment wasn't completed. Try again."
 
+// Stripe appends these when it sends the customer back from their bank
+const REDIRECT_PARAMS = [
+  'payment_intent',
+  'payment_intent_client_secret',
+  'setup_intent',
+  'setup_intent_client_secret',
+  'redirect_status',
+]
+
 export type OrderPaymentSource =
   | { elements: StripeElements }
   | { paymentMethodId: string }
@@ -40,6 +49,16 @@ const EMPTY_BILLING_DETAILS = {
 // the order as paid. A pending order stays pending, so polling can't tell.
 const FAILED_INTENT_STATUSES = ['requires_payment_method', 'canceled']
 
+export const getRedirectClientSecret = (search: URLSearchParams) =>
+  search.get('payment_intent_client_secret') ??
+  search.get('setup_intent_client_secret')
+
+const getReturnUrl = () => {
+  const url = new URL(window.location.href)
+  REDIRECT_PARAMS.forEach((param) => url.searchParams.delete(param))
+  return url.toString()
+}
+
 const getPayBody = async (
   stripe: Stripe | null,
   source: OrderPaymentSource,
@@ -48,7 +67,10 @@ const getPayBody = async (
     return {}
   }
   if ('paymentMethodId' in source) {
-    return { payment_method_id: source.paymentMethodId }
+    return {
+      payment_method_id: source.paymentMethodId,
+      return_url: getReturnUrl(),
+    }
   }
   if (!stripe) {
     return { error: 'The payment form failed to load. Refresh the page.' }
@@ -70,7 +92,34 @@ const getPayBody = async (
   return {
     payment_processor: 'stripe',
     confirmation_token_id: confirmationToken.id,
+    return_url: getReturnUrl(),
   }
+}
+
+const retrieveIntent = async (
+  stripe: Stripe,
+  clientSecret: string,
+): Promise<
+  { status: string; lastError?: string } | { error: string | undefined }
+> => {
+  if (clientSecret.startsWith('seti_')) {
+    const { setupIntent, error } =
+      await stripe.retrieveSetupIntent(clientSecret)
+    return setupIntent
+      ? {
+          status: setupIntent.status,
+          lastError: setupIntent.last_setup_error?.message,
+        }
+      : { error: error?.message }
+  }
+  const { paymentIntent, error } =
+    await stripe.retrievePaymentIntent(clientSecret)
+  return paymentIntent
+    ? {
+        status: paymentIntent.status,
+        lastError: paymentIntent.last_payment_error?.message,
+      }
+    : { error: error?.message }
 }
 
 const getConfirmedState = async (
@@ -101,6 +150,7 @@ export const useOrderPayment = ({
   const payOrder = useCustomerOrderPay(api)
   const [state, setState] = useState<OrderPaymentState>({ status: 'idle' })
   const onSucceededRef = useRef(onSucceeded)
+  const resumedRef = useRef(false)
 
   useEffect(() => {
     onSucceededRef.current = onSucceeded
@@ -191,10 +241,41 @@ export const useOrderPayment = ({
     }
   }
 
+  const resume = async (stripe: Stripe) => {
+    const clientSecret = getRedirectClientSecret(
+      new URLSearchParams(window.location.search),
+    )
+    if (!clientSecret || resumedRef.current) {
+      return
+    }
+    resumedRef.current = true
+    window.history.replaceState(null, '', getReturnUrl())
+    setState({ status: 'paying' })
+
+    try {
+      const intent = await retrieveIntent(stripe, clientSecret)
+      if ('error' in intent) {
+        fail(intent.error || PAYMENT_FAILED)
+        return
+      }
+      if (FAILED_INTENT_STATUSES.includes(intent.status)) {
+        fail(intent.lastError || PAYMENT_FAILED)
+        return
+      }
+      if (intent.status === 'requires_action') {
+        fail(PAYMENT_NOT_COMPLETED)
+        return
+      }
+      setState({ status: 'confirming' })
+    } catch {
+      fail('Network error. Check your connection and try again.')
+    }
+  }
+
   const clearError = () =>
     setState((current) =>
       current.status === 'failed' ? { status: 'idle' } : current,
     )
 
-  return { state, pay, clearError }
+  return { state, pay, resume, clearError }
 }

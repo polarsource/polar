@@ -1,5 +1,6 @@
 import uuid
 from collections.abc import Sequence
+from typing import cast
 
 import structlog
 from sqlalchemy.exc import IntegrityError
@@ -10,6 +11,7 @@ from polar.authz.service import get_accessible_org_ids
 from polar.catalog.repository import CatalogRepository
 from polar.customer.repository import CustomerRepository
 from polar.customer_meter.repository import CustomerMeterRepository
+from polar.customer_meter.service import customer_meter as customer_meter_service
 from polar.enums import SubscriptionProrationBehavior
 from polar.exceptions import NotPermitted, PolarError
 from polar.kit.pagination import PaginationParams
@@ -17,6 +19,7 @@ from polar.kit.utils import utc_now
 from polar.logging import Logger
 from polar.models import (
     CatalogMigration,
+    Meter,
     Organization,
     Platform,
     Subscription,
@@ -164,12 +167,8 @@ class CatalogMigrationService:
         products = await SubscriptionRepository.from_session(
             session
         ).count_catalog_migration_by_product(organization.id, customer_ids=customer_ids)
-        customer_meter_repository = CustomerMeterRepository.from_session(session)
-        meters = await customer_meter_repository.count_retired_meter_customers_by_meter(
-            organization.id, customer_ids=customer_ids
-        )
-        customers_count = await customer_meter_repository.count_retired_meter_customers(
-            organization.id, customer_ids=customer_ids
+        meters = await self._count_movable_meter_customers(
+            session, organization, customer_ids=customer_ids
         )
         return CatalogOutdatedSummary(
             subscriptions_count=sum(product.movable for product in products),
@@ -180,7 +179,9 @@ class CatalogMigrationService:
                 product.canceling for product in products
             ),
             changing_subscriptions_count=sum(product.changing for product in products),
-            customers_count=customers_count,
+            customers_count=len(
+                {customer_id for _, ids in meters for customer_id in ids}
+            ),
             items=[
                 *(
                     OutdatedCatalogItem(
@@ -199,19 +200,55 @@ class CatalogMigrationService:
                 *(
                     OutdatedCatalogItem(
                         resource=OutdatedCatalogItemResource.meter,
-                        external_id=meter.external_id,
+                        external_id=cast(str, meter.external_id),
                         name=meter.name,
-                        live_item_id=meter.live_meter_id,
+                        live_item_id=meter.id,
                         subscriptions_count=0,
                         scheduled_subscriptions_count=0,
                         canceling_subscriptions_count=0,
                         changing_subscriptions_count=0,
-                        customers_count=meter.customers,
+                        customers_count=len(ids),
                     )
-                    for meter in meters
+                    for meter, ids in meters
                 ),
             ],
         )
+
+    async def _count_movable_meter_customers(
+        self,
+        session: AsyncReadSession,
+        organization: Organization,
+        *,
+        customer_ids: Sequence[uuid.UUID] | None,
+    ) -> list[tuple[Meter, set[uuid.UUID]]]:
+        """Per live meter, the customers a migration would move credits for.
+
+        The saved balance only picks the candidates: it can disagree with the
+        events the run recounts, so each one is recounted the way
+        `move_retired_meter_credits` does.
+        """
+        repository = CustomerMeterRepository.from_session(session)
+        cutoff = utc_now()
+        meters: dict[uuid.UUID, tuple[Meter, set[uuid.UUID]]] = {}
+        for customer in await repository.get_retired_meter_balance_customers(
+            organization.id, customer_ids=customer_ids
+        ):
+            for (
+                meter,
+                live_meter,
+            ) in await repository.get_retired_meters_with_live_versions(customer.id):
+                if (
+                    sum(
+                        await customer_meter_service.get_unused_units(
+                            session, customer, meter, cutoff=cutoff
+                        )
+                    )
+                    > 0
+                ):
+                    meters.setdefault(live_meter.id, (live_meter, set()))[1].add(
+                        customer.id
+                    )
+        return sorted(meters.values(), key=lambda item: (item[0].name, item[0].id))
 
     async def list(
         self,

@@ -9,6 +9,7 @@ from pytest_mock import MockerFixture
 from polar.auth.models import AuthSubject, is_organization
 from polar.auth.scope import Scope
 from polar.enums import SubscriptionProrationBehavior, SubscriptionRecurringInterval
+from polar.event.system import SystemEvent
 from polar.kit.utils import utc_now
 from polar.models import (
     Catalog,
@@ -21,6 +22,7 @@ from polar.models import (
 )
 from polar.models.benefit import BenefitType
 from polar.models.catalog import CatalogStatus
+from polar.models.event import EventSource
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
@@ -28,6 +30,7 @@ from tests.fixtures.random_objects import (
     create_benefit,
     create_benefit_grant,
     create_customer,
+    create_event,
     create_meter,
     create_product,
 )
@@ -397,11 +400,11 @@ class TestOutdated:
             id=uuid.uuid4(),
             external_id="tokens",
         )
-        with_credits, moved, subscribed, granted = [
+        with_credits, moved, subscribed, granted, spent = [
             await create_customer(
                 save_fixture, organization=organization, email=f"{name}@example.com"
             )
-            for name in ("credits", "moved", "subscribed", "granted")
+            for name in ("credits", "moved", "subscribed", "granted", "spent")
         ]
         product = await create_product(
             save_fixture,
@@ -439,10 +442,20 @@ class TestOutdated:
             (moved, 0),
             (subscribed, 100),
             (granted, 100),
+            (spent, 500),
         ):
             await save_fixture(
                 CustomerMeter(customer=customer, meter=retired, balance=balance)
             )
+        await create_event(
+            save_fixture,
+            organization=organization,
+            customer=with_credits,
+            source=EventSource.system,
+            name=SystemEvent.meter_credited,
+            timestamp=utc_now() - timedelta(days=1),
+            metadata={"meter_id": str(retired.id), "units": 300, "rollover": False},
+        )
 
         response = await client.get(
             "/v1/catalogs/outdated",

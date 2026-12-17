@@ -1,6 +1,6 @@
 from collections.abc import Collection, Sequence
 from datetime import datetime
-from typing import NamedTuple, cast
+from typing import cast
 from uuid import UUID
 
 from sqlalchemy import (
@@ -31,13 +31,6 @@ from polar.models import Customer, CustomerMeter, Meter
 from polar.subscription.repository import SubscriptionRepository
 
 from .sorting import CustomerMeterSortProperty
-
-
-class RetiredMeterCustomerCount(NamedTuple):
-    live_meter_id: UUID
-    external_id: str
-    name: str
-    customers: int
 
 
 class CustomerMeterRepository(
@@ -268,41 +261,18 @@ class CustomerMeterRepository(
         result = await self.session.execute(statement.limit(limit))
         return result.scalars().all()
 
-    async def count_retired_meter_customers(
+    async def get_retired_meter_balance_customers(
         self, organization_id: UUID, *, customer_ids: Sequence[UUID] | None = None
-    ) -> int:
-        """Like `get_retired_meter_customer_ids`, counting only the meters with
-        a positive balance."""
-        statement = self._get_retired_meter_customers_statement(
+    ) -> Sequence[Customer]:
+        """Customers of `get_retired_meter_customer_ids` with a positive saved
+        balance on a meter of an archived version."""
+        candidates = self._get_retired_meter_customers_statement(
             organization_id, customer_ids=customer_ids
         ).where(CustomerMeter.balance > 0)
-        count = await self.session.scalar(
-            select(func.count()).select_from(statement.subquery())
+        result = await self.session.execute(
+            select(Customer).where(Customer.id.in_(candidates)).order_by(Customer.id)
         )
-        return count or 0
-
-    async def count_retired_meter_customers_by_meter(
-        self, organization_id: UUID, *, customer_ids: Sequence[UUID] | None = None
-    ) -> Sequence[RetiredMeterCustomerCount]:
-        """Like `count_retired_meter_customers`, per live meter, by meter name."""
-        live_meter = aliased(Meter)
-        statement = (
-            self._get_retired_meter_customers_statement(
-                organization_id, customer_ids=customer_ids
-            )
-            .where(CustomerMeter.balance > 0)
-            .join(live_meter, and_(*self._live_meter_clauses(live_meter)))
-            .with_only_columns(
-                live_meter.id,
-                live_meter.external_id,
-                live_meter.name,
-                func.count(CustomerMeter.customer_id.distinct()),
-            )
-            .group_by(live_meter.id)
-            .order_by(live_meter.name, live_meter.id)
-        )
-        result = await self.session.execute(statement)
-        return [RetiredMeterCustomerCount._make(row) for row in result.all()]
+        return result.scalars().all()
 
     def _get_retired_meter_customers_statement(
         self, organization_id: UUID, *, customer_ids: Sequence[UUID] | None

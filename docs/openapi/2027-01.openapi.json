@@ -71368,6 +71368,12 @@
             "title": "Reducer Unique Meters Enabled",
             "description": "If this organization can use unique aggregation meters with reducer billing.",
             "default": false
+          },
+          "vercel_drain_enabled": {
+            "type": "boolean",
+            "title": "Vercel Drain Enabled",
+            "description": "If this organization can connect a Vercel AI Gateway trace drain.",
+            "default": false
           }
         },
         "type": "object",

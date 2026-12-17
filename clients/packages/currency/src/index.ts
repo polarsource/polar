@@ -173,7 +173,7 @@ const formatCurrencySubcent = (
   const currencyNumberFormat = new Intl.NumberFormat(locales, {
     style: 'currency',
     currency,
-    currencyDisplay: 'narrowSymbol',
+    currencyDisplay: 'symbol',
     minimumFractionDigits: 2,
     maximumFractionDigits: 6,
   })

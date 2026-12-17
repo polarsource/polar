@@ -195,5 +195,11 @@ describe('formatCurrency', () => {
         '¥0.000001',
       )
     })
+    it('should disambiguate dollar-style currencies', () => {
+      expect(formatCurrency('subcent', 'en-US')(150, 'cop')).toEqual(
+        'COP 1.50',
+      )
+      expect(formatCurrency('subcent', 'en-US')(150, 'cad')).toEqual('CA$1.50')
+    })
   })
 })

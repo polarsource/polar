@@ -353,6 +353,18 @@ async def config_as_code_enabled(
     await save_fixture(organization)
 
 
+@pytest.fixture
+async def catalog_versioning_enabled(
+    save_fixture: SaveFixture, organization: Organization
+) -> None:
+    organization.feature_settings = {
+        **organization.feature_settings,
+        "catalog_versioning_enabled": True,
+        "reducer_billing_enabled": True,
+    }
+    await save_fixture(organization)
+
+
 async def create_oauth_account(
     save_fixture: SaveFixture,
     user: User,

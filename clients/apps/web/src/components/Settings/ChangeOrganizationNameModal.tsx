@@ -121,17 +121,6 @@ const ChangeOrganizationNameForm = ({
   const onSave = async () => {
     setError(null)
 
-    if (!isCurrentSlug) {
-      const { error } = await updateSlug.mutateAsync({
-        id: organization.id,
-        slug,
-      })
-      if (error) {
-        setError(extractApiErrorMessage(error, 'Could not change the slug.'))
-        return
-      }
-    }
-
     if (name !== (organization.name ?? '')) {
       const { error } = await updateOrganization.mutateAsync({
         id: organization.id,
@@ -139,6 +128,17 @@ const ChangeOrganizationNameForm = ({
       })
       if (error) {
         setError(extractApiErrorMessage(error, 'Could not change the name.'))
+        return
+      }
+    }
+
+    if (!isCurrentSlug) {
+      const { error } = await updateSlug.mutateAsync({
+        id: organization.id,
+        slug,
+      })
+      if (error) {
+        setError(extractApiErrorMessage(error, 'Could not change the slug.'))
         return
       }
     }

@@ -1,7 +1,7 @@
 ---
 title: "Shared payment tokens"
 sidebarTitle: "Shared payment tokens"
-description: "Pay a Polar checkout and its renewals from a buyer's AI agent with a Stripe shared payment token, handle the callback when the token can no longer pay, and replace the token with a signed proof."
+description: "Pay a Polar checkout and its renewals from a buyer's AI agent with a Stripe shared payment token, handle the callback when the token can no longer pay, and replace the token through the Customer Portal API."
 ---
 
 A **shared payment token** is a Stripe token (`spt_…`) that a buyer's AI agent issues to a merchant, with limits on amount, currency and time. The agent pays a Polar checkout with it instead of filling in the card form, and Polar charges the same token on each renewal.
@@ -29,7 +29,7 @@ Polar reads three optional keys from the token's `shared_metadata`. Set them whe
 | --- | --- | --- |
 | `polar_callback_url` | A public HTTPS URL | [Call you back](#get-a-callback) when the token can no longer pay |
 | `polar_callback_secret` | `whsec_` followed by 24 to 64 base64-encoded bytes | Sign the callback |
-| `polar_public_key` | An Ed25519 public key, as a JWK | Verify your proof when you [replace the token](#replace-a-token) |
+| `polar_public_key` | An Ed25519 public key, as a JWK | Verify your proof when you [replace the token](#get-a-session) |
 
 Stripe limits each value to 500 characters. Set the callback URL and secret together, or neither. Polar reads these keys only when the token pays a subscription. It rejects the confirmation when one is malformed.
 
@@ -202,35 +202,43 @@ Polar tries each callback up to 8 times. Answer `410` to stop receiving callback
 
 ## Replace a token
 
-Pay the unpaid order with a new token. Take the `order_id` from the [callback](#the-callback).
+Pay the unpaid order with a new token. Take the `order_id` and `subscription_id` from the [callback](#the-callback).
 
-No session and no access token: you prove you issued the old token, the one that still pays the subscription. The **proof** is a JWT signed with the private key that pairs with that token's `polar_public_key`. It carries these claims:
+Two calls: trade a proof for a customer session, then pay the order through the Customer Portal API.
+
+### Get a session
+
+You prove you issued the old token, the one that still pays the subscription. The **proof** is a JWT signed with the private key that pairs with that token's `polar_public_key`. It carries these claims:
 
 | Claim | Value |
 | --- | --- |
-| `order_id` | The order you pay |
-| `shared_payment_token_id` | The new token |
+| `aud` | The API's base URL: `https://sandbox-api.polar.sh` or `https://api.polar.sh` |
 | `iat` | The current Unix time, in seconds |
 | `exp` | At most 5 minutes after `iat` |
+
+Send it to the OAuth 2.0 token endpoint as a [token exchange](https://datatracker.ietf.org/doc/html/rfc8693). `resource` names the subscription. No client credentials.
 
 <CodeGroup>
 ```typescript TypeScript
 import { SignJWT } from "jose";
 
-const proof = await new SignJWT({ order_id: orderId, shared_payment_token_id: newSptId })
+const proof = await new SignJWT({})
   .setProtectedHeader({ alg: "EdDSA" })
+  .setAudience("https://sandbox-api.polar.sh")
   .setIssuedAt()
   .setExpirationTime("1m")
   .sign(privateKey);
 
-const response = await fetch(
-  `https://sandbox-api.polar.sh/v1/shared-payment-tokens/orders/${orderId}/pay`,
-  {
-    method: "POST",
-    headers: { "Polar-Version": "2027-01", "Content-Type": "application/json" },
-    body: JSON.stringify({ shared_payment_token_id: newSptId, proof }),
-  },
-);
+const response = await fetch("https://sandbox-api.polar.sh/v1/oauth2/token", {
+  method: "POST",
+  body: new URLSearchParams({
+    grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
+    subject_token: proof,
+    subject_token_type: "urn:ietf:params:oauth:token-type:jwt",
+    resource: `https://sandbox-api.polar.sh/v1/customer-portal/subscriptions/${subscriptionId}`,
+  }),
+});
+const { access_token: sessionToken } = await response.json();
 ```
 
 ```python Python
@@ -241,49 +249,90 @@ import jwt
 
 now = int(time.time())
 proof = jwt.encode(
-    {
-        "order_id": order_id,
-        "shared_payment_token_id": new_spt_id,
-        "iat": now,
-        "exp": now + 60,
-    },
+    {"aud": "https://sandbox-api.polar.sh", "iat": now, "exp": now + 60},
     private_key,
     algorithm="EdDSA",
 )
 
 response = httpx.post(
-    f"https://sandbox-api.polar.sh/v1/shared-payment-tokens/orders/{order_id}/pay",
-    headers={"Polar-Version": "2027-01"},
-    json={"shared_payment_token_id": new_spt_id, "proof": proof},
+    "https://sandbox-api.polar.sh/v1/oauth2/token",
+    data={
+        "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+        "subject_token": proof,
+        "subject_token_type": "urn:ietf:params:oauth:token-type:jwt",
+        "resource": f"https://sandbox-api.polar.sh/v1/customer-portal/subscriptions/{subscription_id}",
+    },
+)
+session_token = response.json()["access_token"]
+```
+
+```bash cURL
+export SESSION_TOKEN=$(curl -s -X POST https://sandbox-api.polar.sh/v1/oauth2/token \
+  -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+  -d subject_token=$PROOF \
+  -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
+  -d resource=https://sandbox-api.polar.sh/v1/customer-portal/subscriptions/$SUBSCRIPTION_ID \
+  | jq -r .access_token)
+```
+</CodeGroup>
+
+The `access_token` is a customer session token. It lasts one hour and works on the whole [Customer Portal API](/features/customer-portal/custom-portal), for the customer that owns the subscription. Read the order's amount with it before you issue the new token.
+
+Polar answers `400` with `invalid_request` when it can't verify the proof: wrong key, wrong audience, expired, `exp` more than 5 minutes after `iat`, no such subscription, or no `polar_public_key` on the subscription's token. The answer doesn't say which.
+
+### Pay the order
+
+<CodeGroup>
+```typescript TypeScript
+const response = await fetch(
+  `https://sandbox-api.polar.sh/v1/customer-portal/orders/${orderId}/pay`,
+  {
+    method: "PATCH",
+    headers: {
+      Authorization: `Bearer ${sessionToken}`,
+      "Polar-Version": "2027-01",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ shared_payment_token_id: newSptId }),
+  },
+);
+```
+
+```python Python
+response = httpx.patch(
+    f"https://sandbox-api.polar.sh/v1/customer-portal/orders/{order_id}/pay",
+    headers={"Authorization": f"Bearer {session_token}", "Polar-Version": "2027-01"},
+    json={"shared_payment_token_id": new_spt_id},
 )
 ```
 
 ```bash cURL
-curl -X POST https://sandbox-api.polar.sh/v1/shared-payment-tokens/orders/$ORDER_ID/pay \
+curl -X PATCH https://sandbox-api.polar.sh/v1/customer-portal/orders/$ORDER_ID/pay \
+  -H "Authorization: Bearer $SESSION_TOKEN" \
   -H "Polar-Version: 2027-01" \
   -H "Content-Type: application/json" \
-  -d '{ "shared_payment_token_id": "'"$NEW_SPT_ID"'", "proof": "'"$PROOF"'" }'
+  -d '{ "shared_payment_token_id": "'"$NEW_SPT_ID"'" }'
 ```
 </CodeGroup>
 
 <Note>API only. Not available from the CLI or MCP server.</Note>
 
-Polar creates the charge and answers `202`. The body holds the order's `id`, `status`, `intent_status` and `intent_next_action_type`. The order becomes `paid` once Stripe confirms the charge. The subscription returns to `active` once every unpaid order is paid. The new token then pays each renewal.
+Polar creates the charge and answers `202` with the order. Read `payment_processor_metadata.intent_status` and `payment_processor_metadata.intent_next_action_type`, as on the [checkout](#pay-a-checkout). The order becomes `paid` once Stripe confirms the charge. The subscription returns to `active` once every unpaid order is paid. The new token then pays each renewal.
 
 | Status | Meaning |
 | --- | --- |
-| `401` | The proof is invalid: wrong key, wrong order or token, expired, or `exp` more than 5 minutes after `iat` |
+| `401` | The session token is missing, invalid or expired |
 | `402` | Stripe refused the charge |
-| `404` | No such order, or the subscription's token has no `polar_public_key` |
+| `404` | No such order for this customer |
 | `409` | The order isn't open for payment, or a payment is in progress |
 | `422` | The new token's limits don't match the subscription, or a key in its `shared_metadata` is malformed. The error is on `shared_payment_token_id` |
 | `429` | Too many payment attempts on this order |
 
-**Set `polar_public_key` on the new token too.** The old token stays the payment method until the order is paid, so keep the old private key until then. After that, sign the next proof with the new token's private key. Without `polar_public_key` on the new token, the next replacement needs a [customer session](#without-a-public-key).
+**Set `polar_public_key` on the new token too.** The old token stays the payment method until the order is paid, so keep the old private key until then. After that, sign the next proof with the new token's private key. Without `polar_public_key` on the new token, the next replacement needs a [session from the merchant](#without-a-public-key).
 
 ### Without a public key
 
-To replace a token without `polar_public_key`, call the Customer Portal API: `PATCH /v1/customer-portal/orders/{id}/pay` with a [customer session](/features/customer-portal/custom-portal#create-a-customer-session) token.
+To replace a token without `polar_public_key`, pay the order the same way with a [customer session](/features/customer-portal/custom-portal#create-a-customer-session) token the merchant creates.
 
 **One trade-off:** you can't create that session yourself. The merchant creates it and hands you its token. It lasts one hour.
 
@@ -293,7 +342,7 @@ To replace a token without `polar_public_key`, call the Customer Portal API: `PA
   1. Generate an Ed25519 key pair. Issue the token on Stripe with `usage_limits.currency` set to the checkout currency and `usage_limits.recurring` set to the product's billing interval. In `shared_metadata`, set `polar_public_key` (the public JWK), `polar_callback_url` and `polar_callback_secret`.
   2. Answer Polar's `{"type": "verification"}` challenge with the same `challenge` value.
   3. Get the user's confirmation, then call `POST /v1/checkouts/client/{client_secret}/confirm` once. It charges the buyer.
-  4. On a `subscription.shared_payment_token_required` callback, verify the signature. When `order_id` is set, issue a new token with a new key pair, sign the proof, a JWT, with the old private key (claims `order_id`, `shared_payment_token_id`, `iat`, `exp` at most 5 minutes later), and send it as `proof` with the new `shared_payment_token_id` to `POST /v1/shared-payment-tokens/orders/{order_id}/pay`. Keep both private keys until the order is paid, then drop the old one.
+  4. On a `subscription.shared_payment_token_required` callback, verify the signature. When `order_id` is set, sign the proof, a JWT, with the old private key (claims `aud`, `iat`, `exp` at most 5 minutes later). Trade it at `POST /v1/oauth2/token` (token exchange, `subject_token_type` `urn:ietf:params:oauth:token-type:jwt`, `resource` the subscription's Customer Portal URL) for a session token. Issue a new token with a new key pair, then send its ID as `shared_payment_token_id` to `PATCH /v1/customer-portal/orders/{order_id}/pay` with the session token as bearer. Keep both private keys until the order is paid, then drop the old one.
 
   Use the sandbox until the user says otherwise.
 </Visibility>
@@ -307,4 +356,3 @@ To replace a token without `polar_public_key`, call the Customer Portal API: `PA
 | [Build your own portal](/features/customer-portal/custom-portal) | Customer sessions and the Customer Portal API |
 | [Handle webhook deliveries](/integrate/webhooks/delivery#custom-validation) | The Standard Webhooks headers and how to verify them |
 | [Confirm Checkout Session API](/api-reference/next/checkouts/confirm-checkout-session-from-client) | API reference |
-| [Pay Order with a Shared Payment Token API](/api-reference/next/shared_payment_tokens/pay-order-with-a-shared-payment-token) | API reference |

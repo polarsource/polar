@@ -11,6 +11,7 @@ from redis.exceptions import RedisError
 
 from polar.customer.repository import CustomerRepository
 from polar.event.repository import EventRepository
+from polar.event.schemas import TIMESTAMP_AHEAD_TOLERANCE
 from polar.event.system import SystemEvent
 from polar.kit.db.postgres import AsyncReadSession
 from polar.kit.utils import utc_now
@@ -624,38 +625,59 @@ class ReducerService:
     async def get_customer_meter_units(
         self,
         session: AsyncReadSession,
-        redis: Redis,
+        redis: Redis | None,
         customer_meters: Sequence[tuple[Customer, UUID]],
+        *,
+        cutoff: datetime | None = None,
     ) -> list[tuple[Decimal | None, Decimal | None]]:
         """Each customer's consumed and credited units since the meter's latest
-        reset, in the order of `customer_meters`."""
+        reset before `cutoff`, in the order of `customer_meters`.
+
+        When `redis` is `None` or `cutoff` is given, trailing usage after the
+        cold buckets is aggregated directly from events. Credited units are
+        `None` when `cutoff` is given."""
         return [
             (
                 None if usage is None else finalize_quantity(usage[1], usage[0]),
                 credited_units,
             )
             for usage, credited_units in await self._get_customer_meter_usage(
-                session, redis, customer_meters
+                session, redis, customer_meters, cutoff=cutoff
             )
         ]
 
     async def _get_customer_meter_usage(
         self,
         session: AsyncReadSession,
-        redis: Redis,
+        redis: Redis | None,
         customer_meters: Sequence[tuple[Customer, UUID]],
+        *,
+        cutoff: datetime | None = None,
     ) -> list[tuple[tuple[AggregationFunction, UsageSummary] | None, Decimal | None]]:
         """The aggregation function and summary of each customer's usage since the
-        meter's latest reset, and its credited units, in one query and one Redis
-        round trip."""
+        meter's latest reset before `cutoff`, and its credited units."""
         if not customer_meters:
             return []
         now = utc_now()
         current_bucket_start = get_reducer_bucket_start(now)
         previous_bucket_start = current_bucket_start - REDUCER_BUCKET_SIZE
+        use_redis = redis is not None and cutoff is None
+        cold_before = (
+            previous_bucket_start
+            if cutoff is None
+            else min(previous_bucket_start, get_reducer_bucket_start(cutoff))
+        )
+        end = (
+            cutoff
+            if cutoff is not None
+            else max(
+                current_bucket_start + REDUCER_BUCKET_SIZE,
+                now + TIMESTAMP_AHEAD_TOLERANCE,
+            )
+        )
         repository = ReducerBucketRepository.from_session(session)
         totals_by_item = await repository.get_customer_meter_totals(
-            customer_meters, usage_closed_before=previous_bucket_start
+            customer_meters, usage_closed_before=cold_before, cutoff=cutoff
         )
 
         hot_requests: list[
@@ -666,7 +688,7 @@ class ReducerService:
                 list[tuple[UUID | None, str | None]],
             ]
         ] = []
-        post_reset_requests: list[
+        event_requests: list[
             tuple[int, Reducer, datetime, datetime, UUID | None, str | None]
         ] = []
         for index, ((customer, _), item) in enumerate(
@@ -674,19 +696,39 @@ class ReducerService:
         ):
             if item.usage_reducer is None:
                 continue
-            hot_starts = [
-                bucket_start
-                for bucket_start in (previous_bucket_start, current_bucket_start)
-                if item.since is None or bucket_start >= item.since
-            ]
-            hot_requests.append(
-                (
-                    item.usage_reducer.id,
-                    item.usage_reducer.aggregation.func,
-                    hot_starts,
-                    get_customer_identities(customer),
+            identities = get_customer_identities(customer)
+            if use_redis:
+                hot_starts = [
+                    bucket_start
+                    for bucket_start in (previous_bucket_start, current_bucket_start)
+                    if item.since is None or bucket_start >= item.since
+                ]
+                hot_requests.append(
+                    (
+                        item.usage_reducer.id,
+                        item.usage_reducer.aggregation.func,
+                        hot_starts,
+                        identities,
+                    )
                 )
-            )
+            else:
+                tail_start = (
+                    max(item.since, cold_before)
+                    if item.since is not None
+                    else cold_before
+                )
+                if tail_start < end:
+                    for customer_id, external_customer_id in identities:
+                        event_requests.append(
+                            (
+                                index,
+                                item.usage_reducer,
+                                tail_start,
+                                end,
+                                customer_id,
+                                external_customer_id,
+                            )
+                        )
             # The buckets of the slot a reset falls within start before it until a
             # seal splits the slot, so the usage after the reset is read from its
             # events.
@@ -695,10 +737,11 @@ class ReducerService:
                 and item.since != get_reducer_bucket_start(item.since)
                 and item.unsplit_identities
                 and now < item.since + POST_RESET_EVENTS_READ_LIMIT
+                and (use_redis or item.since < cold_before)
             ):
                 slot_end = get_reducer_bucket_start(item.since) + REDUCER_BUCKET_SIZE
                 for customer_id, external_customer_id in item.unsplit_identities:
-                    post_reset_requests.append(
+                    event_requests.append(
                         (
                             index,
                             item.usage_reducer,
@@ -711,19 +754,20 @@ class ReducerService:
 
         hot_summaries_by_request = iter(
             await redis_store.get_many_bucket_totals(redis, hot_requests)
-            if hot_requests
+            if use_redis and redis is not None and hot_requests
             else []
         )
 
-        post_reset_usage_by_item: dict[int, list[UsageSummary]] = defaultdict(list)
-        if post_reset_requests:
-            for request_index, post_reset_summary in (
+        event_usage_by_item: dict[int, list[UsageSummary]] = defaultdict(list)
+        if event_requests:
+            for request_index, event_summary in (
                 await repository.aggregate_events_batch(
-                    [request[1:] for request in post_reset_requests]
+                    [request[1:] for request in event_requests],
+                    include_sealed=True,
                 )
             ).items():
-                post_reset_usage_by_item[post_reset_requests[request_index][0]].append(
-                    post_reset_summary
+                event_usage_by_item[event_requests[request_index][0]].append(
+                    event_summary
                 )
 
         results: list[
@@ -733,11 +777,12 @@ class ReducerService:
             if item.usage_reducer is None:
                 results.append((None, item.credited_units))
                 continue
+            hot_summaries = next(hot_summaries_by_request) if use_redis else []
             summary = merge_summaries(
                 [
                     item.cold_summary,
-                    *next(hot_summaries_by_request),
-                    *post_reset_usage_by_item[index],
+                    *hot_summaries,
+                    *event_usage_by_item[index],
                 ]
             )
             results.append(

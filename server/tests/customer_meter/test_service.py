@@ -1789,7 +1789,7 @@ class TestUpdateCustomerMeterFromReducer:
         assert customer_meter is not None
         assert customer_meter.consumed_units == Decimal(3)
 
-    async def test_falls_back_to_legacy_when_redis_fails(
+    async def test_reads_usage_when_redis_fails(
         self,
         mocker: MockerFixture,
         session: AsyncSession,
@@ -1807,37 +1807,7 @@ class TestUpdateCustomerMeterFromReducer:
 
         assert updated is True
         assert customer_meter is not None
-        assert customer_meter.consumed_units == Decimal(8)
-
-    async def test_falls_back_to_legacy_without_a_reducer(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        organization: Organization,
-    ) -> None:
-        meter = await create_meter(
-            save_fixture,
-            organization=organization,
-            aggregation=PropertyAggregation(
-                func=AggregationFunction.sum, property="tokens"
-            ),
-        )
-        customer = await create_customer(save_fixture, organization=organization)
-        await create_event(
-            save_fixture,
-            organization=organization,
-            customer=customer,
-            metadata={"tokens": 4},
-        )
-
-        customer_meter, updated = await customer_meter_service.update_customer_meter(
-            session, redis, customer, meter, activate_meter=True
-        )
-
-        assert updated is True
-        assert customer_meter is not None
-        assert customer_meter.consumed_units == Decimal(4)
+        assert customer_meter.consumed_units == Decimal(3)
 
 
 @pytest.mark.anyio

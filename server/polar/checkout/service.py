@@ -58,13 +58,9 @@ from polar.exceptions import (
     ResourceNotFound,
     ValidationError,
 )
-from polar.integrations.stripe.service import (
-    STRIPE_METADATA_SHARED_PAYMENT_TOKEN,
-)
 from polar.integrations.stripe.service import stripe as stripe_service
 from polar.integrations.stripe.utils import (
     get_fingerprint,
-    get_next_action_type,
 )
 from polar.kit.address import STATE_REQUIRED_COUNTRIES, AddressInput
 from polar.kit.crypto import generate_token
@@ -146,17 +142,20 @@ from polar.worker import enqueue_job
 from . import ip_geolocation
 from .eventstream import CheckoutEvent, publish_checkout_event
 from .payment_methods import get_payment_method_country
+from .payment_plan import (
+    CreatePaymentIntentFromSharedPaymentToken,
+    IntentCreated,
+    IntentFailed,
+    execute_payment_plan,
+    intent_processor_metadata,
+    plan_payment,
+)
 from .repository import CheckoutRepository
 from .sorting import CheckoutSortProperty
 
 if typing.TYPE_CHECKING:
     from stripe.params._customer_create_params import CustomerCreateParams
     from stripe.params._customer_modify_params import CustomerModifyParams
-    from stripe.params._payment_intent_create_params import (
-        PaymentIntentCreateParams,
-        PaymentIntentCreateParamsPaymentMethodOptions,
-    )
-    from stripe.params._setup_intent_create_params import SetupIntentCreateParams
 
 
 log: Logger = structlog.get_logger()
@@ -1387,133 +1386,22 @@ class CheckoutService:
                 ):
                     raise TrialAlreadyRedeemed(checkout)
 
-                intent: stripe_lib.PaymentIntent | stripe_lib.SetupIntent | None = None
-                if checkout.is_payment_form_required:
-                    assert checkout.customer_billing_address is not None
-                    intent_metadata: dict[str, str] = {
-                        "organization_id": str(checkout.organization_id),
-                        "checkout_id": str(checkout.id),
-                        "type": "product",
-                        "tax_amount": str(checkout.tax_amount),
-                        "tax_country": checkout.customer_billing_address.country,
-                    }
-                    if (
-                        state
-                        := checkout.customer_billing_address.get_unprefixed_state()
-                    ) is not None:
-                        intent_metadata["tax_state"] = state
-
-                    # Dynamic and rule-based by default
-                    three_d_secure = checkout.organization.checkout_require_3ds
-
-                    try:
-                        if checkout.is_payment_required:
-                            payment_intent_params: PaymentIntentCreateParams = {
-                                "amount": checkout.total_amount,
-                                "currency": checkout.currency,
-                                "confirm": True,
-                                "customer": stripe_customer_id,
-                                "statement_descriptor_suffix": checkout.organization.statement_descriptor(),
-                                "description": checkout.description,
-                                "metadata": intent_metadata,
-                                "return_url": settings.generate_frontend_url(
-                                    f"/checkout/{checkout.client_secret}/confirmation"
-                                ),
-                                "expand": ["payment_method"],
-                            }
-                            payment_method_options: PaymentIntentCreateParamsPaymentMethodOptions = {}
-                            if three_d_secure:
-                                payment_method_options["card"] = {
-                                    "request_three_d_secure": "any"
-                                }
-                            if checkout.payment_method_type == "wechat_pay":
-                                payment_method_options["wechat_pay"] = {"client": "web"}
-                            if payment_method_options:
-                                payment_intent_params["payment_method_options"] = (
-                                    payment_method_options
+                plan = plan_payment(checkout, checkout_confirm, stripe_customer_id)
+                if plan is not None:
+                    match await execute_payment_plan(plan):
+                        case IntentFailed(error_type=error_type, message=message):
+                            raise PaymentError(checkout, error_type, message)
+                        case IntentCreated(intent=intent):
+                            checkout.payment_processor_metadata = (
+                                intent_processor_metadata(
+                                    checkout.payment_processor_metadata, intent
                                 )
-
-                            if isinstance(
-                                checkout_confirm, CheckoutConfirmSharedPaymentToken
-                            ):
-                                payment_intent_params["automatic_payment_methods"] = {
-                                    "enabled": True
-                                }
-                                # Stripe rejects setup_future_usage on SPTs: renewals
-                                # charge the token itself, not a saved PaymentMethod.
-                                if checkout.should_save_payment_method:
-                                    payment_intent_params["metadata"] = {
-                                        **intent_metadata,
-                                        STRIPE_METADATA_SHARED_PAYMENT_TOKEN: checkout_confirm.shared_payment_token_id,
-                                    }
-                                intent = await stripe_service.create_payment_intent_from_shared_payment_token(
-                                    checkout_confirm.shared_payment_token_id,
-                                    **payment_intent_params,
-                                )
-                                checkout.analytics_metadata = {
-                                    **(checkout.analytics_metadata or {}),
-                                    "agent_channel": "shared_payment_token",
-                                }
-                            else:
-                                assert (
-                                    checkout_confirm.confirmation_token_id
-                                    is not MISSING
-                                )
-                                payment_intent_params[
-                                    "allowed_payment_method_types"
-                                ] = checkout.payment_method_types
-                                if checkout.should_save_payment_method:
-                                    payment_intent_params["setup_future_usage"] = (
-                                        "off_session"
-                                    )
-                                payment_intent_params["confirmation_token"] = (
-                                    checkout_confirm.confirmation_token_id
-                                )
-                                intent = await stripe_service.create_payment_intent(
-                                    **payment_intent_params
-                                )
-                        else:
-                            assert isinstance(checkout_confirm, CheckoutConfirmStripe)
-                            assert checkout_confirm.confirmation_token_id is not MISSING
-                            setup_intent_params: SetupIntentCreateParams = {
-                                "allowed_payment_method_types": checkout.payment_method_types,
-                                "confirm": True,
-                                "confirmation_token": checkout_confirm.confirmation_token_id,
-                                "customer": stripe_customer_id,
-                                "description": checkout.description,
-                                "metadata": intent_metadata,
-                                "return_url": settings.generate_frontend_url(
-                                    f"/checkout/{checkout.client_secret}/confirmation"
-                                ),
-                                "expand": ["payment_method"],
-                            }
-
-                            if three_d_secure:
-                                setup_intent_params["payment_method_options"] = {
-                                    "card": {"request_three_d_secure": "any"}
-                                }
-
-                            intent = await stripe_service.create_setup_intent(
-                                **setup_intent_params
                             )
-                    except stripe_lib.StripeError as e:
-                        error = e.error
-                        error_type = error.type if error is not None else None
-                        error_message = error.message if error is not None else None
-                        raise PaymentError(checkout, error_type, error_message) from e
-                    else:
-                        processor_metadata = {
-                            **checkout.payment_processor_metadata,
-                            "intent_id": intent.id,
-                            "intent_client_secret": intent.client_secret,
-                            "intent_status": intent.status,
+                    if isinstance(plan, CreatePaymentIntentFromSharedPaymentToken):
+                        checkout.analytics_metadata = {
+                            **(checkout.analytics_metadata or {}),
+                            "agent_channel": "shared_payment_token",
                         }
-                        next_action_type = get_next_action_type(intent)
-                        if next_action_type is not None:
-                            processor_metadata["intent_next_action_type"] = (
-                                next_action_type
-                            )
-                        checkout.payment_processor_metadata = processor_metadata
 
         else:
             raise NotImplementedError()

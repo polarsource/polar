@@ -164,6 +164,7 @@ def stripe_service_mock(mocker: MockerFixture) -> MagicMock:
         payment_method_preview=None
     )
     mocker.patch("polar.checkout.service.stripe_service", new=mock)
+    mocker.patch("polar.checkout.payment_plan.stripe_service", new=mock)
     return mock
 
 

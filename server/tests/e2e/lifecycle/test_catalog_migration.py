@@ -19,6 +19,7 @@ from polar.auth.scope import Scope
 from polar.catalog_migration.service import (
     catalog_migration as catalog_migration_service,
 )
+from polar.customer_meter.repository import CustomerMeterRepository
 from polar.customer_meter.service import customer_meter as customer_meter_service
 from polar.enums import SubscriptionRecurringInterval
 from polar.event.system import SystemEvent
@@ -38,6 +39,7 @@ from polar.models.benefit import BenefitType
 from polar.models.catalog import CatalogStatus
 from polar.models.event import EventSource
 from polar.reducer.service import reducer as reducer_service
+from polar.subscription.service import subscription as subscription_service
 from polar.version import V2027_01
 from tests.e2e.infra import DrainFn, SchedulerSimulator, StripeSimulator
 from tests.e2e.purchase.conftest import complete_purchase
@@ -55,7 +57,9 @@ from tests.fixtures.random_objects import (
 JAN_1 = datetime.fromisoformat("2024-01-01T12:00:00+00:00")
 JAN_5 = datetime.fromisoformat("2024-01-05T12:00:00+00:00")
 JAN_16 = datetime.fromisoformat("2024-01-16T12:00:00+00:00")
+JAN_10 = datetime.fromisoformat("2024-01-10T12:00:00+00:00")
 JAN_20 = datetime.fromisoformat("2024-01-20T12:00:00+00:00")
+JAN_25 = datetime.fromisoformat("2024-01-25T12:00:00+00:00")
 FEB_1 = datetime.fromisoformat("2024-02-01T12:00:00+00:00")
 
 auth_subject_fixture = pytest.mark.auth(
@@ -219,13 +223,54 @@ class Scenario:
             assert response.status_code == 200, response.text
             await self._drain()
 
-    async def when_the_catalog_migration_runs(self, *, at: datetime) -> None:
+    async def when_late_usage_arrives(
+        self, value: int, *, happened_at: datetime, arrived_at: datetime
+    ) -> None:
+        with time_machine.travel(arrived_at, tick=False):
+            response = await self.client.post(
+                "/v1/events/ingest",
+                json={
+                    "events": [
+                        {
+                            "name": METER_TEST_EVENT,
+                            "customer_id": self.customer_id,
+                            "organization_id": str(self.organization.id),
+                            "timestamp": happened_at.isoformat(),
+                            "metadata": {"tokens": value},
+                        }
+                    ]
+                },
+            )
+            assert response.status_code == 200, response.text
+            await self._drain()
+
+    async def when_the_meter_resets(self, meter: Meter, *, at: datetime) -> None:
+        with time_machine.travel(at, tick=False):
+            customer = await self.session.get(Customer, uuid.UUID(self.customer_id))
+            assert customer is not None
+            await subscription_service.reset_customer_meter(
+                self.session, self.organization, customer, meter, reset_at=at
+            )
+            await self._drain()
+
+    async def when_the_catalog_migration_runs(
+        self, *, at: datetime, refresh_balances: bool = True
+    ) -> None:
         with time_machine.travel(at, tick=False):
             migration = await catalog_migration_service.start(
                 self.session, self.organization
             )
             self.catalog_migration_id = str(migration.id)
-            await self._drain()
+            await self.drain(
+                ignored_actors={"email.send"}
+                if refresh_balances
+                else {"email.send", "customer_meter.update_customer"}
+            )
+
+    async def then_the_customers_left_to_migrate(self) -> int:
+        return await CustomerMeterRepository.from_session(
+            self.session
+        ).count_retired_meter_customers(self.organization.id)
 
     async def when_the_subscription_renews(self, *, at: datetime) -> None:
         async def drain(**_kwargs: object) -> None:
@@ -486,3 +531,46 @@ class TestCatalogMigration:
                 "catalog_migration_id": scenario.catalog_migration_id,
             }
         ]
+
+    @auth_subject_fixture
+    async def test_usage_arriving_after_a_reset_counts_before_it(
+        self, scenario: Scenario
+    ) -> None:
+        tokens_v1 = await scenario.given_a_meter("Tokens v1")
+        await scenario.given_a_customer_without_subscription()
+        await scenario.when_a_pack_is_credited(1300, meter=tokens_v1, at=JAN_1)
+        await scenario.when_usage_is_reported(300, at=JAN_5)
+        await scenario.when_the_meter_resets(tokens_v1, at=JAN_16)
+        await scenario.when_late_usage_arrives(
+            1400, happened_at=JAN_10, arrived_at=JAN_20
+        )
+        assert await scenario.then_the_balance_on(tokens_v1, at=JAN_20) == 1000
+
+        await scenario.given_a_new_catalog_version(tokens_v1)
+        tokens_v2 = await scenario.given_a_meter("Tokens v2")
+        assert await scenario.then_the_customers_left_to_migrate() == 1
+
+        await scenario.when_the_catalog_migration_runs(at=JAN_25)
+
+        assert await scenario.then_the_balance_on(tokens_v1, at=JAN_25) == 0
+        assert await scenario.then_the_balance_on(tokens_v2, at=JAN_25) == 1000
+        assert await scenario.then_the_customers_left_to_migrate() == 0
+
+    @auth_subject_fixture
+    async def test_moved_customer_is_not_left_to_migrate_before_balances_refresh(
+        self, scenario: Scenario
+    ) -> None:
+        tokens_v1 = await scenario.given_a_meter("Tokens v1")
+        await scenario.given_a_customer_without_subscription()
+        await scenario.when_a_pack_is_credited(500, meter=tokens_v1, at=JAN_1)
+        await scenario.when_usage_is_reported(200, at=JAN_5)
+
+        await scenario.given_a_new_catalog_version(tokens_v1)
+        await scenario.given_a_meter("Tokens v2")
+        assert await scenario.then_the_customers_left_to_migrate() == 1
+
+        await scenario.when_the_catalog_migration_runs(
+            at=JAN_16, refresh_balances=False
+        )
+
+        assert await scenario.then_the_customers_left_to_migrate() == 0

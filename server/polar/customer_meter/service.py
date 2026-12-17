@@ -782,11 +782,8 @@ class CustomerMeterService:
             statement = statement.where(Event.customer_id == customer.id)
 
         if meter_reset_event is not None:
-            # A reset without an explicit timestamp is ingested a moment before its
-            # own timestamp, and must still fall in its window.
             statement = statement.where(
-                Event.ingested_at
-                >= min(meter_reset_event.timestamp, meter_reset_event.ingested_at)
+                *event_repository.get_meter_window_clauses(meter_reset_event)
             )
 
         if cutoff is not None:

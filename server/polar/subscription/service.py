@@ -2081,6 +2081,33 @@ class SubscriptionService:
                 ),
             )
 
+        if to_meter is not None:
+            await self._clear_moved_customer_meter(session, customer, meter)
+
+    async def _clear_moved_customer_meter(
+        self, session: AsyncSession, customer: Customer, meter: Meter
+    ) -> None:
+        """Zero the saved balance of a meter whose credits just moved away.
+
+        The saved balance only refreshes in a debounced job, and until then the
+        catalog migration would still count the customer as having credits to
+        move, though a recount finds none.
+        """
+        repository = CustomerMeterRepository.from_session(session)
+        customer_meter = await repository.get_by_customer_and_meter(
+            customer.id, meter.id
+        )
+        if customer_meter is None:
+            return
+        await repository.update(
+            customer_meter,
+            update_dict={
+                "consumed_units": Decimal(0),
+                "credited_units": Decimal(0),
+                "balance": Decimal(0),
+            },
+        )
+
     def _enqueue_meter_cycle_order(
         self, subscription: Subscription, cutoff: datetime
     ) -> None:

@@ -57,6 +57,7 @@ from polar.models.product_price import (
     ProductPriceMeteredUnit,
 )
 
+from .schemas import TIMESTAMP_AHEAD_TOLERANCE
 from .system import SystemEvent
 
 # Hard cap on parent_id chain depth traversed by resolve_pending_parents.
@@ -757,6 +758,22 @@ class EventRepository(RepositoryBase[Event], RepositoryIDMixin[Event, UUID]):
             self.get_meter_clause(meter),
         )
 
+    @staticmethod
+    def get_meter_window_clauses(
+        meter_reset_event: Event, model: type[Event | StagedEvent] = Event
+    ) -> tuple[ColumnElement[bool], ...]:
+        """Events after the reset, by when they happened, as the reducer counts
+        them: usage that arrives late but happened before the reset stays in the
+        previous window. The `ingested_at` bound only lets the indexes skip the
+        customer's history; events are never ingested before their timestamp,
+        beyond clock skew."""
+        return (
+            model.timestamp >= meter_reset_event.timestamp,
+            model.ingested_at
+            >= min(meter_reset_event.timestamp, meter_reset_event.ingested_at)
+            - TIMESTAMP_AHEAD_TOLERANCE,
+        )
+
     def get_staged_meter_statement(
         self,
         customer: Customer,
@@ -781,8 +798,7 @@ class EventRepository(RepositoryBase[Event], RepositoryIDMixin[Event, UUID]):
 
         if meter_reset_event is not None:
             statement = statement.where(
-                StagedEvent.ingested_at
-                >= min(meter_reset_event.timestamp, meter_reset_event.ingested_at)
+                *self.get_meter_window_clauses(meter_reset_event, StagedEvent)
             )
 
         if cutoff is not None:

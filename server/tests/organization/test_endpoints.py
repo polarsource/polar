@@ -20,6 +20,7 @@ from polar.models import (
     Customer,
     OAuth2Token,
     OrganizationDomain,
+    OrganizationInvitation,
     OrganizationSSOConnection,
     Platform,
     Product,
@@ -40,6 +41,7 @@ from polar.models.subscription import SubscriptionStatus
 from polar.models.user_organization import OrganizationRole, UserOrganization
 from polar.organization.repository import OrganizationRepository
 from polar.organization.schemas import DISPUTE_AUTO_ACCEPT_MAX_AMOUNT
+from polar.organization_invitation.repository import OrganizationInvitationRepository
 from polar.organization_review.schemas import ReviewContext
 from polar.payout_account.service import PayoutAccountServiceError
 from polar.postgres import AsyncSession
@@ -1515,9 +1517,9 @@ class TestInviteOrganization:
         client: AsyncClient,
         session: AsyncSession,
         organization: Organization,
-        user_organization: UserOrganization,  # Makes this user part of the organization
+        user_organization: UserOrganization,
     ) -> None:
-        email_to_invite = "test@polar.sh"
+        email_to_invite = "Test@polar.sh"
 
         members_before = await user_organization_service.list_by_org(
             session, organization.id
@@ -1527,48 +1529,157 @@ class TestInviteOrganization:
             json={"email": email_to_invite},
         )
         assert response.status_code == 201
-        json = response.json()
-        assert json["email"] == email_to_invite
+        assert response.json()["email"] == "test@polar.sh"
 
         members_after = await user_organization_service.list_by_org(
             session, organization.id
         )
+        assert set(members_after) == set(members_before)
 
-        new_members = set(members_after) - set(members_before)
-        assert len(new_members) == 1
-        assert next(iter(new_members)).user.email == email_to_invite
+        user = await session.scalar(select(User).where(User.email == "test@polar.sh"))
+        assert user is None
+
+        invitations = (
+            await session.scalars(
+                select(OrganizationInvitation).where(
+                    OrganizationInvitation.organization_id == organization.id
+                )
+            )
+        ).all()
+        assert len(invitations) == 1
+        assert invitations[0].email == "test@polar.sh"
+        assert invitations[0].role == OrganizationRole.member
+        assert invitations[0].accepted_at is None
 
     @pytest.mark.auth
-    @pytest.mark.keep_session_state
-    async def test_already_invited(
+    async def test_with_role(
         self,
         client: AsyncClient,
         session: AsyncSession,
         organization: Organization,
         user_organization: UserOrganization,
-        user_organization_second: UserOrganization,  # second user part of this org
     ) -> None:
-        email_already_in_org = user_organization_second.user.email
-
-        members_before = await user_organization_service.list_by_org(
-            session, organization.id
-        )
-        assert len(members_before) == 2
-
         response = await client.post(
             f"/v1/organizations/{organization.id}/members/invite",
-            json={"email": email_already_in_org},
-        )
-        assert response.status_code == 200
-        json = response.json()
-        assert json["email"] == email_already_in_org
-
-        members_after = await user_organization_service.list_by_org(
-            session, organization.id
+            json={"email": "test@polar.sh", "role": "finance"},
         )
 
-        assert set(members_after) == set(members_before)
-        assert len(members_after) == 2
+        assert response.status_code == 201
+        assert response.json()["role"] == "finance"
+        invitation = (
+            await session.scalars(
+                select(OrganizationInvitation).where(
+                    OrganizationInvitation.organization_id == organization.id
+                )
+            )
+        ).one()
+        assert invitation.role == OrganizationRole.finance
+
+    @pytest.mark.auth
+    async def test_owner_role(
+        self,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        response = await client.post(
+            f"/v1/organizations/{organization.id}/members/invite",
+            json={"email": "test@polar.sh", "role": "owner"},
+        )
+
+        assert response.status_code == 422
+
+    @pytest.mark.auth
+    @pytest.mark.keep_session_state
+    async def test_reinvite_refreshes_token(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        token_hashes = []
+        for role in ("member", "finance"):
+            response = await client.post(
+                f"/v1/organizations/{organization.id}/members/invite",
+                json={"email": "test@polar.sh", "role": role},
+            )
+            assert response.status_code == 201
+
+            invitations = (
+                await session.scalars(
+                    select(OrganizationInvitation)
+                    .where(OrganizationInvitation.organization_id == organization.id)
+                    .execution_options(populate_existing=True)
+                )
+            ).all()
+            assert len(invitations) == 1
+            assert invitations[0].role == role
+            token_hashes.append(invitations[0].token_hash)
+
+        assert token_hashes[0] != token_hashes[1]
+
+    @pytest.mark.auth
+    async def test_concurrent_invite_reuses_pending(
+        self,
+        mocker: MockerFixture,
+        client: AsyncClient,
+        session: AsyncSession,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        response = await client.post(
+            f"/v1/organizations/{organization.id}/members/invite",
+            json={"email": "test@polar.sh"},
+        )
+        assert response.status_code == 201
+        statement = select(OrganizationInvitation).where(
+            OrganizationInvitation.organization_id == organization.id
+        )
+        pending = (await session.scalars(statement)).one()
+        first_token_hash = pending.token_hash
+
+        mocker.patch.object(
+            OrganizationInvitationRepository,
+            "get_pending_by_email",
+            side_effect=[None, pending],
+        )
+        response = await client.post(
+            f"/v1/organizations/{organization.id}/members/invite",
+            json={"email": "test@polar.sh"},
+        )
+
+        assert response.status_code == 201
+        invitations = (
+            await session.scalars(statement.execution_options(populate_existing=True))
+        ).all()
+        assert len(invitations) == 1
+        assert invitations[0].token_hash != first_token_hash
+
+    @pytest.mark.auth
+    @pytest.mark.keep_session_state
+    async def test_already_member(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        organization: Organization,
+        user_organization: UserOrganization,
+        user_organization_second: UserOrganization,
+    ) -> None:
+        response = await client.post(
+            f"/v1/organizations/{organization.id}/members/invite",
+            json={"email": user_organization_second.user.email.upper()},
+        )
+        assert response.status_code == 409
+
+        invitations = (
+            await session.scalars(
+                select(OrganizationInvitation).where(
+                    OrganizationInvitation.organization_id == organization.id
+                )
+            )
+        ).all()
+        assert invitations == []
 
 
 @pytest.mark.anyio

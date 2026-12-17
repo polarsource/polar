@@ -9549,6 +9549,17 @@ export interface components {
       /** Detail */
       detail: string
     }
+    /** AlreadyMember */
+    AlreadyMember: {
+      /**
+       * Error
+       * @example AlreadyMember
+       * @constant
+       */
+      error: 'AlreadyMember'
+      /** Detail */
+      detail: string
+    }
     /** AmbiguousExternalCustomerID */
     AmbiguousExternalCustomerID: {
       /**
@@ -35433,6 +35444,13 @@ export interface components {
        * @description Email address of the user to invite
        */
       email: string
+      /**
+       * Role
+       * @description The role the user gets once they accept the invitation.
+       * @default member
+       * @enum {string}
+       */
+      role: 'admin' | 'finance' | 'member'
     }
     /** OrganizationMemberRoleUpdate */
     OrganizationMemberRoleUpdate: {
@@ -57233,21 +57251,21 @@ export interface operations {
     }
     responses: {
       /** @description Successful Response */
-      200: {
+      201: {
         headers: {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['OrganizationMember']
+          'application/json': components['schemas']['OrganizationInvitation']
         }
       }
-      /** @description Forbidden */
-      403: {
+      /** @description Conflict */
+      409: {
         headers: {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['UserCannotAuthenticate']
+          'application/json': components['schemas']['AlreadyMember']
         }
       }
       /** @description Validation Error */
@@ -80851,6 +80869,9 @@ export const organizationKYCCountryAnyOf0Values: ReadonlyArray<
   'ZM',
   'ZW',
 ]
+export const organizationMemberInviteRoleValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['OrganizationMemberInvite']['role']
+> = ['admin', 'finance', 'member']
 export const organizationMemberRoleUpdateRoleValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OrganizationMemberRoleUpdate']['role']
 > = ['admin', 'finance', 'member']

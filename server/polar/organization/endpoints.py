@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import Depends, Query, Request, Response, status
+from fastapi import Depends, Query, Request, status
 from sqlalchemy.orm import joinedload
 
 from polar.account.schemas import Account as AccountSchema
@@ -22,8 +22,6 @@ from polar.authz.dependencies import (
 )
 from polar.authz.service import AmbiguousExternalOrganizationID
 from polar.config import settings
-from polar.email.schemas import OrganizationInviteEmail, OrganizationInviteProps
-from polar.email.sender import enqueue_email_template
 from polar.exceptions import (
     NotPermitted,
     PolarRequestValidationError,
@@ -61,7 +59,13 @@ from polar.kit.concurrency import create_task_group
 from polar.kit.http import check_url_reachable, get_ip_address
 from polar.kit.pagination import ListResource, Pagination, PaginationParamsQuery
 from polar.kit.versioning import version
-from polar.models import Account, Organization, UserOrganization, UserSession
+from polar.models import (
+    Account,
+    Organization,
+    OrganizationInvitation,
+    UserOrganization,
+    UserSession,
+)
 from polar.models.support_case import (
     SupportCase,
 )
@@ -72,6 +76,13 @@ from polar.organization.repository import (
 )
 from polar.organization_domain.service import (
     organization_domain as organization_domain_service,
+)
+from polar.organization_invitation.schemas import (
+    OrganizationInvitation as OrganizationInvitationSchema,
+)
+from polar.organization_invitation.service import AlreadyMember
+from polar.organization_invitation.service import (
+    organization_invitation as organization_invitation_service,
 )
 from polar.organization_review.appeal_case import (
     AppealNotRejectedError,
@@ -103,8 +114,6 @@ from polar.support_case.schemas import (
 from polar.support_case.schemas import (
     SupportCase as SupportCaseSchema,
 )
-from polar.user.service import UserCannotAuthenticate
-from polar.user.service import user as user_service
 from polar.user_organization.schemas import (
     OrganizationMember,
     OrganizationMemberInvite,
@@ -810,60 +819,24 @@ async def roles(authz: AuthorizeOrgAccess) -> list[OrganizationRoleDefinition]:
 
 @router.post(
     "/{id}/members/invite",
-    response_model=OrganizationMember,
-    responses={403: {"model": UserCannotAuthenticate.schema()}},
+    response_model=OrganizationInvitationSchema,
+    status_code=status.HTTP_201_CREATED,
+    responses={409: {"model": AlreadyMember.schema()}},
     tags=[APITag.private],
 )
 async def invite_member(
     authz: AuthorizeMembersManage,
     invite_body: OrganizationMemberInvite,
-    response: Response,
     session: AsyncSession = Depends(get_db_session),
-) -> OrganizationMember:
+) -> OrganizationInvitation:
     """Invite a user to join an organization."""
-    organization = authz.organization
-
-    # Get or create user by email
-    user, _ = await user_service.get_by_email_or_create(session, invite_body.email)
-
-    # Check if user is already member of organization
-    user_org = await user_organization_service.get_by_user_and_org(
-        session, user.id, organization.id
+    return await organization_invitation_service.invite(
+        session,
+        authz.organization,
+        invite_body.email,
+        invite_body.role,
+        authz.auth_subject.subject,
     )
-    if user_org is not None:
-        response.status_code = status.HTTP_200_OK
-        return OrganizationMember.model_validate(user_org)
-
-    # Add user to organization
-    await organization_service.add_user(session, organization, user)
-
-    inviter_email = authz.auth_subject.subject.email
-
-    # Send invitation email
-    email = invite_body.email
-    enqueue_email_template(
-        OrganizationInviteEmail(
-            props=OrganizationInviteProps(
-                email=email,
-                organization_name=organization.display_name,
-                inviter_email=inviter_email or "",
-                invite_url=organization.dashboard_url,
-            )
-        ),
-        to_email_addr=email,
-        subject=f"You've been invited to {organization.display_name} on Polar",
-    )
-
-    # Get the user organization relationship to return
-    user_org = await user_organization_service.get_by_user_and_org(
-        session, user.id, organization.id
-    )
-
-    if user_org is None:
-        raise ResourceNotFound()
-
-    response.status_code = status.HTTP_201_CREATED
-    return OrganizationMember.model_validate(user_org)
 
 
 @router.delete(

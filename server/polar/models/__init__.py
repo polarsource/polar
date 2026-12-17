@@ -21,6 +21,7 @@ from .catalog_custom_field import CatalogCustomField
 from .catalog_meter import CatalogMeter
 from .catalog_migration import CatalogMigration
 from .catalog_product import CatalogProduct
+from .chargeback_stop_alert_decision import ChargebackStopAlertDecision
 from .checkout import Checkout
 from .checkout_link import CheckoutLink
 from .checkout_link_product import CheckoutLinkProduct
@@ -178,6 +179,7 @@ __all__ = [
     "CatalogMeter",
     "CatalogMigration",
     "CatalogProduct",
+    "ChargebackStopAlertDecision",
     "Checkout",
     "CheckoutLink",
     "CheckoutLinkProduct",

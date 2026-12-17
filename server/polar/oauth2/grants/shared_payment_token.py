@@ -1,6 +1,7 @@
+import hashlib
 import typing
 from collections.abc import Iterable
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -11,6 +12,7 @@ from authlib.oauth2.rfc6749 import OAuth2Request
 from authlib.oauth2.rfc6749.errors import InvalidRequestError
 from authlib.oauth2.rfc6749.grants import BaseGrant, TokenEndpointMixin
 from authlib.oauth2.rfc6749.hooks import hooked
+from sqlalchemy.exc import IntegrityError
 
 from polar.config import settings
 from polar.integrations.stripe.service import stripe as stripe_service
@@ -38,6 +40,12 @@ log: Logger = structlog.get_logger()
 
 PROOF_MAX_LIFETIME = timedelta(minutes=5)
 PROOF_LEEWAY = timedelta(seconds=30)
+PROOF_TYPE = "polar-spt-proof+jwt"
+
+
+class UnverifiedProofError(InvalidRequestError):
+    def __init__(self) -> None:
+        super().__init__("The subject token could not be verified.")
 
 
 class SharedPaymentTokenProofGrant(BaseGrant, TokenEndpointMixin):
@@ -49,6 +57,8 @@ class SharedPaymentTokenProofGrant(BaseGrant, TokenEndpointMixin):
 
     server: "AuthorizationServer"
     member: Member
+    proof_nonce: str
+    proof_expires_at: datetime
 
     @classmethod
     def check_token_endpoint(cls, request: OAuth2Request) -> bool:
@@ -68,18 +78,28 @@ class SharedPaymentTokenProofGrant(BaseGrant, TokenEndpointMixin):
             )
         subscription_id = self._get_subscription_id(form.get("resource"))
 
-        member = self._get_member(subscription_id, subject_token)
         # One answer for every failure: it must not tell whether the
         # subscription exists.
-        if member is None:
-            raise InvalidRequestError("The subject token could not be verified.")
-        self.member = member
+        if not self._verify_proof(subscription_id, subject_token):
+            raise UnverifiedProofError()
 
     @hooked
     def create_token_response(self) -> tuple[int, Any, Iterable[tuple[str, str]]]:
         token, token_hash = generate_token_hash_pair(prefix=MEMBER_SESSION_TOKEN_PREFIX)
-        self.server.session.add(MemberSession(token=token_hash, member=self.member))
-        self.server.session.flush()
+        # `proof_nonce` is unique: a second exchange of the same proof fails here,
+        # concurrent ones included.
+        try:
+            with self.server.session.begin_nested():
+                self.server.session.add(
+                    MemberSession(
+                        token=token_hash,
+                        member=self.member,
+                        proof_nonce=self.proof_nonce,
+                        proof_expires_at=self.proof_expires_at,
+                    )
+                )
+        except IntegrityError as e:
+            raise UnverifiedProofError() from e
         return (
             200,
             {
@@ -102,12 +122,19 @@ class SharedPaymentTokenProofGrant(BaseGrant, TokenEndpointMixin):
                 description=f"'resource' must be {prefix}{{subscription_id}}."
             ) from e
 
-    def _get_member(self, subscription_id: UUID, subject_token: str) -> Member | None:
+    def _verify_proof(self, subscription_id: UUID, subject_token: str) -> bool:
+        # The type tells a proof from any other JWT the agent signs with this key.
+        try:
+            if jwt.get_unverified_header(subject_token).get("typ") != PROOF_TYPE:
+                return False
+        except jwt.InvalidTokenError:
+            return False
+
         token_and_owner = get_subscription_token_and_owner(
             self.server.session, subscription_id
         )
         if token_and_owner is None:
-            return None
+            return False
         shared_payment_token_id, owner = token_and_owner
 
         # The key lives on Stripe, so each attempt costs a Stripe read before
@@ -119,9 +146,9 @@ class SharedPaymentTokenProofGrant(BaseGrant, TokenEndpointMixin):
                 )
             )
         except stripe_lib.InvalidRequestError, SharedPaymentTokenGrantError:
-            return None
+            return False
         if public_key is None:
-            return None
+            return False
 
         try:
             claims = jwt.decode(
@@ -129,22 +156,32 @@ class SharedPaymentTokenProofGrant(BaseGrant, TokenEndpointMixin):
                 public_key.key,
                 algorithms=[public_key.algorithm_name],
                 audience=settings.BASE_URL,
-                options={"require": ["exp", "iat", "aud"]},
+                options={"require": ["exp", "iat", "aud", "jti"]},
                 leeway=PROOF_LEEWAY,
             )
         except jwt.InvalidTokenError:
-            return None
-        issued_at, expires_at = claims["iat"], claims["exp"]
+            return False
+        issued_at, expires_at, jti = claims["iat"], claims["exp"], claims["jti"]
         if (
             not isinstance(issued_at, int | float)
             or not isinstance(expires_at, int | float)
             or expires_at - issued_at > PROOF_MAX_LIFETIME.total_seconds()
+            or not jti
         ):
-            return None
+            return False
 
         if owner is None:
             log.warning(
                 "oauth2.shared_payment_token_proof.customer_without_owner",
                 subscription_id=subscription_id,
             )
-        return owner
+            return False
+
+        # Scoped to the key: two agents can use the same `jti`.
+        key_bytes: bytes = public_key.key.public_bytes_raw()
+        self.proof_nonce = hashlib.sha256(key_bytes + jti.encode()).hexdigest()
+        self.proof_expires_at = (
+            datetime.fromtimestamp(expires_at, tz=UTC) + PROOF_LEEWAY
+        )
+        self.member = owner
+        return True

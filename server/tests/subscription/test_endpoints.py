@@ -531,6 +531,38 @@ class TestCreateSubscription:
         assert json["currency"] == "pln"
         assert [price["price_currency"] for price in json["prices"]] == ["pln"]
 
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
+    async def test_valid_with_discount(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        product_recurring_free_price: Product,
+        customer: Customer,
+    ) -> None:
+        discount = await create_discount(
+            save_fixture,
+            type=DiscountType.percentage,
+            basis_points=5000,
+            duration=DiscountDuration.forever,
+            organization=product_recurring_free_price.organization,
+        )
+
+        response = await client.post(
+            "/v1/subscriptions/",
+            json={
+                "product_id": str(product_recurring_free_price.id),
+                "customer_id": str(customer.id),
+                "discount_id": str(discount.id),
+            },
+        )
+
+        assert response.status_code == 201
+        json = response.json()
+        assert json["discount_id"] == str(discount.id)
+        assert json["discount"]["id"] == str(discount.id)
+
     @pytest.mark.auth
     async def test_valid_with_external_customer_id(
         self,

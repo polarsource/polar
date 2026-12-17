@@ -77744,6 +77744,12 @@
             "$ref": "#/components/schemas/PresentmentCurrency",
             "description": "The currency of the subscription. The product must have a free price in this currency or have a trial with no upfront payment setup required. If not set, the organization's default currency is used."
           },
+          "discount_id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Discount Id",
+            "description": "ID of the discount to apply to the subscription. It must be applicable to the product and redeemable by the customer. On a trial, it applies from the first paid cycle."
+          },
           "customer_id": {
             "type": "string",
             "format": "uuid4",
@@ -77834,6 +77840,12 @@
           "currency": {
             "$ref": "#/components/schemas/PresentmentCurrency",
             "description": "The currency of the subscription. The product must have a free price in this currency or have a trial with no upfront payment setup required. If not set, the organization's default currency is used."
+          },
+          "discount_id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Discount Id",
+            "description": "ID of the discount to apply to the subscription. It must be applicable to the product and redeemable by the customer. On a trial, it applies from the first paid cycle."
           }
         },
         "additionalProperties": false,
@@ -77887,6 +77899,12 @@
           "currency": {
             "$ref": "#/components/schemas/PresentmentCurrency",
             "description": "The currency of the subscription. The product must have a free price in this currency or have a trial with no upfront payment setup required. If not set, the organization's default currency is used."
+          },
+          "discount_id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Discount Id",
+            "description": "ID of the discount to apply to the subscription. It must be applicable to the product and redeemable by the customer. On a trial, it applies from the first paid cycle."
           },
           "external_customer_id": {
             "type": "string",

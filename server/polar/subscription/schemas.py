@@ -346,6 +346,18 @@ SubscriptionCreateCurrency = Annotated[
     ),
 ]
 
+SubscriptionCreateDiscountID = Annotated[
+    Omissible[UUID4],
+    Version(starting_from=V2027_01),
+    Field(
+        description=(
+            "ID of the discount to apply to the subscription. "
+            "It must be applicable to the product and redeemable by the customer. "
+            "On a trial, it applies from the first paid cycle."
+        ),
+    ),
+]
+
 
 class SubscriptionCreateBase(MetadataInputMixin, Schema):
     product_id: Annotated[
@@ -374,6 +386,7 @@ class SubscriptionCreateBase(MetadataInputMixin, Schema):
         ),
     ]
     currency: SubscriptionCreateCurrency = MISSING
+    discount_id: SubscriptionCreateDiscountID = MISSING
 
 
 class SubscriptionCreateCustomer(SubscriptionCreateBase):
@@ -451,6 +464,7 @@ class SubscriptionCreateExternal(MetadataInputMixin, Schema):
         ),
     )
     currency: SubscriptionCreateCurrency = MISSING
+    discount_id: SubscriptionCreateDiscountID = MISSING
 
 
 SubscriptionCreate = SubscriptionCreateCustomer | SubscriptionCreateExternalCustomer

@@ -966,6 +966,16 @@ class SubscriptionService:
         )
         currency_prices = PriceSet.from_product(product, currency)
 
+        discount: Discount | None = None
+        if subscription_create.discount_id is not MISSING:
+            discount = await self._get_creatable_discount(
+                session,
+                discount_id=subscription_create.discount_id,
+                product=product,
+                customer=customer,
+                currency=currency,
+            )
+
         # For seat-based products, determine initial seats from the price tiers
         seats: int | None = None
         if product.has_seat_based_price:
@@ -1023,13 +1033,21 @@ class SubscriptionService:
             units=units,
             user_metadata=subscription_create.metadata,
             pending_update=None,
+            discount=discount,
         )
+        if discount is not None and not is_trial:
+            subscription.discount_applied_at = current_period_start
         subscription.initialize_meter_period(None if is_trial else current_period_start)
         if created_at is not None:
             subscription.created_at = created_at
 
         repository = SubscriptionRepository.from_session(session)
         subscription = await repository.create(subscription, flush=True)
+        if discount is not None:
+            async with discount_service.redeem_discount(
+                session, discount
+            ) as redemption:
+                redemption.subscription = subscription
         if is_trial:
             await trial_redemption_service.create_trial_redemption(
                 session, customer=customer, product=product
@@ -1054,6 +1072,47 @@ class SubscriptionService:
         await self.enqueue_benefits_grants(session, subscription)
 
         return subscription
+
+    async def _get_creatable_discount(
+        self,
+        session: AsyncSession,
+        *,
+        discount_id: uuid.UUID,
+        product: Product,
+        customer: Customer,
+        currency: str,
+    ) -> Discount:
+        discount = await discount_service.get_by_id_and_organization(
+            session,
+            discount_id,
+            product.organization,
+            products=[product],
+            currency=currency,
+        )
+        if discount is not None and discount.max_redemptions_per_customer is not None:
+            await CustomerRepository.from_session(session).get_by_id(
+                customer.id, for_update=True
+            )
+            if await discount_service.check_per_customer_limit_reached(
+                session, discount, customer=customer
+            ):
+                discount = None
+        if discount is None:
+            raise PolarRequestValidationError(
+                [
+                    {
+                        "type": "value_error",
+                        "loc": ("body", "discount_id"),
+                        "msg": (
+                            "Discount does not exist, "
+                            "is not applicable to this product "
+                            "or is not redeemable."
+                        ),
+                        "input": discount_id,
+                    }
+                ]
+            )
+        return discount
 
     async def create_imported(
         self,

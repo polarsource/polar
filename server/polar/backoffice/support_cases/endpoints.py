@@ -47,6 +47,7 @@ from ..components import (
     evidence_due_label,
     input,
     support_tier_badge,
+    waiting_on,
     waiting_on_label,
 )
 from ..components._tab_nav import Tab, tab_nav
@@ -345,7 +346,14 @@ def render_cases_table(
                             support_tier_badge(organization.support_tier)
                         with tag.td():
                             if dispute_status is not None:
-                                dispute_status_badge(dispute_status)
+                                dispute_status_badge(
+                                    dispute_status,
+                                    waiting_on=waiting_on(
+                                        is_open,
+                                        awaiting_platform,
+                                        dispute_status,
+                                    ),
+                                )
                             else:
                                 _status_badge(is_open)
                         with tag.td():

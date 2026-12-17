@@ -1,0 +1,49 @@
+clients/apps/halfpipe-ar/app/usage-actions.ts
+  s_a54b65a05a8243::t_3ef465bad84039 5,64-66,72-73
+clients/apps/halfpipe-ar/app/usage-loop.tsx
+  s_a54b65a05a8243::t_3ef465bad84039 4,29
+clients/apps/halfpipe-ar/lib/polar.ts
+  s_a54b65a05a8243::t_11026bca32cb60 219
+  s_a54b65a05a8243::t_47aef2256cf334 16
+  s_a54b65a05a8243::t_3ef465bad84039 2-3,5,10,17-20,28-30,74,111,126-133,138-144,167-176,192-200,215-218,220-228,234
+clients/apps/halfpipe-ar/lib/rate-limit.ts
+  s_a54b65a05a8243::t_3ef465bad84039 1-23
+clients/apps/halfpipe-ar/app/[organizationId]/schedules/[id]/page.tsx
+  s_a54b65a05a8243::t_3ef465bad84039 80
+clients/apps/halfpipe-ar/app/page.tsx
+  s_a54b65a05a8243::t_11026bca32cb60 12-13,15
+  s_a54b65a05a8243::t_3ef465bad84039 5,14
+clients/apps/halfpipe-ar/lib/rate-limit.test.ts
+  s_a54b65a05a8243::t_7ea83eb0cca3f0 6,10,28
+  s_a54b65a05a8243::t_11026bca32cb60 1-5,7-9,11-27,29-41
+clients/apps/halfpipe-ar/README.md
+  s_a54b65a05a8243::t_47aef2256cf334 45-52
+clients/apps/halfpipe-ar/lib/meters.ts
+  s_a54b65a05a8243::t_3ef465bad84039 2
+  s_a54b65a05a8243::t_47aef2256cf334 1
+clients/apps/halfpipe-ar/lib/polar.test.ts
+  s_a54b65a05a8243::t_11026bca32cb60 28-29,49-50,52-60,103-115
+clients/apps/halfpipe-ar/app/actions.ts
+  s_a54b65a05a8243::t_47aef2256cf334 39-40
+  s_a54b65a05a8243::t_11026bca32cb60 35-36
+  s_a54b65a05a8243::t_3ef465bad84039 10
+clients/apps/halfpipe-ar/lib/platform.ts
+  s_a54b65a05a8243::t_3ef465bad84039 1,5,7-8,20-31,47-52,111-113,119-123,128-161,172,186-187,189-193
+  s_a54b65a05a8243::t_11026bca32cb60 124-127
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5f562aa19f5b206e433a484674a467fae372976a",
+  "prompts": {},
+  "sessions": {
+    "s_a54b65a05a8243": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2837b-a810-7c41-b1e6-6a93499d3dac",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

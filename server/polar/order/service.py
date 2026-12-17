@@ -151,7 +151,12 @@ from polar.wallet.service import wallet as wallet_service
 from polar.webhook.service import webhook as webhook_service
 from polar.worker import enqueue_job, make_bulk_job_delay_calculator
 
-from .amounts import apply_wallet_balance, calculate_tax, compute_order_amounts
+from .amounts import (
+    apply_wallet_balance,
+    calculate_tax,
+    compute_order_amounts,
+    get_balance_change,
+)
 from .repository import OrderRepository, order_benefits_revoked_clause
 from .schemas import (
     OrderCreate,
@@ -1875,11 +1880,7 @@ class OrderService:
             discount=subscription.discount,
             product=product,
         )
-        balance_change = (
-            order.applied_balance_amount
-            if order.total_amount >= 0
-            else -order.total_amount
-        )
+        balance_change = get_balance_change(order)
 
         order.invoice_number = await organization_service.get_next_invoice_number(
             session, subscription.organization, customer

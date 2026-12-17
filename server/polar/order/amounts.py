@@ -6,7 +6,7 @@ import structlog
 from polar.enums import TaxBehavior, TaxBehaviorOption, TaxProcessor
 from polar.kit.address import Address
 from polar.logging import Logger
-from polar.models import Discount, OrderItem, Product
+from polar.models import Discount, Order, OrderItem, Product
 from polar.tax.calculation import (
     TaxBreakdownItem,
     TaxCalculation,
@@ -179,6 +179,14 @@ async def compute_order_amounts(
         tax_behavior=tax_behavior,
         tax_calculation_processor_id=tax_calculation_processor_id,
         tax_breakdown=tax_breakdown,
+    )
+
+
+def get_balance_change(order: Order) -> int:
+    """What the order does to the customer's balance: it consumes the applied
+    balance, or credits the customer a negative total."""
+    return (
+        order.applied_balance_amount if order.total_amount >= 0 else -order.total_amount
     )
 
 

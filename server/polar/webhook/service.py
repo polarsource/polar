@@ -985,6 +985,7 @@ class WebhookService:
             try:
                 payload_data = endpoint_payload.get_payload(endpoint.format, target)
                 event_type = WebhookEvent(
+                    organization=target,
                     id=endpoint_payload.event_id,
                     created_at=endpoint_payload.timestamp,
                     webhook_endpoint=endpoint,

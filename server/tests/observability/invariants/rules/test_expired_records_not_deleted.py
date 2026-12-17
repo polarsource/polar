@@ -68,6 +68,7 @@ async def create_webhook_event(
     )
     await save_fixture(
         WebhookEvent(
+            organization=organization,
             webhook_endpoint=webhook_endpoint,
             type=WebhookEventType.customer_created,
             payload=payload,
@@ -86,6 +87,7 @@ async def create_webhook_delivery(
         save_fixture, organization=organization
     )
     webhook_event = WebhookEvent(
+        organization=organization,
         webhook_endpoint=webhook_endpoint,
         type=WebhookEventType.customer_created,
         payload="{}",

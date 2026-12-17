@@ -41,6 +41,9 @@ router = APIRouter(
 # applies its own dashboard rules rather than miss the deadline.
 DECISION_TIMEOUT_SECONDS = 0.8
 
+# RDR and CDRN keep using ChargebackStop's dashboard rules until we support them.
+SUPPORTED_ALERT_TYPES = {"alert.decision.ethoca_alert"}
+
 
 @router.post(
     "/real-time", name="integrations.chargeback_stop.real_time", response_model=None
@@ -71,15 +74,18 @@ async def real_time(
     started_at = time.monotonic()
     decision: AlertDecision | None = None
     fallback_reason: ChargebackStopAlertFallbackReason | None = None
-    try:
-        async with asyncio.timeout(DECISION_TIMEOUT_SECONDS):
-            decision = await real_time_service.decide_alert(read_session, data)
-    except TimeoutError:
-        fallback_reason = ChargebackStopAlertFallbackReason.timeout
-    except stripe_lib.StripeError:
-        fallback_reason = ChargebackStopAlertFallbackReason.stripe_error
-    except AlertAmountUnknown:
-        fallback_reason = ChargebackStopAlertFallbackReason.unknown_amount
+    if event.type in SUPPORTED_ALERT_TYPES:
+        try:
+            async with asyncio.timeout(DECISION_TIMEOUT_SECONDS):
+                decision = await real_time_service.decide_alert(read_session, data)
+        except TimeoutError:
+            fallback_reason = ChargebackStopAlertFallbackReason.timeout
+        except stripe_lib.StripeError:
+            fallback_reason = ChargebackStopAlertFallbackReason.stripe_error
+        except AlertAmountUnknown:
+            fallback_reason = ChargebackStopAlertFallbackReason.unknown_amount
+    else:
+        fallback_reason = ChargebackStopAlertFallbackReason.unsupported_alert_type
 
     await real_time_service.record_decision(
         session, event, data, decision, fallback_reason

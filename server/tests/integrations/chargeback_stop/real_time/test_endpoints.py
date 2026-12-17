@@ -205,6 +205,23 @@ class TestAlertDecision:
         assert decision.action is None
         assert decision.fallback_reason == "unknown_amount"
 
+    async def test_rdr_falls_back(
+        self,
+        post_real_time: PostRealTime,
+        alert_request: AlertRequest,
+        session: AsyncSession,
+    ) -> None:
+        response = await post_real_time(
+            {**alert_request(), "type": "alert.decision.verifi_rdr"}
+        )
+
+        assert response.status_code == 503
+        decision = await ChargebackStopAlertDecisionRepository.from_session(
+            session
+        ).get_one(select(ChargebackStopAlertDecision))
+        assert decision.action is None
+        assert decision.fallback_reason == "unsupported_alert_type"
+
 
 @pytest.mark.anyio
 class TestOtherEvents:

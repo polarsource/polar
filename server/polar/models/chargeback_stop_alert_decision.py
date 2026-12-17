@@ -21,6 +21,7 @@ class ChargebackStopAlertFallbackReason(StrEnum):
     timeout = "timeout"
     stripe_error = "stripe_error"
     unknown_amount = "unknown_amount"
+    unsupported_alert_type = "unsupported_alert_type"
 
 
 class ChargebackStopAlertDecision(RecordModel):

@@ -127,6 +127,13 @@ class AmbiguousExternalMeterID:
 
 
 @dataclasses.dataclass(kw_only=True, slots=True)
+class AmbiguousExternalOrganizationID:
+    error: typing.Literal["AmbiguousExternalOrganizationID"]
+
+    detail: str
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
 class AttachedCustomField:
     """Schema of a custom field attached to a resource."""
 

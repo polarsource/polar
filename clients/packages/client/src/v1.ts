@@ -6907,29 +6907,6 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/v1/catalogs/outdated/customers': {
-    parameters: {
-      query?: never
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    /**
-     * List Outdated Customers
-     * @description List the customers whose credits on older versions of the live catalog's
-     *     meters a migration started now would move right away, by email.
-     *
-     *     **Scopes**: `catalogs:read` `catalogs:write`
-     */
-    get: operations['catalogs:list_outdated_customers']
-    put?: never
-    post?: never
-    delete?: never
-    options?: never
-    head?: never
-    patch?: never
-    trace?: never
-  }
   '/v1/catalogs/{id}': {
     parameters: {
       query?: never
@@ -69539,51 +69516,6 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ListResource_Subscription_']
-        }
-      }
-      /** @description You can't read this organization's subscriptions, or it doesn't use config as code. */
-      403: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['NotPermitted']
-        }
-      }
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['HTTPValidationError']
-        }
-      }
-    }
-  }
-  'catalogs:list_outdated_customers': {
-    parameters: {
-      query?: {
-        /** @description The organization to check. Required unless you use an organization token. */
-        organization_id?: string | null
-        /** @description Page number, defaults to 1. */
-        page?: number
-        /** @description Size of a page, defaults to 10. Maximum is 100. */
-        limit?: number
-      }
-      header?: never
-      path?: never
-      cookie?: never
-    }
-    requestBody?: never
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['ListResource_Customer_']
         }
       }
       /** @description You can't read this organization's subscriptions, or it doesn't use config as code. */

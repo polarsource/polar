@@ -304,19 +304,6 @@ class CustomerMeterRepository(
         result = await self.session.execute(statement)
         return [RetiredMeterCustomerCount._make(row) for row in result.all()]
 
-    def get_retired_meter_customers_statement(
-        self, organization_id: UUID
-    ) -> Select[Customer]:
-        """The customers `count_retired_meter_customers` counts."""
-        retired = (
-            self._get_retired_meter_customers_statement(
-                organization_id, customer_ids=None
-            )
-            .where(CustomerMeter.balance > 0)
-            .subquery()
-        )
-        return select(Customer).join(retired, retired.c.customer_id == Customer.id)
-
     def _get_retired_meter_customers_statement(
         self, organization_id: UUID, *, customer_ids: Sequence[UUID] | None
     ) -> Select[UUID]:

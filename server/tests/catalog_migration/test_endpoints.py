@@ -584,63 +584,6 @@ class TestOutdatedSubscriptions:
 
 
 @pytest.mark.anyio
-@pytest.mark.usefixtures("config_as_code_enabled", "live_catalog")
-class TestOutdatedCustomers:
-    @pytest.mark.auth
-    @pytest.mark.usefixtures("user_organization")
-    async def test_customers_with_credits_to_move(
-        self,
-        client: AsyncClient,
-        save_fixture: SaveFixture,
-        organization: Organization,
-    ) -> None:
-        retired = await create_meter(
-            save_fixture,
-            organization=organization,
-            id=uuid.uuid4(),
-            external_id="tokens",
-            is_current=False,
-        )
-        await create_meter(
-            save_fixture,
-            organization=organization,
-            id=uuid.uuid4(),
-            external_id="tokens",
-        )
-        with_credits, moved = [
-            await create_customer(
-                save_fixture, organization=organization, email=f"{name}@example.com"
-            )
-            for name in ("credits", "moved")
-        ]
-        for customer, balance in ((with_credits, 300), (moved, 0)):
-            await save_fixture(
-                CustomerMeter(customer=customer, meter=retired, balance=balance)
-            )
-
-        response = await client.get(
-            "/v1/catalogs/outdated/customers",
-            params={"organization_id": str(organization.id)},
-        )
-
-        assert response.status_code == 200
-        json = response.json()
-        assert [item["id"] for item in json["items"]] == [str(with_credits.id)]
-        assert json["pagination"]["total_count"] == 1
-
-    @pytest.mark.auth
-    async def test_not_member(
-        self, client: AsyncClient, organization: Organization
-    ) -> None:
-        response = await client.get(
-            "/v1/catalogs/outdated/customers",
-            params={"organization_id": str(organization.id)},
-        )
-
-        assert response.status_code == 422
-
-
-@pytest.mark.anyio
 @pytest.mark.usefixtures("config_as_code_enabled")
 class TestList:
     @pytest.mark.auth

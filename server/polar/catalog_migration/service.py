@@ -3,7 +3,6 @@ from collections.abc import Sequence
 
 import structlog
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import joinedload
 
 from polar.auth.models import Agent, AuthSubject, User
 from polar.auth.permission import OrganizationPermission
@@ -18,7 +17,6 @@ from polar.kit.utils import utc_now
 from polar.logging import Logger
 from polar.models import (
     CatalogMigration,
-    Customer,
     Organization,
     Platform,
     Subscription,
@@ -114,26 +112,6 @@ class CatalogMigrationService:
             .options(*repository.get_eager_options())
         )
         return await repository.paginate(
-            statement, limit=pagination.limit, page=pagination.page
-        )
-
-    async def list_outdated_customers(
-        self,
-        session: AsyncReadSession,
-        auth_subject: AuthSubject[Platform | User | Organization | Agent],
-        params: CatalogOutdatedParams,
-        pagination: PaginationParams,
-    ) -> tuple[Sequence[Customer], int]:
-        organization = await self._get_outdated_organization(
-            session, auth_subject, params
-        )
-        statement = (
-            CustomerMeterRepository.from_session(session)
-            .get_retired_meter_customers_statement(organization.id)
-            .order_by(Customer.email, Customer.id)
-            .options(joinedload(Customer.organization))
-        )
-        return await CustomerRepository.from_session(session).paginate(
             statement, limit=pagination.limit, page=pagination.page
         )
 

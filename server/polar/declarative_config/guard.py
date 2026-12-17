@@ -1,6 +1,7 @@
 from uuid import UUID
 
 from polar.exceptions import PolarError
+from polar.models import Organization
 from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncReadSession
 
@@ -16,8 +17,9 @@ class DeclarativeConfigManaged(PolarError):
 
 async def assert_catalog_editable(
     session: AsyncReadSession, organization_id: UUID
-) -> None:
+) -> Organization | None:
     repository = OrganizationRepository.from_session(session)
     organization = await repository.get_by_id(organization_id)
     if organization is not None and organization.is_config_as_code_enabled:
         raise DeclarativeConfigManaged()
+    return organization

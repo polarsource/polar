@@ -7,6 +7,7 @@ from polar.kit.db.models import RecordModel
 from polar.models import (
     Benefit,
     CustomField,
+    Meter,
     Product,
     ProductBenefit,
     ProductCustomField,
@@ -14,7 +15,8 @@ from polar.models import (
     ProductPrice,
 )
 
-# Identity, catalog membership and derived columns belong to the version itself.
+# Identity, catalog membership, billing state and derived columns belong to the
+# version itself.
 _NOT_COPIED = frozenset(
     {
         "id",
@@ -25,6 +27,7 @@ _NOT_COPIED = frozenset(
         "catalog_id",
         "external_id",
         "is_current",
+        "last_billed_event_id",
         "search_vector",
     }
 )
@@ -73,8 +76,8 @@ def copy_product(product: Product) -> tuple[Product, dict[uuid.UUID, ProductPric
     return copy, copies
 
 
-def copy_member[M: Benefit | CustomField](member: M) -> M:
-    """A new version of `member`."""
+def copy_member[M: Benefit | CustomField | Meter](member: M) -> M:
+    """A new version of `member`. A meter bills from the events after its publish."""
     values = _copied_columns(member)
     # A custom field's key is its slug, which is one of the copied columns.
     if not isinstance(member, CustomField):

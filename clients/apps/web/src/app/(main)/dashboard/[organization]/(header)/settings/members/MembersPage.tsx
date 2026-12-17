@@ -37,6 +37,7 @@ import { useCallback, useState } from 'react'
 
 import { ChangeRoleModal } from './ChangeRoleModal'
 import { InviteMemberModal } from './InviteMemberModal'
+import { PendingInvitations } from './PendingInvitations'
 import { ROLE_LABELS } from './constants'
 
 export default function ClientPage({
@@ -257,6 +258,11 @@ export default function ClientPage({
           isLoading={isLoading}
         />
       )}
+
+      <PendingInvitations
+        organizationId={organization.id}
+        canManageMembers={canManageMembers}
+      />
 
       <Modal
         title="Invite Member"

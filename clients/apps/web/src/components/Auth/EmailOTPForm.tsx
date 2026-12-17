@@ -26,6 +26,7 @@ interface EmailOTPFormProps {
   authenticationSession: schemas['AuthenticationSession'] | null
   returnTo?: string
   signup?: boolean
+  email?: string
   onCodeSent?: (email: string) => void
   onSubmitted?: () => void
 }
@@ -36,12 +37,13 @@ const EmailOTPForm = ({
   authenticationSession,
   returnTo,
   signup,
+  email = '',
   onCodeSent,
   onSubmitted,
 }: EmailOTPFormProps) => {
   const form = useForm<{ email: string }>({
     defaultValues: {
-      email: '',
+      email,
     },
   })
   const { control, handleSubmit, setError } = form

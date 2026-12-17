@@ -99,7 +99,65 @@ class TestList:
 
 
 @pytest.mark.anyio
+class TestGet:
+    async def test_platform_webhook_is_read_only(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        platform_endpoint: WebhookEndpoint,
+    ) -> None:
+        response = await backoffice_client.get(f"/webhooks/{platform_endpoint.id}")
+
+        assert response.status_code == 200
+        assert ">Platform<" in response.text
+        assert "Acme Partner" in response.text
+        assert (
+            f"/platforms/{platform_endpoint.platform_id}/federation-policies"
+            in response.text
+        )
+        assert "Enabled" in response.text
+        assert "confirm-toggle-enabled" not in response.text
+
+    async def test_organization_webhook_remains_editable(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        organization_endpoint: WebhookEndpoint,
+        organization: Organization,
+    ) -> None:
+        response = await backoffice_client.get(f"/webhooks/{organization_endpoint.id}")
+
+        assert response.status_code == 200
+        assert ">Organization<" in response.text
+        assert organization.slug is not None
+        assert organization.slug in response.text
+        assert f"/organizations/{organization.id}" in response.text
+        assert (
+            f"/webhooks/{organization_endpoint.id}/confirm-toggle-enabled"
+            in response.text
+        )
+
+
+@pytest.mark.anyio
 class TestToggleEnabled:
+    @pytest.mark.parametrize(
+        ("method", "action"),
+        [("GET", "confirm-toggle-enabled"), ("POST", "toggle-enabled")],
+    )
+    async def test_rejects_platform_webhook(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        platform_endpoint: WebhookEndpoint,
+        session: AsyncSession,
+        method: str,
+        action: str,
+    ) -> None:
+        response = await backoffice_client.request(
+            method, f"/webhooks/{platform_endpoint.id}/{action}"
+        )
+
+        assert response.status_code == 404
+        await session.refresh(platform_endpoint)
+        assert platform_endpoint.enabled is True
+
     async def test_toggle_unknown_endpoint_returns_404(
         self, backoffice_client: httpx2.AsyncClient
     ) -> None:

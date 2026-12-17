@@ -1,3 +1,4 @@
+import { useIsCustomerPortal } from '@/components/CustomerPortal/CustomerPortalProvider'
 import { useCustomerDownloadables } from '@/hooks/queries/customerPortal'
 import { ArrowDownward, MoreVertOutlined } from '@polar-sh/orbit/icons'
 import { Client, schemas, UnauthorizedResponseError } from '@polar-sh/client'
@@ -16,7 +17,7 @@ import {
   DropdownMenuTrigger,
 } from '@polar-sh/ui/components/ui/dropdown-menu'
 import { useRouter } from 'next/navigation'
-import { type MouseEvent, useCallback, useMemo, useState } from 'react'
+import { type MouseEvent, useCallback, useMemo } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { FilePreview } from './FileList/FileListItem'
 
@@ -123,7 +124,7 @@ const DownloadablesBenefitGrant = ({
 }) => {
   const t = useTranslations(locale)
   const router = useRouter()
-  const [sessionExpired, setSessionExpired] = useState(false)
+  const isCustomerPortal = useIsCustomerPortal()
   const {
     benefit: {
       properties: { active_files },
@@ -132,11 +133,13 @@ const DownloadablesBenefitGrant = ({
   const {
     data: downloadables,
     isLoading,
+    error,
     refetch,
   } = useCustomerDownloadables(api, {
     benefit_id: benefitGrant.benefit.id,
     limit: 100,
   })
+  const sessionExpired = error instanceof UnauthorizedResponseError
 
   const onDownload = async (
     event: MouseEvent<HTMLAnchorElement>,
@@ -147,9 +150,8 @@ const DownloadablesBenefitGrant = ({
     }
     event.preventDefault()
 
-    const { data: refreshed, error } = await refetch()
-    if (error instanceof UnauthorizedResponseError) {
-      setSessionExpired(true)
+    const { data: refreshed, isError } = await refetch()
+    if (isError) {
       return
     }
     const refreshedDownloadable = refreshed?.items.find(
@@ -192,15 +194,17 @@ const DownloadablesBenefitGrant = ({
         <Alert
           variant="warning"
           title={t('checkout.benefits.downloadables.sessionExpiredTitle')}
-          description={t(
-            'checkout.benefits.downloadables.sessionExpiredDescription',
-          )}
-          actions={[
-            {
-              text: t('checkout.benefits.downloadables.signInAgain'),
-              onClick: () => router.refresh(),
-            },
-          ]}
+          {...(isCustomerPortal && {
+            description: t(
+              'checkout.benefits.downloadables.sessionExpiredDescription',
+            ),
+            actions: [
+              {
+                text: t('checkout.benefits.downloadables.signInAgain'),
+                onClick: () => router.refresh(),
+              },
+            ],
+          })}
         />
       )}
       <ul className="flex w-full flex-col gap-y-4">

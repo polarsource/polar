@@ -4,8 +4,13 @@ import { API_URL, apiError, server } from '@/test-utils/server'
 import { createClient, schemas } from '@polar-sh/client'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import DownloadablesBenefitGrant from './DownloadablesBenefitGrant'
+
+const portal = vi.hoisted(() => ({ active: true }))
+vi.mock('@/components/CustomerPortal/CustomerPortalProvider', () => ({
+  useIsCustomerPortal: () => portal.active,
+}))
 
 const benefitGrant = {
   benefit: { id: 'benefit-1', properties: { active_files: ['file-1'] } },
@@ -54,12 +59,31 @@ const renderGrant = () =>
     />,
   )
 
+const expireThenRespond = (response: () => Response) => {
+  let requests = 0
+  server.use(
+    http.get(`${API_URL}/v1/customer-portal/downloadables/`, () => {
+      requests += 1
+      return requests === 1
+        ? listResponse(
+            createDownloadable('https://files.test/expired', oneHourAgo()),
+          )
+        : response()
+    }),
+  )
+  return () => requests
+}
+
 const downloadLink = async () =>
   (await screen.findByText('guide.pdf'))
     .closest('li')
     ?.querySelector('a[download]') as HTMLAnchorElement
 
 describe('DownloadablesBenefitGrant', () => {
+  beforeEach(() => {
+    portal.active = true
+  })
+
   it('follows a download link that is still valid', async () => {
     server.use(
       http.get(`${API_URL}/v1/customer-portal/downloadables/`, () =>
@@ -78,18 +102,8 @@ describe('DownloadablesBenefitGrant', () => {
 
   it('downloads with a fresh link when the previous one has expired', async () => {
     const assign = stubLocationAssign()
-    let requests = 0
-    server.use(
-      http.get(`${API_URL}/v1/customer-portal/downloadables/`, () => {
-        requests += 1
-        return requests === 1
-          ? listResponse(
-              createDownloadable('https://files.test/expired', oneHourAgo()),
-            )
-          : listResponse(
-              createDownloadable('https://files.test/fresh', inOneHour()),
-            )
-      }),
+    expireThenRespond(() =>
+      listResponse(createDownloadable('https://files.test/fresh', inOneHour())),
     )
     renderGrant()
 
@@ -105,17 +119,7 @@ describe('DownloadablesBenefitGrant', () => {
 
   it('asks the customer to sign in again when their session has expired', async () => {
     const assign = stubLocationAssign()
-    let requests = 0
-    server.use(
-      http.get(`${API_URL}/v1/customer-portal/downloadables/`, () => {
-        requests += 1
-        return requests === 1
-          ? listResponse(
-              createDownloadable('https://files.test/expired', oneHourAgo()),
-            )
-          : apiError(401, 'Unauthorized')
-      }),
-    )
+    expireThenRespond(() => apiError(401, 'Unauthorized'))
     const { router } = renderGrant()
 
     fireEvent.click(await downloadLink())
@@ -131,5 +135,35 @@ describe('DownloadablesBenefitGrant', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign in again' }))
 
     expect(router.refresh).toHaveBeenCalled()
+  })
+
+  it('does not offer a portal sign-in outside the customer portal', async () => {
+    portal.active = false
+    expireThenRespond(() => apiError(401, 'Unauthorized'))
+    renderGrant()
+
+    fireEvent.click(await downloadLink())
+
+    expect(
+      await screen.findByText('Your session has expired'),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Sign in again' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('does not follow the expired link when refreshing it fails', async () => {
+    const assign = stubLocationAssign()
+    const requestCount = expireThenRespond(() => apiError(404, 'NotFound'))
+    renderGrant()
+
+    fireEvent.click(await downloadLink())
+
+    await waitFor(() => expect(requestCount()).toBe(2))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(assign).not.toHaveBeenCalled()
+    expect(
+      screen.queryByText('Your session has expired'),
+    ).not.toBeInTheDocument()
   })
 })

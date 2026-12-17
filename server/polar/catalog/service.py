@@ -1304,7 +1304,7 @@ class CatalogService:
             ),
         )
         copies = await self._repoint_benefits(
-            session, organization, live_members, members
+            session, organization, live_members, current, members
         )
         removals = CatalogRemovals(
             products=live_members.products.keys() - members.products.keys(),
@@ -1332,11 +1332,13 @@ class CatalogService:
         session: AsyncSession,
         organization: Organization,
         live: CatalogMembers,
+        current: CatalogMembers,
         members: CatalogMembers,
     ) -> builtins.list[Product]:
         """Make the draft's products grant the draft's benefits, like config
         does: a live product granting a benefit the draft changes or removes
-        gets a draft version, added to `members`. Returns those versions."""
+        gets a draft version, added to `members`. A removed key drops its live
+        version and the draft's own one. Returns those versions."""
         replaced = {
             live.benefits[key].id: benefit
             for key, benefit in members.benefits.items()
@@ -1344,7 +1346,8 @@ class CatalogService:
         }
         removed = {
             benefit.id
-            for key, benefit in live.benefits.items()
+            for before in (live, current)
+            for key, benefit in before.benefits.items()
             if key not in members.benefits
         }
         if not replaced and not removed:

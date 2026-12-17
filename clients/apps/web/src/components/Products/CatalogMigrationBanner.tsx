@@ -88,8 +88,8 @@ export const CatalogMigrationStatus = ({
           }
           description={
             subscriptions_count > 0
-              ? `${subscriptions_count === 1 ? 'It switches at its' : 'They switch at their'} next renewal once you migrate.`
-              : `${customers_count === 1 ? 'It moves' : 'They move'} right away once you migrate.`
+              ? `${subscriptions_count === 1 ? 'It stays on its' : 'They stay on their'} old version unless you migrate.`
+              : 'Nothing moves unless you migrate.'
           }
           onMigrate={onMigrate}
         />
@@ -102,7 +102,7 @@ export const CatalogMigrationStatus = ({
         <Alert
           surface="primary"
           loading
-          title="Moving to the current version"
+          title="Queuing migration"
           description={
             <span className="tabular-nums">{`${
               scheduled > 0 && moved > 0
@@ -111,7 +111,7 @@ export const CatalogMigrationStatus = ({
                   ? `So far ${subscriptions(scheduled)} scheduled.`
                   : moved > 0
                     ? `So far meter balances moved for ${customers(moved)}.`
-                    : 'Starting…'
+                    : 'Queuing…'
             } You can leave this page.`}</span>
           }
         />
@@ -174,14 +174,14 @@ export const CatalogMigrationStatus = ({
           surface="primary"
           title={
             scheduled > 0
-              ? `${subscriptions(scheduled)} will switch to the current version`
+              ? 'Migration queued'
               : moved > 0
                 ? `Meter balances moved for ${customers(moved)}`
                 : 'Nothing to move'
           }
           description={
             scheduled > 0
-              ? `Each one switches at its next renewal.${credits}`
+              ? `${subscriptions(scheduled)} ${scheduled === 1 ? 'switches to the current version at its' : 'switch to the current version at their'} next renewal.${credits}`
               : moved > 0
                 ? undefined
                 : 'Everyone is already on the current version.'
@@ -282,7 +282,7 @@ export const CatalogMigrationBanner = ({
     const { error } = await start.mutateAsync()
     if (error) {
       toast({
-        title: "Couldn't start moving to the current version",
+        title: "Couldn't queue the migration",
         description: extractApiErrorMessage(error),
       })
     }
@@ -303,7 +303,7 @@ export const CatalogMigrationBanner = ({
           headerTitle="Migrate"
           title="Migrate customers to the current version?"
           body={<CatalogMigrationPreview preview={preview} />}
-          confirmText="Start migration"
+          confirmText="Queue migration"
         />
       ) : null}
     </>

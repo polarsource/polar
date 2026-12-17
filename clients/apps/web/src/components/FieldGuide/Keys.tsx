@@ -21,7 +21,7 @@ export const KEY_GROUPS: [string[], string][] = [
 /** The row of controls at the foot of the manual. */
 export function KeyRow() {
   return (
-    <footer className="flex shrink-0 flex-wrap gap-x-8 gap-y-3 px-7 py-4 text-[13px] text-[#d8d8d8]">
+    <footer className="flex shrink-0 flex-wrap gap-x-8 gap-y-3 px-7 py-4 text-[13px] text-[#141414]">
       {KEY_GROUPS.map(([keys, label]) => (
         <div key={label} className="flex flex-col gap-1">
           <span className="flex gap-1">
@@ -29,7 +29,7 @@ export function KeyRow() {
               <Key key={k}>{k}</Key>
             ))}
           </span>
-          <span className="text-[#7b7b7b]">{label}</span>
+          <span className="text-[#707070]">{label}</span>
         </div>
       ))}
     </footer>

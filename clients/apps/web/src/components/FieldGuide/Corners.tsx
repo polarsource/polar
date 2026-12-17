@@ -14,7 +14,7 @@ export function Corners() {
     <span
       key={at}
       aria-hidden
-      className={`pointer-events-none absolute size-3 border-[#8f8f8f] transition-colors duration-75 group-hover:border-indigo-500 ${at}`}
+      className={`pointer-events-none absolute size-3 border-[#8a8a8a] transition-colors duration-75 group-hover:border-indigo-500 ${at}`}
     />
   ))
 }

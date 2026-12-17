@@ -32,11 +32,11 @@ export function Ruler({
       type="button"
       aria-label={label}
       aria-current={lit ? 'true' : undefined}
-      className={`group relative flex h-[14px] cursor-pointer items-center border-0 bg-transparent p-0 text-left font-mono text-[11px] leading-none transition-colors hover:text-[#d8d8d8] ${tone}`}
+      className={`group relative flex h-[14px] cursor-pointer items-center border-0 bg-transparent p-0 text-left font-mono text-[11px] leading-none transition-colors hover:text-[#141414] ${tone}`}
       onClick={onClick}
     >
       <span className="w-[2ch] whitespace-pre">{glyph}</span>
-      <span className="pointer-events-none absolute inset-y-0 left-[3ch] z-10 hidden items-center bg-[#141414] whitespace-nowrap text-[#d8d8d8] group-hover:flex">
+      <span className="pointer-events-none absolute inset-y-0 left-[3ch] z-10 hidden items-center bg-[#ffffff] whitespace-nowrap text-[#141414] group-hover:flex">
         {label}
       </span>
     </button>
@@ -46,7 +46,7 @@ export function Ruler({
       {CHAPTERS.map((c, i) => (
         <div key={chapterKey(c)} className="flex flex-col">
           {c.n
-            ? row(c.n, c.name, c.n, 'text-[#7b7b7b]', () => onChapter(i))
+            ? row(c.n, c.name, c.n, 'text-[#707070]', () => onChapter(i))
             : null}
           {c.ids.map((id) => {
             const lit = id === current
@@ -54,7 +54,7 @@ export function Ruler({
               id,
               titles.get(id) ?? id,
               lit ? '>' : '-',
-              lit ? 'text-[#d8d8d8]' : 'text-[#3a3a3a]',
+              lit ? 'text-[#141414]' : 'text-[#d0d0d0]',
               () => onPage(id),
               lit,
             )

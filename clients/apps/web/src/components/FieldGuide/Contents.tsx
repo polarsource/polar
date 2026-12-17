@@ -16,7 +16,7 @@ const jump = (n: string) =>
     ?.scrollIntoView({ block: 'start', behavior: 'smooth' })
 
 const TILE =
-  'group relative flex aspect-square cursor-pointer flex-col justify-between border border-[#2a2a2a] bg-transparent p-5 text-left transition-opacity duration-150'
+  'group relative flex aspect-square cursor-pointer flex-col justify-between border border-[#e4e4e4] bg-transparent p-5 text-left transition-opacity duration-150'
 
 /** Opens the chapter at its first page in the field guide, for a contents grid shown outside the book. */
 const chapterHref = (c: Chapter) => `/field-guide?page=${c.ids[0]}`
@@ -79,7 +79,7 @@ export function Contents({
         const tile = (
           <>
             <Corners />
-            <span className="font-mono text-[13px] text-[#7b7b7b]">{c.n}</span>
+            <span className="font-mono text-[13px] text-[#707070]">{c.n}</span>
             <svg
               viewBox="0 0 120 120"
               fill="none"
@@ -89,7 +89,7 @@ export function Contents({
             >
               {POSTERS[c.name]}
             </svg>
-            <span className="text-[17px] font-medium tracking-[-0.01em] text-[#d8d8d8]">
+            <span className="text-[17px] font-medium tracking-[-0.01em] text-[#141414]">
               {c.name}
             </span>
           </>

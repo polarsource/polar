@@ -2,12 +2,12 @@ import type { ReactNode } from 'react'
 
 /**
  * One small drawing per chapter, for the contents grid: the chapter's idea reduced to a few hairlines on a 120 square.
- * Snow for the subject, Mist for what stands behind it.
+ * Ink for the subject, grey for what stands behind it.
  */
 
-const INK = '#d8d8d8'
-const DIM = '#7b7b7b'
-const FAINT = '#4a4a4a'
+const INK = '#141414'
+const DIM = '#707070'
+const FAINT = '#b4b4b4'
 const DOTS = { strokeDasharray: '0.1 3', strokeLinecap: 'round' } as const
 
 const line = (x1: number, y1: number, x2: number, y2: number, stroke = DIM) => (
@@ -16,7 +16,7 @@ const line = (x1: number, y1: number, x2: number, y2: number, stroke = DIM) => (
 
 /**
  * The file, reviewed as a diff: each line an indent, a height and an end, and a gutter mark on the lines that
- * changed, a minus for the line taken out and a plus, in Snow, for the two put in.
+ * changed, a minus for the line taken out and a plus, in ink, for the two put in.
  */
 const CODE_LINES: [number, number, number, ('-' | '+')?][] = [
   [46, 40, 70],
@@ -48,7 +48,7 @@ const fold = (
       return <path key={i} d={`M22 ${y}C46 ${y} 50 60 70 60`} stroke={DIM} />
     })}
     {line(70, 60, 98, 60, INK)}
-    <circle cx={70} cy={60} r={3} stroke={INK} fill="#141414" />
+    <circle cx={70} cy={60} r={3} stroke={INK} fill="#ffffff" />
     <circle cx={98} cy={60} r={1.6} fill={INK} stroke="none" />
   </>
 )
@@ -110,10 +110,10 @@ const simulations = (
     {line(20, 76, 100, 76, INK)}
     <path d="M36 76C46 76 42 48 54 48H66C78 48 74 76 84 76" stroke={DIM} />
     {[36, 84].map((x) => (
-      <circle key={x} cx={x} cy={76} r={3} stroke={INK} fill="#141414" />
+      <circle key={x} cx={x} cy={76} r={3} stroke={INK} fill="#ffffff" />
     ))}
     {[54, 66].map((x) => (
-      <circle key={x} cx={x} cy={48} r={2.5} stroke={DIM} fill="#141414" />
+      <circle key={x} cx={x} cy={48} r={2.5} stroke={DIM} fill="#ffffff" />
     ))}
     <line x1={60} y1={52} x2={60} y2={72} stroke={FAINT} {...DOTS} />
   </>
@@ -157,7 +157,7 @@ const credits = (
   <>
     <line x1={20} y1={76} x2={100} y2={76} stroke={FAINT} {...DOTS} />
     <path d={DRAIN} stroke={INK} />
-    <rect x={65} y={27} width={6} height={6} stroke={INK} fill="#141414" />
+    <rect x={65} y={27} width={6} height={6} stroke={INK} fill="#ffffff" />
     {line(68, 18, 68, 24, DIM)}
     {line(65, 21, 71, 21, DIM)}
     {line(68, 62, 68, 76, FAINT)}
@@ -179,9 +179,9 @@ const gates = (
     {GATES.map(([y, on]) => (
       <g key={y}>
         {line(42, y, 56, y, INK)}
-        <circle cx={58} cy={y} r={2} stroke={INK} fill="#141414" />
+        <circle cx={58} cy={y} r={2} stroke={INK} fill="#ffffff" />
         {on ? line(60, y, 72, y, INK) : line(60, y, 71, y - 9, DIM)}
-        <circle cx={74} cy={y} r={2} stroke={on ? INK : DIM} fill="#141414" />
+        <circle cx={74} cy={y} r={2} stroke={on ? INK : DIM} fill="#ffffff" />
         {line(76, y, 88, y, on ? INK : FAINT)}
         <rect
           x={88}

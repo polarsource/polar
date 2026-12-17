@@ -110,7 +110,7 @@ export const AgentsFigure = ({ turns = TURNS }: { turns?: Turn[] }) => {
             </Text>
           }
         >
-          <pre className="m-0 font-mono text-[13px] leading-6 whitespace-pre-wrap text-white">
+          <pre className="m-0 font-mono text-[13px] leading-6 whitespace-pre-wrap text-black dark:text-white">
             claude mcp add --transport http polar
             https://mcp.polar.sh/mcp/polar-mcp
           </pre>
@@ -145,38 +145,40 @@ export const AgentsFigure = ({ turns = TURNS }: { turns?: Turn[] }) => {
           </Box>
         </Sheet>
         <div className="dark:bg-polar-900 flex min-h-[26rem] w-full flex-col rounded-xl bg-white p-6 font-mono text-[13px] leading-6">
-          <div className="text-polar-500 mb-4">~/acme</div>
+          <div className="dark:text-polar-500 mb-4 text-gray-500">~/acme</div>
           {done.map((t) => (
             <div key={t.prompt} className="mb-5 flex flex-col gap-1">
-              <div className="text-white">
-                <span className="text-polar-500">{'> '}</span>
+              <div className="text-black dark:text-white">
+                <span className="dark:text-polar-500 text-gray-500">
+                  {'> '}
+                </span>
                 {t.prompt}
               </div>
-              <div className="text-polar-300 whitespace-pre-wrap">
+              <div className="dark:text-polar-300 whitespace-pre-wrap text-gray-600">
                 {t.answer}
               </div>
             </div>
           ))}
           <div className="flex flex-col gap-1">
-            <div className="text-white">
-              <span className="text-polar-500">{'> '}</span>
+            <div className="text-black dark:text-white">
+              <span className="dark:text-polar-500 text-gray-500">{'> '}</span>
               {current.prompt.slice(0, typed)}
               {beat === 'typing' ? (
-                <span className="ml-px inline-block h-[1em] w-[0.55em] translate-y-[0.15em] animate-pulse bg-white/80" />
+                <span className="ml-px inline-block h-[1em] w-[0.55em] translate-y-[0.15em] animate-pulse bg-black/80 dark:bg-white/80" />
               ) : null}
             </div>
             {beat === 'calling' || beat === 'settling' ? (
               <div
                 className={`transition-opacity duration-300 ${beat === 'settling' ? 'opacity-0' : 'opacity-100'}`}
               >
-                <div className="text-polar-500 flex [animation:appear_300ms_ease-out_both] items-center gap-2">
+                <div className="dark:text-polar-500 flex [animation:appear_300ms_ease-out_both] items-center gap-2 text-gray-500">
                   <LoaderCircle size={12} className="shrink-0 animate-spin" />
                   <Shimmer active>{current.tool}</Shimmer>
                 </div>
               </div>
             ) : null}
             {beat === 'answered' ? (
-              <div className="text-polar-300 [animation:appear_360ms_ease-out_both] whitespace-pre-wrap">
+              <div className="dark:text-polar-300 [animation:appear_360ms_ease-out_both] whitespace-pre-wrap text-gray-600">
                 {current.answer}
               </div>
             ) : null}

@@ -12,7 +12,6 @@ export interface NavMenuSection {
 export interface NavMenu {
   id: string
   title: string
-  isActive?: (pathname: string) => boolean
   featured: NavMenuSection
   sections: NavMenuSection[]
 }
@@ -21,8 +20,6 @@ export const navMenus: NavMenu[] = [
   {
     id: 'features',
     title: 'Features',
-    isActive: (pathname) =>
-      pathname === '/' || pathname.startsWith('/features'),
     featured: {
       title: 'Explore Features',
       items: [
@@ -49,7 +46,6 @@ export const navMenus: NavMenu[] = [
   {
     id: 'docs',
     title: 'Docs',
-    isActive: (pathname) => pathname.startsWith('/integrate'),
     featured: {
       title: 'Explore Docs',
       items: [
@@ -119,4 +115,17 @@ export const navMenus: NavMenu[] = [
       },
     ],
   },
+]
+
+interface NavBarLink extends NavMenuLink {
+  /** Gives way on a tablet, where the footer still has it. */
+  wideOnly?: boolean
+}
+
+/** The links after the menus. */
+export const navLinks: NavBarLink[] = [
+  { label: 'Pricing', href: '/#pricing' },
+  { label: 'Security', href: '/docs/security', target: '_blank' },
+  { label: 'Blog', href: '/blog' },
+  { label: 'Company', href: '/company', wideOnly: true },
 ]

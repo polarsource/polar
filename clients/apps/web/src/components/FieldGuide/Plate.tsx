@@ -103,10 +103,10 @@ export function Plate({
     <figure data-plate={piece.id} className="m-0 flex w-full flex-col gap-10">
       {piece.sub ? (
         <header className="flex flex-col gap-2">
-          <h2 className="m-0 text-[28px] leading-[1.15] font-medium tracking-[-0.01em] text-[#d8d8d8]">
+          <h2 className="m-0 text-[28px] leading-[1.15] font-medium tracking-[-0.01em] text-[#141414]">
             {piece.title}
           </h2>
-          <p className="m-0 text-[18px] leading-[1.4] font-[450] text-[#7b7b7b]">
+          <p className="m-0 text-[18px] leading-[1.4] font-[450] text-[#707070]">
             {piece.sub}
           </p>
         </header>
@@ -123,13 +123,13 @@ export function Plate({
           <aside className="flex shrink-0 flex-col gap-7 lg:w-[340px]">
             {piece.notes.map(([head, paras]) => (
               <section key={head} className="flex flex-col gap-0.5">
-                <h3 className="m-0 text-[17px] leading-[1.4] font-medium text-[#d8d8d8]">
+                <h3 className="m-0 text-[17px] leading-[1.4] font-medium text-[#141414]">
                   {head}
                 </h3>
                 {paras.map((para) => (
                   <p
                     key={para}
-                    className="m-0 text-[17px] leading-[1.4] font-[450] text-[#7b7b7b]"
+                    className="m-0 text-[17px] leading-[1.4] font-[450] text-[#707070]"
                   >
                     {para}
                   </p>

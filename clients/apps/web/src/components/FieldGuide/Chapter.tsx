@@ -28,12 +28,12 @@ export function Chapter({ chapter }: { chapter: ChapterContent }) {
       {home ? <StreamVideo videoId={FIELD_GUIDE_VIDEO_ID} controls /> : null}
       {home ? null : (
         <div className="flex max-w-[600px] flex-col gap-5">
-          <h1 className="m-0 text-[35px] leading-[1.15] font-medium tracking-[-0.01em] text-[#d8d8d8]">
-            <span className="mr-4 text-[#7b7b7b]">{chapter.n}</span>
+          <h1 className="m-0 text-[35px] leading-[1.15] font-medium tracking-[-0.01em] text-[#141414]">
+            <span className="mr-4 text-[#707070]">{chapter.n}</span>
             {chapter.title}
           </h1>
           {chapter.intro ? (
-            <p className="m-0 text-[20px] leading-[1.35] font-[450] text-[#7b7b7b]">
+            <p className="m-0 text-[20px] leading-[1.35] font-[450] text-[#707070]">
               {chapter.intro}
             </p>
           ) : null}

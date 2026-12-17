@@ -30,7 +30,7 @@ const page = (
   text: Pick<Piece, 'sub' | 'notes'> = {},
 ): Piece => ({ id, title, kind: 'manual', note, w, h, cols, render, ...text })
 const sheet = (w: number, h: number, title: string, children: ReactNode) => (
-  <Sheet w={w} h={h} surface="night" unsigned title={title} pad={40}>
+  <Sheet w={w} h={h} surface="paper" unsigned title={title} pad={40}>
     {children}
   </Sheet>
 )

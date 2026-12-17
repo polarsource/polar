@@ -74,7 +74,9 @@ export const PolarLogotype = ({
           onContextMenu={handleTriggerClick}
         >
           {href ? (
-            <Link href={href}>{LogoComponent}</Link>
+            <Link href={href} aria-label="Polar">
+              {LogoComponent}
+            </Link>
           ) : (
             <div>{LogoComponent}</div>
           )}

@@ -133,15 +133,15 @@ export default function FieldGuideReader() {
   }, [current, goPage, goChapter])
 
   return (
-    <main className="flex h-dvh flex-col overflow-hidden bg-[#141414] font-sans text-[13px] text-[#d8d8d8]">
+    <main className="flex h-dvh flex-col overflow-hidden bg-[#ffffff] font-sans text-[13px] text-[#141414]">
       <style>{READER_CSS}</style>
       <header className="grid h-12 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-6 px-7">
-        <Link href="/" aria-label="Polar" className="flex text-white">
+        <Link href="/" aria-label="Polar" className="flex text-[#141414]">
           <LogoIcon size={24} />
         </Link>
         <span className="hidden gap-x-3 text-center text-[15px] md:flex">
           <span>Agent-first Billing</span>
-          <span className="text-[#7b7b7b]">A Field Guide</span>
+          <span className="text-[#707070]">A Field Guide</span>
         </span>
         <div className="flex justify-end">
           <RequestAccess />

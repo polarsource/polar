@@ -11,7 +11,7 @@ import type { Piece } from './index'
 
 /**
  * The cover: the mark as the film constructs it. The circle every tip lies on and the arc's circle in the quiet
- * tone, the axes as dotted guides with their angles, the mark's outline in Snow with a square anchor on every
+ * tone, the axes as dotted guides with their angles, the mark's outline in ink with a square anchor on every
  * corner. Drawn from the logo package.
  */
 

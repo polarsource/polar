@@ -88,7 +88,7 @@ export const NavLink = ({
         as="span"
         display="inline-flex"
         color={{
-          base: isActive ? 'text-primary' : 'text-secondary',
+          base: pill || isActive ? 'text-primary' : 'text-secondary',
           hover: 'text-primary',
         }}
         transitionProperty="colors"

@@ -5822,6 +5822,90 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/organization-invitations/{token}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get
+     * @description Get a pending invitation from its token.
+     */
+    get: operations['organization_invitations:get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/organization-invitations/accept': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Accept
+     * @description Accept an invitation and join its organization.
+     */
+    post: operations['organization_invitations:accept']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/organizations/{id}/invitations/': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List Pending
+     * @description List pending invitations of an organization.
+     *
+     *     **Scopes**: `organizations:read` `organizations:write`
+     */
+    get: operations['organization_invitations:list_pending']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/organizations/{id}/invitations/{invitation_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /**
+     * Revoke
+     * @description Revoke a pending invitation.
+     *
+     *     **Scopes**: `organizations:write`
+     */
+    delete: operations['organization_invitations:revoke']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/wallets/': {
     parameters: {
       query?: never
@@ -28176,6 +28260,17 @@ export interface components {
       /** Detail */
       detail: string
     }
+    /** InvitationNotFound */
+    InvitationNotFound: {
+      /**
+       * Error
+       * @example InvitationNotFound
+       * @constant
+       */
+      error: 'InvitationNotFound'
+      /** Detail */
+      detail: string
+    }
     /**
      * KrCardPayment
      * @description Schema of a payment with a South Korean card payment method.
@@ -29157,6 +29252,12 @@ export interface components {
     ListResource_OrganizationDomain_: {
       /** Items */
       items: components['schemas']['OrganizationDomain'][]
+      pagination: components['schemas']['Pagination']
+    }
+    /** ListResource[OrganizationInvitation] */
+    ListResource_OrganizationInvitation_: {
+      /** Items */
+      items: components['schemas']['OrganizationInvitation'][]
       pagination: components['schemas']['Pagination']
     }
     /** ListResource[OrganizationMember] */
@@ -34853,6 +34954,66 @@ export interface components {
        * @enum {string}
        */
       type: 'individual'
+    }
+    /** OrganizationInvitation */
+    OrganizationInvitation: {
+      /**
+       * Created At
+       * Format: date-time
+       * @description Creation timestamp of the object.
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      created_at: string
+      /**
+       * Modified At
+       * @description Last modification timestamp of the object.
+       */
+      modified_at: string | null
+      /**
+       * Id
+       * Format: uuid4
+       * @description The ID of the object.
+       */
+      id: string
+      /** Email */
+      email: string
+      role: components['schemas']['OrganizationRole']
+      /** Inviter Email */
+      inviter_email: string
+      /**
+       * Expires At
+       * Format: date-time
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      expires_at: string
+    }
+    /** OrganizationInvitationAccept */
+    OrganizationInvitationAccept: {
+      /** Token */
+      token: string
+    }
+    /** OrganizationInvitationPreview */
+    OrganizationInvitationPreview: {
+      /**
+       * Organization Id
+       * Format: uuid
+       */
+      organization_id: string
+      /** Organization Name */
+      organization_name: string
+      /** Organization Slug */
+      organization_slug: string
+      /** Email */
+      email: string
+      role: components['schemas']['OrganizationRole']
+      /** Inviter Email */
+      inviter_email: string
+      /**
+       * Expires At
+       * Format: date-time
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      expires_at: string
     }
     /**
      * OrganizationKYC
@@ -66634,6 +66795,158 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'organization_invitations:get': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        token: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OrganizationInvitationPreview']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['InvitationNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'organization_invitations:accept': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['OrganizationInvitationAccept']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OrganizationInvitationPreview']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['InvitationNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'organization_invitations:list_pending': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ListResource_OrganizationInvitation_']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'organization_invitations:revoke': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        invitation_id: string
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['InvitationNotFound']
         }
       }
       /** @description Validation Error */

@@ -1,7 +1,7 @@
 """Add chargeback_stop_alert_decisions
 
 Revision ID: be466a56ca24
-Revises: 7f6a98efb3e1
+Revises: 30ad1f89d311
 Create Date: 2026-12-16 15:34:18.933434
 
 """
@@ -13,7 +13,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision = "be466a56ca24"
-down_revision = "7f6a98efb3e1"
+down_revision = "30ad1f89d311"
 branch_labels: tuple[str] | None = None
 depends_on: tuple[str] | None = None
 

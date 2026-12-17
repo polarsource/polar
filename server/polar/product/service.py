@@ -426,8 +426,8 @@ class ProductService:
                 is not None
             )
             if in_draft and not taken:
-                taken = await catalog_service.draft_lists_product(
-                    session, organization, create_schema.external_id
+                taken = await catalog_service.draft_lists(
+                    session, organization, Product, create_schema.external_id
                 )
             if taken:
                 raise PolarRequestValidationError(

@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy.orm import selectinload, undefer
+from sqlalchemy.orm import joinedload, selectinload, undefer
 
 from polar.auth.models import Agent, AuthSubject, User
 from polar.auth.permission import OrganizationPermission
@@ -41,7 +41,7 @@ from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.product.repository import ProductRepository
 
-from .copy import copy_product
+from .copy import copy_benefit, copy_product
 from .repository import (
     CatalogBenefitRepository,
     CatalogCustomFieldRepository,
@@ -340,9 +340,9 @@ class CatalogUniqueAggregationUnsupported(PolarError):
 
 
 class CatalogExternalIDRequired(PolarError):
-    def __init__(self) -> None:
+    def __init__(self, kind: str) -> None:
         super().__init__(
-            "This organization versions its catalog, and this product has no "
+            f"This organization versions its catalog, and this {kind} has no "
             "external ID, so it can't be changed.",
             409,
         )
@@ -358,9 +358,9 @@ class CatalogArchiveNotSupported(PolarError):
 
 
 class CatalogVersionNotEditable(PolarError):
-    def __init__(self) -> None:
+    def __init__(self, kind: str) -> None:
         super().__init__(
-            "This is an earlier version of the product. Change its current "
+            f"This is an earlier version of the {kind}. Change its current "
             "version instead.",
             409,
         )
@@ -1156,16 +1156,48 @@ class CatalogService:
         await session.flush()
         return copy, {price_id: price.id for price_id, price in prices.items()}
 
-    async def draft_lists_product(
-        self, session: AsyncReadSession, organization: Organization, external_id: str
+    async def draft_benefit_version(
+        self, session: AsyncSession, organization: Organization, benefit: Benefit
+    ) -> Benefit:
+        """The version an API change to `benefit` is applied to, before
+        `add_benefit_to_draft`: the draft's version of its key, or else a new
+        copy."""
+        draft, key = await self._draft_key(session, organization, benefit)
+        if draft is not None:
+            if benefit.catalog_id == draft.id:
+                return benefit
+            existing = await CatalogBenefitRepository.from_session(
+                session
+            ).get_benefits_by_external_ids(
+                draft.id, [key], options=(joinedload(Benefit.organization),)
+            )
+            if existing and existing[0].catalog_id == draft.id:
+                return existing[0]
+        copy = copy_benefit(benefit)
+        session.add(copy)
+        await session.flush()
+        return copy
+
+    async def draft_lists(
+        self,
+        session: AsyncReadSession,
+        organization: Organization,
+        model: type[Product | Benefit],
+        external_id: str,
     ) -> bool:
         draft = await CatalogRepository.from_session(session).get_draft(organization.id)
         if draft is None:
             return False
-        products = await CatalogProductRepository.from_session(
-            session
-        ).get_products_by_external_ids(draft.id, [external_id], options=())
-        return len(products) > 0
+        members = (
+            await CatalogProductRepository.from_session(
+                session
+            ).get_products_by_external_ids(draft.id, [external_id], options=())
+            if model is Product
+            else await CatalogBenefitRepository.from_session(
+                session
+            ).get_benefits_by_external_ids(draft.id, [external_id], options=())
+        )
+        return len(members) > 0
 
     async def add_to_draft(
         self, session: AsyncSession, organization: Organization, product: Product
@@ -1182,31 +1214,58 @@ class CatalogService:
         )
         return created
 
+    async def add_benefit_to_draft(
+        self, session: AsyncSession, organization: Organization, benefit: Benefit
+    ) -> builtins.list[Product]:
+        """Make the organization's draft list this benefit for its key. Returns
+        the products that got a new draft version to grant it."""
+        assert benefit.external_id is not None
+        return await self._update_draft(
+            session,
+            organization,
+            CatalogMembers(benefits={benefit.external_id: benefit}),
+            CatalogRemovals(),
+        )
+
     async def remove_from_draft(
-        self, session: AsyncSession, organization: Organization, product: Product
-    ) -> None:
-        """Take this product's key out of the catalog the organization's draft
-        publishes, like removing it from the config."""
-        _, key = await self._draft_key(session, organization, product)
-        await self._update_draft(
-            session, organization, CatalogMembers(), CatalogRemovals(products=[key])
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        member: Product | Benefit,
+    ) -> builtins.list[Product]:
+        """Take this product's or benefit's key out of the catalog the
+        organization's draft publishes, like removing it from the config.
+        Returns the products that got a new draft version to stop granting a
+        removed benefit."""
+        _, key = await self._draft_key(session, organization, member)
+        return await self._update_draft(
+            session,
+            organization,
+            CatalogMembers(),
+            CatalogRemovals(products=[key])
+            if isinstance(member, Product)
+            else CatalogRemovals(benefits=[key]),
         )
 
     async def _draft_key(
-        self, session: AsyncSession, organization: Organization, product: Product
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        member: Product | Benefit,
     ) -> tuple[Catalog | None, str]:
         """Under the catalog lock, the organization's draft and the key an API
-        change to `product` goes to: the live version or the draft's own."""
+        change to `member` goes to: the live version or the draft's own."""
         repository = CatalogRepository.from_session(session)
         await repository.lock(organization.id)
-        # A publish before the lock may have made the product current.
-        await session.refresh(product, {"is_current", "catalog_id"})
+        # A publish before the lock may have made the member current.
+        await session.refresh(member, {"is_current", "catalog_id"})
         draft = await repository.get_draft(organization.id)
-        if product.external_id is None:
-            raise CatalogExternalIDRequired()
-        if not product.is_current and (draft is None or product.catalog_id != draft.id):
-            raise CatalogVersionNotEditable()
-        return draft, product.external_id
+        kind = "product" if isinstance(member, Product) else "benefit"
+        if member.external_id is None:
+            raise CatalogExternalIDRequired(kind)
+        if not member.is_current and (draft is None or member.catalog_id != draft.id):
+            raise CatalogVersionNotEditable(kind)
+        return draft, member.external_id
 
     async def _update_draft(
         self,
@@ -1214,9 +1273,11 @@ class CatalogService:
         organization: Organization,
         new: CatalogMembers,
         removed: CatalogRemovals,
-    ) -> None:
+    ) -> builtins.list[Product]:
         """Add these new versions and removals to the organization's draft, on top
-        of what it already changes. A draft left without changes is discarded."""
+        of what it already changes. A draft left without changes is discarded.
+        Returns the products that got a new draft version to grant the draft's
+        benefits."""
         live = await self.get_or_create_live(session, organization)
         draft = await CatalogRepository.from_session(session).get_draft(organization.id)
         live_members = await self.get_members(session, organization, live)
@@ -1242,6 +1303,9 @@ class CatalogService:
                 current.custom_fields, new.custom_fields, removed.custom_fields
             ),
         )
+        copies = await self._repoint_benefits(
+            session, organization, live_members, members
+        )
         removals = CatalogRemovals(
             products=live_members.products.keys() - members.products.keys(),
             benefits=live_members.benefits.keys() - members.benefits.keys(),
@@ -1253,7 +1317,7 @@ class CatalogService:
         if entries == _entries(live_members) and not settings:
             if draft is not None:
                 await self.discard_draft(session, draft)
-            return
+            return copies
         _, version_hash = await self.get_next_version_hash(
             session, organization, live, entries, removals, settings
         )
@@ -1261,6 +1325,68 @@ class CatalogService:
         await self.save_draft(
             session, organization, live, members, version_hash, removals, settings
         )
+        return copies
+
+    async def _repoint_benefits(
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        live: CatalogMembers,
+        members: CatalogMembers,
+    ) -> builtins.list[Product]:
+        """Make the draft's products grant the draft's benefits, like config
+        does: a live product granting a benefit the draft changes or removes
+        gets a draft version, added to `members`. Returns those versions."""
+        replaced = {
+            live.benefits[key].id: benefit
+            for key, benefit in members.benefits.items()
+            if key in live.benefits and live.benefits[key].id != benefit.id
+        }
+        removed = {
+            benefit.id
+            for key, benefit in live.benefits.items()
+            if key not in members.benefits
+        }
+        if not replaced and not removed:
+            return []
+
+        repository = ProductRepository.from_session(session)
+        drafted = {
+            product.id
+            for key, product in members.products.items()
+            if key not in live.products or live.products[key].id != product.id
+        }
+        granting = {
+            product.id
+            for product in await repository.get_current_by_benefits(
+                organization.id, [*replaced, *removed]
+            )
+        }
+        copies: builtins.list[Product] = []
+        for product in await repository.get_all(
+            repository.get_base_statement()
+            .where(Product.id.in_(drafted | granting))
+            .options(undefer(Product.is_deletable), *repository.get_eager_options())
+        ):
+            if product.id not in drafted:
+                key = product.external_id
+                # The draft has its own version of the key, or removes it.
+                if key is None or members.products.get(key) is not product:
+                    continue
+                product, _ = copy_product(product)
+                session.add(product)
+                members.products[key] = product
+                copies.append(product)
+            product.product_benefits = [
+                product_benefit
+                for product_benefit in product.product_benefits
+                if product_benefit.benefit.id not in removed
+            ]
+            for product_benefit in product.product_benefits:
+                if product_benefit.benefit.id in replaced:
+                    product_benefit.benefit = replaced[product_benefit.benefit.id]
+        await session.flush()
+        return copies
 
     def copy_product_settings(self, product: Product, new_product: Product) -> None:
         """Copy what config doesn't describe onto a product's new version."""

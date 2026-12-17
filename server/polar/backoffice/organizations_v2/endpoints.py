@@ -1173,6 +1173,7 @@ async def get_organization_detail(
         notes=await BackofficeNoteRepository.from_session(session).list_by_organization(
             organization_id
         ),
+        viewer_id=user_session.user_id,
     )
 
     parsed_agent_report = None
@@ -4386,6 +4387,70 @@ async def add_note(
                     variant="primary",
                 ):
                     text("Add Note")
+
+    return None
+
+
+@router.api_route(
+    "/{organization_id}/notes/{note_id}/edit",
+    name="organizations:edit_note",
+    methods=["GET", "POST"],
+    response_model=None,
+)
+async def edit_note(
+    request: Request,
+    organization_id: UUID4,
+    note_id: UUID4,
+    session: AsyncSession = Depends(get_db_session),
+    user_session: BackofficeUserSession = Depends(get_admin),
+) -> HXRedirectResponse | None:
+    note_repository = BackofficeNoteRepository.from_session(session)
+    note = await note_repository.get_organization_note_by_author(
+        note_id, organization_id, user_session.user_id
+    )
+    if note is None:
+        raise HTTPException(status_code=404, detail="Note not found")
+
+    validation_error = None
+
+    if request.method == "POST":
+        try:
+            data = await request.form()
+            form = AddOrganizationInternalNoteForm.model_validate_form(data)
+            if form.note != note.body:
+                await note_repository.update(note, update_dict={"body": form.note})
+            return HXRedirectResponse(
+                request,
+                str(
+                    request.url_for(
+                        "organizations:detail", organization_id=organization_id
+                    )
+                ),
+                303,
+            )
+        except ValidationError as e:
+            validation_error = e
+
+    with modal("Edit Internal Note", open=True):
+        with AddOrganizationInternalNoteForm.render(
+            data={"note": note.body},
+            validation_error=validation_error,
+            hx_post=str(
+                request.url_for(
+                    "organizations:edit_note",
+                    organization_id=organization_id,
+                    note_id=note_id,
+                )
+            ),
+            hx_target="#modal",
+            classes="space-y-4",
+        ):
+            with tag.div(classes="modal-action pt-6 border-t border-base-200"):
+                with tag.form(method="dialog"):
+                    with button(ghost=True):
+                        text("Cancel")
+                with button(type="submit", variant="primary"):
+                    text("Save Note")
 
     return None
 

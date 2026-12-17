@@ -219,6 +219,8 @@ const describeCheckout = (
         Object.entries(fields).filter(([, mode]) => mode !== 'disabled'),
       ),
       missing_required_fields: missing,
+      // Read imperatively when a tool asks for a snapshot, never during render.
+      // oxlint-disable-next-line polar/no-form-state-read
       errors: flattenFormErrors(form.formState.errors),
       payment: checkout.is_payment_form_required
         ? {

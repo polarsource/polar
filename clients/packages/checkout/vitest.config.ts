@@ -33,7 +33,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/**/*.{ts,tsx}'],
-      exclude: ['src/**/*.test.{ts,tsx}', 'src/test-utils/**'],
+      exclude: ['src/**/*.test.{ts,tsx}'],
       reporter: ['text-summary'],
       thresholds: {
         lines: 80,

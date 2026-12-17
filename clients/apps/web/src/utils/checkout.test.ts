@@ -1,4 +1,4 @@
-import type { ProductCheckoutPublic } from '@polar-sh/checkout/guards'
+import type { ProductCheckoutPublic } from '@/checkout/guards'
 import type { schemas } from '@polar-sh/client'
 import { describe, expect, it } from 'vitest'
 import { isOrderSummaryCollapsible } from './checkout'

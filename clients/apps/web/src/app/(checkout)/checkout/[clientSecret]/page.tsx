@@ -1,10 +1,7 @@
 import { getPublicServerURL, getServerURL } from '@/utils/api'
 import { getSSRHeaders } from '@/utils/client'
 import { resolveLocale } from '@/utils/i18n'
-import {
-  CheckoutFormProvider,
-  CheckoutProvider,
-} from '@polar-sh/checkout/providers'
+import { CheckoutFormProvider, CheckoutProvider } from '@/checkout/providers'
 import {
   ClientResponseError,
   NotFoundResponseError,

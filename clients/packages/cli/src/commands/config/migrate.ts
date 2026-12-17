@@ -150,6 +150,7 @@ const approve = (
   review: MigrationReview,
   json: boolean,
   confirmed: boolean,
+  say: Say['say'],
 ) =>
   Effect.gen(function* () {
     if (confirmed) return
@@ -159,6 +160,7 @@ const approve = (
         hint: 'Pass --confirm to migrate without asking.',
       })
     }
+    yield* say([ui.blank])
     const accepted = yield* Prompt.run(
       Prompt.Confirm({
         message: `Queue the migration to ${versionName(review)}?`,
@@ -234,7 +236,7 @@ export const migrate = Command.make('migrate', {
         if (empty(review)) {
           return { organization, ...review, migration: null }
         }
-        yield* approve(organization, review, json, confirmed)
+        yield* approve(organization, review, json, confirmed, say)
         const migration = yield* billing.migrate(organization, customers)
         return { organization, ...review, migration }
       }),

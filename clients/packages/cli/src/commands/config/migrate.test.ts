@@ -258,10 +258,11 @@ describe('polar config migrate', () => {
   })
 
   test('changes nothing when declined', async () => {
-    const { migrated, message } = await run(full, [], {
+    const { output, migrated, message } = await run(full, [], {
       interactive: true,
       input: [...keys.type('n'), keys.enter],
     })
+    expect(output).toMatch(/if their price changes\.\n$/)
     expect(migrated).toEqual([])
     expect(message).toBe('Migration cancelled, nothing changed')
   })

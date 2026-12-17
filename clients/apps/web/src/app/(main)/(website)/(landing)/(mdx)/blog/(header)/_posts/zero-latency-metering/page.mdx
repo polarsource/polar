@@ -8,7 +8,6 @@ created_at: 2026-12-16
 import { BurstGraph } from '@/components/Blog/BurstGraph'
 import { LatencyChart } from '@/components/Blog/LatencyChart'
 import { MeteringDiagram } from '@/components/Blog/MeteringDiagram'
-import { SharedMeter } from '@/components/Blog/SharedMeter'
 
 <BlogHero
   title="Zero-latency metering for AI products"
@@ -20,11 +19,9 @@ import { SharedMeter } from '@/components/Blog/SharedMeter'
 
 <InnerWrapper>
 
-> Zero-latency metering lets your app check a customer's usage, credits, and balance without a network round trip to Polar.
+> Zero-latency metering lets your app check a customer's usage, credits, and balance without a network round trip to its billing provider.
 
-You keep a copy of each customer's meters in your own application’s server, while Polar stays the source of truth and corrects the copy every 30 seconds.
-
-Paired with [Pricing as Code](https://polar.sh/docs/features/pricing-as-code/overview), one definition file in your repository decides what your app enforces on each request and what your customer is invoiced - updated the same way you update your codebase, via a Pull Request.
+You keep a copy of each customer's meter balances in your own application’s server, while Polar stays the source of truth and corrects the copy continuously.
 
 **Zero-latency metering is built for AI products and agent platforms that check usage before every model call or agent step, and for any usage-based product where a billing check sits in the request path.**
 
@@ -32,13 +29,13 @@ Paired with [Pricing as Code](https://polar.sh/docs/features/pricing-as-code/ove
 
 **Billing now sits in the hot path.**
 
-A chat app checks credits before every message. Agents check its budget before every step. Every check going over the network to any billing API adds a round trip, which slows down your product.
+A chat app checks credits before every message. Agents check their budget before every step. Every check going over the network to any billing API adds a round trip, which slows down your product.
 
-Before Polar rebuilt its metering in October 2026, a new event could take minutes to show up in a customer's balance on Polar. This is how most billing providers work today.
+In most billing providers today, events could take minutes to show up in a customer's balance.
 
-Our team went to San Francisco late last summer and realized most AI teams build their own counter, usually in Redis, and keep it roughly in sync with billing.
+Late last summer, we went to San Francisco to support engineering teams implementing billing. That’s when we realized most AI teams build their own counter, usually in Redis, and keep it roughly in sync with billing.
 
-So Polar built that counter now directly into the SDK so it reconciles against Polar automatically without you having to maintain another service.
+So we decided to build that counter now directly into the SDK so it reconciles against Polar automatically without you having to maintain another service.
 
 ### How zero-latency metering works
 
@@ -47,7 +44,6 @@ So Polar built that counter now directly into the SDK so it reconciles against P
 Polar runs inside your app, and your Redis holds the state, so no new service needs to be deployed.
 
 ```ts
-import { createPolar } from '@polar-sh/sdk/2026-10'
 import { RedisEventQueue } from '@polar-sh/sdk/metering/queue/redis'
 import { outpost } from '@polar-sh/sdk/outpost'
 
@@ -61,9 +57,9 @@ const polar = createPolar({
 
 Each billing event goes through three steps:
 
-1. **Track.** `track()` adds the event to the customer's five-minute bucket in Redis, marks it pending, and queues it for delivery to Polar in batches of up to 1,000.
-2. **Check.** `meter()` reads the balance in a single Redis command. It adds Polar's settled totals, the events Polar hasn't confirmed yet, and the newest local events.
-3. **Correct.** Every 30 seconds, Polar sends updated totals and confirms which pending events it has counted. Polar reads both in one database transaction, so the local copy never drops an event or counts it twice.
+1. **Track.** `track()` the item you’re billing for.
+2. **Check.** `meter()` checks the up-to-date accounting for this new event.
+3. **Correct.** Every 30 seconds, we make sure Polar is the source of truth by protecting it against any event drifts, drops, or double counts.
 
 ### Who needs real-time usage billing?
 
@@ -81,44 +77,9 @@ Real-time usage billing is critical for products selling customers AI results. H
 | Your billing provider is down     | Access checks stall, and their incident becomes yours                                    | Checks keep answering from your Redis; events sync when Polar is back                                                            |
 | Growth wants to test a new tier   | Every change touches counters your engineering team built and maintains                  | Meters are defined once in a Pricing as Code file and run in your app automatically so you can see how expensive each feature is |
 
-### One meter definition for enforcement and invoicing
-
-With [Pricing as Code](https://polar.sh/docs/features/pricing-as-code/overview), your events, meters and products live in one file in your repository. A pricing change is reviewed in a pull request, checked in CI, and published as a new version.
-
-```ts
-import { defineConfig, usd } from '@polar-sh/config'
-import { z } from 'zod'
-
-export default defineConfig({
-  events: ({ event }) => ({
-    completion: event(z.object({ feature: z.string() }))
-      .withTokens()
-      .withCosts(),
-  }),
-  meters: ({ meter, events }) => ({
-    tokens: meter('Tokens').on(events.completion).sum('_llm.total_tokens'),
-  }),
-  products: ({ product, seats }) => ({
-    pro: product('Pro')
-      .prices(seats().flat().amount(usd(20)))
-      .recurring('monthly'),
-  }),
-})
-```
-
-The `tokens` meter is a filter plus an aggregation. Polar compiles it into a reducer, runs it on its servers, and sends the same reducer to Polar’s zero-latency metering service in your Redis.
-
-<SharedMeter />
-
-- **Existing customers keep their version.** When you publish, new checkouts sell the new version and existing customers keep the price and benefits they bought. Outpost knows which version of each meter a customer is billed on and checks that one.
-- **Data integrity.** Once a meter's reducer has usage, its definition is locked. A change becomes a new version, so the numbers in your app and on the invoice can't diverge.
-- **Mistakes fail before they cost money.** The config is fully typed, so a type error can never reach an invoice.
-
-A pricing change is a diff. It is reviewed, published as a version, and enforced inside your app within one pull interval, with no counter code of your own to update.
-
 ### What does zero latency metering mean?
 
-When tested on Vercel instances, latency at 10,000 events per second looks like 1,000 customers, with a steady load for 6.5 minutes, 3.9 million events. **Balance reads took 1.7 ms at p50, 14 ms at p95 and 25 ms at p99.**
+During benchmarking, we were able to serve balance reads within 1.7 ms, with **p95 at 14ms and p99 at 25ms, for a steady load of 10,000 events per second.**
 
 <LatencyChart />
 
@@ -126,38 +87,30 @@ Of course, your numbers depend on where your Redis runs. Every line is open sour
 
 #### What happens when something fails
 
-Your product stays reliable because local meters never exceed Polar’s totals, so any discrepancy halts access instead of enabling unbilled requests.
+Your product stays reliable because local meters never exceed Polar’s, so any discrepancy halts access instead of enabling unbilled requests.
 
-| Situation                              | What happens                                                                       |
-| -------------------------------------- | ---------------------------------------------------------------------------------- |
-| Polar is slow or down                  | Balance checks keep working in your Redis. Events reach Polar once it's back.      |
-| Your Redis is down                     | Reads fall back to Polar's API. You never lose tracking.                           |
-| Polar rejects events                   | They're removed from local totals at once and never billed.                        |
-| A duplicate or retried event           | It counts once.                                                                    |
-| A serverless instance freezes mid-work | Another instance takes over its lock or its batch within about a minute.           |
-| A customer's first read                | One slower read while Outpost fetches the customer's totals. `warmup()` avoids it. |
-
-### What Polar doesn't do yet
-
-- **Redis is required:** one primary, Redis 6.2 or later, with AOF persistence and `maxmemory-policy noeviction`. Redis Cluster isn't supported yet. No need to deploy a new instance if you already have one in your production environment.
-- **Credits arrive at the next pull,** within about 30 seconds of a top-up on Polar.
-- **Throughput:** one merchant's state lives on one Redis core. In our test that limit was around 12,000 events per second.
-- **Business Guardrails,** rules like "switch to a cheaper model when credits drop below 20%", run on the same local state but aren't shipped yet.
+| Situation                              | What happens                                                                  |
+| -------------------------------------- | ----------------------------------------------------------------------------- |
+| Polar is slow or down                  | Balance checks keep working in your Redis. Events reach Polar once it's back. |
+| Your Redis is down                     | Reads fall back to Polar's API. You never lose tracking.                      |
+| Polar rejects events                   | They're removed from local totals at once and never billed.                   |
+| A duplicate or retried event           | It counts once.                                                               |
+| A serverless instance freezes mid-work | Another instance takes over its lock or its batch within about a minute.      |
 
 ### How to get started
 
-**Requirements:** a Redis, a Polar organization access token with the `events:write` scope, meters defined in Polar, and Outpost enabled on the organization (ask support).
+**Requirements:** a Redis, a Polar organization access token with the `events:write,  customer_meters:read and benefits:read` scopes, meters defined in Polar.
 
 TypeScript example (`ioredis` installed):
 
 ```ts
-import { createPolar } from '@polar-sh/sdk/2026-10'
+import { createPolar } from '@polar-sh/sdk/2027-01'
 import { RedisEventQueue } from '@polar-sh/sdk/metering/queue/redis'
 import { outpost } from '@polar-sh/sdk/outpost'
 
-const redis = process.env.REDIS_URL
+const redis = process.env.REDIS_URL!
 const polar = createPolar({
-  accessToken: process.env.POLAR_ACCESS_TOKEN,
+  accessToken: process.env.POLAR_ACCESS_TOKEN!,
   eventQueue: new RedisEventQueue(redis, { stream: 'my-app:metering' }),
   outpost: outpost({ redis }),
 })
@@ -177,7 +130,7 @@ Python example (`polar-sdk[outpost]`):
 import os
 
 from polar.metering.queue.redis import RedisEventQueue
-from polar.v2026_10 import PolarAsync
+from polar.v2027_01 import PolarAsync
 
 redis_url = os.environ["REDIS_URL"]
 async with PolarAsync(
@@ -200,7 +153,7 @@ No. It means zero round trips to Polar. Reads cost one call to your own Redis.
 
 #### Do we have to run a new service?
 
-No. Outpost is part of the SDK. You provide the SDK your Redis URL, which most teams already run.
+Zero latency metering is already part of the SDK. You just enable it by providing the Polar SDK your Redis URL. If you already have a Redis running, you don’t need to deploy any new service. If you don’t have one running already, setting one up is a requirement.
 
 #### What if Polar goes down?
 
@@ -208,7 +161,7 @@ Balance checks keep working from your Redis, events queue there, and they're del
 
 #### Can the local number be wrong?
 
-New credits reach it within about 30 seconds, and a late replay can count twice locally only for a few minutes if that. The local balance is never higher than Polar's, so it errs toward blocking usage, and Polar bills every event once.
+New credits reach it within about 30 seconds or less. The local balance is never higher than Polar's, so it errs toward blocking usage, and Polar bills every event once.
 
 #### How is this different from keeping our own counter?
 
@@ -218,18 +171,14 @@ Your counter is computed by different code than your invoice, so it drifts. Outp
 
 The meters in your `polar.config.ts` are the reducers Outpost runs. External IDs stay stable across versions, and each customer is checked against the version they're billed on.
 
-#### Is it generally available?
-
-Outpost is enabled per organization on Polar's new billing engine. [Contact us](https://polar.sh) to turn it on.
-
 #### How did Polar build it?
 
-In about eight weeks, starting October 7, 2026, with every line open source.
+In about eight weeks, starting October 7, 2026, with every line open source. Read the engineering story here _\<link to HackerNews blog\>_.
 
 </div>
 
 ### Get Started
 
-Define your meters with [Pricing as Code](https://polar.sh/docs/features/pricing-as-code/overview) in your sandbox today, then [talk to us](https://polar.sh) to turn on Outpost for your organization.
+Review our Get Started guide and enable zero-latency metering today!
 
 </InnerWrapper>

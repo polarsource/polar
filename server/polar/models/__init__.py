@@ -7,6 +7,7 @@ from .authentication_session import AuthenticationSession
 from .backoffice_authentication_session import BackofficeAuthenticationSession
 from .backoffice_note import BackofficeNote
 from .backoffice_user import BackofficeUser
+from .backoffice_user_item import BackofficeUserItem
 from .backoffice_user_session import BackofficeUserSession
 from .backup_codes_enrollment import BackupCodesEnrollment
 from .benefit import Benefit
@@ -20,6 +21,7 @@ from .catalog_custom_field import CatalogCustomField
 from .catalog_meter import CatalogMeter
 from .catalog_migration import CatalogMigration
 from .catalog_product import CatalogProduct
+from .chargeback_stop_alert_decision import ChargebackStopAlertDecision
 from .checkout import Checkout
 from .checkout_link import CheckoutLink
 from .checkout_link_product import CheckoutLinkProduct
@@ -163,6 +165,7 @@ __all__ = [
     "BackofficeAuthenticationSession",
     "BackofficeNote",
     "BackofficeUser",
+    "BackofficeUserItem",
     "BackofficeUserSession",
     "BackupCodesEnrollment",
     "Benefit",
@@ -176,6 +179,7 @@ __all__ = [
     "CatalogMeter",
     "CatalogMigration",
     "CatalogProduct",
+    "ChargebackStopAlertDecision",
     "Checkout",
     "CheckoutLink",
     "CheckoutLinkProduct",

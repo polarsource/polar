@@ -168,6 +168,7 @@ class LemonSqueezyAdapter:
         self._license_keys: dict[str, CanonicalLicenseKey | None] | None = None
         self._retrieved_orders: dict[str, dict[str, Any] | None] = {}
         self._variant_exists: dict[str, bool] = {}
+        self._latest_renewals: dict[str, dict[str, Any] | None] = {}
 
     async def _request(
         self, method: str, path: str, params: dict[str, Any] | None = None
@@ -323,7 +324,9 @@ class LemonSqueezyAdapter:
         await self._load_all_prices()
         variants, has_more = await self._store_variants(cursor.page)
         currency = await self._currency()
-        order_currencies = await self._order_currencies_by_price(currency)
+        order_currencies = await self._order_currencies_by_price(
+            currency, {variant["id"] for variant, _ in variants}
+        )
         records: list[CanonicalRecord] = []
         for variant, product in variants:
             record = self._map_variant(variant, product, currency, order_currencies)
@@ -382,11 +385,14 @@ class LemonSqueezyAdapter:
             page += 1
 
     async def _order_currencies_by_price(
-        self, store_currency: str
+        self, store_currency: str, variant_ids: set[str]
     ) -> dict[str, set[str]]:
-        """Per price, the other currencies subscribers pay it in. A currency
-        only counts when the subscription is still on the price its first order
-        charged, at the price's exact amount."""
+        """Per price of these variants, the other currencies subscribers pay it
+        in. A currency only counts when the subscription was charged the price's
+        exact amount in it: by its first order, whose item's amount is in the
+        order's currency whichever price it points at, or else by its latest
+        renewal, which bills the price a plan change moved it onto. Only this
+        page's variants are checked, so each renewal is read once."""
         currencies: dict[str, set[str]] = {}
         page = 1
         while True:
@@ -412,11 +418,48 @@ class LemonSqueezyAdapter:
                 )
                 item = order["attributes"].get("first_order_item") or {}
                 price = self._prices_by_id.get(price_id)
-                if price is None or str(item.get("price_id")) != price_id:
+                amount = (
+                    self._price_amount(price["attributes"])
+                    if price is not None
+                    else None
+                )
+                if (
+                    price is not None
+                    and str(price["attributes"]["variant_id"]) not in variant_ids
+                ):
                     continue
-                amount = self._price_amount(price["attributes"])
                 if amount is not None and amount == item.get("price"):
-                    currencies.setdefault(price["id"], set()).add(currency)
+                    currencies.setdefault(price_id, set()).add(currency)
+                    continue
+                renewal = (
+                    await self._latest_renewal(subscription["id"])
+                    if amount is not None
+                    else None
+                )
+                renewal_attributes = renewal["attributes"] if renewal else {}
+                quantity = int(
+                    (attributes.get("first_subscription_item") or {}).get("quantity")
+                    or 1
+                )
+                if (
+                    amount is not None
+                    and (renewal_attributes.get("currency") or "").lower() == currency
+                    and renewal_attributes.get("subtotal") == amount * quantity
+                ):
+                    currencies.setdefault(price_id, set()).add(currency)
+                    continue
+                log.info(
+                    "merchant_migration.lemon_squeezy.currency_unconfirmed",
+                    store_id=self.store_id,
+                    subscription_id=subscription["id"],
+                    currency=currency,
+                    price_id=price_id,
+                    price_amount=amount,
+                    order_price_id=item.get("price_id"),
+                    order_amount=item.get("price"),
+                    renewal_currency=renewal_attributes.get("currency"),
+                    renewal_subtotal=renewal_attributes.get("subtotal"),
+                )
             if not has_more:
                 return currencies
             page += 1
@@ -671,6 +714,13 @@ class LemonSqueezyAdapter:
         return redemptions
 
     async def _latest_renewal(self, subscription_id: str) -> dict[str, Any] | None:
+        if subscription_id not in self._latest_renewals:
+            self._latest_renewals[subscription_id] = await self._read_latest_renewal(
+                subscription_id
+            )
+        return self._latest_renewals[subscription_id]
+
+    async def _read_latest_renewal(self, subscription_id: str) -> dict[str, Any] | None:
         renewals: list[dict[str, Any]] = []
         page = 1
         while True:

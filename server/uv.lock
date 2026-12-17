@@ -3173,7 +3173,7 @@ requires-dist = [
     { name = "sqlalchemy-utils", specifier = ">=0.41.2" },
     { name = "sse-starlette", specifier = ">=3.4.5" },
     { name = "standardwebhooks", specifier = ">=1.0.0" },
-    { name = "stripe", specifier = ">=14.4.2,<15" },
+    { name = "stripe", specifier = ">=15.6.2,<16" },
     { name = "structlog", specifier = ">=26.1.0" },
     { name = "tagflow", specifier = ">=0.7.0" },
     { name = "taskipy", specifier = ">=1.10.3" },
@@ -4402,15 +4402,15 @@ wheels = [
 
 [[package]]
 name = "stripe"
-version = "14.4.2"
+version = "15.6.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "requests" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e1/15/a9e2c6d836cadb64f9ab4ceb08d69d631bf3fe315469dbca39fa00426b00/stripe-14.4.2.tar.gz", hash = "sha256:5e2b9c62f6555ddab15115d17a691e95ea44365afddf51c0b286f2536937d851", size = 1352664, upload-time = "2026-10-27T00:35:51.879Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/db/49/804210ae3f667554101cd05d426fdf4327e9a66fc0898bfbd304798b033b/stripe-15.6.2.tar.gz", hash = "sha256:7908986619d42cd18bd340a74514f5b26a82e39d3548eefb24941b0ea85154a3", size = 1448958, upload-time = "2026-10-27T00:41:27.203Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/85/34/35689b24d1c25332784c2f04803cd1775e8cab03854b8e2c476ae8415744/stripe-14.4.2-py3-none-any.whl", hash = "sha256:a6bb67ae9aba2e537243ed502c148a6bda4fc714d6c8b431d660690c1548ce20", size = 1997764, upload-time = "2026-10-27T00:35:48.98Z" },
+    { url = "https://files.pythonhosted.org/packages/25/e9/251eb26d9ceae6c44adb3a54cb81ec717dc469452c09756b53a117726277/stripe-15.6.2-py3-none-any.whl", hash = "sha256:d4bfb06e61f755e55dcc3a3c4dcd268a84f479faf895570e98733ec0552f6fba", size = 2099889, upload-time = "2026-10-27T00:41:24.504Z" },
 ]
 
 [[package]]

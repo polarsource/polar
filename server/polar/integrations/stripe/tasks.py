@@ -505,7 +505,7 @@ async def shared_payment_granted_token_deactivated(
     session = SQLAlchemyMiddleware.get()
     async with external_event_service.handle_stripe(session, event_id) as event:
         await shared_payment_token_service.notify_deactivated(
-            session, event.stripe_data.data.object
+            session, event.stripe_data.data.object.to_dict()
         )
 
 

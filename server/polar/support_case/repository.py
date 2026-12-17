@@ -156,6 +156,21 @@ class SupportCaseMessageRepository(
         assert latest is not None  # always created with an `opened` event
         return latest.type != SupportCaseMessageType.closed
 
+    async def get_open_and_awaiting_platform(
+        self, case_ids: Sequence[UUID]
+    ) -> dict[UUID, tuple[bool, bool]]:
+        result = await self.session.execute(
+            select(
+                SupportCase.id,
+                self.is_open_expression(),
+                self.awaiting_platform_expression(),
+            ).where(SupportCase.id.in_(case_ids))
+        )
+        return {
+            case_id: (is_open, awaiting_platform)
+            for case_id, is_open, awaiting_platform in result
+        }
+
     @staticmethod
     def is_open_expression() -> ColumnElement[bool]:
         """SQL form of ``is_open()``, correlated to the enclosing case row.

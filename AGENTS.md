@@ -157,7 +157,8 @@ Detailed, review-enforced patterns live next to the code — read the relevant f
   `lazy="raise"` relationships, status-coded `PolarError`, endpoints return ORM models,
   authentication (`AuthSubject` + scopes).
 - **Frontend** → `clients/AGENTS.md`: Orbit `<Box />` design system (raw Tailwind is **deprecated**
-  for layout/spacing/color/etc.), TanStack Query for data, Zustand for state, 250-line `max-lines` limit,
+  for layout/spacing/color/etc.; load the `orbit-ui` skill before writing UI), TanStack Query
+  for data, Zustand for state, 250-line `max-lines` limit,
   React Compiler is on for web/orbit (no manual memoization there; react-hook-form via `useWatch`/`useFormState`).
 - **Backoffice** → `server/polar/backoffice/AGENTS.md`: HTMX + DaisyUI patterns.
 
@@ -259,7 +260,7 @@ If upstream fixes cover every affected path, remove the manual mitigations consi
 the `sed` root exclusions and `trust extract` blocklists in Dockerfiles under `server/`,
 `docker/` and `infra/`, the EC2 host mitigations in `terraform/modules/`
 (e.g. `ec2_tailscale/tailscale-init.sh.tftpl` and `planetscale_migration/user-data.sh`).
-Keep patched dependency versions and security minimums, including Stripe Python 14.4.2
+Keep patched dependency versions and security minimums, including Stripe Python 15.6.2
 or later for the SDK's bundled roots.
 
 Before removing a mitigation, verify the replacement without that workaround rejects all

@@ -14,6 +14,7 @@ from polar.backoffice.organizations_v2.endpoints import _stripe_reject_reason_fo
 from polar.enums import PayoutAccountType
 from polar.kit.utils import utc_now
 from polar.models import (
+    BackofficeNote,
     BackofficeUser,
     OrganizationDomain,
     OrganizationEmail,
@@ -323,6 +324,63 @@ class TestAddNote:
         assert 'href="https://example.com/ticket_(1)"' in page.text
         assert 'href="https://example.com/ticket"' in page.text
         assert "Earlier note" in page.text
+
+
+@pytest.mark.anyio
+class TestEditNote:
+    async def test_author_can_edit_their_note(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        backoffice_user: BackofficeUser,
+    ) -> None:
+        note = BackofficeNote(
+            organization=organization, author=backoffice_user, body="Typo here"
+        )
+        await save_fixture(note)
+
+        page = await backoffice_client.get(f"/organizations/{organization.id}")
+        assert f"/organizations/{organization.id}/notes/{note.id}/edit" in page.text
+
+        response = await backoffice_client.post(
+            f"/organizations/{organization.id}/notes/{note.id}/edit",
+            data={"note": "Fixed"},
+        )
+        assert response.status_code == 303
+        assert await _notes(session, organization) == "Fixed"
+
+        page = await backoffice_client.get(f"/organizations/{organization.id}")
+        assert "edited" in page.text
+
+    @pytest.mark.parametrize("author", ["someone_else", "system"])
+    async def test_cannot_edit_other_notes(
+        self,
+        author: str,
+        backoffice_client: httpx2.AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        other = BackofficeUser(email=f"{uuid.uuid4()}@example.com")
+        await save_fixture(other)
+        note = BackofficeNote(
+            organization=organization,
+            author=other if author == "someone_else" else None,
+            body="Not yours",
+        )
+        await save_fixture(note)
+
+        page = await backoffice_client.get(f"/organizations/{organization.id}")
+        assert f"/notes/{note.id}/edit" not in page.text
+
+        response = await backoffice_client.post(
+            f"/organizations/{organization.id}/notes/{note.id}/edit",
+            data={"note": "Changed"},
+        )
+        assert response.status_code == 404
+        assert await _notes(session, organization) == "Not yours"
 
 
 @pytest.mark.anyio

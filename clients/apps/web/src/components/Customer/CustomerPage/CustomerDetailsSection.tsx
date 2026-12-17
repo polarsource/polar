@@ -125,11 +125,21 @@ export const CustomerDetailsSection = ({
           label="Tax ID"
           value={
             customer.tax_id ? (
-              <Box as="span" alignItems="center" columnGap="xs">
+              <Box
+                as="span"
+                display="flex"
+                alignItems="center"
+                justifyContent="end"
+                columnGap="s"
+              >
                 <ClickToCopy>{customer.tax_id[0]}</ClickToCopy>
-                <Text as="span" variant="caption" color="muted">
-                  {customer.tax_id[1].toLocaleUpperCase().replace('_', ' ')}
-                </Text>
+                <Status
+                  color="gray"
+                  size="small"
+                  status={customer.tax_id[1]
+                    .toLocaleUpperCase()
+                    .replace('_', ' ')}
+                />
               </Box>
             ) : null
           }

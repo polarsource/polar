@@ -583,7 +583,7 @@ class ProductService:
         if not declarative_config:
             await assert_catalog_editable(session, product.organization_id)
             if product.organization.is_catalog_versioning_enabled:
-                if update_schema.is_archived is not MISSING:
+                if update_schema.is_archived is True:
                     raise CatalogArchiveNotSupported()
                 version = await catalog_service.draft_version(
                     session, product.organization, product

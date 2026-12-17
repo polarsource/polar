@@ -450,27 +450,28 @@ class ProductService:
                 f"Organization has reached its limit of {organization.products_limit} products."
             )
 
-        if create_schema.external_id is not MISSING and (
-            await repository.get_by_external_id_and_organization(
-                create_schema.external_id, organization.id
+        if create_schema.external_id is not MISSING:
+            taken = (
+                await repository.get_by_external_id_and_organization(
+                    create_schema.external_id, organization.id
+                )
+                is not None
             )
-            or (
-                in_draft
-                and await catalog_service.draft_lists_product(
+            if in_draft and not taken:
+                taken = await catalog_service.draft_lists_product(
                     session, organization, create_schema.external_id
                 )
-            )
-        ):
-            raise PolarRequestValidationError(
-                [
-                    {
-                        "type": "value_error",
-                        "loc": ("body", "external_id"),
-                        "msg": "A product with this external ID already exists.",
-                        "input": create_schema.external_id,
-                    }
-                ]
-            )
+            if taken:
+                raise PolarRequestValidationError(
+                    [
+                        {
+                            "type": "value_error",
+                            "loc": ("body", "external_id"),
+                            "msg": "A product with this external ID already exists.",
+                            "input": create_schema.external_id,
+                        }
+                    ]
+                )
 
         errors: list[ValidationError] = []
         prices, _, _, prices_errors = await self.get_validated_prices(

@@ -505,12 +505,14 @@ class TestReverseCustomerMeterCredit:
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
+        redis: Redis,
         client: AsyncClient,
         user_organization: UserOrganization,
         organization: Organization,
         customer: Customer,
         meter: Meter,
     ) -> None:
+        await reducer_service.sync_meter(session, meter)
         # Backdated so the stored balance isn't refreshed by the usage below.
         four_hours_ago = utc_now() - timedelta(hours=4)
         credit = await create_event(
@@ -528,6 +530,7 @@ class TestReverseCustomerMeterCredit:
                 "reason": "manual",
             },
         )
+        await reducer_service.handle_system_event(session, credit)
         await save_fixture(
             CustomerMeter(
                 customer=customer,
@@ -539,7 +542,7 @@ class TestReverseCustomerMeterCredit:
             )
         )
         credit_id = credit.id
-        for parent_id in (credit_id, None, None):
+        events = [
             await create_event(
                 save_fixture,
                 organization=organization,
@@ -548,6 +551,9 @@ class TestReverseCustomerMeterCredit:
                 timestamp=four_hours_ago + timedelta(minutes=1),
                 ingested_at=four_hours_ago + timedelta(minutes=1),
             )
+            for parent_id in (credit_id, None, None)
+        ]
+        await reducer_service.rollup(session, redis, organization.id, events)
 
         response = await client.post(f"/v1/customer-meters/credits/{credit_id}/reverse")
 
@@ -602,12 +608,15 @@ class TestReverseCustomerMeterCredit:
     async def test_used_credit_with_unused_rollover_credit(
         self,
         save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
         client: AsyncClient,
         user_organization: UserOrganization,
         organization: Organization,
         customer: Customer,
         meter: Meter,
     ) -> None:
+        await reducer_service.sync_meter(session, meter)
         credits = []
         for rollover in (False, True):
             credit = await client.post(
@@ -620,10 +629,13 @@ class TestReverseCustomerMeterCredit:
                 },
             )
             credits.append(credit.json()["id"])
-        for _ in range(5):
+        events = [
             await create_event(
                 save_fixture, organization=organization, customer=customer
             )
+            for _ in range(5)
+        ]
+        await reducer_service.rollup(session, redis, organization.id, events)
         non_rollover_url, rollover_url = (
             f"/v1/customer-meters/credits/{credit_id}/reverse" for credit_id in credits
         )
@@ -641,12 +653,15 @@ class TestReverseCustomerMeterCredit:
     async def test_unused_units_with_decimals(
         self,
         save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
         client: AsyncClient,
         user_organization: UserOrganization,
         organization: Organization,
         customer: Customer,
         meter: Meter,
     ) -> None:
+        await reducer_service.sync_meter(session, meter)
         credit = await client.post(
             "/v1/customer-meters/credits",
             json={
@@ -656,7 +671,7 @@ class TestReverseCustomerMeterCredit:
                 "rollover": True,
             },
         )
-        await create_event(
+        benefit_credit = await create_event(
             save_fixture,
             organization=organization,
             customer=customer,
@@ -669,10 +684,14 @@ class TestReverseCustomerMeterCredit:
                 "reason": "benefit",
             },
         )
-        for _ in range(4):
+        await reducer_service.handle_system_event(session, benefit_credit)
+        events = [
             await create_event(
                 save_fixture, organization=organization, customer=customer
             )
+            for _ in range(4)
+        ]
+        await reducer_service.rollup(session, redis, organization.id, events)
 
         response = await client.post(
             f"/v1/customer-meters/credits/{credit.json()['id']}/reverse"

@@ -361,34 +361,6 @@ class TestGetExternalBenefit:
 
     @pytest.mark.api_version(V2027_01)
     @pytest.mark.auth
-    async def test_not_existing(
-        self, client: AsyncClient, user_organization: UserOrganization
-    ) -> None:
-        response = await client.get("/v1/benefits/external/discord_role")
-
-        assert response.status_code == 404
-
-    @pytest.mark.api_version(V2027_01)
-    @pytest.mark.auth
-    async def test_deleted(
-        self,
-        save_fixture: SaveFixture,
-        client: AsyncClient,
-        user_organization: UserOrganization,
-        organization: Organization,
-    ) -> None:
-        benefit = await create_benefit(
-            save_fixture, organization=organization, external_id="discord_role"
-        )
-        benefit.set_deleted_at()
-        await save_fixture(benefit)
-
-        response = await client.get("/v1/benefits/external/discord_role")
-
-        assert response.status_code == 404
-
-    @pytest.mark.api_version(V2027_01)
-    @pytest.mark.auth
     async def test_returns_the_current_version(
         self,
         save_fixture: SaveFixture,

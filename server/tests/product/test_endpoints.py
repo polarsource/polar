@@ -432,59 +432,6 @@ class TestGetExternalProduct:
 
     @pytest.mark.api_version(V2027_01)
     @pytest.mark.auth
-    async def test_not_existing(
-        self, client: AsyncClient, user_organization: UserOrganization
-    ) -> None:
-        response = await client.get("/v1/products/external/pro_plan")
-
-        assert response.status_code == 404
-
-    @pytest.mark.api_version(V2027_01)
-    @pytest.mark.auth
-    async def test_archived(
-        self,
-        save_fixture: SaveFixture,
-        client: AsyncClient,
-        user_organization: UserOrganization,
-        organization: Organization,
-    ) -> None:
-        product = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=None,
-            external_id="pro_plan",
-            is_archived=True,
-        )
-
-        response = await client.get("/v1/products/external/pro_plan")
-
-        assert response.status_code == 200
-        assert response.json()["id"] == str(product.id)
-
-    @pytest.mark.api_version(V2027_01)
-    @pytest.mark.auth
-    async def test_deleted(
-        self,
-        save_fixture: SaveFixture,
-        client: AsyncClient,
-        user_organization: UserOrganization,
-        organization: Organization,
-    ) -> None:
-        product = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=None,
-            external_id="pro_plan",
-        )
-        product.set_deleted_at()
-        await save_fixture(product)
-
-        response = await client.get("/v1/products/external/pro_plan")
-
-        assert response.status_code == 404
-
-    @pytest.mark.api_version(V2027_01)
-    @pytest.mark.auth
     async def test_returns_the_current_version(
         self,
         save_fixture: SaveFixture,

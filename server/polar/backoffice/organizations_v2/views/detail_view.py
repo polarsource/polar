@@ -233,10 +233,7 @@ class OrganizationDetailView:
     @contextlib.contextmanager
     def right_sidebar(self, request: Request) -> Generator[None]:
         """Render right sidebar with contextual actions and metadata."""
-        with tag.aside(
-            classes="w-full lg:w-[23rem] lg:sticky lg:top-16 lg:self-start "
-            "lg:max-h-[calc(100vh-5rem)] lg:overflow-y-auto"
-        ):
+        with tag.aside(classes="w-full lg:w-[23rem]"):
             # Actions card
             with card(bordered=True, classes="mb-4"):
                 with tag.h3(classes="font-bold text-sm mb-3"):
@@ -660,6 +657,127 @@ class OrganizationDetailView:
                     with tag.div(classes="divider w-full my-0"):
                         pass
 
+                    if self.impersonate_user:
+                        with tag.form(
+                            classes="flex-auto",
+                            hx_post=str(
+                                request.url_for("backoffice:start_impersonation")
+                            ),
+                            hx_swap="none",
+                            hx_confirm=f"Impersonate {self.impersonate_user.email}?",
+                        ):
+                            with tag.input(
+                                type="hidden",
+                                name="user_id",
+                                value=str(self.impersonate_user.id),
+                            ):
+                                pass
+                            with tag.input(
+                                type="hidden",
+                                name="organization_id",
+                                value=str(self.org.id),
+                            ):
+                                pass
+                            with button(
+                                size="sm",
+                                outline=True,
+                                type="submit",
+                                title=f"Impersonate {self.impersonate_user.email}",
+                            ):
+                                icon("hat-glasses")
+                                text("Impersonate")
+
+                    with tag.div(classes="flex-auto dropdown dropdown-end"):
+                        with tag.button(
+                            classes="btn btn-sm btn-outline",
+                            tabindex="0",
+                            **{"aria-label": "More options"},
+                        ):
+                            icon("ellipsis")
+                            text("More")
+                        with tag.ul(
+                            classes="dropdown-content menu shadow bg-base-100 rounded-box w-56 z-10",
+                            tabindex="0",
+                        ):
+                            with tag.li():
+                                with tag.a(
+                                    hx_post=str(
+                                        request.url_for(
+                                            "organizations:run_review_agent",
+                                            organization_id=self.org.id,
+                                        )
+                                    ),
+                                    hx_confirm="Run organization review agent?",
+                                ):
+                                    icon("bot")
+                                    text("Run Review Agent")
+                            with tag.li():
+                                with tag.a(
+                                    href=f"https://app.plain.com/workspace/w_01JE9TRRX9KT61D8P2CH77XDQM/search/?q={self.owner_email or self.org.slug or self.org.id}",
+                                    target="_blank",
+                                ):
+                                    icon("search")
+                                    text("Search in Plain")
+                            with tag.li():
+                                with tag.a(
+                                    href=_get_logfire_url(self.org.id),
+                                    target="_blank",
+                                ):
+                                    icon("scroll-text")
+                                    text("View API Logs in Logfire")
+                            with tag.li():
+                                with tag.a(
+                                    hx_get=str(
+                                        request.url_for(
+                                            "organizations:import_orders",
+                                            organization_id=self.org.id,
+                                        )
+                                    ),
+                                    hx_target="#modal",
+                                ):
+                                    icon("import")
+                                    text("Import Orders")
+                            with tag.li():
+                                with tag.a(
+                                    hx_get=str(
+                                        request.url_for(
+                                            "organizations:add_payment_method_domain",
+                                            organization_id=self.org.id,
+                                        )
+                                    ),
+                                    hx_target="#modal",
+                                ):
+                                    icon("globe")
+                                    text("Add Domain to Allowlist")
+                            if (
+                                self.org.payout_account
+                                and self.org.payout_account.type == "stripe"
+                            ):
+                                with tag.li():
+                                    with tag.a(
+                                        hx_post=str(
+                                            request.url_for(
+                                                "organizations:resync_stripe_account",
+                                                organization_id=self.org.id,
+                                            )
+                                        ),
+                                        hx_confirm="Resync account data from Stripe?",
+                                    ):
+                                        icon("refresh-cw")
+                                        text("Resync Stripe Account")
+                            with tag.li(classes="border-t border-base-200 mt-1 pt-1"):
+                                with tag.a(
+                                    hx_get=str(
+                                        request.url_for(
+                                            "organizations:delete_dialog",
+                                            organization_id=self.org.id,
+                                        )
+                                    ),
+                                    hx_target="#modal",
+                                ):
+                                    icon("trash-2")
+                                    text("Delete Organization")
+
                     self._render_create_review_ticket_button(request)
 
                     with tag.div(classes="flex-auto"):
@@ -872,128 +990,6 @@ class OrganizationDetailView:
                     with tag.div(classes="flex-shrink-0"):
                         with status_badge(self.org.status):
                             pass
-
-                with tag.div(classes="flex items-center gap-2"):
-                    if self.impersonate_user:
-                        with tag.form(
-                            hx_post=str(
-                                request.url_for("backoffice:start_impersonation")
-                            ),
-                            hx_swap="none",
-                            hx_confirm=f"Impersonate {self.impersonate_user.email}?",
-                        ):
-                            with tag.input(
-                                type="hidden",
-                                name="user_id",
-                                value=str(self.impersonate_user.id),
-                            ):
-                                pass
-                            with tag.input(
-                                type="hidden",
-                                name="organization_id",
-                                value=str(self.org.id),
-                            ):
-                                pass
-                            with button(
-                                size="sm",
-                                outline=True,
-                                type="submit",
-                                title=f"Impersonate {self.impersonate_user.email}",
-                            ):
-                                icon("hat-glasses")
-                                text("Impersonate")
-
-                    # Top-right menu
-                    with tag.div(classes="dropdown dropdown-end"):
-                        with tag.button(
-                            classes="btn btn-sm btn-outline",
-                            tabindex="0",
-                            **{"aria-label": "More options"},
-                        ):
-                            icon("ellipsis")
-                            text("More")
-                        with tag.ul(
-                            classes="dropdown-content menu shadow bg-base-100 rounded-box w-56 z-10",
-                            tabindex="0",
-                        ):
-                            with tag.li():
-                                with tag.a(
-                                    hx_post=str(
-                                        request.url_for(
-                                            "organizations:run_review_agent",
-                                            organization_id=self.org.id,
-                                        )
-                                    ),
-                                    hx_confirm="Run organization review agent?",
-                                ):
-                                    icon("bot")
-                                    text("Run Review Agent")
-                            with tag.li():
-                                with tag.a(
-                                    href=f"https://app.plain.com/workspace/w_01JE9TRRX9KT61D8P2CH77XDQM/search/?q={self.owner_email or self.org.slug or self.org.id}",
-                                    target="_blank",
-                                ):
-                                    icon("search")
-                                    text("Search in Plain")
-                            with tag.li():
-                                with tag.a(
-                                    href=_get_logfire_url(self.org.id),
-                                    target="_blank",
-                                ):
-                                    icon("scroll-text")
-                                    text("View API Logs in Logfire")
-                            with tag.li():
-                                with tag.a(
-                                    hx_get=str(
-                                        request.url_for(
-                                            "organizations:import_orders",
-                                            organization_id=self.org.id,
-                                        )
-                                    ),
-                                    hx_target="#modal",
-                                ):
-                                    icon("import")
-                                    text("Import Orders")
-                            with tag.li():
-                                with tag.a(
-                                    hx_get=str(
-                                        request.url_for(
-                                            "organizations:add_payment_method_domain",
-                                            organization_id=self.org.id,
-                                        )
-                                    ),
-                                    hx_target="#modal",
-                                ):
-                                    icon("globe")
-                                    text("Add Domain to Allowlist")
-                            if (
-                                self.org.payout_account
-                                and self.org.payout_account.type == "stripe"
-                            ):
-                                with tag.li():
-                                    with tag.a(
-                                        hx_post=str(
-                                            request.url_for(
-                                                "organizations:resync_stripe_account",
-                                                organization_id=self.org.id,
-                                            )
-                                        ),
-                                        hx_confirm="Resync account data from Stripe?",
-                                    ):
-                                        icon("refresh-cw")
-                                        text("Resync Stripe Account")
-                            with tag.li(classes="border-t border-base-200 mt-1 pt-1"):
-                                with tag.a(
-                                    hx_get=str(
-                                        request.url_for(
-                                            "organizations:delete_dialog",
-                                            organization_id=self.org.id,
-                                        )
-                                    ),
-                                    hx_target="#modal",
-                                ):
-                                    icon("trash-2")
-                                    text("Delete Organization")
 
             with tag.div(
                 classes="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm "

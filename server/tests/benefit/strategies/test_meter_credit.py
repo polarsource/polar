@@ -36,6 +36,7 @@ from polar.models.customer_seat import SeatStatus
 from polar.models.event import EventSource
 from polar.postgres import AsyncSession
 from polar.redis import Redis
+from polar.reducer.service import reducer as reducer_service
 from polar.subscription.service import subscription as subscription_service
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
@@ -318,6 +319,7 @@ class TestMeterCreditBenefitIntegration:
                 func=AggregationFunction.sum, property="tokens"
             ),
         )
+        await reducer_service.sync_meter(session, meter)
 
         old_benefit = await create_benefit(
             save_fixture,
@@ -340,13 +342,14 @@ class TestMeterCreditBenefitIntegration:
         )
 
         # Customer uses 80 units on the old plan
-        await create_event(
+        usage_event = await create_event(
             save_fixture,
             organization=organization,
             customer=customer,
             name="usage",
             metadata={"tokens": 80},
         )
+        await reducer_service.rollup(session, redis, organization.id, [usage_event])
         await customer_meter_service.update_customer_meter(
             session, redis, customer, meter
         )
@@ -450,6 +453,7 @@ class TestRevokeMeterCredit:
                 func=AggregationFunction.sum, property="tokens"
             ),
         )
+        await reducer_service.sync_meter(session, meter)
         benefit = await create_benefit(
             save_fixture,
             organization=organization,
@@ -461,16 +465,17 @@ class TestRevokeMeterCredit:
         await benefit_grant_service.grant_benefit(
             session, redis, customer, benefit, subscription=subscription
         )
-        await create_event(
+        old_usage = await create_event(
             save_fixture,
             organization=organization,
             customer=customer,
             name="usage",
             metadata={"tokens": 80},
         )
+        await reducer_service.rollup(session, redis, organization.id, [old_usage])
 
         # Renewal boundary closes the period, then the payment fails
-        await create_event(
+        reset_event = await create_event(
             save_fixture,
             organization=organization,
             customer=customer,
@@ -478,7 +483,8 @@ class TestRevokeMeterCredit:
             name=SystemEvent.meter_reset,
             metadata={"meter_id": str(meter.id)},
         )
-        await create_event(
+        await reducer_service.handle_system_event(session, reset_event)
+        rollover_event = await create_event(
             save_fixture,
             organization=organization,
             customer=customer,
@@ -486,18 +492,20 @@ class TestRevokeMeterCredit:
             name=SystemEvent.meter_credited,
             metadata={"meter_id": str(meter.id), "units": 20, "rollover": True},
         )
+        await reducer_service.handle_system_event(session, rollover_event)
         await benefit_grant_service.revoke_benefit(
             session, redis, customer, benefit, subscription=subscription
         )
 
         # Usage while past_due belongs to the new period
-        await create_event(
+        new_usage = await create_event(
             save_fixture,
             organization=organization,
             customer=customer,
             name="usage",
             metadata={"tokens": 10},
         )
+        await reducer_service.rollup(session, redis, organization.id, [new_usage])
         await customer_meter_service.update_customer_meter(
             session, redis, customer, meter
         )
@@ -601,10 +609,8 @@ class TestRevokeMeterCredit:
         again = await service.revoke(benefit, customer, grant_properties)
         assert again == grant_properties
 
-    @pytest.mark.parametrize("reducer_billing_enabled", [True, False])
     async def test_seat_reassignment_grants_no_extra_credits(
         self,
-        reducer_billing_enabled: bool,
         session: AsyncSession,
         redis: Redis,
         save_fixture: SaveFixture,
@@ -612,10 +618,6 @@ class TestRevokeMeterCredit:
         customer: Customer,
         product_recurring_seat_based: Product,
     ) -> None:
-        organization.feature_settings = {
-            "reducer_billing_enabled": reducer_billing_enabled
-        }
-        await save_fixture(organization)
         subscription = await create_subscription_with_seats(
             save_fixture, product=product_recurring_seat_based, customer=customer
         )
@@ -634,6 +636,7 @@ class TestRevokeMeterCredit:
                 func=AggregationFunction.sum, property="tokens"
             ),
         )
+        await reducer_service.sync_meter(session, meter)
         benefit = await create_benefit(
             save_fixture,
             organization=organization,
@@ -661,13 +664,14 @@ class TestRevokeMeterCredit:
             member=first_member,
             subscription=subscription,
         )
-        await create_event(
+        usage_event = await create_event(
             save_fixture,
             organization=organization,
             customer=customer,
             name="usage",
             metadata={"tokens": 1000},
         )
+        await reducer_service.rollup(session, redis, organization.id, [usage_event])
         await customer_meter_service.update_customer_meter(
             session, redis, customer, meter
         )

@@ -51,6 +51,7 @@ def mock_stripe_service(mocker: MockerFixture) -> MagicMock:
 
     mock = MagicMock(spec=StripeService)
     mocker.patch("polar.checkout.service.stripe_service", new=mock)
+    mocker.patch("polar.checkout.payment_plan.stripe_service", new=mock)
     mocker.patch("polar.integrations.stripe.payment.stripe_service", new=mock)
     mocker.patch("polar.payment_method.service.stripe_service", new=mock)
     mocker.patch("polar.order.service.stripe_service", new=mock)

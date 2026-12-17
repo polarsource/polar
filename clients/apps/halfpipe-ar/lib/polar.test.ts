@@ -24,6 +24,7 @@ test('one platform exchange serves isolated organization workspaces', async ({
   const { workspace } = await import('./polar')
   vi.spyOn(process, 'cwd').mockReturnValue(dir)
   let exchanges = 0
+  const batches: { org: string | null; size: number }[] = []
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     const { pathname } = new URL(url)
     if (pathname === '/v1/oauth2/token') {
@@ -44,7 +45,9 @@ test('one platform exchange serves isolated organization workspaces', async ({
     if (pathname === '/v1/meters/external/halfpipe_api_calls')
       return Response.json({ id: 'meter-' + org })
     expect(pathname).toBe('/v1/events/ingest')
-    return Response.json({ inserted: 1 })
+    const { events } = await new Response(init.body).json()
+    batches.push({ org, size: events.length })
+    return Response.json({ inserted: events.length })
   })
 
   const ids = [randomUUID(), randomUUID()]
@@ -53,13 +56,23 @@ test('one platform exchange serves isolated organization workspaces', async ({
   for (const org of [a, b]) {
     const [{ id }] = await org.ensureMeters([meter])
     expect(id).toBe('meter-' + org.organization.id)
-    await org.ingest('same-customer', [{ meter, timestamp: new Date() }])
+    const events = Array.from({ length: 101 }, () => ({
+      meter,
+      timestamp: new Date(),
+    }))
+    await org.ingest('live', 'same-customer', events)
+    expect(batches.splice(0)).toEqual([
+      { org: org.organization.id, size: 100 },
+      { org: org.organization.id, size: 1 },
+    ])
+    await org.ingest('backfill', 'same-customer', events)
+    expect(batches.splice(0)).toEqual([{ org: org.organization.id, size: 101 }])
   }
   expect(exchanges).toBe(1)
   await a.reset()
   expect((await a.load()).apiLog).toHaveLength(0)
   const { apiLog } = await b.load()
-  expect(apiLog).toHaveLength(1)
+  expect(apiLog).toHaveLength(2)
   expect(apiLog[0].curl).toContain('Polar-Organization: ' + ids[1])
   expect(apiLog[0].curl).not.toContain('platform-token')
 })

@@ -16,6 +16,13 @@ export type Meter = {
   rate: number
 }
 
+export type UsageEvent = {
+  meter: Meter
+  timestamp: Date
+  // The aggregated property's value, for meters that don't just count
+  value?: number
+}
+
 export const DEFAULT_METERS: Meter[] = [
   {
     key: 'api_calls',

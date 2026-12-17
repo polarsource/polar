@@ -2,8 +2,8 @@
 
 import { revalidatePath } from 'next/cache'
 import { periods } from '../lib/billing'
-import type { Meter } from '../lib/meters'
-import { workspace, type Workspace, type UsageEvent } from '../lib/polar'
+import type { Meter, UsageEvent } from '../lib/meters'
+import { workspace, type Workspace } from '../lib/polar'
 
 const randomBetween = (start: Date, end: Date) =>
   new Date(start.getTime() + Math.random() * (end.getTime() - start.getTime()))
@@ -34,7 +34,7 @@ const ingestInBatches = async (
   events: UsageEvent[],
 ) => {
   for (let i = 0; i < events.length; i += 500) {
-    await org.ingest(externalCustomerId, events.slice(i, i + 500))
+    await org.ingest('backfill', externalCustomerId, events.slice(i, i + 500))
   }
 }
 
@@ -49,6 +49,7 @@ export async function sendLiveUsage(
   if (!meter) throw new Error(`Unknown meter ${meterKey}`)
   const now = new Date()
   await org.ingest(
+    'live',
     schedule.externalCustomerId,
     generate([meter], now, now, () => (isCounted(meter) ? 100 : 3)),
   )
@@ -75,7 +76,7 @@ export async function simulateTick(organizationId: string, scheduleId: string) {
   )
   // A quiet second: nothing to send
   if (events.length === 0) return
-  await org.ingest(schedule.externalCustomerId, events)
+  await org.ingest('live', schedule.externalCustomerId, events)
   revalidatePath(`/${organizationId}`, 'layout')
 }
 

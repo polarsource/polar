@@ -1,14 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { errors } from '@polar-sh/sdk/2027-01'
-import { meterExternalId, type Meter } from './meters'
+import { meterExternalId, type Meter, type UsageEvent } from './meters'
 import { connect } from './platform'
-
-export type UsageEvent = {
-  meter: Meter
-  timestamp: Date
-  // The aggregated property's value, for meters that don't just count
-  value?: number
-}
 
 export type Workspace = Awaited<ReturnType<typeof workspace>>
 
@@ -86,7 +79,11 @@ export async function workspace(organizationId: string) {
     )
   }
 
-  const ingest = async (externalCustomerId: string, events: UsageEvent[]) => {
+  const ingest = async (
+    mode: 'live' | 'backfill',
+    externalCustomerId: string,
+    events: UsageEvent[],
+  ) => {
     const counts = events.reduce<Record<string, number>>((acc, { meter }) => {
       acc[meter.event] = (acc[meter.event] ?? 0) + 1
       return acc
@@ -94,7 +91,6 @@ export async function workspace(organizationId: string) {
 
     const body = {
       events: events.map(({ meter, timestamp, value }) => ({
-        // Halfpipe's own ID, so retried batches are deduplicated
         external_id: randomUUID(),
         name: meter.event,
         external_customer_id: externalCustomerId,
@@ -110,7 +106,11 @@ export async function workspace(organizationId: string) {
       `${Object.entries(counts)
         .map(([name, count]) => `${count}× ${name}`)
         .join(', ')} for ${externalCustomerId}`,
-      () => sdk.events.ingest(body),
+      async () => {
+        if (mode === 'backfill') return sdk.events.ingest(body)
+        for (const event of body.events) await sdk.track(event)
+        await sdk.flush()
+      },
       { body },
     )
   }

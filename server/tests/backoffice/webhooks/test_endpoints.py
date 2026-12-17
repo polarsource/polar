@@ -6,7 +6,7 @@ import pytest
 
 from polar.backoffice.app import app as backoffice_app
 from polar.backoffice.dependencies import get_admin
-from polar.models import Organization, WebhookEndpoint
+from polar.models import Organization, Platform, WebhookEndpoint
 from polar.models.backoffice_user_session import BackofficeUserSession
 from polar.models.webhook_endpoint import WebhookFormat
 from polar.postgres import AsyncSession, get_db_read_session, get_db_session
@@ -31,6 +31,71 @@ async def backoffice_client(
         backoffice_app.dependency_overrides.pop(get_db_session, None)
         backoffice_app.dependency_overrides.pop(get_db_read_session, None)
         backoffice_app.dependency_overrides.pop(get_admin, None)
+
+
+@pytest.fixture
+async def platform_endpoint(save_fixture: SaveFixture) -> WebhookEndpoint:
+    endpoint = WebhookEndpoint(
+        platform=Platform(name="Acme Partner"),
+        url="https://example.com/partner-hook",
+        format=WebhookFormat.raw,
+        enabled=True,
+        **await webhook_endpoint_secret("secret"),
+    )
+    await save_fixture(endpoint)
+    return endpoint
+
+
+@pytest.fixture
+async def organization_endpoint(
+    save_fixture: SaveFixture, organization: Organization
+) -> WebhookEndpoint:
+    endpoint = WebhookEndpoint(
+        organization_id=organization.id,
+        url="https://example.com/merchant-hook",
+        format=WebhookFormat.raw,
+        **await webhook_endpoint_secret("secret"),
+    )
+    await save_fixture(endpoint)
+    return endpoint
+
+
+@pytest.mark.anyio
+class TestList:
+    async def test_identifies_both_owners(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        platform_endpoint: WebhookEndpoint,
+        organization_endpoint: WebhookEndpoint,
+    ) -> None:
+        response = await backoffice_client.get("/webhooks/")
+
+        assert response.status_code == 200
+        assert ">Platform<" in response.text
+        assert "Acme Partner" in response.text
+        assert (
+            f"/platforms/{platform_endpoint.platform_id}/federation-policies"
+            in response.text
+        )
+        assert ">Organization<" in response.text
+        assert (
+            f"/organizations/{organization_endpoint.organization_id}" in response.text
+        )
+
+    @pytest.mark.parametrize("by_id", [False, True])
+    async def test_search_platform(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        platform_endpoint: WebhookEndpoint,
+        organization_endpoint: WebhookEndpoint,
+        by_id: bool,
+    ) -> None:
+        query = str(platform_endpoint.platform_id) if by_id else "acme"
+        response = await backoffice_client.get("/webhooks/", params={"query": query})
+
+        assert response.status_code == 200
+        assert platform_endpoint.url in response.text
+        assert organization_endpoint.url not in response.text
 
 
 @pytest.mark.anyio

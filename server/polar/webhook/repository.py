@@ -278,8 +278,11 @@ class WebhookEndpointRepository(
     async def get_event_targets(
         self, organization: Organization, event: WebhookEventType
     ) -> Sequence[WebhookEndpoint]:
+        owners = [WebhookEndpoint.organization_id == organization.id]
+        if organization.platform_id is not None:
+            owners.append(WebhookEndpoint.platform_id == organization.platform_id)
         statement = self.get_base_statement().where(
-            WebhookEndpoint.organization_id == organization.id,
+            or_(*owners),
             WebhookEndpoint.enabled,
             or_(
                 WebhookEndpoint.expires_at.is_(None),

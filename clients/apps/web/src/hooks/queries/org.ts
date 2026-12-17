@@ -1,4 +1,8 @@
-import { refreshOrganization, refreshUser } from '@/app/actions'
+import {
+  refreshOrganization,
+  refreshUser,
+  revalidateOrganization,
+} from '@/app/actions'
 import { getQueryClient } from '@/utils/api/query'
 import { api } from '@/utils/client'
 import {
@@ -179,7 +183,9 @@ export const useUpdateOrganizationSlug = () =>
       await getQueryClient().invalidateQueries({
         queryKey: ['organizationSlugState', data.id],
       })
-      await refreshOrganization(data.slug)
+      // No route refresh: the current URL still holds the old slug and would
+      // render a 404. The caller navigates to the new slug instead.
+      await revalidateOrganization(data.slug)
     },
   })
 

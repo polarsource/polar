@@ -1,5 +1,5 @@
-// Generated from customers:update (2026-10). Do not edit.
-import type { Polar } from '@polar-sh/sdk/2026-10'
+// Generated from customers:update (2027-01). Do not edit.
+import type { Polar } from '@polar-sh/sdk/2027-01'
 import { Effect } from 'effect'
 import { Argument, Command, Flag } from 'effect/cli'
 import { ApiRuntime } from '../runtime'
@@ -32,7 +32,7 @@ export const command = Command.make(
           'Key-value object allowing you to store additional information. JSON: {"<key>": string | integer | number | boolean}',
         ),
       ),
-      email: nullableStringFlag('email').pipe(
+      email: Flag.String('email').pipe(
         Flag.optional,
         Flag.withDescription(
           'The email address of the customer. This must be unique within the organization.',
@@ -41,6 +41,10 @@ export const command = Command.make(
       name: nullableStringFlag('name').pipe(
         Flag.optional,
         Flag.withDescription('name'),
+      ),
+      billing_name: nullableStringFlag('billing-name').pipe(
+        Flag.optional,
+        Flag.withDescription('billing_name'),
       ),
       billing_address: jsonFlag('billing-address').pipe(
         Flag.optional,
@@ -56,7 +60,7 @@ export const command = Command.make(
         Flag.optional,
         Flag.withDescription('locale'),
       ),
-      external_id: nullableStringFlag('external-id').pipe(
+      external_id: Flag.String('external-id').pipe(
         Flag.optional,
         Flag.withDescription(
           "The ID of the customer in your system. This must be unique within the organization. Once set, it can't be updated.",
@@ -77,6 +81,7 @@ export const command = Command.make(
         metadata: config.input.metadata,
         email: config.input.email,
         name: config.input.name,
+        billing_name: config.input.billing_name,
         billing_address: config.input.billing_address,
         tax_id: config.input.tax_id,
         locale: config.input.locale,
@@ -85,6 +90,7 @@ export const command = Command.make(
       })
       yield* api.execute({
         operationId: 'customers:update',
+        apiVersion: '2027-01',
         method: 'PATCH',
         requiresConfirmation: true,
         confirm: config.confirm,

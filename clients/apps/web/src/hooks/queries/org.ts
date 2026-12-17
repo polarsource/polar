@@ -32,15 +32,15 @@ export const useListOrganizationMembers = (id: string) =>
 
 export const useInviteOrganizationMember = (id: string) =>
   useMutation({
-    mutationFn: (email: string) => {
+    mutationFn: (body: schemas['OrganizationMemberInvite']) => {
       return api.POST('/v1/organizations/{id}/members/invite', {
         params: { path: { id } },
-        body: { email },
+        body,
       })
     },
     onSuccess: async () => {
       getQueryClient().invalidateQueries({
-        queryKey: ['organizationMembers', id],
+        queryKey: ['organizationInvitations', id],
       })
     },
   })

@@ -66,3 +66,11 @@ class OrganizationInvitationRepository(
             OrganizationInvitation.id == id
         )
         return await self.get_one_or_none(statement)
+
+    async def get_pending_by_email(
+        self, organization_id: UUID, email: str
+    ) -> OrganizationInvitation | None:
+        statement = self.get_pending_by_organization_statement(organization_id).where(
+            OrganizationInvitation.email == email.lower()
+        )
+        return await self.get_one_or_none(statement)

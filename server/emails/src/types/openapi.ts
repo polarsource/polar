@@ -2637,6 +2637,7 @@ export interface components {
       organization_name: string
       /** Inviter Email */
       inviter_email: string
+      role: components['schemas']['OrganizationRole']
       /** Invite Url */
       invite_url: string
     }
@@ -2659,6 +2660,11 @@ export interface components {
       /** Account Url */
       account_url: string
     }
+    /**
+     * OrganizationRole
+     * @enum {string}
+     */
+    OrganizationRole: 'owner' | 'admin' | 'finance' | 'member'
     /** OrganizationSocialLink */
     OrganizationSocialLink: {
       /** @description The social platform of the URL */

@@ -16,6 +16,7 @@ from pydantic import (
 from polar.benefit.schemas import Benefit
 from polar.enums import TaxBehavior
 from polar.kit.visibility import Visibility
+from polar.models.user_organization import OrganizationRole
 from polar.notifications.notification import (
     MaintainerAccountCreditsGrantedNotificationPayload,
     MaintainerFileFlaggedMaliciousNotificationPayload,
@@ -247,6 +248,7 @@ class OrganizationAccessTokenLeakedEmail(BaseModel):
 class OrganizationInviteProps(EmailProps):
     organization_name: str
     inviter_email: str
+    role: OrganizationRole
     invite_url: str
 
 

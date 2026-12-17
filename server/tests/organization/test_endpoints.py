@@ -41,6 +41,7 @@ from polar.models.subscription import SubscriptionStatus
 from polar.models.user_organization import OrganizationRole, UserOrganization
 from polar.organization.repository import OrganizationRepository
 from polar.organization.schemas import DISPUTE_AUTO_ACCEPT_MAX_AMOUNT
+from polar.organization_invitation.repository import OrganizationInvitationRepository
 from polar.organization_review.schemas import ReviewContext
 from polar.payout_account.service import PayoutAccountServiceError
 from polar.postgres import AsyncSession
@@ -1617,6 +1618,43 @@ class TestInviteOrganization:
             token_hashes.append(invitations[0].token_hash)
 
         assert token_hashes[0] != token_hashes[1]
+
+    @pytest.mark.auth
+    async def test_concurrent_invite_reuses_pending(
+        self,
+        mocker: MockerFixture,
+        client: AsyncClient,
+        session: AsyncSession,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        response = await client.post(
+            f"/v1/organizations/{organization.id}/members/invite",
+            json={"email": "test@polar.sh"},
+        )
+        assert response.status_code == 201
+        statement = select(OrganizationInvitation).where(
+            OrganizationInvitation.organization_id == organization.id
+        )
+        pending = (await session.scalars(statement)).one()
+        first_token_hash = pending.token_hash
+
+        mocker.patch.object(
+            OrganizationInvitationRepository,
+            "get_pending_by_email",
+            side_effect=[None, pending],
+        )
+        response = await client.post(
+            f"/v1/organizations/{organization.id}/members/invite",
+            json={"email": "test@polar.sh"},
+        )
+
+        assert response.status_code == 201
+        invitations = (
+            await session.scalars(statement.execution_options(populate_existing=True))
+        ).all()
+        assert len(invitations) == 1
+        assert invitations[0].token_hash != first_token_hash
 
     @pytest.mark.auth
     @pytest.mark.keep_session_state

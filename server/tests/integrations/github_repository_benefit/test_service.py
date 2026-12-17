@@ -1,3 +1,5 @@
+from collections.abc import AsyncIterator
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -5,6 +7,7 @@ from githubkit.exception import RequestFailed
 from pytest_mock import MockerFixture
 
 from polar.integrations.github_repository_benefit.service import (
+    GitHubRepositoryBenefitInvalidAccessToken,
     github_repository_benefit_user_service,
 )
 from polar.integrations.github_repository_benefit.types import SimpleUser
@@ -132,3 +135,62 @@ class TestGetBillingPlan:
         assert call_kwargs["organization"] == "test-org"
         assert call_kwargs["error_type"] == "ValueError"
         assert call_kwargs["error_message"] == "Unexpected error"
+
+
+async def _unauthorized_paginate(*args: object, **kwargs: object) -> AsyncIterator[Any]:
+    raise RequestFailed(
+        MagicMock(status_code=401, json=lambda: {"message": "Bad credentials"})
+    )
+    yield
+
+
+@pytest.mark.anyio
+class TestListUserInstallations:
+    async def test_unauthorized_raises_invalid_access_token(
+        self, mocker: MockerFixture
+    ) -> None:
+        oauth = OAuthAccount(
+            platform=OAuthPlatform.github_repository_benefit,
+            account_id="12345",
+        )
+        mocker.patch.object(oauth, "get_access_token", AsyncMock(return_value="ghu"))
+
+        mock_client = MagicMock()
+        mock_client.paginate = _unauthorized_paginate
+        mocker.patch(
+            "polar.integrations.github.client.get_client", return_value=mock_client
+        )
+
+        with pytest.raises(GitHubRepositoryBenefitInvalidAccessToken) as e:
+            await github_repository_benefit_user_service.list_user_installations(oauth)
+        assert e.value.status_code == 401
+
+
+@pytest.mark.anyio
+class TestListRepositories:
+    async def test_unauthorized_raises_invalid_access_token(
+        self, mocker: MockerFixture
+    ) -> None:
+        oauth = OAuthAccount(
+            platform=OAuthPlatform.github_repository_benefit,
+            account_id="12345",
+        )
+        mocker.patch.object(oauth, "get_access_token", AsyncMock(return_value="ghu"))
+
+        installation = MagicMock()
+        installation.id = 60276577
+        installation.account = MagicMock(spec=SimpleUser)
+        installation.account.login = "test-org"
+        installation.account.id = 123
+
+        mock_client = MagicMock()
+        mock_client.paginate = _unauthorized_paginate
+        mocker.patch(
+            "polar.integrations.github.client.get_client", return_value=mock_client
+        )
+
+        with pytest.raises(GitHubRepositoryBenefitInvalidAccessToken) as e:
+            await github_repository_benefit_user_service.list_repositories(
+                oauth, [installation]
+            )
+        assert e.value.status_code == 401

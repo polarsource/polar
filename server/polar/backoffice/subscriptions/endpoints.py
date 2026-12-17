@@ -186,18 +186,7 @@ def get_quantity(buckets: Sequence[ReducerBucket], reducer: Reducer | None) -> D
     if not buckets or reducer is None:
         return Decimal(0)
     return finalize_quantity(
-        merge_summaries(
-            [
-                UsageSummary(
-                    bucket.count,
-                    bucket.sum,
-                    bucket.min,
-                    bucket.max,
-                    unique_hashes=frozenset(bucket.hashes or ()),
-                )
-                for bucket in buckets
-            ]
-        ),
+        merge_summaries([UsageSummary.from_bucket(bucket) for bucket in buckets]),
         reducer.aggregation.func,
     )
 

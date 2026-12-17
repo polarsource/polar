@@ -6,10 +6,12 @@ from pytest_mock import MockerFixture
 from redis.exceptions import RedisError
 
 from polar.kit.utils import utc_now
+from polar.kit.versioning import api_version_context
 from polar.meter.aggregation import (
     Aggregation,
     AggregationFunction,
     CountAggregation,
+    LastAggregation,
     PropertyAggregation,
     UniqueAggregation,
 )
@@ -21,6 +23,7 @@ from polar.redis import Redis
 from polar.reducer import cache
 from polar.reducer.repository import ReducerRepository
 from polar.reducer.tasks import invalidate_cache
+from polar.version import V2026_10
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_reducer
 
@@ -33,6 +36,7 @@ class TestGetActiveReducers:
             CountAggregation(),
             PropertyAggregation(func=AggregationFunction.sum, property="tokens"),
             UniqueAggregation(func=AggregationFunction.unique, property="tokens"),
+            LastAggregation(func=AggregationFunction.last, property="seats"),
         ],
     )
     async def test_cache_hit(
@@ -66,6 +70,30 @@ class TestGetActiveReducers:
             0
             < await redis.ttl(cache.get_cache_key(organization.id))
             <= cache.REDUCERS_CACHE_TTL_SECONDS
+        )
+
+    async def test_last_reducer_caches_under_older_api_version(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        meter: Meter,
+    ) -> None:
+        meter.aggregation = LastAggregation(
+            func=AggregationFunction.last, property="seats"
+        )
+        reducer = await create_reducer(
+            save_fixture, organization=organization, meters=[meter]
+        )
+
+        with api_version_context(V2026_10):
+            await cache.get_active_reducers(session, redis, organization.id)
+            [cached] = await cache.get_active_reducers(session, redis, organization.id)
+
+        assert cached.id == reducer.id
+        assert cached.aggregation == LastAggregation(
+            func=AggregationFunction.last, property="seats"
         )
 
     async def test_empty_cache_and_organization_invalidation(

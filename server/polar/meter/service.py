@@ -20,6 +20,7 @@ from sqlalchemy import (
     select,
     text,
 )
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import MultipleResultsFound
 from sqlalchemy.orm import joinedload, with_polymorphic
 from sqlalchemy.sql.elements import OrderByList
@@ -45,7 +46,7 @@ from polar.kit.metadata import MetadataQuery, apply_metadata_clause, get_metadat
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
 from polar.kit.time_queries import TimeInterval, get_timestamp_series_cte
-from polar.meter.aggregation import AggregationFunction
+from polar.meter.aggregation import AggregationFunction, LastAggregation
 from polar.models import (
     Benefit,
     Customer,
@@ -615,15 +616,33 @@ class MeterService:
                 total_agg_func = meter.aggregation.func.get_sql_function
 
         if customer_aggregation_function is not None:
-            daily_metrics = cte(
-                select(
-                    day_column.label("day"),
-                    Event.resolved_customer_id.label("customer"),
-                    meter.aggregation.get_sql_column(Event).label("quantity"),
+            if isinstance(meter.aggregation, LastAggregation):
+                daily_metrics = cte(
+                    select(
+                        day_column.label("day"),
+                        Event.resolved_customer_id.label("customer"),
+                        meter.aggregation.get_sql_value(Event).label("quantity"),
+                    )
+                    .ext(distinct_on(day_column, Event.resolved_customer_id))
+                    .where(and_(*event_clauses))
+                    .order_by(
+                        day_column,
+                        Event.resolved_customer_id,
+                        Event.timestamp.desc(),
+                        Event.ingested_at.desc(),
+                        Event.id.desc(),
+                    )
                 )
-                .where(and_(*event_clauses))
-                .group_by(day_column, Event.resolved_customer_id)
-            )
+            else:
+                daily_metrics = cte(
+                    select(
+                        day_column.label("day"),
+                        Event.resolved_customer_id.label("customer"),
+                        meter.aggregation.get_sql_column(Event).label("quantity"),
+                    )
+                    .where(and_(*event_clauses))
+                    .group_by(day_column, Event.resolved_customer_id)
+                )
             daily_aggregated = cte(
                 select(
                     daily_metrics.c.day.label("day"),
@@ -640,6 +659,25 @@ class MeterService:
                     ),
                     0,
                 )
+            elif isinstance(meter.aggregation, LastAggregation):
+                total_subquery = (
+                    select(meter.aggregation.get_sql_value(Event))
+                    .where(
+                        and_(
+                            *event_clauses,
+                            Event.timestamp >= start_timestamp,
+                            Event.timestamp <= end_timestamp,
+                        )
+                    )
+                    .order_by(
+                        Event.timestamp.desc(),
+                        Event.ingested_at.desc(),
+                        Event.id.desc(),
+                    )
+                    .limit(1)
+                    .scalar_subquery()
+                )
+                total_column = func.coalesce(total_subquery, 0)
             else:
                 # For avg/unique: compute total directly over all events via subquery
                 # This is slower but necessary for correctness
@@ -672,14 +710,30 @@ class MeterService:
                 .order_by(timestamp_column.asc())
             )
         else:
-            daily_metrics = cte(
-                select(
-                    day_column.label("day"),
-                    meter.aggregation.get_sql_column(Event).label("quantity"),
+            if isinstance(meter.aggregation, LastAggregation):
+                daily_metrics = cte(
+                    select(
+                        day_column.label("day"),
+                        meter.aggregation.get_sql_value(Event).label("quantity"),
+                    )
+                    .ext(distinct_on(day_column))
+                    .where(and_(*event_clauses))
+                    .order_by(
+                        day_column,
+                        Event.timestamp.desc(),
+                        Event.ingested_at.desc(),
+                        Event.id.desc(),
+                    )
                 )
-                .where(and_(*event_clauses))
-                .group_by(day_column)
-            )
+            else:
+                daily_metrics = cte(
+                    select(
+                        day_column.label("day"),
+                        meter.aggregation.get_sql_column(Event).label("quantity"),
+                    )
+                    .where(and_(*event_clauses))
+                    .group_by(day_column)
+                )
 
             if use_optimized_total:
                 total_column = func.coalesce(
@@ -688,6 +742,25 @@ class MeterService:
                     ),
                     0,
                 )
+            elif isinstance(meter.aggregation, LastAggregation):
+                total_subquery = (
+                    select(meter.aggregation.get_sql_value(Event))
+                    .where(
+                        and_(
+                            *event_clauses,
+                            Event.timestamp >= start_timestamp,
+                            Event.timestamp <= end_timestamp,
+                        )
+                    )
+                    .order_by(
+                        Event.timestamp.desc(),
+                        Event.ingested_at.desc(),
+                        Event.id.desc(),
+                    )
+                    .limit(1)
+                    .scalar_subquery()
+                )
+                total_column = func.coalesce(total_subquery, 0)
             else:
                 # For avg/unique: compute total directly over all events via subquery
                 # This is slower but necessary for correctness
@@ -738,13 +811,21 @@ class MeterService:
         meter: Meter,
         events_statement: Select[Event],
     ) -> float:
-        statement = (
-            events_statement.where(meter.aggregation.get_sql_clause(Event))
-            .with_only_columns(
-                func.coalesce(meter.aggregation.get_sql_column(Event), 0)
+        statement = events_statement.where(meter.aggregation.get_sql_clause(Event))
+        if isinstance(meter.aggregation, LastAggregation):
+            statement = (
+                statement.with_only_columns(meter.aggregation.get_sql_value(Event))
+                .order_by(
+                    Event.timestamp.desc(),
+                    Event.ingested_at.desc(),
+                    Event.id.desc(),
+                )
+                .limit(1)
             )
-            .order_by(None)
-        )
+        else:
+            statement = statement.with_only_columns(
+                func.coalesce(meter.aggregation.get_sql_column(Event), 0)
+            ).order_by(None)
         return float(await session.scalar(statement) or 0)
 
 

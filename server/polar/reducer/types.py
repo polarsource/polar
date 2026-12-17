@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
 from typing import Any, Self
@@ -33,6 +33,9 @@ class UsageSummary:
     minimum: Decimal | None
     maximum: Decimal | None
     unique_hashes: frozenset[UUID] = frozenset()
+    last: Any = None
+    last_at: datetime | None = None
+    last_tiebreaker: tuple[datetime, UUID] | None = field(default=None, compare=False)
 
     def to_bucket_columns(self, aggregation: Aggregation) -> dict[str, Any]:
         return {
@@ -45,6 +48,8 @@ class UsageSummary:
                 if isinstance(aggregation, UniqueAggregation)
                 else None
             ),
+            "last": self.last,
+            "last_at": self.last_at,
         }
 
     @classmethod
@@ -55,6 +60,8 @@ class UsageSummary:
             minimum=bucket.min,
             maximum=bucket.max,
             unique_hashes=frozenset(h for h in (bucket.hashes or ()) if h is not None),
+            last=bucket.last,
+            last_at=bucket.last_at,
         )
 
 

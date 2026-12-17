@@ -41,6 +41,7 @@ from polar.kit.sorting import Sorting
 from polar.kit.utils import utc_now
 from polar.meter.aggregation import (
     AggregationFunction,
+    LastAggregation,
     PropertyAggregation,
     UniqueAggregation,
 )
@@ -928,6 +929,30 @@ class CustomerMeterService:
                 select(func.coalesce(func.sum(union_subquery.c.value), 0))
             )
             return Decimal(result or 0)
+
+        if isinstance(meter.aggregation, LastAggregation):
+            union_subquery = union_all(
+                *(
+                    branch.with_only_columns(
+                        meter.aggregation.get_sql_value(model).label("value"),
+                        model.timestamp.label("timestamp"),
+                        model.ingested_at.label("ingested_at"),
+                        model.id.label("id"),
+                    )
+                    for model, branch in branches
+                )
+            ).subquery()
+
+            result = await session.scalar(
+                select(union_subquery.c.value)
+                .order_by(
+                    union_subquery.c.timestamp.desc(),
+                    union_subquery.c.ingested_at.desc(),
+                    union_subquery.c.id.desc(),
+                )
+                .limit(1)
+            )
+            return Decimal(result) if result is not None else Decimal(0)
 
         union_subquery = union_all(
             *(

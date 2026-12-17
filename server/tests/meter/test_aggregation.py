@@ -1,24 +1,30 @@
 import json
 import pathlib
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal, localcontext
+from zoneinfo import ZoneInfo
 
 import pytest
 from pydantic import ValidationError
 from sqlalchemy import func, select
 
+from polar.kit.time_queries import TimeInterval
 from polar.meter.aggregation import (
     Aggregation,
     AggregationFunction,
     CountAggregation,
+    LastAggregation,
     PropertyAggregation,
     UniqueAggregation,
     hash_unique_value,
 )
+from polar.meter.schemas import MeterQuantitiesParams
+from polar.meter.service import meter as meter_service
 from polar.models import Event, Organization
 from polar.models.event import EventSource
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
-from tests.fixtures.random_objects import create_event
+from tests.fixtures.random_objects import create_event, create_meter
 
 SDK_VECTORS = json.loads(
     (
@@ -43,6 +49,8 @@ def test_property_bounds(property: str) -> None:
         PropertyAggregation(func=AggregationFunction.sum, property=property)
     with pytest.raises(ValidationError):
         UniqueAggregation(property=property)
+    with pytest.raises(ValidationError):
+        LastAggregation(func=AggregationFunction.last, property=property)
 
 
 @pytest.mark.parametrize(
@@ -54,8 +62,9 @@ def test_property_bounds(property: str) -> None:
         (PropertyAggregation(func=AggregationFunction.min, property="tokens"), False),
         (PropertyAggregation(func=AggregationFunction.avg, property="tokens"), False),
         (UniqueAggregation(property="user_id"), False),
+        (LastAggregation(func=AggregationFunction.last, property="seats"), False),
     ],
-    ids=["count", "sum", "max", "min", "avg", "unique"],
+    ids=["count", "sum", "max", "min", "avg", "unique", "last"],
 )
 def test_aggregation_is_summable(
     aggregation: Aggregation, expected_summable: bool
@@ -243,6 +252,153 @@ class TestPropertyAggregation:
         assert await _get_aggregation_result(session, aggregation) == 3.0
 
 
+@pytest.mark.anyio
+class TestLastAggregation:
+    async def test_orders_by_timestamp_then_ingested_at(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+    ) -> None:
+        base = datetime(2026, 10, 7, 12, 0, tzinfo=UTC)
+        later = base + timedelta(minutes=2)
+        for ts, ingested, seats in (
+            (later, later, 10),
+            (base, later + timedelta(seconds=10), 100),
+            (later, later + timedelta(seconds=1), 42),
+        ):
+            await create_event(
+                save_fixture,
+                organization=organization,
+                external_customer_id="customer_1",
+                timestamp=ts,
+                ingested_at=ingested,
+                metadata={"seats": seats},
+            )
+
+        assert await _get_aggregation_result(
+            session, LastAggregation(func=AggregationFunction.last, property="seats")
+        ) == Decimal(42)
+
+    async def test_zero_overwrites_positive_and_ignores_non_numeric(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+    ) -> None:
+        base = datetime(2026, 10, 7, 12, 0, tzinfo=UTC)
+        for offset, val in ((0, 10), (10, 0), (20, "bad"), (30, True)):
+            await create_event(
+                save_fixture,
+                organization=organization,
+                external_customer_id="customer_1",
+                timestamp=base + timedelta(seconds=offset),
+                metadata={"_usage": {"seats": val}},
+            )
+
+        assert await _get_aggregation_result(
+            session,
+            LastAggregation(func=AggregationFunction.last, property="_usage.seats"),
+        ) == Decimal(0)
+
+    async def test_filterable_fields(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+    ) -> None:
+        ts = datetime(2026, 10, 7, 12, 5, tzinfo=UTC)
+        await create_event(
+            save_fixture,
+            organization=organization,
+            external_customer_id="customer_1",
+            timestamp=ts,
+        )
+
+        assert await _get_aggregation_result(
+            session,
+            LastAggregation(func=AggregationFunction.last, property="timestamp"),
+        ) == Decimal(int(ts.timestamp()))
+        assert (
+            await _get_aggregation_result(
+                session, LastAggregation(func=AggregationFunction.last, property="name")
+            )
+            == 0.0
+        )
+
+    def test_customer_aggregation_function_rejects_last(self) -> None:
+        base = datetime(2026, 10, 7, 12, 0, tzinfo=UTC)
+        with pytest.raises(ValidationError):
+            MeterQuantitiesParams.model_validate(
+                {
+                    "start_timestamp": base,
+                    "end_timestamp": base + timedelta(days=1),
+                    "interval": TimeInterval.day,
+                    "customer_aggregation_function": "last",
+                }
+            )
+
+    async def test_meter_quantities_and_quantity(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+    ) -> None:
+        day1 = datetime(2026, 10, 7, 0, 0, tzinfo=UTC)
+        day2 = day1 + timedelta(days=1)
+        meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=LastAggregation(
+                func=AggregationFunction.last, property="seats"
+            ),
+        )
+        for ext_id, ts, seats in (
+            ("cust_1", day1 + timedelta(hours=1), 10),
+            ("cust_1", day1 + timedelta(hours=2), 20),
+            ("cust_2", day1 + timedelta(hours=3), 5),
+            ("cust_1", day2 + timedelta(hours=1), 7),
+        ):
+            await create_event(
+                save_fixture,
+                organization=organization,
+                external_customer_id=ext_id,
+                timestamp=ts,
+                ingested_at=ts,
+                metadata={"seats": seats},
+            )
+
+        quantities = await meter_service.get_quantities(
+            session,
+            meter,
+            start_timestamp=day1,
+            end_timestamp=day2 + timedelta(hours=23),
+            interval=TimeInterval.day,
+            timezone=ZoneInfo("UTC"),
+        )
+        assert [q.quantity for q in quantities.quantities] == [5.0, 7.0]
+        assert quantities.total == 7.0
+
+        summed = await meter_service.get_quantities(
+            session,
+            meter,
+            start_timestamp=day1,
+            end_timestamp=day2 + timedelta(hours=23),
+            interval=TimeInterval.day,
+            timezone=ZoneInfo("UTC"),
+            customer_aggregation_function=AggregationFunction.sum,
+        )
+        assert [q.quantity for q in summed.quantities] == [25.0, 7.0]
+        assert summed.total == 7.0
+
+        quantity = await meter_service.get_quantity(
+            session,
+            meter,
+            select(Event).where(Event.organization_id == organization.id),
+        )
+        assert quantity == 7.0
+
+
 class TestAggregationMatches:
     def test_count_always_matches(self, organization: Organization) -> None:
         agg = CountAggregation()
@@ -343,6 +499,74 @@ class TestPropertyAggregationGetValue:
             user_metadata={"_cost": {"amount": Decimal("0.25"), "currency": "usd"}},
         )
         assert agg.get_value(event) == 0.25
+
+
+class TestLastAggregationGetValue:
+    @pytest.mark.parametrize(
+        ("metadata", "expected"),
+        [
+            ({"seats": 0}, 0),
+            ({"seats": 15}, 15),
+            ({"seats": 1.5}, 1.5),
+            ({"seats": Decimal("2.5")}, 2.5),
+            ({"seats": "10"}, None),
+            ({"seats": True}, None),
+            ({"seats": False}, None),
+            ({"seats": None}, None),
+            ({"seats": float("nan")}, None),
+            ({"seats": float("inf")}, None),
+            ({"seats": float("-inf")}, None),
+            ({"seats": Decimal("NaN")}, None),
+            ({"seats": Decimal("Infinity")}, None),
+            ({}, None),
+        ],
+    )
+    def test_numeric_matching(
+        self,
+        organization: Organization,
+        metadata: dict[str, object],
+        expected: int | float | None,
+    ) -> None:
+        agg = LastAggregation(func=AggregationFunction.last, property="seats")
+        event = Event(
+            name="test",
+            organization_id=organization.id,
+            source=EventSource.user,
+            user_metadata=metadata,
+        )
+        assert agg.get_value(event) == expected
+        assert agg.matches(event) is (expected is not None)
+
+    def test_filterable_fields(self, organization: Organization) -> None:
+        ts = datetime(2026, 10, 7, 12, 0, tzinfo=UTC)
+        event = Event(
+            name="test",
+            organization_id=organization.id,
+            source=EventSource.user,
+            timestamp=ts,
+            user_metadata={},
+        )
+        assert LastAggregation(
+            func=AggregationFunction.last, property="timestamp"
+        ).get_value(event) == int(ts.timestamp())
+        assert (
+            LastAggregation(
+                func=AggregationFunction.last, property="timestamp"
+            ).matches(event)
+            is True
+        )
+        assert (
+            LastAggregation(func=AggregationFunction.last, property="name").get_value(
+                event
+            )
+            is None
+        )
+        assert (
+            LastAggregation(func=AggregationFunction.last, property="name").matches(
+                event
+            )
+            is False
+        )
 
 
 @pytest.mark.anyio

@@ -24,7 +24,7 @@ from polar.customer.repository import CustomerRepository
 from polar.exceptions import BadRequest, ResourceNotFound
 from polar.kit.db.postgres import AsyncReadSession
 from polar.logging import Logger
-from polar.meter.aggregation import UniqueAggregation
+from polar.meter.aggregation import LastAggregation, UniqueAggregation
 from polar.meter.repository import MeterRepository
 from polar.models import BenefitGrant, Customer, MeterReducer, Organization, Reducer
 from polar.models.reducer import ReducerKind
@@ -269,8 +269,11 @@ class OutpostService:
                 "reducers": [
                     reducer
                     for reducer in reducers
-                    if not isinstance(reducer.aggregation, UniqueAggregation)
-                    or organization.is_reducer_unique_meters_enabled
+                    if not isinstance(reducer.aggregation, LastAggregation)
+                    and (
+                        not isinstance(reducer.aggregation, UniqueAggregation)
+                        or organization.is_reducer_unique_meters_enabled
+                    )
                 ],
                 "benefits": await BenefitRepository.from_session(
                     session
@@ -551,12 +554,15 @@ class OutpostService:
         requested: Mapping[Reducer, Mapping[Identity, Customer | None]],
     ) -> list[Snapshot]:
         """Each reducer's snapshots of its customers, every reducer read at once."""
-        if not organization.is_reducer_unique_meters_enabled:
-            requested = {
-                reducer: customers
-                for reducer, customers in requested.items()
-                if not isinstance(reducer.aggregation, UniqueAggregation)
-            }
+        requested = {
+            reducer: customers
+            for reducer, customers in requested.items()
+            if not isinstance(reducer.aggregation, LastAggregation)
+            and (
+                not isinstance(reducer.aggregation, UniqueAggregation)
+                or organization.is_reducer_unique_meters_enabled
+            )
+        }
         if not requested:
             return []
 

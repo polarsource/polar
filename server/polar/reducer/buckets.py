@@ -13,6 +13,7 @@ from polar.logging import Logger
 from polar.meter.aggregation import (
     Aggregation,
     CountAggregation,
+    LastAggregation,
     PropertyAggregation,
     UniqueAggregation,
 )
@@ -73,6 +74,27 @@ def get_slot_intervals(
 def merge_summaries(summaries: Sequence[UsageSummary]) -> UsageSummary:
     minimums = [summary.minimum for summary in summaries if summary.minimum is not None]
     maximums = [summary.maximum for summary in summaries if summary.maximum is not None]
+    last: Any = None
+    last_at: datetime | None = None
+    last_tiebreaker: tuple[datetime, UUID] | None = None
+    for summary in summaries:
+        if summary.last_at is None:
+            continue
+        if (
+            last_at is None
+            or summary.last_at > last_at
+            or (
+                summary.last_at == last_at
+                and (
+                    last_tiebreaker is None
+                    or summary.last_tiebreaker is None
+                    or summary.last_tiebreaker >= last_tiebreaker
+                )
+            )
+        ):
+            last = summary.last
+            last_at = summary.last_at
+            last_tiebreaker = summary.last_tiebreaker
     return UsageSummary(
         count=sum(summary.count for summary in summaries),
         total=sum((summary.total for summary in summaries), Decimal(0)),
@@ -81,12 +103,13 @@ def merge_summaries(summaries: Sequence[UsageSummary]) -> UsageSummary:
         unique_hashes=frozenset[UUID]().union(
             *(summary.unique_hashes for summary in summaries)
         ),
+        last=last,
+        last_at=last_at,
+        last_tiebreaker=last_tiebreaker,
     )
 
 
-def _extract_event_value(
-    aggregation: Aggregation, event: Event
-) -> Decimal | UUID | None:
+def _extract_event_value(aggregation: Aggregation, event: Event) -> Any:
     match aggregation:
         case CountAggregation():
             return ONE
@@ -94,6 +117,8 @@ def _extract_event_value(
             value = aggregation.get_value(event)
             return None if value is None else Decimal(str(value))
         case UniqueAggregation():
+            return aggregation.get_value(event)
+        case LastAggregation():
             return aggregation.get_value(event)
         case _:
             assert_never(aggregation)
@@ -112,6 +137,8 @@ def _new_bucket_row(
     minimum: Decimal | None = None,
     maximum: Decimal | None = None,
     hashes: list[UUID] | None = None,
+    last: Any = None,
+    last_at: datetime | None = None,
 ) -> dict[str, Any]:
     return {
         "organization_id": reducer.organization_id,
@@ -125,6 +152,8 @@ def _new_bucket_row(
         "min": minimum,
         "max": maximum,
         "hashes": hashes,
+        "last": last,
+        "last_at": last_at,
         "generation": 1 if latest is None else latest.generation + 1,
     }
 
@@ -358,6 +387,7 @@ async def add_to_closed_buckets(
 
     additions: list[tuple[UUID, int, Decimal, Decimal | None, Decimal | None]] = []
     unique_additions: list[tuple[UUID, int, list[UUID]]] = []
+    last_additions: list[tuple[UUID, int, Any, datetime]] = []
     new_buckets: list[dict[str, Any]] = []
     for bucket_id in bucket_ids:
         reducer, bucket_start, customer_id, external_customer_id = bucket_id
@@ -396,6 +426,29 @@ async def add_to_closed_buckets(
                                 hashes=sorted_hashes,
                             )
                         )
+                case LastAggregation():
+                    latest_at, latest_value = entries[0]
+                    for ts, value in entries[1:]:
+                        if ts >= latest_at:
+                            latest_at, latest_value = ts, value
+                    if latest is not None and latest.sealed_at is None:
+                        last_additions.append(
+                            (latest.id, count, latest_value, latest_at)
+                        )
+                    else:
+                        new_buckets.append(
+                            _new_bucket_row(
+                                reducer,
+                                customer_id,
+                                external_customer_id,
+                                start,
+                                end,
+                                latest,
+                                count=count,
+                                last=latest_value,
+                                last_at=latest_at,
+                            )
+                        )
                 case CountAggregation() | PropertyAggregation():
                     total = Decimal(0)
                     minimum: Decimal | None = None
@@ -429,6 +482,7 @@ async def add_to_closed_buckets(
         enqueue_bucket_outpost_event(reducer, customer_id, external_customer_id)
     await repository.add_contributions(additions)
     await repository.add_unique_contributions(unique_additions)
+    await repository.add_last_contributions(last_additions)
     await repository.insert_all(new_buckets)
 
 
@@ -507,18 +561,12 @@ async def seal_buckets(
                 for bucket in buckets:
                     if bucket.id in summaries:
                         summary = merge_summaries(summaries[bucket.id])
-                        update_dict: dict[str, Any] = {
-                            "count": summary.count,
-                            "sum": summary.total,
-                            "min": summary.minimum,
-                            "max": summary.maximum,
-                            "synced_at": utc_now(),
-                        }
-                        if isinstance(reducer.aggregation, UniqueAggregation):
-                            update_dict["hashes"] = sorted(summary.unique_hashes)
                         await repository.update(
                             bucket,
-                            update_dict=update_dict,
+                            update_dict={
+                                **summary.to_bucket_columns(reducer.aggregation),
+                                "synced_at": utc_now(),
+                            },
                         )
             sealed = await repository.mark_as_sealed(
                 reducer,

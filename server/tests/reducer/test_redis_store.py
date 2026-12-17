@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -9,6 +9,7 @@ from polar.meter.aggregation import (
     Aggregation,
     AggregationFunction,
     CountAggregation,
+    LastAggregation,
     PropertyAggregation,
     UniqueAggregation,
 )
@@ -17,6 +18,7 @@ from polar.models import Reducer
 from polar.models.reducer import ReducerKind
 from polar.redis import Redis
 from polar.reducer.redis_store import (
+    REDUCER_BUCKET_TTL,
     UNIQUE_REDUCER_BUCKET_TTL,
     add_to_buckets,
     get_bucket_totals,
@@ -187,8 +189,13 @@ class TestMixedAggregationBatch:
             PropertyAggregation(func=AggregationFunction.max, property="v")
         )
         unique = _make_reducer(UniqueAggregation(property="user_id"))
+        last = _make_reducer(
+            LastAggregation(func=AggregationFunction.last, property="seats")
+        )
         h1, h2, h3 = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
         identity = (None, "external")
+        t1 = BUCKET_START + timedelta(seconds=10)
+        t2 = BUCKET_START + timedelta(seconds=20)
 
         await add_to_buckets(
             redis,
@@ -216,6 +223,10 @@ class TestMixedAggregationBatch:
                 (unique, BUCKET_START, *identity): [
                     (BUCKET_START, h1),
                     (BUCKET_START, h2),
+                ],
+                (last, BUCKET_START, *identity): [
+                    (t2, 12),
+                    (t1, 99),
                 ],
             },
             max_unique_hashes=2,
@@ -246,6 +257,7 @@ class TestMixedAggregationBatch:
                 (minimum.id, AggregationFunction.min, [BUCKET_START], [identity]),
                 (maximum.id, AggregationFunction.max, [BUCKET_START], [identity]),
                 (unique.id, AggregationFunction.unique, [BUCKET_START], [identity]),
+                (last.id, AggregationFunction.last, [BUCKET_START], [identity]),
             ],
         )
         assert results[0][0].count == 3
@@ -254,3 +266,49 @@ class TestMixedAggregationBatch:
         assert results[3][0].minimum == Decimal(2)
         assert results[4][0].maximum == Decimal(9)
         assert results[5][0].unique_hashes == frozenset({h1, h2})
+        assert (results[6][0].last, results[6][0].last_at) == (12, t2)
+
+
+@pytest.mark.anyio
+class TestLastBuckets:
+    async def test_out_of_order_tie_breaking_zero_and_microseconds(
+        self, redis: Redis
+    ) -> None:
+        reducer = _make_reducer(
+            LastAggregation(func=AggregationFunction.last, property="seats")
+        )
+        identity = (uuid.uuid4(), None)
+        t_early = BUCKET_START + timedelta(seconds=10, microseconds=123456)
+        t_late = BUCKET_START + timedelta(seconds=20, microseconds=654321)
+
+        [empty] = await get_bucket_totals(
+            redis, reducer.id, AggregationFunction.last, [BUCKET_START], [identity]
+        )
+        assert (empty.last, empty.last_at) == (None, None)
+
+        await add_to_buckets(
+            redis,
+            {
+                (reducer, BUCKET_START, *identity): [
+                    (t_late, 50),
+                    (t_early, 100),
+                    (t_late, 2.5),
+                ]
+            },
+        )
+        await add_to_buckets(
+            redis, {(reducer, BUCKET_START, *identity): [(t_early, 999)]}
+        )
+        [summary] = await get_bucket_totals(
+            redis, reducer.id, AggregationFunction.last, [BUCKET_START], [identity]
+        )
+        assert (summary.last, summary.last_at) == (2.5, t_late)
+
+        await add_to_buckets(redis, {(reducer, BUCKET_START, *identity): [(t_late, 0)]})
+        [summary] = await get_bucket_totals(
+            redis, reducer.id, AggregationFunction.last, [BUCKET_START], [identity]
+        )
+        assert (summary.last, summary.last_at) == (0, t_late)
+
+        key = get_reducer_bucket_key(reducer.id, BUCKET_START, *identity)
+        assert 0 < await redis.ttl(key) <= int(REDUCER_BUCKET_TTL.total_seconds())

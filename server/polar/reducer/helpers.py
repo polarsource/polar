@@ -39,3 +39,12 @@ def finalize_quantity(summary: UsageSummary, function: AggregationFunction) -> D
             return summary.maximum if summary.maximum is not None else Decimal(0)
         case AggregationFunction.unique:
             return Decimal(len(summary.unique_hashes))
+        case AggregationFunction.last:
+            if (
+                summary.last_at is None
+                or isinstance(summary.last, bool)
+                or not isinstance(summary.last, int | float | Decimal)
+            ):
+                return Decimal(0)
+            value = Decimal(str(summary.last))
+            return value if value.is_finite() else Decimal(0)

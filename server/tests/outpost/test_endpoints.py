@@ -22,7 +22,12 @@ from polar.auth.scope import Scope
 from polar.enums import SubscriptionRecurringInterval
 from polar.event.system import SystemEvent
 from polar.kit.utils import utc_now
-from polar.meter.aggregation import UniqueAggregation, hash_unique_value
+from polar.meter.aggregation import (
+    AggregationFunction,
+    LastAggregation,
+    UniqueAggregation,
+    hash_unique_value,
+)
 from polar.models import (
     Customer,
     Meter,
@@ -967,6 +972,34 @@ class TestRequests:
         assert payload["meters"] == [
             {"id": str(meter.id), "external_id": None, "is_current": True}
         ]
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_configuration_excludes_last_reducers(
+        self,
+        save_fixture: SaveFixture,
+        client: httpx2.AsyncClient,
+        organization: Organization,
+        meter: Meter,
+    ) -> None:
+        reducer = await create_reducer(
+            save_fixture, organization=organization, meters=[meter]
+        )
+        seats = await create_meter(
+            save_fixture,
+            organization=organization,
+            id=uuid.uuid4(),
+            name="Seats",
+            aggregation=LastAggregation(
+                func=AggregationFunction.last, property="seats"
+            ),
+        )
+        await create_reducer(save_fixture, organization=organization, meters=[seats])
+
+        response = await client.get("/v1/outpost/configuration")
+
+        assert response.status_code == 200
+        [payload] = response.json()["reducers"]
+        assert payload["id"] == str(reducer.id)
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_configuration_meter_versions(

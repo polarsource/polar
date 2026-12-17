@@ -19,6 +19,7 @@ from polar.kit.utils import generate_uuid, utc_now
 from polar.meter.aggregation import (
     AggregationFunction,
     CountAggregation,
+    LastAggregation,
     PropertyAggregation,
 )
 from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
@@ -970,6 +971,94 @@ class TestUpdateCustomerMeter:
 
         assert customer_meter is not None
         assert customer_meter.consumed_units == Decimal(80)
+        assert updated is True
+
+    async def test_last_aggregation_with_external_id(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        customer_with_external_id: Customer,
+        organization: Organization,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture,
+            name="Active Seats",
+            filter=Filter(
+                conjunction=FilterConjunction.and_,
+                clauses=[
+                    FilterClause(
+                        property="type", operator=FilterOperator.eq, value="seats"
+                    )
+                ],
+            ),
+            aggregation=LastAggregation(
+                func=AggregationFunction.last, property="value"
+            ),
+            organization=organization,
+        )
+
+        timestamp = utc_now()
+        tied_ts = timestamp + timedelta(seconds=2)
+        await create_event(
+            save_fixture,
+            timestamp=timestamp + timedelta(seconds=1),
+            ingested_at=timestamp + timedelta(seconds=1),
+            organization=organization,
+            customer=customer_with_external_id,
+            metadata={"type": "seats", "value": 100},
+        )
+        await create_event(
+            save_fixture,
+            timestamp=tied_ts,
+            ingested_at=tied_ts + timedelta(seconds=5),
+            organization=organization,
+            external_customer_id=customer_with_external_id.external_id,
+            metadata={"type": "seats", "value": 12},
+        )
+        await save_fixture(
+            StagedEvent(
+                organization_id=organization.id,
+                customer_id=customer_with_external_id.id,
+                source=EventSource.user,
+                name="test",
+                timestamp=tied_ts,
+                ingested_at=tied_ts + timedelta(seconds=1),
+                user_metadata={"type": "seats", "value": 99},
+            )
+        )
+        await create_event(
+            save_fixture,
+            timestamp=timestamp + timedelta(seconds=10),
+            ingested_at=timestamp + timedelta(seconds=10),
+            organization=organization,
+            customer=customer_with_external_id,
+            metadata={"type": "seats", "value": "invalid"},
+        )
+
+        customer_meter, updated = await customer_meter_service.update_customer_meter(
+            session, redis, customer_with_external_id, meter
+        )
+
+        assert customer_meter is not None
+        assert customer_meter.consumed_units == Decimal(12)
+        assert updated is True
+
+        await create_event(
+            save_fixture,
+            timestamp=timestamp + timedelta(seconds=15),
+            ingested_at=timestamp + timedelta(seconds=15),
+            organization=organization,
+            customer=customer_with_external_id,
+            metadata={"type": "seats", "value": 0},
+        )
+
+        customer_meter, updated = await customer_meter_service.update_customer_meter(
+            session, redis, customer_with_external_id, meter
+        )
+
+        assert customer_meter is not None
+        assert customer_meter.consumed_units == Decimal(0)
         assert updated is True
 
     async def test_nested_property_aggregation_with_external_id(

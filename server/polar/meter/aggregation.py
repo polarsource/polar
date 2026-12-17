@@ -1,4 +1,5 @@
 import hashlib
+import math
 from decimal import Decimal
 from enum import StrEnum
 from typing import TYPE_CHECKING, Annotated, Any, Literal
@@ -6,6 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Discriminator, TypeAdapter
 from sqlalchemy import (
+    ARRAY,
     ColumnElement,
     ColumnExpressionArgument,
     Dialect,
@@ -21,10 +23,12 @@ from sqlalchemy import (
     literal,
     true,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by
 
 from polar.kit.metadata import get_nested_metadata_attr, get_nested_metadata_value
+from polar.kit.versioning import Version
 from polar.meter.property import PropertyPath
+from polar.version import V2027_01
 
 if TYPE_CHECKING:
     from polar.models import Event
@@ -74,6 +78,7 @@ class AggregationFunction(StrEnum):
     min = "min"
     avg = "avg"
     unique = "unique"
+    last = "last"
 
     def get_sql_function(self, attr: Any) -> Any:
         match self:
@@ -89,6 +94,45 @@ class AggregationFunction(StrEnum):
                 return func.avg(attr)
             case AggregationFunction.unique:
                 return func.count(func.distinct(attr))
+            case AggregationFunction.last:
+                raise NotImplementedError(
+                    "last aggregation requires timestamp ordering; "
+                    "use LastAggregation.get_sql_column()"
+                )
+
+
+def _get_numeric_sql_value(model: type[Any], prop: PropertyPath) -> Any:
+    if prop in model._filterable_fields:
+        _, attr = model._filterable_fields[prop]
+        return func.cast(attr, Numeric)
+    return func.cast(get_nested_metadata_attr(model, prop), Numeric)
+
+
+def _get_numeric_sql_clause(
+    model: type[Any], prop: PropertyPath
+) -> ColumnExpressionArgument[bool]:
+    if prop in model._filterable_fields:
+        allowed_type, _ = model._filterable_fields[prop]
+        return true() if allowed_type is int else false()
+
+    return func.jsonb_typeof(get_nested_metadata_attr(model, prop)) == "number"
+
+
+def _get_numeric_event_value(event: Event, prop: PropertyPath) -> int | float | None:
+    if prop == "timestamp":
+        return int(event.timestamp.timestamp())
+    if prop in ("name", "source"):
+        return None
+    value = get_nested_metadata_value(event.user_metadata, prop)
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, Decimal):
+        return float(value) if value.is_finite() else None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    return None
 
 
 class CountAggregation(BaseModel):
@@ -121,23 +165,13 @@ class PropertyAggregation(BaseModel):
     property: PropertyPath
 
     def get_sql_value(self, model: type[Any]) -> Any:
-        if self.property in model._filterable_fields:
-            _, attr = model._filterable_fields[self.property]
-            return func.cast(attr, Numeric)
-        return func.cast(get_nested_metadata_attr(model, self.property), Numeric)
+        return _get_numeric_sql_value(model, self.property)
 
     def get_sql_column(self, model: type[Any]) -> Any:
         return self.func.get_sql_function(self.get_sql_value(model))
 
     def get_sql_clause(self, model: type[Any]) -> ColumnExpressionArgument[bool]:
-        if self.property in model._filterable_fields:
-            allowed_type, _ = model._filterable_fields[self.property]
-            return true() if allowed_type is int else false()
-
-        return (
-            func.jsonb_typeof(get_nested_metadata_attr(model, self.property))
-            == "number"
-        )
+        return _get_numeric_sql_clause(model, self.property)
 
     def is_summable(self) -> bool:
         """
@@ -153,16 +187,7 @@ class PropertyAggregation(BaseModel):
         return isinstance(value, int | float) and not isinstance(value, bool)
 
     def get_value(self, event: Event) -> float | None:
-        if self.property == "timestamp":
-            return int(event.timestamp.timestamp())
-        if self.property in ("name", "source"):
-            return None
-        value = get_nested_metadata_value(event.user_metadata, self.property)
-        if isinstance(value, Decimal):
-            return float(value)
-        if isinstance(value, int | float) and not isinstance(value, bool):
-            return value
-        return None
+        return _get_numeric_event_value(event, self.property)
 
 
 class UniqueAggregation(BaseModel):
@@ -203,8 +228,53 @@ class UniqueAggregation(BaseModel):
         )
 
 
-_Aggregation = CountAggregation | PropertyAggregation | UniqueAggregation
-Aggregation = Annotated[_Aggregation, Discriminator("func")]
+class LastAggregation(BaseModel):
+    func: Literal[AggregationFunction.last]
+    property: PropertyPath
+
+    def get_sql_value(self, model: type[Any]) -> Any:
+        return _get_numeric_sql_value(model, self.property)
+
+    def get_sql_jsonb_value(self, model: type[Any]) -> Any:
+        if self.property in model._filterable_fields:
+            _, attr = model._filterable_fields[self.property]
+            return func.to_jsonb(attr, type_=JSONB(none_as_null=True))
+        return get_nested_metadata_attr(model, self.property)
+
+    def get_sql_column(self, model: type[Any]) -> Any:
+        return func.array_agg(
+            aggregate_order_by(
+                self.get_sql_value(model),
+                model.timestamp.desc(),
+                model.ingested_at.desc(),
+                model.id.desc(),
+            ),
+            type_=ARRAY(Numeric),
+        )[1]
+
+    def get_sql_clause(self, model: type[Any]) -> ColumnExpressionArgument[bool]:
+        return _get_numeric_sql_clause(model, self.property)
+
+    def is_summable(self) -> bool:
+        return False
+
+    def matches(self, event: Event) -> bool:
+        return self.get_value(event) is not None
+
+    def get_value(self, event: Event) -> int | float | None:
+        return _get_numeric_event_value(event, self.property)
+
+
+_Aggregation = (
+    CountAggregation | PropertyAggregation | UniqueAggregation | LastAggregation
+)
+Aggregation = Annotated[
+    CountAggregation
+    | PropertyAggregation
+    | UniqueAggregation
+    | Annotated[LastAggregation, Version(starting_from=V2027_01)],
+    Discriminator("func"),
+]
 AggregationTypeAdapter: TypeAdapter[Aggregation] = TypeAdapter(Aggregation)
 
 

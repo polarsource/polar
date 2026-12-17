@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 from fastapi import Path
 from pydantic import MISSING, UUID4, AwareDatetime, Field, model_validator
@@ -15,7 +15,13 @@ from polar.kit.metadata import (
     MetadataInputMixin,
     MetadataOutputMixin,
 )
-from polar.kit.schemas import IDSchema, MultipleQueryFilter, Schema, TimestampedSchema
+from polar.kit.schemas import (
+    IDSchema,
+    MultipleQueryFilter,
+    Schema,
+    SetSchemaReference,
+    TimestampedSchema,
+)
 from polar.kit.time_queries import MIN_DATETIME, TimeInterval
 from polar.kit.versioning import Omissible, QuerySchema, Version
 from polar.meter.aggregation import Aggregation, AggregationFunction
@@ -215,6 +221,19 @@ class MeterActivityParams(QuerySchema):
     )
 
 
+CustomerAggregationFunction = Annotated[
+    Literal[
+        AggregationFunction.cnt,
+        AggregationFunction.sum,
+        AggregationFunction.max,
+        AggregationFunction.min,
+        AggregationFunction.avg,
+        AggregationFunction.unique,
+    ],
+    SetSchemaReference("AggregationFunction"),
+]
+
+
 class MeterQuantitiesParams(QuerySchema):
     start_timestamp: AwareDatetime = Field(
         ...,
@@ -235,7 +254,7 @@ class MeterQuantitiesParams(QuerySchema):
         title="ExternalCustomerID Filter",
         description="Filter by external customer ID.",
     )
-    customer_aggregation_function: AggregationFunction | None = Field(
+    customer_aggregation_function: CustomerAggregationFunction | None = Field(
         None,
         description=(
             "If set, will first compute the quantities per customer before aggregating "

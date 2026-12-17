@@ -5,7 +5,7 @@ from fastapi import Depends, HTTPException, Request
 from pydantic import ValidationError
 from tagflow import attr, tag, text
 
-from polar.auth.scope import SCOPES_SUPPORTED, Scope
+from polar.auth.scope import WORKLOAD_SCOPES
 from polar.config import settings
 from polar.federation_policy.schemas import FederationPolicyUpdate
 from polar.federation_policy.service import FederationPolicyAlreadyExists
@@ -29,7 +29,6 @@ from ..routing import BackofficeRouter
 from .forms import CreatePlatformForm, FederationPolicyForm, render_policy_presets
 
 router = BackofficeRouter()
-_ADMIN_SCOPES = {Scope(scope) for scope in SCOPES_SUPPORTED}
 
 
 @router.get("/", name="platforms:list")
@@ -237,12 +236,12 @@ async def edit_policy(
             async with session.begin_nested():
                 if policy is None:
                     await federation_policy_service.create(
-                        session, _ADMIN_SCOPES, platform, form
+                        session, WORKLOAD_SCOPES, platform, form
                     )
                 else:
                     await federation_policy_service.update(
                         session,
-                        _ADMIN_SCOPES,
+                        WORKLOAD_SCOPES,
                         policy,
                         FederationPolicyUpdate.model_validate(form),
                     )

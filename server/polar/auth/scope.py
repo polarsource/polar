@@ -193,6 +193,14 @@ SCOPES_SUPPORTED = [
     }
 ]
 
+WORKLOAD_SCOPES = {Scope(s) for s in SCOPES_SUPPORTED} - {
+    Scope.openid,
+    Scope.profile,
+    Scope.email,
+    Scope.user_read,
+    Scope.user_write,
+}
+
 # Publishing catalogs is granted to a token deliberately, so it's left out of
 # OAuth clients' default scope and of claimed agents' tokens, which carry that
 # default (ADR-0014).

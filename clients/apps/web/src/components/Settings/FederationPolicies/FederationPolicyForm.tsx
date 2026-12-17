@@ -29,6 +29,7 @@ import { getFederationPolicyPreset } from './federationPolicyPresets'
 import { FederationPolicyCreated } from './FederationPolicyCreated'
 import { FederationPolicyProviderFields } from './FederationPolicyProviders'
 import { FederationPolicyScopePicker } from './FederationPolicyScopePicker'
+import { ALL_SCOPES } from './federationPolicyScopes'
 import {
   FederationPolicyStep,
   FederationPolicyStepAction,
@@ -63,7 +64,7 @@ export const FederationPolicyForm = ({
       issuer: policy?.issuer ?? preset.issuer ?? '',
       subject: policy?.subject ?? '',
       audience: isCLI ? CONFIG.BASE_URL : (policy?.audience ?? ''),
-      scopes: (policy?.scopes ?? []) as schemas['AvailableScope'][],
+      scopes: ALL_SCOPES.filter((scope) => policy?.scopes.includes(scope)),
     },
   })
   const { control, handleSubmit, setError, trigger, getFieldState } = form

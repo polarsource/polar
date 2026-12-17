@@ -12,13 +12,20 @@ import math
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Any, cast
+from typing import Annotated, Any, cast
 
 import stripe as stripe_lib
 import structlog
 from fastapi import Depends, HTTPException, Query, Request
 from fastapi.datastructures import FormData
-from pydantic import UUID4, BaseModel, Field, ValidationError, field_validator
+from pydantic import (
+    UUID4,
+    BaseModel,
+    BeforeValidator,
+    Field,
+    ValidationError,
+    field_validator,
+)
 from pydantic_core import PydanticCustomError, SchemaSerializer, core_schema
 from sqlalchemy import ColumnElement, Select, and_, case, false, func, or_, select
 from sqlalchemy.orm import contains_eager, joinedload, selectinload
@@ -42,6 +49,7 @@ from polar.integrations.plain.service import plain as plain_service
 from polar.integrations.stripe.service import StripeAccountRejectReason
 from polar.integrations.stripe.service import stripe as stripe_service
 from polar.kit.pagination import count_subquery
+from polar.kit.schemas import empty_str_to_none
 from polar.kit.sorting import Sorting
 from polar.models import (
     AccountCredit,
@@ -109,6 +117,7 @@ from polar.organization_review.schemas import (
 )
 from polar.payout.repository import PayoutRepository
 from polar.payout_account.service import payout_account as payout_account_service
+from polar.platform.repository import PlatformRepository
 from polar.postgres import AsyncSession, get_db_session
 from polar.startup_program.service import (
     StartupProgramError,
@@ -692,6 +701,9 @@ async def list_organizations(
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
     # Advanced filters
+    platform_id: Annotated[
+        uuid.UUID | None, BeforeValidator(empty_str_to_none), Query()
+    ] = None,
     country: str | None = Query(""),
     risk_level: str | None = Query(""),
     days_in_status: str | None = Query("", pattern=r"^(\d+(-\d+)?)?$"),
@@ -740,6 +752,8 @@ async def list_organizations(
     )
 
     # Apply filters
+    if platform_id is not None:
+        stmt = stmt.where(Organization.platform_id == platform_id)
     if status_filter:
         stmt = stmt.where(Organization.status == status_filter)
     elif selected_open_cases:
@@ -953,6 +967,10 @@ async def list_organizations(
             pass
     else:
         countries = await list_view.get_distinct_countries()
+        platform_repository = PlatformRepository.from_session(session)
+        platforms = await platform_repository.get_all(
+            platform_repository.get_list_statement()
+        )
         open_cases_count = await _count_open_cases(session)
         with layout(
             request,
@@ -970,6 +988,8 @@ async def list_organizations(
                 direction,
                 countries,
                 country,
+                platforms=platforms,
+                selected_platform_id=platform_id,
                 selected_first_reviews=first_reviews,
                 selected_q=q,
                 selected_risk_level=risk_level,

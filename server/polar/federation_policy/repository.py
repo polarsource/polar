@@ -19,18 +19,21 @@ class FederationPolicyRepository(
 ):
     model = FederationPolicy
 
-    def get_statement_by_organization(
-        self, organization_id: UUID
+    def get_statement_by_owner(
+        self, owner: Organization | Platform
     ) -> Select[FederationPolicy]:
-        return self.get_base_statement().where(
-            FederationPolicy.organization_id == organization_id
+        owner_id = (
+            FederationPolicy.platform_id
+            if isinstance(owner, Platform)
+            else FederationPolicy.organization_id
         )
+        return self.get_base_statement().where(owner_id == owner.id)
 
-    async def get_by_organization_and_id(
-        self, organization_id: UUID, id: UUID
+    async def get_by_owner_and_id(
+        self, owner: Organization | Platform, id: UUID
     ) -> FederationPolicy | None:
         statement = (
-            self.get_statement_by_organization(organization_id)
+            self.get_statement_by_owner(owner)
             .where(FederationPolicy.id == id)
             .options(joinedload(FederationPolicy.oauth2_client))
         )

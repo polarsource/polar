@@ -18,6 +18,7 @@ from polar.models import (
     OrganizationDomain,
     OrganizationEmail,
     PayoutAccount,
+    Platform,
     UserOrganization,
 )
 from polar.models.backoffice_user_session import BackofficeUserSession
@@ -1086,6 +1087,37 @@ class TestOverviewLazyCards:
         )
 
         assert "Lost on 2026-10-01" in response.text
+
+
+@pytest.mark.anyio
+class TestListPlatform:
+    async def test_filter_and_clear(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        platform: Platform,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        response = await backoffice_client.get(
+            "/organizations/", params={"platform_id": str(platform.id)}
+        )
+        assert response.status_code == 200
+        filters = response.text.split('id="advanced-filters"', 1)[1].split(
+            "</form>", 1
+        )[0]
+        assert 'name="platform_id"' in filters
+        assert f'value="{platform.id}" selected' in filters
+        assert organization.display_name in response.text
+        assert organization_second.display_name not in response.text
+
+        cleared = await backoffice_client.get(
+            "/organizations/",
+            params={"platform_id": ""},
+            headers={"HX-Target": "org-list"},
+        )
+        assert cleared.status_code == 200
+        assert organization.display_name in cleared.text
+        assert organization_second.display_name in cleared.text
 
 
 @pytest.mark.anyio

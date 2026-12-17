@@ -673,7 +673,7 @@ def to_stripe_tax_id(value: TaxID) -> CustomerCreateParamsTaxIdDatum:
         tax_id = f"MK{tax_id}"
 
     return {
-        "type": str(tax_id_type),  # type: ignore
+        "type": str(tax_id_type),
         "value": tax_id,
     }
 

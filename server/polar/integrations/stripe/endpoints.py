@@ -69,7 +69,11 @@ async def enqueue(session: AsyncSession, event: stripe.Event) -> None:
     event_type: str = event["type"]
     task_name = f"stripe.webhook.{event_type}"
     await external_event_service.enqueue(
-        session, ExternalEventSource.stripe, task_name, event.id, event
+        session,
+        ExternalEventSource.stripe,
+        task_name,
+        event.id,
+        event.to_dict(for_json=True),
     )
 
 

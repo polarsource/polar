@@ -52,20 +52,26 @@ class FederationPolicy(IDSchema, TimestampedSchema):
     scopes: list[Scope] = Field(description=SCOPES_DESCRIPTION)
 
 
-class FederationPolicyCreate(Schema):
+class _FederationPolicyCreate(Schema):
     issuer: Issuer = Field(description=ISSUER_DESCRIPTION)
     audience: Claim = Field(
         default_factory=lambda: settings.BASE_URL,
         description=f"{AUDIENCE_DESCRIPTION} Defaults to the Polar API base URL.",
     )
     subject: Claim = Field(description=SUBJECT_DESCRIPTION)
+
+
+class FederationPolicyCreate(_FederationPolicyCreate):
     scopes: Scopes = Field(description=SCOPES_DESCRIPTION)
 
 
-class FederationPolicyUpdate(Schema):
+class _FederationPolicyUpdate(Schema):
     issuer: Omissible[Issuer] = Field(default=MISSING, description=ISSUER_DESCRIPTION)
     audience: Omissible[Claim] = Field(
         default=MISSING, description=AUDIENCE_DESCRIPTION
     )
     subject: Omissible[Claim] = Field(default=MISSING, description=SUBJECT_DESCRIPTION)
+
+
+class FederationPolicyUpdate(_FederationPolicyUpdate):
     scopes: Omissible[Scopes] = Field(default=MISSING, description=SCOPES_DESCRIPTION)

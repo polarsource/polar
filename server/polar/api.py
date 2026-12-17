@@ -66,6 +66,9 @@ from polar.organization_access_token.endpoints import (
 from polar.organization_domain.endpoints import router as organization_domain_router
 from polar.organization_email.endpoints import router as organization_email_router
 from polar.organization_invitation.endpoints import (
+    organization_router as organization_invitation_organization_router,
+)
+from polar.organization_invitation.endpoints import (
     router as organization_invitation_router,
 )
 from polar.outpost.endpoints import router as outpost_router
@@ -167,6 +170,8 @@ router.include_router(organization_access_token_router)
 router.include_router(organization_email_router)
 # /organization-invitations
 router.include_router(organization_invitation_router)
+# /organizations/{id}/invitations
+router.include_router(organization_invitation_organization_router)
 # /wallets
 router.include_router(wallet_router)
 # /event-types

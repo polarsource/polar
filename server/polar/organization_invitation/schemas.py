@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import AliasPath, Field
 
-from polar.kit.schemas import Schema
+from polar.kit.schemas import IDSchema, Schema, TimestampedSchema
 from polar.models.user_organization import OrganizationRole
 
 
@@ -15,9 +15,16 @@ class OrganizationInvitationPreview(Schema):
     organization_slug: str = Field(validation_alias=AliasPath("organization", "slug"))
     email: str
     role: OrganizationRole
-    inviter_email: str = Field(validation_alias=AliasPath("inviter", "email"))
+    inviter_email: str
     expires_at: datetime
 
 
 class OrganizationInvitationAccept(Schema):
     token: str
+
+
+class OrganizationInvitation(IDSchema, TimestampedSchema):
+    email: str
+    role: OrganizationRole
+    inviter_email: str
+    expires_at: datetime

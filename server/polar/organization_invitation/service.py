@@ -1,6 +1,9 @@
+from collections.abc import Sequence
+from uuid import UUID
+
 from polar.exceptions import PolarError
 from polar.kit.utils import utc_now
-from polar.models import OrganizationInvitation, User
+from polar.models import Organization, OrganizationInvitation, User
 from polar.organization.service import organization as organization_service
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.user_organization.service import (
@@ -44,6 +47,21 @@ class OrganizationInvitationService:
         return await repository.update(
             invitation, update_dict={"accepted_at": utc_now()}
         )
+
+    async def list_pending(
+        self, session: AsyncReadSession, organization: Organization
+    ) -> Sequence[OrganizationInvitation]:
+        repository = OrganizationInvitationRepository.from_session(session)
+        return await repository.list_pending_by_organization(organization.id)
+
+    async def revoke(
+        self, session: AsyncSession, organization: Organization, id: UUID
+    ) -> None:
+        repository = OrganizationInvitationRepository.from_session(session)
+        invitation = await repository.get_pending_by_id(organization.id, id)
+        if invitation is None:
+            raise InvitationNotFound()
+        await repository.soft_delete(invitation)
 
 
 organization_invitation = OrganizationInvitationService()

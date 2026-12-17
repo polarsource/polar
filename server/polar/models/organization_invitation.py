@@ -56,3 +56,7 @@ class OrganizationInvitation(RecordModel):
     @declared_attr
     def inviter(cls) -> Mapped["User"]:
         return relationship("User", lazy="raise")
+
+    @property
+    def inviter_email(self) -> str:
+        return self.inviter.email

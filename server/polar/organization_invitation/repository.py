@@ -1,3 +1,7 @@
+from collections.abc import Sequence
+from uuid import UUID
+
+from sqlalchemy import Select
 from sqlalchemy.orm import contains_eager, joinedload
 
 from polar.kit.crypto import get_token_hash_candidates
@@ -34,5 +38,31 @@ class OrganizationInvitationRepository(
                 contains_eager(OrganizationInvitation.organization),
                 joinedload(OrganizationInvitation.inviter),
             )
+        )
+        return await self.get_one_or_none(statement)
+
+    def get_pending_by_organization_statement(
+        self, organization_id: UUID
+    ) -> Select[OrganizationInvitation]:
+        return self.get_base_statement().where(
+            OrganizationInvitation.organization_id == organization_id,
+            OrganizationInvitation.accepted_at.is_(None),
+        )
+
+    async def list_pending_by_organization(
+        self, organization_id: UUID
+    ) -> Sequence[OrganizationInvitation]:
+        statement = (
+            self.get_pending_by_organization_statement(organization_id)
+            .options(joinedload(OrganizationInvitation.inviter))
+            .order_by(OrganizationInvitation.created_at.desc())
+        )
+        return await self.get_all(statement)
+
+    async def get_pending_by_id(
+        self, organization_id: UUID, id: UUID
+    ) -> OrganizationInvitation | None:
+        statement = self.get_pending_by_organization_statement(organization_id).where(
+            OrganizationInvitation.id == id
         )
         return await self.get_one_or_none(statement)

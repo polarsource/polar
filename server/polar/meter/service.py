@@ -31,6 +31,8 @@ from polar.authz.service import (
     assert_resource_permission,
     get_accessible_org_ids,
 )
+from polar.catalog.repository import CatalogRepository
+from polar.catalog.service import catalog as catalog_service
 from polar.config import settings
 from polar.customer.repository import CustomerRepository
 from polar.declarative_config.guard import (
@@ -41,6 +43,7 @@ from polar.event.repository import EventRepository
 from polar.event.tinybird_repository import TinybirdEventRepository
 from polar.exceptions import PolarError, PolarRequestValidationError, ValidationError
 from polar.kit.concurrency import create_task_group
+from polar.kit.external_id import require_external_id
 from polar.kit.metadata import MetadataQuery, apply_metadata_clause, get_metadata_clause
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
@@ -95,6 +98,39 @@ class AmbiguousExternalMeterID(PolarError):
             "Use an organization-scoped token, the Polar meter ID, "
             "or a unique external ID to disambiguate.",
             409,
+        )
+
+
+def _assert_draft_update(meter: Meter, meter_update: MeterUpdate) -> None:
+    """Reject what an update can't do to a meter in a versioned catalog."""
+    if meter_update.is_archived is True and meter_update.model_dump(
+        exclude_unset=True, exclude={"is_archived"}
+    ):
+        raise PolarRequestValidationError(
+            [
+                {
+                    "type": "value_error",
+                    "loc": ("body", "is_archived"),
+                    "msg": "A meter can't be changed and archived in the same "
+                    "request when catalog versioning is enabled.",
+                    "input": True,
+                }
+            ]
+        )
+    if (
+        meter_update.external_id is not MISSING
+        and meter_update.external_id != meter.external_id
+    ):
+        raise PolarRequestValidationError(
+            [
+                {
+                    "type": "value_error",
+                    "loc": ("body", "external_id"),
+                    "msg": "The external ID of a meter can't be changed when "
+                    "catalog versioning is enabled.",
+                    "input": meter_update.external_id,
+                }
+            ]
         )
 
 
@@ -240,12 +276,21 @@ class MeterService:
         )
         if organization.is_config_as_code_enabled:
             raise DeclarativeConfigManaged()
+        in_draft = organization.is_catalog_versioning_enabled
+        if in_draft:
+            require_external_id(meter_create.external_id)
+            await CatalogRepository.from_session(session).lock(organization.id)
 
         repository = MeterRepository.from_session(session)
-        if (
-            meter_create.external_id is not MISSING
-            and await repository.get_by_external_id_and_organization(
+        if meter_create.external_id is not MISSING and (
+            await repository.get_by_external_id_and_organization(
                 meter_create.external_id, organization.id
+            )
+            or (
+                in_draft
+                and await catalog_service.draft_lists(
+                    session, organization, Meter, meter_create.external_id
+                )
             )
         ):
             raise PolarRequestValidationError(
@@ -259,7 +304,12 @@ class MeterService:
                 ]
             )
 
-        return await self.create_for_organization(session, organization, meter_create)
+        meter = await self.create_for_organization(
+            session, organization, meter_create, draft=in_draft
+        )
+        if in_draft:
+            await catalog_service.add_to_draft(session, organization, meter)
+        return meter
 
     async def create_for_organization(
         self,
@@ -334,8 +384,20 @@ class MeterService:
         await assert_resource_permission(
             session, auth_subject, meter, OrganizationPermission.products_manage
         )
+        draft_organization: Organization | None = None
         if not declarative_config:
-            await assert_catalog_editable(session, meter.organization_id)
+            organization = await assert_catalog_editable(session, meter.organization_id)
+            if organization is not None and organization.is_catalog_versioning_enabled:
+                _assert_draft_update(meter, meter_update)
+                if meter_update.is_archived is True:
+                    await catalog_service.remove_from_draft(
+                        session, organization, meter
+                    )
+                    return meter
+                meter = await catalog_service.draft_member_version(
+                    session, organization, meter
+                )
+                draft_organization = organization
         repository = MeterRepository.from_session(session)
 
         errors: list[ValidationError] = []
@@ -419,6 +481,8 @@ class MeterService:
         meter = await repository.update(meter, update_dict=update_dict)
         await reducer_service.sync_meter(session, meter)
         enqueue_job("reducer.invalidate_cache", meter.organization_id)
+        if draft_organization is not None:
+            await catalog_service.add_to_draft(session, draft_organization, meter)
         return meter
 
     async def archive(self, session: AsyncSession, meter: Meter) -> Meter:

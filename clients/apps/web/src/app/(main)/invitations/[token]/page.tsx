@@ -11,6 +11,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import AcceptInvitation from './AcceptInvitation'
 import { InvitationShell, invitationSummary } from './InvitationShell'
+import { SignOutButton } from './SignOutButton'
 
 export const metadata: Metadata = {
   title: 'Organization invitation',
@@ -70,8 +71,10 @@ export default async function Page(props: {
     return (
       <InvitationShell
         title={`This invitation was sent to ${invitation.email}`}
-        description={`You're signed in as ${user.email}. Sign in with ${invitation.email} to accept it.`}
-      />
+        description={`You're signed in as ${user.email}. Sign out, then sign in with ${invitation.email} to accept it.`}
+      >
+        <SignOutButton returnTo={`/invitations/${token}`} />
+      </InvitationShell>
     )
   }
 

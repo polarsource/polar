@@ -46,6 +46,9 @@ class TestPlatformWebhookEndpoints:
         rotated = await client.patch(f"{url}/secret")
         assert rotated.status_code == 200
         assert rotated.json()["secret"] != data["secret"]
+        assert (await client.delete(url)).status_code == 204
+        assert (await client.get(url)).status_code == 404
+        assert (await client.get(ENDPOINTS)).json()["items"] == []
 
     @pytest.mark.auth(READ)
     async def test_read_only(
@@ -84,6 +87,7 @@ class TestPlatformWebhookEndpoints:
         assert (await client.get(url)).status_code == 404
         assert (await client.patch(url, json={"enabled": False})).status_code == 404
         assert (await client.patch(f"{url}/secret")).status_code == 404
+        assert (await client.delete(url)).status_code == 404
 
     @pytest.mark.auth(
         AuthSubjectFixture(subject="organization"),

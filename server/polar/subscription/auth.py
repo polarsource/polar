@@ -27,3 +27,11 @@ _SubscriptionsWrite = Authenticator(
 SubscriptionsWrite = Annotated[
     AuthSubject[Platform | User | Organization], Depends(_SubscriptionsWrite)
 ]
+
+
+async def require_subscriptions_write(
+    auth_subject: AuthSubject[Platform | User | Organization],
+) -> None:
+    """Apply `SubscriptionsWrite` to a subject authenticated by `SubscriptionsRead`,
+    for an endpoint that only writes depending on its input."""
+    await _SubscriptionsWrite(auth_subject)

@@ -988,6 +988,33 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/customer-portal/orders/preview': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Preview Orders
+     * @description Preview the orders a subscription of the authenticated customer would bill,
+     *     without saving anything.
+     *
+     *     Without a `change`, returns the upcoming orders. With a `change`, returns
+     *     what it would bill now, the upcoming orders after it, and the pending
+     *     orders it would void. Previewing a change requires billing permissions.
+     *
+     *     **Scopes**: `customer_portal:read` `customer_portal:write`
+     */
+    post: operations['customer_portal:orders:preview']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/customer-portal/orders/': {
     parameters: {
       query?: never
@@ -2377,6 +2404,33 @@ export interface paths {
     get: operations['orders:export']
     put?: never
     post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/orders/preview': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Preview Orders
+     * @description Preview the orders a subscription would bill, without saving anything.
+     *
+     *     Without a `change`, returns the upcoming orders. With a `change`, returns
+     *     what it would bill now, the upcoming orders after it, and the pending
+     *     orders it would void. Previewing a change requires the
+     *     `subscriptions:write` scope.
+     *
+     *     **Scopes**: `subscriptions:read` `subscriptions:write`
+     */
+    post: operations['orders:preview']
     delete?: never
     options?: never
     head?: never
@@ -22734,6 +22788,42 @@ export interface components {
        */
       discount_code?: string | null
     }
+    /**
+     * CustomerOrderPreviewRequest
+     * @description Schema to preview the orders a subscription would bill.
+     */
+    CustomerOrderPreviewRequest: {
+      /**
+       * Subscription Id
+       * Format: uuid4
+       * @description ID of the subscription to preview.
+       */
+      subscription_id: string
+      /** @description A change to preview, without applying it. If not set, previews the upcoming orders. */
+      change?: components['schemas']['CustomerSubscriptionPreviewChange'] | null
+    }
+    /**
+     * CustomerOrderPreviewResponse
+     * @description Preview of the orders a subscription would bill, with an optional change.
+     */
+    CustomerOrderPreviewResponse: {
+      /** @description The order billed right away: the invoice of a change billed now, the first charge of a trial ended by a change, or the usage billed when revoking. Its totals are those of the real order, so they're negative when the change credits the customer. `null` if nothing is billed now. */
+      immediate_order: components['schemas']['OrderPreview'] | null
+      /**
+       * Upcoming Orders
+       * @description The next scheduled orders, sorted by billing date, on the subscription as it would be after the change: the usage settled at the end of the meter cycle, and the renewal. Usage keeps accruing until then, so their metered items only reflect the usage so far.
+       */
+      upcoming_orders: components['schemas']['OrderPreview'][]
+      /**
+       * Voided Orders
+       * @description Pending orders the change would void and stop collecting. Only set when revoking.
+       */
+      voided_orders: components['schemas']['CustomerOrder'][]
+      /** @description How the change would be billed, resolved from the requested or organization setting. `null` if there's no product, seats or units change. */
+      proration_behavior:
+        | components['schemas']['SubscriptionProrationBehavior']
+        | null
+    }
     /** CustomerOrderProduct */
     CustomerOrderProduct: {
       /**
@@ -24834,6 +24924,11 @@ export interface components {
        */
       resumes_at?: string | null
     }
+    CustomerSubscriptionPreviewChange:
+      | components['schemas']['CustomerSubscriptionChangeProduct']
+      | components['schemas']['CustomerSubscriptionChangeSeats']
+      | components['schemas']['CustomerSubscriptionChangeUnits']
+      | components['schemas']['SubscriptionPreviewChangeRevoke']
     /** CustomerSubscriptionProduct */
     CustomerSubscriptionProduct: {
       /**
@@ -32711,6 +32806,174 @@ export interface components {
       recurring_interval?: string
       /** Recurring Interval Count */
       recurring_interval_count?: number
+    }
+    /**
+     * OrderPreview
+     * @description An order that would be created, without being saved.
+     */
+    OrderPreview: {
+      billing_reason: components['schemas']['OrderBillingReason']
+      /**
+       * Billed At
+       * Format: date-time
+       * @description When the order would be created.
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      billed_at: string
+      /**
+       * Currency
+       * @example usd
+       */
+      currency: string
+      /**
+       * Subtotal Amount
+       * @description Amount in cents, before discounts and taxes.
+       * @example 10000
+       */
+      subtotal_amount: number
+      /**
+       * Discount Amount
+       * @description Discount amount in cents.
+       * @example 1000
+       */
+      discount_amount: number
+      /**
+       * Net Amount
+       * @description Amount in cents, after discounts but before taxes.
+       * @example 9000
+       */
+      net_amount: number
+      /**
+       * Tax Amount
+       * @description Sales tax amount in cents.
+       * @example 720
+       */
+      tax_amount: number
+      /**
+       * Total Amount
+       * @description Amount in cents, after discounts and taxes.
+       * @example 9720
+       */
+      total_amount: number
+      /**
+       * Applied Balance Amount
+       * @description Customer's balance amount applied to this order. Can increase the total amount paid, if the customer has a negative balance, or decrease it, if the customer has a positive balance. Amount in cents.
+       * @example 0
+       */
+      applied_balance_amount: number
+      /**
+       * Due Amount
+       * @description Amount in cents that would be due for this order.
+       * @example 0
+       */
+      due_amount: number
+      /**
+       * Customer Id
+       * Format: uuid4
+       */
+      customer_id: string
+      /**
+       * Subscription Id
+       * Format: uuid4
+       */
+      subscription_id: string
+      /** Product Id */
+      product_id: string | null
+      /** Discount Id */
+      discount_id: string | null
+      /**
+       * Items
+       * @description Line items composing the order.
+       */
+      items: components['schemas']['OrderPreviewItem'][]
+    }
+    /**
+     * OrderPreviewItem
+     * @description A line item of an order preview.
+     */
+    OrderPreviewItem: {
+      /**
+       * Label
+       * @description Description of the line item charge.
+       * @example Pro Plan
+       */
+      label: string
+      /**
+       * Amount
+       * @description Amount in cents, before discounts and taxes.
+       * @example 10000
+       */
+      amount: number
+      /**
+       * Tax Amount
+       * @description Sales tax amount in cents.
+       * @example 0
+       */
+      tax_amount: number
+      /**
+       * Proration
+       * @description Whether this charge is due to a proration.
+       * @example false
+       */
+      proration: boolean
+      /** @description Kind of charge: `proration` for a proration, `metered` for metered usage, `recurring` for any other charge. */
+      type: components['schemas']['OrderPreviewItemType']
+      /**
+       * Product Price Id
+       * @description Associated price ID, if any.
+       */
+      product_price_id: string | null
+      /**
+       * Start Timestamp
+       * @description Start of the period covered by this line item, if any.
+       */
+      start_timestamp: string | null
+      /**
+       * End Timestamp
+       * @description End of the period covered by this line item, if any.
+       */
+      end_timestamp: string | null
+    }
+    /**
+     * OrderPreviewItemType
+     * @enum {string}
+     */
+    OrderPreviewItemType: 'recurring' | 'metered' | 'proration'
+    /**
+     * OrderPreviewRequest
+     * @description Schema to preview the orders a subscription would bill.
+     */
+    OrderPreviewRequest: {
+      /**
+       * Subscription Id
+       * Format: uuid4
+       * @description ID of the subscription to preview.
+       */
+      subscription_id: string
+      /** @description A change to preview, without applying it. If not set, previews the upcoming orders. */
+      change?: components['schemas']['SubscriptionPreviewChange'] | null
+    }
+    /**
+     * OrderPreviewResponse
+     * @description Preview of the orders a subscription would bill, with an optional change.
+     */
+    OrderPreviewResponse: {
+      /** @description The order billed right away: the invoice of a change billed now, the first charge of a trial ended by a change, or the usage billed when revoking. Its totals are those of the real order, so they're negative when the change credits the customer. `null` if nothing is billed now. */
+      immediate_order: components['schemas']['OrderPreview'] | null
+      /**
+       * Upcoming Orders
+       * @description The next scheduled orders, sorted by billing date, on the subscription as it would be after the change: the usage settled at the end of the meter cycle, and the renewal. Usage keeps accruing until then, so their metered items only reflect the usage so far.
+       */
+      upcoming_orders: components['schemas']['OrderPreview'][]
+      /**
+       * Voided Orders
+       * @description Pending orders the change would void and stop collecting. Only set when revoking.
+       */
+      voided_orders: components['schemas']['Order'][]
+      /** @description How the change would be billed, resolved from the requested or organization setting. `null` if there's no product, seats or units change. */
+      proration_behavior:
+        | components['schemas']['SubscriptionProrationBehavior']
+        | null
     }
     /** OrderProduct */
     OrderProduct: {
@@ -42511,6 +42774,49 @@ export interface components {
       /** Resumes At */
       resumes_at?: string
     }
+    SubscriptionPreviewChange:
+      | components['schemas']['SubscriptionPreviewChangeProduct']
+      | components['schemas']['SubscriptionChangeSeats']
+      | components['schemas']['SubscriptionChangeUnits']
+      | components['schemas']['SubscriptionPreviewChangeRevoke']
+    /** SubscriptionPreviewChangeProduct */
+    SubscriptionPreviewChangeProduct: {
+      /**
+       * Product Id
+       * Format: uuid4
+       * @description Preview a change of the subscription to this product.
+       * @example d8dd2de1-21b7-4a41-8bc3-ce909c0cfe23
+       */
+      product_id?: string
+      /**
+       * Proration Behavior
+       * @description Determine how to handle the proration billing. If not provided, will use the default organization setting.
+       */
+      proration_behavior?:
+        | components['schemas']['SubscriptionProrationBehavior']
+        | 'auto'
+        | null
+      /**
+       * Discount Id
+       * @description Preview the change with this discount applied. If set to `null`, preview it with the current discount removed.
+       */
+      discount_id?: string | null
+      /**
+       * External Product Id
+       * @description Preview a change of the subscription to another product, referenced by its ID in your system. Resolves to the current version of the product. Can't be combined with `product_id`.
+       * @example ext_1337
+       */
+      external_product_id?: string
+    }
+    /** SubscriptionPreviewChangeRevoke */
+    SubscriptionPreviewChangeRevoke: {
+      /**
+       * Revoke
+       * @description Preview revoking the subscription immediately.
+       * @constant
+       */
+      revoke: true
+    }
     /**
      * SubscriptionProductUpdatedEvent
      * @description An event created by Polar when a subscription changes the product.
@@ -51831,6 +52137,62 @@ export interface operations {
       }
     }
   }
+  'customer_portal:orders:preview': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CustomerOrderPreviewRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CustomerOrderPreviewResponse']
+        }
+      }
+      /** @description Previewing this change is not allowed, or the subscription is already canceled or will be at the end of the period. */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            | components['schemas']['AlreadyCanceledSubscription']
+            | components['schemas']['InactiveSubscription']
+            | components['schemas']['UpdateSubscriptionPlanNotAllowed']
+            | components['schemas']['UpdateSubscriptionSeatsNotAllowed']
+            | components['schemas']['UpdateSubscriptionUnitsNotAllowed']
+        }
+      }
+      /** @description Customer subscription was not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   'customer_portal:orders:list': {
     parameters: {
       query?: {
@@ -55610,6 +55972,59 @@ export interface operations {
         }
         content: {
           'text/csv': string
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'orders:preview': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['OrderPreviewRequest']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OrderPreviewResponse']
+        }
+      }
+      /** @description The subscription is already canceled or will be at the end of the period, or is not active. */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            | components['schemas']['AlreadyCanceledSubscription']
+            | components['schemas']['InactiveSubscription']
+        }
+      }
+      /** @description Subscription not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
         }
       }
       /** @description Validation Error */
@@ -79343,6 +79758,9 @@ export const orderExportColumnValues: ReadonlyArray<
 export const orderPaidEventNameValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OrderPaidEvent']['name']
 > = ['order.paid']
+export const orderPreviewItemTypeValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['OrderPreviewItemType']
+> = ['recurring', 'metered', 'proration']
 export const orderRefundedEventNameValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OrderRefundedEvent']['name']
 > = ['order.refunded']

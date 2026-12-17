@@ -955,6 +955,51 @@ SubscriptionChange = Annotated[
 ]
 
 
+class SubscriptionPreviewChangeProduct(SubscriptionChangeProduct):
+    product_id: Omissible[UUID4] = Field(  # type: ignore[assignment]
+        default=MISSING,
+        description="Preview a change of the subscription to this product.",
+        examples=[PRODUCT_ID_EXAMPLE],
+    )
+    external_product_id: Annotated[
+        Omissible[Annotated[ExternalID, CatalogReference("products")]],
+        Version(starting_from=V2027_01),
+        Field(
+            description=(
+                "Preview a change of the subscription to another product, "
+                "referenced by its ID in your system. Resolves to the current "
+                "version of the product. Can't be combined with `product_id`."
+            ),
+            examples=["ext_1337"],
+        ),
+    ] = MISSING
+
+    @model_validator(mode="after")
+    def _validate_product_reference(self) -> Self:
+        if self.product_id is not MISSING and self.external_product_id is not MISSING:
+            raise ValueError("product_id and external_product_id can't be set together")
+        if self.product_id is MISSING and self.external_product_id is MISSING:
+            raise ValueError("product_id or external_product_id is required")
+        return self
+
+
+class SubscriptionPreviewChangeRevoke(Schema):
+    model_config = ConfigDict(extra="forbid")
+
+    revoke: Literal[True] = Field(
+        description="Preview revoking the subscription immediately."
+    )
+
+
+SubscriptionPreviewChange = Annotated[
+    SubscriptionPreviewChangeProduct
+    | SubscriptionChangeSeats
+    | SubscriptionChangeUnits
+    | SubscriptionPreviewChangeRevoke,
+    SetSchemaReference("SubscriptionPreviewChange"),
+]
+
+
 class SubscriptionListParams(QuerySchema):
     organization_id: MultipleQueryFilter[OrganizationID] | None = Field(
         None, title="OrganizationID Filter", description="Filter by organization ID."

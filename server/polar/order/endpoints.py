@@ -3,6 +3,7 @@ from typing import Annotated
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends, Query, Response
+from pydantic import MISSING
 
 from polar.auth.permission import OrganizationPermission
 from polar.authz.service import (
@@ -23,7 +24,20 @@ from polar.postgres import (
     get_db_read_session,
     get_db_session,
 )
+from polar.redis import Redis, get_redis
 from polar.routing import APIRouter
+from polar.subscription import auth as subscription_auth
+from polar.subscription.schemas import (
+    SubscriptionChangeSeats,
+    SubscriptionChangeUnits,
+    SubscriptionPreviewChangeRevoke,
+)
+from polar.subscription.service import (
+    AlreadyCanceledSubscription,
+    InactiveSubscription,
+    SubscriptionOrdersPreview,
+)
+from polar.subscription.service import subscription as subscription_service
 from polar.version import V2027_01
 
 from . import auth, sorting
@@ -41,6 +55,8 @@ from .schemas import (
     OrderInvoice,
     OrderListParams,
     OrderNotFound,
+    OrderPreviewRequest,
+    OrderPreviewResponse,
     OrderReceipt,
     OrderUpdate,
 )
@@ -56,6 +72,11 @@ from .service import (
 from .service import order as order_service
 
 router = APIRouter(prefix="/orders", tags=["orders", APITag.public])
+
+SubscriptionNotFound = {
+    "description": "Subscription not found.",
+    "model": ResourceNotFound.schema(),
+}
 
 GENERATE_INVOICE_MINTLIFY_CONTENT = dedent(
     """
@@ -153,6 +174,93 @@ async def export(
             columns=filters.columns,
         ),
         get_filename(filters.created_after, filters.created_before, tzinfo),
+    )
+
+
+@router.post(
+    "/preview",
+    summary="Preview Orders",
+    response_model=OrderPreviewResponse,
+    responses={
+        403: {
+            "description": (
+                "The subscription is already canceled or will be at the end of the "
+                "period, or is not active."
+            ),
+            "model": AlreadyCanceledSubscription.schema()
+            | InactiveSubscription.schema(),
+        },
+        404: SubscriptionNotFound,
+    },
+    tags=[APITag.private],
+)
+async def preview(
+    preview_request: OrderPreviewRequest,
+    auth_subject: subscription_auth.SubscriptionsRead,
+    session: AsyncSession = Depends(get_db_session),
+    redis: Redis = Depends(get_redis),
+) -> SubscriptionOrdersPreview:
+    """
+    Preview the orders a subscription would bill, without saving anything.
+
+    Without a `change`, returns the upcoming orders. With a `change`, returns
+    what it would bill now, the upcoming orders after it, and the pending
+    orders it would void. Previewing a change requires the
+    `subscriptions:write` scope.
+    """
+    change = preview_request.change
+    if change is not None:
+        await subscription_auth.require_subscriptions_write(auth_subject)
+
+    subscription = await subscription_service.get(
+        session, auth_subject, preview_request.subscription_id
+    )
+    if subscription is None:
+        raise ResourceNotFound()
+
+    if change is None:
+        return await subscription_service.preview_orders(session, redis, subscription)
+
+    await assert_resource_permission(
+        session,
+        auth_subject,
+        subscription.product,
+        OrganizationPermission.sales_manage,
+    )
+
+    if isinstance(change, SubscriptionPreviewChangeRevoke):
+        return await subscription_service.preview_revoke_orders(
+            session, redis, subscription, bill_usage=True
+        )
+
+    if isinstance(change, SubscriptionChangeSeats):
+        return await subscription_service.preview_change_orders(
+            session,
+            redis,
+            subscription,
+            seats=change.seats,
+            proration_behavior=change.proration_behavior,
+        )
+
+    if isinstance(change, SubscriptionChangeUnits):
+        return await subscription_service.preview_change_orders(
+            session,
+            redis,
+            subscription,
+            units=change.units,
+            proration_behavior=change.proration_behavior,
+        )
+
+    return await subscription_service.preview_change_orders(
+        session,
+        redis,
+        subscription,
+        product_id=None if change.product_id is MISSING else change.product_id,
+        external_product_id=None
+        if change.external_product_id is MISSING
+        else change.external_product_id,
+        proration_behavior=change.proration_behavior,
+        discount=change.discount,
     )
 
 

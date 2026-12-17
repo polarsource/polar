@@ -22,18 +22,25 @@ from polar.models import (
 )
 from polar.models.subscription import CustomerCancellationReason
 from polar.payment_method.service import payment_method as payment_method_service
-from polar.subscription.schemas import SubscriptionChangePreview
+from polar.redis import Redis
+from polar.subscription.schemas import (
+    SubscriptionChangePreview,
+    SubscriptionPreviewChangeRevoke,
+)
 from polar.subscription.service import (
     AlreadyCanceledSubscription,
+    SubscriptionOrdersPreview,
     SubscriptionUpdateContext,
 )
 from polar.subscription.service import subscription as subscription_service
 
+from ..repository.order import CustomerOrderRepository
 from ..schemas.subscription import (
     CustomerSubscriptionChange,
     CustomerSubscriptionChangeSeats,
     CustomerSubscriptionChangeUnits,
     CustomerSubscriptionPause,
+    CustomerSubscriptionPreviewChange,
     CustomerSubscriptionResume,
     CustomerSubscriptionUpdate,
     CustomerSubscriptionUpdateClear,
@@ -318,6 +325,58 @@ class CustomerSubscriptionService(ResourceServiceReader[Subscription]):
             raise UpdateSubscriptionPlanNotAllowed()
         return await subscription_service.calculate_change_preview(
             session,
+            subscription,
+            product_id=change.product_id,
+            allowed_visibilities=frozenset({Visibility.public}),
+        )
+
+    async def preview_orders(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        subscription: Subscription,
+        *,
+        change: CustomerSubscriptionPreviewChange | None,
+    ) -> SubscriptionOrdersPreview:
+        """Preview the orders the subscription would bill, with the change the
+        customer could make. Applies the same rules as making the change,
+        except that a revoke that wouldn't stop collection is still previewed."""
+        if change is None:
+            return await subscription_service.preview_orders(
+                session, redis, subscription
+            )
+
+        if isinstance(change, SubscriptionPreviewChangeRevoke):
+            return await subscription_service.preview_revoke_orders(
+                session,
+                redis,
+                subscription,
+                bill_usage=False,
+                voided_order_options=CustomerOrderRepository.from_session(
+                    session
+                ).get_eager_options(),
+            )
+
+        organization = subscription.product.organization
+        if isinstance(change, CustomerSubscriptionChangeSeats):
+            if not organization.customer_portal_subscription_update_seats:
+                raise UpdateSubscriptionSeatsNotAllowed()
+            return await subscription_service.preview_change_orders(
+                session, redis, subscription, seats=change.seats
+            )
+
+        if isinstance(change, CustomerSubscriptionChangeUnits):
+            if not organization.customer_portal_subscription_update_units:
+                raise UpdateSubscriptionUnitsNotAllowed()
+            return await subscription_service.preview_change_orders(
+                session, redis, subscription, units=change.units
+            )
+
+        if not organization.customer_portal_subscription_update_plan:
+            raise UpdateSubscriptionPlanNotAllowed()
+        return await subscription_service.preview_change_orders(
+            session,
+            redis,
             subscription,
             product_id=change.product_id,
             allowed_visibilities=frozenset({Visibility.public}),

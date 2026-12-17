@@ -1,19 +1,12 @@
 from collections.abc import AsyncGenerator
-from datetime import UTC, datetime, timedelta
 
 import httpx2
 import pytest
 
 from polar.backoffice.app import app as backoffice_app
 from polar.backoffice.dependencies import get_admin
-from polar.models import BackofficeUser, BackofficeUserSession, Organization
-from polar.models.support_case import (
-    SupportCaseParticipant,
-    SupportCaseParticipantKind,
-)
+from polar.models import BackofficeUserSession
 from polar.postgres import AsyncSession, get_db_read_session, get_db_session
-from tests.fixtures.database import SaveFixture
-from tests.fixtures.random_objects import create_appeal_case
 
 
 @pytest.fixture
@@ -135,36 +128,3 @@ class TestFavorites:
         )
 
         assert response.status_code == 400
-
-    @pytest.mark.parametrize("query", ["", "?return_to=/backoffice/organizations/"])
-    async def test_marks_cases_with_unread_activity(
-        self,
-        backoffice_client: httpx2.AsyncClient,
-        save_fixture: SaveFixture,
-        organization: Organization,
-        backoffice_user: BackofficeUser,
-        query: str,
-    ) -> None:
-        case = await create_appeal_case(save_fixture, organization)
-        path = (
-            backoffice_app.url_path_for("support_cases:detail", case_id=str(case.id))
-            + query
-        )
-        await backoffice_client.post(
-            "/favorites/toggle", data={"path": path, "title": "Acme Inc. · Cases"}
-        )
-
-        unread = await backoffice_client.get("/favorites/")
-
-        await save_fixture(
-            SupportCaseParticipant(
-                case=case,
-                kind=SupportCaseParticipantKind.platform,
-                backoffice_platform_user=backoffice_user,
-                last_read_at=datetime.now(UTC) + timedelta(minutes=1),
-            )
-        )
-        read = await backoffice_client.get("/favorites/")
-
-        assert 'title="Unread"' in unread.text
-        assert 'title="Unread"' not in read.text

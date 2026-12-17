@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import Depends, Query, Request, Response, status
@@ -20,6 +20,7 @@ from polar.authz.dependencies import (
     AuthorizeOrgManageUser,
     AuthorizeOrgManageUserRead,
 )
+from polar.authz.service import AmbiguousExternalOrganizationID
 from polar.config import settings
 from polar.email.schemas import OrganizationInviteEmail, OrganizationInviteProps
 from polar.email.sender import enqueue_email_template
@@ -184,6 +185,7 @@ async def list_organizations(
         session,
         auth_subject,
         slug=filters.slug,
+        external_id=filters.external_id,
         pagination=pagination,
         sorting=sorting,
     )
@@ -207,6 +209,72 @@ async def get(
 ) -> Organization:
     """Get an organization by ID."""
     return authz.organization
+
+
+@router.get(
+    "/external/{external_id}",
+    summary="Get Organization by External ID",
+    response_model=OrganizationSchema,
+    responses={
+        404: OrganizationNotFound,
+        409: {
+            "description": "Several accessible organizations share this external ID.",
+            "model": AmbiguousExternalOrganizationID.schema(),
+        },
+    },
+    tags=[APITag.public],
+)
+@version(starting_from=V2027_01)
+async def get_external(authz: auth.OrganizationsAccessExternal) -> Organization:
+    """Get an organization by external ID."""
+    return authz.organization
+
+
+OrganizationUpdateResponses: dict[int | str, dict[str, Any]] = {
+    200: {"description": "Organization updated."},
+    403: {
+        "description": (
+            "You don't have the permission to update this organization, or "
+            "dispute auto-accept isn't enabled for it."
+        ),
+        "model": NotPermitted.schema() | DisputeAutoAcceptNotEnabled.schema(),
+    },
+    404: OrganizationNotFound,
+    409: {
+        "description": (
+            "Cannot enforce SSO without an enabled connection and a verified domain."
+        ),
+        "model": SSOEnforcementRequiresConnection.schema()
+        | SSORequiresVerifiedDomain.schema(),
+    },
+}
+
+
+@router.patch(
+    "/external/{external_id}",
+    summary="Update Organization by External ID",
+    response_model=OrganizationSchema,
+    responses={
+        **OrganizationUpdateResponses,
+        409: {
+            "description": (
+                "Several accessible organizations share this external ID, or "
+                "SSO cannot be enforced without an enabled connection and a verified domain."
+            ),
+            "model": OrganizationUpdateResponses[409]["model"]
+            | AmbiguousExternalOrganizationID.schema(),
+        },
+    },
+    tags=[APITag.public],
+)
+@version(starting_from=V2027_01)
+async def update_external(
+    authz: auth.OrganizationsManageExternal,
+    organization_update: OrganizationUpdate,
+    session: AsyncSession = Depends(get_db_session),
+) -> Organization:
+    """Update an organization by external ID."""
+    return await _update(authz, organization_update, session)
 
 
 @router.get(
@@ -536,25 +604,7 @@ async def update(
     name="update",
     response_model=OrganizationSchema,
     summary="Update Organization",
-    responses={
-        200: {"description": "Organization updated."},
-        403: {
-            "description": (
-                "You don't have the permission to update this organization, or "
-                "dispute auto-accept isn't enabled for it."
-            ),
-            "model": NotPermitted.schema() | DisputeAutoAcceptNotEnabled.schema(),
-        },
-        404: OrganizationNotFound,
-        409: {
-            "description": (
-                "Cannot enforce SSO without an enabled connection and a verified "
-                "domain."
-            ),
-            "model": SSOEnforcementRequiresConnection.schema()
-            | SSORequiresVerifiedDomain.schema(),
-        },
-    },
+    responses=OrganizationUpdateResponses,
     tags=[APITag.public],
 )
 @version(starting_from=V2027_01)

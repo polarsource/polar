@@ -1635,6 +1635,8 @@
                       "GET /v1/organizations/",
                       "POST /v1/organizations/",
                       "PATCH /v1/organizations/{id}",
+                      "GET /v1/organizations/external/{external_id}",
+                      "PATCH /v1/organizations/external/{external_id}",
                       "GET /v1/organizations/{id}/embed-hosts",
                       "POST /v1/organizations/{id}/embed-hosts",
                       "DELETE /v1/organizations/{id}/embed-hosts",

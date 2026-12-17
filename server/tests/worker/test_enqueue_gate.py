@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 import dramatiq
 import pytest
 from pytest_mock import MockerFixture
+from redis.exceptions import RedisError
 
 import polar.tasks  # noqa: F401  (registers actors with the broker)
 from polar.config import settings
@@ -158,6 +159,27 @@ class TestFlushDebounced:
 
         sent = [job for call in send_jobs.await_args_list for job in call.args[0]]
         assert len(sent) == 10
+
+    async def test_failed_redis_write_lets_the_next_enqueue_through(
+        self, redis: Redis, mocker: MockerFixture
+    ) -> None:
+        mocker.patch.object(
+            JobQueueManager,
+            "_batch_rpush_queue",
+            side_effect=[RedisError, None],
+        )
+
+        CorrelationID.set()
+        customer_id = uuid4()
+        jqm = JobQueueManager()
+        jqm.enqueue_job("customer_meter.update_customer", customer_id)
+        with pytest.raises(RedisError):
+            await jqm.flush(dramatiq.get_broker(), redis, None)
+        jqm = JobQueueManager()
+        jqm.enqueue_job("customer_meter.update_customer", customer_id)
+        await jqm.flush(dramatiq.get_broker(), redis, None)
+
+        assert await redis.hlen("dramatiq:low_priority.DQ.msgs") == 2
 
     async def test_failed_sqs_send_lets_the_next_enqueue_through(
         self, redis: Redis, mocker: MockerFixture

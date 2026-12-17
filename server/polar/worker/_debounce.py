@@ -1,3 +1,4 @@
+import contextlib
 import dataclasses
 import hashlib
 import json
@@ -8,6 +9,7 @@ from typing import TYPE_CHECKING, Any, Never, cast
 import dramatiq
 import redis
 import redis.asyncio
+import redis.exceptions as redis_exceptions
 import structlog
 from pydantic_core import to_jsonable_python
 
@@ -163,10 +165,13 @@ async def release_debounce_keys(
     redis: RedisAsyncIO, owners: Iterable[tuple[str, str]]
 ) -> None:
     """Let the next enqueues be sent when their pending owners failed to be."""
-    async with redis.pipeline(transaction=False) as pipeline:
-        for debounce_key, message_id in owners:
-            pipeline.eval(RELEASE_PENDING_IF_OWNER_SCRIPT, 1, debounce_key, message_id)
-        await pipeline.execute()
+    with contextlib.suppress(redis_exceptions.RedisError):
+        async with redis.pipeline(transaction=False) as pipeline:
+            for debounce_key, message_id in owners:
+                pipeline.eval(
+                    RELEASE_PENDING_IF_OWNER_SCRIPT, 1, debounce_key, message_id
+                )
+            await pipeline.execute()
 
 
 @dataclasses.dataclass

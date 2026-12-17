@@ -226,20 +226,29 @@ class JobQueueManager:
             redis_messages.append((redis_message_id, message, debounce is not None))
         debounce_results = iter(await debounce_pipeline.execute())
 
+        debounce_owners: list[tuple[str, str]] = []
         for redis_message_id, message, debounced in redis_messages:
-            if debounced and not next(debounce_results):
-                continue
+            if debounced:
+                if not next(debounce_results):
+                    continue
+                debounce_owners.append(
+                    (message.options["debounce_key"], message.message_id)
+                )
             queue_messages[message.queue_name].append(
                 (redis_message_id, message.encode())
             )
             all_messages.append((message.actor_name, message.message_id))
 
-        for queue_name, messages in queue_messages.items():
-            for batch in itertools.batched(messages, FLUSH_BATCH_SIZE):
-                await self._batch_hset_messages(redis, queue_name, batch)
-                await self._batch_rpush_queue(
-                    redis, queue_name, (message_id for message_id, _ in batch)
-                )
+        try:
+            for queue_name, messages in queue_messages.items():
+                for batch in itertools.batched(messages, FLUSH_BATCH_SIZE):
+                    await self._batch_hset_messages(redis, queue_name, batch)
+                    await self._batch_rpush_queue(
+                        redis, queue_name, (message_id for message_id, _ in batch)
+                    )
+        except Exception:
+            await release_debounce_keys(redis, debounce_owners)
+            raise
 
         for actor_name, message_id in all_messages:
             log.debug(
@@ -282,16 +291,14 @@ class JobQueueManager:
             try:
                 await _sqs.send_jobs(sqs_jobs_to_send)
             except Exception:
-                with contextlib.suppress(RedisError):
-                    await release_debounce_keys(
-                        redis,
-                        (
-                            (job.debounce_key, job.message_id)
-                            for job in sqs_jobs_to_send
-                            if job.debounce_key is not None
-                            and job.message_id is not None
-                        ),
-                    )
+                await release_debounce_keys(
+                    redis,
+                    (
+                        (job.debounce_key, job.message_id)
+                        for job in sqs_jobs_to_send
+                        if job.debounce_key is not None and job.message_id is not None
+                    ),
+                )
                 raise
 
     def _flush_events(self) -> None:

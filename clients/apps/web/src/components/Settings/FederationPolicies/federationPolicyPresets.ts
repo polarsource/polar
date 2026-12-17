@@ -8,6 +8,15 @@ type FederationPolicyPresetValue =
   | 'cli'
   | 'custom'
 
+const HOSTED_CLI_ENVIRONMENTS: Record<string, 'production' | 'sandbox'> = {
+  'https://api.polar.sh': 'production',
+  'https://sandbox-api.polar.sh': 'sandbox',
+}
+
+export const IS_HOSTED_API = CONFIG.BASE_URL in HOSTED_CLI_ENVIRONMENTS
+
+export const POLAR_CLI_FLAG = `--${HOSTED_CLI_ENVIRONMENTS[CONFIG.BASE_URL] ?? 'local'}`
+
 export interface FederationPolicyPreset {
   value: FederationPolicyPresetValue
   label: string
@@ -87,7 +96,7 @@ export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
     issuer: CONFIG.BASE_URL,
     subjectLabel: 'Polar user ID',
     subjectPlaceholder: 'User ID from your CLI session',
-    subjectDescription: `Defaults to your Polar user ID. Run polar auth identity --${CONFIG.IS_SANDBOX ? 'sandbox' : 'production'} to check the subject of your CLI session.`,
+    subjectDescription: `Defaults to your Polar user ID. Run polar auth identity ${POLAR_CLI_FLAG} to check the subject of your CLI session.`,
   },
   {
     value: 'custom',

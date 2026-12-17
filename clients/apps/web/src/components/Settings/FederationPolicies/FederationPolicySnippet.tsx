@@ -10,7 +10,11 @@ import { schemas } from '@polar-sh/client'
 import { SegmentedControl, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { useState } from 'react'
-import { FederationPolicyPreset } from './federationPolicyPresets'
+import {
+  FederationPolicyPreset,
+  IS_HOSTED_API,
+  POLAR_CLI_FLAG,
+} from './federationPolicyPresets'
 
 type Language = 'typescript' | 'python'
 type Provider = FederationPolicyPreset['value']
@@ -49,6 +53,7 @@ const getSnippet = (provider: Provider, policy: Policy, language: Language) => {
   const audience =
     policy.audience === CONFIG.BASE_URL ? null : JSON.stringify(policy.audience)
   const organizationId = JSON.stringify(policy.organization_id)
+  const baseUrl = IS_HOSTED_API ? null : JSON.stringify(CONFIG.BASE_URL)
 
   if (language === 'python') {
     return `# pip install ${hasDependency ? `'polar-sdk[${sdk.module}]'` : 'polar-sdk'}
@@ -60,7 +65,7 @@ identity = WorkloadIdentity(
     organization_id=${organizationId},${audience ? `\n    audience=${audience},` : ''}
     provider=${sdk ? `${sdk.py}()` : 'get_id_token'},
 )
-polar = Polar(identity${CONFIG.IS_SANDBOX ? ', environment="sandbox"' : ''})`
+polar = Polar(identity${baseUrl ? `, base_url=${baseUrl}` : CONFIG.IS_SANDBOX ? ', environment="sandbox"' : ''})`
   }
 
   return `// npm install @polar-sh/sdk${hasDependency ? ` ${sdk.dependency}` : ''}
@@ -68,7 +73,7 @@ import { createPolar } from "@polar-sh/sdk/2026-10";
 import { workloadIdentity } from "@polar-sh/sdk/auth";
 ${sdk ? `import { ${sdk.ts} } from "@polar-sh/sdk/auth/${sdk.module}";` : 'import { getIdToken } from "./oidc";'}
 
-export const polar = createPolar({${CONFIG.IS_SANDBOX ? '\n  environment: "sandbox",' : ''}
+export const polar = createPolar({${baseUrl ? `\n  baseUrl: ${baseUrl},` : CONFIG.IS_SANDBOX ? '\n  environment: "sandbox",' : ''}
   accessToken: workloadIdentity({
     organizationId: ${organizationId},${audience ? `\n    audience: ${audience},` : ''}
     provider: ${sdk ? `${sdk.ts}()` : 'getIdToken'},
@@ -90,7 +95,7 @@ export const FederationPolicySnippet = ({
     <>
       <Text variant="caption" color="muted">
         {preset.value === 'cli' &&
-          `Sign in with polar auth login --${CONFIG.IS_SANDBOX ? 'sandbox' : 'production'}. `}
+          `Sign in with polar auth login ${POLAR_CLI_FLAG}. `}
         {preset.value === 'vercel' &&
           'Make API calls inside a request handler. '}
         {preset.value === 'custom' &&

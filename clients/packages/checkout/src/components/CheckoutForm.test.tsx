@@ -679,6 +679,88 @@ describe('CheckoutForm', () => {
     expect(screen.queryByText('Invalid US state')).not.toBeInTheDocument()
   })
 
+  describe('billing address updates', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+    })
+
+    const renderAddressForm = () => {
+      const update = vi.fn(async () => createCheckout())
+      const { container } = render(
+        <FormWrapper
+          checkout={createCheckout({
+            billing_address_fields: {
+              country: 'required',
+              state: 'required',
+              city: 'optional',
+              postal_code: 'required',
+              line1: 'optional',
+              line2: 'disabled',
+            },
+          })}
+          {...defaultProps}
+          update={update}
+          themePreset={{ stripe: {} } as ThemingPresetProps}
+          defaultValues={{
+            customer_billing_address: { country: 'US', state: 'US-CO' },
+          }}
+          locale="en"
+        />,
+      )
+      const postalCode = container.querySelector(
+        'input[autocomplete="billing postal-code"]',
+      )!
+      return { update, postalCode }
+    }
+
+    it('sends the address once the field is blurred, not while typing', async () => {
+      const { update, postalCode } = renderAddressForm()
+
+      await act(async () => {
+        fireEvent.change(postalCode, { target: { value: '8022' } })
+        await vi.advanceTimersByTimeAsync(500)
+        fireEvent.change(postalCode, { target: { value: '80220' } })
+      })
+      expect(update).not.toHaveBeenCalled()
+
+      await act(async () => {
+        fireEvent.blur(postalCode)
+        await vi.advanceTimersByTimeAsync(1100)
+      })
+
+      expect(update).toHaveBeenCalledTimes(1)
+      expect(update).toHaveBeenCalledWith({
+        customer_billing_address: expect.objectContaining({
+          country: 'US',
+          state: 'US-CO',
+          postal_code: '80220',
+        }),
+      })
+    })
+
+    it('sends an address filled without a blur after a pause', async () => {
+      const { update, postalCode } = renderAddressForm()
+
+      await act(async () => {
+        fireEvent.change(postalCode, { target: { value: '80220' } })
+        await vi.advanceTimersByTimeAsync(1100)
+      })
+
+      expect(update).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not send the address when a field is blurred without changes', async () => {
+      const { update, postalCode } = renderAddressForm()
+
+      await act(async () => {
+        fireEvent.blur(postalCode)
+        await vi.advanceTimersByTimeAsync(1100)
+      })
+
+      expect(update).not.toHaveBeenCalled()
+    })
+  })
+
   describe('tax ID handling on country change', () => {
     beforeEach(() => {
       vi.useFakeTimers({ shouldAdvanceTime: true })

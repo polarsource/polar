@@ -28,6 +28,12 @@ export type WorkloadIdentity = (
   getAccessToken(signal?: AbortSignal): Promise<string>;
 };
 
+type TokenState = {
+  token: string;
+  refreshAt: number;
+  pending?: Promise<string>;
+};
+
 function waitForToken(token: Promise<string>, signal?: AbortSignal): Promise<string> {
   if (!signal) return token;
   return new Promise((resolve, reject) => {
@@ -52,6 +58,9 @@ export function workloadIdentity(options: WorkloadIdentityOptions): WorkloadIden
     throw new TypeError("Provide exactly one of organizationId or platformId");
   }
 
+  const scope = scopes?.length ? scopes.join(" ") : undefined;
+  const tokens = new Map<string, TokenState>();
+
   return (baseUrl, timeout) => {
     const base = baseUrl.replace(/\/+$/, "");
     if (provider.requiresApiAudience && audience !== undefined && audience !== base) {
@@ -62,9 +71,8 @@ export function workloadIdentity(options: WorkloadIdentityOptions): WorkloadIden
       : `${base}/v1/organizations/${organizationId}`;
     if (organizationExternalId) resource += `/organizations/external/${organizationExternalId}`;
 
-    let token: string;
-    let refreshAt = 0;
-    let pending: Promise<string> | undefined;
+    const state = tokens.get(base) ?? { token: "", refreshAt: 0 };
+    tokens.set(base, state);
 
     async function exchange(): Promise<string> {
       const signal =
@@ -75,7 +83,7 @@ export function workloadIdentity(options: WorkloadIdentityOptions): WorkloadIden
         subject_token: await waitForToken(Promise.resolve(provider(audience ?? base)), signal),
         resource,
       });
-      if (scopes?.length) body.set("scope", scopes.join(" "));
+      if (scope !== undefined) body.set("scope", scope);
       const response = await fetchWithNetworkErrors(`${base}/v1/oauth2/token`, {
         method: "POST",
         body,
@@ -91,20 +99,20 @@ export function workloadIdentity(options: WorkloadIdentityOptions): WorkloadIden
       if (!response.ok)
         throw new PolarClientError(response.status, "Workload identity exchange failed");
       const data = JSON.parse(await readText(response));
-      token = data.access_token;
-      refreshAt = Date.now() + (data.expires_in - 60) * 1000;
-      return token;
+      state.token = data.access_token;
+      state.refreshAt = Date.now() + (data.expires_in - 60) * 1000;
+      return state.token;
     }
 
     return {
       resource,
       async getAccessToken(signal) {
         if (signal?.aborted) throw networkError(signal.reason);
-        if (Date.now() < refreshAt) return token;
-        pending ??= exchange().finally(() => {
-          pending = undefined;
+        if (Date.now() < state.refreshAt) return state.token;
+        state.pending ??= exchange().finally(() => {
+          state.pending = undefined;
         });
-        return waitForToken(pending, signal);
+        return waitForToken(state.pending, signal);
       },
     };
   };

@@ -65,8 +65,8 @@ asyncio.run(main())
 
 Use your workload's OpenID Connect (OIDC) identity to call Polar without storing a long-lived
 Polar access token. On the first request, the SDK exchanges an ID token for a short-lived
-Polar access token. Reuse the client to share its in-memory cache. The SDK refreshes the
-token on demand as it approaches expiration.
+Polar access token. Clients that reuse the same `WorkloadIdentity` share its in-memory
+token for each API base URL. The SDK refreshes it on demand one minute before expiry.
 
 Create a federation policy in Polar for your workload and grant it the scopes it needs.
 
@@ -191,6 +191,23 @@ customers = acme.customers.list()
 ```
 
 Organization access tokens already act on their own organization and don't need it.
+
+With a platform token, pass either `organization_id` or `organization_external_id`
+to `Polar` or `PolarAsync`. Pass the raw external ID. For example, `"acme"` sends
+`Polar-Organization: external/acme`.
+
+```python
+identity = WorkloadIdentity(platform_id="your_platform_id", provider=GitHubActions())
+with (
+    Polar(identity, organization_external_id="acme") as acme,
+    Polar(identity, organization_id="other_organization_id") as other,
+):
+    acme_products = acme.products.list()
+    other_products = other.products.list()
+```
+
+These clients share a platform token. Setting `organization_external_id` on
+`WorkloadIdentity` itself requests a token scoped to that organization.
 
 ## Deserializing Data
 

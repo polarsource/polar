@@ -42,7 +42,9 @@ it("lets callers abort or time out independently while sharing a provider", asyn
         release = resolve;
       }),
   );
-  const polar = createPolar({ accessToken: workloadIdentity({ organizationId: "org", provider }) });
+  const accessToken = workloadIdentity({ platformId: "platform", provider });
+  const polar = createPolar({ accessToken, organizationId: "org" });
+  const acme = createPolar({ accessToken, organizationExternalId: "acme" });
   const fetch = vi
     .spyOn(globalThis, "fetch")
     .mockResolvedValueOnce(Response.json({ access_token: "polar", expires_in: 3600 }))
@@ -53,7 +55,7 @@ it("lets callers abort or time out independently while sharing a provider", asyn
   expect(provider).not.toHaveBeenCalled();
   const controller = new AbortController();
   const cancelled = polar.products.list({}, { signal: controller.signal });
-  const other = polar.products.list();
+  const other = acme.products.list();
   controller.abort();
   await expect(cancelled).rejects.toBeInstanceOf(PolarNetworkError);
   await expect(polar.products.list({}, { timeout: 0.01 })).rejects.toBeInstanceOf(
@@ -65,6 +67,7 @@ it("lets callers abort or time out independently while sharing a provider", asyn
   expect(provider).toHaveBeenCalledTimes(1);
   expect(fetch).toHaveBeenCalledTimes(2);
   await polar.close();
+  await acme.close();
 });
 
 it("retries after a stalled provider reaches the client timeout", async () => {
@@ -83,40 +86,43 @@ it("retries after a stalled provider reaches the client timeout", async () => {
 it("shares an exchange across concurrent requests and refreshes one minute early", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   const provider = vi.fn().mockResolvedValueOnce("id-1").mockResolvedValueOnce("id-2");
-  const polar = createPolar({
-    environment: "sandbox",
-    accessToken: workloadIdentity({
-      provider,
-      platformId: "platform",
-      organizationExternalId: "acme",
-      scopes: ["products:read"],
-    }),
+  const accessToken = workloadIdentity({
+    provider,
+    platformId: "platform",
+    scopes: ["products:read"],
   });
+  const polar = createPolar({ environment: "sandbox", accessToken, organizationId: "org" });
+  const acme = createPolar({ baseUrl: sandbox + "/", accessToken, organizationExternalId: "acme" });
   const tokens: string[] = [];
+  const organizations: string[] = [];
   const exchanges: URLSearchParams[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
     const headers = new Headers(init?.headers);
     if (url === `${sandbox}/v1/oauth2/token`) {
       expect(headers.has("authorization")).toBe(false);
+      expect(headers.has("polar-organization")).toBe(false);
       exchanges.push(new URLSearchParams(String(init?.body)));
       return Response.json({ access_token: `polar-${exchanges.length}`, expires_in: 3600 });
     }
     tokens.push(headers.get("authorization")!);
+    organizations.push(headers.get("polar-organization")!);
     return Response.json({ items: [] });
   });
   await polar.products.list({}, { accessToken: "override" });
   expect(provider).not.toHaveBeenCalled();
-  await Promise.all([polar.products.list(), polar.products.list()]);
+  await Promise.all([polar.products.list(), acme.products.list()]);
+  expect(organizations.slice(1).sort()).toEqual(["external/acme", "org"]);
   vi.advanceTimersByTime(3_539_000);
-  await polar.products.list();
+  await acme.products.list();
+  expect(provider).toHaveBeenCalledTimes(1);
   vi.advanceTimersByTime(1000);
-  await polar.products.list();
+  await Promise.all([acme.products.list(), polar.products.list()]);
   expect(provider).toHaveBeenCalledWith(sandbox);
   expect(exchanges).toHaveLength(2);
   expect(Object.fromEntries(exchanges[0])).toEqual({
     grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
     subject_token_type: "urn:ietf:params:oauth:token-type:id_token",
-    resource: `${sandbox}/v1/platforms/platform/organizations/external/acme`,
+    resource: `${sandbox}/v1/platforms/platform`,
     subject_token: "id-1",
     scope: "products:read",
   });
@@ -127,23 +133,32 @@ it("shares an exchange across concurrent requests and refreshes one minute early
     "Bearer polar-1",
     "Bearer polar-1",
     "Bearer polar-2",
+    "Bearer polar-2",
   ]);
   await polar.close();
+  await acme.close();
 });
 
-it("retries after a failed exchange and keeps credentials scoped to the client", async () => {
+it("retries after a failed exchange and isolates identities, resources and API bases", async () => {
   const provider = vi.fn(() => "id");
-  const identity = workloadIdentity({ organizationId: "org", provider, audience: "custom" });
+  const options = { platformId: "platform", provider, audience: "custom" };
+  const identity = workloadIdentity(options);
   const first = identity(sandbox);
   const second = identity("https://api.polar.sh");
-  expect(first.resource).toBe(`${sandbox}/v1/organizations/org`);
+  const grant = workloadIdentity({ ...options, organizationExternalId: "acme" })(sandbox);
+  expect(grant.resource).toBe(`${sandbox}/v1/platforms/platform/organizations/external/acme`);
   vi.spyOn(globalThis, "fetch")
     .mockResolvedValueOnce(new Response(null, { status: 400 }))
     .mockResolvedValueOnce(Response.json({ access_token: "sandbox", expires_in: 3600 }))
-    .mockResolvedValueOnce(Response.json({ access_token: "production", expires_in: 3600 }));
+    .mockResolvedValueOnce(Response.json({ access_token: "production", expires_in: 3600 }))
+    .mockResolvedValueOnce(Response.json({ access_token: "separate", expires_in: 3600 }))
+    .mockResolvedValueOnce(Response.json({ access_token: "acme", expires_in: 3600 }));
   await expect(first.getAccessToken()).rejects.toThrow("400");
-  expect(await first.getAccessToken()).toBe("sandbox");
+  expect(await identity(sandbox).getAccessToken()).toBe("sandbox");
   expect(await second.getAccessToken()).toBe("production");
+  expect(await workloadIdentity(options)(sandbox).getAccessToken()).toBe("separate");
+  expect(await grant.getAccessToken()).toBe("acme");
+  expect(await first.getAccessToken()).toBe("sandbox");
   expect(provider).toHaveBeenCalledWith("custom");
 });
 

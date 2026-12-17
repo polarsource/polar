@@ -1,0 +1,32 @@
+server/tests/e2e/infra/task_drain.py
+  s_a6296d1576dc8e::t_0f3db47ec72503 15,80-88,295
+server/tests/e2e/lifecycle/test_catalog_migration.py
+  s_a6296d1576dc8e::t_8dcc97a6afe8a5 349-350,352
+docs/features/usage-based-billing/billing.mdx
+  h_6aa6f5c50f181e 171
+server/tests/subscription/test_service.py
+  h_6aa6f5c50f181e 7235,7280
+server/tests/e2e/lifecycle/test_meter_credit_plan_change.py
+  h_6aa6f5c50f181e 1-272
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0d592b9c7ac959aadd068ce9f7646d2767797570",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  },
+  "sessions": {
+    "s_a6296d1576dc8e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f8a0fe8c-ca68-47b8-8811-e79a233648c0",
+        "model": "unknown"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

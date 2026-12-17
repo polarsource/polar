@@ -4,7 +4,10 @@ from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
+import logfire
 import pytest
+from logfire.testing import TestExporter
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from pytest_mock import MockerFixture
 from sqlalchemy import inspect, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -28,6 +31,7 @@ from polar.config import settings
 from polar.kit.crypto import get_token_hash
 from polar.kit.hash_secrets import HashSecrets
 from polar.kit.utils import utc_now
+from polar.logfire import _scrubbing_callback
 from polar.models import (
     Agent,
     OAuth2Client,
@@ -697,6 +701,39 @@ class TestGetAuthSubjectRequestedOrganization:
         )
 
         assert auth_subject.organization_ids is None
+
+
+@pytest.mark.anyio
+async def test_oauth2_client_id_on_request_span(
+    save_fixture: SaveFixture,
+    session: AsyncSession,
+    user: User,
+    mocker: MockerFixture,
+) -> None:
+    access_token = f"{ACCESS_TOKEN_PREFIX[SubType.user]}test"
+    token = await _create_oauth2_token(save_fixture, access_token, user=user)
+    request = _request_with_bearer_token(access_token)
+    exporter = TestExporter()
+    logger = logfire.configure(
+        local=True,
+        send_to_logfire=False,
+        console=False,
+        scrubbing=logfire.ScrubbingOptions(callback=_scrubbing_callback),
+        additional_span_processors=[SimpleSpanProcessor(exporter)],
+    )
+    with logger.span("request") as span:
+        scope = {
+            **request.scope,
+            "state": {"async_session": session},
+            "logfire.span": span,
+        }
+        await AuthSubjectMiddleware(mocker.AsyncMock())(
+            scope, mocker.AsyncMock(), mocker.AsyncMock()
+        )
+
+    attributes = exporter.exported_spans_as_dict()[-1]["attributes"]
+    assert attributes["oauth2_client_id"] == token.client_id
+    assert access_token not in str(attributes)
 
 
 @pytest.mark.anyio

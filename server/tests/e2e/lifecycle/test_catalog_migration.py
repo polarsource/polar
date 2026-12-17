@@ -346,9 +346,10 @@ class TestCatalogMigration:
 
         subscription = await scenario.then_the_subscription()
         assert subscription["product"]["name"] == "Max v2"
-        # 1,000 + 500 credited, 1,000 used: the pack's 500 are left.
+        # 1,000 + 500 credited, 1,000 used: the pack's 500 are left and move to
+        # v2, next to the 2,000 Max v2 grants.
         assert await scenario.then_the_balance_on(tokens_v1, at=FEB_1) == 0
-        assert await scenario.then_the_balance_on(tokens_v2, at=FEB_1) == 500
+        assert await scenario.then_the_balance_on(tokens_v2, at=FEB_1) == 2500
         if metered:
             assert await scenario.then_the_latest_renewal_usage_lines() == [
                 (

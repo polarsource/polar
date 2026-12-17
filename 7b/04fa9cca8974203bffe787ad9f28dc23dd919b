@@ -1,0 +1,35 @@
+sdk/generator/generator/ir.py
+  s_32696f3c08f2e3::t_a4abfe8dd92c45 307,339,1422-1424
+sdk/generator/generator/code_samples.py
+  s_32696f3c08f2e3::t_74da57741f8afd 49-54
+sdk/generator/python/code_samples.py
+  s_32696f3c08f2e3::t_754882f7682889 48
+sdk/generator/python/template/code_sample.py.jinja
+  s_32696f3c08f2e3::t_8d3341e68da6ce 13
+sdk/generator/tests/conftest.py
+  s_32696f3c08f2e3::t_a19983b12fc28e 74
+sdk/generator/tests/python/test_code_samples.py
+  s_32696f3c08f2e3::t_1bfb175ddcae8e 34
+sdk/generator/tests/typescript/test_code_samples.py
+  s_32696f3c08f2e3::t_b84c1936ffdb9c 35
+sdk/generator/typescript/code_samples.py
+  s_32696f3c08f2e3::t_0a52b15f096782 50
+sdk/generator/typescript/template/code_sample.ts.jinja
+  s_32696f3c08f2e3::t_c375bf1acff06b 13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7b04fa9cca8974203bffe787ad9f28dc23dd919b",
+  "prompts": {},
+  "sessions": {
+    "s_32696f3c08f2e3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2832c-c534-7e32-bf42-8f95b10b4f09",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

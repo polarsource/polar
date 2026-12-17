@@ -5,6 +5,7 @@ import pytest
 from fakeredis import FakeAsyncRedis, FakeRedis
 from pytest_mock import MockerFixture
 from redis import ConnectionPool
+from redis.exceptions import RedisError
 
 from polar.worker._debounce import (
     DebounceContext,
@@ -194,6 +195,18 @@ class TestReleaseDebounceKeys:
         async with fake_redis.pipeline() as pipeline:
             set_debounce_key(pipeline, actor, "second", (), {})
             assert await pipeline.execute() == [1]
+
+    async def test_redis_error_is_logged_not_raised(
+        self, fake_redis: FakeAsyncRedis, mocker: MockerFixture
+    ) -> None:
+        mocker.patch.object(fake_redis, "pipeline", side_effect=RedisError)
+        log_warning = mocker.patch("polar.worker._debounce.log.warning")
+
+        await release_debounce_keys(fake_redis, [(KEY, "owner")])
+
+        log_warning.assert_called_once_with(
+            "polar.worker.debounce_release_failed", debounce_keys=[KEY], error=""
+        )
 
     async def test_keeps_newer_owner(self, fake_redis: FakeAsyncRedis) -> None:
         actor = make_actor(debounce_key=lambda: "test:key")

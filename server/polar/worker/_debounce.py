@@ -1,4 +1,3 @@
-import contextlib
 import dataclasses
 import hashlib
 import json
@@ -165,13 +164,20 @@ async def release_debounce_keys(
     redis: RedisAsyncIO, owners: Iterable[tuple[str, str]]
 ) -> None:
     """Let the next enqueues be sent when their pending owners failed to be."""
-    with contextlib.suppress(redis_exceptions.RedisError):
+    owners = list(owners)
+    try:
         async with redis.pipeline(transaction=False) as pipeline:
             for debounce_key, message_id in owners:
                 pipeline.eval(
                     RELEASE_PENDING_IF_OWNER_SCRIPT, 1, debounce_key, message_id
                 )
             await pipeline.execute()
+    except redis_exceptions.RedisError as e:
+        log.warning(
+            "polar.worker.debounce_release_failed",
+            debounce_keys=[debounce_key for debounce_key, _ in owners],
+            error=str(e),
+        )
 
 
 @dataclasses.dataclass

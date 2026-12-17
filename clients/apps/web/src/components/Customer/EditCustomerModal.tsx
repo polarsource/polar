@@ -45,8 +45,8 @@ export const EditCustomerModal = ({
 
   return (
     <CustomerFormModal
-      title="Edit customer"
-      submitLabel="Save customer"
+      title="Edit Customer"
+      submitLabel="Save Customer"
       organizationId={customer.organization_id}
       customer={customer}
       onSubmit={handleSubmit}

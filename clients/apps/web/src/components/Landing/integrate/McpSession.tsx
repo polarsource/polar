@@ -97,23 +97,26 @@ export const McpSession = () => {
       ref={ref}
       className={`flex h-full min-w-0 flex-col gap-1 font-mono text-[13px] leading-6 transition-opacity duration-500 ${phase === 'exit' ? 'opacity-0' : 'opacity-100'}`}
     >
-      <div className="border-polar-700 mb-4 flex flex-col self-start rounded-md border px-3 py-1">
-        <span className="text-white">
-          <span className="text-polar-300">✻ </span>Claude Code
+      <div className="dark:border-polar-700 mb-4 flex flex-col self-start rounded-md border border-gray-200 px-3 py-1">
+        <span className="text-black dark:text-white">
+          <span className="dark:text-polar-300 text-gray-600">✻ </span>Claude
+          Code
         </span>
-        <span className="text-polar-500">~/acme · Polar MCP connected</span>
+        <span className="dark:text-polar-500 text-gray-500">
+          ~/acme · Polar MCP connected
+        </span>
       </div>
-      <div className="whitespace-pre-wrap text-white">
-        <span className="text-polar-500">{'> '}</span>
+      <div className="whitespace-pre-wrap text-black dark:text-white">
+        <span className="dark:text-polar-500 text-gray-500">{'> '}</span>
         {prompt.slice(0, typed)}
         {phase === 'enter' || phase === 'typing' ? (
           <span
-            className={`ml-px inline-block h-[1em] w-[0.55em] translate-y-[0.15em] bg-white/80 ${phase === 'enter' ? 'animate-pulse' : ''}`}
+            className={`ml-px inline-block h-[1em] w-[0.55em] translate-y-[0.15em] bg-black/80 dark:bg-white/80 ${phase === 'enter' ? 'animate-pulse' : ''}`}
           />
         ) : null}
       </div>
       {settled ? (
-        <div className="text-polar-500 mt-2 flex [animation:appear_300ms_ease-out_both] items-center gap-2">
+        <div className="dark:text-polar-500 mt-2 flex [animation:appear_300ms_ease-out_both] items-center gap-2 text-gray-500">
           {phase === 'done' ? (
             <Check size={12} className="shrink-0" />
           ) : (
@@ -125,7 +128,7 @@ export const McpSession = () => {
         </div>
       ) : null}
       {phase === 'done' ? (
-        <div className="text-polar-300 [animation:appear_360ms_ease-out_both] whitespace-pre-wrap">
+        <div className="dark:text-polar-300 [animation:appear_360ms_ease-out_both] whitespace-pre-wrap text-gray-600">
           {result}
         </div>
       ) : null}

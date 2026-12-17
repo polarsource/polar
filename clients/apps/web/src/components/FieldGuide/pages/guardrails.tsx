@@ -69,7 +69,7 @@ function threshold({
         {...DOTTED}
       />
       {label(X0 - 8, THRESHOLD + 2.5, 'THRESHOLD', 'end')}
-      {/* the line twice, each half clipped at the threshold: dim while clear of it, Snow inside the condition */}
+      {/* the line twice, each half clipped at the threshold: dim while clear of it, ink inside the condition */}
       <defs>
         <clipPath id={`${number}-over`}>
           <rect x={X0 - 4} y={0} width={X1 - X0 + 8} height={THRESHOLD} />

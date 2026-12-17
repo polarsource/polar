@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Sheet, Label, Code, MONO } from '../sheet'
 import {
-  NIGHT_INK,
+  PAPER_INK,
   LINE,
   MID,
   DIM,
@@ -41,7 +41,7 @@ const page = (
 ): Piece => ({ id, title, kind: 'manual', note, w, h, cols, render, ...text })
 
 const sheet = (w: number, h: number, title: string, children: ReactNode) => (
-  <Sheet w={w} h={h} surface="night" unsigned title={title} pad={40}>
+  <Sheet w={w} h={h} surface="paper" unsigned title={title} pad={40}>
     {children}
   </Sheet>
 )
@@ -216,7 +216,7 @@ export const manual: Piece[] = [
               x={fx + 12}
               y={fy + 16}
               lines={lines}
-              ink={NIGHT_INK}
+              ink={PAPER_INK}
               size={7.5}
               lh={1.35}
               highlight
@@ -231,7 +231,7 @@ export const manual: Piece[] = [
             <Label
               x={R + 22}
               y={fy + 123}
-              ink={NIGHT_INK}
+              ink={PAPER_INK}
               size={7.5}
               anchor="middle"
             >
@@ -303,13 +303,13 @@ export const manual: Piece[] = [
                       ))}
                     </g>
                   )}
-                  <Label x={R + 122} y={y + 4} ink={NIGHT_INK} size={8}>
+                  <Label x={R + 122} y={y + 4} ink={PAPER_INK} size={8}>
                     {kind}
                   </Label>
                   <Label
                     x={R + 122}
                     y={y + 16}
-                    ink={NIGHT_INK}
+                    ink={PAPER_INK}
                     size={8}
                     dim={false}
                   >
@@ -486,7 +486,7 @@ export const manual: Piece[] = [
             <Callout at={[x1, fy]} to={[x1, 284]} route="v" side="left">
               STATE · ONE VALUE
             </Callout>
-            <Label x={x0} y={360} ink={NIGHT_INK} size={8.5}>
+            <Label x={x0} y={360} ink={PAPER_INK} size={8.5}>
               state = fn(events)
             </Label>
           </g>
@@ -1347,7 +1347,7 @@ export const manual: Piece[] = [
               x={x + 24}
               y={yy}
               fontSize={16}
-              fill={NIGHT_INK.ink}
+              fill={PAPER_INK.ink}
               style={TITLE}
             >
               {name}
@@ -1362,7 +1362,7 @@ export const manual: Piece[] = [
                 x={x + 24}
                 y={yy}
                 fontSize={10}
-                fill={NIGHT_INK.ink}
+                fill={PAPER_INK.ink}
                 style={TEXT}
               >
                 {title}

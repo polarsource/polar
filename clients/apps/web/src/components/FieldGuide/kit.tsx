@@ -2,31 +2,31 @@ import type { ReactNode } from 'react'
 import { Label, MONO, INK, type Ink } from './sheet'
 
 /**
- * The manual's drawing kit, drawn the way the rebrand film draws its constructions: Night under grain, Snow
- * hairlines, a small square anchor on every vertex, dotted guides, crosshairs, and light mono labels in Mist.
+ * The manual's drawing kit, drawn the way the rebrand film draws its constructions: ink hairlines on
+ * white, a small square anchor on every vertex, dotted guides, crosshairs, and light mono labels in Mist.
  * Isometric exploded views, callouts on leader lines, and figure frames with corner marks.
  */
 
-export const NIGHT_INK: Ink = INK.night
-/** Three tones of line. Snow is for the subject of a figure only; the rest of the drawing stays back. */
-export const LINE = NIGHT_INK.ink
+export const PAPER_INK: Ink = INK.paper
+/** Three tones of line. Ink is for the subject of a figure only; the rest of the drawing stays back. */
+export const LINE = PAPER_INK.ink
 /** Construction and secondary geometry: the circle a thing is built on, the belt it sits on, the box beside it. */
-export const MID = '#8f8f8f'
+export const MID = '#8a8a8a'
 /** Guides, leaders and labels. */
-export const DIM = NIGHT_INK.dim
-export const BG = NIGHT_INK.bg
+export const DIM = PAPER_INK.dim
+export const BG = PAPER_INK.bg
 /** The film's dotted guide: dots, not dashes. */
 export const DOTTED = {
   strokeDasharray: '0.1 2.8',
   strokeLinecap: 'round',
 } as const
-/** Every face is opaque Night: what is nearer simply hides what is behind it. Nothing is translucent. */
+/** Every face is opaque white: what is nearer simply hides what is behind it. Nothing is translucent. */
 export const FILL = { top: BG, left: BG, right: BG, pale: BG }
 /** Quiet greys for frames and rules, instead of opacity. */
-export const FRAME = '#2a2a2a'
-export const RULE = '#3a3a3a'
+export const FRAME = '#e4e4e4'
+export const RULE = '#d0d0d0'
 /** Construction geometry that should sit well behind the subject: fainter than Mist, still a line. */
-export const FAINT = '#4a4a4a'
+export const FAINT = '#b4b4b4'
 export const HAIR = 0.9
 const LIGHT = { ...MONO, fontWeight: 300 } as const
 
@@ -363,7 +363,7 @@ export function PageFoot({
   h,
   pad = 28,
   page,
-  ink = NIGHT_INK,
+  ink = PAPER_INK,
 }: {
   w: number
   h: number
@@ -431,8 +431,8 @@ export function Grain({
 
 export type TermTone = 'ink' | 'dim' | 'inv' | 'add' | 'del'
 /** The two colours a diff needs, and the only colour on these pages. */
-export const ADD = '#34D399'
-export const DEL = '#EF4444'
+export const ADD = '#059669'
+export const DEL = '#DC2626'
 export interface TermTok {
   t: string
   tone?: TermTone
@@ -442,7 +442,7 @@ export interface TermTok {
 
 /**
  * A transcript set as typography: mono text on a character grid, `>>` markers in the gutter, thin bars beside
- * blocks, boxed sections, and inverted lines (Night on Snow) for what changed. `X`, `Y0` place the grid's origin.
+ * blocks, boxed sections, and inverted lines (white on ink) for what changed. `X`, `Y0` place the grid's origin.
  */
 export function term(X: number, Y0: number, FS = 7.5, LH = 11.5) {
   // Geist Mono's advance is 0.6 em; its cap height sits at 0.71 em, so the middle of a capital is 0.355 em above the baseline.

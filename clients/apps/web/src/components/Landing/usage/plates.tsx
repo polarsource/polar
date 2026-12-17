@@ -7,7 +7,6 @@ import {
   dumpW,
   E0,
   E2,
-  E3,
   NIGHT,
   KINDS,
   placer,
@@ -384,12 +383,12 @@ export function Dumped() {
 /* ---------- a meter, defined ---------- */
 
 /**
- * A meter as it is written and as it runs, on Night. Above, its definition as the API takes it; below, the same
+ * A meter as it is written and as it runs, on the page. Above, its definition as the API takes it; below, the same
  * definition run over a few events: the rows its filter turns away struck through, the tokens it keeps carried
  * off to the right and summed per customer. Ether numbers tie each part of the definition to what it does.
  */
 export function Defined() {
-  const s = STOCK.night
+  const s = STOCK.paper
   const W = 1150,
     H = 1500
   const x0 = 130,
@@ -550,7 +549,7 @@ export function Defined() {
           </g>
         )
       })}
-      {/* each kept event: a hairline leader out to its lane, and a node knocked out of the night */}
+      {/* each kept event: a hairline leader out to its lane, and a node knocked out of the page */}
       {rows
         .filter((e) => e.kept)
         .map((e, k) => {
@@ -570,7 +569,7 @@ export function Defined() {
                 width={10}
                 height={10}
                 fill={s.ink}
-                stroke={NIGHT}
+                stroke={s.ground}
                 strokeWidth={3}
                 paintOrder="stroke"
               />
@@ -587,7 +586,7 @@ export function Defined() {
           <T x={cName} y={ry + i * tlh} size={fs} fill={s.dim}>
             sum
           </T>
-          <T x={cTok} y={ry + i * tlh} size={fs} fill={E3} anchor="end">
+          <T x={cTok} y={ry + i * tlh} size={fs} fill={E0} anchor="end">
             {fmt(totals[i])}
           </T>
         </g>
@@ -763,7 +762,7 @@ export const READING = (() => {
  * Ether mark, and under it the tape of the last events, each one drawing the balance down.
  */
 export function Read() {
-  const s = STOCK.night
+  const s = STOCK.paper
   const W = 1150,
     H = 1160
   const x0 = 110,
@@ -824,7 +823,7 @@ export function Read() {
       <T x={x0} y={by - 30} size={18} fill={s.ink}>
         {`CONSUMED ${fmt(consumed)}`}
       </T>
-      <T x={x1} y={by - 30} size={18} fill={E3} anchor="end">
+      <T x={x1} y={by - 30} size={18} fill={E0} anchor="end">
         {`BALANCE ${fmt(balance)}`}
       </T>
       {/* the tape */}
@@ -857,7 +856,7 @@ export function Read() {
             <T x={cTok} y={y} size={22} fill={s.ink} anchor="end">
               {`−${fmt(e.tok)}`}
             </T>
-            <T x={x1} y={y} size={22} fill={k === 0 ? E3 : s.ink} anchor="end">
+            <T x={x1} y={y} size={22} fill={k === 0 ? E0 : s.ink} anchor="end">
               {fmt(e.bal)}
             </T>
           </g>

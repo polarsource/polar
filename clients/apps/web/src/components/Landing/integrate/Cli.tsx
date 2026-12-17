@@ -74,12 +74,17 @@ export const Cli = () => (
             <div className="overflow-x-auto font-mono text-[13px] leading-6 whitespace-pre">
               {withOffsets(TRANSCRIPT).map(({ line, offset }) =>
                 line.startsWith('% ') ? (
-                  <div key={offset} className="text-white">
-                    <span className="text-polar-500">% </span>
+                  <div key={offset} className="text-black dark:text-white">
+                    <span className="dark:text-polar-500 text-gray-500">
+                      %{' '}
+                    </span>
                     {line.slice(2)}
                   </div>
                 ) : (
-                  <div key={offset} className="text-polar-300">
+                  <div
+                    key={offset}
+                    className="dark:text-polar-300 text-gray-600"
+                  >
                     {line || <br />}
                   </div>
                 ),

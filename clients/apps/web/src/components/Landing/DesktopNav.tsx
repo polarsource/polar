@@ -10,15 +10,13 @@ import { Button, Grid, Modal, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import * as m from 'motion/react-m'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
 import { useState } from 'react'
 import { NavLink, navPill } from './NavLink'
-import { NavMenu, NavMenuLink, navMenus } from './desktopNavigation'
+import { NavMenu, NavMenuLink, navLinks, navMenus } from './desktopNavigation'
 
 export const LandingPageDesktopNavigation = () => {
   const posthog = usePostHog()
   const { isShown: isModalShown, hide: hideModal, show: showModal } = useModal()
-  const pathname = usePathname()
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
 
   const onLoginClick = () => {
@@ -59,9 +57,8 @@ export const LandingPageDesktopNavigation = () => {
         alignItems="center"
         justifyContent="between"
       >
-        <PolarLogotype logoVariant="logotype" size={76} href="/" />
-        {/* the links sit at the true centre, whatever the widths either side */}
-        <div className="absolute left-1/2 -translate-x-1/2">
+        <Box alignItems="center" columnGap={{ base: 'l', lg: '2xl' }}>
+          <PolarLogotype size={26} href="/" />
           <Box as="ul" alignItems="center" columnGap="none">
             {navMenus.map((menu) => (
               <Box as="li" key={menu.id}>
@@ -69,22 +66,23 @@ export const LandingPageDesktopNavigation = () => {
                   menu={menu}
                   isOpen={openMenuId === menu.id}
                   onOpen={() => setOpenMenuId(menu.id)}
-                  pathname={pathname}
                 />
               </Box>
             ))}
-            <Box as="li" onMouseEnter={closeMenu}>
-              <NavLink href="/blog" pill>
-                Blog
-              </NavLink>
-            </Box>
-            <Box as="li" onMouseEnter={closeMenu}>
-              <NavLink href="/company" pill>
-                Company
-              </NavLink>
-            </Box>
+            {navLinks.map(({ label, href, target, wideOnly }) => (
+              <Box
+                as="li"
+                key={href}
+                display={wideOnly ? { base: 'none', lg: 'flex' } : 'flex'}
+                onMouseEnter={closeMenu}
+              >
+                <NavLink href={href} target={target} pill>
+                  {label}
+                </NavLink>
+              </Box>
+            ))}
           </Box>
-        </div>
+        </Box>
 
         <Box alignItems="center" columnGap="l">
           <Button
@@ -115,12 +113,10 @@ const NavMenuTrigger = ({
   menu,
   isOpen,
   onOpen,
-  pathname,
 }: {
   menu: NavMenu
   isOpen: boolean
   onOpen: () => void
-  pathname: string
 }) => {
   return (
     <Box
@@ -128,15 +124,7 @@ const NavMenuTrigger = ({
       onMouseEnter={onOpen}
       onFocus={onOpen}
       cursor="pointer"
-      color={{
-        base:
-          isOpen || menu.isActive?.(pathname)
-            ? 'text-primary'
-            : 'text-secondary',
-        hover: 'text-primary',
-      }}
-      transitionProperty="colors"
-      transitionDuration="fast"
+      color="text-primary"
       {...navPill(isOpen)}
     >
       <Text variant="body" color="inherit">

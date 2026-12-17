@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
  * style, labels and lines of code. Every page is one SVG at a design size, so it scales exactly wherever it is shown.
  */
 
-export type Surface = 'night' | 'snow' | 'ether'
+export type Surface = 'paper' | 'snow' | 'ether'
 
 export interface Ink {
   bg: string
@@ -19,18 +19,19 @@ export interface Ink {
 
 const NIGHT = '#141414'
 const SNOW = '#d8d8d8'
-const MIST = '#7b7b7b'
+const PAPER = '#ffffff'
+const MIST = '#707070'
 const ETHER = '#3619CC'
 const NEGATIVE = '#D0321F'
 
 export const INK: Record<Surface, Ink> = {
-  night: {
-    bg: NIGHT,
-    ink: SNOW,
+  paper: {
+    bg: PAPER,
+    ink: NIGHT,
     dim: MIST,
     accent: ETHER,
     negative: NEGATIVE,
-    faint: 'rgba(216,216,216,0.12)',
+    faint: 'rgba(20,20,20,0.1)',
   },
   snow: {
     bg: SNOW,

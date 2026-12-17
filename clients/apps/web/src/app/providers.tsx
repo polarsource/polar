@@ -44,7 +44,8 @@ export function PolarPostHogProvider({
   return <PostHogProvider client={posthog}>{children}</PostHogProvider>
 }
 
-const FORCED_DARK_PREFIXES = [
+const FORCED_LIGHT_PREFIXES = [
+  '/polestar',
   '/features',
   '/integrate',
   '/customers',
@@ -59,9 +60,9 @@ const FORCED_DARK_PREFIXES = [
   '/field-guide',
 ]
 
-const isForcedDarkPath = (pathname: string): boolean =>
+const isForcedLightPath = (pathname: string): boolean =>
   pathname === '/' ||
-  FORCED_DARK_PREFIXES.some(
+  FORCED_LIGHT_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   )
 
@@ -76,7 +77,7 @@ export function PolarThemeProvider({
   const searchParams = useSearchParams()
   const theme = searchParams.get('theme')
 
-  const forcedTheme = isForcedDarkPath(pathname) ? 'dark' : forceTheme
+  const forcedTheme = isForcedLightPath(pathname) ? 'light' : forceTheme
 
   return (
     <ThemeProvider

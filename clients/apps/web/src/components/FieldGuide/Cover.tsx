@@ -7,12 +7,12 @@ export function Cover() {
   return (
     <div className="flex flex-col gap-16 md:flex-row md:items-center md:justify-between md:gap-12">
       <div className="flex flex-col items-start gap-8">
-        <h1 className="m-0 text-[40px] leading-[1.1] font-medium tracking-[-0.01em] text-[#d8d8d8] md:text-[56px]">
+        <h1 className="m-0 text-[40px] leading-[1.1] font-medium tracking-[-0.01em] text-[#141414] md:text-[56px]">
           Agent-first Billing
           <br />
-          <span className="text-[#7b7b7b]">A Field Guide</span>
+          <span className="text-[#707070]">A Field Guide</span>
         </h1>
-        <p className="m-0 max-w-[520px] text-[22px] leading-[1.3] font-[450] text-[#7b7b7b] md:text-[26px]">
+        <p className="m-0 max-w-[520px] text-[22px] leading-[1.3] font-[450] text-[#707070] md:text-[26px]">
           How we’re building the most ambitious metering and billing engine for
           AI software.
         </p>

@@ -18,6 +18,7 @@ from polar.authz.service import (
 from polar.authz.types import AccessibleOrganizationID
 from polar.benefit.service import benefit as benefit_service
 from polar.catalog.repository import CatalogRepository
+from polar.catalog.service import CatalogArchiveNotSupported
 from polar.catalog.service import catalog as catalog_service
 from polar.checkout_link.repository import CheckoutLinkRepository
 from polar.custom_field.service import custom_field as custom_field_service
@@ -545,11 +546,8 @@ class ProductService:
         if not declarative_config:
             await assert_catalog_editable(session, product.organization_id)
             if product.organization.is_catalog_versioning_enabled:
-                if update_schema.is_archived is True:
-                    await catalog_service.remove_from_draft(
-                        session, product.organization, product
-                    )
-                    return product
+                if update_schema.is_archived is not MISSING:
+                    raise CatalogArchiveNotSupported()
                 version = await catalog_service.draft_version(
                     session, product.organization, product
                 )

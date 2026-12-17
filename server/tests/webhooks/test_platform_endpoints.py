@@ -15,6 +15,7 @@ from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import webhook_endpoint_secret
 
 ENDPOINTS = "/v1/platforms/webhooks/endpoints"
+CREATE = {"url": "https://example.com/webhooks", "events": ["order.paid"]}
 READ = AuthSubjectFixture(subject="platform", scopes={Scope.platform_webhooks_read})
 WRITE = AuthSubjectFixture(subject="platform", scopes={Scope.platform_webhooks_write})
 
@@ -22,6 +23,22 @@ WRITE = AuthSubjectFixture(subject="platform", scopes={Scope.platform_webhooks_w
 @pytest.mark.anyio
 @pytest.mark.api_version(V2027_01)
 class TestPlatformWebhookEndpoints:
+    @pytest.mark.auth(WRITE)
+    async def test_manage_endpoint(
+        self, client: AsyncClient, platform: Platform
+    ) -> None:
+        created = await client.post(ENDPOINTS, json=CREATE)
+        assert created.status_code == 201
+        data = created.json()
+        assert data["platform_id"] == str(platform.id)
+        assert data["api_version"] == "2027-01"
+        assert data["format"] == "raw"
+        assert data["secret"].startswith("whsec_")
+        url = f"{ENDPOINTS}/{data['id']}"
+        endpoint = await client.get(url)
+        assert endpoint.status_code == 200
+        assert "secret" not in endpoint.json()
+
     @pytest.mark.auth(READ)
     async def test_read_only(
         self,
@@ -34,6 +51,7 @@ class TestPlatformWebhookEndpoints:
         [endpoint] = response.json()["items"]
         assert endpoint["id"] == str(platform_endpoint.id)
         assert "secret" not in endpoint
+        assert (await client.post(ENDPOINTS, json=CREATE)).status_code == 403
         assert (
             await client.get(f"{ENDPOINTS}/{webhook_endpoint_organization.id}")
         ).status_code == 404
@@ -77,6 +95,20 @@ class TestPlatformWebhookEndpoints:
     ) -> None:
         auth_subject.organization_ids = frozenset({organization.id})
         assert (await client.get(ENDPOINTS)).status_code == 403
+        assert (await client.post(ENDPOINTS, json=CREATE)).status_code == 403
+
+    @pytest.mark.auth(WRITE)
+    async def test_cannot_choose_owner_or_private_url(
+        self, client: AsyncClient, organization: Organization
+    ) -> None:
+        for field in (
+            {"organization_id": str(organization.id)},
+            {"platform_id": str(organization.id)},
+            {"url": "https://127.0.0.1"},
+            {"format": "mcp"},
+        ):
+            response = await client.post(ENDPOINTS, json={**CREATE, **field})
+            assert response.status_code == 422
 
     @pytest.mark.auth(WRITE)
     @pytest.mark.api_version(V2026_10)

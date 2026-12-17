@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 from uuid import UUID
 
 import sqlalchemy as sa
@@ -65,7 +65,7 @@ from polar.models import (
     SubscriptionUpdate,
 )
 from polar.models.benefit import BenefitType
-from polar.models.catalog_migration import CatalogOutdatedOutcome
+from polar.models.catalog_migration import OutdatedSubscriptionOutcome
 from polar.models.customer_seat import SeatStatus
 from polar.models.email_log import EmailLog
 from polar.models.subscription import SubscriptionStatus
@@ -74,6 +74,16 @@ from .sorting import SubscriptionSortProperty
 
 if TYPE_CHECKING:
     from sqlalchemy.orm.strategy_options import _AbstractLoad
+
+
+class CatalogMigrationProductCounts(NamedTuple):
+    live_product_id: UUID
+    external_id: str
+    name: str
+    movable: int
+    canceling: int
+    switching: int
+    changing: int
 
 
 class SubscriptionRepository(
@@ -112,34 +122,58 @@ class SubscriptionRepository(
             statement = statement.where(Subscription.id > after_id)
         return statement
 
-    async def count_catalog_outdated(
+    async def count_catalog_migration_by_product(
         self,
         organization_id: UUID,
         *,
         customer_ids: Sequence[UUID] | None = None,
-    ) -> dict[CatalogOutdatedOutcome, int]:
-        """Count the subscriptions on an archived product version by what a
-        catalog migration started now would do with them."""
-        clauses = self._get_catalog_outdated_clauses()
-        statement = self._get_catalog_migration_base_statement(
-            organization_id, customer_ids=customer_ids
-        ).with_only_columns(
-            *(sa.func.count().filter(clause) for clause in clauses.values())
+    ) -> Sequence[CatalogMigrationProductCounts]:
+        """Per live product, count the subscriptions on an archived version by
+        what a catalog migration started now would do with them. By product name."""
+        live_product = aliased(Product)
+        outcomes = self._get_catalog_outdated_clauses()
+        statement = (
+            self._get_catalog_migration_base_statement(
+                organization_id, customer_ids=customer_ids
+            )
+            .join(live_product, sa.and_(*self._get_live_version_clauses(live_product)))
+            .with_only_columns(
+                live_product.id,
+                live_product.external_id,
+                live_product.name,
+                sa.func.count().filter(
+                    outcomes[OutdatedSubscriptionOutcome.switch_at_renewal]
+                ),
+                sa.func.count().filter(outcomes[OutdatedSubscriptionOutcome.canceling]),
+                sa.func.count().filter(
+                    outcomes[OutdatedSubscriptionOutcome.already_switching]
+                ),
+                sa.func.count().filter(outcomes[OutdatedSubscriptionOutcome.changing]),
+            )
+            .group_by(live_product.id)
+            .order_by(live_product.name, live_product.id)
         )
         result = await self.session.execute(statement)
-        return dict(zip(clauses, result.one(), strict=True))
+        return [CatalogMigrationProductCounts._make(row) for row in result.all()]
 
     def get_catalog_outdated_statement(
-        self, organization_id: UUID, outcome: CatalogOutdatedOutcome
+        self,
+        organization_id: UUID,
+        outcomes: Sequence[OutdatedSubscriptionOutcome] | None = None,
     ) -> Select[Subscription]:
-        """The subscriptions `count_catalog_outdated` counts for `outcome`."""
-        return self._get_catalog_migration_base_statement(
+        """The subscriptions `count_catalog_migration_by_product` counts, with
+        one of `outcomes` if given."""
+        statement = self._get_catalog_migration_base_statement(
             organization_id, customer_ids=None
-        ).where(self._get_catalog_outdated_clauses()[outcome])
+        )
+        if outcomes is not None:
+            clauses = self._get_catalog_outdated_clauses()
+            statement = statement.where(sa.or_(*(clauses[o] for o in outcomes)))
+        return statement
 
     def _get_catalog_outdated_clauses(
         self,
-    ) -> dict[CatalogOutdatedOutcome, ColumnElement[bool]]:
+    ) -> dict[OutdatedSubscriptionOutcome, ColumnElement[bool]]:
         live_product = aliased(Product)
         pending = sa.exists().where(
             SubscriptionUpdate.subscription_id == Subscription.id,
@@ -152,12 +186,16 @@ class SubscriptionRepository(
         )
         canceling = Subscription.cancel_at_period_end
         return {
-            CatalogOutdatedOutcome.switch_at_renewal: and_(
+            OutdatedSubscriptionOutcome.switch_at_renewal: sa.and_(
                 *self._get_movable_clauses()
             ),
-            CatalogOutdatedOutcome.already_switching: and_(~canceling, switching),
-            CatalogOutdatedOutcome.canceling: canceling.is_(True),
-            CatalogOutdatedOutcome.changing: and_(~canceling, pending, ~switching),
+            OutdatedSubscriptionOutcome.already_switching: sa.and_(
+                ~canceling, switching
+            ),
+            OutdatedSubscriptionOutcome.canceling: canceling.is_(True),
+            OutdatedSubscriptionOutcome.changing: sa.and_(
+                ~canceling, pending, ~switching
+            ),
         }
 
     def _get_catalog_migration_base_statement(

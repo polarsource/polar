@@ -49,12 +49,11 @@ _subscriptions = table(
 )
 
 
-class CatalogOutdatedOutcome(StrEnum):
-    """What a migration started now would do with a subscription or customer
-    still on an older catalog version."""
+class OutdatedSubscriptionOutcome(StrEnum):
+    """What a migration started now would do with a subscription still on an
+    older product version."""
 
     switch_at_renewal = "switch_at_renewal"
-    move_credits = "move_credits"
     already_switching = "already_switching"
     canceling = "canceling"
     changing = "changing"

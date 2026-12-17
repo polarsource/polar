@@ -2,17 +2,19 @@ import builtins
 from typing import Annotated
 
 from fastapi import Depends, Query
-from pydantic import UUID4
+from pydantic import UUID4, TypeAdapter
 
 from polar.catalog.publish import catalog_publish as catalog_publish_service
 from polar.catalog_migration.schemas import (
-    CatalogOutdatedList,
     CatalogOutdatedParams,
+    CatalogOutdatedSubscriptionsParams,
+    CatalogOutdatedSummary,
 )
 from polar.catalog_migration.service import NoLiveCatalog
 from polar.catalog_migration.service import (
     catalog_migration as catalog_migration_service,
 )
+from polar.customer.schemas.customer import CustomerResponse as CustomerSchema
 from polar.exceptions import NotPermitted, ResourceNotFound
 from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.openapi import APITag
@@ -23,6 +25,7 @@ from polar.postgres import (
     get_db_session,
 )
 from polar.routing import APIRouter
+from polar.subscription.schemas import Subscription as SubscriptionSchema
 
 from . import auth
 from .schemas import Catalog as CatalogSchema
@@ -43,6 +46,8 @@ from .service import (
 from .service import catalog as catalog_service
 
 router = APIRouter(prefix="/catalogs", tags=["catalogs", APITag.private])
+
+_CustomerAdapter: TypeAdapter[CustomerSchema] = TypeAdapter(CustomerSchema)
 
 
 @router.get(
@@ -95,36 +100,86 @@ async def list_removed(
     )
 
 
+OutdatedNotPermittedResponse = {
+    "description": (
+        "You can't read this organization's subscriptions, or it "
+        "doesn't use config as code."
+    ),
+    "model": NotPermitted.schema(),
+}
+
+
 @router.get(
     "/outdated",
-    summary="List Outdated Subscriptions and Customers",
-    response_model=CatalogOutdatedList,
+    summary="Get Outdated Catalog Summary",
+    response_model=CatalogOutdatedSummary,
     responses={
-        403: {
-            "description": (
-                "You can't read this organization's subscriptions, or it "
-                "doesn't use config as code."
-            ),
-            "model": NotPermitted.schema(),
-        },
+        403: OutdatedNotPermittedResponse,
         409: {
             "description": "The organization has no live catalog.",
             "model": NoLiveCatalog.schema(),
         },
     },
 )
-async def list_outdated(
+async def get_outdated(
+    params: Annotated[CatalogOutdatedParams, Query()],
+    auth_subject: auth.CatalogRead,
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> CatalogOutdatedSummary:
+    """Count the customers still on older versions of the live catalog's
+    products and meters, and what a migration started now would do with them.
+    To count for some customers only, create a migration with `dry_run`."""
+    return await catalog_migration_service.get_outdated(session, auth_subject, params)
+
+
+@router.get(
+    "/outdated/subscriptions",
+    summary="List Outdated Subscriptions",
+    response_model=ListResource[SubscriptionSchema],
+    responses={403: OutdatedNotPermittedResponse},
+)
+async def list_outdated_subscriptions(
+    params: Annotated[CatalogOutdatedSubscriptionsParams, Query()],
+    auth_subject: auth.CatalogRead,
+    pagination: PaginationParamsQuery,
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> ListResource[SubscriptionSchema]:
+    """List the subscriptions still on older versions of the live catalog's
+    products, by next renewal."""
+    results, count = await catalog_migration_service.list_outdated_subscriptions(
+        session, auth_subject, params, pagination
+    )
+    return ListResource.from_paginated_results(
+        [SubscriptionSchema.model_validate(result) for result in results],
+        count,
+        pagination,
+    )
+
+
+@router.get(
+    "/outdated/customers",
+    summary="List Outdated Customers",
+    response_model=ListResource[CustomerSchema],
+    responses={403: OutdatedNotPermittedResponse},
+)
+async def list_outdated_customers(
     params: Annotated[CatalogOutdatedParams, Query()],
     auth_subject: auth.CatalogRead,
     pagination: PaginationParamsQuery,
     session: AsyncReadSession = Depends(get_db_read_session),
-) -> CatalogOutdatedList:
-    """List the subscriptions and customers still on older versions of the live
-    catalog's products and meters, by what a migration started now would do with
-    them, with the counts for each outcome. To count for some customers only,
-    create a migration with `dry_run`."""
-    return await catalog_migration_service.list_outdated(
+) -> ListResource[CustomerSchema]:
+    """List the customers whose credits on older versions of the live catalog's
+    meters a migration started now would move right away, by email."""
+    results, count = await catalog_migration_service.list_outdated_customers(
         session, auth_subject, params, pagination
+    )
+    return ListResource.from_paginated_results(
+        [
+            _CustomerAdapter.validate_python(result, from_attributes=True)
+            for result in results
+        ],
+        count,
+        pagination,
     )
 
 

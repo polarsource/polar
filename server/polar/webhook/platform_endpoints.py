@@ -18,6 +18,7 @@ from .endpoints import WebhookEndpointID, WebhookEndpointNotFound
 from .schemas import (
     PlatformWebhookEndpoint,
     PlatformWebhookEndpointCreate,
+    PlatformWebhookEndpointUpdate,
     PlatformWebhookEndpointWithSecret,
 )
 from .service import webhook as webhook_service
@@ -81,4 +82,24 @@ async def create_endpoint(
     )
     return PlatformWebhookEndpointWithSecret.model_validate_overlay(
         endpoint, secret=await endpoint.get_secret()
+    )
+
+
+@router.patch(
+    "/endpoints/{id}",
+    response_model=PlatformWebhookEndpoint,
+    responses={404: WebhookEndpointNotFound},
+    openapi_extra=open_world(),
+)
+@version(starting_from=V2027_01)
+async def update_endpoint(
+    id: WebhookEndpointID,
+    update: PlatformWebhookEndpointUpdate,
+    auth_subject: PlatformWebhooksWrite,
+    session: AsyncSession = Depends(get_db_session),
+) -> WebhookEndpoint:
+    """Update a platform webhook endpoint."""
+    endpoint = await webhook_service.get_platform_endpoint(session, auth_subject, id)
+    return await webhook_service.update_endpoint(
+        session, auth_subject, endpoint=endpoint, update_schema=update
     )

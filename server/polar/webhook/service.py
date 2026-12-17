@@ -11,8 +11,9 @@ import structlog
 from pydantic import AnyUrl
 from sqlalchemy import CursorResult, select, update
 
-from polar.auth.models import AuthSubject
+from polar.auth.models import AuthSubject, is_platform
 from polar.auth.permission import OrganizationPermission
+from polar.auth.scope import Scope
 from polar.authz.service import (
     assert_organization_permission,
     get_accessible_org_ids,
@@ -74,6 +75,7 @@ from .eventstream import publish_webhook_event
 from .schemas import (
     DeprecatedWebhookEndpointCreateWithSecret,
     PlatformWebhookEndpointCreate,
+    PlatformWebhookEndpointUpdate,
     WebhookEndpointCreate,
     WebhookEndpointUpdate,
     validate_hostname,
@@ -255,7 +257,7 @@ class WebhookService:
         auth_subject: AuthSubject[Platform | User | Organization],
         *,
         endpoint: WebhookEndpoint,
-        update_schema: WebhookEndpointUpdate,
+        update_schema: WebhookEndpointUpdate | PlatformWebhookEndpointUpdate,
     ) -> WebhookEndpoint:
         await self._authorize_endpoint_write(session, auth_subject, endpoint)
         update_dict = update_schema.model_dump()
@@ -1075,7 +1077,14 @@ class WebhookService:
         endpoint: WebhookEndpoint,
     ) -> None:
         if endpoint.organization_id is None:
-            raise ResourceNotFound()
+            if (
+                not is_platform(auth_subject)
+                or auth_subject.organization_ids is not None
+                or Scope.platform_webhooks_write not in auth_subject.scopes
+                or endpoint.platform_id != auth_subject.subject.id
+            ):
+                raise ResourceNotFound()
+            return
         await assert_organization_permission(
             session,
             auth_subject,

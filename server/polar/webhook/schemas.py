@@ -284,6 +284,21 @@ class PlatformWebhookEndpointCreate(Schema):
     events: EndpointEvents
 
 
+class PlatformWebhookEndpointUpdate(Schema):
+    model_config = ConfigDict(extra="forbid")
+
+    url: Omissible[PlatformEndpointURL] = MISSING
+    name: Omissible[str | None] = Field(
+        default=MISSING, description="Set to null to clear the name."
+    )
+    events: Omissible[EndpointEvents] = MISSING
+    enabled: Omissible[bool] = Field(
+        default=MISSING,
+        description="Whether the endpoint receives events.",
+        json_schema_extra=destructive_when_equals(False),
+    )
+
+
 class WebhookEvent(IDSchema, TimestampedSchema):
     """
     A webhook event.

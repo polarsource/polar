@@ -7,7 +7,7 @@ strongest guarantee. Run everything with `./run.sh` (needs `lake`, `uv` and `jav
 |---|---|---|---|
 | 1 | **Hypothesis** (property-based tests) | the real Python code | a rule checked on hundreds of generated inputs per run |
 | 2 | **Lean** (proofs + differential testing) | a model of the code, linked to the code by an oracle | a rule proved for *every* input of the model |
-| 3 | **TLA+** (model checking) | the renewal protocol: scheduler, broker, workers | every interleaving of a bounded system explored |
+| 3 | **TLA+** (model checking) | protocols: renewal, usage billing, catalog migration | every interleaving of a bounded system explored |
 
 ## 1. Hypothesis: `hypothesis/test_properties.py`
 
@@ -62,9 +62,76 @@ not stop double billing, because of at-least-once redelivery. A manual
 `subscription_cycle(force=True)` run skips the due check, so it behaves like
 `no_due_check`: send it at most once.
 
+## 4. Usage-based billing, proration of credits, catalog migrations
+
+### Hypothesis: `hypothesis/test_usage.py`
+
+Against the real code (`polar/product/tiers.py`, `MeteredPrice.get_amount_and_label`,
+`BillingEntryService._price_reducer_charge`, meter credit `_prorate`):
+
+- Graduated tiers: more usage never costs less.
+- Metered prices: the charge is never negative and never above `cap_amount`.
+- Unit and graduated prices: more credits never raise the charge.
+- A mid-period switch to a price version with the same rate splits usage into lines;
+  the customer pays what one line would cost, within one cent per extra line.
+- Credits never raise a charge spread over several prices (credits consumed oldest first).
+- Prorated meter credits on a plan change never exceed the full grant, and are within
+  one unit of the exact value.
+- Differential: `Tiers.calculate` (volume and graduated) and the metered charge with
+  credits and cap match the Lean model exactly.
+
+### Lean: `lean/PolarSpec/Tiers.lean`
+
+| Theorem | Statement |
+|---|---|
+| `graduated_mono` | graduated pricing: more usage never costs less |
+| `graduated_charges_every_unit` | with an unbounded tier, every unit pays at least the lowest rate |
+| `graduated_bounded_last_tier_is_free` | without one, usage past the last bound is free. The API and declarative-config schemas require an unbounded last tier for metered prices; `Tiers.calculate` itself does not check |
+| `roundHalfUp_mono` | `polar_round` is monotone |
+| `meteredCharge_le_cap` | the charge never exceeds the cap |
+| `meteredCharge_credits_antitone`, `graduated_credits_antitone` | for any monotone price, more credits never raise the charge, cap or not |
+| `volume_more_usage_can_cost_less` | volume pricing: 11 units can cost less than 10 |
+| `volume_credit_can_raise_charge` | so on a volume price, a credit can raise the charge |
+| `prorateCredits_le` | prorated meter credits never exceed the grant |
+
+### TLA+: `tla/UsageBilling.tla`
+
+`seal_usage` reads the customer's unbilled buckets, a sync (`paid_on_creation`) order
+charges the card, then `mark_as_billed` marks only buckets still unbilled and compares
+the count. On a conflict, a background order rolls back and retries, while a sync order
+only logs.
+
+| Config | Result |
+|---|---|
+| `usage_same_subscription` (orders serialized by the subscription row lock, one sync) | ✅ no error |
+| `usage_shared_meter_background` (two unserialized orders, both background) | ✅ no error: the count check rolls back the loser |
+| `usage_shared_meter_sync` (two unserialized orders, one sync) | ❌ `NoDoubleBilling`: the sync order pays for buckets the other order marks first |
+| `usage_no_rowcount_check` (check removed) | ❌ `NoDoubleBilling` |
+
+The count check in `_create_order_items_from_reducers` is load-bearing. The double
+charge needs two orders that read the same customer buckets while not serialized by
+one subscription row: for example, two subscriptions of one customer on the same meter.
+The code anticipates this case (`"Reducer usage was billed by another order after the
+order was paid"`). The seal also takes advisory locks on the buckets at the window
+edges; the model leaves them out, so it overstates the overlap when two orders share
+an edge.
+
+### TLA+: `tla/CatalogMigration.tla`
+
+Batches of `SELECT … FOR UPDATE` in id order after a cursor, scheduling a switch at
+the next renewal for movable subscriptions (archived version, not canceling, no pending
+change), while customers cancel, un-cancel and schedule changes, and renewals apply
+pending changes.
+
+| Config | Result |
+|---|---|
+| `migration_real` | ✅ a customer's scheduled change is never replaced, and every subscription that stayed movable is switching once the migration is done (98,355 states) |
+| `migration_no_for_update` | ❌ the batch reads a row, the customer schedules a change, the batch overwrites it |
+| `migration_leaves_no_one` | ❌ by design: a subscription canceling at the start is skipped; if the customer un-cancels after the migration, it stays on the archived version until another migration runs |
+
 ## Findings
 
-Both are documented as strict `xfail` tests, so the suite stays green and fails if
+All are documented as strict `xfail` tests, so the suite stays green and fails if
 the behavior changes.
 
 1. **`calculate_time_proration` breaks its contract outside the period.** The
@@ -77,10 +144,24 @@ the behavior changes.
    (43.5) gives `43` instead of `44`. It is always within one cent of the exact
    value (`test_proration_within_one_cent_of_lean`). Random inputs never found it:
    the tie-focused strategy, designed from the Lean spec, finds it at once.
+3. **On a metered volume price, credits can raise the charge.** Tiers ≤ 10 units at
+   $1, then $0.50: 11 units cost $5.50, but 11 units with 1 credited unit are billed
+   as 10 units, $10. Volume pricing is not monotone (by design), and credits are
+   subtracted before pricing, so they inherit that. Random search rarely lands on it;
+   the counterexample comes from the Lean theorem. Whether to cap the credited charge
+   at the uncredited one is a product decision.
+4. **A catalog migration does not catch subscriptions that become movable later**
+   (un-canceled, or a pending change dropped) after the cursor passed them. Probably
+   intended, since the outdated list shows them, but worth confirming.
+
+A note that is not a finding: `_price_reducer_charge` passes units through `float`
+before `Decimal(str(units))`, which drops digits past about 16 significant figures.
+That does not change a cent at realistic volumes.
 
 ## Limits
 
 - The Lean models are hand-written mirrors of the Python code. They can drift, and
   the differential tests are what catch that drift.
-- TLC checks bounded instances (2–3 workers, a few periods), not every size.
+- TLC checks bounded instances (2–3 workers or orders, a few periods, buckets or
+  subscriptions), not every size.
 - None of this covers Stripe, webhooks, the database schema or permissions.

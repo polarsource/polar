@@ -7,48 +7,19 @@ the proofs say something about the code that runs in production.
 Build the oracle first: `cd dev/formal-verification/lean && lake build`.
 """
 
-import subprocess
-from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 
 import pytest
+from conftest import Oracle
 from hypothesis import example, given
 from hypothesis import strategies as st
 
 from polar.models.discount import DiscountFixed, DiscountPercentage
 from polar.subscription.update import calculate_time_proration
 
-ORACLE = Path(__file__).parent.parent / "lean" / ".lake" / "build" / "bin" / "oracle"
 EPOCH = datetime(2026, 1, 1, tzinfo=UTC)
 
 amounts = st.integers(min_value=0, max_value=10_000_000)
-
-
-class Oracle:
-    def __init__(self) -> None:
-        self.process = subprocess.Popen(
-            [str(ORACLE)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
-        )
-
-    def ask(self, *words: int | str) -> list[int]:
-        assert self.process.stdin
-        assert self.process.stdout
-        self.process.stdin.write(" ".join(map(str, words)) + "\n")
-        self.process.stdin.flush()
-        line = self.process.stdout.readline().strip()
-        return [int(word) for word in line.split()]
-
-
-@pytest.fixture(scope="module")
-def oracle() -> Iterator[Oracle]:
-    if not ORACLE.exists():
-        pytest.skip(
-            "Lean oracle not built: run `lake build` in dev/formal-verification/lean"
-        )
-    instance = Oracle()
-    yield instance
-    instance.process.kill()
 
 
 @given(amount=amounts, bp=st.integers(min_value=0, max_value=10_000))

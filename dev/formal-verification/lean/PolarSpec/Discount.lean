@@ -53,4 +53,14 @@ theorem prorate_full (net total : Nat) (ht : 0 < total) : prorate net total tota
 theorem prorate_none (net total : Nat) : prorate net 0 total = 0 := by
   simp [prorate]
 
+/-- Meter credits granted for the rest of a cycle on a plan change (`_prorate` in
+`polar/benefit/strategies/meter_credit/service.py`, rounding half up). -/
+def prorateCredits (units remaining total : Nat) : Nat :=
+  roundHalfUp (units * remaining) total
+
+/-- A prorated credit grant never exceeds the full grant. -/
+theorem prorateCredits_le (units remaining total : Nat) (ht : 0 < total)
+    (h : remaining ≤ total) : prorateCredits units remaining total ≤ units :=
+  roundHalfUp_le ht (Nat.mul_le_mul_left units h)
+
 end PolarSpec

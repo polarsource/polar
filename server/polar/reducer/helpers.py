@@ -4,6 +4,7 @@ from polar.meter.aggregation import AggregationFunction
 from polar.models import Customer
 from polar.models.reducer import ReducerKind
 
+from .strategies import get_strategy
 from .types import CustomerIdentity, UsageSummary
 
 
@@ -26,16 +27,4 @@ def get_reducer_identities(
 
 
 def finalize_quantity(summary: UsageSummary, function: AggregationFunction) -> Decimal:
-    match function:
-        case AggregationFunction.cnt:
-            return Decimal(summary.count)
-        case AggregationFunction.sum:
-            return summary.total
-        case AggregationFunction.avg:
-            return summary.total / summary.count if summary.count else Decimal(0)
-        case AggregationFunction.min:
-            return summary.minimum if summary.minimum is not None else Decimal(0)
-        case AggregationFunction.max:
-            return summary.maximum if summary.maximum is not None else Decimal(0)
-        case AggregationFunction.unique:
-            return Decimal(len(summary.unique_hashes))
+    return get_strategy(function).finalize(summary)

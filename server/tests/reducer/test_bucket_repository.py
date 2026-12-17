@@ -10,6 +10,7 @@ from polar.models import Customer, Meter, Organization, ReducerBucket, StagedEve
 from polar.models.event import EventSource
 from polar.models.reducer import ReducerKind
 from polar.postgres import AsyncSession
+from polar.reducer import buckets as reducer_buckets
 from polar.reducer.bucket_repository import ReducerBucketRepository
 from polar.reducer.repository import ReducerRepository
 from polar.reducer.service import REDUCER_BUCKET_SIZE
@@ -160,7 +161,7 @@ class TestAggregateEvents:
 
 
 @pytest.mark.anyio
-class TestAddUniqueContributions:
+class TestAddToClosedBuckets:
     async def test_merges_and_deduplicates_hashes(
         self,
         session: AsyncSession,
@@ -192,17 +193,25 @@ class TestAddUniqueContributions:
             hashes=sorted([h1, h2]),
         )
         await save_fixture(bucket)
-        repository = ReducerBucketRepository.from_session(session)
+        bucket_id = (reducer, BUCKET_START, customer.id, None)
 
-        await repository.add_unique_contributions([(bucket.id, 2, sorted([h2, h3]))])
-        await session.refresh(bucket)
-        assert bucket.count == 4
-        assert bucket.hashes == sorted([h1, h2, h3])
+        await reducer_buckets.add_to_closed_buckets(
+            session, {bucket_id: [(BUCKET_START, h2), (BUCKET_START, h3)]}
+        )
+        [updated] = await ReducerBucketRepository.from_session(
+            session
+        ).get_all_starting_within(reducer, BUCKET_START, BUCKET_END, customer.id, None)
+        assert updated.count == 4
+        assert updated.hashes == sorted([h1, h2, h3])
 
-        await repository.add_unique_contributions([(bucket.id, 1, [h1])])
-        await session.refresh(bucket)
-        assert bucket.count == 5
-        assert bucket.hashes == sorted([h1, h2, h3])
+        await reducer_buckets.add_to_closed_buckets(
+            session, {bucket_id: [(BUCKET_START, h1)]}
+        )
+        [updated] = await ReducerBucketRepository.from_session(
+            session
+        ).get_all_starting_within(reducer, BUCKET_START, BUCKET_END, customer.id, None)
+        assert updated.count == 5
+        assert updated.hashes == sorted([h1, h2, h3])
 
 
 @pytest.mark.anyio

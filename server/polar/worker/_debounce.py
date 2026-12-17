@@ -1,5 +1,7 @@
 import dataclasses
-from collections.abc import Callable
+import hashlib
+import json
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Never, cast
 
@@ -7,11 +9,14 @@ import dramatiq
 import redis
 import redis.asyncio
 import structlog
+from pydantic_core import to_jsonable_python
 
 from polar.config import settings
 from polar.logging import Logger
 from polar.observability import TASK_DEBOUNCE_DELAY, TASK_DEBOUNCED
 from polar.redis import SyncFailoverRedis
+
+from ._sqs import MAX_DELAY_SECONDS
 
 if TYPE_CHECKING:
     from ._enqueue import JSONSerializable
@@ -39,6 +44,42 @@ DEBOUNCE_KEY_PREFIX = "debounce:"
 Implicitly added prefix to avoid collisions in Redis.
 """
 
+PENDING_DELIVERY_MARGIN_MS = 1000
+"""
+Kept off the owner's delay before considering it may have started, to absorb
+clock skew and the SQS rounding of delays to the second.
+"""
+
+# KEYS[1]: debounce key
+# ARGV: message_id, payload digest, now (ms), pending until (ms),
+# enqueue timestamp (s), TTL (s)
+SET_DEBOUNCE_KEY_SCRIPT = """
+local owner = redis.call("HGET", KEYS[1], "message_id")
+if owner
+    and redis.call("HGET", KEYS[1], "executed") == "0"
+    and redis.call("HGET", KEYS[1], "pending") == owner .. ":" .. ARGV[2]
+    and tonumber(redis.call("HGET", KEYS[1], "pending_until")) > tonumber(ARGV[3])
+then
+    return 0
+end
+redis.call("HSETNX", KEYS[1], "enqueue_timestamp", ARGV[5])
+redis.call(
+    "HSET", KEYS[1],
+    "message_id", ARGV[1],
+    "executed", 0,
+    "pending", ARGV[1] .. ":" .. ARGV[2],
+    "pending_until", ARGV[4]
+)
+redis.call("EXPIRE", KEYS[1], ARGV[6])
+return 1
+"""
+
+RELEASE_PENDING_IF_OWNER_SCRIPT = """
+if redis.call("HGET", KEYS[1], "message_id") == ARGV[1] then
+    redis.call("HDEL", KEYS[1], "pending")
+end
+"""
+
 
 def now_timestamp() -> int:
     return int(datetime.now(UTC).timestamp())
@@ -62,37 +103,70 @@ def get_debounce_key(
     return f"{DEBOUNCE_KEY_PREFIX}{debounce_key}"
 
 
+def get_payload_digest(
+    args: tuple["JSONSerializable", ...], kwargs: dict[str, "JSONSerializable"]
+) -> str:
+    payload = json.dumps(
+        to_jsonable_python({"args": args, "kwargs": kwargs}), sort_keys=True
+    )
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
 def set_debounce_key(
     pipeline: RedisAsyncIOPipeline,
     actor: dramatiq.Actor[Any, Any],
     message_id: str,
     args: tuple["JSONSerializable", ...],
     kwargs: dict[str, "JSONSerializable"],
+    delay: int | None = None,
 ) -> tuple[str, int] | None:
+    """
+    Queue the debounce update of the job in the pipeline.
+
+    Its result is 0 when the key's owner is a job with the same payload that is
+    not due yet: that owner will see the latest state, so the job doesn't need
+    to be sent. Otherwise, the job becomes the owner and the result is 1.
+    """
     key = get_debounce_key(actor, args, kwargs)
     if key is None:
         return None
 
-    delay: int = (
+    debounce_delay: int = (
         actor.options.get(
             "debounce_min_threshold",
             int(settings.WORKER_DEFAULT_DEBOUNCE_MIN_THRESHOLD.total_seconds()),
         )
         * 1000
     )
+    delay = max(delay or 0, debounce_delay)
 
-    # Always keep the oldest timestamp, if it exists
-    pipeline.hsetnx(key, "enqueue_timestamp", now_timestamp())
-    # Change owner to current message_id
-    pipeline.hset(key, "message_id", message_id)
-    # Set task as non-executed
-    pipeline.hset(key, "executed", 0)
-    # Set TTL to avoid keys being stuck in Redis
-    pipeline.expire(key, DEBOUNCE_KEY_TTL)
+    now_ms = int(datetime.now(UTC).timestamp() * 1000)
+    pending_window = min(delay, MAX_DELAY_SECONDS * 1000) - PENDING_DELIVERY_MARGIN_MS
+    pipeline.eval(
+        SET_DEBOUNCE_KEY_SCRIPT,
+        1,
+        key,
+        message_id,
+        get_payload_digest(args, kwargs),
+        now_ms,
+        now_ms + pending_window,
+        now_timestamp(),
+        int(DEBOUNCE_KEY_TTL.total_seconds()),
+    )
 
     log.debug("Set debounce key", key=key, delay=delay)
 
     return key, delay
+
+
+async def release_debounce_keys(
+    redis: RedisAsyncIO, owners: Iterable[tuple[str, str]]
+) -> None:
+    """Let the next enqueues be sent when their pending owners failed to be."""
+    async with redis.pipeline(transaction=False) as pipeline:
+        for debounce_key, message_id in owners:
+            pipeline.eval(RELEASE_PENDING_IF_OWNER_SCRIPT, 1, debounce_key, message_id)
+        await pipeline.execute()
 
 
 @dataclasses.dataclass
@@ -318,5 +392,6 @@ __all__ = [
     "DebounceMiddleware",
     "check_debounce",
     "finalize_debounce",
+    "release_debounce_keys",
     "set_debounce_key",
 ]

@@ -24,7 +24,7 @@ from polar.redis import Redis
 from polar.tasks_outbox.repository import TaskRepository
 
 from . import _sqs
-from ._debounce import get_debounce_key, set_debounce_key
+from ._debounce import get_debounce_key, release_debounce_keys, set_debounce_key
 
 log: Logger = structlog.get_logger()
 
@@ -189,6 +189,7 @@ class JobQueueManager:
         queue_messages = defaultdict[str, list[tuple[str, Any]]](list)
         all_messages: list[tuple[str, str]] = []
 
+        redis_messages: list[tuple[str, dramatiq.Message[Any], bool]] = []
         debounce_pipeline = redis.pipeline(transaction=True)
         for actor_name, args, kwargs, delay in redis_jobs:
             fn: dramatiq.Actor[Any, Any] = broker.get_actor(actor_name)
@@ -206,15 +207,11 @@ class JobQueueManager:
 
             # Set debounce key if any
             debounce = set_debounce_key(
-                debounce_pipeline, fn, message.message_id, args, kwargs
+                debounce_pipeline, fn, message.message_id, args, kwargs, delay
             )
             if debounce is not None:
-                key, debounce_delay = debounce
+                key, delay = debounce
                 message = message.copy(options={**message.options, "debounce_key": key})
-                if delay is not None:
-                    delay = max(delay, debounce_delay)
-                else:
-                    delay = debounce_delay
 
             # Handle delay: convert to eta and use delayed queue
             # See https://github.com/Bogdanp/dramatiq/blob/aa91cdfcfa6d8ad957ca0afe900266617f2661f8/dramatiq/brokers/stub.py#L107-L116
@@ -226,12 +223,16 @@ class JobQueueManager:
                     options={**message.options, "eta": eta},
                 )
 
-            encoded_message = message.encode()
+            redis_messages.append((redis_message_id, message, debounce is not None))
+        debounce_results = iter(await debounce_pipeline.execute())
+
+        for redis_message_id, message, debounced in redis_messages:
+            if debounced and not next(debounce_results):
+                continue
             queue_messages[message.queue_name].append(
-                (redis_message_id, encoded_message)
+                (redis_message_id, message.encode())
             )
-            all_messages.append((fn.actor_name, message.message_id))
-        await debounce_pipeline.execute()
+            all_messages.append((message.actor_name, message.message_id))
 
         for queue_name, messages in queue_messages.items():
             for batch in itertools.batched(messages, FLUSH_BATCH_SIZE):
@@ -256,11 +257,10 @@ class JobQueueManager:
                 debounce_key: str | None = None
 
                 debounce = set_debounce_key(
-                    debounce_pipeline, fn, message_id, args, kwargs
+                    debounce_pipeline, fn, message_id, args, kwargs, delay
                 )
                 if debounce is not None:
-                    debounce_key, debounce_delay = debounce
-                    delay = max(delay or 0, debounce_delay)
+                    debounce_key, delay = debounce
 
                 prepared_sqs_jobs.append(
                     _sqs.Job(
@@ -273,8 +273,26 @@ class JobQueueManager:
                         debounce_key,
                     )
                 )
-            await debounce_pipeline.execute()
-            await _sqs.send_jobs(prepared_sqs_jobs)
+            debounce_results = iter(await debounce_pipeline.execute())
+            sqs_jobs_to_send = [
+                job
+                for job in prepared_sqs_jobs
+                if job.debounce_key is None or next(debounce_results)
+            ]
+            try:
+                await _sqs.send_jobs(sqs_jobs_to_send)
+            except Exception:
+                with contextlib.suppress(RedisError):
+                    await release_debounce_keys(
+                        redis,
+                        (
+                            (job.debounce_key, job.message_id)
+                            for job in sqs_jobs_to_send
+                            if job.debounce_key is not None
+                            and job.message_id is not None
+                        ),
+                    )
+                raise
 
     def _flush_events(self) -> None:
         for chunk in itertools.batched(

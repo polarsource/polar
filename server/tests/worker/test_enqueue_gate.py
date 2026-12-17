@@ -15,6 +15,7 @@ from polar.worker import MAX_JOB_PAYLOAD_BYTES, JobQueueManager
 from polar.worker._enqueue import EVENT_INGESTED_CHUNK_SIZE
 from polar.worker._sqs import (
     SQS_MAX_BATCH_BYTES,
+    SQSSendError,
     actor_to_queue_name,
     get_sqs_client,
     pack_batches,
@@ -128,6 +129,58 @@ class TestFlushGate:
         assert job.message_id is not None
         assert job.delay == 1000
         assert await redis.exists(expected_key) == 1
+
+
+@pytest.mark.anyio
+class TestFlushDebounced:
+    async def flush_burst(self, redis: Redis, customer_ids: list[UUID]) -> None:
+        CorrelationID.set()
+        for _ in range(10):
+            jqm = JobQueueManager()
+            for customer_id in customer_ids:
+                jqm.enqueue_job("customer_meter.update_customer", customer_id)
+                jqm.enqueue_job("customer.resolve_first_user_event_at", customer_id)
+            await jqm.flush(dramatiq.get_broker(), redis, None)
+
+    async def test_burst_leaves_one_waiting_message_per_key(self, redis: Redis) -> None:
+        await self.flush_burst(redis, [uuid4() for _ in range(5)])
+
+        assert await redis.llen("dramatiq:low_priority.DQ") == 10
+
+    async def test_burst_sends_one_sqs_message_per_key(
+        self, redis: Redis, mocker: MockerFixture
+    ) -> None:
+        mocker.patch.object(settings, "WORKER_SQS_ENABLED", True)
+        mocker.patch.object(settings, "WORKER_SQS_ACTORS", {"*"})
+        send_jobs = mocker.patch("polar.worker._enqueue._sqs.send_jobs")
+
+        await self.flush_burst(redis, [uuid4() for _ in range(5)])
+
+        sent = [job for call in send_jobs.await_args_list for job in call.args[0]]
+        assert len(sent) == 10
+
+    async def test_failed_sqs_send_lets_the_next_enqueue_through(
+        self, redis: Redis, mocker: MockerFixture
+    ) -> None:
+        mocker.patch.object(settings, "WORKER_SQS_ENABLED", True)
+        mocker.patch.object(settings, "WORKER_SQS_ACTORS", {"*"})
+        send_jobs = mocker.patch(
+            "polar.worker._enqueue._sqs.send_jobs",
+            side_effect=[SQSSendError("queue", []), None],
+        )
+
+        CorrelationID.set()
+        customer_id = uuid4()
+        jqm = JobQueueManager()
+        jqm.enqueue_job("customer_meter.update_customer", customer_id)
+        with pytest.raises(SQSSendError):
+            await jqm.flush(dramatiq.get_broker(), redis, None)
+        jqm = JobQueueManager()
+        jqm.enqueue_job("customer_meter.update_customer", customer_id)
+        await jqm.flush(dramatiq.get_broker(), redis, None)
+
+        assert send_jobs.await_args is not None
+        assert len(send_jobs.await_args.args[0]) == 1
 
 
 @pytest.mark.anyio

@@ -10,9 +10,20 @@ History up to [1.0.0-alpha.22] is available in the existing GitHub releases.
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-17
+
 ### Added
 
 - 2027-01: get and update organizations by external ID with `organizations.getExternal` and `organizations.updateExternal` (`get_external` and `update_external` in Python). Pass one or more external IDs to `organizations.list` with `external_id`.
+- With a platform token, pass `organizationExternalId` in TypeScript or `organization_external_id` in Python to scope a client to an organization by its external ID.
+
+### Changed
+
+- Clients that reuse the same workload identity now share a cached access token per API base URL.
+
+### Fixed
+
+- The Polar CLI identity provider now uses `--local` for `http://127.0.0.1:8000`.
 
 ## [1.7.0] - 2026-12-16
 
@@ -168,7 +179,8 @@ History up to [1.0.0-alpha.22] is available in the existing GitHub releases.
 
 - Generate next 2027-01 version.
 
-[Unreleased]: https://github.com/polarsource/polar/compare/sdk%2F1.7.0...HEAD
+[Unreleased]: https://github.com/polarsource/polar/compare/sdk%2F1.8.0...HEAD
+[1.8.0]: https://github.com/polarsource/polar/compare/sdk%2F1.7.0...sdk%2F1.8.0
 [1.7.0]: https://github.com/polarsource/polar/compare/sdk%2F1.6.0...sdk%2F1.7.0
 [1.6.0]: https://github.com/polarsource/polar/compare/sdk%2F1.5.0...sdk%2F1.6.0
 [1.5.0]: https://github.com/polarsource/polar/compare/sdk%2F1.4.0...sdk%2F1.5.0

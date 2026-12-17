@@ -187,6 +187,20 @@ def resolve_base_url(
         ) from e
 
 
+def resolve_organization(
+    organization_id: str | None, organization_external_id: str | None
+) -> str | None:
+    if organization_external_id is None:
+        return organization_id
+    if organization_id is not None:
+        raise ValueError(
+            "Provide at most one of organization_id or organization_external_id"
+        )
+    if organization_external_id == "":
+        raise ValueError("organization_external_id cannot be empty")
+    return f"external/{organization_external_id}"
+
+
 def _default_headers(
     version: str,
     access_token: str | WorkloadIdentity[typing.Any],

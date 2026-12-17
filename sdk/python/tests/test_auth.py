@@ -91,6 +91,8 @@ def requests(monkeypatch: pytest.MonkeyPatch) -> list[httpx2.Request]:
             assert data["jti"]
             return httpx2.Response(200, json={"token": "id-token"})
         sent.append(request)
+        if request.url.path == "/v1/events/ingest":
+            return httpx2.Response(202)
         if request.url.path == "/v1/oauth2/token":
             assert "authorization" not in request.headers
             assert "polar-organization" not in request.headers
@@ -143,24 +145,96 @@ async def test_async(
     provider: IdentityTokenProvider[str], requests: list[httpx2.Request]
 ) -> None:
     identity = WorkloadIdentity(platform_id="platform", provider=provider)
-    async with PolarAsync(
-        identity, environment="sandbox", organization_id="org"
-    ) as polar:
-        await asyncio.gather(polar.products.list(), polar.products.list())
-    exchange, first, second = requests
+    async with (
+        PolarAsync(identity, environment="sandbox", organization_id="org") as polar,
+        PolarAsync(
+            identity, environment="sandbox", organization_external_id="acme"
+        ) as acme,
+    ):
+        await asyncio.gather(polar.products.list(), acme.products.list())
+        await acme.track(name="usage", external_customer_id="alice")
+    exchange, first, second, delivery = requests
     assert urllib.parse.parse_qs(exchange.content.decode())["resource"] == [
         "https://sandbox-api.polar.sh/v1/platforms/platform"
     ]
-    assert first.headers["polar-organization"] == "org"
+    assert {
+        first.headers["polar-organization"],
+        second.headers["polar-organization"],
+    } == {"org", "external/acme"}
+    assert delivery.headers["polar-organization"] == "external/acme"
     assert (
         first.headers["authorization"]
         == second.headers["authorization"]
+        == delivery.headers["authorization"]
         == "Bearer polar-token"
     )
 
 
 @pytest.mark.anyio
-async def test_async_provider_and_refresh(
+async def test_shared_platform_identity(
+    monkeypatch: pytest.MonkeyPatch, requests: list[httpx2.Request]
+) -> None:
+    clock = Mock()
+    monkeypatch.setattr("polar.auth.time", clock)
+    clock.monotonic.return_value = 100
+    provider = Mock(return_value="id")
+    identity = WorkloadIdentity(platform_id="platform", provider=provider)
+    with (
+        Polar(identity, organization_external_id="acme") as acme,
+        Polar(identity, organization_id="org") as other,
+    ):
+        await asyncio.gather(
+            asyncio.to_thread(acme.products.list),
+            asyncio.to_thread(other.products.list),
+        )
+    assert provider.call_count == 1
+    assert {r.headers["polar-organization"] for r in requests[1:]} == {
+        "external/acme",
+        "org",
+    }
+
+    async with PolarAsync(identity) as reused:
+        await reused.products.list()
+    with Polar(identity, base_url="https://api.polar.sh/") as client:
+        clock.monotonic.return_value += 3539
+        client.products.list()
+        assert provider.call_count == 1
+        clock.monotonic.return_value += 1
+        client.products.list()
+        assert provider.call_count == 2
+    with Polar(identity, environment="sandbox") as sandbox:
+        sandbox.products.list()
+    assert provider.call_count == 3
+    with Polar(WorkloadIdentity(platform_id="platform", provider=provider)) as separate:
+        separate.products.list()
+    assert provider.call_count == 4
+
+
+@pytest.mark.anyio
+async def test_cancelled_exchange_releases_waiters(
+    requests: list[httpx2.Request],
+) -> None:
+    started = asyncio.Event()
+
+    async def provider(audience: str) -> str:
+        if not started.is_set():
+            started.set()
+            await asyncio.Future()
+        return "id"
+
+    identity = WorkloadIdentity(platform_id="platform", provider=provider)
+    async with PolarAsync(identity) as first, PolarAsync(identity) as second:
+        cancelled = asyncio.create_task(first.products.list())
+        await started.wait()
+        other = asyncio.create_task(second.products.list())
+        cancelled.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await cancelled
+        await asyncio.wait_for(other, timeout=2)
+    assert len(requests) == 2
+
+
+def test_async_provider_and_refresh(
     monkeypatch: pytest.MonkeyPatch, requests: list[httpx2.Request]
 ) -> None:
     clock = Mock()
@@ -178,15 +252,19 @@ async def test_async_provider_and_refresh(
         provider=provider,
         audience="custom",
     )
-    async with PolarAsync(identity) as polar:
-        await polar.products.list()
-        clock.monotonic.return_value += 3540
-        await polar.products.list()
+
+    async def run() -> None:
+        async with PolarAsync(identity) as first, PolarAsync(identity) as second:
+            await asyncio.gather(first.products.list(), second.products.list())
+
+    asyncio.run(run())
+    clock.monotonic.return_value += 3540
+    asyncio.run(run())
     assert audiences == ["custom", "custom"]
     assert urllib.parse.parse_qs(requests[0].content.decode())["resource"] == [
         "https://api.polar.sh/v1/platforms/platform/organizations/external/external"
     ]
-    assert urllib.parse.parse_qs(requests[2].content.decode())["subject_token"] == [
+    assert urllib.parse.parse_qs(requests[3].content.decode())["subject_token"] == [
         "id-2"
     ]
 
@@ -308,12 +386,12 @@ async def test_cli_retry_after_failed_exchange(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(
         httpx2.AsyncClient, "_transport_for_url", lambda self, url: transport
     )
-    async with PolarAsync(
-        WorkloadIdentity(organization_id="org", provider=PolarCLI())
-    ) as polar:
+    identity = WorkloadIdentity(organization_id="org", provider=PolarCLI())
+    async with PolarAsync(identity) as polar:
         with pytest.raises(PolarError, match="400"):
             await polar.products.list()
-        await polar.products.list()
+    async with PolarAsync(identity) as retry:
+        await retry.products.list()
     assert exchanged == tokens
 
 

@@ -1414,8 +1414,7 @@ async def test_configuration_cache_follows_wif_resource_across_token_rotation(
             provider=lambda _: "id",
         )
         auth = AsyncExchange(identity, polar_client)
-        auth.token = token
-        auth.refresh_at = float("inf")
+        auth.state.cached = (token, float("inf"))
         polar_client.auth = auth
         async with Outpost(url, client=polar_client):
             assert (

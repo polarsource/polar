@@ -22259,6 +22259,8 @@ export interface components {
       external_id?: string | null
       /** Name */
       name?: string | null
+      /** Billing Name */
+      billing_name?: string | null
       billing_address?: components['schemas']['AddressInput'] | null
       /** Tax Id */
       tax_id?: string | null
@@ -25179,6 +25181,8 @@ export interface components {
       external_id?: string | null
       /** Name */
       name?: string | null
+      /** Billing Name */
+      billing_name?: string | null
       billing_address?: components['schemas']['AddressInput'] | null
       /** Tax Id */
       tax_id?: string | null
@@ -25236,6 +25240,8 @@ export interface components {
       email?: string
       /** Name */
       name?: string | null
+      /** Billing Name */
+      billing_name?: string | null
       billing_address?: components['schemas']['AddressInput']
       /** Tax Id */
       tax_id?: string | null
@@ -25281,6 +25287,8 @@ export interface components {
       email?: string
       /** Name */
       name?: string | null
+      /** Billing Name */
+      billing_name?: string | null
       billing_address?: components['schemas']['AddressInput']
       /** Tax Id */
       tax_id?: string | null

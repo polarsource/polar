@@ -151,6 +151,8 @@ class TestPlatformPolicies:
         url = f"/platforms/{platform.id}/federation-policies"
         form = await backoffice_client.get(f"{url}/edit")
         assert f'value="{settings.BASE_URL}"' in form.text
+        for scope in ("openid", "profile", "email", "user:read", "user:write"):
+            assert f'value="{scope}"' not in form.text
         response = await backoffice_client.post(f"{url}/edit", data=POLICY)
         assert response.headers["HX-Redirect"].endswith(url)
         policy = (await session.scalars(select(FederationPolicy))).one()
@@ -196,6 +198,7 @@ class TestPlatformPolicies:
         [
             {"issuer": "http://example.com"},
             {"scopes": "identity_tokens:write"},
+            {"scopes": ["orders:read", "user:read"]},
             {"scopes": []},
         ],
     )
@@ -212,6 +215,20 @@ class TestPlatformPolicies:
         assert "text-error" in invalid.text
         assert 'value="service:billing"' in invalid.text
         assert await session.scalar(select(FederationPolicy)) is None
+
+    async def test_reject_identity_scope_on_edit(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        platform: Platform,
+        save_fixture: SaveFixture,
+    ) -> None:
+        policy = await create_federation_policy(save_fixture, platform=platform)
+        response = await backoffice_client.post(
+            f"/platforms/{platform.id}/federation-policies/edit?policy_id={policy.id}",
+            data={**POLICY, "scopes": "openid"},
+        )
+        assert "text-error" in response.text
+        assert policy.scope == "products:read orders:read"
 
     async def test_duplicate(
         self,

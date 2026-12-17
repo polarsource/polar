@@ -27493,8 +27493,71 @@ export interface components {
        * Scopes
        * @description Maximal set of scopes of the access tokens issued by the policy.
        */
-      scopes: components['schemas']['AvailableScope'][]
+      scopes: components['schemas']['FederationPolicyScope'][]
     }
+    /**
+     * FederationPolicyScope
+     * @enum {string}
+     */
+    FederationPolicyScope:
+      | 'benefits:read'
+      | 'benefits:write'
+      | 'catalogs:read'
+      | 'catalogs:write'
+      | 'checkout_links:read'
+      | 'checkout_links:write'
+      | 'checkouts:read'
+      | 'checkouts:write'
+      | 'custom_fields:read'
+      | 'custom_fields:write'
+      | 'customer_meters:read'
+      | 'customer_portal:read'
+      | 'customer_portal:write'
+      | 'customer_seats:read'
+      | 'customer_seats:write'
+      | 'customer_sessions:write'
+      | 'customers:read'
+      | 'customers:write'
+      | 'discounts:read'
+      | 'discounts:write'
+      | 'disputes:read'
+      | 'disputes:write'
+      | 'events:read'
+      | 'events:write'
+      | 'files:read'
+      | 'files:write'
+      | 'license_keys:read'
+      | 'license_keys:write'
+      | 'member_sessions:write'
+      | 'members:read'
+      | 'members:write'
+      | 'meters:read'
+      | 'meters:write'
+      | 'metrics:read'
+      | 'metrics:write'
+      | 'notification_recipients:read'
+      | 'notification_recipients:write'
+      | 'notifications:read'
+      | 'notifications:write'
+      | 'orders:read'
+      | 'orders:write'
+      | 'organizations:read'
+      | 'organizations:write'
+      | 'payments:read'
+      | 'payouts:read'
+      | 'payouts:write'
+      | 'products:read'
+      | 'products:write'
+      | 'refunds:read'
+      | 'refunds:write'
+      | 'subscriptions:read'
+      | 'subscriptions:write'
+      | 'transactions:read'
+      | 'transactions:write'
+      | 'wallets:read'
+      | 'wallets:write'
+      | 'webhooks:read'
+      | 'webhooks:write'
     /** FederationPolicyUpdate */
     FederationPolicyUpdate: {
       /**
@@ -27516,7 +27579,7 @@ export interface components {
        * Scopes
        * @description Maximal set of scopes of the access tokens issued by the policy.
        */
-      scopes?: components['schemas']['AvailableScope'][]
+      scopes?: components['schemas']['FederationPolicyScope'][]
     }
     /** Feedback */
     Feedback: {
@@ -79286,6 +79349,68 @@ export const eventTypesSortPropertyValues: ReadonlyArray<
   '-first_seen',
   'last_seen',
   '-last_seen',
+]
+export const federationPolicyScopeValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['FederationPolicyScope']
+> = [
+  'benefits:read',
+  'benefits:write',
+  'catalogs:read',
+  'catalogs:write',
+  'checkout_links:read',
+  'checkout_links:write',
+  'checkouts:read',
+  'checkouts:write',
+  'custom_fields:read',
+  'custom_fields:write',
+  'customer_meters:read',
+  'customer_portal:read',
+  'customer_portal:write',
+  'customer_seats:read',
+  'customer_seats:write',
+  'customer_sessions:write',
+  'customers:read',
+  'customers:write',
+  'discounts:read',
+  'discounts:write',
+  'disputes:read',
+  'disputes:write',
+  'events:read',
+  'events:write',
+  'files:read',
+  'files:write',
+  'license_keys:read',
+  'license_keys:write',
+  'member_sessions:write',
+  'members:read',
+  'members:write',
+  'meters:read',
+  'meters:write',
+  'metrics:read',
+  'metrics:write',
+  'notification_recipients:read',
+  'notification_recipients:write',
+  'notifications:read',
+  'notifications:write',
+  'orders:read',
+  'orders:write',
+  'organizations:read',
+  'organizations:write',
+  'payments:read',
+  'payouts:read',
+  'payouts:write',
+  'products:read',
+  'products:write',
+  'refunds:read',
+  'refunds:write',
+  'subscriptions:read',
+  'subscriptions:write',
+  'transactions:read',
+  'transactions:write',
+  'wallets:read',
+  'wallets:write',
+  'webhooks:read',
+  'webhooks:write',
 ]
 export const feedbackStatusValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['FeedbackStatus']

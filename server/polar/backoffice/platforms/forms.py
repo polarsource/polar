@@ -6,7 +6,7 @@ from pydantic import Field, StringConstraints
 from pydantic_core import ErrorDetails
 from tagflow import tag, text
 
-from polar.auth.scope import SCOPES_SUPPORTED
+from polar.auth.scope import WORKLOAD_SCOPES
 from polar.backoffice import forms
 from polar.backoffice.components import button
 from polar.config import settings
@@ -115,7 +115,7 @@ class ScopesField(forms.FormField):
                 with tag.div(classes="text-error"):
                     text(error["msg"])
             with tag.div(classes="grid grid-cols-1 md:grid-cols-2 gap-2 mt-2"):
-                for scope in sorted(SCOPES_SUPPORTED):
+                for scope in sorted(WORKLOAD_SCOPES):
                     with tag.label(classes="flex items-center gap-2"):
                         with tag.input(
                             type="checkbox",

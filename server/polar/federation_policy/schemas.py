@@ -1,12 +1,12 @@
+from enum import StrEnum
 from typing import Annotated
 
 from pydantic import MISSING, UUID4, AfterValidator, Field, StringConstraints
 
-from polar.auth.scope import Scope
+from polar.auth.scope import WORKLOAD_SCOPES, Scope
 from polar.config import settings
 from polar.kit.schemas import IDSchema, Schema, TimestampedSchema
 from polar.kit.versioning import Omissible
-from polar.organization_access_token.schemas import AvailableScope
 
 
 def _validate_issuer(value: str) -> str:
@@ -28,7 +28,11 @@ Issuer = Annotated[
 Claim = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1024)
 ]
-Scopes = Annotated[list[AvailableScope], Field(min_length=1)]  # pyright: ignore
+FederationPolicyScope = StrEnum(  # type: ignore
+    "FederationPolicyScope",
+    {scope.name: scope.value for scope in sorted(WORKLOAD_SCOPES)},
+)
+Scopes = Annotated[list[FederationPolicyScope], Field(min_length=1)]  # pyright: ignore
 
 ISSUER_DESCRIPTION = "Issuer of the trusted ID tokens: their `iss` claim."
 AUDIENCE_DESCRIPTION = "Audience the ID tokens must be issued for: their `aud` claim."

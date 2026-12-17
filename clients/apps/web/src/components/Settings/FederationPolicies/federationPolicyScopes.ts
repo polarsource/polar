@@ -1,6 +1,6 @@
 import { enums, schemas } from '@polar-sh/client'
 
-export type Scope = schemas['AvailableScope']
+export type Scope = schemas['FederationPolicyScope']
 
 export interface ScopeResource {
   key: string
@@ -15,17 +15,17 @@ const humanize = (key: string) =>
     .map((word) => word[0].toUpperCase() + word.slice(1))
     .join(' ')
 
-// openid, email, profile and user:* describe a signed-in person, never a workload.
 const RESOURCES: ScopeResource[] = Object.values(
-  enums.availableScopeValues
-    .filter((scope) => scope.includes(':') && !scope.startsWith('user:'))
-    .reduce<Record<string, ScopeResource>>((byKey, scope) => {
+  enums.federationPolicyScopeValues.reduce<Record<string, ScopeResource>>(
+    (byKey, scope) => {
       const [key, access] = scope.split(':')
       byKey[key] ??= { key, label: humanize(key) }
       if (access === 'read') byKey[key].read = scope
       if (access === 'write') byKey[key].write = scope
       return byKey
-    }, {}),
+    },
+    {},
+  ),
 ).sort((a, b) => a.label.localeCompare(b.label))
 
 const AREAS = [

@@ -41,9 +41,9 @@ describe('toggleAccess', () => {
     ])
   })
 
-  it('keeps scopes outside the resources', () => {
-    expect(toggleAccess(['openid'], [orders], 'read')).toEqual([
-      'openid',
+  it('keeps scopes for other resources', () => {
+    expect(toggleAccess(['payments:read'], [orders], 'read')).toEqual([
+      'payments:read',
       'orders:read',
     ])
   })

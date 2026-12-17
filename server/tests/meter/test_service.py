@@ -225,17 +225,12 @@ class TestCreate:
         assert e.value.errors()[0]["loc"] == ("body", "external_id")
 
     @pytest.mark.parametrize(
-        ("reducer_billing", "unique_meters", "allowed"),
-        [
-            (False, False, True),
-            (True, False, False),
-            (True, True, True),
-        ],
+        ("unique_meters", "allowed"),
+        [(False, False), (True, True)],
     )
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_unique_aggregation(
         self,
-        reducer_billing: bool,
         unique_meters: bool,
         allowed: bool,
         save_fixture: SaveFixture,
@@ -244,7 +239,6 @@ class TestCreate:
         organization: Organization,
     ) -> None:
         organization.feature_settings = {
-            "reducer_billing_enabled": reducer_billing,
             "reducer_unique_meters_enabled": unique_meters,
         }
         await save_fixture(organization)
@@ -564,17 +558,12 @@ class TestUpdate:
         assert e.value.errors()[0]["loc"] == ("body", "external_id")
 
     @pytest.mark.parametrize(
-        ("reducer_billing", "unique_meters", "allowed"),
-        [
-            (False, False, True),
-            (True, False, False),
-            (True, True, True),
-        ],
+        ("unique_meters", "allowed"),
+        [(False, False), (True, True)],
     )
     @pytest.mark.auth
     async def test_unique_aggregation(
         self,
-        reducer_billing: bool,
         unique_meters: bool,
         allowed: bool,
         auth_subject: AuthSubject[User],
@@ -584,7 +573,6 @@ class TestUpdate:
         organization: Organization,
     ) -> None:
         organization.feature_settings = {
-            "reducer_billing_enabled": reducer_billing,
             "reducer_unique_meters_enabled": unique_meters,
         }
         await save_fixture(organization)
@@ -606,17 +594,12 @@ class TestUpdate:
         assert e.value.errors()[0]["loc"] == ("body", "aggregation")
 
     @pytest.mark.parametrize(
-        ("reducer_billing", "unique_meters", "allowed"),
-        [
-            (False, False, True),
-            (True, False, False),
-            (True, True, True),
-        ],
+        ("unique_meters", "allowed"),
+        [(False, False), (True, True)],
     )
     @pytest.mark.auth
     async def test_unarchive_unique_aggregation(
         self,
-        reducer_billing: bool,
         unique_meters: bool,
         allowed: bool,
         mocker: MockerFixture,
@@ -631,7 +614,6 @@ class TestUpdate:
             return_value=([], []),
         )
         organization.feature_settings = {
-            "reducer_billing_enabled": reducer_billing,
             "reducer_unique_meters_enabled": unique_meters,
         }
         await save_fixture(organization)

@@ -241,7 +241,6 @@ class TestMeterArchive:
             return_value=([], []),
         )
         organization.feature_settings = {
-            "reducer_billing_enabled": True,
             "reducer_unique_meters_enabled": unique_meters,
         }
         await save_fixture(organization)

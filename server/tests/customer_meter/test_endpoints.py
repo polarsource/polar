@@ -817,7 +817,7 @@ class TestReverseCustomerMeterCredit:
 
     @pytest.mark.api_version(V2027_01)
     @pytest.mark.auth
-    async def test_already_invoiced_on_reducer_billing(
+    async def test_already_invoiced_from_the_reducer(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
@@ -827,8 +827,6 @@ class TestReverseCustomerMeterCredit:
         customer: Customer,
         meter: Meter,
     ) -> None:
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
         await reducer_service.sync_meter(session, meter)
         credit_reducer = await ReducerRepository.from_session(
             session
@@ -873,7 +871,7 @@ class TestReverseCustomerMeterCredit:
 
     @pytest.mark.api_version(V2027_01)
     @pytest.mark.auth
-    async def test_counts_reducer_usage_on_reducer_billing(
+    async def test_counts_reducer_usage(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
@@ -884,8 +882,6 @@ class TestReverseCustomerMeterCredit:
         customer: Customer,
         meter: Meter,
     ) -> None:
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
         await reducer_service.sync_meter(session, meter)
 
         credit = await client.post(

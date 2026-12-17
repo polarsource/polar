@@ -65,7 +65,6 @@ from polar.integrations.stripe.service import stripe as stripe_service
 from polar.integrations.stripe.utils import (
     get_fingerprint,
     get_next_action_type,
-    get_shared_payment_token_mismatch,
 )
 from polar.kit.address import STATE_REQUIRED_COUNTRIES, AddressInput
 from polar.kit.crypto import generate_token
@@ -130,7 +129,7 @@ from polar.product.repository import ProductPriceRepository, ProductRepository
 from polar.product.schemas import ProductPriceCreateList
 from polar.product.service import product as product_service
 from polar.product.unit_price import validate_unit_limits
-from polar.shared_payment_token.service import InvalidSharedPaymentTokenCallback
+from polar.shared_payment_token.service import SharedPaymentTokenGrantError
 from polar.shared_payment_token.service import (
     shared_payment_token as shared_payment_token_service,
 )
@@ -1563,20 +1562,14 @@ class CheckoutService:
 
         assert checkout.product is not None
         assert checkout.product.recurring_interval is not None
-        mismatch = get_shared_payment_token_mismatch(
-            granted_token,
-            currency=checkout.currency,
-            recurring_interval=checkout.product.recurring_interval,
-            recurring_interval_count=checkout.product.recurring_interval_count or 1,
-        )
-        if mismatch is not None:
-            raise SharedPaymentTokenError(checkout, mismatch)
-
         try:
-            await shared_payment_token_service.challenge_callback(
-                granted_token.get("shared_metadata") or {}
+            await shared_payment_token_service.validate_recurring_grant(
+                granted_token,
+                currency=checkout.currency,
+                recurring_interval=checkout.product.recurring_interval,
+                recurring_interval_count=checkout.product.recurring_interval_count or 1,
             )
-        except InvalidSharedPaymentTokenCallback as e:
+        except SharedPaymentTokenGrantError as e:
             raise SharedPaymentTokenError(checkout, e.message) from e
 
     async def handle_success(

@@ -1,7 +1,9 @@
 from typing import Annotated
 
-from fastapi import Depends, Query
+from fastapi import Depends, Path, Query
+from pydantic import UUID4
 
+from polar.exceptions import ResourceNotFound
 from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.kit.versioning import version
 from polar.models import WebhookEndpoint
@@ -162,3 +164,19 @@ async def list_deliveries(
         count,
         pagination,
     )
+
+
+@router.post(
+    "/events/{id}/redeliver",
+    status_code=202,
+    openapi_extra=open_world(),
+    responses={404: {"model": ResourceNotFound.schema()}},
+)
+@version(starting_from=V2027_01)
+async def redeliver_event(
+    id: Annotated[UUID4, Path(description="The webhook event ID.")],
+    auth_subject: PlatformWebhooksWrite,
+    session: AsyncSession = Depends(get_db_session),
+) -> None:
+    """Schedule a platform webhook event for redelivery."""
+    await webhook_service.redeliver_platform_event(session, auth_subject, id)

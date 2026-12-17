@@ -394,6 +394,15 @@ class WebhookService:
             statement, limit=pagination.limit, page=pagination.page
         )
 
+    async def redeliver_platform_event(
+        self, session: AsyncSession, auth_subject: AuthSubject[Platform], id: UUID
+    ) -> None:
+        repository = WebhookEventRepository.from_session(session)
+        event = await repository.get_by_platform(auth_subject.subject.id, id)
+        if event is None:
+            raise ResourceNotFound()
+        enqueue_job("webhook_event.send", webhook_event_id=event.id, redeliver=True)
+
     async def redeliver_event(
         self,
         session: AsyncSession,

@@ -104,6 +104,20 @@ class WebhookEventRepository(
             )
         )
 
+    async def get_by_platform(
+        self, platform_id: UUID, event_id: UUID
+    ) -> WebhookEvent | None:
+        statement = (
+            self.get_base_statement()
+            .join(WebhookEvent.webhook_endpoint)
+            .where(
+                WebhookEvent.id == event_id,
+                WebhookEndpoint.platform_id == platform_id,
+                ~WebhookEndpoint.is_deleted,
+            )
+        )
+        return await self.get_one_or_none(statement)
+
     async def count_earlier_pending(
         self, event: WebhookEvent, *, max_age: timedelta
     ) -> int:

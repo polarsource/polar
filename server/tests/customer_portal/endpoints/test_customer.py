@@ -494,7 +494,7 @@ class TestUpdateCustomerTaxId:
         customer: Customer,
         stripe_service_mock: MagicMock,
     ) -> None:
-        """Procedure 5 (G1 + G12): clearing tax_id syncs to Stripe with no tax_id datum."""
+        """Procedure 5 (G1 + G12): clearing tax_id is not synced to Stripe."""
         # Set a tax_id + billing_address directly on the authenticated customer.
         customer.billing_address = Address(country=CountryAlpha2("FR"))
         customer.tax_id = ("FR61954506077", TaxIDFormat.eu_vat)
@@ -507,12 +507,10 @@ class TestUpdateCustomerTaxId:
         assert response.status_code == 200, response.text
         assert response.json()["tax_id"] is None
 
-        # Stripe customer update must fire (tax_id removed from Stripe too).
         stripe_service_mock.update_customer.assert_awaited_once()
-        call_args = stripe_service_mock.update_customer.await_args
-        # `to_stripe_tax_id` is only called when customer.tax_id is not None;
-        # after clearing, tax_id kwarg should be None.
-        assert call_args.kwargs.get("tax_id") is None
+        call_kwargs = stripe_service_mock.update_customer.await_args.kwargs
+        assert "tax_id" not in call_kwargs
+        assert "address" not in call_kwargs
 
         await session.refresh(customer)
         assert customer.tax_id is None

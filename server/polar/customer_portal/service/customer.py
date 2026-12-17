@@ -23,12 +23,7 @@ from polar.payment_method.service import payment_method as payment_method_servic
 from polar.postgres import AsyncSession
 from polar.subscription.repository import SubscriptionRepository
 from polar.subscription.service import subscription as subscription_service
-from polar.tax.tax_id import (
-    IncompatibleTaxIDFormat,
-    InvalidTaxID,
-    to_stripe_tax_id,
-    validate_tax_id,
-)
+from polar.tax.tax_id import InvalidTaxID, validate_tax_id
 
 from ..repository.payment_method import CustomerPaymentMethodRepository
 from ..schemas.customer import (
@@ -41,10 +36,7 @@ from ..schemas.customer import (
 )
 
 if TYPE_CHECKING:
-    from stripe.params._customer_create_params import (
-        CustomerCreateParams,
-        CustomerCreateParamsTaxIdDatum,
-    )
+    from stripe.params._customer_create_params import CustomerCreateParams
     from stripe.params._modify_customer_params import ModifyCustomerParams
 
 
@@ -205,17 +197,7 @@ class CustomerService:
             params: ModifyCustomerParams = {"email": customer.email}
             if customer.billing_name is not None and customer.name is None:
                 params["name"] = customer.billing_name
-            if customer.billing_address is not None:
-                params["address"] = customer.billing_address.to_dict()
-            stripe_tax_id: CustomerCreateParamsTaxIdDatum | None = None
-            if customer.tax_id is not None:
-                try:
-                    stripe_tax_id = to_stripe_tax_id(customer.tax_id)
-                except IncompatibleTaxIDFormat:
-                    stripe_tax_id = None
-            await stripe_service.update_customer(
-                customer.stripe_customer_id, tax_id=stripe_tax_id, **params
-            )
+            await stripe_service.update_customer(customer.stripe_customer_id, **params)
 
         if new_default_payment_method is not None:
             await subscription_service.update_payment_method_from_new_default(
@@ -340,13 +322,6 @@ class CustomerService:
                 params["email"] = customer.email
             if customer.name is not None:
                 params["name"] = customer.name
-            if customer.billing_address is not None:
-                params["address"] = customer.billing_address.to_dict()  # type: ignore
-            if customer.tax_id is not None:
-                try:
-                    params["tax_id_data"] = [to_stripe_tax_id(customer.tax_id)]
-                except IncompatibleTaxIDFormat:
-                    pass
             stripe_customer = await stripe_service.create_customer(**params)
             repository = CustomerRepository.from_session(session)
             customer = await repository.update(

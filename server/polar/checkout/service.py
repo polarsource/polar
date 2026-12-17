@@ -139,13 +139,7 @@ from polar.subscription.service import subscription as subscription_service
 from polar.tax.calculation import TaxCode
 from polar.tax.calculation import tax_calculation as tax_calculation_service
 from polar.tax.calculation.base import InvalidTaxIDError, TaxCalculationLogicalError
-from polar.tax.tax_id import (
-    IncompatibleTaxIDFormat,
-    InvalidTaxID,
-    TaxID,
-    to_stripe_tax_id,
-    validate_tax_id,
-)
+from polar.tax.tax_id import InvalidTaxID, TaxID, validate_tax_id
 from polar.trial_redemption.service import trial_redemption as trial_redemption_service
 from polar.webhook.service import webhook as webhook_service
 from polar.worker import enqueue_job
@@ -157,10 +151,7 @@ from .repository import CheckoutRepository
 from .sorting import CheckoutSortProperty
 
 if typing.TYPE_CHECKING:
-    from stripe.params._customer_create_params import (
-        CustomerCreateParams,
-        CustomerCreateParamsTaxIdDatum,
-    )
+    from stripe.params._customer_create_params import CustomerCreateParams
     from stripe.params._customer_modify_params import CustomerModifyParams
     from stripe.params._payment_intent_create_params import (
         PaymentIntentCreateParams,
@@ -3580,15 +3571,6 @@ class CheckoutService:
                 create_params["email"] = customer.email
             if customer_name is not None:
                 create_params["name"] = customer_name
-            if checkout.customer_billing_address is not None:
-                create_params["address"] = checkout.customer_billing_address.to_dict()  # type: ignore
-            if checkout.customer_tax_id is not None:
-                try:
-                    create_params["tax_id_data"] = [
-                        to_stripe_tax_id(checkout.customer_tax_id)
-                    ]
-                except IncompatibleTaxIDFormat:
-                    pass
             stripe_customer = await stripe_service.create_customer(**create_params)
             stripe_customer_id = stripe_customer.id
         else:
@@ -3597,17 +3579,7 @@ class CheckoutService:
                 update_params["email"] = customer.email
             if customer_name is not None:
                 update_params["name"] = customer_name
-            if checkout.customer_billing_address is not None:
-                update_params["address"] = checkout.customer_billing_address.to_dict()  # type: ignore
-            tax_id: CustomerCreateParamsTaxIdDatum | None = None
-            if checkout.customer_tax_id is not None:
-                try:
-                    tax_id = to_stripe_tax_id(checkout.customer_tax_id)
-                except IncompatibleTaxIDFormat:
-                    pass
-            await stripe_service.update_customer(
-                stripe_customer_id, tax_id=tax_id, **update_params
-            )
+            await stripe_service.update_customer(stripe_customer_id, **update_params)
 
         # Populate customer.name when it's not already set, even for existing
         # customers (linked via customer_id or matched by email). We only avoid

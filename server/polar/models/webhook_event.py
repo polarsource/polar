@@ -62,15 +62,15 @@ class WebhookEvent(RecordModel):
         },
     )
 
-    organization_id: Mapped[UUID | None] = mapped_column(
+    organization_id: Mapped[UUID] = mapped_column(
         Uuid,
         ForeignKey("organizations.id", ondelete="CASCADE"),
-        nullable=True,
+        nullable=False,
         index=True,
     )
 
     @declared_attr
-    def organization(cls) -> Mapped["Organization | None"]:
+    def organization(cls) -> Mapped["Organization"]:
         return relationship("Organization", lazy="raise")
 
     webhook_endpoint_id: Mapped[UUID] = mapped_column(

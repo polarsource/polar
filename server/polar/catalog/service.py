@@ -205,6 +205,17 @@ class CatalogMembers:
     custom_fields: dict[str, CustomField] = field(default_factory=dict)
 
 
+def _entries(members: CatalogMembers) -> CatalogEntries:
+    return CatalogEntries(
+        products={key: str(member.id) for key, member in members.products.items()},
+        benefits={key: str(member.id) for key, member in members.benefits.items()},
+        meters={key: str(member.id) for key, member in members.meters.items()},
+        custom_fields={
+            key: str(member.id) for key, member in members.custom_fields.items()
+        },
+    )
+
+
 @dataclass
 class _RemovedMembership:
     first: int
@@ -1117,14 +1128,10 @@ class CatalogService:
         `product` itself."""
         if not organization.is_catalog_versioning_enabled:
             return None
-        await CatalogRepository.from_session(session).lock(organization.id)
-        # A publish before the lock may have made the product current.
-        await session.refresh(product, {"is_current", "catalog_id"})
-        if await self._is_draft_version(session, organization, product):
-            return product
-        key = self._live_key(product)
-        draft = await CatalogRepository.from_session(session).get_draft(organization.id)
+        draft, key = await self._draft_key(session, organization, product)
         if draft is not None:
+            if product.catalog_id == draft.id:
+                return product
             existing = await CatalogProductRepository.from_session(
                 session
             ).get_products_by_external_ids(
@@ -1144,15 +1151,18 @@ class CatalogService:
 
     async def add_to_draft(
         self, session: AsyncSession, organization: Organization, product: Product
-    ) -> None:
-        """Make the organization's draft list this product for its key."""
+    ) -> bool:
+        """Make the organization's draft list this product for its key. True when
+        the draft didn't list this version yet."""
         assert product.external_id is not None
+        created = product.catalog_id is None
         await self._update_draft(
             session,
             organization,
             CatalogMembers(products={product.external_id: product}),
             CatalogRemovals(),
         )
+        return created
 
     async def remove_from_draft(
         self, session: AsyncSession, organization: Organization, product: Product
@@ -1162,33 +1172,27 @@ class CatalogService:
         doesn't version its catalog, so the caller removes the product itself."""
         if not organization.is_catalog_versioning_enabled:
             return False
-        await CatalogRepository.from_session(session).lock(organization.id)
-        # A publish before the lock may have made the product current.
-        await session.refresh(product, {"is_current", "catalog_id"})
-        if await self._is_draft_version(session, organization, product):
-            assert product.external_id is not None
-            key = product.external_id
-        else:
-            key = self._live_key(product)
+        _, key = await self._draft_key(session, organization, product)
         await self._update_draft(
             session, organization, CatalogMembers(), CatalogRemovals(products=[key])
         )
         return True
 
-    def _live_key(self, product: Product) -> str:
+    async def _draft_key(
+        self, session: AsyncSession, organization: Organization, product: Product
+    ) -> tuple[Catalog | None, str]:
+        """Under the catalog lock, the organization's draft and the key an API
+        change to `product` goes to: the live version or the draft's own."""
+        repository = CatalogRepository.from_session(session)
+        await repository.lock(organization.id)
+        # A publish before the lock may have made the product current.
+        await session.refresh(product, {"is_current", "catalog_id"})
+        draft = await repository.get_draft(organization.id)
         if product.external_id is None:
             raise CatalogExternalIDRequired()
-        if not product.is_current:
+        if not product.is_current and (draft is None or product.catalog_id != draft.id):
             raise CatalogVersionNotEditable()
-        return product.external_id
-
-    async def _is_draft_version(
-        self, session: AsyncReadSession, organization: Organization, product: Product
-    ) -> bool:
-        if product.is_current or product.catalog_id is None:
-            return False
-        draft = await CatalogRepository.from_session(session).get_draft(organization.id)
-        return draft is not None and draft.id == product.catalog_id
+        return draft, product.external_id
 
     async def _update_draft(
         self,
@@ -1202,72 +1206,37 @@ class CatalogService:
         live = await self.get_or_create_live(session, organization)
         draft = await CatalogRepository.from_session(session).get_draft(organization.id)
         live_members = await self.get_members(session, organization, live)
-        draft_members = (
-            CatalogMembers()
+        current = (
+            live_members
             if draft is None
             else await self.get_members(session, organization, draft)
         )
         settings = {} if draft is None else (draft.settings or {})
 
-        def merge[M: Product | Benefit | Meter | CustomField](
-            live: Mapping[str, M],
-            drafted: Mapping[str, M],
-            added: Mapping[str, M],
-            dropped: Collection[str],
-        ) -> tuple[dict[str, M], set[str]]:
-            kept = {
-                key: member
-                for key, member in drafted.items()
-                if draft is not None
-                and member.catalog_id == draft.id
-                and key not in dropped
+        def apply[M: Product | Benefit | Meter | CustomField](
+            members: Mapping[str, M], added: Mapping[str, M], dropped: Collection[str]
+        ) -> dict[str, M]:
+            return {
+                key: member for key, member in members.items() if key not in dropped
             } | dict(added)
-            gone = set(live) - set(drafted) if draft is not None else set()
-            gone |= {key for key in dropped if key in live}
-            return kept, gone - set(kept)
 
-        products, removed_products = merge(
-            live_members.products,
-            draft_members.products,
-            new.products,
-            removed.products,
-        )
-        benefits, removed_benefits = merge(
-            live_members.benefits,
-            draft_members.benefits,
-            new.benefits,
-            removed.benefits,
-        )
-        meters, removed_meters = merge(
-            live_members.meters, draft_members.meters, new.meters, removed.meters
-        )
-        custom_fields, removed_custom_fields = merge(
-            live_members.custom_fields,
-            draft_members.custom_fields,
-            new.custom_fields,
-            removed.custom_fields,
-        )
         members = CatalogMembers(
-            products=products,
-            benefits=benefits,
-            meters=meters,
-            custom_fields=custom_fields,
+            products=apply(current.products, new.products, removed.products),
+            benefits=apply(current.benefits, new.benefits, removed.benefits),
+            meters=apply(current.meters, new.meters, removed.meters),
+            custom_fields=apply(
+                current.custom_fields, new.custom_fields, removed.custom_fields
+            ),
         )
         removals = CatalogRemovals(
-            products=removed_products,
-            benefits=removed_benefits,
-            meters=removed_meters,
-            custom_fields=removed_custom_fields,
+            products=live_members.products.keys() - members.products.keys(),
+            benefits=live_members.benefits.keys() - members.benefits.keys(),
+            meters=live_members.meters.keys() - members.meters.keys(),
+            custom_fields=live_members.custom_fields.keys()
+            - members.custom_fields.keys(),
         )
-        entries = CatalogEntries(
-            products={key: str(member.id) for key, member in products.items()},
-            benefits={key: str(member.id) for key, member in benefits.items()},
-            meters={key: str(member.id) for key, member in meters.items()},
-            custom_fields={
-                key: str(member.id) for key, member in custom_fields.items()
-            },
-        )
-        if not entries and not removals and not settings:
+        entries = _entries(members)
+        if entries == _entries(live_members) and not settings:
             if draft is not None:
                 await self.discard_draft(session, draft)
             return

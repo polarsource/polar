@@ -21,7 +21,7 @@ _NOT_COPIED = frozenset(
 )
 
 
-def copied_columns(member: RecordModel) -> dict[str, Any]:
+def _copied_columns(member: RecordModel) -> dict[str, Any]:
     """The loaded column values a new version of this catalog member starts from."""
     state = inspect(member)
     return {
@@ -34,9 +34,9 @@ def copied_columns(member: RecordModel) -> dict[str, Any]:
 
 
 def copy_product(product: Product) -> Product:
-    prices = [type(price)(**copied_columns(price)) for price in product.prices]
+    prices = [type(price)(**_copied_columns(price)) for price in product.prices]
     return Product(
-        **copied_columns(product),
+        **_copied_columns(product),
         external_id=product.external_id,
         is_current=False,
         organization=product.organization,

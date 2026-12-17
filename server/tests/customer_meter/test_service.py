@@ -1919,8 +1919,6 @@ class TestUpdateCustomerOnReducerBilling:
         customer: Customer,
         meter: Meter,
     ) -> None:
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
         await reducer_service.sync_meter(session, meter)
         credit_event = await create_event(
             save_fixture,
@@ -1954,8 +1952,6 @@ class TestUpdateCustomerOnReducerBilling:
         organization: Organization,
         customer: Customer,
     ) -> None:
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
         meter = await create_meter(
             save_fixture,
             organization=organization,

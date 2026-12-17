@@ -12,7 +12,6 @@ export const SecurityHero = () => (
     flexDirection="column"
     rowGap={{ base: '3xl', md: '4xl' }}
     paddingTop={{ base: 'm', md: '3xl' }}
-    paddingBottom={{ base: '3xl', md: '5xl' }}
   >
     <Box flexDirection="column">
       <Text variant="heading-m" as="h1" wrap="balance">

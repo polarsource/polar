@@ -12,7 +12,10 @@ export const SecurityPage = () => (
   <FeaturePageLayout>
     <SecurityHero />
 
-    <FeatureChapter aside={<SectionTitle>Compliance</SectionTitle>}>
+    <FeatureChapter
+      divider={false}
+      aside={<SectionTitle>Compliance</SectionTitle>}
+    >
       <AuditBoard />
     </FeatureChapter>
 

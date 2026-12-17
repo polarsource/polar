@@ -13,11 +13,14 @@ export const SectionTitle = ({ children }: PropsWithChildren) => (
 type FeatureChapterProps = PropsWithChildren<{
   aside?: ReactNode
   content?: ReactNode
+  /** The line above the chapter. */
+  divider?: boolean
 }>
 
 export const FeatureChapter = ({
   aside,
   content,
+  divider = true,
   children,
 }: FeatureChapterProps) => (
   <Box
@@ -26,7 +29,7 @@ export const FeatureChapter = ({
     flexDirection="column"
     rowGap={{ base: '3xl', md: '5xl' }}
     paddingVertical={{ base: '4xl', md: '5xl' }}
-    borderTopWidth={1}
+    borderTopWidth={divider ? 1 : 0}
     borderStyle="solid"
     borderColor="border-primary"
   >

@@ -6,6 +6,7 @@ from polar.config import settings
 from polar.kit.crypto import get_token_hash
 from polar.kit.encryption import EncryptedString
 from polar.models import OAuth2Client, User
+from polar.oauth2.constants import CLI_CLIENT_IDS
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
 
@@ -32,6 +33,29 @@ class TestHashSecret:
 
     def test_none_returns_none(self) -> None:
         assert OAuth2Client.hash_secret(None) is None
+
+
+class TestGetAllowedScope:
+    def test_filters_by_registered_scope(self, user: User) -> None:
+        client = _build(user)
+        client.set_client_metadata({"scope": "openid user:read"})
+
+        assert (
+            client.get_allowed_scope("user:read identity_tokens:write") == "user:read"
+        )
+
+    @pytest.mark.parametrize("client_id", list(CLI_CLIENT_IDS.values()))
+    def test_cli_client_gets_identity_tokens_scope(
+        self, user: User, client_id: str
+    ) -> None:
+        client = _build(user)
+        client.client_id = client_id
+        client.set_client_metadata({"scope": "openid user:read"})
+
+        assert (
+            client.get_allowed_scope("user:read identity_tokens:write")
+            == "user:read identity_tokens:write"
+        )
 
 
 class TestCheckClientSecret:

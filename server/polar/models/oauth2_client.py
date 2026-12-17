@@ -2,13 +2,16 @@ from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from authlib.integrations.sqla_oauth2 import OAuth2ClientMixin
+from authlib.oauth2.rfc6749 import list_to_scope, scope_to_list
 from sqlalchemy import ForeignKey, String, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
 
+from polar.auth.scope import Scope
 from polar.kit.crypto import get_token_hash, get_token_hash_candidates
 from polar.kit.db.models import RateLimitGroupMixin, RecordModel
 from polar.kit.encryption import EncryptedString, EncryptedStringType
 from polar.kit.signer import RS256
+from polar.oauth2.constants import CLI_CLIENT_IDS
 from polar.oauth2.sub_type import SubType
 
 if TYPE_CHECKING:
@@ -90,6 +93,16 @@ class OAuth2Client(RateLimitGroupMixin, RecordModel, OAuth2ClientMixin):
             "client_id_issued_at": self.client_id_issued_at,
             "client_secret_expires_at": self.client_secret_expires_at,
         }
+
+    def get_allowed_scope(self, scope: str | None) -> str:
+        if not scope:
+            return ""
+        allowed = set(scope_to_list(self.scope))
+        # The CLI clients are registered per environment, outside the code:
+        # grant the scopes the CLI needs here so a login picks them up.
+        if self.client_id in CLI_CLIENT_IDS.values():
+            allowed.add(Scope.identity_tokens_write)
+        return list_to_scope([s for s in scope_to_list(scope) if s in allowed])
 
     def check_client_secret(self, client_secret: str) -> bool:
         if self.client_secret_hash is None:

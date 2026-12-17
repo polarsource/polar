@@ -702,14 +702,14 @@ class TestOAuth2Authorize:
                 "redirect_uri": redirect_uri,
             },
         )
-        assert response.json()["scope"] == client_scope
+        assert response.json()["scope"] == "user:read identity_tokens:write"
         refresh = {
             "client_id": client_id,
             "grant_type": "refresh_token",
             "refresh_token": response.json()["refresh_token"],
         }
         response = await client.post("/v1/oauth2/token", data=refresh)
-        assert response.json()["scope"] == client_scope
+        assert response.json()["scope"] == "user:read identity_tokens:write"
         refresh["refresh_token"] = response.json()["refresh_token"]
         response = await client.post(
             "/v1/oauth2/token", data={**refresh, "scope": "user:read"}

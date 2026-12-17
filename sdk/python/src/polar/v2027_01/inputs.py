@@ -3236,6 +3236,33 @@ class OrganizationUpdate(typing.TypedDict):
     """Whether members must access this organization through its SSO connection. Turning this on requires an active SSO session for this organization and at least one enabled SSO connection."""
 
 
+class PlatformWebhookEndpointCreate(typing.TypedDict):
+    url: str
+    """The URL where the webhook events will be sent."""
+
+    name: typing.NotRequired[str | None]
+    """A name for the endpoint."""
+
+    format: typing.NotRequired[typing.Literal["raw"]]
+
+    events: list[WebhookEventType]
+    """The events that will trigger the webhook."""
+
+
+class PlatformWebhookEndpointUpdate(typing.TypedDict):
+    url: typing.NotRequired[str]
+    """The URL where the webhook events will be sent."""
+
+    name: typing.NotRequired[str | None]
+    """Set to null to clear the name."""
+
+    events: typing.NotRequired[list[WebhookEventType]]
+    """The events that will trigger the webhook."""
+
+    enabled: typing.NotRequired[bool]
+    """Whether the endpoint receives events."""
+
+
 class ProductBenefitsUpdate(typing.TypedDict):
     """Schema to update the benefits granted by a product."""
 

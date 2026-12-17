@@ -22,6 +22,7 @@ from polar.version import CURRENT_API_VERSION
 from .webhook_endpoint import WebhookEventType
 
 if TYPE_CHECKING:
+    from .organization import Organization
     from .webhook_endpoint import WebhookEndpoint
 
 
@@ -60,6 +61,17 @@ class WebhookEvent(RecordModel):
             }
         },
     )
+
+    organization_id: Mapped[UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+
+    @declared_attr
+    def organization(cls) -> Mapped["Organization | None"]:
+        return relationship("Organization", lazy="raise")
 
     webhook_endpoint_id: Mapped[UUID] = mapped_column(
         Uuid,

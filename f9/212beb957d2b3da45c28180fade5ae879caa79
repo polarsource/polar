@@ -1,0 +1,16 @@
+server/migrations/versions/2026-12-16-1733_add_reducer_bucket_last.py
+  h_6aa6f5c50f181e 1-49
+server/polar/models/reducer_bucket.py
+  h_6aa6f5c50f181e 3,19,96-99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f9212beb957d2b3da45c28180fade5ae879caa79",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

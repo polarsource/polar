@@ -936,37 +936,6 @@ class CatalogService:
             ),
         )
 
-    async def publish(
-        self,
-        session: AsyncSession,
-        organization: Organization,
-        live: Catalog | None,
-        new: CatalogMembers,
-        version_hash: str,
-        removed: CatalogRemovals,
-        name: str | None = None,
-    ) -> Catalog:
-        repository = CatalogRepository.from_session(session)
-        await repository.lock(organization.id)
-        members = await self._next_members(session, organization, live, new, removed)
-        await self._replace_live(session, organization, live, members)
-        catalog = await repository.create(
-            Catalog(
-                organization=organization,
-                name=name
-                if name is not None
-                else await self.get_default_name(session, organization),
-                version_hash=version_hash,
-                parent=live,
-                status=CatalogStatus.live,
-                published_at=utc_now(),
-                settings=_settings(organization),
-            ),
-            flush=True,
-        )
-        await self._add_members(session, catalog, members)
-        return catalog
-
     async def save_draft(
         self,
         session: AsyncSession,

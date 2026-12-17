@@ -1,7 +1,12 @@
 import { getQueryClient } from '@/utils/api/query'
 import { api } from '@/utils/client'
 import { schemas, unwrap } from '@polar-sh/client'
-import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+} from '@tanstack/react-query'
 import { defaultRetry } from './retry'
 
 export const useLiveCatalog = (organizationId: string, enabled: boolean) =>
@@ -269,6 +274,31 @@ export const useOutdatedCatalogSummary = (
     retry: defaultRetry,
     staleTime: 0,
     enabled,
+  })
+
+export const useOutdatedSubscriptions = (
+  organizationId: string,
+  outcome: schemas['OutdatedSubscriptionOutcome'],
+  page: number,
+  limit: number,
+) =>
+  useQuery({
+    queryKey: [
+      'catalogs',
+      'outdated',
+      'subscriptions',
+      { organizationId, outcome, page, limit },
+    ],
+    queryFn: () =>
+      unwrap(
+        api.GET('/v1/catalogs/outdated/subscriptions', {
+          params: {
+            query: { organization_id: organizationId, outcome, page, limit },
+          },
+        }),
+      ),
+    placeholderData: keepPreviousData,
+    retry: defaultRetry,
   })
 
 export const useStartCatalogMigration = (organizationId: string) =>

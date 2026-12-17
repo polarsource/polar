@@ -2563,6 +2563,34 @@ export interface paths {
     patch: operations['organizations:update']
     trace?: never
   }
+  '/v1/organizations/external/{external_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Organization by External ID
+     * @description Get an organization by external ID.
+     *
+     *     **Scopes**: `organizations:read` `organizations:write`
+     */
+    get: operations['organizations:get_external']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /**
+     * Update Organization by External ID
+     * @description Update an organization by external ID.
+     *
+     *     **Scopes**: `organizations:write`
+     */
+    patch: operations['organizations:update_external']
+    trace?: never
+  }
   '/v1/organizations/{id}/account': {
     parameters: {
       query?: never
@@ -6856,6 +6884,29 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/catalogs/outdated/subscriptions': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List Outdated Subscriptions
+     * @description List the subscriptions still on older versions of the live catalog's
+     *     products, by next renewal.
+     *
+     *     **Scopes**: `catalogs:read` `catalogs:write`
+     */
+    get: operations['catalogs:list_outdated_subscriptions']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/catalogs/{id}': {
     parameters: {
       query?: never
@@ -9433,6 +9484,17 @@ export interface components {
        * @constant
        */
       error: 'AmbiguousExternalMeterID'
+      /** Detail */
+      detail: string
+    }
+    /** AmbiguousExternalOrganizationID */
+    AmbiguousExternalOrganizationID: {
+      /**
+       * Error
+       * @example AmbiguousExternalOrganizationID
+       * @constant
+       */
+      error: 'AmbiguousExternalOrganizationID'
       /** Detail */
       detail: string
     }
@@ -18403,17 +18465,6 @@ export interface components {
        */
       type: 'checkbox'
       properties: components['schemas']['CustomFieldCheckboxProperties']
-    }
-    /** ConfigCustomFieldConflict */
-    ConfigCustomFieldConflict: {
-      /**
-       * Error
-       * @example ConfigCustomFieldConflict
-       * @constant
-       */
-      error: 'ConfigCustomFieldConflict'
-      /** Detail */
-      detail: string
     }
     /** ConfigCustomFieldDate */
     ConfigCustomFieldDate: {
@@ -36696,6 +36747,17 @@ export interface components {
      * @enum {string}
      */
     OutdatedCatalogItemResource: 'product' | 'meter'
+    /**
+     * OutdatedSubscriptionOutcome
+     * @description What a migration started now would do with a subscription still on an
+     *     older product version.
+     * @enum {string}
+     */
+    OutdatedSubscriptionOutcome:
+      | 'switch_at_renewal'
+      | 'already_switching'
+      | 'canceling'
+      | 'changing'
     /** Pagination */
     Pagination: {
       /** Total Count */
@@ -55940,6 +56002,8 @@ export interface operations {
       query?: {
         /** @description Filter by slug. */
         slug?: string | null
+        /** @description Filter by organization external ID. */
+        external_id?: string | string[] | null
         /** @description Page number, defaults to 1. */
         page?: number
         /** @description Size of a page, defaults to 10. Maximum is 100. */
@@ -56157,6 +56221,122 @@ export interface operations {
           'application/json':
             | components['schemas']['SSOEnforcementRequiresConnection']
             | components['schemas']['SSORequiresVerifiedDomain']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'organizations:get_external': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        external_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Organization']
+        }
+      }
+      /** @description Organization not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Several accessible organizations share this external ID. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AmbiguousExternalOrganizationID']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'organizations:update_external': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        external_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['OrganizationUpdate']
+      }
+    }
+    responses: {
+      /** @description Organization updated. */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Organization']
+        }
+      }
+      /** @description You don't have the permission to update this organization, or dispute auto-accept isn't enabled for it. */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            | components['schemas']['NotPermitted']
+            | components['schemas']['DisputeAutoAcceptNotEnabled']
+        }
+      }
+      /** @description Organization not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Several accessible organizations share this external ID, or SSO cannot be enforced without an enabled connection and a verified domain. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            | components['schemas']['SSOEnforcementRequiresConnection']
+            | components['schemas']['SSORequiresVerifiedDomain']
+            | components['schemas']['AmbiguousExternalOrganizationID']
         }
       }
       /** @description Validation Error */
@@ -69308,6 +69488,56 @@ export interface operations {
       }
     }
   }
+  'catalogs:list_outdated_subscriptions': {
+    parameters: {
+      query?: {
+        /** @description The organization to check. Required unless you use an organization token. */
+        organization_id?: string | null
+        /** @description Filter by what a migration started now would do with them. */
+        outcome?:
+          | components['schemas']['OutdatedSubscriptionOutcome']
+          | components['schemas']['OutdatedSubscriptionOutcome'][]
+          | null
+        /** @description Page number, defaults to 1. */
+        page?: number
+        /** @description Size of a page, defaults to 10. Maximum is 100. */
+        limit?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ListResource_Subscription_']
+        }
+      }
+      /** @description You can't read this organization's subscriptions, or it doesn't use config as code. */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NotPermitted']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   'catalogs:get': {
     parameters: {
       query?: never
@@ -69678,18 +69908,13 @@ export interface operations {
             | components['schemas']['ConfigAsCodeNotEnabled']
         }
       }
-      /** @description The config has blocking issues, or another request created the same resource concurrently. */
+      /** @description The config has blocking issues. */
       409: {
         headers: {
           [name: string]: unknown
         }
         content: {
-          'application/json':
-            | components['schemas']['ConfigInvalid']
-            | components['schemas']['ConfigMeterConflict']
-            | components['schemas']['ConfigBenefitConflict']
-            | components['schemas']['ConfigProductConflict']
-            | components['schemas']['ConfigCustomFieldConflict']
+          'application/json': components['schemas']['ConfigInvalid']
         }
       }
       /** @description Validation Error */
@@ -80793,6 +81018,9 @@ export const organizationWithRoleCountryAnyOf0Values: ReadonlyArray<
 export const outdatedCatalogItemResourceValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OutdatedCatalogItemResource']
 > = ['product', 'meter']
+export const outdatedSubscriptionOutcomeValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['OutdatedSubscriptionOutcome']
+> = ['switch_at_renewal', 'already_switching', 'canceling', 'changing']
 export const panStepActorValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['PanStepActor']
 > = ['merchant', 'ops', 'system']

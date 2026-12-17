@@ -51,7 +51,13 @@ const SubscriptionActionsMenu = ({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button type="button" variant="secondary" size="icon">
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="dark:data-[state=open]:bg-polar-700 h-7 w-7 data-[state=open]:bg-gray-200 [&_svg]:size-4!"
+            aria-label="More actions"
+          >
             <MoreVertOutlined fontSize="small" />
           </Button>
         </DropdownMenuTrigger>

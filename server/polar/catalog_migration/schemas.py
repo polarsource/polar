@@ -11,6 +11,7 @@ from polar.kit.schemas import (
     TimestampedSchema,
 )
 from polar.kit.versioning import QuerySchema
+from polar.models.catalog_migration import OutdatedSubscriptionOutcome
 from polar.organization.schemas import OrganizationID
 
 
@@ -26,6 +27,14 @@ class CatalogOutdatedParams(QuerySchema):
         description=(
             "The organization to check. Required unless you use an organization token."
         ),
+    )
+
+
+class CatalogOutdatedSubscriptionsParams(CatalogOutdatedParams):
+    outcome: MultipleQueryFilter[OutdatedSubscriptionOutcome] | None = Field(
+        None,
+        title="Outcome Filter",
+        description="Filter by what a migration started now would do with them.",
     )
 
 

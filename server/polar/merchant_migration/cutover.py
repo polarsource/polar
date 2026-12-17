@@ -1043,7 +1043,7 @@ class SubscriptionCutover:
         has kept renewing in between, so the staged period is stale."""
         end = self._period_end(source, subscription)
         start = source.current_period_start
-        if start is None or start >= end:
+        if start is None or start >= end or start > utc_now():
             # Polar's own start belongs to whichever period the import caught,
             # which can be renewals behind this end. Reuse its length, not it.
             length = subscription.current_period_end - subscription.current_period_start

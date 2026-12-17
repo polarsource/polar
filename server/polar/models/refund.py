@@ -65,6 +65,7 @@ class RefundReason(StrEnum):
                 "fraudulent",
                 "requested_by_customer",
             ]
+            | str
             | None
         ),
     ) -> "RefundReason":

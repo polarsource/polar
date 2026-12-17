@@ -7,10 +7,7 @@ import { Check } from '@polar-sh/orbit/icons'
 import { FederationPolicyPreset } from './federationPolicyPresets'
 import { FederationPolicyProviderIcon } from './FederationPolicyProviders'
 import { formatScopeCount } from './federationPolicyScopes'
-import {
-  FEDERATION_POLICY_SNIPPET_HINT,
-  FederationPolicySnippet,
-} from './FederationPolicySnippet'
+import { FederationPolicySnippet } from './FederationPolicySnippet'
 import {
   FederationPolicyStepAction,
   STEP_REVEAL_CLASS_NAME,
@@ -28,12 +25,10 @@ const Fact = ({ label, value }: { label: string; value: string }) => (
 export const FederationPolicyCreated = ({
   preset,
   policy,
-  organizationId,
   onDone,
 }: {
   preset: FederationPolicyPreset
   policy: schemas['FederationPolicy']
-  organizationId: string
   onDone: () => void
 }) => (
   <div className={STEP_REVEAL_CLASS_NAME}>
@@ -86,16 +81,9 @@ export const FederationPolicyCreated = ({
         <Fact label="Scopes" value={formatScopeCount(policy.scopes.length)} />
       </Box>
       <Box flexDirection="column" gap="s">
-        <Text variant="title">Get an access token</Text>
-        <Text variant="caption" color="muted">
-          {FEDERATION_POLICY_SNIPPET_HINT}
-        </Text>
+        <Text variant="title">Connect your app</Text>
+        <FederationPolicySnippet preset={preset} policy={policy} />
       </Box>
-      <FederationPolicySnippet
-        preset={preset}
-        policy={policy}
-        organizationId={organizationId}
-      />
       <FederationPolicyStepAction>Done</FederationPolicyStepAction>
     </Box>
   </div>

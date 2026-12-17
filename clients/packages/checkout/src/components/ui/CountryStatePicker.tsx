@@ -22,6 +22,7 @@ const CountryStatePicker = ({
   name,
   value,
   onChange,
+  onBlur,
   country,
   autoComplete,
   itemClassName,
@@ -37,6 +38,7 @@ const CountryStatePicker = ({
   name?: string
   value?: string
   onChange: (value: string) => void
+  onBlur?: () => void
   country?: string
   autoComplete?: string
   disabled?: boolean
@@ -112,6 +114,7 @@ const CountryStatePicker = ({
       placeholder={fallbackPlaceholder}
       value={value}
       onChange={(e) => onChange(e.target.value)}
+      onBlur={onBlur}
       disabled={disabled}
     />
   )

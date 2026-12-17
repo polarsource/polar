@@ -61,6 +61,7 @@ export const listSubscriptions = <R extends References = NoConfig>(client: Clien
       started_after?: string | null;
       started_before?: string | null;
       query?: string | null;
+      catalog_migration_id?: string | string[] | null;
       page?: number;
       limit?: number;
       sorting?: SubscriptionSortProperty[] | null;
@@ -85,6 +86,7 @@ export const listSubscriptions = <R extends References = NoConfig>(client: Clien
       started_after: query?.started_after,
       started_before: query?.started_before,
       query: query?.query,
+      catalog_migration_id: query?.catalog_migration_id,
       page: query?.page ?? 1,
       limit: query?.limit ?? 10,
       sorting: query?.sorting ?? ["-started_at"],
@@ -140,6 +142,7 @@ export const iterListSubscriptions = <R extends References = NoConfig>(client: C
       started_after?: string | null;
       started_before?: string | null;
       query?: string | null;
+      catalog_migration_id?: string | string[] | null;
       page?: number;
       limit?: number;
       sorting?: SubscriptionSortProperty[] | null;

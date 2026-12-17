@@ -1546,6 +1546,33 @@ class TestRun:
         assert subscription.current_period_end == renewal
         assert subscription.current_period_start == renewal - known_length
 
+    async def test_rebuilds_a_period_the_source_starts_in_the_future(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        cutover: RunCutover,
+        pending_record: MerchantMigrationRecord,
+    ) -> None:
+        copied_cards(mocker, build_stripe_payment_method(customer="cus_1"))
+        renewal = utc_now() + timedelta(days=20)
+        staged = deserialize(pending_record.type, pending_record.canonical)
+        assert isinstance(staged, CanonicalSubscription)
+        assert staged.current_period_end is not None
+        assert staged.current_period_start is not None
+        known_length = staged.current_period_end - staged.current_period_start
+
+        outcome = await cutover(
+            _source(
+                current_period_start=renewal - timedelta(days=5),
+                current_period_end=renewal,
+            )
+        )
+
+        assert outcome.status == MerchantMigrationCutoverStatus.moved
+        subscription = await _created(session, pending_record)
+        assert subscription.current_period_end == renewal
+        assert subscription.current_period_start == renewal - known_length
+
     async def test_finishes_a_move_that_already_stopped_the_source(
         self,
         mocker: MockerFixture,

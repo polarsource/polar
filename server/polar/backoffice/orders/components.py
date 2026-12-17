@@ -1,5 +1,6 @@
 import contextlib
-from collections.abc import Generator, Sequence
+from collections.abc import Generator, Mapping, Sequence
+from uuid import UUID
 
 from fastapi import Request
 from tagflow import attr, classes, tag, text
@@ -230,8 +231,12 @@ def payments_datatable(
 
 
 class DisputeStatusColumn(datatable.DatatableColumn[Dispute]):
+    def __init__(self, label: str, waiting_on: Mapping[UUID, str | None]) -> None:
+        super().__init__(label)
+        self.waiting_on = waiting_on
+
     def render(self, request: Request, item: Dispute) -> Generator[None] | None:
-        dispute_status_badge(item.status)
+        dispute_status_badge(item.status, waiting_on=self.waiting_on.get(item.id))
         return None
 
 
@@ -269,10 +274,14 @@ class DisputeLinksColumn(datatable.DatatableColumn[Dispute]):
 
 
 @contextlib.contextmanager
-def disputes_datatable(request: Request, items: Sequence[Dispute]) -> Generator[None]:
+def disputes_datatable(
+    request: Request,
+    items: Sequence[Dispute],
+    waiting_on: Mapping[UUID, str | None],
+) -> Generator[None]:
     d = datatable.Datatable[Dispute, DisputeSortProperty](
         datatable.DatatableDateTimeColumn("created_at", "Opened"),
-        DisputeStatusColumn("Status"),
+        DisputeStatusColumn("Status", waiting_on),
         datatable.DatatableCurrencyColumn("amount", "Amount"),
         datatable.DatatableCurrencyColumn("tax_amount", "Tax amount"),
         datatable.DatatableAttrColumn("reason", "Reason"),

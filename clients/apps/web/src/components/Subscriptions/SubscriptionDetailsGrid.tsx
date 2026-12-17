@@ -13,6 +13,7 @@ import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
 import { ArrowUpRight as ArrowUpRightIcon } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
 import { ScheduledUpdateSection } from './ScheduledUpdateSection'
+import { ScheduledMigrationBanner } from './ScheduledMigrationBanner'
 import { SubscriptionStatus } from './SubscriptionStatus'
 
 export const formatRecurringSchedule = (
@@ -249,19 +250,26 @@ export const SubscriptionDetailsGrid = ({
         </DetailGrid>
       </Box>
 
-      {subscription.pending_update && (
-        <Box
-          flexDirection="column"
-          borderTopWidth={1}
-          borderStyle="solid"
-          borderColor="border-primary"
-          paddingTop="4xl"
-        >
-          <ScheduledUpdateSection
-            pendingUpdate={subscription.pending_update}
-            subscription={subscription}
-          />
-        </Box>
+      {subscription.pending_update?.catalog_migration_id ? (
+        <ScheduledMigrationBanner
+          pendingUpdate={subscription.pending_update}
+          subscription={subscription}
+        />
+      ) : (
+        subscription.pending_update && (
+          <Box
+            flexDirection="column"
+            borderTopWidth={1}
+            borderStyle="solid"
+            borderColor="border-primary"
+            paddingTop="4xl"
+          >
+            <ScheduledUpdateSection
+              pendingUpdate={subscription.pending_update}
+              subscription={subscription}
+            />
+          </Box>
+        )
       )}
     </>
   )

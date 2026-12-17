@@ -1,6 +1,5 @@
 import { isDashboardOrganization } from '@/utils/organizationIdentity'
 import { SupportButton } from '@/components/Feedback/SupportButton'
-import { useHasPermission } from '@/hooks/permissions'
 import { useAuth, useLogout } from '@/hooks/auth'
 import { NotificationsPopover } from '@/components/Notifications/NotificationsPopover'
 import { OmniSearch } from '@/components/Search/OmniSearch'
@@ -33,7 +32,6 @@ import {
 } from '@polar-sh/ui/components/ui/dropdown-menu'
 import { Separator } from '@polar-sh/ui/components/ui/separator'
 import * as m from 'motion/react-m'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
@@ -44,7 +42,6 @@ import {
   SettingsNavigationHeader,
   useIsSettingsPath,
 } from './DashboardNavigation'
-import { useOrganizationSubscription } from '@/hooks/queries'
 
 export const DashboardSidebar = ({
   type = 'organization',
@@ -62,16 +59,6 @@ export const DashboardSidebar = ({
   const [searchOpen, setSearchOpen] = useState(false)
   const isSettingsPath = useIsSettingsPath(organization)
   const isSubSidebar = type === 'account' || isSettingsPath
-
-  const canManageBilling = useHasPermission(
-    organization?.id,
-    'organization:manage',
-  )
-  const subscriptionPlan = useOrganizationSubscription(
-    organization?.id,
-    canManageBilling,
-  )
-  const isOnFreePlan = subscriptionPlan.data?.subscription_id === null
 
   const navigateToOrganization = (org: schemas['Organization']) => {
     router.push(`/dashboard/${org.slug}`)
@@ -174,21 +161,6 @@ export const DashboardSidebar = ({
         </m.div>
       </SidebarContent>
       <SidebarFooter>
-        {isOnFreePlan && !isSubSidebar && (
-          <div className="dark:bg-polar-900 dark:border-polar-700 flex flex-col gap-y-2 rounded-sm border border-gray-100 bg-white p-4">
-            <h3 className="text-sm">Introducing Polar Plans</h3>
-            <p className="dark:text-polar-500 text-sm text-gray-500">
-              Get a lower fee with our subscription plans
-            </p>
-            <Link
-              className="text-sm text-indigo-500"
-              href={`/dashboard/${organization?.slug}/settings/billing/change-plan`}
-            >
-              Upgrade
-            </Link>
-          </div>
-        )}
-
         {!isSubSidebar && (
           <>
             {type === 'organization' && organization && (

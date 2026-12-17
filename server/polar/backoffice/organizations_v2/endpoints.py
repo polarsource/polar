@@ -12,13 +12,20 @@ import math
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Any, cast
+from typing import Annotated, Any, cast
 
 import stripe as stripe_lib
 import structlog
 from fastapi import Depends, HTTPException, Query, Request
 from fastapi.datastructures import FormData
-from pydantic import UUID4, BaseModel, Field, ValidationError, field_validator
+from pydantic import (
+    UUID4,
+    BaseModel,
+    BeforeValidator,
+    Field,
+    ValidationError,
+    field_validator,
+)
 from pydantic_core import PydanticCustomError, SchemaSerializer, core_schema
 from sqlalchemy import ColumnElement, Select, and_, case, false, func, or_, select
 from sqlalchemy.orm import contains_eager, joinedload, selectinload
@@ -42,6 +49,7 @@ from polar.integrations.plain.service import plain as plain_service
 from polar.integrations.stripe.service import StripeAccountRejectReason
 from polar.integrations.stripe.service import stripe as stripe_service
 from polar.kit.pagination import count_subquery
+from polar.kit.schemas import empty_str_to_none
 from polar.kit.sorting import Sorting
 from polar.models import (
     AccountCredit,
@@ -109,6 +117,7 @@ from polar.organization_review.schemas import (
 )
 from polar.payout.repository import PayoutRepository
 from polar.payout_account.service import payout_account as payout_account_service
+from polar.platform.repository import PlatformRepository
 from polar.postgres import AsyncSession, get_db_session
 from polar.startup_program.service import (
     StartupProgramError,
@@ -692,6 +701,9 @@ async def list_organizations(
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
     # Advanced filters
+    platform_id: Annotated[
+        uuid.UUID | None, BeforeValidator(empty_str_to_none), Query()
+    ] = None,
     country: str | None = Query(""),
     risk_level: str | None = Query(""),
     days_in_status: str | None = Query("", pattern=r"^(\d+(-\d+)?)?$"),
@@ -740,6 +752,8 @@ async def list_organizations(
     )
 
     # Apply filters
+    if platform_id is not None:
+        stmt = stmt.where(Organization.platform_id == platform_id)
     if status_filter:
         stmt = stmt.where(Organization.status == status_filter)
     elif selected_open_cases:
@@ -781,7 +795,7 @@ async def list_organizations(
 
     # Risk level filter
     if risk_level:
-        stmt = stmt.join(Organization.review)
+        stmt = stmt.join(Organization.review, isouter=risk_level == "unscored")
         if risk_level == "high":
             stmt = stmt.where(OrganizationReview.risk_score >= 75)
         elif risk_level == "medium":
@@ -791,15 +805,7 @@ async def list_organizations(
         elif risk_level == "low":
             stmt = stmt.where(OrganizationReview.risk_score < 50)
         elif risk_level == "unscored":
-            stmt = (
-                select(Organization)
-                .options(
-                    joinedload(Organization.account),
-                    joinedload(Organization.review),
-                )
-                .outerjoin(Organization.review)
-                .where(OrganizationReview.id.is_(None))
-            )
+            stmt = stmt.where(OrganizationReview.id.is_(None))
 
     # Days in status filter
     if max_days_in_status:
@@ -953,6 +959,10 @@ async def list_organizations(
             pass
     else:
         countries = await list_view.get_distinct_countries()
+        platform_repository = PlatformRepository.from_session(session)
+        platforms = await platform_repository.get_all(
+            platform_repository.get_list_statement()
+        )
         open_cases_count = await _count_open_cases(session)
         with layout(
             request,
@@ -970,6 +980,8 @@ async def list_organizations(
                 direction,
                 countries,
                 country,
+                platforms=platforms,
+                selected_platform_id=platform_id,
                 selected_first_reviews=first_reviews,
                 selected_q=q,
                 selected_risk_level=risk_level,
@@ -1161,6 +1173,7 @@ async def get_organization_detail(
         notes=await BackofficeNoteRepository.from_session(session).list_by_organization(
             organization_id
         ),
+        viewer_id=user_session.user_id,
     )
 
     parsed_agent_report = None
@@ -4374,6 +4387,70 @@ async def add_note(
                     variant="primary",
                 ):
                     text("Add Note")
+
+    return None
+
+
+@router.api_route(
+    "/{organization_id}/notes/{note_id}/edit",
+    name="organizations:edit_note",
+    methods=["GET", "POST"],
+    response_model=None,
+)
+async def edit_note(
+    request: Request,
+    organization_id: UUID4,
+    note_id: UUID4,
+    session: AsyncSession = Depends(get_db_session),
+    user_session: BackofficeUserSession = Depends(get_admin),
+) -> HXRedirectResponse | None:
+    note_repository = BackofficeNoteRepository.from_session(session)
+    note = await note_repository.get_organization_note_by_author(
+        note_id, organization_id, user_session.user_id
+    )
+    if note is None:
+        raise HTTPException(status_code=404, detail="Note not found")
+
+    validation_error = None
+
+    if request.method == "POST":
+        try:
+            data = await request.form()
+            form = AddOrganizationInternalNoteForm.model_validate_form(data)
+            if form.note != note.body:
+                await note_repository.update(note, update_dict={"body": form.note})
+            return HXRedirectResponse(
+                request,
+                str(
+                    request.url_for(
+                        "organizations:detail", organization_id=organization_id
+                    )
+                ),
+                303,
+            )
+        except ValidationError as e:
+            validation_error = e
+
+    with modal("Edit Internal Note", open=True):
+        with AddOrganizationInternalNoteForm.render(
+            data={"note": note.body},
+            validation_error=validation_error,
+            hx_post=str(
+                request.url_for(
+                    "organizations:edit_note",
+                    organization_id=organization_id,
+                    note_id=note_id,
+                )
+            ),
+            hx_target="#modal",
+            classes="space-y-4",
+        ):
+            with tag.div(classes="modal-action pt-6 border-t border-base-200"):
+                with tag.form(method="dialog"):
+                    with button(ghost=True):
+                        text("Cancel")
+                with button(type="submit", variant="primary"):
+                    text("Save Note")
 
     return None
 

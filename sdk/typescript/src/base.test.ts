@@ -6,7 +6,7 @@ import type { ActorInput } from "./metering/actor";
 import type { EventInput, EventMetadataInput } from "./metering/event";
 import type { EventQueueStartOptions } from "./metering/queue/index";
 
-import { createPolar } from "./2026-10/client";
+import { createPolar, createPolarCore } from "./2026-10/client";
 import { createPolar as createJanuaryClient } from "./2027-01";
 import { ClientBase, PolarClientError, PolarNetworkError, resolveBaseUrl } from "./base";
 import { InvalidEventError, UnknownMeterError } from "./metering/errors";
@@ -466,12 +466,23 @@ describe("organization", () => {
 
     expect(organizationHeader(client)).toBe("org_1");
   });
+
+  test("accepts a raw external ID and rejects invalid selections", () => {
+    const options = { accessToken: "token", organizationExternalId: "acme" };
+    expect(organizationHeader(createPolarCore(options))).toBe("external/acme");
+    const both = { ...options, organizationId: "org" };
+    // @ts-expect-error Organization selectors are mutually exclusive.
+    expect(() => createPolar(both)).toThrow("at most one");
+    // @ts-expect-error Core clients enforce the same selection.
+    expect(() => createPolarCore(both)).toThrow("at most one");
+    expect(() => createPolar({ ...options, organizationExternalId: "" })).toThrow("empty");
+  });
 });
 
 test("sends the SDK user agent", () => {
   const [, requestInit] = client.buildRequest("GET", "/v1/items/");
 
-  expect((requestInit.headers as Headers).get("User-Agent")).toBe("polar-sdk-typescript/1.6.0");
+  expect((requestInit.headers as Headers).get("User-Agent")).toBe("polar-sdk-typescript/1.8.0");
 });
 
 describe("parseResponse", () => {
@@ -516,7 +527,7 @@ test("creates a memory queue using the configured HTTP client", async () => {
     .mockResolvedValue(new Response('{"inserted":1,"duplicates":0}'));
   const polar = createPolar({
     accessToken: "token",
-    organizationId: "org",
+    organizationExternalId: "acme",
     baseUrl: "https://custom.test",
   });
   try {
@@ -529,7 +540,7 @@ test("creates a memory queue using the configured HTTP client", async () => {
   expect(url).toBe("https://custom.test/v1/events/ingest");
   const headers = new Headers(request!.headers);
   expect(headers.get("Authorization")).toBe("Bearer token");
-  expect(headers.get("Polar-Organization")).toBe("org");
+  expect(headers.get("Polar-Organization")).toBe("external/acme");
   expect(headers.get("Polar-Version")).toBe("2026-10");
   expect(JSON.parse(request!.body as string)).toEqual({
     events: [{ ...event, timestamp: expect.any(String), external_id: expect.any(String) }],

@@ -250,11 +250,11 @@ catalogs:
       specifier: ^0.3.2
       version: 0.3.2
     '@stripe/react-stripe-js':
-      specifier: ^5.6.1
-      version: 5.6.1
+      specifier: ^6.12.0
+      version: 6.12.0
     '@stripe/stripe-js':
-      specifier: ^8.11.0
-      version: 8.11.0
+      specifier: ^9.17.0
+      version: 9.17.0
     '@stylexjs/babel-plugin':
       specifier: ^0.19.2
       version: 0.19.2
@@ -1021,10 +1021,10 @@ importers:
         version: 4.6.1
       '@stripe/react-stripe-js':
         specifier: 'catalog:'
-        version: 5.6.1(@stripe/stripe-js@8.11.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 6.12.0(@stripe/stripe-js@9.17.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@stripe/stripe-js':
         specifier: 'catalog:'
-        version: 8.11.0
+        version: 9.17.0
       '@stylexjs/stylex':
         specifier: 'catalog:'
         version: 0.19.2
@@ -1251,10 +1251,10 @@ importers:
         version: 0.3.2(@babel/core@7.29.16(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.7(@babel/core@7.29.16(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@7.29.7)(@types/node@24.19.4)(@vitejs/devtools@0.8.3)(rolldown@1.4.0)(vite@8.4.2)
       '@stripe/react-stripe-js':
         specifier: 'catalog:'
-        version: 5.6.1(@stripe/stripe-js@8.11.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 6.12.0(@stripe/stripe-js@9.17.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@stripe/stripe-js':
         specifier: 'catalog:'
-        version: 8.11.0
+        version: 9.17.0
       '@testing-library/jest-dom':
         specifier: 'catalog:'
         version: 8.0.0(@opentelemetry/api@1.9.1)(@testing-library/dom@10.4.2)(@types/node@24.19.4)(@vitejs/devtools@0.8.3)(@vitest/coverage-istanbul@5.1.2)(@vitest/coverage-v8@5.1.2)(msw@3.0.10(@types/node@24.19.4)(@typescript/typescript6@6.0.2)(@vitejs/devtools@0.8.3)(supports-color@10.2.2)(vite@8.4.2))(vite@8.4.2)(vitest@5.1.2)
@@ -1715,7 +1715,7 @@ importers:
         version: link:../typescript-config
       '@stripe/stripe-js':
         specifier: 'catalog:'
-        version: 8.11.0
+        version: 9.17.0
       '@types/react':
         specifier: 19.3.3
         version: 19.3.3
@@ -7529,15 +7529,15 @@ packages:
   '@standard-schema/utils@0.3.0':
     resolution: {integrity: sha512-e7Mew686owMaPJVNNLs55PUvgz371nKgwsc4vxE49zsODpJEnxgxRo2y/OKrqueavXgZNMDVj3DdHFlaSAeU8g==}
 
-  '@stripe/react-stripe-js@5.6.1':
-    resolution: {integrity: sha512-5xBrjkGmFvKvpMod6VvpOaFaa67eRbmieKeFTePZyOr/sUXzm7A3YY91l330pS0usUst5PxTZDUZHWfOc0v1GA==}
+  '@stripe/react-stripe-js@6.12.0':
+    resolution: {integrity: sha512-5RVfx92MTb66+ELuQTreUqX2oFvma5wybZ7MaifoNo0QgrjbJiLZcysGw5kIHU7p1TCd1Lx5JnasoqteSwlUsg==}
     peerDependencies:
-      '@stripe/stripe-js': '>=8.0.0 <9.0.0'
+      '@stripe/stripe-js': '>=9.16.0 <10.0.0'
       react: '>=16.8.0 <20.0.0'
       react-dom: '>=16.8.0 <20.0.0'
 
-  '@stripe/stripe-js@8.11.0':
-    resolution: {integrity: sha512-3fVF4z3efsgwgyj64nFK+6F4/vMw0mUXD2TBbOfftJtKVNx4JNv3CSfe1fY4DCtCk0JFp8/YPNcRkzgV0HJ8cg==}
+  '@stripe/stripe-js@9.17.0':
+    resolution: {integrity: sha512-uidL4OJum5kivsOAQnVfQmYLJ2zdgirtmT0zWgskASZ4TPXxpXQ0MNrzW4NsXB90uEqmPHpSEtciLFbF1QQvNA==}
     engines: {node: '>=12.16'}
 
   '@stylexjs/babel-plugin@0.19.2':
@@ -22032,14 +22032,14 @@ snapshots:
 
   '@standard-schema/utils@0.3.0': {}
 
-  '@stripe/react-stripe-js@5.6.1(@stripe/stripe-js@8.11.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@stripe/react-stripe-js@6.12.0(@stripe/stripe-js@9.17.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@stripe/stripe-js': 8.11.0
+      '@stripe/stripe-js': 9.17.0
       prop-types: 15.8.1
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  '@stripe/stripe-js@8.11.0': {}
+  '@stripe/stripe-js@9.17.0': {}
 
   '@stylexjs/babel-plugin@0.19.2(supports-color@10.2.2)':
     dependencies:

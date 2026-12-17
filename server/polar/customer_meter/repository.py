@@ -1,5 +1,6 @@
 from collections.abc import Collection, Sequence
 from datetime import datetime
+from decimal import Decimal
 from typing import NamedTuple, cast
 from uuid import UUID
 
@@ -329,10 +330,12 @@ class CustomerMeterRepository(
 
     async def get_retired_meters_with_live_versions(
         self, customer_id: UUID
-    ) -> Sequence[tuple[Meter, Meter]]:
+    ) -> Sequence[tuple[Meter, Meter, Decimal]]:
+        """The customer's meters on an old version no subscription of theirs
+        uses, each with its live version and saved balance."""
         live_meter = aliased(Meter)
         statement = (
-            select(Meter, live_meter)
+            select(Meter, live_meter, CustomerMeter.balance)
             .join(CustomerMeter, CustomerMeter.meter_id == Meter.id)
             .join(live_meter, and_(*self._live_meter_clauses(live_meter)))
             .where(
@@ -345,7 +348,7 @@ class CustomerMeterRepository(
             .order_by(Meter.id)
         )
         result = await self.session.execute(statement)
-        return [(meter, live) for meter, live in result.tuples()]
+        return list(result.tuples())
 
     def _meter_used_by_customer_clause(self) -> ColumnElement[bool]:
         return SubscriptionRepository.from_session(

@@ -1927,6 +1927,9 @@ class SubscriptionService:
 
         `reset_meter_ids`: live meters already reset. Updated in place.
         Returns True if any credits moved.
+
+        An old meter with nothing left to move is still reset when its saved
+        balance shows credits, so that balance is computed again.
         """
         customer_meter_repository = CustomerMeterRepository.from_session(session)
         subscription_repository = SubscriptionRepository.from_session(session)
@@ -1934,6 +1937,7 @@ class SubscriptionService:
         for (
             meter,
             live_meter,
+            saved_balance,
         ) in await customer_meter_repository.get_retired_meters_with_live_versions(
             customer.id
         ):
@@ -1946,6 +1950,12 @@ class SubscriptionService:
                 session, customer, meter, cutoff=reset_at
             )
             if rollover_units + non_rollover_units <= 0:
+                # The saved balance leaves out usage ingested after the last
+                # reset with an earlier timestamp, which this recount charges.
+                if saved_balance > 0:
+                    await self.reset_customer_meter(
+                        session, organization, customer, meter, reset_at=reset_at
+                    )
                 continue
             # The live meter already counted past usage. Reset it first so the
             # moved credits aren't spent on it, unless a subscription resets it.

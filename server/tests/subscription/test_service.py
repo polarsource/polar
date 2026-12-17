@@ -50,6 +50,7 @@ from polar.models import (
     Catalog,
     CatalogMigration,
     Customer,
+    CustomerMeter,
     Discount,
     Event,
     Meter,
@@ -71,6 +72,7 @@ from polar.models.checkout import CheckoutStatus
 from polar.models.customer import CustomerType
 from polar.models.customer_seat import SeatStatus
 from polar.models.discount import DiscountDuration, DiscountType
+from polar.models.event import EventSource
 from polar.models.merchant_migration_record import MerchantMigrationCutoverStatus
 from polar.models.order import OrderBillingReasonInternal, OrderStatus
 from polar.models.organization import OrganizationStatus
@@ -5649,6 +5651,92 @@ class TestResetMeters:
 
         await subscription_service.reset_meters(session, active)
         assert len(await get_all_by_name(session, SystemEvent.meter_reset)) == 1
+
+
+@pytest.mark.anyio
+class TestMoveRetiredMeterCredits:
+    @pytest.mark.parametrize(
+        ("saved_balance", "expected_resets"),
+        [
+            pytest.param(2, 2, id="saved balance shows credits"),
+            pytest.param(0, 1, id="saved balance is settled"),
+        ],
+    )
+    async def test_credits_used_by_late_usage(
+        self,
+        saved_balance: int,
+        expected_resets: int,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        """The usage happened before the last reset and was ingested after it:
+        the recount charges it, the saved balance doesn't."""
+        old_meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            id=uuid.uuid4(),
+            external_id="tokens",
+            is_current=False,
+        )
+        await create_meter(
+            save_fixture,
+            organization=organization,
+            id=uuid.uuid4(),
+            external_id="tokens",
+        )
+        await save_fixture(
+            CustomerMeter(
+                customer=customer,
+                meter=old_meter,
+                consumed_units=Decimal(0),
+                credited_units=2,
+                balance=Decimal(saved_balance),
+            )
+        )
+        now = utc_now()
+        last_reset_at = now - timedelta(minutes=30)
+        await create_event(
+            save_fixture,
+            organization=organization,
+            customer=customer,
+            source=EventSource.system,
+            name=SystemEvent.meter_reset,
+            timestamp=last_reset_at,
+            ingested_at=last_reset_at,
+            metadata={"meter_id": str(old_meter.id)},
+        )
+        await create_event(
+            save_fixture,
+            organization=organization,
+            customer=customer,
+            source=EventSource.system,
+            name=SystemEvent.meter_credited,
+            timestamp=last_reset_at,
+            ingested_at=last_reset_at,
+            metadata={"meter_id": str(old_meter.id), "units": 2, "rollover": True},
+        )
+        for _ in range(2):
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=last_reset_at - timedelta(minutes=10),
+                ingested_at=last_reset_at + timedelta(minutes=10),
+            )
+
+        moved = await subscription_service.move_retired_meter_credits(
+            session, organization, customer, reset_at=now, reset_meter_ids=set()
+        )
+
+        assert moved is False
+        resets = await get_all_by_name(session, SystemEvent.meter_reset)
+        assert len(resets) == expected_resets
+        assert {reset.user_metadata["meter_id"] for reset in resets} == {
+            str(old_meter.id)
+        }
+        assert len(await get_all_by_name(session, SystemEvent.meter_credited)) == 1
 
 
 @pytest.mark.anyio

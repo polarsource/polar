@@ -46,7 +46,7 @@ from .base import ExtractionPage
 
 # Period data lives on the subscription item; read it per item. Subscriptions
 # return `managed_payments` from 2026-04-22.dahlia on.
-STRIPE_API_VERSION = "2026-08-26.dahlia"
+STRIPE_API_VERSION = "2026-11-18.endive"
 PAGE_SIZE = 100
 
 _T = TypeVar("_T")

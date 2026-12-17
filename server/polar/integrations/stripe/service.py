@@ -5,7 +5,7 @@ from collections.abc import AsyncGenerator, AsyncIterator, Sequence
 from typing import TYPE_CHECKING, Any, Final, Literal, Unpack, cast, overload
 from urllib.parse import urlencode
 
-import httpx
+import httpx2
 import structlog
 from stripe.params._customer_create_params import CustomerCreateParams
 from stripe.params._customer_modify_params import CustomerModifyParams
@@ -52,15 +52,15 @@ SEPA_PAYMENT_METHOD_TYPES: Final = ("bancontact", "ideal", "sepa_debit", "sofort
 
 
 stripe_lib.api_key = settings.STRIPE_SECRET_KEY
-stripe_lib.api_version = "2026-08-26.dahlia"
+stripe_lib.api_version = "2026-11-18.endive"
 
 # HTTPXClient takes no SSL context: swap in clients that require TLS 1.3 and
 # keep Stripe's bundled roots.
 _stripe_ssl_context = ssl.create_default_context(cafile=stripe_lib.ca_bundle_path)
 _stripe_ssl_context.minimum_version = ssl.TLSVersion.TLSv1_3
 stripe_http_client = stripe_lib.HTTPXClient(allow_sync_methods=True)
-stripe_http_client._client_async = httpx.AsyncClient(verify=_stripe_ssl_context)
-stripe_http_client._client = httpx.Client(verify=_stripe_ssl_context)
+stripe_http_client._client_async = httpx2.AsyncClient(verify=_stripe_ssl_context)
+stripe_http_client._client = httpx2.Client(verify=_stripe_ssl_context)
 instrument_httpx(stripe_http_client._client_async)
 stripe_lib.default_http_client = stripe_http_client
 
@@ -199,7 +199,7 @@ class StripeService:
         *,
         amount: int | None = None,
         metadata: dict[str, str] | None = None,
-    ) -> stripe_lib.Reversal:
+    ) -> stripe_lib.TransferReversal:
         reverse_params: TransferCreateReversalParams = {
             "metadata": metadata or {},
             "idempotency_key": f"polar:transfer_reverse:{id}",

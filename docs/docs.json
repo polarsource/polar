@@ -1893,6 +1893,19 @@
                       "GET /v1/webhooks/deliveries",
                       "POST /v1/webhooks/events/{id}/redeliver"
                     ]
+                  },
+                  {
+                    "group": "Platform Endpoints",
+                    "pages": [
+                      "POST /v1/platforms/webhooks/endpoints",
+                      "GET /v1/platforms/webhooks/endpoints/{id}",
+                      "GET /v1/platforms/webhooks/endpoints",
+                      "PATCH /v1/platforms/webhooks/endpoints/{id}",
+                      "DELETE /v1/platforms/webhooks/endpoints/{id}",
+                      "PATCH /v1/platforms/webhooks/endpoints/{id}/secret",
+                      "GET /v1/platforms/webhooks/deliveries",
+                      "POST /v1/platforms/webhooks/events/{id}/redeliver"
+                    ]
                   }
                 ]
               },

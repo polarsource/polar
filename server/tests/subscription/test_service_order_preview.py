@@ -39,10 +39,10 @@ from polar.models.order import OrderBillingReasonInternal, OrderStatus
 from polar.models.product_price import ProductPriceFixed
 from polar.models.subscription import SubscriptionStatus
 from polar.order.repository import OrderRepository
-from polar.order.schemas import OrderPreview, OrderPreviewItemType
+from polar.order.schemas import OrderPreview
 from polar.order.service import order as order_service
 from polar.postgres import AsyncSession
-from polar.product.guard import is_metered_price
+from polar.product.guard import is_metered_price, is_static_price
 from polar.redis import Redis
 from polar.reducer.service import REDUCER_BUCKET_SIZE, get_reducer_bucket_start
 from polar.reducer.service import reducer as reducer_service
@@ -141,6 +141,16 @@ async def add_metered_usage(
     )
 
 
+def get_metered_price_id(product: Product) -> uuid.UUID:
+    [price] = [price for price in product.prices if is_metered_price(price)]
+    return price.id
+
+
+def get_static_price_id(product: Product) -> uuid.UUID:
+    [price] = [price for price in product.prices if is_static_price(price)]
+    return price.id
+
+
 async def reload(session: AsyncSession, subscription_id: uuid.UUID) -> Subscription:
     repository = SubscriptionRepository.from_session(session)
     subscription = await repository.get_by_id(
@@ -227,7 +237,7 @@ class TestPreviewOrders:
         assert renewal.billed_at == period_end
         assert renewal.product_id == product.id
         [item] = renewal.items
-        assert item.type == OrderPreviewItemType.recurring
+        assert item.proration is False
         assert item.product_price_id == price.id
         assert item.amount == 1000
         assert item.start_timestamp == period_end
@@ -300,10 +310,12 @@ class TestPreviewOrders:
         )
 
         assert renewal.billed_at == cycle_at
-        assert {item.type for item in renewal.items} == {
-            OrderPreviewItemType.recurring,
-            OrderPreviewItemType.proration,
-        }
+        assert sorted(
+            (item.proration, item.product_price_id) for item in renewal.items
+        ) == [
+            (False, price.id),
+            (True, price.id),
+        ]
         assert renewal.discount_amount == 250
         assert renewal.applied_balance_amount == -100
         assert_matches_order(renewal, order)
@@ -351,9 +363,11 @@ class TestPreviewOrders:
             period_start=period_start,
         )
 
+        metered_price_id = get_metered_price_id(product_recurring_fixed_and_metered)
         [metered_item] = [
-            item for item in renewal.items if item.type == OrderPreviewItemType.metered
+            item for item in renewal.items if item.product_price_id == metered_price_id
         ]
+        assert metered_item.proration is False
         assert metered_item.amount == 300
         assert_matches_order(renewal, order)
 
@@ -399,12 +413,14 @@ class TestPreviewOrders:
             == OrderBillingReasonInternal.subscription_meter_cycle
         )
         assert meter_cycle.billed_at == now + timedelta(days=20)
-        assert [item.type for item in meter_cycle.items] == [
-            OrderPreviewItemType.metered
-        ]
+        assert [
+            (item.proration, item.product_price_id) for item in meter_cycle.items
+        ] == [(False, get_metered_price_id(product))]
         assert meter_cycle.subtotal_amount == 60
         assert renewal.billing_reason == OrderBillingReasonInternal.subscription_cycle
-        assert [item.type for item in renewal.items] == [OrderPreviewItemType.recurring]
+        assert [(item.proration, item.product_price_id) for item in renewal.items] == [
+            (False, get_static_price_id(product))
+        ]
         assert renewal.subtotal_amount == 10000
 
     async def test_wallet_balance_carried_to_the_next_order(
@@ -663,14 +679,15 @@ class TestPreviewChangeOrders:
             immediate.billing_reason == OrderBillingReasonInternal.subscription_update
         )
         assert immediate.items
-        assert {item.type for item in immediate.items} == {
-            OrderPreviewItemType.proration
-        }
+        seat_price_id = product.prices[0].id
+        assert {
+            (item.proration, item.product_price_id) for item in immediate.items
+        } == {(True, seat_price_id)}
         [renewal] = preview.upcoming_orders
         assert renewal.subtotal_amount == 5000
-        assert all(
-            item.type == OrderPreviewItemType.recurring for item in renewal.items
-        )
+        assert [(item.proration, item.product_price_id) for item in renewal.items] == [
+            (False, seat_price_id)
+        ]
 
         subscription = await reload(session, subscription_id)
         async with SubscriptionUpdateContext(
@@ -756,15 +773,17 @@ class TestPreviewChangeOrders:
         assert preview.immediate_order is None
         [renewal] = preview.upcoming_orders
         assert renewal.product_id == new_product.id
-        types = [item.type for item in renewal.items]
-        assert types.count(OrderPreviewItemType.proration) == 2
-        assert types.count(OrderPreviewItemType.recurring) == 1
-        [recurring] = [
-            item
-            for item in renewal.items
-            if item.type == OrderPreviewItemType.recurring
-        ]
-        assert recurring.product_price_id == new_product.prices[0].id
+        old_price_id = product.prices[0].id
+        new_price_id = new_product.prices[0].id
+        assert sorted(
+            (item.proration, str(item.product_price_id)) for item in renewal.items
+        ) == sorted(
+            [
+                (True, str(old_price_id)),
+                (True, str(new_price_id)),
+                (False, str(new_price_id)),
+            ]
+        )
 
     @time_machine.travel("2026-06-15T12:00:00Z", tick=False)
     async def test_prorate_product_change_matches_real_renewal(
@@ -1089,7 +1108,9 @@ class TestPreviewRevokeOrders:
             immediate.billing_reason
             == OrderBillingReasonInternal.subscription_meter_cycle
         )
-        assert [item.type for item in immediate.items] == [OrderPreviewItemType.metered]
+        assert [
+            (item.proration, item.product_price_id) for item in immediate.items
+        ] == [(False, get_metered_price_id(product_recurring_fixed_and_metered))]
         assert immediate.subtotal_amount == 300
 
         subscription = await reload(session, subscription_id)

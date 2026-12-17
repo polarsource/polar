@@ -1431,7 +1431,6 @@ class TestPreview:
         assert renewal["product_id"] == str(product.id)
         assert renewal["total_amount"] == 1000
         [item] = renewal["items"]
-        assert item["type"] == "recurring"
         assert item["product_price_id"] == str(product.prices[0].id)
         assert item["proration"] is False
 
@@ -1560,11 +1559,11 @@ class TestPreview:
         assert json["immediate_order"] is None
         [renewal] = json["upcoming_orders"]
         assert renewal["product_id"] == str(new_product.id)
-        assert sorted(item["type"] for item in renewal["items"]) == [
-            "proration",
-            "proration",
-            "recurring",
-        ]
+        old_price_id = str(product.prices[0].id)
+        new_price_id = str(new_product.prices[0].id)
+        assert sorted(
+            (item["proration"], item["product_price_id"]) for item in renewal["items"]
+        ) == sorted([(True, old_price_id), (True, new_price_id), (False, new_price_id)])
 
     @pytest.mark.auth
     async def test_seats_change_invoiced(
@@ -1603,7 +1602,10 @@ class TestPreview:
         assert json["proration_behavior"] == "invoice"
         immediate = json["immediate_order"]
         assert immediate["billing_reason"] == "subscription_update"
-        assert {item["type"] for item in immediate["items"]} == {"proration"}
+        seat_price_id = str(product.prices[0].id)
+        assert {
+            (item["proration"], item["product_price_id"]) for item in immediate["items"]
+        } == {(True, seat_price_id)}
         assert immediate["total_amount"] > 0
         [renewal] = json["upcoming_orders"]
         assert renewal["total_amount"] == 5000

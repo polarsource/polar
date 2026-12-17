@@ -1192,7 +1192,9 @@ class TestPreview:
         assert json["voided_orders"] == []
         [renewal] = json["upcoming_orders"]
         assert renewal["total_amount"] == 1000
-        assert [item["type"] for item in renewal["items"]] == ["recurring"]
+        assert [
+            (item["proration"], item["product_price_id"]) for item in renewal["items"]
+        ] == [(False, str(product.prices[0].id))]
 
     @pytest.mark.auth(MEMBER_AUTH_SUBJECT)
     async def test_change_requires_billing_permission(
@@ -1252,8 +1254,14 @@ class TestPreview:
         immediate_items = (
             json["immediate_order"]["items"] if json["immediate_order"] else []
         )
-        assert "proration" in {
-            item["type"] for item in [*upcoming_items, *immediate_items]
+        prorated_price_ids = {
+            item["product_price_id"]
+            for item in [*upcoming_items, *immediate_items]
+            if item["proration"]
+        }
+        assert prorated_price_ids == {
+            str(product.prices[0].id),
+            str(new_product.prices[0].id),
         }
 
     @pytest.mark.auth(CUSTOMER_AUTH_SUBJECT)

@@ -1,5 +1,4 @@
 from datetime import datetime
-from enum import StrEnum
 from typing import Annotated, Any, Self
 
 from fastapi import Path
@@ -52,7 +51,6 @@ from polar.models.order import (
 )
 from polar.models.product import ProductBillingType
 from polar.organization.schemas import OrganizationID
-from polar.product.guard import is_metered_price
 from polar.product.schemas import (
     ProductBase,
     ProductID,
@@ -345,12 +343,6 @@ class Order(CustomFieldDataOutputMixin, MetadataOutputMixin, OrderBase):
     )
 
 
-class OrderPreviewItemType(StrEnum):
-    recurring = "recurring"
-    metered = "metered"
-    proration = "proration"
-
-
 class OrderPreviewItem(Schema):
     """A line item of an order preview."""
 
@@ -364,12 +356,6 @@ class OrderPreviewItem(Schema):
     proration: bool = Field(
         description="Whether this charge is due to a proration.", examples=[False]
     )
-    type: OrderPreviewItemType = Field(
-        description=(
-            "Kind of charge: `proration` for a proration, `metered` for metered "
-            "usage, `recurring` for any other charge."
-        )
-    )
     product_price_id: UUID4 | None = Field(description="Associated price ID, if any.")
     start_timestamp: datetime | None = Field(
         description="Start of the period covered by this line item, if any."
@@ -381,18 +367,11 @@ class OrderPreviewItem(Schema):
     @classmethod
     def from_order_item(cls, item: OrderItem) -> Self:
         price = item.product_price
-        if item.proration:
-            item_type = OrderPreviewItemType.proration
-        elif price is not None and is_metered_price(price):
-            item_type = OrderPreviewItemType.metered
-        else:
-            item_type = OrderPreviewItemType.recurring
         return cls(
             label=item.label,
             amount=item.amount,
             tax_amount=item.tax_amount,
             proration=item.proration,
-            type=item_type,
             product_price_id=price.id if price is not None else None,
             start_timestamp=item.start_timestamp,
             end_timestamp=item.end_timestamp,

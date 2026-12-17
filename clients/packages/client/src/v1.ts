@@ -32916,8 +32916,6 @@ export interface components {
        * @example false
        */
       proration: boolean
-      /** @description Kind of charge: `proration` for a proration, `metered` for metered usage, `recurring` for any other charge. */
-      type: components['schemas']['OrderPreviewItemType']
       /**
        * Product Price Id
        * @description Associated price ID, if any.
@@ -32934,11 +32932,6 @@ export interface components {
        */
       end_timestamp: string | null
     }
-    /**
-     * OrderPreviewItemType
-     * @enum {string}
-     */
-    OrderPreviewItemType: 'recurring' | 'metered' | 'proration'
     /**
      * OrderPreviewRequest
      * @description Schema to preview the orders a subscription would bill.
@@ -79758,9 +79751,6 @@ export const orderExportColumnValues: ReadonlyArray<
 export const orderPaidEventNameValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OrderPaidEvent']['name']
 > = ['order.paid']
-export const orderPreviewItemTypeValues: ReadonlyArray<
-  FlattenedDeepRequired<components>['schemas']['OrderPreviewItemType']
-> = ['recurring', 'metered', 'proration']
 export const orderRefundedEventNameValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OrderRefundedEvent']['name']
 > = ['order.refunded']

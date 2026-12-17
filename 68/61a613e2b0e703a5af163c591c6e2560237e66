@@ -1,0 +1,56 @@
+clients/apps/web/src/components/Meter/MeterFilterReadOnlyConfiguration.tsx
+  h_6aa6f5c50f181e 26,134
+clients/apps/web/src/components/Meter/MeterPreview.tsx
+  h_6aa6f5c50f181e 53
+clients/apps/web/src/components/Meter/meterDefinition.ts
+  h_6aa6f5c50f181e 6,26,36,46,83-84
+clients/packages/client/src/v1.ts
+  h_6aa6f5c50f181e 9514,18983,19025,19898,28491-28500,30816,30913,31189,79889-79891
+server/polar/event/service.py
+  h_6aa6f5c50f181e 48,1037
+server/polar/integrations/tinybird/service.py
+  h_6aa6f5c50f181e 39-43,665
+server/polar/meter/aggregation.py
+  h_6aa6f5c50f181e 27,29,79,95-98,201-234
+server/polar/meter/schemas.py
+  h_6aa6f5c50f181e 2,18-24,224-236,257
+server/polar/meter/service.py
+  h_6aa6f5c50f181e 42-47,53,562-567,635,660,691,708,754-756,758-759
+server/polar/outpost/service.py
+  h_6aa6f5c50f181e 27,273-277,558-566
+server/polar/reducer/bucket_repository.py
+  h_6aa6f5c50f181e 5,37,47,90-91,188-194,219-235,293-322,327,346-357,362-364,383-437,642-721,870,1068-1070
+server/polar/reducer/redis_store.py
+  h_6aa6f5c50f181e 2,5,53-77,147-160,220-221,267-275
+server/polar/reducer/strategies.py
+  h_6aa6f5c50f181e 1,9,13,17,25-41,45,76-77,100,169-170,188-234,241,265-266
+server/polar/reducer/types.py
+  h_6aa6f5c50f181e 32-33,43-44,51-58,67-68
+server/tests/customer_meter/test_service.py
+  h_6aa6f5c50f181e 23,1813-1964
+server/tests/meter/test_aggregation.py
+  h_6aa6f5c50f181e 9-10,14,16,24-25,52-53,65,67,76-77,344,355,523-624
+server/tests/meter/test_endpoints.py
+  h_6aa6f5c50f181e 9,434-457,515-535
+server/tests/outpost/test_endpoints.py
+  h_6aa6f5c50f181e 25-29,1074-1100
+server/tests/reducer/test_bucket_repository.py
+  h_6aa6f5c50f181e 8-12,646-810
+server/tests/reducer/test_cache.py
+  h_6aa6f5c50f181e 13,37
+server/tests/reducer/test_redis_store.py
+  h_6aa6f5c50f181e 2,9,12,32,257-304
+server/tests/reducer/test_service.py
+  h_6aa6f5c50f181e 22,58,3275-3280,3282,3292-3303,3349-3359,3364,3368,3422-3424,3501,3508-3509,3518-3519,3527-3528,3535-3553,3563,3629-3749
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6861a613e2b0e703a5af163c591c6e2560237e66",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

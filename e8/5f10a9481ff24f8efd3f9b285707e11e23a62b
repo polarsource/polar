@@ -1,0 +1,32 @@
+server/polar/reducer/buckets.py
+  h_6aa6f5c50f181e 21-22,105-106,116,119-120,128,305,334,338-354,356,366,448,451-454
+server/polar/reducer/helpers.py
+  h_6aa6f5c50f181e 7,30
+server/polar/reducer/redis_store.py
+  h_6aa6f5c50f181e 6,15,68-71,73,75-76,78-80,85-86,88-89,91-92,94-98,100-103,105-108,110-119,121-132,141-142,159,178-181,184-201,203-208,210-218,222-223,225-226
+server/polar/reducer/service.py
+  h_6aa6f5c50f181e 298-300,302-305,438-445,448,453,457-463,467,720-722,727,805
+server/polar/reducer/strategies.py
+  h_6aa6f5c50f181e 1-180
+server/polar/reducer/types.py
+  h_6aa6f5c50f181e 4,12,26-29,33-35
+server/tests/event/test_service.py
+  h_6aa6f5c50f181e 68,1110,1113,1117-1119
+server/tests/reducer/test_bucket_repository.py
+  h_6aa6f5c50f181e 13,164,196,198-205,207-214
+server/tests/reducer/test_redis_store.py
+  h_6aa6f5c50f181e 3,8-13,20-21,24,29-31,37,63-142,146,150-159,166-168,171-176,178,184,188-198,200,203-204,206-213,225,229,231-239,241-246,248
+server/tests/reducer/test_service.py
+  h_6aa6f5c50f181e 46-47,447-455,481-490,494,545-550,552,2526,2530-2531,2535,2537-2543,2943,2945-2950,2952,2954-2960,3040-3046,3119-3125
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e85f10a9481ff24f8efd3f9b285707e11e23a62b",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

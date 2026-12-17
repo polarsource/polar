@@ -1,0 +1,14 @@
+server/polar/customer_meter/service.py
+  h_6aa6f5c50f181e 76-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8475786010d07fed10e9e0b20ac7315caa17e01b",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

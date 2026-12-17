@@ -1,0 +1,18 @@
+docs/features/usage-based-billing/billing.mdx
+  h_6aa6f5c50f181e 171
+server/tests/subscription/test_service.py
+  h_6aa6f5c50f181e 7237,7282
+server/tests/e2e/lifecycle/test_meter_credit_plan_change.py
+  h_6aa6f5c50f181e 1-272
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d42a58903b6c6368cae4ef17c60aafcb15831926",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

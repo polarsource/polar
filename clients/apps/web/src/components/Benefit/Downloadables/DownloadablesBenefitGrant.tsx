@@ -1,7 +1,14 @@
+import { useIsCustomerPortal } from '@/components/CustomerPortal/CustomerPortalProvider'
 import { useCustomerDownloadables } from '@/hooks/queries/customerPortal'
 import { ArrowDownward, MoreVertOutlined } from '@polar-sh/orbit/icons'
-import { Client, schemas } from '@polar-sh/client'
-import { Button } from '@polar-sh/orbit'
+import { Client, schemas, UnauthorizedResponseError } from '@polar-sh/client'
+import {
+  DEFAULT_LOCALE,
+  useTranslations,
+  type AcceptedLocale,
+} from '@polar-sh/i18n'
+import { Alert, Button } from '@polar-sh/orbit'
+import { Box } from '@polar-sh/orbit/Box'
 import { Pill } from '@polar-sh/orbit'
 import {
   DropdownMenu,
@@ -9,9 +16,17 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@polar-sh/ui/components/ui/dropdown-menu'
-import { useCallback, useMemo } from 'react'
+import { useRouter } from 'next/navigation'
+import { type MouseEvent, useCallback, useMemo } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { FilePreview } from './FileList/FileListItem'
+
+const DOWNLOAD_LINK_EXPIRY_MARGIN_MS = 60_000
+
+const isDownloadLinkExpired = (downloadable: schemas['DownloadableRead']) =>
+  new Date(downloadable.file.download.expires_at).getTime() -
+    DOWNLOAD_LINK_EXPIRY_MARGIN_MS <=
+  Date.now()
 
 const DownloadableItem = ({
   className,
@@ -19,12 +34,14 @@ const DownloadableItem = ({
   historic,
   showActions = true,
   fileIcon,
+  onDownload,
 }: {
   className?: string
   downloadable: schemas['DownloadableRead']
   historic: boolean
   showActions?: boolean
   fileIcon?: boolean
+  onDownload?: (event: MouseEvent<HTMLAnchorElement>) => void
 }) => {
   const onCopySHA = useCallback(() => {
     navigator.clipboard.writeText(downloadable.file.checksum_sha256_hex ?? '')
@@ -84,6 +101,7 @@ const DownloadableItem = ({
         <a
           className="flex flex-row items-center gap-x-2"
           href={downloadable.file.download.url}
+          onClick={onDownload}
           download
         >
           <Button size="icon">
@@ -98,19 +116,51 @@ const DownloadableItem = ({
 const DownloadablesBenefitGrant = ({
   api,
   benefitGrant,
+  locale = DEFAULT_LOCALE,
 }: {
   api: Client
   benefitGrant: schemas['CustomerBenefitGrantDownloadables']
+  locale?: AcceptedLocale
 }) => {
+  const t = useTranslations(locale)
+  const router = useRouter()
+  const isCustomerPortal = useIsCustomerPortal()
   const {
     benefit: {
       properties: { active_files },
     },
   } = benefitGrant
-  const { data: downloadables, isLoading } = useCustomerDownloadables(api, {
+  const {
+    data: downloadables,
+    isLoading,
+    error,
+    refetch,
+  } = useCustomerDownloadables(api, {
     benefit_id: benefitGrant.benefit.id,
     limit: 100,
   })
+  const sessionExpired = error instanceof UnauthorizedResponseError
+
+  const onDownload = async (
+    event: MouseEvent<HTMLAnchorElement>,
+    downloadable: schemas['DownloadableRead'],
+  ) => {
+    if (!isDownloadLinkExpired(downloadable)) {
+      return
+    }
+    event.preventDefault()
+
+    const { data: refreshed, isError } = await refetch()
+    if (isError) {
+      return
+    }
+    const refreshedDownloadable = refreshed?.items.find(
+      ({ id }) => id === downloadable.id,
+    )
+    if (refreshedDownloadable) {
+      window.location.assign(refreshedDownloadable.file.download.url)
+    }
+  }
 
   const activeFileIds = new Set(active_files)
 
@@ -139,18 +189,36 @@ const DownloadablesBenefitGrant = ({
   }
 
   return (
-    <div className="flex w-full flex-col">
+    <Box flexDirection="column" rowGap="l" width="100%">
+      {sessionExpired && (
+        <Alert
+          variant="warning"
+          title={t('checkout.benefits.downloadables.sessionExpiredTitle')}
+          {...(isCustomerPortal && {
+            description: t(
+              'checkout.benefits.downloadables.sessionExpiredDescription',
+            ),
+            actions: [
+              {
+                text: t('checkout.benefits.downloadables.signInAgain'),
+                onClick: () => router.refresh(),
+              },
+            ],
+          })}
+        />
+      )}
       <ul className="flex w-full flex-col gap-y-4">
         {sortedDownloadables.map((downloadable) => (
           <li key={downloadable.id} className="flex w-full flex-col">
             <DownloadableItem
               downloadable={downloadable}
               historic={!activeFileIds.has(downloadable.file.id)}
+              onDownload={(event) => onDownload(event, downloadable)}
             />
           </li>
         ))}
       </ul>
-    </div>
+    </Box>
   )
 }
 

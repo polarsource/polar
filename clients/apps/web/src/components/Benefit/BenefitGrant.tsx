@@ -534,6 +534,7 @@ export const BenefitGrant = ({
           benefitGrant={
             benefitGrant as schemas['CustomerBenefitGrantDownloadables']
           }
+          locale={locale}
         />
       )}
       {benefit.type === 'license_keys' && (

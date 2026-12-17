@@ -166,26 +166,34 @@ async def platform_event(
 @pytest.mark.api_version(V2027_01)
 class TestPlatformDeliveries:
     @pytest.mark.auth(WRITE)
-    async def test_another_platform_cannot_read_deliveries(
+    async def test_another_platform_cannot_read_or_replay(
         self,
         client: AsyncClient,
         platform_event: WebhookEvent,
         auth_subject: AuthSubject[Platform],
         save_fixture: SaveFixture,
+        mocker: MockerFixture,
     ) -> None:
         other = Platform(name="Another platform")
         await save_fixture(other)
         auth_subject.subject = other
+        enqueue = mocker.patch("polar.webhook.service.enqueue_job")
         response = await client.get(DELIVERIES)
         assert response.status_code == 200
         assert response.json()["items"] == []
+        replay = await client.post(
+            f"/v1/platforms/webhooks/events/{platform_event.id}/redeliver"
+        )
+        assert replay.status_code == 404
+        enqueue.assert_not_called()
 
     @pytest.mark.auth(WRITE)
-    async def test_list_deliveries(
+    async def test_list_and_redeliver(
         self,
         client: AsyncClient,
         platform_event: WebhookEvent,
         webhook_delivery: WebhookDelivery,
+        mocker: MockerFixture,
     ) -> None:
         response = await client.get(DELIVERIES)
         assert response.status_code == 200
@@ -196,6 +204,18 @@ class TestPlatformDeliveries:
             params={"endpoint_id": str(webhook_delivery.webhook_endpoint_id)},
         )
         assert filtered.json()["pagination"]["total_count"] == 0
+        enqueue = mocker.patch("polar.webhook.service.enqueue_job")
+        for event_id, expected in (
+            (webhook_delivery.webhook_event_id, 404),
+            (platform_event.id, 202),
+        ):
+            result = await client.post(
+                f"/v1/platforms/webhooks/events/{event_id}/redeliver"
+            )
+            assert result.status_code == expected
+        enqueue.assert_called_once_with(
+            "webhook_event.send", webhook_event_id=platform_event.id, redeliver=True
+        )
 
     @pytest.mark.auth(
         AuthSubjectFixture(subject="organization"),

@@ -41,6 +41,7 @@ const run = async (
           prune: () => Effect.die('unused'),
           catalogs: () => Effect.die('unused'),
           publish: () => Effect.die('unused'),
+          reviewMigration: () => Effect.die('unused'),
           previewMigration: () => Effect.die('unused'),
           migrate: () => Effect.die('unused'),
           migrations: () => Effect.die('unused'),

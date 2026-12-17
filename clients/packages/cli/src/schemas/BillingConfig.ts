@@ -259,9 +259,44 @@ export type Migration = typeof Migration.Type
 
 export const MigrationList = Schema.Struct({ items: Schema.Array(Migration) })
 
+export const OutdatedItem = Schema.Struct({
+  ...MigrationPreview.fields,
+  resource: Schema.Literals(['product', 'meter']),
+  external_id: Schema.String,
+  name: Schema.String,
+})
+export type OutdatedItem = typeof OutdatedItem.Type
+
+export const OutdatedSummary = Schema.Struct({
+  ...MigrationPreview.fields,
+  items: Schema.Array(OutdatedItem),
+})
+
+export const OutdatedSubscriptionPage = Schema.Struct({
+  items: Schema.Array(
+    Schema.Struct({ current_period_end: Schema.NullOr(Schema.String) }),
+  ),
+  pagination: Schema.Struct({ total_count: Schema.Finite }),
+})
+
+export const DateRange = Schema.Struct({
+  first: Schema.String,
+  last: Schema.String,
+})
+export type DateRange = typeof DateRange.Type
+
+export const MigrationReview = Schema.Struct({
+  version: Schema.NullOr(Schema.String),
+  preview: MigrationPreview,
+  items: Schema.Array(OutdatedItem),
+  takes_effect: Schema.NullOr(DateRange),
+  canceling_ends: Schema.NullOr(DateRange),
+})
+export type MigrationReview = typeof MigrationReview.Type
+
 export const MigrateOutput = Schema.Struct({
   organization: ActiveOrganization,
-  preview: MigrationPreview,
+  ...MigrationReview.fields,
   migration: Schema.NullOr(Migration),
 })
 

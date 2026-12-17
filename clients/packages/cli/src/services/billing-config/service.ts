@@ -8,6 +8,7 @@ import type {
   LoadedConfig,
   Migration,
   MigrationPreview,
+  MigrationReview,
   Migrations,
   PlanResult,
   PruneEntry,
@@ -31,6 +32,7 @@ import {
   migrate,
   migrations,
   previewMigration,
+  reviewMigration,
 } from '@/services/billing-config/migrate'
 import { plan } from '@/services/billing-config/plan'
 import { deprecations, prune } from '@/services/billing-config/prune'
@@ -109,6 +111,10 @@ export class BillingConfig extends Context.Service<
       organization: ActiveOrganization,
       customerIds: ReadonlyArray<string>,
     ) => Effect.Effect<MigrationPreview, AuthError | BillingConfigError>
+    reviewMigration: (
+      organization: ActiveOrganization,
+      customerIds: ReadonlyArray<string>,
+    ) => Effect.Effect<MigrationReview, AuthError | BillingConfigError>
     migrate: (
       organization: ActiveOrganization,
       customerIds: ReadonlyArray<string>,
@@ -150,6 +156,7 @@ export class BillingConfig extends Context.Service<
       catalogs: catalogs(clients),
       publish: publish(clients),
       previewMigration: previewMigration(clients),
+      reviewMigration: reviewMigration(clients),
       migrate: migrate(clients),
       migrations: migrations(clients),
       disable: disable(clients),

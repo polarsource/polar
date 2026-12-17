@@ -44,6 +44,7 @@ const helpOnlyServices = Layer.mergeAll(
       prune: unused,
       catalogs: unused,
       publish: unused,
+      reviewMigration: unused,
       previewMigration: unused,
       migrate: unused,
       migrations: unused,

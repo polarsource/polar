@@ -6,6 +6,7 @@ import {
   migrate,
   migrations,
   previewMigration,
+  reviewMigration,
 } from '@/services/billing-config/migrate'
 import { authenticatedClient } from '@/services/client'
 import { fakeHttp } from '@/utils/test-utils/http'
@@ -49,7 +50,7 @@ beforeEach(() => {
 })
 
 const run = <A>(
-  call: typeof migrate | typeof previewMigration,
+  call: typeof migrate | typeof previewMigration | typeof reviewMigration,
   customerIds: ReadonlyArray<string> = [],
 ) =>
   Effect.runPromise(
@@ -193,5 +194,116 @@ describe('migrations', () => {
     const result = await runList()
 
     expect(result.outdated).toBeNull()
+  })
+})
+
+describe('reviewMigration', () => {
+  const base = 'https://sandbox-api.polar.sh/v1'
+  const outdatedSubscriptions = (outcome: string, page: number) =>
+    `GET ${base}/catalogs/outdated/subscriptions?outcome=${outcome}&page=${page}&limit=1`
+  const renewal = (date: string, total: number) =>
+    Response.json({
+      items: [{ current_period_end: date }],
+      pagination: { total_count: total, max_page: total },
+    })
+
+  beforeEach(() => {
+    api.routes[
+      `GET ${base}/catalogs/?organization_id=org-1&status=draft&status=live`
+    ] = Response.json({
+      items: [{ id: 'catalog-2', name: 'Summer pricing', status: 'live' }],
+    })
+  })
+
+  test('reads the outdated summary, its items and the renewal dates', async () => {
+    const pro = {
+      resource: 'product',
+      external_id: 'pro',
+      name: 'Pro',
+      live_item_id: 'product-2',
+      subscriptions_count: 2,
+      scheduled_subscriptions_count: 0,
+      canceling_subscriptions_count: 1,
+      changing_subscriptions_count: 0,
+      customers_count: 0,
+    }
+    api.routes[`GET ${base}/catalogs/outdated`] = Response.json({
+      ...preview,
+      dry_run: undefined,
+      items: [pro],
+    })
+    api.routes[outdatedSubscriptions('switch_at_renewal', 1)] = renewal(
+      '2026-12-19T10:00:00Z',
+      2,
+    )
+    api.routes[outdatedSubscriptions('switch_at_renewal', 2)] = renewal(
+      '2027-11-30T10:00:00Z',
+      2,
+    )
+    api.routes[outdatedSubscriptions('canceling', 1)] = renewal(
+      '2027-01-04T10:00:00Z',
+      1,
+    )
+
+    const result = await run(reviewMigration)
+
+    expect(result).toEqual({
+      version: 'Summer pricing',
+      preview: {
+        subscriptions_count: 2,
+        scheduled_subscriptions_count: 0,
+        canceling_subscriptions_count: 1,
+        changing_subscriptions_count: 0,
+        customers_count: 0,
+      },
+      items: [
+        {
+          resource: 'product',
+          external_id: 'pro',
+          name: 'Pro',
+          subscriptions_count: 2,
+          scheduled_subscriptions_count: 0,
+          canceling_subscriptions_count: 1,
+          changing_subscriptions_count: 0,
+          customers_count: 0,
+        },
+      ],
+      takes_effect: {
+        first: '2026-12-19T10:00:00Z',
+        last: '2027-11-30T10:00:00Z',
+      },
+      canceling_ends: {
+        first: '2027-01-04T10:00:00Z',
+        last: '2027-01-04T10:00:00Z',
+      },
+    })
+    expect(api.urls()).not.toContain(
+      `${base}/catalogs/outdated/subscriptions?outcome=canceling&page=2&limit=1`,
+    )
+  })
+
+  test('asks for a dry run of the given customers', async () => {
+    api.routes[`POST ${migrationsUrl}`] = Response.json(preview)
+
+    const result = await run(reviewMigration, ['customer-1'])
+
+    expect(result).toMatchObject({
+      version: 'Summer pricing',
+      preview: { subscriptions_count: 2 },
+      items: [],
+      takes_effect: null,
+      canceling_ends: null,
+    })
+  })
+
+  test('reports an organization without a live catalog', async () => {
+    api.routes[`GET ${base}/catalogs/outdated`] = Response.json(
+      { error: 'NoLiveCatalog', detail: 'No live catalog.' },
+      { status: 409 },
+    )
+
+    const error = await failure(run(reviewMigration))
+
+    expect(error.message).toBe('Acme has no live catalog')
   })
 })

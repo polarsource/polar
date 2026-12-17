@@ -1,0 +1,14 @@
+server/migrations/versions/2026-12-16-1733_add_reducer_bucket_last.py
+  h_6aa6f5c50f181e 4,17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c3d43153c036d39d2f2af744973feaa6d0918f36",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

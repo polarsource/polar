@@ -11,7 +11,7 @@ from fastapi.responses import RedirectResponse
 from polar_currency import format_currency, get_currency_decimal_factor
 from pydantic import UUID4, BeforeValidator, ValidationError
 from pydantic_core import PydanticCustomError
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, select, union
 from sqlalchemy.orm import contains_eager, joinedload
 from tagflow import attr, tag, text
 
@@ -457,10 +457,26 @@ async def list(
             ts_query_simple = func.websearch_to_tsquery("simple", query)
             ts_query_english = func.websearch_to_tsquery("english", query)
             statement = statement.where(
-                or_(
-                    Order.search_vector.op("@@")(ts_query_simple),
-                    Customer.search_vector.op("@@")(ts_query_simple),
-                    Product.search_vector.op("@@")(ts_query_english),
+                Order.id.in_(
+                    union(
+                        select(Order.id).where(
+                            Order.search_vector.op("@@")(ts_query_simple)
+                        ),
+                        select(Order.id).where(
+                            Order.customer_id.in_(
+                                select(Customer.id).where(
+                                    Customer.search_vector.op("@@")(ts_query_simple)
+                                )
+                            )
+                        ),
+                        select(Order.id).where(
+                            Order.product_id.in_(
+                                select(Product.id).where(
+                                    Product.search_vector.op("@@")(ts_query_english)
+                                )
+                            )
+                        ),
+                    )
                 )
             )
 

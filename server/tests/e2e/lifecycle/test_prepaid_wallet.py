@@ -94,7 +94,6 @@ class Wallet:
 
     async def given_a_plan_and_a_top_up(self) -> None:
         self.organization.feature_settings = {
-            "reducer_billing_enabled": True,
             "off_session_charges_enabled": True,
         }
         await self.save_fixture(self.organization)

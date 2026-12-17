@@ -272,7 +272,7 @@ class MeterService:
         """Create a meter. A draft's meter isn't current and matches no events
         until `activate` runs when the draft is published."""
         if (
-            not organization.supports_unique_meters
+            not organization.is_reducer_unique_meters_enabled
             and meter_create.aggregation.func == AggregationFunction.unique
         ):
             raise PolarRequestValidationError(
@@ -496,7 +496,9 @@ class MeterService:
             include_blocked=True,
             include_deleted=True,
         )
-        return organization is not None and organization.supports_unique_meters
+        return (
+            organization is not None and organization.is_reducer_unique_meters_enabled
+        )
 
     async def _assert_aggregation_supported(
         self, session: AsyncSession, meter: Meter

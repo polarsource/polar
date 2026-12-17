@@ -315,7 +315,6 @@ SEATS_FIELD = {
 
 @pytest.mark.anyio
 @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
-@pytest.mark.usefixtures("reducer_billing_enabled")
 class TestInit:
     async def test_assigned_external_ids_round_trip(
         self,
@@ -817,7 +816,6 @@ class TestInit:
 
 @pytest.mark.anyio
 @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
-@pytest.mark.usefixtures("reducer_billing_enabled")
 class TestDisable:
     async def test_reverts_to_the_catalog_before_init(
         self,

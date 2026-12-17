@@ -73,6 +73,20 @@ class CustomerMeterCreditNotReversible(PolarError):
 
 @dataclass(frozen=True)
 class CreditBalance:
+    """A customer meter's credits since the latest reset, split into three pools.
+
+    `non_rollover` credits expire at reset and are spent first. `rollover`
+    credits carry whatever is left into the next window, so usage only touches
+    them once `non_rollover` runs out. `overdraft` is a negative balance
+    carried from the previous window when a renewal resets a meter no price
+    bills: it eats into the new window's credits before usage does, and isn't
+    floored at 0 since it lands at reset before the next grant.
+
+    Old unclamped revokes can leave `non_rollover` or `rollover` negative, so
+    `total` floors their sum at 0 before adding `overdraft`; `raw_total` keeps
+    the plain sum to match the credit reducer.
+    """
+
     non_rollover: Decimal
     rollover: Decimal
     overdraft: Decimal = Decimal(0)

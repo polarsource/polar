@@ -2705,12 +2705,6 @@ async def create_metered_interval(
     usage_policy: UsagePolicy = UsagePolicy.charge,
 ) -> None:
     organization = subscription.customer.organization
-    if not organization.is_reducer_billing_enabled:
-        organization.feature_settings = {
-            **organization.feature_settings,
-            "reducer_billing_enabled": True,
-        }
-        await save_fixture(organization)
     price = await create_product_price_metered_unit(
         save_fixture, product=subscription.product, meter=meter, unit_amount=Decimal(30)
     )

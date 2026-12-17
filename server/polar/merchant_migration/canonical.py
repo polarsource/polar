@@ -413,6 +413,8 @@ class CanonicalPurchase:
     email: str
     name: str | None
     license_key: CanonicalLicenseKey | None
+    # Lemon Squeezy product of the variant, which outlives a deleted variant.
+    source_product_id: str | None = None
     # The buyer's key was disabled or has expired: they don't get one on Polar.
     license_key_disabled: bool = False
 

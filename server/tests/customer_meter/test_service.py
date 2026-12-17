@@ -1440,15 +1440,13 @@ class TestGetRolloverUnits:
 
         assert rollover_units == 100
 
-    async def test_counts_staged_events_on_reducer_billing(
+    async def test_counts_staged_events(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
         customer: Customer,
         meter: Meter,
     ) -> None:
-        customer.organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(customer.organization)
 
         cutoff = utc_now()
         await create_event(
@@ -1489,15 +1487,13 @@ class TestGetRolloverUnits:
             == 65
         )
 
-    async def test_counts_staged_events_non_summable_and_external_id_on_reducer_billing(
+    async def test_counts_staged_events_non_summable_and_external_id(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
         organization: Organization,
         customer_with_external_id: Customer,
     ) -> None:
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
         max_meter = await create_meter(
             save_fixture,
             organization=organization,
@@ -1832,9 +1828,6 @@ class TestUpdateCustomerOnReducerBilling:
         late_usage: tuple[Customer, Meter],
     ) -> None:
         customer, meter = late_usage
-        organization = customer.organization
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
 
         await customer_meter_service.update_customer(session, redis, customer)
 
@@ -1854,8 +1847,6 @@ class TestUpdateCustomerOnReducerBilling:
     ) -> None:
         customer, meter = late_usage
         organization = customer.organization
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
         product = await create_product(
             save_fixture,
             organization=organization,
@@ -1883,8 +1874,6 @@ class TestUpdateCustomerOnReducerBilling:
     ) -> None:
         customer, meter = late_usage
         organization = customer.organization
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
         product = await create_product(
             save_fixture,
             organization=organization,
@@ -2023,7 +2012,7 @@ async def stale_customer_meter(
 @pytest.mark.anyio
 class TestGetReducerUnits:
     @pytest.mark.auth
-    async def test_reads_the_reducer_on_reducer_billing(
+    async def test_reads_the_reducer(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
@@ -2032,9 +2021,6 @@ class TestGetReducerUnits:
         user_organization: UserOrganization,
         stale_customer_meter: CustomerMeter,
     ) -> None:
-        organization = stale_customer_meter.customer.organization
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
         session.expunge_all()
 
         customer_meter = await customer_meter_service.get(
@@ -2058,9 +2044,6 @@ class TestGetReducerUnits:
         user_organization: UserOrganization,
         stale_customer_meter: CustomerMeter,
     ) -> None:
-        organization = stale_customer_meter.customer.organization
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
         session.expunge_all()
         mocker.patch(
             "polar.reducer.redis_store.get_many_bucket_totals", side_effect=RedisError
@@ -2083,9 +2066,6 @@ class TestCustomerStateReducerUnits:
         stale_customer_meter: CustomerMeter,
     ) -> None:
         customer = stale_customer_meter.customer
-        organization = customer.organization
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
 
         state = await customer_service.get_state(session, redis, customer)
         cached_state = await customer_service.get_state(session, redis, customer)
@@ -2106,9 +2086,6 @@ class TestCustomerStateReducerUnits:
         stale_customer_meter: CustomerMeter,
     ) -> None:
         customer = stale_customer_meter.customer
-        organization = customer.organization
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
         await customer_service.get_state(session, redis, customer)
         mocker.patch(
             "polar.reducer.redis_store.get_many_bucket_totals", side_effect=RedisError

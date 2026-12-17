@@ -82,10 +82,15 @@ async def _create_migration(
     *,
     step: MerchantMigrationStep = MerchantMigrationStep.source_setup,
     steps: list[PanTransferStep] | None = None,
+    source_platform: MerchantMigrationSourcePlatform = (
+        MerchantMigrationSourcePlatform.stripe
+    ),
+    source_credentials: dict[str, str] | None = None,
 ) -> MerchantMigration:
     migration = MerchantMigration(
         organization=organization,
-        source_platform=MerchantMigrationSourcePlatform.stripe,
+        source_platform=source_platform,
+        source_credentials=source_credentials or {},
         step=step,
         pan_transfer_steps=steps or [],
     )
@@ -663,6 +668,53 @@ class TestClose:
 
         enqueue_job.assert_called_once_with(
             "merchant_migration.close", merchant_migration_id=migration.id
+        )
+
+
+@pytest.mark.anyio
+class TestPastPurchases:
+    async def test_offers_it_on_a_lemon_squeezy_migration_with_its_key(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        stripe = await _create_migration(save_fixture, organization)
+        response = await backoffice_client.get(f"/merchant-migrations/{stripe.id}")
+        assert "Grant past purchases again" not in response.text
+
+        migration = await _create_migration(
+            save_fixture,
+            organization,
+            source_platform=MerchantMigrationSourcePlatform.lemon_squeezy,
+            source_credentials={"api_key_encrypted": "key", "store_id": "1"},
+        )
+        response = await backoffice_client.get(f"/merchant-migrations/{migration.id}")
+        assert "Grant past purchases again" in response.text
+
+    async def test_queues_the_grants(
+        self,
+        mocker: MockerFixture,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        enqueue_job = mocker.patch("polar.merchant_migration.service.enqueue_job")
+        migration = await _create_migration(
+            save_fixture,
+            organization,
+            source_platform=MerchantMigrationSourcePlatform.lemon_squeezy,
+            source_credentials={"api_key_encrypted": "key", "store_id": "1"},
+        )
+
+        await _post_action(
+            backoffice_client, f"/merchant-migrations/{migration.id}/past-purchases"
+        )
+
+        enqueue_job.assert_called_once_with(
+            "merchant_migration.grant_past_purchases",
+            merchant_migration_id=migration.id,
+            page=1,
         )
 
 

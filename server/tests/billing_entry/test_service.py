@@ -544,7 +544,7 @@ class TestCreateOrderItemsFromPending:
 REDUCER_CUTOFF = datetime(2026, 10, 7, 12, tzinfo=UTC)
 
 
-async def enable_reducer_billing(
+async def create_reducer_usage(
     save_fixture: SaveFixture,
     session: AsyncSession,
     subscription: Subscription,
@@ -553,11 +553,8 @@ async def enable_reducer_billing(
     *,
     tokens: int | Decimal,
 ) -> ReducerBucket:
-    """Puts the organization on reducer billing, with `tokens` of usage the
-    subscription owns in a bucket before REDUCER_CUTOFF."""
+    """`tokens` of usage the subscription owns, in a bucket before REDUCER_CUTOFF."""
     organization = subscription.customer.organization
-    organization.feature_settings = {"reducer_billing_enabled": True}
-    await save_fixture(organization)
     reducer = await reducer_service.sync_meter(session, meter)
     start = REDUCER_CUTOFF - timedelta(hours=1)
     await save_fixture(
@@ -655,7 +652,7 @@ class TestCreateOrderItemsFromReducers:
         metered_subscription: Subscription,
     ) -> None:
         price = product_metered_unit.prices[0]
-        bucket = await enable_reducer_billing(
+        bucket = await create_reducer_usage(
             save_fixture, session, metered_subscription, price, meter, tokens=20
         )
         pending_metered_entry = await create_metered_event_billing_entry(
@@ -706,7 +703,7 @@ class TestCreateOrderItemsFromReducers:
         metered_subscription: Subscription,
     ) -> None:
         price = product_metered_unit.prices[0]
-        await enable_reducer_billing(
+        await create_reducer_usage(
             save_fixture, session, metered_subscription, price, meter, tokens=20
         )
         period_start = REDUCER_CUTOFF - timedelta(hours=1)
@@ -767,7 +764,7 @@ class TestCreateOrderItemsFromReducers:
         metered_subscription: Subscription,
     ) -> None:
         price = product_metered_unit.prices[0]
-        await enable_reducer_billing(
+        await create_reducer_usage(
             save_fixture, session, metered_subscription, price, meter, tokens=20
         )
         period_start = REDUCER_CUTOFF - timedelta(hours=1)
@@ -812,7 +809,7 @@ class TestCreateOrderItemsFromReducers:
         metered_subscription: Subscription,
     ) -> None:
         price = product_metered_unit.prices[0]
-        await enable_reducer_billing(
+        await create_reducer_usage(
             save_fixture, session, metered_subscription, price, meter, tokens=20
         )
         period_start = REDUCER_CUTOFF - timedelta(hours=1)
@@ -870,7 +867,7 @@ class TestCreateOrderItemsFromReducers:
         metered_subscription: Subscription,
     ) -> None:
         price = product_metered_unit.prices[0]
-        bucket = await enable_reducer_billing(
+        bucket = await create_reducer_usage(
             save_fixture, session, metered_subscription, price, meter, tokens=20
         )
         credit_reducer = await ReducerRepository.from_session(
@@ -934,7 +931,7 @@ class TestCreateOrderItemsFromReducers:
                 }
             ),
         )
-        await enable_reducer_billing(
+        await create_reducer_usage(
             save_fixture, session, metered_subscription, price, meter, tokens=19
         )
         period_start = REDUCER_CUTOFF - timedelta(hours=1)
@@ -970,7 +967,7 @@ class TestCreateOrderItemsFromReducers:
         metered_subscription: Subscription,
     ) -> None:
         price = product_metered_unit.prices[0]
-        await enable_reducer_billing(
+        await create_reducer_usage(
             save_fixture, session, metered_subscription, price, meter, tokens=0
         )
         period_start = REDUCER_CUTOFF - timedelta(hours=1)
@@ -1020,7 +1017,7 @@ class TestCreateOrderItemsFromReducers:
         metered_subscription: Subscription,
     ) -> None:
         price = product_metered_unit.prices[0]
-        await enable_reducer_billing(
+        await create_reducer_usage(
             save_fixture, session, metered_subscription, price, meter, tokens=20
         )
         period_start = REDUCER_CUTOFF - timedelta(hours=1)
@@ -1068,7 +1065,7 @@ class TestCreateOrderItemsFromReducers:
         metered_subscription: Subscription,
     ) -> None:
         old_price = product_metered_unit.prices[0]
-        first_bucket = await enable_reducer_billing(
+        first_bucket = await create_reducer_usage(
             save_fixture,
             session,
             metered_subscription,
@@ -1141,7 +1138,7 @@ class TestCreateOrderItemsFromReducers:
         metered_subscription: Subscription,
     ) -> None:
         price = product_metered_unit.prices[0]
-        await enable_reducer_billing(
+        await create_reducer_usage(
             save_fixture, session, metered_subscription, price, meter, tokens=20
         )
         metered_subscription.subscription_product_prices = []
@@ -1184,7 +1181,7 @@ class TestCreateOrderItemsFromReducers:
         subscription = await create_active_subscription(
             save_fixture, customer=customer, product=product
         )
-        bucket = await enable_reducer_billing(
+        bucket = await create_reducer_usage(
             save_fixture, session, subscription, price, meter, tokens=tokens
         )
         credit_reducer = await ReducerRepository.from_session(
@@ -1224,7 +1221,7 @@ class TestCreateOrderItemsFromReducers:
         metered_subscription: Subscription,
     ) -> None:
         price = product_metered_unit.prices[0]
-        bucket = await enable_reducer_billing(
+        bucket = await create_reducer_usage(
             save_fixture, session, metered_subscription, price, meter, tokens=20
         )
         other_meter = await create_meter(
@@ -1237,7 +1234,7 @@ class TestCreateOrderItemsFromReducers:
         other_price = await create_product_price_metered_unit(
             save_fixture, product=product_metered_unit, meter=other_meter
         )
-        other_bucket = await enable_reducer_billing(
+        other_bucket = await create_reducer_usage(
             save_fixture,
             session,
             metered_subscription,
@@ -1271,7 +1268,7 @@ class TestCreateOrderItemsFromReducers:
         product_metered_unit: Product,
         metered_subscription: Subscription,
     ) -> None:
-        bucket = await enable_reducer_billing(
+        bucket = await create_reducer_usage(
             save_fixture,
             session,
             metered_subscription,
@@ -1304,7 +1301,7 @@ class TestCreateOrderItemsFromReducers:
         other_price = await create_product_price_metered_unit(
             save_fixture, product=product_metered_unit, meter=other_meter
         )
-        await enable_reducer_billing(
+        await create_reducer_usage(
             save_fixture,
             session,
             metered_subscription,
@@ -1336,7 +1333,7 @@ class TestCreateOrderItemsFromReducers:
         metered_subscription: Subscription,
     ) -> None:
         price = product_metered_unit.prices[0]
-        bucket = await enable_reducer_billing(
+        bucket = await create_reducer_usage(
             save_fixture, session, metered_subscription, price, meter, tokens=20
         )
         credit_reducer = await ReducerRepository.from_session(
@@ -1386,7 +1383,7 @@ class TestCreateOrderItemsFromReducers:
                 usage_policy=UsagePolicy.charge,
             )
         )
-        await enable_reducer_billing(
+        await create_reducer_usage(
             save_fixture, session, sibling, messages_price, messages_meter, tokens=3
         )
 
@@ -1415,7 +1412,7 @@ class TestCreateOrderItemsFromReducers:
         product_metered_unit: Product,
         metered_subscription: Subscription,
     ) -> None:
-        await enable_reducer_billing(
+        await create_reducer_usage(
             save_fixture,
             session,
             metered_subscription,
@@ -1450,7 +1447,7 @@ class TestCreateOrderItemsFromReducers:
         price = await create_product_price_metered_unit(
             save_fixture, product=product_metered_unit, meter=peak_meter
         )
-        await enable_reducer_billing(
+        await create_reducer_usage(
             save_fixture, session, metered_subscription, price, peak_meter, tokens=20
         )
 
@@ -1497,7 +1494,7 @@ class TestCreateOrderItemsFromReducers:
             meter=seats_meter,
             unit_amount=Decimal(15_00),
         )
-        seats_bucket = await enable_reducer_billing(
+        seats_bucket = await create_reducer_usage(
             save_fixture,
             session,
             metered_subscription,
@@ -1604,7 +1601,7 @@ class TestCreateOrderItemsFromReducers:
             )
             for _ in range(2)
         ]
-        first_bucket = await enable_reducer_billing(
+        first_bucket = await create_reducer_usage(
             save_fixture,
             session,
             metered_subscription,
@@ -1677,9 +1674,6 @@ class TestCreateOrderItemsFromReducers:
         product_metered_unit: Product,
         metered_subscription: Subscription,
     ) -> None:
-        organization = customer.organization
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
         price_id = product_metered_unit.prices[0].id
         mocker.patch(
             "polar.billing_entry.service.billing_interval_service.get_meter_ids",

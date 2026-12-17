@@ -102,7 +102,7 @@ class Owner(Scenario):
             **self.organization.subscription_settings,
             "allow_multiple_subscriptions": True,
         }
-        await self.given_an_organization_on_reducer_billing_with_a_meter(aggregation)
+        await self.given_a_meter(aggregation)
         included = await create_benefit(
             self.save_fixture,
             organization=self.organization,

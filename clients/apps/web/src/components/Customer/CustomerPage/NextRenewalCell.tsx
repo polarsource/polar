@@ -39,7 +39,6 @@ const VersionLink = ({
     </Link>
   )
 
-// Rendered only once the card opens, so nothing loads until then.
 const MigrationPreview = ({
   organization,
   subscription,

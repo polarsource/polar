@@ -1,4 +1,5 @@
 import { ConfirmModal } from '@/components/Modal/ConfirmModal'
+import { CatalogMigrationPreview } from './CatalogMigrationPreview/CatalogMigrationPreview'
 import { useModal } from '@/components/Modal/useModal'
 import { toast } from '@/components/Toast/use-toast'
 import { useHasPermission } from '@/hooks/permissions'
@@ -12,7 +13,7 @@ import { schemas } from '@polar-sh/client'
 import { Alert, Button, Grid, GridItem, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Info } from '@polar-sh/orbit/icons'
-import { Fragment, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   type CatalogMigrationView,
   catalogMigrationView,
@@ -193,61 +194,6 @@ export const CatalogMigrationStatus = ({
   }
 }
 
-const CatalogMigrationPreview = ({
-  preview,
-}: {
-  preview: schemas['CatalogOutdatedSummary']
-}) => {
-  const migrating = [
-    preview.subscriptions_count > 0 && {
-      label: 'Next renewal',
-      value: `${subscriptions(preview.subscriptions_count)} will switch on ${preview.subscriptions_count === 1 ? 'its' : 'their'} next cycle`,
-    },
-    preview.customers_count > 0 && {
-      label: 'Immediately',
-      value: `${customers(preview.customers_count)} with a meter balance not tied to a subscription`,
-    },
-  ].filter((row) => row !== false)
-  const notMigrating = [
-    preview.canceling_subscriptions_count > 0 && {
-      label: 'Canceling',
-      value: `${subscriptions(preview.canceling_subscriptions_count)} canceling at period end`,
-    },
-    preview.changing_subscriptions_count > 0 && {
-      label: 'Scheduled changes',
-      value: `${subscriptions(preview.changing_subscriptions_count)} with scheduled changes`,
-    },
-  ].filter((row) => row !== false)
-  const groups = [
-    { title: 'Migrating', rows: migrating, muted: false },
-    { title: 'Not migrating', rows: notMigrating, muted: true },
-  ].filter((group) => group.rows.length > 0)
-  return (
-    <Box flexDirection="column" rowGap="xl">
-      <Grid templateColumns="max-content 1fr" columnGap="2xl" rowGap="s">
-        {groups.map((group, index) => (
-          <Fragment key={group.title}>
-            <GridItem colSpan={2} paddingTop={index > 0 ? 'l' : 'none'}>
-              <Text variant="title">{group.title}</Text>
-            </GridItem>
-            {group.rows.map((row) => (
-              <Fragment key={row.label}>
-                <Text color="muted">{row.label}</Text>
-                <Text color={group.muted ? 'muted' : 'default'}>
-                  {row.value}
-                </Text>
-              </Fragment>
-            ))}
-          </Fragment>
-        ))}
-      </Grid>
-      {preview.subscriptions_count > 0 ? (
-        <Alert title="Customers aren't emailed, so let them know first if their price changes." />
-      ) : null}
-    </Box>
-  )
-}
-
 export const CatalogMigrationBanner = ({
   organization,
 }: {
@@ -302,7 +248,13 @@ export const CatalogMigrationBanner = ({
           onConfirm={onConfirm}
           headerTitle="Migrate"
           title="Migrate customers to the current version?"
-          body={<CatalogMigrationPreview preview={preview} />}
+          className="md:min-w-[560px] lg:max-w-[720px]"
+          body={
+            <CatalogMigrationPreview
+              organization={organization}
+              summary={preview}
+            />
+          }
           confirmText="Queue migration"
         />
       ) : null}

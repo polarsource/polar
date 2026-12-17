@@ -21,7 +21,7 @@ async function getIdentityToken(audience: string): Promise<string> {
       flag = "--local";
       break;
     default:
-      throw new TypeError("The Polar CLI requires the production, sandbox or local API");
+      throw new TypeError("The Polar CLI requires the production or sandbox API");
   }
 
   const env = { ...process.env };

@@ -20,9 +20,7 @@ class PolarCLI:
             case "http://127.0.0.1:8000":
                 flag = "--local"
             case _:
-                raise ValueError(
-                    "The Polar CLI requires the production, sandbox or local API"
-                )
+                raise ValueError("The Polar CLI requires the production or sandbox API")
 
         env = os.environ.copy()
         env.pop("POLAR_API_URL", None)

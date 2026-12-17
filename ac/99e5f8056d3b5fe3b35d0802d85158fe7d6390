@@ -1,0 +1,27 @@
+server/polar/reducer/redis_store.py
+  s_b88b403cf76dae::t_43c706727914d0 2,5,53-77,147-160,220-221,267-275
+server/tests/meter/test_endpoints.py
+  s_b88b403cf76dae::t_b22a1eac818f3f 9,434-457,515-535
+server/tests/outpost/test_endpoints.py
+  s_b88b403cf76dae::t_623f5b6e295132 25-29,1093-1119
+server/tests/reducer/test_cache.py
+  s_b88b403cf76dae::t_c353b0fe10dd3e 13,37
+server/tests/reducer/test_redis_store.py
+  s_b88b403cf76dae::t_943604f69ddb2b 2,9,12,32,257-304
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ac99e5f8056d3b5fe3b35d0802d85158fe7d6390",
+  "prompts": {},
+  "sessions": {
+    "s_b88b403cf76dae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7d5771b3-fd17-4951-87e0-7b5250009f24",
+        "model": "unknown"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

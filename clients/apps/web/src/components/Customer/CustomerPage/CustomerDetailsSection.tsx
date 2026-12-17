@@ -60,7 +60,7 @@ const AddressValue = ({ lines }: { lines: string[] }) => (
   <ClickToCopy value={lines.join('\n')}>
     <Box as="span" display="flex" flexDirection="column" maxWidth="100%">
       {lines.map((line) => (
-        <Text key={line} as="div" truncate>
+        <Text key={line} as="span" truncate>
           {line}
         </Text>
       ))}
@@ -125,13 +125,7 @@ export const CustomerDetailsSection = ({
           label="Tax ID"
           value={
             customer.tax_id ? (
-              <Box
-                as="span"
-                display="flex"
-                alignItems="center"
-                justifyContent="end"
-                columnGap="s"
-              >
+              <Box alignItems="center" justifyContent="end" columnGap="s">
                 <ClickToCopy>{customer.tax_id[0]}</ClickToCopy>
                 <Status
                   color="gray"

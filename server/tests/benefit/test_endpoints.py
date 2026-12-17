@@ -3,8 +3,10 @@ from typing import Any
 
 import pytest
 from httpx2 import AsyncClient
+from pytest_mock import MockerFixture
 
 from polar.auth.scope import Scope
+from polar.catalog.repository import CatalogRepository
 from polar.kit.utils import utc_now
 from polar.kit.visibility import Visibility
 from polar.models import (
@@ -14,6 +16,7 @@ from polar.models import (
     Downloadable,
     Member,
     Organization,
+    Product,
     Subscription,
     UserOrganization,
 )
@@ -21,13 +24,17 @@ from polar.models.benefit import BenefitType
 from polar.models.catalog import CatalogStatus
 from polar.models.downloadable import DownloadableStatus
 from polar.models.file import FileServiceTypes
+from polar.models.webhook_endpoint import WebhookEventType
+from polar.postgres import AsyncSession
 from polar.version import V2027_01
+from polar.webhook.service import webhook as webhook_service
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     create_benefit,
     create_benefit_grant,
     create_support_case_attachment_file,
+    set_product_benefits,
 )
 
 
@@ -1143,3 +1150,143 @@ class TestViewGrants:
         items_by_id = {item["id"]: item for item in json["items"]}
         assert items_by_id[str(grant_with_member.id)]["member_id"] == str(member.id)
         assert items_by_id[str(grant_without_member.id)]["member_id"] is None
+
+
+@pytest.mark.anyio
+@pytest.mark.api_version(V2027_01)
+@pytest.mark.auth
+@pytest.mark.usefixtures("catalog_versioning_enabled")
+class TestCatalogVersioning:
+    async def test_update_goes_to_draft_with_the_products_granting_it(
+        self,
+        mocker: MockerFixture,
+        client: AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        product: Product,
+        benefit_organization: Benefit,
+        user_organization: UserOrganization,
+    ) -> None:
+        benefit_organization.external_id = "support"
+        await save_fixture(benefit_organization)
+        product.external_id = "pro"
+        await set_product_benefits(
+            save_fixture, product=product, benefits=[benefit_organization]
+        )
+        send = mocker.spy(webhook_service, "send")
+
+        response = await client.patch(
+            f"/v1/benefits/{benefit_organization.id}",
+            json={"type": "custom", "description": "Priority support"},
+        )
+
+        assert response.status_code == 200
+        version = response.json()
+        assert version["id"] != str(benefit_organization.id)
+        assert [(call.args[2], call.args[3].id) for call in send.call_args_list] == [
+            (WebhookEventType.product_created, mocker.ANY),
+            (WebhookEventType.benefit_created, uuid.UUID(version["id"])),
+        ]
+
+        response = await client.patch(
+            f"/v1/benefits/{benefit_organization.id}",
+            json={"type": "custom", "description": "Premium support"},
+        )
+
+        assert response.json()["id"] == version["id"]
+
+        draft = await CatalogRepository.from_session(session).get_draft(organization.id)
+        assert draft is not None
+        response = await client.post(f"/v1/catalogs/{draft.id}/publish")
+
+        assert response.status_code == 200
+        response = await client.get(
+            "/v1/products/", params={"organization_id": str(organization.id)}
+        )
+        [current] = [item for item in response.json()["items"] if item["is_current"]]
+        assert current["id"] != str(product.id)
+        assert [benefit["id"] for benefit in current["benefits"]] == [version["id"]]
+        assert current["benefits"][0]["description"] == "Premium support"
+
+    async def test_update_without_external_id_rejected(
+        self,
+        client: AsyncClient,
+        benefit_organization: Benefit,
+        user_organization: UserOrganization,
+    ) -> None:
+        response = await client.patch(
+            f"/v1/benefits/{benefit_organization.id}",
+            json={"type": "custom", "description": "Renamed"},
+        )
+
+        assert response.status_code == 409
+        assert response.json()["error"] == "CatalogExternalIDRequired"
+
+    async def test_create_goes_to_draft(
+        self,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        payload = {
+            "type": "custom",
+            "description": "Support",
+            "properties": {"note": None},
+            "organization_id": str(organization.id),
+        }
+
+        response = await client.post("/v1/benefits/", json=payload)
+
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"] == ["body", "external_id"]
+
+        response = await client.post(
+            "/v1/benefits/", json={**payload, "external_id": "support"}
+        )
+
+        assert response.status_code == 201
+        assert response.json()["is_current"] is False
+
+        response = await client.post(
+            "/v1/benefits/", json={**payload, "external_id": "support"}
+        )
+
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"] == ["body", "external_id"]
+
+    async def test_delete_removes_from_draft_and_products(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        product: Product,
+        benefit_organization: Benefit,
+        user_organization: UserOrganization,
+    ) -> None:
+        benefit_organization.external_id = "support"
+        await save_fixture(benefit_organization)
+        product.external_id = "pro"
+        await set_product_benefits(
+            save_fixture, product=product, benefits=[benefit_organization]
+        )
+
+        response = await client.delete(f"/v1/benefits/{benefit_organization.id}")
+
+        assert response.status_code == 204
+        response = await client.get(f"/v1/products/{product.id}")
+        assert [benefit["id"] for benefit in response.json()["benefits"]] == [
+            str(benefit_organization.id)
+        ]
+
+        draft = await CatalogRepository.from_session(session).get_draft(organization.id)
+        assert draft is not None
+        await client.post(f"/v1/catalogs/{draft.id}/publish")
+
+        response = await client.get(
+            "/v1/products/", params={"organization_id": str(organization.id)}
+        )
+        [current] = [item for item in response.json()["items"] if item["is_current"]]
+        assert current["id"] != str(product.id)
+        assert current["benefits"] == []

@@ -36,6 +36,7 @@ from polar.exceptions import (
 )
 from polar.file.service import file as file_service
 from polar.kit.db.postgres import AsyncReadSession, AsyncSession
+from polar.kit.external_id import require_external_id
 from polar.kit.metadata import MetadataQuery, apply_metadata_clause
 from polar.kit.pagination import PaginationParams
 from polar.kit.repository import Options
@@ -397,17 +398,8 @@ class ProductService:
         if not declarative_config and organization.is_config_as_code_enabled:
             raise DeclarativeConfigManaged()
         in_draft = not declarative_config and organization.is_catalog_versioning_enabled
-        if in_draft and not isinstance(create_schema.external_id, str):
-            raise PolarRequestValidationError(
-                [
-                    {
-                        "type": "missing",
-                        "loc": ("body", "external_id"),
-                        "msg": "An external ID is required when catalog versioning is enabled.",
-                        "input": None,
-                    }
-                ]
-            )
+        if in_draft:
+            require_external_id(create_schema.external_id)
 
         await CatalogRepository.from_session(session).lock(organization.id)
         if (
@@ -426,8 +418,8 @@ class ProductService:
                 is not None
             )
             if in_draft and not taken:
-                taken = await catalog_service.draft_lists_product(
-                    session, organization, create_schema.external_id
+                taken = await catalog_service.draft_lists(
+                    session, organization, Product, create_schema.external_id
                 )
             if taken:
                 raise PolarRequestValidationError(

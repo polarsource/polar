@@ -5,6 +5,7 @@ from sqlalchemy import Column, inspect
 
 from polar.kit.db.models import RecordModel
 from polar.models import (
+    Benefit,
     Product,
     ProductBenefit,
     ProductCustomField,
@@ -69,3 +70,13 @@ def copy_product(product: Product) -> tuple[Product, dict[uuid.UUID, ProductPric
         ],
     )
     return copy, copies
+
+
+def copy_benefit(benefit: Benefit) -> Benefit:
+    """A new version of `benefit`."""
+    return Benefit(
+        **_copied_columns(benefit),
+        external_id=benefit.external_id,
+        is_current=False,
+        organization=benefit.organization,
+    )

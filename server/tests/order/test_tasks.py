@@ -201,8 +201,7 @@ class TestCreateMeterCycleOrder:
             "order.create_meter_cycle_order",
             subscription_id,
             cutoff.isoformat(),
-            price_ids,
-            product_id,
+            product_id=product_id,
             period_start=None,
             delay=ANY,
         )

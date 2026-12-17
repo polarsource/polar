@@ -207,7 +207,15 @@ describe('reviewMigration', () => {
       pagination: { total_count: total, max_page: total },
     })
 
+  const latest = (items: ReadonlyArray<unknown>) => {
+    api.routes[`GET ${migrationsUrl}?limit=1`] = Response.json({
+      items,
+      pagination: { total_count: items.length, max_page: 1 },
+    })
+  }
+
   beforeEach(() => {
+    latest([{ ...running, status: 'completed' }])
     api.routes[
       `GET ${base}/catalogs/?organization_id=org-1&status=draft&status=live`
     ] = Response.json({
@@ -294,6 +302,29 @@ describe('reviewMigration', () => {
       takes_effect: null,
       canceling_ends: null,
     })
+  })
+
+  test('stops before the review while a migration is running', async () => {
+    latest([running])
+
+    const error = await failure(run(reviewMigration))
+
+    expect(error.message).toBe('A migration is already running for Acme')
+    expect(api.urls()).not.toContain(`${base}/catalogs/outdated`)
+  })
+
+  test('reviews an organization that never migrated', async () => {
+    latest([])
+    api.routes[`GET ${base}/catalogs/outdated`] = Response.json({
+      ...preview,
+      subscriptions_count: 0,
+      canceling_subscriptions_count: 0,
+      items: [],
+    })
+
+    const result = await run(reviewMigration)
+
+    expect(result).toMatchObject({ items: [], takes_effect: null })
   })
 
   test('reports an organization without a live catalog', async () => {

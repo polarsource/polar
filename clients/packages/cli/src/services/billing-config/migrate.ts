@@ -22,6 +22,12 @@ import { catalogs } from '@/services/billing-config/publish'
 // Catalog migrations are part of the API from this version on
 const API_VERSION = { 'Polar-Version': '2027-01' }
 
+const alreadyRunning = (organization: ActiveOrganization) =>
+  new BillingConfigError({
+    message: `A migration is already running for ${organization.name}`,
+    hint: 'Run polar config migrations to list the latest migrations and check their progress.',
+  })
+
 const refused = (
   response: HttpClientResponse.HttpClientResponse,
   organization: ActiveOrganization,
@@ -29,10 +35,7 @@ const refused = (
   Effect.gen(function* () {
     const error = response.status === 409 ? yield* errorName(response) : null
     if (error === 'CatalogMigrationRunning') {
-      return yield* new BillingConfigError({
-        message: `A migration is already running for ${organization.name}`,
-        hint: 'Run polar config migrations to list the latest migrations and check their progress.',
-      })
+      return yield* alreadyRunning(organization)
     }
     if (error === 'NoLiveCatalog') {
       return yield* new BillingConfigError({
@@ -229,6 +232,10 @@ export const reviewMigration =
           takes_effect: null,
           canceling_ends: null,
         }
+      }
+      const [latest] = yield* list(clients, organization, 1)
+      if (latest?.status === 'running') {
+        return yield* alreadyRunning(organization)
       }
       const { items, ...preview } = yield* summary(clients, organization)
       const [takes_effect, canceling_ends] = yield* Effect.all(

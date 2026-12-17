@@ -20,6 +20,7 @@ from polar.meter.aggregation import (
     AggregationFunction,
     CountAggregation,
     PropertyAggregation,
+    SQLAggregationFunction,
     UniqueAggregation,
 )
 from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
@@ -1435,7 +1436,7 @@ class TestGetQuantities:
     )
     async def test_per_customer_aggregation(
         self,
-        customer_aggregation_function: AggregationFunction,
+        customer_aggregation_function: SQLAggregationFunction,
         expected_value: Decimal,
         save_fixture: SaveFixture,
         session: AsyncSession,
@@ -1651,12 +1652,8 @@ class TestGetQuantity:
             metadata={"tokens": "invalid"},
         )
 
-        meter = await create_meter(
-            save_fixture,
-            aggregation=PropertyAggregation(
-                func=AggregationFunction.sum, property="tokens"
-            ),
-            organization=customer.organization,
+        aggregation = PropertyAggregation(
+            func=AggregationFunction.sum, property="tokens"
         )
 
         event_repository = EventRepository.from_session(session)
@@ -1664,7 +1661,9 @@ class TestGetQuantity:
             Event.organization_id == customer.organization_id
         )
 
-        quantity = await meter_service.get_quantity(session, meter, events_statement)
+        quantity = await meter_service.get_quantity(
+            session, aggregation, events_statement
+        )
 
         assert quantity == 30.0
 
@@ -1681,17 +1680,11 @@ class TestGetQuantity:
                 customer=customer,
                 metadata={"cost": cost},
             )
-        meter = await create_meter(
-            save_fixture,
-            aggregation=PropertyAggregation(
-                func=AggregationFunction.sum, property="cost"
-            ),
-            organization=customer.organization,
-        )
+        aggregation = PropertyAggregation(func=AggregationFunction.sum, property="cost")
 
         quantity = await meter_service.get_quantity(
             session,
-            meter,
+            aggregation,
             EventRepository.from_session(session)
             .get_base_statement()
             .where(Event.organization_id == customer.organization_id),

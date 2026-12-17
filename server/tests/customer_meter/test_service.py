@@ -20,6 +20,7 @@ from polar.kit.utils import generate_uuid, utc_now
 from polar.meter.aggregation import (
     AggregationFunction,
     CountAggregation,
+    LastAggregation,
     PropertyAggregation,
 )
 from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
@@ -1808,6 +1809,158 @@ class TestUpdateCustomerMeterFromReducer:
         assert updated is True
         assert customer_meter is not None
         assert customer_meter.consumed_units == Decimal(3)
+
+    async def test_last_meter_updates_from_reducer(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        organization: Organization,
+    ) -> None:
+        last_meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=LastAggregation(property="seats"),
+        )
+        await reducer_service.sync_meter(session, last_meter)
+        customer = await create_customer(save_fixture, organization=organization)
+        now = utc_now()
+        events = [
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=now - timedelta(seconds=20),
+                ingested_at=now - timedelta(seconds=20),
+                metadata={"seats": 10},
+            ),
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=now - timedelta(seconds=10),
+                ingested_at=now - timedelta(seconds=10),
+                metadata={"seats": 4},
+            ),
+        ]
+        await reducer_service.rollup(session, redis, organization.id, events)
+
+        customer_meter, updated = await customer_meter_service.update_customer_meter(
+            session, redis, customer, last_meter, activate_meter=True
+        )
+        assert updated is True
+        assert customer_meter is not None
+        assert customer_meter.consumed_units == Decimal(4)
+
+    async def test_last_meter_reads_usage_when_redis_fails(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        organization: Organization,
+    ) -> None:
+        last_meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=LastAggregation(property="seats"),
+        )
+        await reducer_service.sync_meter(session, last_meter)
+        customer = await create_customer(save_fixture, organization=organization)
+        now = utc_now()
+        events = [
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=now - timedelta(minutes=20),
+                ingested_at=now - timedelta(minutes=20),
+                metadata={"seats": 10},
+            ),
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=now - timedelta(seconds=10),
+                ingested_at=now - timedelta(seconds=10),
+                metadata={"seats": 6},
+            ),
+        ]
+        await reducer_service.rollup(session, redis, organization.id, events)
+        mocker.patch(
+            "polar.reducer.redis_store.get_many_bucket_totals", side_effect=RedisError
+        )
+
+        customer_meter, updated = await customer_meter_service.update_customer_meter(
+            session, redis, customer, last_meter, activate_meter=True
+        )
+        assert updated is True
+        assert customer_meter is not None
+        assert customer_meter.consumed_units == Decimal(6)
+
+    async def test_last_meter_rollover_and_overdraft_at_cutoff(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        organization: Organization,
+    ) -> None:
+        last_meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=LastAggregation(property="seats"),
+        )
+        await reducer_service.sync_meter(session, last_meter)
+        customer = await create_customer(save_fixture, organization=organization)
+        now = utc_now()
+        cutoff = now - timedelta(minutes=12)
+        credit_event = await create_event(
+            save_fixture,
+            organization=organization,
+            customer=customer,
+            source=EventSource.system,
+            name=SystemEvent.meter_credited,
+            timestamp=now - timedelta(minutes=30),
+            ingested_at=now - timedelta(minutes=30),
+            metadata={"meter_id": str(last_meter.id), "units": 10, "rollover": True},
+        )
+        await reducer_service.handle_system_event(session, credit_event)
+        usage_events = [
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=now - timedelta(minutes=25),
+                ingested_at=now - timedelta(minutes=25),
+                metadata={"seats": 15},
+            ),
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=cutoff - timedelta(seconds=30),
+                ingested_at=cutoff - timedelta(seconds=30),
+                metadata={"seats": 7},
+            ),
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=cutoff + timedelta(seconds=30),
+                ingested_at=cutoff + timedelta(seconds=30),
+                metadata={"seats": 20},
+            ),
+        ]
+        await reducer_service.rollup(session, redis, organization.id, usage_events)
+
+        rollover = await customer_meter_service.get_rollover_units(
+            session, customer, last_meter, cutoff=cutoff
+        )
+        overdraft = await customer_meter_service.get_overdraft_units(
+            session, customer, last_meter, cutoff=cutoff
+        )
+        assert rollover == Decimal(3)
+        assert overdraft == Decimal(0)
 
 
 @pytest.mark.anyio

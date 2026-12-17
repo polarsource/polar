@@ -50,6 +50,7 @@ const aggregate = (
   if (aggregation.func === 'sum') return values.reduce((a, b) => a + b, 0)
   if (aggregation.func === 'max') return Math.max(...values)
   if (aggregation.func === 'min') return Math.min(...values)
+  if (aggregation.func === 'last') return values[0]
   return values.reduce((a, b) => a + b, 0) / values.length
 }
 

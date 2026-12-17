@@ -142,9 +142,9 @@ describe('polar config migrations', () => {
     )
     expect(output).toContain('02 / Migrations')
     expect(rows(output).slice(2)).toEqual([
-      '   Started     Version         Progress            Details',
+      '   Started     Version         Progress            Notes',
       '●  2026-12-16  Summer pricing  80 so far',
-      "◐  2026-12-07  Untitled        40 of 120 switched  2 customers' credits",
+      '◐  2026-12-07  Untitled        40 of 120 switched  credits of 2 customers',
       '✔  2026-12-05  Untitled        1 of 1 switched     1 customer only',
     ])
     expect(limits).toEqual([10])
@@ -153,7 +153,7 @@ describe('polar config migrations', () => {
   test('says when a migration stopped making progress', async () => {
     const { output } = await run([], [scheduling])
     expect(rows(output)).toContain(
-      '▲  2026-12-16  Summer pricing  80 so far  stalled',
+      '▲  2026-12-16  Summer pricing  80 so far, stalled',
     )
   })
 
@@ -172,7 +172,7 @@ describe('polar config migrations', () => {
     )
     expect(rows(output).slice(3)).toEqual([
       '✔  2026-12-05  Untitled  Nothing moved',
-      "✔  2026-12-05  Untitled  No subscriptions  3 customers' credits",
+      '✔  2026-12-05  Untitled  No subscriptions  credits of 3 customers',
     ])
   })
 

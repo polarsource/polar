@@ -87,6 +87,9 @@ const version = (
   )
 
 const progress = (migration: Migration) => {
+  if (stalled(migration)) {
+    return cell(`${migration.subscriptions_count} so far, stalled`, ui.yellow)
+  }
   if (migration.status === 'running') {
     return cell(`${migration.subscriptions_count} so far`)
   }
@@ -103,14 +106,11 @@ const progress = (migration: Migration) => {
     : cell('Nothing moved', ui.dim)
 }
 
-const detail = (migration: Migration) =>
+const notes = (migration: Migration) =>
   cell(
     [
-      ...(stalled(migration) ? ['stalled'] : []),
       ...(migration.customers_count > 0
-        ? [
-            `${plural(migration.customers_count, "customer's", "customers'")} credits`,
-          ]
+        ? [`credits of ${plural(migration.customers_count, 'customer')}`]
         : []),
       ...(migration.customer_ids
         ? [`${plural(migration.customer_ids.length, 'customer')} only`]
@@ -160,7 +160,7 @@ const render = ({
       migrations.length === 0
         ? ui.step('No migrations yet')
         : table([
-            ['', 'Started', 'Version', 'Progress', 'Details'].map((title) =>
+            ['', 'Started', 'Version', 'Progress', 'Notes'].map((title) =>
               cell(title, ui.dim),
             ),
             ...migrations.map((migration) => [
@@ -168,7 +168,7 @@ const render = ({
               started(migration),
               version(migration, catalogs),
               progress(migration),
-              detail(migration),
+              notes(migration),
             ]),
           ]),
     ),

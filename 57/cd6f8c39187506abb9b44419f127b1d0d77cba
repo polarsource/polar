@@ -1,0 +1,18 @@
+server/tests/benefit/strategies/test_meter_credit.py
+  h_6aa6f5c50f181e 39,322,345,352,456,468,475,478,486-487,495,501,508,639,667,674
+server/tests/customer_meter/test_service.py
+  h_6aa6f5c50f181e 74-77,91-92,97-101,104-124,150-184,189-193,195,197,222-231,403-406,462-465,534,541-543,545,554,556,565,590,592-605,624-634,656,670,725-742,744,753,775,783-784,794,796,804-805,815,817,825-826,836,873,876-906,941,944-974,1008,1011-1027,1061,1063-1080,1520,1707-1712
+server/tests/customer_meter/test_endpoints.py
+  h_6aa6f5c50f181e 508,515,533,545,554-556,611-612,619,632,636-638,656-657,664,674,687-688,692-694
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "57cd6f8c39187506abb9b44419f127b1d0d77cba",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

@@ -65,7 +65,7 @@ async function ScheduleDetail({
   meters: Meter[]
   invoices: Invoice[]
 }) {
-  const organizationId = org.organization.id
+  const organizationId = org.organization.key
   const now = new Date()
   const all = schedulePeriods(schedule, invoices, now)
   const period = all.at(-1)!

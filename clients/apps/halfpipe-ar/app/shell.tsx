@@ -42,7 +42,7 @@ export async function Shell({
           {SECTIONS.map((s) => (
             <div key={s.section} className="nav-group">
               <Link
-                href={`/${organization.id}${s.href}`}
+                href={`/${organization.key}${s.href}`}
                 className="nav-item"
                 aria-current={s.section === section ? 'page' : undefined}
               >
@@ -52,7 +52,7 @@ export async function Shell({
               {s.section === section &&
                 (sidebar ?? (
                   <ScheduleNav
-                    organizationId={organization.id}
+                    organizationId={organization.key}
                     schedules={schedules}
                     invoices={invoices}
                     activeId={activeId}
@@ -62,7 +62,7 @@ export async function Shell({
           ))}
         </nav>
         <div className="sidebar-footer">
-          <form action={resetDemo.bind(null, organization.id)}>
+          <form action={resetDemo.bind(null, organization.key)}>
             <SubmitButton className="ghost small">
               Reset this organization
             </SubmitButton>

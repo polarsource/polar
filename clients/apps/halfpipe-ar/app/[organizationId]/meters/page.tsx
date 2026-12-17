@@ -60,7 +60,7 @@ export default async function MetersPage({
         </div>
 
         <form
-          action={createMeter.bind(null, organizationId)}
+          action={createMeter.bind(null, org.organization.key)}
           className="card form"
         >
           <h2>New meter</h2>

@@ -24,7 +24,13 @@ test('one platform exchange serves isolated organization workspaces', async ({
   const { workspace } = await import('./polar')
   vi.spyOn(process, 'cwd').mockReturnValue(dir)
   let exchanges = 0
-  let lookups = 0
+  const ids = [randomUUID(), randomUUID()]
+  const organizations = [
+    { id: ids[0], external_id: 'hp_northstar' },
+    { id: ids[1], external_id: ids[0] },
+    { id: randomUUID(), external_id: null },
+  ]
+  const lookups: string[] = []
   let meterLookups = 0
   let reads = 0
   const batches: { org: string | null; size: number }[] = []
@@ -42,9 +48,17 @@ test('one platform exchange serves isolated organization workspaces', async ({
     expect(headers.get('Polar-Version')).toBe('2027-01')
     const org = headers.get('Polar-Organization')
     if (pathname.startsWith('/v1/organizations/')) {
-      lookups++
       expect(org).toBeNull()
-      return Response.json({ id: pathname.split('/').at(-1) })
+      const key = pathname.slice('/v1/organizations/'.length)
+      lookups.push(key)
+      const organization = organizations.find(
+        (o) =>
+          o.id === key ||
+          (o.external_id && 'external/' + o.external_id === key),
+      )
+      return organization
+        ? Response.json(organization)
+        : Response.json({}, { status: 404 })
     }
     if (pathname.startsWith('/v1/meters/external/')) {
       meterLookups++
@@ -67,32 +81,41 @@ test('one platform exchange serves isolated organization workspaces', async ({
     return Response.json({ inserted: events.length })
   })
 
-  const ids = [randomUUID(), randomUUID()]
-  const [a, b] = await Promise.all(ids.map(workspace))
+  const [a, b] = await Promise.all([
+    workspace('external-hp_northstar'),
+    workspace('external-' + ids[0]),
+  ])
+  expect(lookups).toEqual(['external/hp_northstar', 'external/' + ids[0]])
+  expect(a.organization.key).toBe('external-hp_northstar')
   const meter = DEFAULT_METERS[0]
-  for (const org of [a, b]) {
+  for (const [org, header] of [
+    [a, 'external/hp_northstar'],
+    [b, 'external/' + ids[0]],
+  ] as const) {
     const [{ id }] = await org.ensureMeters([meter])
-    expect(id).toBe('meter-' + org.organization.id)
+    expect(id).toBe('meter-' + header)
     const events = Array.from({ length: 101 }, () => ({
       meter,
       timestamp: new Date(),
     }))
     await org.ingest('live', 'same-customer', events)
     expect(batches.splice(0)).toEqual([
-      { org: org.organization.id, size: 100 },
-      { org: org.organization.id, size: 1 },
+      { org: header, size: 100 },
+      { org: header, size: 1 },
     ])
     await org.ingest('backfill', 'same-customer', events)
-    expect(batches.splice(0)).toEqual([{ org: org.organization.id, size: 101 }])
+    expect(batches.splice(0)).toEqual([{ org: header, size: 101 }])
   }
   const secondTab = await workspace(ids[0])
-  expect(lookups).toBe(3)
+  expect(lookups.at(-1)).toBe(ids[0])
+  expect(secondTab.organization.key).toBe(a.organization.key)
+  expect((await secondTab.load()).apiLog).toHaveLength(3)
   const event = { meter, timestamp: new Date() }
   await Promise.all([
     a.ingest('live', 'first', [event]),
     secondTab.ingest('live', 'second', [event]),
   ])
-  expect(batches).toEqual([{ org: ids[0], size: 2 }])
+  expect(batches).toEqual([{ org: 'external/hp_northstar', size: 2 }])
   const [delivery] = (await a.load()).apiLog
   expect(delivery.curl).toContain('"external_customer_id": "first"')
   expect(delivery.curl).toContain('"external_customer_id": "second"')
@@ -118,6 +141,14 @@ test('one platform exchange serves isolated organization workspaces', async ({
   expect((await a.load()).apiLog).toHaveLength(0)
   const { apiLog } = await b.load()
   expect(apiLog).toHaveLength(3)
-  expect(apiLog[0].curl).toContain('Polar-Organization: ' + ids[1])
+  expect(apiLog[0].curl).toContain('Polar-Organization: external/' + ids[0])
   expect(apiLog[0].curl).not.toContain('platform-token')
+
+  const legacy = await workspace(organizations[2].id)
+  expect(legacy.organization.key).toBe(organizations[2].id)
+  await legacy.ingest('live', customer, [event])
+  expect(batches.at(-1)).toEqual({ org: organizations[2].id, size: 1 })
+  await expect(workspace('external-missing')).rejects.toThrow('404')
+  await expect(workspace('external-../escape')).rejects.toThrow('404')
+  expect(lookups.at(-1)).toBe('external/missing')
 })

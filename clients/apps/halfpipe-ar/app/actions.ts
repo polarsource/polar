@@ -1,11 +1,11 @@
 'use server'
 
-import { randomBytes, randomUUID } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { buildLines, periods, sum, type Period } from '../lib/billing'
 import { AGGREGATIONS, type Aggregation, type Meter } from '../lib/meters'
-import { platform } from '../lib/platform'
+import { organizationKey, platform } from '../lib/platform'
 import { workspace, type Workspace } from '../lib/polar'
 import { polarRequest } from '../lib/rate-limit'
 import type { Schedule } from '../lib/store'
@@ -36,9 +36,12 @@ export async function createOrganization(formData: FormData) {
   if (!api) throw new Error('Missing POLAR_PLATFORM_ID')
   const name = field(formData, 'name')
   if (name.length < 3) throw new Error('Organization name is too short')
-  const body = { name, external_id: `hp_${randomUUID()}` }
+  const body = {
+    name,
+    external_id: `hp_${slug(name)}_${randomBytes(6).toString('hex')}`,
+  }
   const organization = await polarRequest(() => api.create(body))
-  redirect(`/${organization.id}`)
+  redirect(`/${organizationKey(organization)}`)
 }
 
 export async function createSchedule(

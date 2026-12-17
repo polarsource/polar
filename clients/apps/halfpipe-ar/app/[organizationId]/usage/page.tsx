@@ -70,7 +70,7 @@ export default async function UsagePage({
     params.range && params.range in RANGES ? params.range : '30d'
   ) as Range
   const href = (m: string, r: Range) =>
-    `/${organizationId}/usage?meter=${m}&range=${r}`
+    `/${org.organization.key}/usage?meter=${m}&range=${r}`
 
   return (
     <Shell
@@ -99,7 +99,7 @@ export default async function UsagePage({
       ) : (
         <p className="muted">
           No meters yet.{' '}
-          <Link href={`/${organizationId}/meters`}>Set one up</Link>.
+          <Link href={`/${org.organization.key}/meters`}>Set one up</Link>.
         </p>
       )}
     </Shell>
@@ -225,7 +225,7 @@ async function MeterUsage({
                   <tr key={schedule.id}>
                     <td>
                       <Link
-                        href={`/${org.organization.id}/schedules/${schedule.id}`}
+                        href={`/${org.organization.key}/schedules/${schedule.id}`}
                       >
                         {schedule.clientName}
                       </Link>

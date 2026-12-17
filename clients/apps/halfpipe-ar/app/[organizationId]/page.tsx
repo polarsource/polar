@@ -11,5 +11,5 @@ export default async function Page({
   const { organizationId } = await params
   const org = await workspace(organizationId)
   const [first] = (await org.load()).schedules
-  redirect(`/${organizationId}/schedules/${first?.id ?? 'new'}`)
+  redirect(`/${org.organization.key}/schedules/${first?.id ?? 'new'}`)
 }

@@ -1,7 +1,7 @@
 import { Box } from '@polar-sh/orbit/Box'
 import { Text } from '@polar-sh/orbit/Text'
 import Link from 'next/link'
-import { platform } from '../lib/platform'
+import { organizationKey, platform } from '../lib/platform'
 import { polarRequest } from '../lib/rate-limit'
 import { createOrganization } from './actions'
 import { SubmitButton } from './submit-button'
@@ -40,13 +40,19 @@ export default async function Page() {
                 Create your first organization to start billing.
               </Text>
             )}
-            {organizations.map(({ id, name, external_id }) => (
-              <Link key={id} href={`/${id}`} className="subnav-item">
+            {organizations.map((organization) => (
+              <Link
+                key={organization.id}
+                href={`/${organizationKey(organization)}`}
+                className="subnav-item"
+              >
                 <Text as="span" weight="medium">
-                  {name ?? id}
+                  {organization.name ??
+                    organization.external_id ??
+                    organization.id}
                 </Text>
                 <Text as="span" variant="caption" color="muted">
-                  {external_id ?? id}
+                  {organization.external_id ?? organization.id}
                 </Text>
               </Link>
             ))}

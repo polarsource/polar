@@ -33,7 +33,7 @@ export default async function NewSchedulePage({
           </p>
         </div>
         <form
-          action={createSchedule.bind(null, organizationId)}
+          action={createSchedule.bind(null, org.organization.key)}
           className="card form"
         >
           <label>

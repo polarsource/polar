@@ -52,10 +52,16 @@ handles retries for live events.
 
 The SDK exchanges a CLI identity token for a short-lived platform token using
 Workload Identity Federation. The platform client lists and creates organizations.
-After verifying access, Halfpipe uses a client scoped by `organizationId` for
-all merchant requests. Both clients share the same workload identity. Expand
-a log entry to see the `Polar-Organization` header. The cURL examples use
+
+Halfpipe links to merchants by `/external-<external-id>`. It verifies access with
+`organizations.getExternal()` and scopes the SDK client with
+`organizationExternalId`. Expand a log entry to see
+`Polar-Organization: external/<external-id>`. The cURL examples use
 `$POLAR_ACCESS_TOKEN` as a placeholder for a temporary platform token.
+
+Existing Polar UUID links still work. Halfpipe also uses UUID links when an
+organization has no external ID or it cannot be used as a single URL segment.
+Both routes share the same SDK client, queue and local file.
 
 **Reset this organization** clears only its local state in
 `.data/<organization-id>.json`. Polar keeps its customers, meters and events.

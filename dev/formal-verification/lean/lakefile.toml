@@ -1,0 +1,9 @@
+name = "polarspec"
+defaultTargets = ["PolarSpec", "oracle"]
+
+[[lean_lib]]
+name = "PolarSpec"
+
+[[lean_exe]]
+name = "oracle"
+root = "Oracle"

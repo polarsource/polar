@@ -179,18 +179,18 @@ describe('polar config migrations', () => {
   test('counts what is still on older versions and points to migrate', async () => {
     const { output } = await run([], [completed], { outdated })
     expect(rows(output)).toContain(
-      'Outdated      7 subscriptions, credits of 2 customers',
+      'On older versions  7 subscriptions, credits of 2 customers',
     )
     expect(output).toContain(
       'Run polar config migrate to move 7 subscriptions on older versions.',
     )
   })
 
-  test('leaves out the outdated row when nothing is left', async () => {
+  test('leaves out the older versions row when nothing is left', async () => {
     const { output } = await run([], [completed], {
       outdated: { ...outdated, subscriptions_count: 0, customers_count: 0 },
     })
-    expect(output).not.toContain('Outdated')
+    expect(output).not.toContain('On older versions')
     expect(output).not.toContain('03 / Next')
   })
 
@@ -201,7 +201,7 @@ describe('polar config migrations', () => {
 
   test('says when there are no migrations yet', async () => {
     const { output } = await run([], [], { outdated })
-    expect(output).toContain('Outdated')
+    expect(output).toContain('On older versions')
     expect(output).toContain('No migrations yet')
   })
 

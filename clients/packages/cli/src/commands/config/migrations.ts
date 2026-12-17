@@ -144,7 +144,9 @@ const render = ({
       ui.keyValue([
         ['Organization', organization.name],
         ['Environment', organization.environment],
-        ...(stillOutdated ? [['Outdated', stillOutdated] as const] : []),
+        ...(stillOutdated
+          ? [['On older versions', stillOutdated] as const]
+          : []),
       ]),
     ),
     ...section(

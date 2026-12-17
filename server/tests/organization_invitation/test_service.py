@@ -5,7 +5,7 @@ import pytest
 from polar.kit.crypto import generate_token_hash_pair
 from polar.kit.utils import utc_now
 from polar.models import Organization, OrganizationInvitation, User
-from polar.models.user_organization import OrganizationRole
+from polar.models.user_organization import OrganizationRole, UserOrganization
 from polar.organization_invitation.service import InvitationNotFound
 from polar.organization_invitation.service import (
     organization_invitation as organization_invitation_service,
@@ -103,6 +103,29 @@ class TestAccept:
         )
         assert membership is not None
         assert membership.role == role
+
+    async def test_existing_member_keeps_role(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user: User,
+    ) -> None:
+        await save_fixture(
+            UserOrganization(
+                user=user, organization=organization, role=OrganizationRole.admin
+            )
+        )
+        token = await _create_invitation(save_fixture, organization, user.email)
+
+        invitation = await organization_invitation_service.accept(session, token, user)
+
+        assert invitation.accepted_at is not None
+        membership = await user_organization_service.get_by_user_and_org(
+            session, user.id, organization.id
+        )
+        assert membership is not None
+        assert membership.role == OrganizationRole.admin
 
     async def test_email_case_insensitive(
         self,

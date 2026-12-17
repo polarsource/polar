@@ -5,9 +5,7 @@ import { ReactNode } from 'react'
 export const invitationSummary = (
   invitation: schemas['OrganizationInvitationPreview'],
 ) =>
-  invitation.inviter_email
-    ? `${invitation.inviter_email} invited you to join ${invitation.organization_name} on Polar.`
-    : `You're invited to join ${invitation.organization_name} on Polar.`
+  `${invitation.inviter_email} invited you to join ${invitation.organization_name} on Polar.`
 
 export const InvitationShell = ({
   title,

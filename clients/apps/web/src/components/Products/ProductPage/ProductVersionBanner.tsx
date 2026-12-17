@@ -192,7 +192,7 @@ export const RemovedItemBanner = ({
   externalId,
 }: {
   organization: schemas['Organization']
-  resource: schemas['RemovedCatalogItemResource']
+  resource: schemas['CatalogResource']
   externalId: string
 }) => {
   const router = useRouter()

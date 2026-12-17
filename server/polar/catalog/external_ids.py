@@ -11,7 +11,7 @@ from polar.models import Benefit, Meter, Organization, Product
 from polar.postgres import AsyncSession
 from polar.product.repository import ProductRepository
 
-from .schemas import ConfigExternalIDAssignment, ConfigResource
+from .schemas import CatalogExternalIDAssignment, CatalogResource
 
 
 class _Repository[M: Meter | Benefit | Product](Protocol):
@@ -25,7 +25,7 @@ class _Repository[M: Meter | Benefit | Product](Protocol):
 
 
 def _error(
-    index: int, assignment: ConfigExternalIDAssignment, message: str
+    index: int, assignment: CatalogExternalIDAssignment, message: str
 ) -> ValidationError:
     return {
         "type": "value_error",
@@ -39,8 +39,8 @@ async def _check[M: Meter | Benefit | Product](
     repository: _Repository[M],
     model: type[M],
     organization: Organization,
-    resource: ConfigResource,
-    assignments: Sequence[ConfigExternalIDAssignment],
+    resource: CatalogResource,
+    assignments: Sequence[CatalogExternalIDAssignment],
     errors: list[ValidationError],
 ) -> list[tuple[M, str]]:
     indexed = [
@@ -100,7 +100,7 @@ async def _check[M: Meter | Benefit | Product](
 async def assign(
     session: AsyncSession,
     organization: Organization,
-    assignments: Sequence[ConfigExternalIDAssignment],
+    assignments: Sequence[CatalogExternalIDAssignment],
 ) -> None:
     """Give existing resources without an `external_id` the requested one.
 
@@ -113,7 +113,7 @@ async def assign(
             MeterRepository.from_session(session),
             Meter,
             organization,
-            ConfigResource.meter,
+            CatalogResource.meter,
             assignments,
             errors,
         ),
@@ -121,7 +121,7 @@ async def assign(
             BenefitRepository.from_session(session),
             Benefit,
             organization,
-            ConfigResource.benefit,
+            CatalogResource.benefit,
             assignments,
             errors,
         ),
@@ -129,7 +129,7 @@ async def assign(
             ProductRepository.from_session(session),
             Product,
             organization,
-            ConfigResource.product,
+            CatalogResource.product,
             assignments,
             errors,
         ),

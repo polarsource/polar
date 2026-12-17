@@ -54,7 +54,6 @@ from . import (
     benefits,
     catalogs,
     drafts,
-    external_ids,
     products,
     removals,
     validation,
@@ -311,37 +310,15 @@ class DeclarativeConfigService:
                 write=False,
             )
             await self._assert_expressible(session, organization)
-        if config_init.external_ids:
-            _assert_scopes(
-                auth_subject,
-                {_SECTIONS[a.resource] for a in config_init.external_ids},
-                write=True,
+        # The catalog as it is now is the version disabling reverts to.
+        try:
+            await catalog_service.adopt(
+                session, auth_subject, organization, config_init.external_ids
             )
-            await assert_organization_permission(
-                session,
-                auth_subject,
-                organization.id,
-                OrganizationPermission.products_manage,
-            )
-            try:
-                await external_ids.assign(
-                    session, organization, config_init.external_ids
-                )
-            except IntegrityError as e:
-                raise _conflict(e) from e
-        product_repository = ProductRepository.from_session(session)
-        for product in await product_repository.get_all(
-            product_repository.get_organization_statement(organization.id).where(
-                Product.is_archived.is_(True)
-            )
-        ):
-            await product_repository.update(
-                product, update_dict={"is_current": False}, flush=True
-            )
+        except IntegrityError as e:
+            raise _conflict(e) from e
         if not organization.is_config_as_code_enabled:
             await self._set_enabled(session, organization, True)
-        # The catalog as it is now is the version disabling reverts to.
-        await catalog_service.get_or_create_live(session, organization)
 
     async def disable(
         self,

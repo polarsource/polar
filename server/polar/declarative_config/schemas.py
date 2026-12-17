@@ -29,6 +29,7 @@ from polar.benefit.strategies.license_keys.schemas import (
 from polar.benefit.strategies.slack_shared_channel.schemas import (
     BenefitSlackSharedChannelCreateProperties,
 )
+from polar.catalog.schemas import CatalogExternalIDAssignment
 from polar.custom_field.schemas import (
     CheckboxPropertiesInput,
     DatePropertiesInput,
@@ -1419,14 +1420,8 @@ class DeclarativeConfigExportParams(QuerySchema):
     )
 
 
-class ConfigExternalIDAssignment(Schema):
-    resource: Literal[
-        ConfigResource.meter, ConfigResource.benefit, ConfigResource.product
-    ] = Field(description="The type of resource.")
-    id: UUID4 = Field(description="The ID of a resource without an `external_id`.")
-    external_id: ExternalID = Field(
-        description="The `external_id` to give the resource."
-    )
+class ConfigExternalIDAssignment(CatalogExternalIDAssignment):
+    pass
 
 
 class ConfigDisable(Schema):

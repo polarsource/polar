@@ -18853,7 +18853,9 @@
       "get": {
         "tags": [
           "disputes",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "List Disputes",
         "description": "List disputes.\n\n**Scopes**: `disputes:read` `disputes:write`",
@@ -19038,6 +19040,13 @@
             }
           }
         },
+        "x-tool-name": "disputes_list",
+        "x-tool-title": "List Disputes",
+        "x-tool-description": "List disputes.",
+        "x-tool-annotations": [
+          "read_only",
+          "idempotent"
+        ],
         "x-polar-allowed-subjects": [
           "Organization",
           "Platform",
@@ -19065,7 +19074,9 @@
       "get": {
         "tags": [
           "disputes",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Get Dispute",
         "description": "Get a dispute by ID.\n\n**Scopes**: `disputes:read` `disputes:write`",
@@ -19136,6 +19147,13 @@
             }
           }
         },
+        "x-tool-name": "disputes_get",
+        "x-tool-title": "Get Dispute",
+        "x-tool-description": "Get a dispute by ID.",
+        "x-tool-annotations": [
+          "read_only",
+          "idempotent"
+        ],
         "x-polar-allowed-subjects": [
           "Organization",
           "Platform",
@@ -19157,7 +19175,9 @@
       "post": {
         "tags": [
           "disputes",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Accept Dispute",
         "description": "Accept a dispute, conceding the chargeback.\n\nCloses the dispute with the processor (settling it as `lost`) and records\nthe merchant's decision on the dispute's support case.\n\n**Scopes**: `disputes:write`",
@@ -19235,6 +19255,12 @@
             }
           }
         },
+        "x-tool-name": "disputes_accept",
+        "x-tool-title": "Accept Dispute",
+        "x-tool-description": "Accept a dispute, conceding the chargeback.\n\nCloses the dispute with the processor (settling it as `lost`) and records\nthe merchant's decision on the dispute's support case.",
+        "x-tool-annotations": [
+          "destructive"
+        ],
         "x-polar-allowed-subjects": [
           "Organization",
           "Platform",

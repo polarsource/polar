@@ -581,10 +581,10 @@ class OutpostService:
             if reducer.kind != ReducerKind.credit
             for identity, customer in customers.items()
         }
-        unique_reducer_ids = {
-            reducer.id
+        aggregations = {
+            reducer.id: reducer.aggregation
             for reducer in requested
-            if isinstance(reducer.aggregation, UniqueAggregation)
+            if reducer.kind != ReducerKind.credit
         }
         cold_usage = await reducer_service.get_cold_usage(
             session,
@@ -596,7 +596,7 @@ class OutpostService:
                 for identity, customer in usage_customers.items()
                 if customer is not None
             },
-            unique_reducer_ids=unique_reducer_ids,
+            aggregations=aggregations,
         )
         # Only the meters whose versions share an external ID can differ in billing.
         billed_versions = await MeterRepository.from_session(
@@ -626,15 +626,18 @@ class OutpostService:
                     # the Redis write when the sum has not changed.
                     cold_until, count, minimum, maximum = version, 0, None, None
                     total = (
-                        credits[(reducer.id, customer.id)][1]
+                        float(credits[(reducer.id, customer.id)].total)
                         if customer is not None
-                        else 0
+                        else 0.0
                     )
                 else:
-                    cold_until, (count, total, minimum, maximum, hashes) = cold_usage[
-                        (reducer.id, identity)
-                    ]
-                    if hashes is not None:
+                    cold_until, summary = cold_usage[(reducer.id, identity)]
+                    count = summary.count
+                    total = float(summary.total)
+                    minimum = summary.minimum
+                    maximum = summary.maximum
+                    if isinstance(reducer.aggregation, UniqueAggregation):
+                        hashes = sorted(summary.unique_hashes)
                         if len(hashes) >= UNIQUE_SNAPSHOT_WARN_HASHES:
                             log.warning(
                                 "High-cardinality unique outpost snapshot",
@@ -659,8 +662,8 @@ class OutpostService:
                         cold_until=cold_until,
                         count=count,
                         sum=total,
-                        min=minimum,
-                        max=maximum,
+                        min=None if minimum is None else float(minimum),
+                        max=None if maximum is None else float(maximum),
                         unique_hashes=unique_hashes,
                     )
                 )

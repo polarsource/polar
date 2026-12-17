@@ -1,11 +1,16 @@
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, Self
 from uuid import UUID
 
-from polar.meter.aggregation import AggregationFunction
-from polar.models import Reducer
+from polar.meter.aggregation import (
+    Aggregation,
+    AggregationFunction,
+    UniqueAggregation,
+)
+from polar.models import Reducer, ReducerBucket
+from polar.models.reducer import ReducerKind
 
 type CustomerIdentity = tuple[UUID | None, str | None]
 type BucketId = tuple[Reducer, datetime, UUID | None, str | None]
@@ -28,6 +33,41 @@ class UsageSummary:
     minimum: Decimal | None
     maximum: Decimal | None
     unique_hashes: frozenset[UUID] = frozenset()
+
+    def to_bucket_columns(self, aggregation: Aggregation) -> dict[str, Any]:
+        return {
+            "count": self.count,
+            "sum": self.total,
+            "min": self.minimum,
+            "max": self.maximum,
+            "hashes": (
+                sorted(self.unique_hashes)
+                if isinstance(aggregation, UniqueAggregation)
+                else None
+            ),
+        }
+
+    @classmethod
+    def from_bucket(cls, bucket: ReducerBucket) -> Self:
+        return cls(
+            count=bucket.count,
+            total=bucket.sum,
+            minimum=bucket.min,
+            maximum=bucket.max,
+            unique_hashes=frozenset(h for h in (bucket.hashes or ()) if h is not None),
+        )
+
+
+@dataclass(frozen=True)
+class CustomerMeterTotal:
+    reducer_id: UUID
+    kind: ReducerKind
+    aggregation: Aggregation
+    since: datetime | None
+    customer_id: UUID | None
+    external_customer_id: str | None
+    split_at_reset: bool
+    summary: UsageSummary
 
 
 @dataclass(frozen=True)

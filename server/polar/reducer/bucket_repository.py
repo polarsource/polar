@@ -1,7 +1,8 @@
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime, timedelta
 from decimal import Decimal
-from typing import Any
+from enum import StrEnum
+from typing import Any, assert_never
 from uuid import UUID
 
 from sqlalchemy import (
@@ -12,7 +13,7 @@ from sqlalchemy import (
     ColumnElement,
     ColumnExpressionArgument,
     Numeric,
-    Row,
+    RowMapping,
     Select,
     String,
     Uuid,
@@ -45,7 +46,9 @@ from polar.kit.db.locking import pg_advisory_xact_locks
 from polar.kit.repository import RepositoryBase
 from polar.kit.utils import utc_now
 from polar.meter.aggregation import (
+    Aggregation,
     AggregationFunction,
+    CountAggregation,
     PropertyAggregation,
     UniqueAggregation,
 )
@@ -61,18 +64,64 @@ from polar.models.event import EventSource
 from polar.models.reducer import ReducerKind
 
 from .redis_store import get_reducer_bucket_key
-from .types import BucketId, BucketTotals, CustomerIdentity, UsageSummary
+from .types import (
+    BucketId,
+    BucketTotals,
+    CustomerIdentity,
+    CustomerMeterTotal,
+    UsageSummary,
+)
 
 INGESTED_BEFORE_TIMESTAMP_MARGIN = TIMESTAMP_AHEAD_TOLERANCE
 
-# count, sum, min and max.
-type Totals = tuple[Any, Any, Any, Any]
-# count, sum, min, max and (for unique reducers) sorted distinct hashes.
-type UnsealedTotals = tuple[Any, Any, Any, Any, list[UUID] | None]
-# bucket ids, count, sum, min, max and (for unique reducers) distinct hashes.
-type BilledTotals = tuple[list[UUID], Any, Any, Any, Any, list[UUID] | None]
 # A customer identity's buckets on one reducer.
 type ReducerIdentity = tuple[UUID, CustomerIdentity]
+
+
+class _AggregationMode(StrEnum):
+    numeric = "numeric"
+    unique = "unique"
+
+
+_NUMERIC_AGGREGATION_FUNCS = (
+    AggregationFunction.cnt.value,
+    AggregationFunction.sum.value,
+    AggregationFunction.min.value,
+    AggregationFunction.max.value,
+    AggregationFunction.avg.value,
+)
+
+
+def _aggregation_mode(aggregation: Aggregation) -> _AggregationMode:
+    match aggregation:
+        case CountAggregation() | PropertyAggregation():
+            return _AggregationMode.numeric
+        case UniqueAggregation():
+            return _AggregationMode.unique
+        case _:
+            assert_never(aggregation)
+
+
+def _mode_func_filter(targets: CTE, mode: _AggregationMode) -> ColumnElement[bool]:
+    match mode:
+        case _AggregationMode.numeric:
+            return targets.c.aggregation["func"].astext.in_(_NUMERIC_AGGREGATION_FUNCS)
+        case _AggregationMode.unique:
+            return (
+                targets.c.aggregation["func"].astext == AggregationFunction.unique.value
+            )
+        case _:
+            assert_never(mode)
+
+
+def _summary_from_mapping(row: RowMapping) -> UsageSummary:
+    return UsageSummary(
+        count=int(row["count"]),
+        total=Decimal(row["sum"]),
+        minimum=row["min"],
+        maximum=row["max"],
+        unique_hashes=frozenset(row["hashes"] or ()),
+    )
 
 
 def _is_customer(
@@ -158,7 +207,9 @@ def _event_clauses(
     )
 
 
-def _statistics(model: type[Event | StagedEvent], reducer: Reducer) -> Totals:
+def _statistics(
+    model: type[Event | StagedEvent], reducer: Reducer
+) -> tuple[Any, Any, Any, Any]:
     aggregation = reducer.aggregation
     statistics: tuple[Any, Any, Any]
     if isinstance(aggregation, PropertyAggregation):
@@ -198,12 +249,9 @@ def _starts_within(
     )
 
 
-def _distinct_hashes(
-    *clauses: ColumnElement[bool], ordered: bool = False
-) -> ColumnElement[Any]:
-    """The distinct hashes of the buckets matching the clauses, sorted if
-    `ordered`. `SELECT DISTINCT` can hash them, where `array_agg(DISTINCT ...)`
-    sorts every stored copy."""
+def _distinct_hashes(*clauses: ColumnElement[bool]) -> ColumnElement[Any]:
+    """The distinct hashes of the buckets matching the clauses. `SELECT DISTINCT`
+    can hash them, where `array_agg(DISTINCT ...)` sorts every stored copy."""
     unnested = (
         func.unnest(ReducerBucket.hashes)
         .table_valued(column("hash", Uuid))
@@ -218,28 +266,87 @@ def _distinct_hashes(
         .distinct()
         .correlate_except(ReducerBucket)
     )
-    if ordered:
-        # Materialized, or Postgres sorts every stored copy to serve the ORDER BY too
-        hashes = distinct_hashes.cte("distinct_hashes", nesting=True).prefix_with(
-            "MATERIALIZED", dialect="postgresql"
-        )
-        distinct_hashes = select(hashes.c.hash).order_by(hashes.c.hash)
     return func.array(distinct_hashes.scalar_subquery(), type_=ARRAY(Uuid))
 
 
-def _with_distinct_hashes(
-    statement: Select[Any], *, ordered: bool = False
-) -> Select[Any]:
-    """The grouped statement with its trailing `bucket_ids` column replaced by
-    the distinct hashes of those buckets, sorted if `ordered`."""
+def _with_distinct_hashes(statement: Select[Any]) -> Select[Any]:
+    """The grouped statement with its `bucket_ids` column replaced in-place by
+    the distinct hashes of those buckets."""
     grouped = statement.subquery()
-    *columns, bucket_ids = grouped.c
     return select(
-        *columns,
-        _distinct_hashes(ReducerBucket.id == any_(bucket_ids), ordered=ordered).label(
-            "hashes"
-        ),
+        *(
+            _distinct_hashes(ReducerBucket.id == any_(grouped.c.bucket_ids)).label(
+                "hashes"
+            )
+            if col.name == "bucket_ids"
+            else col
+            for col in grouped.c
+        )
     )
+
+
+def _summary_rollup_columns(mode: _AggregationMode) -> tuple[Any, ...]:
+    """Summary aggregate columns (`sum`, `min`, `max`, plus mode-specific
+    rollup column) for a grouped `ReducerBucket` query."""
+    match mode:
+        case _AggregationMode.numeric:
+            return (
+                func.coalesce(func.sum(ReducerBucket.sum), 0).label("sum"),
+                func.min(ReducerBucket.min).label("min"),
+                func.max(ReducerBucket.max).label("max"),
+                null().cast(ARRAY(Uuid)).label("hashes"),
+            )
+        case _AggregationMode.unique:
+            return (
+                literal(0).cast(Numeric).label("sum"),
+                null().cast(Numeric).label("min"),
+                null().cast(Numeric).label("max"),
+                func.array_agg(ReducerBucket.id).label("bucket_ids"),
+            )
+        case _:
+            assert_never(mode)
+
+
+def _apply_summary_rollup(
+    statement: Select[Any], mode: _AggregationMode
+) -> Select[Any]:
+    match mode:
+        case _AggregationMode.numeric:
+            return statement
+        case _AggregationMode.unique:
+            return _with_distinct_hashes(statement)
+        case _:
+            assert_never(mode)
+
+
+def _bucket_summary_select(
+    mode: _AggregationMode,
+    clauses: Sequence[ColumnElement[bool]],
+    *extra_columns: Any,
+) -> Select[Any]:
+    """Ungrouped summary query over `ReducerBucket` matching `clauses`."""
+    count_col = func.coalesce(func.sum(ReducerBucket.count), 0).label("count")
+    match mode:
+        case _AggregationMode.numeric:
+            return select(
+                *extra_columns,
+                count_col,
+                func.coalesce(func.sum(ReducerBucket.sum), 0).label("sum"),
+                func.min(ReducerBucket.min).label("min"),
+                func.max(ReducerBucket.max).label("max"),
+                null().cast(ARRAY(Uuid)).label("hashes"),
+            ).where(*clauses)
+        case _AggregationMode.unique:
+            return select(
+                *extra_columns,
+                count_col,
+                literal(0).cast(Numeric).label("sum"),
+                null().cast(Numeric).label("min"),
+                null().cast(Numeric).label("max"),
+                _distinct_hashes(*clauses).label("hashes"),
+            ).where(*clauses)
+        case _:
+            assert_never(mode)
 
 
 class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
@@ -268,42 +375,77 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         bucket_end: datetime,
         customer_id: UUID | None,
         external_customer_id: str | None,
-    ) -> Row[Any, Any, Any, Any, Any]:
-        """count, sum, min, max and unique hashes of the customer identity's events
-        for the reducer in the range, ingested after its latest sealed bucket:
-        system events for a credit reducer, user events otherwise."""
+    ) -> UsageSummary:
+        """Usage summary of the customer identity's events for the reducer in the
+        range, ingested after its latest sealed bucket: system events for a
+        credit reducer, user events otherwise."""
         # Events still waiting in `staged_events` count too: the mover takes each one
         # out of `staged_events` and into `events` in a single transaction, so this
         # one statement sees every event exactly once.
-        if isinstance(reducer.aggregation, UniqueAggregation):
-            sealed_at = self._latest_sealed_at_subquery(
-                reducer, bucket_start, customer_id, external_customer_id
-            )
-            matched = union_all(
-                *(
-                    select(reducer.aggregation.get_sql_hash(model).label("hash")).where(
-                        *_event_clauses(model, reducer, bucket_start, bucket_end),
-                        _is_customer(model, customer_id, external_customer_id),
-                        or_(sealed_at.is_(None), model.ingested_at > sealed_at),
-                    )
-                    for model in (Event, StagedEvent)
+        match reducer.aggregation:
+            case UniqueAggregation() as aggregation:
+                return await self._aggregate_events_unique(
+                    reducer,
+                    aggregation,
+                    bucket_start,
+                    bucket_end,
+                    customer_id,
+                    external_customer_id,
                 )
-            ).subquery("unique_events")
-            statement = select(
-                func.count().label("count"),
-                literal(0).cast(Numeric).label("sum"),
-                null().cast(Numeric).label("min"),
-                null().cast(Numeric).label("max"),
-                func.coalesce(
-                    func.array_agg(
-                        aggregate_order_by(distinct(matched.c.hash), matched.c.hash)
-                    ),
-                    literal_column("'{}'::uuid[]"),
-                ).label("hashes"),
-            ).select_from(matched)
-            result = await self.session.execute(statement)
-            return result.one()
+            case CountAggregation() | PropertyAggregation():
+                return await self._aggregate_events_numeric(
+                    reducer,
+                    bucket_start,
+                    bucket_end,
+                    customer_id,
+                    external_customer_id,
+                )
+            case _:
+                assert_never(reducer.aggregation)
 
+    async def _aggregate_events_unique(
+        self,
+        reducer: Reducer,
+        aggregation: UniqueAggregation,
+        bucket_start: datetime,
+        bucket_end: datetime,
+        customer_id: UUID | None,
+        external_customer_id: str | None,
+    ) -> UsageSummary:
+        sealed_at = self._latest_sealed_at_subquery(
+            reducer, bucket_start, customer_id, external_customer_id
+        )
+        matched = union_all(
+            *(
+                select(aggregation.get_sql_hash(model).label("hash")).where(
+                    *_event_clauses(model, reducer, bucket_start, bucket_end),
+                    _is_customer(model, customer_id, external_customer_id),
+                    or_(sealed_at.is_(None), model.ingested_at > sealed_at),
+                )
+                for model in (Event, StagedEvent)
+            )
+        ).subquery("unique_events")
+        statement = select(
+            func.count().label("count"),
+            func.array_agg(distinct(matched.c.hash)).label("hashes"),
+        ).select_from(matched)
+        row = (await self.session.execute(statement)).mappings().one()
+        return UsageSummary(
+            count=int(row["count"]),
+            total=Decimal(0),
+            minimum=None,
+            maximum=None,
+            unique_hashes=frozenset(row["hashes"] or ()),
+        )
+
+    async def _aggregate_events_numeric(
+        self,
+        reducer: Reducer,
+        bucket_start: datetime,
+        bucket_end: datetime,
+        customer_id: UUID | None,
+        external_customer_id: str | None,
+    ) -> UsageSummary:
         events = self._aggregate_statement(
             Event, reducer, bucket_start, bucket_end, customer_id, external_customer_id
         ).subquery("events_statistics")
@@ -320,17 +462,21 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             (events.c.sum + staged_events.c.sum).label("sum"),
             func.least(events.c.min, staged_events.c.min).label("min"),
             func.greatest(events.c.max, staged_events.c.max).label("max"),
-            null().cast(ARRAY(Uuid)).label("hashes"),
         ).select_from(events.join(staged_events, true()))
-        result = await self.session.execute(statement)
-        return result.one()
+        row = (await self.session.execute(statement)).mappings().one()
+        return UsageSummary(
+            count=int(row["count"]),
+            total=Decimal(row["sum"]),
+            minimum=row["min"],
+            maximum=row["max"],
+        )
 
     async def aggregate_events_batch(
         self,
         requests: Sequence[tuple[Reducer, datetime, datetime, UUID | None, str | None]],
     ) -> list[tuple[int, UsageSummary]]:
-        """count, sum, min, max and unique hashes of each request's stored and
-        staged events in one statement, tagged with the request index."""
+        """Usage summary of each request's stored and staged events in one
+        statement, tagged with the request index."""
         if not requests:
             return []
         statement = union_all(
@@ -354,19 +500,8 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             )
         )
         return [
-            (
-                index,
-                UsageSummary(
-                    count=count,
-                    total=Decimal(total),
-                    minimum=None if minimum is None else Decimal(minimum),
-                    maximum=None if maximum is None else Decimal(maximum),
-                    unique_hashes=frozenset(hashes or ()),
-                ),
-            )
-            for count, total, minimum, maximum, hashes, index in (
-                await self.session.execute(statement)
-            )
+            (row["index"], _summary_from_mapping(row))
+            for row in (await self.session.execute(statement)).mappings()
         ]
 
     async def get_identities_with_events(
@@ -499,16 +634,7 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             ReducerBucket.count > 0,
             _is_any_customer(identities),
         )
-        is_unique = isinstance(reducer.aggregation, UniqueAggregation)
-        if is_unique:
-            sum_col: Any = literal(0).cast(Numeric).label("sum")
-            min_col: Any = null().cast(Numeric).label("min")
-            max_col: Any = null().cast(Numeric).label("max")
-        else:
-            sum_col = func.sum(ReducerBucket.sum)
-            min_col = func.min(ReducerBucket.min)
-            max_col = func.max(ReducerBucket.max)
-
+        mode = _aggregation_mode(reducer.aggregation)
         keys = (
             window,
             root.order_id.label("root_order_id"),
@@ -519,57 +645,35 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         statement = (
             select(
                 *keys,
-                func.sum(ReducerBucket.count),
-                sum_col,
-                min_col,
-                max_col,
-                func.min(ReducerBucket.bucket_start),
-                func.max(ReducerBucket.bucket_end),
-                func.bool_or(ReducerBucket.sealed_at.is_(None)),
-                func.bool_or(ReducerBucket.billed_at.is_(None)),
-                func.array_agg(ReducerBucket.id).label("bucket_ids")
-                if is_unique
-                else null().cast(ARRAY(Uuid)),
+                func.sum(ReducerBucket.count).label("count"),
+                *_summary_rollup_columns(mode),
+                func.min(ReducerBucket.bucket_start).label("bucket_start"),
+                func.max(ReducerBucket.bucket_end).label("bucket_end"),
+                func.bool_or(ReducerBucket.sealed_at.is_(None)).label("has_open"),
+                func.bool_or(ReducerBucket.billed_at.is_(None)).label("has_unbilled"),
             )
             .select_from(ReducerBucket)
             .outerjoin(root, root_join)
             .where(*where_clauses)
             .group_by(*keys)
         )
-        if is_unique:
-            statement = _with_distinct_hashes(statement)
-        result = await self.session.execute(statement)
+        statement = _apply_summary_rollup(statement, mode)
         return {
-            (index, root_order_id, root_open, generation, order_id): BucketTotals(
-                UsageSummary(
-                    int(count),
-                    total,
-                    minimum,
-                    maximum,
-                    unique_hashes=frozenset(hashes or ()),
-                ),
-                start,
-                end,
-                has_open,
-                has_unbilled,
+            (
+                row["window"],
+                row["root_order_id"],
+                row["root_open"],
+                row["generation"],
+                row["order_id"],
+            ): BucketTotals(
+                _summary_from_mapping(row),
+                row["bucket_start"],
+                row["bucket_end"],
+                row["has_open"],
+                row["has_unbilled"],
             )
-            for (
-                index,
-                root_order_id,
-                root_open,
-                generation,
-                order_id,
-                count,
-                total,
-                minimum,
-                maximum,
-                start,
-                end,
-                has_open,
-                has_unbilled,
-                hashes,
-            ) in result.tuples().all()
-            if index is not None
+            for row in (await self.session.execute(statement)).mappings()
+            if row["window"] is not None
         }
 
     async def get_totals_by_order(
@@ -642,34 +746,39 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         before: Mapping[ReducerIdentity, datetime | None],
         *,
         since: Mapping[ReducerIdentity, datetime] | None = None,
-        unique_reducer_ids: Iterable[UUID] = (),
-    ) -> dict[ReducerIdentity, UnsealedTotals]:
-        """count, sum, min, max and (for unique reducers) sorted distinct hashes of
-        each identity's unsealed buckets on its reducer, starting before the
-        identity's datetime in `before` if given, and from its datetime in `since`
-        if it has one."""
+        aggregations: Mapping[UUID, Aggregation] | None = None,
+    ) -> dict[ReducerIdentity, UsageSummary]:
+        """Usage summary of each identity's unsealed buckets on its reducer,
+        starting before the identity's datetime in `before` if given, and from
+        its datetime in `since` if it has one."""
         if not before:
             return {}
         since = since or {}
-        unique_ids = set(unique_reducer_ids)
+        aggregations = aggregations or {}
         # Pairs that share an identity, bounds and aggregation kind share one
         # condition: a cold customer's reducers mostly do, so conditions don't grow.
         reducers_by_bound: dict[
-            tuple[CustomerIdentity, datetime | None, datetime | None, bool], set[UUID]
+            tuple[CustomerIdentity, datetime | None, datetime | None, _AggregationMode],
+            set[UUID],
         ] = {}
         for (reducer_id, identity), end in before.items():
             start = since.get((reducer_id, identity))
-            reducers_by_bound.setdefault(
-                (identity, start, end, reducer_id in unique_ids), set()
-            ).add(reducer_id)
+            mode = (
+                _aggregation_mode(aggregations[reducer_id])
+                if reducer_id in aggregations
+                else _AggregationMode.numeric
+            )
+            reducers_by_bound.setdefault((identity, start, end, mode), set()).add(
+                reducer_id
+            )
         # Identities that share their reducers and bounds share one condition too.
         identities_by_bound: dict[
-            tuple[datetime | None, datetime | None, bool, frozenset[UUID]],
+            tuple[datetime | None, datetime | None, _AggregationMode, frozenset[UUID]],
             list[CustomerIdentity],
         ] = {}
-        for (identity, start, end, is_unique), reducer_ids in reducers_by_bound.items():
+        for (identity, start, end, mode), reducer_ids in reducers_by_bound.items():
             identities_by_bound.setdefault(
-                (start, end, is_unique, frozenset(reducer_ids)), []
+                (start, end, mode, frozenset(reducer_ids)), []
             ).append(identity)
         # One statement per group, which carries its index: a group may also match a
         # bucket pairing two of its identities, counted only by the group that asked
@@ -683,7 +792,7 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         }
         statements = []
         for index, (
-            (start, end, is_unique, group_reducer_ids),
+            (start, end, mode, group_reducer_ids),
             identities,
         ) in enumerate(groups):
             clauses = (
@@ -694,85 +803,48 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                 ReducerBucket.bucket_start >= start if start is not None else true(),
                 ReducerBucket.bucket_start < end if end is not None else true(),
             )
-            if is_unique:
-                statement = select(
+            statement = (
+                select(
                     literal(index).label("group_index"),
                     ReducerBucket.reducer_id,
                     ReducerBucket.customer_id,
                     ReducerBucket.external_customer_id,
                     func.coalesce(func.sum(ReducerBucket.count), 0).label("count"),
-                    literal(0).cast(Numeric).label("sum"),
-                    null().cast(Numeric).label("min"),
-                    null().cast(Numeric).label("max"),
-                    func.array_agg(ReducerBucket.id).label("bucket_ids"),
+                    *_summary_rollup_columns(mode),
                 )
-            else:
-                statement = select(
-                    literal(index).label("group_index"),
+                .where(*clauses)
+                .group_by(
                     ReducerBucket.reducer_id,
                     ReducerBucket.customer_id,
                     ReducerBucket.external_customer_id,
-                    func.coalesce(func.sum(ReducerBucket.count), 0).label("count"),
-                    func.coalesce(func.sum(ReducerBucket.sum), 0).label("sum"),
-                    func.min(ReducerBucket.min).label("min"),
-                    func.max(ReducerBucket.max).label("max"),
-                    null().cast(ARRAY(Uuid)).label("hashes"),
                 )
-            statement = statement.where(*clauses).group_by(
-                ReducerBucket.reducer_id,
-                ReducerBucket.customer_id,
-                ReducerBucket.external_customer_id,
             )
-            statements.append(
-                _with_distinct_hashes(statement, ordered=True)
-                if is_unique
-                else statement
-            )
+            statements.append(_apply_summary_rollup(statement, mode))
         result = await self.session.execute(
             statements[0] if len(statements) == 1 else union_all(*statements)
         )
-        totals: dict[ReducerIdentity, UnsealedTotals] = {
-            key: (
-                count,
-                total,
-                minimum,
-                maximum,
-                list(hashes) if hashes is not None else None,
+        totals: dict[ReducerIdentity, UsageSummary] = {
+            key: _summary_from_mapping(row)
+            for row in result.mappings()
+            for key in (
+                (row["reducer_id"], (row["customer_id"], row["external_customer_id"])),
             )
-            for (
-                index,
-                reducer_id,
-                customer_id,
-                external_customer_id,
-                count,
-                total,
-                minimum,
-                maximum,
-                hashes,
-            ) in result
-            for key in ((reducer_id, (customer_id, external_customer_id)),)
-            if group_of.get(key) == index
+            if group_of.get(key) == row["group_index"]
         }
-        return {
-            identity: totals.get(
-                identity,
-                (0, 0, None, None, [] if identity[0] in unique_ids else None),
-            )
-            for identity in before
-        }
+        empty = UsageSummary(0, Decimal(0), None, None)
+        return {identity: totals.get(identity, empty) for identity in before}
 
     async def get_customer_meter_totals(
         self,
         customer_meters: Sequence[tuple[Customer, UUID]],
         *,
         usage_closed_before: datetime,
-    ) -> list[list[tuple[Any, ...]]]:
+    ) -> list[list[CustomerMeterTotal]]:
         """For each customer and meter id: the id, kind and aggregation of each of
         the meter's reducers, the customer's latest meter reset, the identity of the
-        buckets, whether one of them starts at the reset, and their count, sum, min
-        and max of every generation starting from it: one row per identity of the
-        customer's usage buckets before `usage_closed_before`, and one of its credit
-        buckets."""
+        buckets, whether one of them starts at the reset, and their summary across
+        every generation starting from it: one row per identity of the customer's
+        usage buckets before `usage_closed_before`, and one of its credit buckets."""
         latest_resets = await EventRepository.from_session(
             self.session
         ).get_latest_meter_reset_timestamps_by_customer_meter(customer_meters)
@@ -837,9 +909,9 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                     by_customer_id,
                     by_external_id,
                     ReducerBucket.bucket_start < usage_closed_before,
-                    unique=unique,
+                    mode=mode,
                 )
-                for unique in (False, True)
+                for mode in _AggregationMode
                 for by_customer_id, by_external_id in (
                     (True, False),
                     (False, True),
@@ -850,9 +922,20 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                 targets, ReducerKind.credit, True, False
             ),
         )
-        rows: list[list[tuple[Any, ...]]] = [[] for _ in customer_meters]
-        for index, *row in await self.session.execute(statement):
-            rows[index].append(tuple(row))
+        rows: list[list[CustomerMeterTotal]] = [[] for _ in customer_meters]
+        for row in (await self.session.execute(statement)).mappings():
+            rows[row["index"]].append(
+                CustomerMeterTotal(
+                    reducer_id=row["reducer_id"],
+                    kind=row["kind"],
+                    aggregation=row["aggregation"],
+                    since=row["since"],
+                    customer_id=row["customer_id"],
+                    external_customer_id=row["external_customer_id"],
+                    split_at_reset=row["split_at_reset"],
+                    summary=_summary_from_mapping(row),
+                )
+            )
         return rows
 
     def _get_meter_reducer_totals_statement(
@@ -862,7 +945,7 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         by_customer_id: bool,
         by_external_id: bool,
         *clauses: ColumnElement[bool],
-        unique: bool = False,
+        mode: _AggregationMode = _AggregationMode.numeric,
     ) -> Select[*tuple[Any, ...]]:
         bucket_clauses = (
             ReducerBucket.organization_id == targets.c.reducer_organization_id,
@@ -880,37 +963,11 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             *clauses,
         )
         # Lateral, the target's values bound the bucket index scan, `since` included.
-        if unique:
-            totals = (
-                select(
-                    func.coalesce(
-                        func.bool_or(ReducerBucket.bucket_start == targets.c.since),
-                        False,
-                    ).label("split_at_reset"),
-                    func.coalesce(func.sum(ReducerBucket.count), 0).label("count"),
-                    literal(0).cast(Numeric).label("sum"),
-                    null().cast(Numeric).label("min"),
-                    null().cast(Numeric).label("max"),
-                    _distinct_hashes(*bucket_clauses).label("hashes"),
-                )
-                .where(*bucket_clauses)
-                .lateral()
-            )
-        else:
-            totals = (
-                select(
-                    func.coalesce(
-                        func.bool_or(ReducerBucket.bucket_start == targets.c.since),
-                        False,
-                    ).label("split_at_reset"),
-                    func.coalesce(func.sum(ReducerBucket.count), 0).label("count"),
-                    func.coalesce(func.sum(ReducerBucket.sum), 0).label("sum"),
-                    func.min(ReducerBucket.min).label("min"),
-                    func.max(ReducerBucket.max).label("max"),
-                )
-                .where(*bucket_clauses)
-                .lateral()
-            )
+        split_at_reset = func.coalesce(
+            func.bool_or(ReducerBucket.bucket_start == targets.c.since),
+            False,
+        ).label("split_at_reset")
+        totals = _bucket_summary_select(mode, bucket_clauses, split_at_reset).lateral()
         return (
             select(
                 targets.c.index,
@@ -918,29 +975,25 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                 targets.c.kind,
                 targets.c.aggregation,
                 targets.c.since,
-                targets.c.customer_id if by_customer_id else null().cast(Uuid),
+                targets.c.customer_id
+                if by_customer_id
+                else null().cast(Uuid).label("customer_id"),
                 targets.c.external_customer_id
                 if by_external_id
-                else null().cast(String),
+                else null().cast(String).label("external_customer_id"),
                 totals.c.split_at_reset,
                 totals.c.count,
                 totals.c.sum,
                 totals.c.min,
                 totals.c.max,
-                totals.c.hashes if unique else null().cast(ARRAY(Uuid)).label("hashes"),
+                totals.c.hashes,
             )
             .select_from(targets.join(totals, true()))
             .where(
                 targets.c.kind == kind,
                 true()
                 if kind == ReducerKind.credit
-                else (
-                    targets.c.aggregation["func"].astext
-                    == AggregationFunction.unique.value
-                    if unique
-                    else targets.c.aggregation["func"].astext
-                    != AggregationFunction.unique.value
-                ),
+                else _mode_func_filter(targets, mode),
                 targets.c.external_customer_id.is_not(None)
                 if by_external_id
                 else true(),
@@ -1177,6 +1230,38 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             .order_by(ReducerBucket.bucket_start)
         )
 
+    def _unsynced_events_select(
+        self,
+        model: type[Event | StagedEvent],
+        reducer: Reducer,
+        open_ids: Select[UUID],
+        customer_id: UUID | None,
+        external_customer_id: str | None,
+        *columns: Any,
+    ) -> Select[*tuple[Any, ...]]:
+        return (
+            select(*columns)
+            .select_from(ReducerBucket)
+            .join(
+                model,
+                and_(
+                    *_event_clauses(
+                        model,
+                        reducer,
+                        ReducerBucket.bucket_start,
+                        ReducerBucket.bucket_end,
+                    ),
+                    _is_customer(model, customer_id, external_customer_id),
+                ),
+            )
+            .where(
+                ReducerBucket.id.in_(open_ids),
+                ReducerBucket.synced_at.is_(None),
+                ReducerBucket.generation == 1,
+                _is_customer(ReducerBucket, customer_id, external_customer_id),
+            )
+        )
+
     async def aggregate_unsynced_for_seal(
         self,
         reducer: Reducer,
@@ -1185,103 +1270,96 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         until: datetime,
         since: datetime | None = None,
     ) -> list[tuple[UUID, UsageSummary]]:
-        """count, sum, min and max of the stored and staged events of the buckets
+        """Usage summary of the stored and staged events of the buckets
         `get_unsynced_for_seal` returns, by bucket id. A bucket without events has
-        no row; one with both stored and staged events has two."""
+        no row; one with both stored and staged events may have two."""
         open_ids = self._get_open_ids_for_update_statement(
             reducer, identities, until=until, since=since
         )
-        if isinstance(reducer.aggregation, UniqueAggregation):
-            unique_statement = union_all(
-                *(
-                    select(
-                        ReducerBucket.id,
-                        func.count().label("count"),
-                        func.coalesce(
-                            func.array_agg(
-                                distinct(reducer.aggregation.get_sql_hash(model))
-                            ),
-                            literal_column("'{}'::uuid[]"),
-                        ).label("hashes"),
-                    )
-                    .join(
-                        model,
-                        and_(
-                            *_event_clauses(
-                                model,
-                                reducer,
-                                ReducerBucket.bucket_start,
-                                ReducerBucket.bucket_end,
-                            ),
-                            _is_customer(model, customer_id, external_customer_id),
-                        ),
-                    )
-                    .where(
-                        ReducerBucket.id.in_(open_ids),
-                        ReducerBucket.synced_at.is_(None),
-                        ReducerBucket.generation == 1,
-                        _is_customer(ReducerBucket, customer_id, external_customer_id),
-                    )
-                    .group_by(ReducerBucket.id)
-                    for customer_id, external_customer_id in identities
-                    for model in (Event, StagedEvent)
+        match reducer.aggregation:
+            case UniqueAggregation() as aggregation:
+                return await self._aggregate_unsynced_unique(
+                    reducer, aggregation, identities, open_ids
                 )
-            )
-            return [
-                (
-                    bucket_id,
-                    UsageSummary(
-                        count=count,
-                        total=Decimal(0),
-                        minimum=None,
-                        maximum=None,
-                        unique_hashes=frozenset(hashes),
-                    ),
+            case CountAggregation() | PropertyAggregation():
+                return await self._aggregate_unsynced_numeric(
+                    reducer, identities, open_ids
                 )
-                for bucket_id, count, hashes in await self.session.execute(
-                    unique_statement
-                )
-            ]
+            case _:
+                assert_never(reducer.aggregation)
 
+    async def _aggregate_unsynced_unique(
+        self,
+        reducer: Reducer,
+        aggregation: UniqueAggregation,
+        identities: Sequence[tuple[UUID | None, str | None]],
+        open_ids: Select[UUID],
+    ) -> list[tuple[UUID, UsageSummary]]:
         statement = union_all(
             *(
-                select(ReducerBucket.id, *_statistics(model, reducer))
-                .join(
+                self._unsynced_events_select(
                     model,
-                    and_(
-                        *_event_clauses(
-                            model,
-                            reducer,
-                            ReducerBucket.bucket_start,
-                            ReducerBucket.bucket_end,
-                        ),
-                        _is_customer(model, customer_id, external_customer_id),
-                    ),
-                )
-                .where(
-                    ReducerBucket.id.in_(open_ids),
-                    ReducerBucket.synced_at.is_(None),
-                    ReducerBucket.generation == 1,
-                    _is_customer(ReducerBucket, customer_id, external_customer_id),
-                )
-                .group_by(ReducerBucket.id)
+                    reducer,
+                    open_ids,
+                    customer_id,
+                    external_customer_id,
+                    ReducerBucket.id.label("bucket_id"),
+                    func.count().label("count"),
+                    func.coalesce(
+                        func.array_agg(distinct(aggregation.get_sql_hash(model))),
+                        literal_column("'{}'::uuid[]"),
+                    ).label("hashes"),
+                ).group_by(ReducerBucket.id)
                 for customer_id, external_customer_id in identities
                 for model in (Event, StagedEvent)
             )
         )
         return [
             (
-                bucket_id,
+                row["bucket_id"],
                 UsageSummary(
-                    count=count,
-                    total=Decimal(total),
-                    minimum=None if minimum is None else Decimal(minimum),
-                    maximum=None if maximum is None else Decimal(maximum),
+                    count=int(row["count"]),
+                    total=Decimal(0),
+                    minimum=None,
+                    maximum=None,
+                    unique_hashes=frozenset(row["hashes"]),
                 ),
             )
-            for bucket_id, count, total, minimum, maximum in await self.session.execute(
-                statement
+            for row in (await self.session.execute(statement)).mappings()
+        ]
+
+    async def _aggregate_unsynced_numeric(
+        self,
+        reducer: Reducer,
+        identities: Sequence[tuple[UUID | None, str | None]],
+        open_ids: Select[UUID],
+    ) -> list[tuple[UUID, UsageSummary]]:
+        statement = union_all(
+            *(
+                self._unsynced_events_select(
+                    model,
+                    reducer,
+                    open_ids,
+                    customer_id,
+                    external_customer_id,
+                    ReducerBucket.id.label("bucket_id"),
+                    *_statistics(model, reducer),
+                ).group_by(ReducerBucket.id)
+                for customer_id, external_customer_id in identities
+                for model in (Event, StagedEvent)
             )
+        )
+        return [
+            (
+                row["bucket_id"],
+                UsageSummary(
+                    count=int(row["count"]),
+                    total=Decimal(row["sum"]),
+                    minimum=row["min"],
+                    maximum=row["max"],
+                ),
+            )
+            for row in (await self.session.execute(statement)).mappings()
         ]
 
     async def get_unbilled_totals(
@@ -1291,28 +1369,19 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         *,
         since: datetime | None,
         until: datetime,
-    ) -> BilledTotals:
-        """ids, count, sum, min, max and (for a unique reducer) distinct hashes of
-        the identities' sealed, unbilled buckets within [since, until)."""
+    ) -> tuple[list[UUID], UsageSummary]:
+        """Bucket ids and usage summary of the identities' sealed, unbilled
+        buckets within [since, until)."""
         clauses = self._get_unbilled_clauses(reducer, identities, since, until)
-        hashes = (
-            _distinct_hashes(*clauses)
-            if isinstance(reducer.aggregation, UniqueAggregation)
-            else null().cast(ARRAY(Uuid))
+        statement = _bucket_summary_select(
+            _aggregation_mode(reducer.aggregation),
+            clauses,
+            func.coalesce(
+                func.array_agg(ReducerBucket.id), literal_column("'{}'::uuid[]")
+            ).label("bucket_ids"),
         )
-        result = await self.session.execute(
-            select(
-                func.coalesce(
-                    func.array_agg(ReducerBucket.id), literal_column("'{}'::uuid[]")
-                ),
-                func.coalesce(func.sum(ReducerBucket.count), 0),
-                func.coalesce(func.sum(ReducerBucket.sum), 0),
-                func.min(ReducerBucket.min),
-                func.max(ReducerBucket.max),
-                hashes,
-            ).where(*clauses)
-        )
-        return result.tuples().one()
+        row = (await self.session.execute(statement)).mappings().one()
+        return list(row["bucket_ids"]), _summary_from_mapping(row)
 
     async def get_pending_totals(
         self,
@@ -1321,9 +1390,9 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         *,
         start: datetime,
         end: datetime,
-    ) -> tuple[Any, Any, Any, Any, list[UUID] | None]:
-        """count, sum, min, max and unique hashes of the identities' buckets not
-        billed yet, sealed or not, starting within [start, end)."""
+    ) -> UsageSummary:
+        """Usage summary of the identities' buckets not billed yet, sealed or
+        not, starting within [start, end)."""
         clauses = (
             ReducerBucket.organization_id == reducer.organization_id,
             ReducerBucket.reducer_id == reducer.id,
@@ -1332,26 +1401,11 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             ReducerBucket.bucket_start >= start,
             ReducerBucket.bucket_start < end,
         )
-        if isinstance(reducer.aggregation, UniqueAggregation):
-            sum_col: Any = literal(0).cast(Numeric).label("sum")
-            min_col: Any = null().cast(Numeric).label("min")
-            max_col: Any = null().cast(Numeric).label("max")
-            hashes_col: Any = _distinct_hashes(*clauses)
-        else:
-            sum_col = func.coalesce(func.sum(ReducerBucket.sum), 0)
-            min_col = func.min(ReducerBucket.min)
-            max_col = func.max(ReducerBucket.max)
-            hashes_col = null().cast(ARRAY(Uuid))
-
-        statement = select(
-            func.coalesce(func.sum(ReducerBucket.count), 0),
-            sum_col,
-            min_col,
-            max_col,
-            hashes_col,
-        ).where(*clauses)
-        result = await self.session.execute(statement)
-        return result.tuples().one()
+        statement = _bucket_summary_select(
+            _aggregation_mode(reducer.aggregation), clauses
+        )
+        row = (await self.session.execute(statement)).mappings().one()
+        return _summary_from_mapping(row)
 
     async def mark_ids_as_billed(
         self, bucket_ids: Sequence[UUID], order_id: UUID, *, billed_at: datetime

@@ -8,6 +8,7 @@ import { schemas } from '@polar-sh/client'
 import { Grid, Status, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
+import { formatState } from '@polar-sh/ui/lib/states'
 import { PropsWithChildren, ReactNode } from 'react'
 
 interface CustomerDetailsSectionProps {
@@ -47,15 +48,25 @@ const Row = ({ label, value }: { label: string; value: ReactNode }) => (
   </Box>
 )
 
-const formatAddress = (address: schemas['Customer']['billing_address']) => {
-  const lines = [
+const getAddressLines = (address: schemas['Customer']['billing_address']) =>
+  [
     address?.line1,
     address?.line2,
     [address?.postal_code, address?.city].filter(Boolean).join(' '),
-    address?.state,
+    address?.state && formatState(address.country, address.state),
   ].filter((line): line is string => !!line)
-  return lines.length > 0 ? lines.join(', ') : null
-}
+
+const AddressValue = ({ lines }: { lines: string[] }) => (
+  <ClickToCopy value={lines.join('\n')}>
+    <Box as="span" display="flex" flexDirection="column" maxWidth="100%">
+      {lines.map((line) => (
+        <Text key={line} as="div" truncate>
+          {line}
+        </Text>
+      ))}
+    </Box>
+  </ClickToCopy>
+)
 
 // Titled sections of hairline label/value rows, side by side from md, with long values
 // truncated (copying still takes the full value).
@@ -63,7 +74,7 @@ export const CustomerDetailsSection = ({
   organization,
   customer,
 }: CustomerDetailsSectionProps) => {
-  const address = formatAddress(customer.billing_address)
+  const addressLines = getAddressLines(customer.billing_address)
   const { data: billingWallets } = useWallets(organization.id, {
     customer_id: customer.id,
     type: 'billing',
@@ -123,7 +134,14 @@ export const CustomerDetailsSection = ({
             ) : null
           }
         />
-        {address && <Row label="Address" value={copyable(address)} />}
+        <Row
+          label="Address"
+          value={
+            addressLines.length > 0 ? (
+              <AddressValue lines={addressLines} />
+            ) : null
+          }
+        />
         <Row
           label="Country"
           value={

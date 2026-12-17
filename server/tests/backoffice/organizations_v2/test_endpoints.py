@@ -34,6 +34,7 @@ from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     create_account,
     create_organization,
+    create_organization_review,
     create_payout_account,
 )
 
@@ -1118,6 +1119,39 @@ class TestListPlatform:
         assert cleared.status_code == 200
         assert organization.display_name in cleared.text
         assert organization_second.display_name in cleared.text
+
+    @pytest.mark.parametrize("sort", ["priority", "risk"])
+    async def test_unscored_keeps_platform_filter(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        platform: Platform,
+        organization: Organization,
+        organization_second: Organization,
+        user: User,
+        sort: str,
+    ) -> None:
+        scored = await create_organization(
+            save_fixture, await create_account(save_fixture, user), platform=platform
+        )
+        await create_organization_review(save_fixture, scored)
+        session.expire(organization, ["payout_account"])
+
+        response = await backoffice_client.get(
+            "/organizations/",
+            params={
+                "platform_id": str(platform.id),
+                "risk_level": "unscored",
+                "sort": sort,
+            },
+            headers={"HX-Target": "org-list"},
+        )
+
+        assert response.status_code == 200
+        assert organization.display_name in response.text
+        assert organization_second.display_name not in response.text
+        assert scored.display_name not in response.text
 
 
 @pytest.mark.anyio

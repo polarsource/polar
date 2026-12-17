@@ -795,7 +795,7 @@ async def list_organizations(
 
     # Risk level filter
     if risk_level:
-        stmt = stmt.join(Organization.review)
+        stmt = stmt.join(Organization.review, isouter=risk_level == "unscored")
         if risk_level == "high":
             stmt = stmt.where(OrganizationReview.risk_score >= 75)
         elif risk_level == "medium":
@@ -805,15 +805,7 @@ async def list_organizations(
         elif risk_level == "low":
             stmt = stmt.where(OrganizationReview.risk_score < 50)
         elif risk_level == "unscored":
-            stmt = (
-                select(Organization)
-                .options(
-                    joinedload(Organization.account),
-                    joinedload(Organization.review),
-                )
-                .outerjoin(Organization.review)
-                .where(OrganizationReview.id.is_(None))
-            )
+            stmt = stmt.where(OrganizationReview.id.is_(None))
 
     # Days in status filter
     if max_days_in_status:

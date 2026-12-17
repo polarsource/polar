@@ -1,0 +1,31 @@
+clients/apps/halfpipe-ar/app/page.tsx
+  s_a54b65a05a8243::t_422ce155fb5a47 14-24,48-49,51,54
+clients/apps/halfpipe-ar/README.md
+  s_a54b65a05a8243::t_422ce155fb5a47 62-65
+clients/apps/halfpipe-ar/lib/polar.test.ts
+  s_a54b65a05a8243::t_422ce155fb5a47 55,107-115,152
+  s_a54b65a05a8243::t_30708cb8c4a707 7
+clients/apps/halfpipe-ar/app/actions.ts
+  s_a54b65a05a8243::t_422ce155fb5a47 44-46
+clients/apps/halfpipe-ar/lib/platform.ts
+  s_a54b65a05a8243::t_422ce155fb5a47 2,41-46,48-50,54,56-60,64,76,122,127,131,194-195
+  s_a54b65a05a8243::t_6964cfbc83d908 47
+clients/apps/halfpipe-ar/lib/store.ts
+  s_a54b65a05a8243::t_422ce155fb5a47 1,69-71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c49e0780ee2257dbdfdde8a97c1c772f3cfc3759",
+  "prompts": {},
+  "sessions": {
+    "s_a54b65a05a8243": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2837b-a810-7c41-b1e6-6a93499d3dac",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

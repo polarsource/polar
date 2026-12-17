@@ -1,0 +1,57 @@
+clients/apps/halfpipe-ar/app/actions.ts
+  s_a54b65a05a8243::t_1be3800b70f090 1-227
+clients/apps/halfpipe-ar/lib/billing.ts
+  s_a54b65a05a8243::t_1be3800b70f090 1-76
+clients/apps/halfpipe-ar/lib/polar.ts
+  s_a54b65a05a8243::t_74b0c2a7a14db4 2
+  s_a54b65a05a8243::t_1be3800b70f090 1,3-170
+clients/apps/halfpipe-ar/app/layout.tsx
+  s_a54b65a05a8243::t_1be3800b70f090 1-12
+clients/apps/halfpipe-ar/app/globals.css
+  s_a54b65a05a8243::t_1be3800b70f090 1-622
+clients/apps/halfpipe-ar/app/page.tsx
+  s_a54b65a05a8243::t_1be3800b70f090 1-9
+clients/apps/halfpipe-ar/app/counter.tsx
+  s_a54b65a05a8243::t_1be3800b70f090 1-41
+clients/apps/halfpipe-ar/next.config.ts
+  s_a54b65a05a8243::t_1be3800b70f090 1-8
+clients/apps/halfpipe-ar/lib/store.ts
+  s_a54b65a05a8243::t_1be3800b70f090 1-83
+clients/apps/halfpipe-ar/app/schedules/[id]/page.tsx
+  s_a54b65a05a8243::t_1be3800b70f090 1-313
+clients/apps/halfpipe-ar/app/submit-button.tsx
+  s_a54b65a05a8243::t_1be3800b70f090 1-26
+clients/apps/halfpipe-ar/app/usage-loop.tsx
+  s_a54b65a05a8243::t_1be3800b70f090 1-45
+clients/apps/halfpipe-ar/README.md
+  s_a54b65a05a8243::t_1be3800b70f090 1-40
+clients/apps/halfpipe-ar/.gitignore
+  s_a54b65a05a8243::t_1be3800b70f090 1-5
+clients/apps/halfpipe-ar/app/shell.tsx
+  s_a54b65a05a8243::t_1be3800b70f090 1-138
+clients/apps/halfpipe-ar/lib/meters.ts
+  s_a54b65a05a8243::t_1be3800b70f090 1-23
+clients/apps/halfpipe-ar/package.json
+  s_a54b65a05a8243::t_1be3800b70f090 1-10,12-23
+  s_a54b65a05a8243::t_74b0c2a7a14db4 11
+clients/apps/halfpipe-ar/tsconfig.json
+  s_a54b65a05a8243::t_1be3800b70f090 1-30
+clients/apps/halfpipe-ar/app/schedules/new/page.tsx
+  s_a54b65a05a8243::t_1be3800b70f090 1-92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "07df6d4d1736ac4f9a5292ec2f71c2ea961a6fe3",
+  "prompts": {},
+  "sessions": {
+    "s_a54b65a05a8243": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2837b-a810-7c41-b1e6-6a93499d3dac",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

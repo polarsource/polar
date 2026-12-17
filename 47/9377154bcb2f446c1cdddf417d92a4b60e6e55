@@ -1,0 +1,65 @@
+server/tests/customer_meter/test_service.py
+  h_6aa6f5c50f181e 22,976-1063
+server/tests/meter/test_aggregation.py
+  h_6aa6f5c50f181e 3,16,52-53,65,67,255-326,390,400-401,504-547,563-567,569-571
+  h_6aa6f5c50f181e 5,11,21-22,27,327-389,391-399,548-562,568
+clients/apps/web/src/components/Meter/MeterPreview.tsx
+  h_6aa6f5c50f181e 53
+server/polar/meter/aggregation.py
+  h_6aa6f5c50f181e 2,10,26,29,31,81,97-135,168,174,190,231-277
+server/polar/reducer/bucket_repository.py
+  h_6aa6f5c50f181e 40-42,44,57,90,108-109,122-125,131-132,139-145,232,234,238-240,242-248,250-252,255-262,318-349,352,360-361,369-378,392-393,414-415,425-426,428-446,494-502,514-569,720,736-738,1176-1177,1346-1379,1514,1521
+  h_6aa6f5c50f181e 43,45,725-735,739-754,1501-1504,1525,1528,1532,1541-1545,1549-1556,1558-1578,1584-1588
+server/tests/reducer/test_cache.py
+  h_6aa6f5c50f181e 9,14,26,39,75-98
+clients/apps/web/src/components/Meter/meterDefinition.ts
+  h_6aa6f5c50f181e 6,26,36,46,83-84
+server/polar/reducer/redis_store.py
+  h_6aa6f5c50f181e 2,5,53-76,144-156,216-217,264-282
+server/tests/reducer/test_redis_store.py
+  h_6aa6f5c50f181e 2,12,21,192-194,197-198,227-230,260,269-314
+server/tests/reducer/test_bucket_repository.py
+  h_6aa6f5c50f181e 8,10-13,164-248,377-422,476-544,689,705-713,718-719,749-765,774,779,793-800
+  h_6aa6f5c50f181e 9,326
+server/tests/reducer/test_service.py
+  h_6aa6f5c50f181e 22,3868,3875-3876,3885-3886,3894-3895,3902-3921,3924-3931,3941
+  h_6aa6f5c50f181e 686-827,1985-2236,3644-3738,3922-3923
+clients/packages/client/src/v1.ts
+  h_6aa6f5c50f181e 18837,18879,19752,28251-28260,30570,30667,30943,79188-79190
+  h_6aa6f5c50f181e 9379
+clients/apps/web/src/components/Meter/MeterFilterReadOnlyConfiguration.tsx
+  h_6aa6f5c50f181e 26,134
+server/polar/customer_meter/service.py
+  h_6aa6f5c50f181e 44,933-956
+server/polar/reducer/types.py
+  h_6aa6f5c50f181e 1,36-38,51-52,63-64
+server/polar/reducer/buckets.py
+  h_6aa6f5c50f181e 16,77-97,106-108,112,121-122,140-141,155-156,390,429-451,485,566-569
+server/polar/reducer/helpers.py
+  h_6aa6f5c50f181e 42-50
+server/polar/backoffice/subscriptions/endpoints.py
+  h_6aa6f5c50f181e 189
+server/polar/event/service.py
+  h_6aa6f5c50f181e 48,1037
+server/polar/integrations/tinybird/service.py
+  h_6aa6f5c50f181e 39-43,665
+server/polar/meter/schemas.py
+  h_6aa6f5c50f181e 2,18-24,224-236,257
+server/polar/meter/service.py
+  h_6aa6f5c50f181e 23,49,619-644,662-680,713-735,745-763,814-823,825-828
+server/polar/outpost/service.py
+  h_6aa6f5c50f181e 27,272-276,557-565
+server/tests/outpost/test_endpoints.py
+  h_6aa6f5c50f181e 25-30,976-1003
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "479377154bcb2f446c1cdddf417d92a4b60e6e55",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

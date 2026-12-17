@@ -3369,8 +3369,8 @@ class TestSyncCredits:
             ).get_unsealed_totals_by_identity(
                 organization.id, {(credit.id, (customer.id, None)): None}
             )
-            count, total, *_ = totals[(credit.id, (customer.id, None))]
-            assert (count, total) == (2, 10)
+            summary = totals[(credit.id, (customer.id, None))]
+            assert (summary.count, summary.total) == (2, Decimal(10))
 
 
 class TestFinalizeQuantity:

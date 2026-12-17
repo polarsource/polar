@@ -1,5 +1,6 @@
 import uuid
 from datetime import timedelta
+from decimal import Decimal
 
 import pytest
 from httpx2 import AsyncClient
@@ -8,7 +9,16 @@ from polar_currency import PresentmentCurrency
 from polar.enums import SubscriptionProrationBehavior, SubscriptionRecurringInterval
 from polar.kit.utils import utc_now
 from polar.kit.visibility import Visibility
-from polar.models import Customer, Member, Organization, Product, Subscription
+from polar.models import (
+    BillingInterval,
+    Customer,
+    Member,
+    Organization,
+    Product,
+    ReducerBucket,
+    Subscription,
+)
+from polar.models.billing_interval import UsagePolicy
 from polar.models.order import OrderStatus
 from polar.models.product_price import ProductPriceSeatUnit
 from polar.models.subscription import SubscriptionStatus
@@ -29,6 +39,8 @@ from tests.fixtures.random_objects import (
     create_order,
     create_payment_method,
     create_product,
+    create_product_price_metered_unit,
+    create_reducer,
     create_subscription_with_seats,
     set_product_benefits,
 )
@@ -123,8 +135,35 @@ class TestGetMeterChargePreview:
         subscription.meter_interval_count = 1
         subscription.current_meter_period_end = utc_now() + timedelta(days=10)
         meter = await create_meter(save_fixture, organization=organization)
+        await save_fixture(SubscriptionMeter(subscription=subscription, meter=meter))
+        price = await create_product_price_metered_unit(
+            save_fixture, product=product, meter=meter, unit_amount=Decimal(30)
+        )
+        usage_start = subscription.current_period_start - timedelta(hours=1)
         await save_fixture(
-            SubscriptionMeter(subscription=subscription, meter=meter, amount=500)
+            BillingInterval(
+                organization=organization,
+                subscription=subscription,
+                customer=customer,
+                meter=meter,
+                product_price=price,
+                period_start=usage_start,
+                usage_policy=UsagePolicy.charge,
+            )
+        )
+        reducer = await create_reducer(
+            save_fixture, organization=organization, meters=[meter]
+        )
+        await save_fixture(
+            ReducerBucket(
+                organization=organization,
+                reducer=reducer,
+                customer=customer,
+                bucket_start=usage_start,
+                bucket_end=usage_start + timedelta(minutes=5),
+                count=10,
+                sum=Decimal(10),
+            )
         )
 
         response = await client.get(
@@ -132,7 +171,9 @@ class TestGetMeterChargePreview:
         )
 
         assert response.status_code == 200
-        assert response.json()["total_amount"] == 500
+        json = response.json()
+        assert json["metered_amount"] == 300
+        assert json["total_amount"] == 300
 
 
 @pytest.mark.anyio

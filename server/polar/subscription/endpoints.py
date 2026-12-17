@@ -23,11 +23,12 @@ from polar.postgres import (
     get_db_read_session,
     get_db_session,
 )
+from polar.redis import Redis, get_redis
 from polar.routing import APIRouter
 from polar.subscription.schemas import SubscriptionListParams
 from polar.version import V2027_01
 
-from . import auth, legacy_schemas, sorting
+from . import auth, legacy_preview, legacy_schemas, sorting
 from .export import (
     SubscriptionExportParams,
     generate_csv,
@@ -186,6 +187,7 @@ async def get_charge_preview(
     id: SubscriptionID,
     auth_subject: auth.SubscriptionsRead,
     session: AsyncSession = Depends(get_db_session),
+    redis: Redis = Depends(get_redis),
 ) -> SubscriptionChargePreview:
     """
     Get a preview of the next charge for an active or trialing subscription.
@@ -221,7 +223,12 @@ async def get_charge_preview(
     ) and subscription.ended_at:
         raise ResourceNotFound()
 
-    return await subscription_service.calculate_charge_preview(session, subscription)
+    charge_preview = await legacy_preview.to_charge_preview(
+        session, await subscription_service.preview_orders(session, redis, subscription)
+    )
+    if charge_preview is None:
+        raise ResourceNotFound()
+    return charge_preview
 
 
 @router.get(
@@ -235,6 +242,7 @@ async def get_meter_charge_preview(
     id: SubscriptionID,
     auth_subject: auth.SubscriptionsRead,
     session: AsyncSession = Depends(get_db_session),
+    redis: Redis = Depends(get_redis),
 ) -> SubscriptionMeterChargePreview:
     """
     Get a preview of the usage charge settled at the end of the current meter cycle.
@@ -249,9 +257,12 @@ async def get_meter_charge_preview(
     ):
         raise ResourceNotFound()
 
-    return await subscription_service.calculate_meter_charge_preview(
-        session, subscription
+    meter_charge_preview = legacy_preview.to_meter_charge_preview(
+        await subscription_service.preview_orders(session, redis, subscription)
     )
+    if meter_charge_preview is None:
+        raise ResourceNotFound()
+    return meter_charge_preview
 
 
 @router.get(
@@ -286,6 +297,7 @@ async def get_cancel_preview(
     id: SubscriptionID,
     auth_subject: auth.SubscriptionsRead,
     session: AsyncSession = Depends(get_db_session),
+    redis: Redis = Depends(get_redis),
 ) -> SubscriptionCancelPreview:
     """Preview the effect of cancelling a subscription right now.
 
@@ -297,7 +309,15 @@ async def get_cancel_preview(
     if subscription is None:
         raise ResourceNotFound()
 
-    return await subscription_service.calculate_cancel_preview(session, subscription)
+    if not subscription.can_cancel(True):
+        return SubscriptionCancelPreview(
+            stops_collection=False, outstanding_amount=None
+        )
+    return legacy_preview.to_cancel_preview(
+        await subscription_service.preview_revoke_orders(
+            session, redis, subscription, bill_usage=False
+        )
+    )
 
 
 @router.post(
@@ -315,6 +335,7 @@ async def preview_change(
     change: SubscriptionChange,
     auth_subject: auth.SubscriptionsWrite,
     session: AsyncSession = Depends(get_db_session),
+    redis: Redis = Depends(get_redis),
 ) -> SubscriptionChangePreview:
     """
     Preview what a subscription change would cost, without applying it.
@@ -334,28 +355,31 @@ async def preview_change(
     )
 
     if isinstance(change, SubscriptionChangeSeats):
-        return await subscription_service.calculate_change_preview(
+        preview = await subscription_service.preview_change_orders(
             session,
+            redis,
             subscription,
             seats=change.seats,
             proration_behavior=change.proration_behavior,
         )
-
-    if isinstance(change, SubscriptionChangeUnits):
-        return await subscription_service.calculate_change_preview(
+    elif isinstance(change, SubscriptionChangeUnits):
+        preview = await subscription_service.preview_change_orders(
             session,
+            redis,
             subscription,
             units=change.units,
             proration_behavior=change.proration_behavior,
         )
-
-    return await subscription_service.calculate_change_preview(
-        session,
-        subscription,
-        product_id=change.product_id,
-        proration_behavior=change.proration_behavior,
-        discount=change.discount,
-    )
+    else:
+        preview = await subscription_service.preview_change_orders(
+            session,
+            redis,
+            subscription,
+            product_id=change.product_id,
+            proration_behavior=change.proration_behavior,
+            discount=change.discount,
+        )
+    return legacy_preview.to_change_preview(preview)
 
 
 @router.post(

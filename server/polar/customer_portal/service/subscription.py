@@ -24,7 +24,6 @@ from polar.models.subscription import CustomerCancellationReason
 from polar.payment_method.service import payment_method as payment_method_service
 from polar.redis import Redis
 from polar.subscription.schemas import (
-    SubscriptionChangePreview,
     SubscriptionPreviewChangeRevoke,
 )
 from polar.subscription.service import (
@@ -36,7 +35,6 @@ from polar.subscription.service import subscription as subscription_service
 
 from ..repository.order import CustomerOrderRepository
 from ..schemas.subscription import (
-    CustomerSubscriptionChange,
     CustomerSubscriptionChangeSeats,
     CustomerSubscriptionChangeUnits,
     CustomerSubscriptionPause,
@@ -295,41 +293,6 @@ class CustomerSubscriptionService(ResourceServiceReader[Subscription]):
 
         return await self.uncancel(session, subscription)
 
-    async def preview_change(
-        self,
-        session: AsyncSession,
-        subscription: Subscription,
-        *,
-        change: CustomerSubscriptionChange,
-    ) -> SubscriptionChangePreview:
-        organization = subscription.product.organization
-        if isinstance(change, CustomerSubscriptionChangeSeats):
-            if not organization.customer_portal_subscription_update_seats:
-                raise UpdateSubscriptionSeatsNotAllowed()
-            return await subscription_service.calculate_change_preview(
-                session,
-                subscription,
-                seats=change.seats,
-            )
-
-        if isinstance(change, CustomerSubscriptionChangeUnits):
-            if not organization.customer_portal_subscription_update_units:
-                raise UpdateSubscriptionUnitsNotAllowed()
-            return await subscription_service.calculate_change_preview(
-                session,
-                subscription,
-                units=change.units,
-            )
-
-        if not organization.customer_portal_subscription_update_plan:
-            raise UpdateSubscriptionPlanNotAllowed()
-        return await subscription_service.calculate_change_preview(
-            session,
-            subscription,
-            product_id=change.product_id,
-            allowed_visibilities=frozenset({Visibility.public}),
-        )
-
     async def preview_orders(
         self,
         session: AsyncSession,
@@ -463,10 +426,9 @@ class CustomerSubscriptionService(ResourceServiceReader[Subscription]):
         if not subscription.can_cancel(True):
             raise AlreadyCanceledSubscription(subscription)
 
-        preview = await subscription_service.calculate_cancel_preview(
+        if not await subscription_service.revoke_stops_collection(
             session, subscription
-        )
-        if not preview.stops_collection:
+        ):
             raise RevokeNotAllowed()
 
         async with SubscriptionUpdateContext(

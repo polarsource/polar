@@ -1097,7 +1097,9 @@ class LemonSqueezyAdapter:
             else (status == "on_trial" and attributes.get("trial_ends_at"))
             or attributes.get("renews_at")
         )
-        anchor_day = _anchor_day(current_period_end, attributes.get("billing_anchor"))
+        anchor_day = effective_anchor_day(
+            current_period_end, attributes.get("billing_anchor")
+        )
         discount_ids = [
             str(redemption["attributes"]["discount_id"]) for redemption in redemptions
         ]
@@ -1219,7 +1221,9 @@ class LemonSqueezyAdapter:
         )
 
 
-def _anchor_day(period_end: datetime | None, billing_anchor: int | None) -> int | None:
+def effective_anchor_day(
+    period_end: datetime | None, billing_anchor: int | None
+) -> int | None:
     """Lemon Squeezy can keep the signup day as ``billing_anchor`` after a trial
     moved the renewals, so the renewal date wins when the two disagree."""
     if period_end is None or billing_anchor is None:

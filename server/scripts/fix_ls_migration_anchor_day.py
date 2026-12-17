@@ -14,7 +14,7 @@ is when Lemon Squeezy said it renews. A period start in the future moves back
 one interval from the period end. The period end itself never changes, so the
 next renewal still happens at the same moment. Subscriptions that cancel at
 period end are left alone unless their start is in the future: they never
-renew.
+renew. Trialing subscriptions are left alone: their period is the trial.
 
 No webhook or event is emitted.
 
@@ -25,13 +25,12 @@ Usage:
     uv run python -m scripts.fix_ls_migration_anchor_day
 
     # Apply, refusing if the number of subscriptions isn't the one reviewed
-    uv run python -m scripts.fix_ls_migration_anchor_day --execute --expected 34
+    uv run python -m scripts.fix_ls_migration_anchor_day --execute --expected <N>
 
     # Leave out subscriptions whose anchor is known to be right
     uv run python -m scripts.fix_ls_migration_anchor_day --skip <subscription_id>
 """
 
-import calendar
 import dataclasses
 from datetime import datetime
 from uuid import UUID
@@ -44,6 +43,7 @@ from sqlalchemy import Select, and_, select
 from polar.enums import RecurringInterval
 from polar.kit.db.postgres import AsyncSession, create_async_sessionmaker
 from polar.kit.utils import utc_now
+from polar.merchant_migration.adapters.lemon_squeezy import effective_anchor_day
 from polar.models import MerchantMigration, MerchantMigrationRecord, Subscription
 from polar.models.merchant_migration import MerchantMigrationSourcePlatform
 from polar.models.merchant_migration_record import MerchantMigrationRecordType
@@ -91,11 +91,7 @@ def migrated_subscriptions_statement() -> Select[Subscription]:
             Subscription.deleted_at.is_(None),
             Subscription.ended_at.is_(None),
             Subscription.status.in_(
-                [
-                    SubscriptionStatus.active,
-                    SubscriptionStatus.trialing,
-                    SubscriptionStatus.past_due,
-                ]
+                [SubscriptionStatus.active, SubscriptionStatus.past_due]
             ),
             Subscription.recurring_interval.in_(
                 [RecurringInterval.month, RecurringInterval.year]
@@ -107,8 +103,8 @@ def migrated_subscriptions_statement() -> Select[Subscription]:
 
 def plan_repair(subscription: Subscription, now: datetime) -> Repair | None:
     end = subscription.current_period_end
-    _, last_day = calendar.monthrange(end.year, end.month)
-    if end.day == min(subscription.anchor_day, last_day):
+    anchor_day = effective_anchor_day(end, subscription.anchor_day)
+    if anchor_day == subscription.anchor_day:
         return None
     start_in_future = subscription.current_period_start > now
     if subscription.cancel_at_period_end and not start_in_future:
@@ -148,11 +144,10 @@ async def plan_repairs(
     return planned
 
 
-def apply_repair(subscription: Subscription, repair: Repair) -> None:
-    if subscription.current_meter_period_start == subscription.current_period_start:
-        subscription.current_meter_period_start = repair.current_period_start
+def apply_repair(subscription: Subscription, repair: Repair, now: datetime) -> None:
     subscription.anchor_day = repair.anchor_day
     subscription.current_period_start = repair.current_period_start
+    subscription.initialize_meter_period(repair.current_period_start, containing=now)
 
 
 def _print(repairs: list[Repair]) -> None:
@@ -201,19 +196,9 @@ async def fix(
                 )
                 raise typer.Exit(1)
 
+            now = utc_now()
             for subscription, repair in planned:
-                apply_repair(subscription, repair)
-            await session.flush()
-
-            remaining = await plan_repairs(session, skip=set(skip), lock=False)
-            if remaining:
-                await session.rollback()
-                console.print(
-                    f"[red]{len(remaining)} subscription(s) still off after the "
-                    "update. Rolled back."
-                )
-                raise typer.Exit(1)
-
+                apply_repair(subscription, repair, now)
             await session.commit()
             console.print(f"[green]Realigned {len(repairs)} subscription(s).")
     finally:

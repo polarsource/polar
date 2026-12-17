@@ -7,7 +7,6 @@ from polar.kit.db.postgres import AsyncSession
 from polar.models import (
     Customer,
     MerchantMigration,
-    MerchantMigrationRecord,
     Organization,
     Product,
     Subscription,
@@ -15,10 +14,6 @@ from polar.models import (
 from polar.models.merchant_migration import (
     MerchantMigrationSourcePlatform,
     MerchantMigrationStep,
-)
-from polar.models.merchant_migration_record import (
-    MerchantMigrationRecordStatus,
-    MerchantMigrationRecordType,
 )
 from polar.models.subscription import SubscriptionStatus
 from scripts.fix_ls_migration_anchor_day import (
@@ -28,6 +23,7 @@ from scripts.fix_ls_migration_anchor_day import (
 )
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_subscription
+from tests.merchant_migration._helpers import stage_subscription_record
 
 NOW = datetime(2026, 12, 17, 10, tzinfo=UTC)
 
@@ -41,6 +37,7 @@ def _subscription(
         SubscriptionRecurringInterval.month
     ),
     cancel_at_period_end: bool = False,
+    meter_interval: SubscriptionRecurringInterval | None = None,
 ) -> Subscription:
     return Subscription(
         anchor_day=anchor_day,
@@ -49,6 +46,8 @@ def _subscription(
         recurring_interval=recurring_interval,
         recurring_interval_count=1,
         cancel_at_period_end=cancel_at_period_end,
+        meter_interval=meter_interval,
+        meter_interval_count=1 if meter_interval else None,
     )
 
 
@@ -126,29 +125,27 @@ class TestPlanRepair:
         assert repair.current_period_start == datetime(2026, 12, 6, 10, tzinfo=UTC)
 
 
-async def _migrated(
-    save_fixture: SaveFixture,
-    organization: Organization,
-    subscription: Subscription,
-    platform: MerchantMigrationSourcePlatform,
-) -> None:
-    migration = MerchantMigration(
-        organization_id=organization.id,
-        source_platform=platform,
-        step=MerchantMigrationStep.completed,
-    )
-    await save_fixture(migration)
-    await save_fixture(
-        MerchantMigrationRecord(
-            merchant_migration=migration,
-            organization=organization,
-            type=MerchantMigrationRecordType.subscription,
-            status=MerchantMigrationRecordStatus.imported,
-            source_id=str(subscription.id),
-            target_id=subscription.id,
-            canonical={},
+class TestApplyRepair:
+    def test_meter_clock_follows_the_new_anchor(self) -> None:
+        subscription = _subscription(
+            anchor_day=4,
+            current_period_start=datetime(2026, 2, 4, 10, tzinfo=UTC),
+            current_period_end=datetime(2027, 2, 3, 10, tzinfo=UTC),
+            recurring_interval=SubscriptionRecurringInterval.year,
+            meter_interval=SubscriptionRecurringInterval.month,
         )
-    )
+        repair = plan_repair(subscription, NOW)
+        assert repair is not None
+
+        apply_repair(subscription, repair, NOW)
+
+        assert subscription.anchor_day == 3
+        assert subscription.current_meter_period_start == datetime(
+            2026, 12, 3, 10, tzinfo=UTC
+        )
+        assert subscription.current_meter_period_end == datetime(
+            2027, 1, 3, 10, tzinfo=UTC
+        )
 
 
 @pytest.mark.anyio
@@ -175,27 +172,30 @@ class TestPlanRepairs:
             await save_fixture(subscription)
             subscriptions.append(subscription)
         lemon_squeezy, skipped, stripe = subscriptions
-        await _migrated(
-            save_fixture,
-            organization,
-            lemon_squeezy,
-            MerchantMigrationSourcePlatform.lemon_squeezy,
-        )
-        await _migrated(
-            save_fixture,
-            organization,
-            skipped,
-            MerchantMigrationSourcePlatform.lemon_squeezy,
-        )
-        await _migrated(
-            save_fixture, organization, stripe, MerchantMigrationSourcePlatform.stripe
-        )
+        for subscription, platform in (
+            (lemon_squeezy, MerchantMigrationSourcePlatform.lemon_squeezy),
+            (skipped, MerchantMigrationSourcePlatform.lemon_squeezy),
+            (stripe, MerchantMigrationSourcePlatform.stripe),
+        ):
+            migration = MerchantMigration(
+                organization_id=organization.id,
+                source_platform=platform,
+                step=MerchantMigrationStep.completed,
+            )
+            await save_fixture(migration)
+            await stage_subscription_record(
+                save_fixture,
+                migration,
+                organization,
+                subscription,
+                source_id=str(subscription.id),
+            )
 
         planned = await plan_repairs(session, skip={skipped.id}, lock=True)
 
         assert [subscription.id for subscription, _ in planned] == [lemon_squeezy.id]
         [(subscription, repair)] = planned
-        apply_repair(subscription, repair)
+        apply_repair(subscription, repair, NOW)
         await session.flush()
         assert subscription.anchor_day == 4
         assert await plan_repairs(session, skip={skipped.id}, lock=False) == []

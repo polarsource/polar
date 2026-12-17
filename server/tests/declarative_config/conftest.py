@@ -1,7 +1,7 @@
 import pytest
 
 from polar.auth.models import AuthSubject
-from polar.catalog.service import catalog as catalog_service
+from polar.catalog.publish import catalog_publish as catalog_publish_service
 from polar.declarative_config.schemas import (
     Config,
     ConfigApplyResult,
@@ -28,7 +28,7 @@ async def apply_and_publish(
     if result.catalog is not None:
         draft = await session.get_one(Catalog, result.catalog.after.id)
         organization = await session.get_one(Organization, draft.organization_id)
-        published = await catalog_service.publish_draft(
+        published = await catalog_publish_service.publish_draft(
             session, auth_subject, organization, draft
         )
         result.catalog.after = ConfigCatalog.model_validate(published)

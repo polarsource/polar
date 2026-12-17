@@ -17,6 +17,7 @@ from polar.benefit.repository import BenefitRepository
 from polar.benefit.strategies.meter_credit.properties import (
     BenefitMeterCreditProperties,
 )
+from polar.catalog.publish import catalog_publish as catalog_publish_service
 from polar.catalog.repository import (
     CatalogBenefitRepository,
     CatalogMeterRepository,
@@ -563,7 +564,9 @@ class TestInit:
         )
         draft = await CatalogRepository.from_session(session).get_draft(organization.id)
         assert draft is not None
-        await catalog_service.publish_draft(session, auth_subject, organization, draft)
+        await catalog_publish_service.publish_draft(
+            session, auth_subject, organization, draft
+        )
 
         [product] = await ProductRepository.from_session(
             session
@@ -2047,7 +2050,9 @@ class TestApply:
             == live
         )
 
-        await catalog_service.publish_draft(session, auth_subject, organization, draft)
+        await catalog_publish_service.publish_draft(
+            session, auth_subject, organization, draft
+        )
 
         current = await repository.get_by_organization_and_slug(
             organization.id, "company"
@@ -6536,7 +6541,7 @@ class TestCatalogDrafts:
         )
         assert [b.description for b in members["pro"].benefits] == ["Early access"]
 
-        published = await catalog_service.publish_draft(
+        published = await catalog_publish_service.publish_draft(
             session, auth_subject, organization, draft
         )
 
@@ -6909,7 +6914,9 @@ class TestCatalogDrafts:
         ] == [live_meter.id]
         enqueue_job_mock.assert_not_called()
 
-        await catalog_service.publish_draft(session, auth_subject, organization, draft)
+        await catalog_publish_service.publish_draft(
+            session, auth_subject, organization, draft
+        )
 
         await session.refresh(live_meter)
         assert (live_meter.is_current, drafted.is_current) == (False, True)
@@ -7022,7 +7029,9 @@ class TestCatalogDrafts:
         assert result.catalog.after.id == draft.id
         assert organization.default_presentment_currency == "usd"
 
-        await catalog_service.publish_draft(session, auth_subject, organization, draft)
+        await catalog_publish_service.publish_draft(
+            session, auth_subject, organization, draft
+        )
 
         assert organization.default_presentment_currency == "eur"
 
@@ -7094,7 +7103,9 @@ class TestCatalogDrafts:
             "prevent_trial_abuse": False,
         }
 
-        await catalog_service.publish_draft(session, auth_subject, organization, draft)
+        await catalog_publish_service.publish_draft(
+            session, auth_subject, organization, draft
+        )
 
         assert organization.subscription_settings == {
             "allow_multiple_subscriptions": False,
@@ -7136,7 +7147,9 @@ class TestCatalogDrafts:
         }
         assert organization.customer_portal_subscription_pause is False
 
-        await catalog_service.publish_draft(session, auth_subject, organization, draft)
+        await catalog_publish_service.publish_draft(
+            session, auth_subject, organization, draft
+        )
 
         assert organization.customer_portal_settings == {
             "usage": {"show": False},
@@ -7179,7 +7192,9 @@ class TestCatalogDrafts:
         }
         assert organization.customer_email_settings["order_confirmation"] is True
 
-        await catalog_service.publish_draft(session, auth_subject, organization, draft)
+        await catalog_publish_service.publish_draft(
+            session, auth_subject, organization, draft
+        )
 
         assert organization.customer_email_settings["order_confirmation"] is False
         assert (
@@ -7218,7 +7233,9 @@ class TestCatalogDrafts:
         draft = await CatalogRepository.from_session(session).get_draft(organization.id)
         assert draft is not None
 
-        await catalog_service.publish_draft(session, auth_subject, organization, draft)
+        await catalog_publish_service.publish_draft(
+            session, auth_subject, organization, draft
+        )
 
         assert organization.customer_email_settings["subscription_cycled"] is False
         assert (
@@ -7438,7 +7455,9 @@ class TestCatalogWebhooks:
         )
         sent_webhooks.clear()
 
-        await catalog_service.publish_draft(session, auth_subject, organization, draft)
+        await catalog_publish_service.publish_draft(
+            session, auth_subject, organization, draft
+        )
 
         assert Counter(sent_webhooks) == Counter(
             [

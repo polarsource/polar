@@ -5,7 +5,8 @@ import {
   type InvoiceLineItem,
 } from '@/components/Orders/InvoicePreview'
 import { useProduct } from '@/hooks/queries'
-import { useSubscriptionChargePreview } from '@/hooks/queries/subscriptions'
+import { useSubscriptionOrderPreview } from '@/hooks/queries/subscriptions'
+import { prorationItems, renewalOrder, sumItems } from '@/utils/orderPreview'
 import { isFreePrice, isSeatBasedPrice } from '@/utils/product'
 import {
   billsUsageOnMeterCycle,
@@ -20,7 +21,7 @@ export interface UpcomingCharge {
   title: string
   chargeDate: string | null
   items: InvoiceLineItem[]
-  preview: schemas['SubscriptionChargePreview']
+  preview: schemas['OrderPreview']
   note: string | null
 }
 
@@ -46,8 +47,11 @@ export const useSubscriptionUpcomingCharge = (
   const showsCharge =
     (isActive || isTrialing || isResumingCharge) && !isPausingIndefinitely
 
-  const { data: chargePreview, isLoading: isPreviewLoading } =
-    useSubscriptionChargePreview(subscription.id, { enabled: showsCharge })
+  const { data: orderPreview, isLoading: isPreviewLoading } =
+    useSubscriptionOrderPreview(subscription.id, null, {
+      enabled: showsCharge,
+    })
+  const chargePreview = renewalOrder(orderPreview)
 
   const productId = useMemo(
     () => subscription.pending_update?.product_id ?? subscription.product_id,
@@ -72,20 +76,16 @@ export const useSubscriptionUpcomingCharge = (
     return null
   }
 
+  const baseAmount = sumItems(chargePreview, 'recurring', subscription.prices)
+  const prorations = prorationItems(chargePreview)
+
   const hasNextInvoice =
-    !isFreeProduct ||
-    hasMeters ||
-    chargePreview.base_amount > 0 ||
-    chargePreview.prorations.length > 0
+    !isFreeProduct || hasMeters || baseAmount > 0 || prorations.length > 0
   if (!hasNextInvoice) {
     return null
   }
 
-  if (
-    isCancelingAtPeriodEnd &&
-    usageOnMeterCycle &&
-    chargePreview.prorations.length === 0
-  ) {
+  if (isCancelingAtPeriodEnd && usageOnMeterCycle && prorations.length === 0) {
     return null
   }
 
@@ -101,8 +101,8 @@ export const useSubscriptionUpcomingCharge = (
       : productName
 
   const items: InvoiceLineItem[] = [
-    { id: 'base', label: baseLabel, amount: chargePreview.base_amount },
-    ...(chargePreview.prorations ?? []).map((proration, index) => ({
+    { id: 'base', label: baseLabel, amount: baseAmount },
+    ...prorations.map((proration, index) => ({
       id: `proration-${index}`,
       label: proration.label,
       amount: proration.amount,

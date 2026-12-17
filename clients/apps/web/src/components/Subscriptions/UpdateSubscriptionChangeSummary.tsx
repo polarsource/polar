@@ -2,9 +2,10 @@
 
 import { ListRow } from '@/components/Widgets/ListRow'
 import { useDiscount } from '@/hooks/queries'
-import { useSubscriptionChangePreview } from '@/hooks/queries/subscriptions'
+import { useSubscriptionOrderPreview } from '@/hooks/queries/subscriptions'
 import { extractApiErrorMessage } from '@/utils/api/errors'
 import { getDiscountDisplay } from '@/utils/discount'
+import { summarizeChange, type ChangeSummary } from '@/utils/orderPreview'
 import { formatTrialEnd, type TrialChangeOutcome } from '@/utils/trial-change'
 import { ClientResponseError, schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
@@ -46,12 +47,12 @@ const splitLabel = (label: string) => {
 }
 
 const headlineFor = (
-  preview: schemas['SubscriptionChangePreview'],
+  prorationBehavior: schemas['SubscriptionProrationBehavior'] | null,
+  { totalAmount: total, dueAmount: due }: ChangeSummary,
   productName: string,
   nextInvoice: ReactNode,
   trialOutcome: TrialChangeOutcome,
 ): { amount: number; caption: ReactNode } => {
-  const { total_amount: total, due_amount: due } = preview
   if (trialOutcome?.kind === 'continues') {
     return {
       amount: 0,
@@ -61,7 +62,7 @@ const headlineFor = (
   if (trialOutcome?.kind === 'ends') {
     return { amount: due, caption: 'charged today, ending the trial' }
   }
-  if (preview.proration_behavior === 'next_period') {
+  if (prorationBehavior === 'next_period') {
     return {
       amount: 0,
       caption: (
@@ -71,7 +72,7 @@ const headlineFor = (
       ),
     }
   }
-  if (preview.proration_behavior === 'prorate') {
+  if (prorationBehavior === 'prorate') {
     return {
       amount: total,
       caption: (
@@ -101,14 +102,18 @@ export const UpdateSubscriptionChangeSummary = ({
 }: {
   subscription: schemas['Subscription']
   selectedProduct: schemas['Product'] | undefined
-  change: schemas['SubscriptionChangeProduct'] | null
+  change: schemas['SubscriptionPreviewChangeProduct'] | null
   isChangingDiscount: boolean
   newDiscountId: string | null
   trialOutcome: TrialChangeOutcome
 }) => {
   const organizationId = subscription.product.organization_id
   const { currency } = subscription
-  const preview = useSubscriptionChangePreview(subscription.id, change)
+  const preview = useSubscriptionOrderPreview(subscription.id, change, {
+    enabled: change !== null,
+  })
+  const summary =
+    change !== null && preview.data ? summarizeChange(preview.data) : null
   const { data: currentDiscount } = useDiscount(
     organizationId,
     subscription.discount_id,
@@ -130,11 +135,17 @@ export const UpdateSubscriptionChangeSummary = ({
   const productName = selectedProduct?.name ?? 'The new product'
 
   const headline =
-    change !== null && preview.data
-      ? headlineFor(preview.data, productName, nextInvoice, trialOutcome)
+    change !== null && preview.data && summary
+      ? headlineFor(
+          preview.data.proration_behavior,
+          summary,
+          productName,
+          nextInvoice,
+          trialOutcome,
+        )
       : null
 
-  const lines = (preview.data?.prorations ?? []).map((proration, index) => ({
+  const lines = (summary?.prorations ?? []).map((proration, index) => ({
     id: `proration-${index}`,
     ...splitLabel(proration.label),
     amount: proration.amount,
@@ -195,7 +206,7 @@ export const UpdateSubscriptionChangeSummary = ({
         )}
       </Grid>
 
-      {preview.data && lines.length > 0 && (
+      {summary && lines.length > 0 && (
         <Box flexDirection="column">
           {sharedPeriod && (
             <Box paddingBottom="s">
@@ -219,9 +230,7 @@ export const UpdateSubscriptionChangeSummary = ({
           ))}
           <ListRow>
             <Text>Total</Text>
-            <Text tabularNums>
-              {format(preview.data.total_amount, currency)}
-            </Text>
+            <Text tabularNums>{format(summary.totalAmount, currency)}</Text>
           </ListRow>
         </Box>
       )}

@@ -1,4 +1,9 @@
-import { useCustomerSubscriptionChargePreview } from '@/hooks/queries/customerPortal'
+import { useCustomerOrderPreview } from '@/hooks/queries/customerPortal'
+import {
+  createOrderPreview,
+  createOrderPreviewItem,
+  createOrderPreviewResponse,
+} from '@/test-utils/orderPreview'
 import { Client, schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
 import { render } from '@testing-library/react'
@@ -6,7 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CurrentPeriodOverview } from './CurrentPeriodOverview'
 
 vi.mock('@/hooks/queries/customerPortal', () => ({
-  useCustomerSubscriptionChargePreview: vi.fn(),
+  useCustomerOrderPreview: vi.fn(),
 }))
 
 const createSeatPrice = (amount: number): schemas['ProductPriceSeatBased'] =>
@@ -73,24 +78,25 @@ const createSubscription = (
       : null,
   }) as unknown as schemas['CustomerSubscription']
 
-const mockChargePreview = (baseAmount: number, appliedBalanceAmount = 0) => {
-  const preview: schemas['SubscriptionChargePreview'] = {
-    base_amount: baseAmount,
-    metered_amount: 0,
-    proration_amount: 0,
-    prorations: [],
-    subtotal_amount: baseAmount,
-    discount_amount: 0,
-    net_amount: baseAmount,
-    tax_amount: 0,
-    total_amount: baseAmount,
-    applied_balance_amount: appliedBalanceAmount,
-    due_amount: baseAmount + appliedBalanceAmount,
-  }
-
-  vi.mocked(useCustomerSubscriptionChargePreview).mockReturnValue({
-    data: preview,
-  } as unknown as ReturnType<typeof useCustomerSubscriptionChargePreview>)
+const mockChargePreview = (
+  baseAmount: number,
+  appliedBalanceAmount = 0,
+  extraItems: schemas['OrderPreviewItem'][] = [],
+) => {
+  const items = [createOrderPreviewItem({ amount: baseAmount }), ...extraItems]
+  const total = items.reduce((sum, item) => sum + item.amount, 0)
+  vi.mocked(useCustomerOrderPreview).mockReturnValue({
+    data: createOrderPreviewResponse({
+      upcoming_orders: [
+        createOrderPreview({
+          items,
+          applied_balance_amount: appliedBalanceAmount,
+          due_amount: total + appliedBalanceAmount,
+        }),
+      ],
+    }),
+    isSuccess: true,
+  } as unknown as ReturnType<typeof useCustomerOrderPreview>)
 }
 
 describe('CurrentPeriodOverview', () => {
@@ -202,5 +208,45 @@ describe('CurrentPeriodOverview', () => {
     expect(container.textContent).not.toContain(
       formatCurrency('compact')(2500, 'usd'),
     )
+  })
+
+  it('lists the pending prorations on the next charge', () => {
+    mockChargePreview(5000, 0, [
+      createOrderPreviewItem({
+        proration: true,
+        label: 'Seats increase',
+        amount: 1250,
+      }),
+    ])
+    const subscription = createSubscription(createFixedPrice(5000), null, 5000)
+    const { container } = render(
+      <CurrentPeriodOverview
+        subscription={subscription}
+        products={[createProduct('product-1', createFixedPrice(5000))]}
+        api={{} as Client}
+      />,
+    )
+
+    expect(container.textContent).toContain('Seats increase')
+    expect(container.textContent).toContain(
+      formatCurrency('compact')(6250, 'usd'),
+    )
+  })
+
+  it('renders nothing when no renewal is scheduled', () => {
+    vi.mocked(useCustomerOrderPreview).mockReturnValue({
+      data: createOrderPreviewResponse(),
+      isSuccess: true,
+    } as unknown as ReturnType<typeof useCustomerOrderPreview>)
+    const subscription = createSubscription(createFixedPrice(5000), null, 5000)
+    const { container } = render(
+      <CurrentPeriodOverview
+        subscription={subscription}
+        products={[createProduct('product-1', createFixedPrice(5000))]}
+        api={{} as Client}
+      />,
+    )
+
+    expect(container.textContent).toBe('')
   })
 })

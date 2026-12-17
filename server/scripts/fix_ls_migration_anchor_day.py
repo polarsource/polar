@@ -170,7 +170,7 @@ async def fix(
         False, help="Actually update the subscriptions (default: dry-run)"
     ),
     expected: int | None = typer.Option(
-        None, help="Refuse to execute unless exactly this many would change"
+        None, help="Required with --execute: how many the dry run said would change"
     ),
     skip: list[UUID] = typer.Option(
         [], help="Subscription to leave alone; repeat for several"
@@ -190,7 +190,7 @@ async def fix(
                 console.print("[yellow]Dry-run — use --execute to apply.")
                 return
 
-            if expected is not None and len(repairs) != expected:
+            if expected is None or len(repairs) != expected:
                 console.print(
                     f"[red]Expected {expected}, found {len(repairs)}. Nothing changed."
                 )

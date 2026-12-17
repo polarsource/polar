@@ -16,21 +16,21 @@ import {
   hasCompleteBillingAddress,
 } from '../BillingDetailsFields'
 import { BillingDetailsCard } from './BillingDetailsCard'
-import { PaymentMethodCard, type SavedCard } from './PaymentMethodCard'
+import { PaymentMethodCard } from './PaymentMethodCard'
 import { useOrderPayment } from './useOrderPayment'
 
 export const OrderPaymentForm = ({
   api,
   order,
   customer,
-  savedCards,
+  savedPaymentMethods,
   onOrderUpdated,
   onSucceeded,
 }: {
   api: Client
   order: schemas['CustomerOrder']
   customer: schemas['CustomerPortalCustomer']
-  savedCards: SavedCard[]
+  savedPaymentMethods: schemas['CustomerPaymentMethod'][]
   onOrderUpdated: (order: schemas['CustomerOrder']) => void
   onSucceeded: () => void
 }) => {
@@ -41,12 +41,18 @@ export const OrderPaymentForm = ({
     orderId: order.id,
     onSucceeded,
   })
-  const [savedCardId, setSavedCardId] = useState<string | null>(
+  const [savedPaymentMethodId, setSavedPaymentMethodId] = useState<
+    string | null
+  >(
     () =>
-      savedCards.find((card) => card.id === customer.default_payment_method_id)
-        ?.id ?? null,
+      savedPaymentMethods.find(
+        (paymentMethod) =>
+          paymentMethod.id === customer.default_payment_method_id,
+      )?.id ?? null,
   )
-  const [useNewCard, setUseNewCard] = useState(savedCards.length === 0)
+  const [useNewPaymentMethod, setUseNewPaymentMethod] = useState(
+    savedPaymentMethods.length === 0,
+  )
   const [editingBilling, setEditingBilling] = useState(
     () => !hasCompleteBillingAddress(order.billing_address),
   )
@@ -59,7 +65,8 @@ export const OrderPaymentForm = ({
   const needsPaymentMethod =
     order.is_payment_required || order.is_payment_setup_required
   const hasPaymentMethod =
-    !needsPaymentMethod || (useNewCard ? !!elements : !!savedCardId)
+    !needsPaymentMethod ||
+    (useNewPaymentMethod ? !!elements : !!savedPaymentMethodId)
   const billingReady =
     hasCompleteBillingAddress(order.billing_address) && !isDirty
   const isBusy =
@@ -72,9 +79,9 @@ export const OrderPaymentForm = ({
       stripe,
       !needsPaymentMethod
         ? null
-        : useNewCard && elements
+        : useNewPaymentMethod && elements
           ? { elements }
-          : { paymentMethodId: savedCardId as string },
+          : { paymentMethodId: savedPaymentMethodId as string },
     )
 
   const formattedDueAmount = formatCurrency('compact')(
@@ -101,18 +108,18 @@ export const OrderPaymentForm = ({
         />
         {needsPaymentMethod && (
           <PaymentMethodCard
-            savedCards={savedCards}
-            selectedSavedCardId={savedCardId}
-            useNewCard={useNewCard}
-            onUseNewCardChange={(value) => {
+            savedPaymentMethods={savedPaymentMethods}
+            selectedSavedPaymentMethodId={savedPaymentMethodId}
+            useNewPaymentMethod={useNewPaymentMethod}
+            onUseNewPaymentMethodChange={(value) => {
               clearError()
-              setUseNewCard(value)
+              setUseNewPaymentMethod(value)
             }}
-            onSelectSavedCard={(paymentMethodId) => {
+            onSelectSavedPaymentMethod={(paymentMethodId) => {
               clearError()
-              setSavedCardId(paymentMethodId)
+              setSavedPaymentMethodId(paymentMethodId)
             }}
-            onNewCardChange={clearError}
+            onNewPaymentMethodChange={clearError}
             disabled={isBusy}
           />
         )}

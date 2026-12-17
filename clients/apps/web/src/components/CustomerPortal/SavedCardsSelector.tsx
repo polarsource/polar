@@ -11,12 +11,8 @@ import {
 } from '../PaymentMethodDisplay'
 import { PortalCardList, PortalListItem, PortalText } from './PortalPrimitives'
 
-type PaymentMethodType =
-  | schemas['PaymentMethodCard']
-  | schemas['PaymentMethodKrCard']
-
 interface SavedCardsSelectorProps {
-  paymentMethods: PaymentMethodType[]
+  paymentMethods: schemas['CustomerPaymentMethod'][]
   onSelectPaymentMethod: (paymentMethodId: string) => void
   onAddNewCard: () => void
   disabled?: boolean
@@ -68,7 +64,7 @@ export const SavedCardsSelector = ({
   return (
     <Box flexDirection="column" rowGap="l">
       <PortalText tone="secondary" className="text-sm">
-        Choose a saved card to pay with
+        Choose a saved payment method
       </PortalText>
       <PortalCardList>
         {paymentMethods.map((paymentMethod) => {
@@ -120,7 +116,7 @@ export const SavedCardsSelector = ({
             disabled={disabled}
             variant="secondary"
           >
-            Use a different card
+            Use a different method
           </Button>
         </Box>
       )}

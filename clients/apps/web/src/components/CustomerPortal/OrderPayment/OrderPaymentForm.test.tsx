@@ -2,7 +2,6 @@ import { type Client, type schemas } from '@polar-sh/client'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { OrderPaymentForm } from './OrderPaymentForm'
-import { type SavedCard } from './PaymentMethodCard'
 
 vi.mock('@/hooks/queries/customerPortal', () => ({
   useCustomerOrderPay: () => ({ mutateAsync: vi.fn() }),
@@ -53,11 +52,11 @@ const savedCard = {
     exp_month: 1,
     exp_year: 2030,
   },
-} as unknown as SavedCard
+} as unknown as schemas['CustomerPaymentMethod']
 
 const renderForm = (
   order: schemas['CustomerOrder'],
-  savedCards: SavedCard[],
+  savedPaymentMethods: schemas['CustomerPaymentMethod'][],
   portalCustomer: schemas['CustomerPortalCustomer'] = customer,
 ) =>
   render(
@@ -65,7 +64,7 @@ const renderForm = (
       api={{} as Client}
       order={order}
       customer={portalCustomer}
-      savedCards={savedCards}
+      savedPaymentMethods={savedPaymentMethods}
       onOrderUpdated={vi.fn()}
       onSucceeded={vi.fn()}
     />,
@@ -101,6 +100,21 @@ describe('OrderPaymentForm', () => {
     fireEvent.click(screen.getByText(/4242/))
 
     expect(payButton()).toBeDisabled()
+  })
+
+  it('lists and selects a saved non-card payment method', () => {
+    const amazonPay = {
+      id: 'pm_2',
+      type: 'amazon_pay',
+      method_metadata: {},
+    } as unknown as schemas['CustomerPaymentMethod']
+    renderForm(buildOrder(completeAddress), [savedCard, amazonPay])
+
+    expect(payButton()).toBeDisabled()
+
+    fireEvent.click(screen.getByText('Amazon Pay'))
+
+    expect(payButton()).toBeEnabled()
   })
 
   it('enables the pay button with a new card and complete billing details', () => {

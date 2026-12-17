@@ -22,7 +22,6 @@ import { PortalText } from '../PortalPrimitives'
 import { OrderPaymentCard } from './OrderPaymentCard'
 import { OrderPaymentForm } from './OrderPaymentForm'
 import { OrderPaymentSummary } from './OrderPaymentSummary'
-import { type SavedCard } from './PaymentMethodCard'
 
 export const OrderPayment = ({
   api,
@@ -79,9 +78,8 @@ export const OrderPayment = ({
     )
   }
 
-  const savedCards = (paymentMethods?.items ?? []).filter(
-    (pm): pm is SavedCard =>
-      pm.type === 'card' || (pm.type === 'kr_card' && order.currency === 'krw'),
+  const savedPaymentMethods = (paymentMethods?.items ?? []).filter((pm) =>
+    order.payment_method_types.includes(pm.type),
   )
 
   return (
@@ -111,7 +109,7 @@ export const OrderPayment = ({
             api={api}
             order={order}
             customer={customer}
-            savedCards={savedCards}
+            savedPaymentMethods={savedPaymentMethods}
             onOrderUpdated={setOrder}
             onSucceeded={handleSucceeded}
           />

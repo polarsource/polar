@@ -53,8 +53,8 @@ def _render_star(
         title=label,
         aria_label=label,
         aria_pressed="true" if favorited else "false",
-        hx_post=str(request.url_for("favorites:toggle")),
-        hx_vals=json.dumps({"path": path, "title": title}),
+        hx_post=str(request.url_for("favorites:set")),
+        hx_vals=json.dumps({"path": path, "title": title, "favorite": not favorited}),
         hx_target="this",
         hx_swap="outerHTML",
         classes="flex rounded p-0.5 hover:bg-muted "
@@ -160,23 +160,23 @@ async def star(
     _render_star(request, path, title, favorite is not None)
 
 
-@router.post("/toggle", name="favorites:toggle")
-async def toggle(
+@router.post("/set", name="favorites:set")
+async def set_favorite(
     request: Request,
     path: str = Form(),
     title: str = Form(),
+    favorite: bool = Form(),
     session: AsyncSession = Depends(get_db_session),
     user_session: BackofficeUserSession = Depends(get_admin),
 ) -> None:
     repository = BackofficeUserItemRepository.from_session(session)
     user_id = user_session.user_id
     key = _validate_path(path)
-    favorited = await repository.get_by_key(user_id, FAVORITE, key) is None
-    if favorited:
+    if favorite:
         await repository.upsert(user_id, FAVORITE, key, {"title": title})
     else:
         await repository.remove(user_id, FAVORITE, key)
-    _render_star(request, path, title, favorited)
+    _render_star(request, path, title, favorite)
     render_favorites(
         request, await repository.list_by_kind(user_id, FAVORITE), oob=True
     )

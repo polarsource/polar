@@ -31,12 +31,14 @@ PATH = "/backoffice/support-cases/abc?tab=messages"
 
 @pytest.mark.anyio
 class TestFavorites:
-    async def test_toggle_adds_and_removes(
+    async def test_set_adds_and_removes(
         self, backoffice_client: httpx2.AsyncClient
     ) -> None:
         data = {"path": PATH, "title": "Acme Inc. · Cases"}
 
-        response = await backoffice_client.post("/favorites/toggle", data=data)
+        response = await backoffice_client.post(
+            "/favorites/set", data={**data, "favorite": "true"}
+        )
 
         assert 'aria-pressed="true"' in response.text
         assert 'fill="currentColor"' in response.text
@@ -48,11 +50,24 @@ class TestFavorites:
             sidebar.text
         )
 
-        response = await backoffice_client.post("/favorites/toggle", data=data)
+        response = await backoffice_client.post(
+            "/favorites/set", data={**data, "favorite": "false"}
+        )
 
         assert 'aria-pressed="false"' in response.text
         sidebar = await backoffice_client.get("/favorites/")
         assert "Acme Inc. · Cases" not in sidebar.text
+
+    async def test_saving_twice_keeps_it_saved(
+        self, backoffice_client: httpx2.AsyncClient
+    ) -> None:
+        data = {"path": PATH, "title": "Acme Inc. · Cases", "favorite": "true"}
+
+        await backoffice_client.post("/favorites/set", data=data)
+        response = await backoffice_client.post("/favorites/set", data=data)
+
+        assert 'aria-pressed="true"' in response.text
+        assert f'href="{PATH}"' in response.text.replace("&amp;", "&")
 
     async def test_star_reflects_saved_state(
         self, backoffice_client: httpx2.AsyncClient
@@ -61,7 +76,9 @@ class TestFavorites:
         star = await backoffice_client.get("/favorites/star", params=params)
         assert 'aria-pressed="false"' in star.text
 
-        await backoffice_client.post("/favorites/toggle", data=params)
+        await backoffice_client.post(
+            "/favorites/set", data={**params, "favorite": "true"}
+        )
 
         star = await backoffice_client.get("/favorites/star", params=params)
         assert 'aria-pressed="true"' in star.text
@@ -74,7 +91,8 @@ class TestFavorites:
             ("/backoffice/orders", "Orders"),
         ):
             await backoffice_client.post(
-                "/favorites/toggle", data={"path": path, "title": title}
+                "/favorites/set",
+                data={"path": path, "title": title, "favorite": "true"},
             )
 
         response = await backoffice_client.delete(
@@ -94,7 +112,8 @@ class TestFavorites:
     ) -> None:
         for path, title in (("/orders/123", "Order"), ("/unknown", "Somewhere")):
             await backoffice_client.post(
-                "/favorites/toggle", data={"path": path, "title": title}
+                "/favorites/set",
+                data={"path": path, "title": title, "favorite": "true"},
             )
 
         sidebar = await backoffice_client.get("/favorites/")
@@ -122,7 +141,7 @@ class TestFavorites:
         self, backoffice_client: httpx2.AsyncClient, path: str
     ) -> None:
         response = await backoffice_client.post(
-            "/favorites/toggle", data={"path": path, "title": "x"}
+            "/favorites/set", data={"path": path, "title": "x", "favorite": "true"}
         )
 
         assert response.status_code == 400

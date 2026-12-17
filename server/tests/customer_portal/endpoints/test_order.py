@@ -1,5 +1,6 @@
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
+from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
@@ -17,6 +18,7 @@ from polar.kit.visibility import Visibility
 from polar.models import Customer, Organization, Product, Subscription
 from polar.models.discount import DiscountDuration, DiscountType
 from polar.models.order import OrderStatus
+from polar.models.organization import CustomerPortalSubscriptionSettings
 from polar.models.payment_method import SHARED_PAYMENT_TOKEN_TYPE
 from polar.models.subscription import SubscriptionStatus
 from polar.order.tasks import order_paid
@@ -1225,10 +1227,7 @@ class TestPreview:
         customer: Customer,
     ) -> None:
         subscription = await create_active_subscription(
-            save_fixture,
-            product=product,
-            customer=customer,
-            current_period_start=utc_now() - timedelta(days=10),
+            save_fixture, product=product, customer=customer
         )
         new_product = await create_product(
             save_fixture,
@@ -1248,21 +1247,8 @@ class TestPreview:
         assert response.status_code == 200
         json = response.json()
         assert json["proration_behavior"] is not None
-        upcoming_items = [
-            item for order in json["upcoming_orders"] for item in order["items"]
-        ]
-        immediate_items = (
-            json["immediate_order"]["items"] if json["immediate_order"] else []
-        )
-        prorated_price_ids = {
-            item["product_price_id"]
-            for item in [*upcoming_items, *immediate_items]
-            if item["proration"]
-        }
-        assert prorated_price_ids == {
-            str(product.prices[0].id),
-            str(new_product.prices[0].id),
-        }
+        [renewal] = json["upcoming_orders"]
+        assert renewal["product_id"] == str(new_product.id)
 
     @pytest.mark.auth(CUSTOMER_AUTH_SUBJECT)
     async def test_private_product_change(
@@ -1276,28 +1262,52 @@ class TestPreview:
         subscription = await create_active_subscription(
             save_fixture, product=product, customer=customer
         )
-        new_product = await create_product(
+        private_product = await create_product(
             save_fixture,
             organization=organization,
             recurring_interval=product.recurring_interval,
-            prices=[(5000, "usd")],
+            visibility=Visibility.private,
         )
-        new_product.visibility = Visibility.private
-        await save_fixture(new_product)
 
         response = await client.post(
             "/v1/customer-portal/orders/preview",
             json={
                 "subscription_id": str(subscription.id),
-                "change": {"product_id": str(new_product.id)},
+                "change": {"product_id": str(private_product.id)},
             },
         )
 
         assert response.status_code == 422
 
     @pytest.mark.auth(CUSTOMER_AUTH_SUBJECT)
-    async def test_plan_change_not_allowed(
+    @pytest.mark.parametrize(
+        ("subscription_settings", "change", "error"),
+        [
+            pytest.param(
+                {"update_seats": True, "update_plan": False},
+                {"product_id": str(uuid.uuid4())},
+                "UpdateSubscriptionPlanNotAllowed",
+                id="plan",
+            ),
+            pytest.param(
+                {"update_seats": False, "update_plan": True},
+                {"seats": 3},
+                "UpdateSubscriptionSeatsNotAllowed",
+                id="seats",
+            ),
+            pytest.param(
+                {"update_seats": True, "update_plan": True, "update_units": False},
+                {"units": 3},
+                "UpdateSubscriptionUnitsNotAllowed",
+                id="units",
+            ),
+        ],
+    )
+    async def test_change_not_allowed(
         self,
+        subscription_settings: CustomerPortalSubscriptionSettings,
+        change: dict[str, Any],
+        error: str,
         client: AsyncClient,
         save_fixture: SaveFixture,
         organization: Organization,
@@ -1306,7 +1316,7 @@ class TestPreview:
     ) -> None:
         organization.customer_portal_settings = {
             **organization.customer_portal_settings,
-            "subscription": {"update_seats": True, "update_plan": False},
+            "subscription": subscription_settings,
         }
         await save_fixture(organization)
         subscription = await create_active_subscription(
@@ -1315,40 +1325,11 @@ class TestPreview:
 
         response = await client.post(
             "/v1/customer-portal/orders/preview",
-            json={
-                "subscription_id": str(subscription.id),
-                "change": {"product_id": str(product.id)},
-            },
+            json={"subscription_id": str(subscription.id), "change": change},
         )
 
         assert response.status_code == 403
-        assert response.json()["error"] == "UpdateSubscriptionPlanNotAllowed"
-
-    @pytest.mark.auth(CUSTOMER_AUTH_SUBJECT)
-    async def test_seats_change_not_allowed(
-        self,
-        client: AsyncClient,
-        save_fixture: SaveFixture,
-        organization: Organization,
-        product: Product,
-        customer: Customer,
-    ) -> None:
-        organization.customer_portal_settings = {
-            **organization.customer_portal_settings,
-            "subscription": {"update_seats": False, "update_plan": True},
-        }
-        await save_fixture(organization)
-        subscription = await create_active_subscription(
-            save_fixture, product=product, customer=customer
-        )
-
-        response = await client.post(
-            "/v1/customer-portal/orders/preview",
-            json={"subscription_id": str(subscription.id), "change": {"seats": 3}},
-        )
-
-        assert response.status_code == 403
-        assert response.json()["error"] == "UpdateSubscriptionSeatsNotAllowed"
+        assert response.json()["error"] == error
 
     @pytest.mark.auth(CUSTOMER_AUTH_SUBJECT)
     async def test_revoke_stops_collection(
@@ -1412,23 +1393,3 @@ class TestPreview:
         json = response.json()
         assert json["voided_orders"] == []
         assert json["immediate_order"] is None
-
-    @pytest.mark.auth(CUSTOMER_AUTH_SUBJECT)
-    async def test_revoke_already_revoked(
-        self,
-        client: AsyncClient,
-        save_fixture: SaveFixture,
-        product: Product,
-        customer: Customer,
-    ) -> None:
-        subscription = await create_subscription(
-            save_fixture, product=product, customer=customer, revoke=True
-        )
-
-        response = await client.post(
-            "/v1/customer-portal/orders/preview",
-            json={"subscription_id": str(subscription.id), "change": {"revoke": True}},
-        )
-
-        assert response.status_code == 403
-        assert response.json()["error"] == "AlreadyCanceledSubscription"

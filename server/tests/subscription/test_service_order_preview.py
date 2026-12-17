@@ -1,6 +1,4 @@
-import uuid
-from collections.abc import Sequence
-from datetime import datetime, timedelta
+from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -36,9 +34,7 @@ from polar.models.billing_entry import BillingEntryDirection, BillingEntryType
 from polar.models.billing_interval import UsagePolicy
 from polar.models.discount import DiscountDuration, DiscountType
 from polar.models.order import OrderBillingReasonInternal, OrderStatus
-from polar.models.product_price import ProductPriceFixed
 from polar.models.subscription import SubscriptionStatus
-from polar.order.repository import OrderRepository
 from polar.order.schemas import OrderPreview
 from polar.order.service import order as order_service
 from polar.postgres import AsyncSession
@@ -67,11 +63,24 @@ from tests.fixtures.random_objects import (
     create_wallet_billing,
 )
 
+PERSISTED_ROW_COUNTS = select(
+    *(
+        select(func.count()).select_from(model).scalar_subquery()
+        for model in (
+            BillingEntry,
+            Event,
+            Order,
+            OrderItem,
+            SubscriptionUpdate,
+        )
+    )
+)
+
 
 @pytest.fixture(autouse=True)
-def enqueue_job_mock(mocker: MockerFixture) -> MagicMock:
+def enqueue_job_mock(mocker: MockerFixture) -> None:
     mocker.patch("polar.order.service.enqueue_job")
-    return mocker.patch("polar.subscription.service.enqueue_job")
+    mocker.patch("polar.subscription.service.enqueue_job")
 
 
 @pytest.fixture
@@ -105,152 +114,96 @@ def tax_mock(mocker: MockerFixture) -> MagicMock:
     return tax_mock
 
 
-async def add_metered_usage(
+@pytest.fixture
+def subscription_repository(session: AsyncSession) -> SubscriptionRepository:
+    return SubscriptionRepository.from_session(session)
+
+
+@pytest.fixture
+async def new_product(save_fixture: SaveFixture, organization: Organization) -> Product:
+    return await create_product(
+        save_fixture,
+        organization=organization,
+        recurring_interval=SubscriptionRecurringInterval.month,
+        prices=[(5000, "usd")],
+    )
+
+
+@pytest.fixture
+async def seat_subscription(
+    save_fixture: SaveFixture,
+    organization: Organization,
+    customer: Customer,
+    payment_method: PaymentMethod,
+) -> Subscription:
+    product = await create_product(
+        save_fixture,
+        organization=organization,
+        recurring_interval=SubscriptionRecurringInterval.month,
+        prices=[("seat", 1000, "usd")],
+    )
+    return await create_subscription(
+        save_fixture,
+        product=product,
+        customer=customer,
+        payment_method=payment_method,
+        status=SubscriptionStatus.active,
+        current_period_start=utc_now() - timedelta(days=10),
+        seats=2,
+    )
+
+
+@pytest.fixture
+async def metered_subscription(
     save_fixture: SaveFixture,
     session: AsyncSession,
-    subscription: Subscription,
-    *,
-    units: int,
-    at: datetime | None = None,
-) -> None:
-    """Unbilled usage of the subscription's metered price, in a bucket at ``at``."""
+    product_recurring_fixed_and_metered: Product,
+    customer: Customer,
+) -> Subscription:
+    """Subscription with 3 units of unbilled usage of its metered price."""
+    subscription = await create_active_subscription(
+        save_fixture,
+        product=product_recurring_fixed_and_metered,
+        customer=customer,
+        current_period_start=utc_now() - timedelta(days=10),
+    )
     [price] = [price for price in subscription.prices if is_metered_price(price)]
-    reducer = await reducer_service.sync_meter(session, price.meter)
-    start = get_reducer_bucket_start(at or subscription.current_period_start)
+    bucket_start = get_reducer_bucket_start(
+        subscription.current_period_start + timedelta(days=1)
+    )
     await save_fixture(
         BillingInterval(
             organization=subscription.organization,
             subscription=subscription,
-            customer=subscription.customer,
+            customer=customer,
             meter=price.meter,
             product_price=price,
-            period_start=start,
+            period_start=bucket_start,
             usage_policy=UsagePolicy.charge,
         )
     )
     await save_fixture(
         ReducerBucket(
             organization=subscription.organization,
-            reducer=reducer,
-            customer=subscription.customer,
-            bucket_start=start,
-            bucket_end=start + REDUCER_BUCKET_SIZE,
-            count=units,
-            sum=Decimal(units),
+            reducer=await reducer_service.sync_meter(session, price.meter),
+            customer=customer,
+            bucket_start=bucket_start,
+            bucket_end=bucket_start + REDUCER_BUCKET_SIZE,
+            count=3,
+            sum=Decimal(3),
         )
     )
-
-
-def get_metered_price_id(product: Product) -> uuid.UUID:
-    [price] = [price for price in product.prices if is_metered_price(price)]
-    return price.id
-
-
-def get_static_price_id(product: Product) -> uuid.UUID:
-    [price] = [price for price in product.prices if is_static_price(price)]
-    return price.id
-
-
-async def reload(session: AsyncSession, subscription_id: uuid.UUID) -> Subscription:
-    repository = SubscriptionRepository.from_session(session)
-    subscription = await repository.get_by_id(
-        subscription_id, options=repository.get_eager_options()
-    )
-    assert subscription is not None
     return subscription
-
-
-async def get_subscription_orders(
-    session: AsyncSession, subscription_id: uuid.UUID
-) -> Sequence[Order]:
-    repository = OrderRepository.from_session(session)
-    return await repository.get_all(
-        repository.get_base_statement()
-        .where(Order.subscription_id == subscription_id)
-        .options(*repository.get_eager_options())
-    )
-
-
-def assert_matches_order(preview: OrderPreview, order: Order) -> None:
-    assert preview.billing_reason == order.billing_reason
-    assert preview.subtotal_amount == order.subtotal_amount
-    assert preview.discount_amount == order.discount_amount
-    assert preview.net_amount == order.net_amount
-    assert preview.tax_amount == order.tax_amount
-    assert preview.total_amount == order.total_amount
-    assert preview.applied_balance_amount == order.applied_balance_amount
-    assert preview.due_amount == order.due_amount
-    assert sorted(
-        (
-            item.label,
-            item.amount,
-            item.proration,
-            item.product_price_id,
-            item.start_timestamp,
-            item.end_timestamp,
-        )
-        for item in preview.items
-    ) == sorted(
-        (
-            item.label,
-            item.amount,
-            item.proration,
-            item.product_price_id,
-            item.start_timestamp,
-            item.end_timestamp,
-        )
-        for item in order.items
-    )
-
-
-async def count(session: AsyncSession, model: type[Any]) -> int:
-    result = await session.scalar(select(func.count()).select_from(model))
-    assert result is not None
-    return result
 
 
 @pytest.mark.anyio
 class TestPreviewOrders:
-    async def test_renewal_items_per_price(
-        self,
-        session: AsyncSession,
-        redis: Redis,
-        save_fixture: SaveFixture,
-        product: Product,
-        customer: Customer,
-    ) -> None:
-        subscription = await create_active_subscription(
-            save_fixture, product=product, customer=customer
-        )
-        period_end = subscription.current_period_end
-        [price] = subscription.prices
-
-        preview = await subscription_service.preview_orders(
-            session, redis, subscription
-        )
-
-        assert preview.immediate_order is None
-        assert preview.voided_orders == []
-        assert preview.proration_behavior is None
-        [renewal] = preview.upcoming_orders
-        assert renewal.billing_reason == OrderBillingReasonInternal.subscription_cycle
-        assert renewal.billed_at == period_end
-        assert renewal.product_id == product.id
-        [item] = renewal.items
-        assert item.proration is False
-        assert item.product_price_id == price.id
-        assert item.amount == 1000
-        assert item.start_timestamp == period_end
-        assert item.end_timestamp is not None
-        assert item.end_timestamp > period_end
-        assert product.name in item.label
-        assert renewal.total_amount == 1000
-
     async def test_renewal_matches_real_cycle_order(
         self,
         session: AsyncSession,
         redis: Redis,
         save_fixture: SaveFixture,
+        subscription_repository: SubscriptionRepository,
         organization: Organization,
         product: Product,
         tax_mock: MagicMock,
@@ -270,8 +223,7 @@ class TestPreviewOrders:
         subscription = await create_active_subscription(
             save_fixture, product=product, customer=customer, discount=discount
         )
-        price = subscription.product.prices[0]
-        assert isinstance(price, ProductPriceFixed)
+        [price] = subscription.prices
         await create_billing_entry(
             save_fixture,
             type=BillingEntryType.proration,
@@ -292,84 +244,78 @@ class TestPreviewOrders:
         preview = await subscription_service.preview_orders(
             session, redis, subscription
         )
-        [renewal] = preview.upcoming_orders
 
-        subscription = await reload(session, subscription_id)
-        cycle_at = subscription.current_period_end
-        period_start = subscription.current_period_start
+        assert preview.immediate_order is None
+        assert preview.voided_orders == []
+        assert preview.proration_behavior is None
+        [renewal] = preview.upcoming_orders
+        assert sorted(
+            (item.proration, item.product_price_id) for item in renewal.items
+        ) == [(False, price.id), (True, price.id)]
+        assert renewal.discount_amount == 250
+        assert renewal.applied_balance_amount == -100
+
+        reloaded = await subscription_repository.get_by_id(
+            subscription_id, options=subscription_repository.get_eager_options()
+        )
+        assert reloaded is not None
+        cycle_at = reloaded.current_period_end
+        period_start = reloaded.current_period_start
         async with SubscriptionUpdateContext(
-            session, subscription, subscription_service
+            session, reloaded, subscription_service
         ) as ctx:
-            subscription = await subscription_service.cycle(session, ctx, subscription)
+            cycled = await subscription_service.cycle(session, ctx, reloaded)
         order = await order_service.create_subscription_order(
             session,
-            subscription,
+            cycled,
             OrderBillingReasonInternal.subscription_cycle,
             cutoff=cycle_at,
             period_start=period_start,
         )
 
-        assert renewal.billed_at == cycle_at
-        assert sorted(
-            (item.proration, item.product_price_id) for item in renewal.items
-        ) == [
-            (False, price.id),
-            (True, price.id),
-        ]
-        assert renewal.discount_amount == 250
-        assert renewal.applied_balance_amount == -100
-        assert_matches_order(renewal, order)
+        assert renewal == OrderPreview.from_order(order, billed_at=cycle_at)
 
     async def test_metered_usage_matches_real_cycle_order(
         self,
         session: AsyncSession,
         redis: Redis,
-        save_fixture: SaveFixture,
-        product_recurring_fixed_and_metered: Product,
-        customer: Customer,
+        subscription_repository: SubscriptionRepository,
+        metered_subscription: Subscription,
     ) -> None:
-        subscription = await create_active_subscription(
-            save_fixture,
-            product=product_recurring_fixed_and_metered,
-            customer=customer,
-            current_period_start=utc_now() - timedelta(days=10),
-        )
-        await add_metered_usage(
-            save_fixture,
-            session,
-            subscription,
-            units=3,
-            at=subscription.current_period_start + timedelta(days=1),
-        )
-        subscription_id = subscription.id
+        subscription_id = metered_subscription.id
+        [metered_price] = [
+            price for price in metered_subscription.prices if is_metered_price(price)
+        ]
 
         preview = await subscription_service.preview_orders(
-            session, redis, subscription
+            session, redis, metered_subscription
         )
-        [renewal] = preview.upcoming_orders
 
-        subscription = await reload(session, subscription_id)
-        cycle_at = subscription.current_period_end
-        period_start = subscription.current_period_start
+        [renewal] = preview.upcoming_orders
+        [metered_item] = [
+            item for item in renewal.items if item.product_price_id == metered_price.id
+        ]
+        assert metered_item.amount == 300
+
+        reloaded = await subscription_repository.get_by_id(
+            subscription_id, options=subscription_repository.get_eager_options()
+        )
+        assert reloaded is not None
+        cycle_at = reloaded.current_period_end
+        period_start = reloaded.current_period_start
         async with SubscriptionUpdateContext(
-            session, subscription, subscription_service
+            session, reloaded, subscription_service
         ) as ctx:
-            subscription = await subscription_service.cycle(session, ctx, subscription)
+            cycled = await subscription_service.cycle(session, ctx, reloaded)
         order = await order_service.create_subscription_order(
             session,
-            subscription,
+            cycled,
             OrderBillingReasonInternal.subscription_cycle,
             cutoff=cycle_at,
             period_start=period_start,
         )
 
-        metered_price_id = get_metered_price_id(product_recurring_fixed_and_metered)
-        [metered_item] = [
-            item for item in renewal.items if item.product_price_id == metered_price_id
-        ]
-        assert metered_item.proration is False
-        assert metered_item.amount == 300
-        assert_matches_order(renewal, order)
+        assert renewal == OrderPreview.from_order(order, billed_at=cycle_at)
 
     async def test_meter_cycle_order_before_renewal(
         self,
@@ -387,6 +333,8 @@ class TestPreviewOrders:
             meter_interval=SubscriptionRecurringInterval.month,
             prices=[(meter, Decimal(30), None, "usd"), (10000, "usd")],
         )
+        [metered_price] = [price for price in product.prices if is_metered_price(price)]
+        [static_price] = [price for price in product.prices if is_static_price(price)]
         now = utc_now()
         subscription = await create_active_subscription(
             save_fixture,
@@ -399,8 +347,31 @@ class TestPreviewOrders:
         subscription.current_meter_period_start = now - timedelta(days=10)
         subscription.current_meter_period_end = now + timedelta(days=20)
         await save_fixture(subscription)
-        await add_metered_usage(
-            save_fixture, session, subscription, units=2, at=now - timedelta(days=5)
+        bucket_start = get_reducer_bucket_start(now - timedelta(days=5))
+        await save_fixture(
+            BillingInterval(
+                organization=organization,
+                subscription=subscription,
+                customer=customer,
+                meter=meter,
+                product_price=metered_price,
+                period_start=bucket_start,
+                usage_policy=UsagePolicy.charge,
+            )
+        )
+        await save_fixture(
+            ReducerBucket(
+                organization=organization,
+                reducer=await reducer_service.sync_meter(session, meter),
+                customer=customer,
+                bucket_start=bucket_start,
+                bucket_end=bucket_start + REDUCER_BUCKET_SIZE,
+                count=2,
+                sum=Decimal(2),
+            )
+        )
+        await create_wallet_billing(
+            save_fixture, customer=customer, initial_balance=100
         )
 
         preview = await subscription_service.preview_orders(
@@ -415,93 +386,15 @@ class TestPreviewOrders:
         assert meter_cycle.billed_at == now + timedelta(days=20)
         assert [
             (item.proration, item.product_price_id) for item in meter_cycle.items
-        ] == [(False, get_metered_price_id(product))]
+        ] == [(False, metered_price.id)]
         assert meter_cycle.subtotal_amount == 60
+        assert meter_cycle.applied_balance_amount == -60
         assert renewal.billing_reason == OrderBillingReasonInternal.subscription_cycle
         assert [(item.proration, item.product_price_id) for item in renewal.items] == [
-            (False, get_static_price_id(product))
+            (False, static_price.id)
         ]
         assert renewal.subtotal_amount == 10000
-
-    async def test_wallet_balance_carried_to_the_next_order(
-        self,
-        session: AsyncSession,
-        redis: Redis,
-        save_fixture: SaveFixture,
-        organization: Organization,
-        customer: Customer,
-    ) -> None:
-        meter = await create_meter(save_fixture, organization=organization)
-        product = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.year,
-            meter_interval=SubscriptionRecurringInterval.month,
-            prices=[(meter, Decimal(30), None, "usd"), (10000, "usd")],
-        )
-        now = utc_now()
-        subscription = await create_active_subscription(
-            save_fixture,
-            product=product,
-            customer=customer,
-            current_period_start=now - timedelta(days=40),
-        )
-        subscription.meter_interval = SubscriptionRecurringInterval.month
-        subscription.meter_interval_count = 1
-        subscription.current_meter_period_start = now - timedelta(days=10)
-        subscription.current_meter_period_end = now + timedelta(days=20)
-        await save_fixture(subscription)
-        await add_metered_usage(
-            save_fixture, session, subscription, units=2, at=now - timedelta(days=5)
-        )
-        await create_wallet_billing(
-            save_fixture, customer=customer, initial_balance=100
-        )
-
-        preview = await subscription_service.preview_orders(
-            session, redis, subscription
-        )
-
-        meter_cycle, renewal = preview.upcoming_orders
-        assert meter_cycle.applied_balance_amount == -60
         assert renewal.applied_balance_amount == -40
-
-    async def test_pending_next_period_product_change(
-        self,
-        session: AsyncSession,
-        redis: Redis,
-        save_fixture: SaveFixture,
-        organization: Organization,
-        product: Product,
-        customer: Customer,
-    ) -> None:
-        new_product = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            prices=[(5000, "usd")],
-        )
-        subscription = await create_active_subscription(
-            save_fixture, product=product, customer=customer
-        )
-        subscription_update, _ = generate_subscription_update(
-            subscription,
-            SubscriptionProrationBehavior.next_period,
-            product=new_product,
-        )
-        await save_fixture(subscription_update)
-        subscription.pending_update = subscription_update
-        await save_fixture(subscription)
-
-        preview = await subscription_service.preview_orders(
-            session, redis, subscription
-        )
-
-        [renewal] = preview.upcoming_orders
-        assert renewal.product_id == new_product.id
-        [item] = renewal.items
-        assert item.product_price_id == new_product.prices[0].id
-        assert renewal.subtotal_amount == 5000
 
     async def test_cancel_at_period_end_bills_no_renewal(
         self,
@@ -550,28 +443,16 @@ class TestPreviewOrders:
         assert item.start_timestamp == resumes_at
         assert renewal.total_amount == 1000
 
-    async def test_paused_without_resume(
+    @pytest.mark.parametrize(
+        "subscription_kwargs",
+        [
+            pytest.param({"status": SubscriptionStatus.paused}, id="paused"),
+            pytest.param({"revoke": True}, id="revoked"),
+        ],
+    )
+    async def test_ended_has_no_upcoming_orders(
         self,
-        session: AsyncSession,
-        redis: Redis,
-        save_fixture: SaveFixture,
-        product: Product,
-        customer: Customer,
-    ) -> None:
-        subscription = await create_active_subscription(
-            save_fixture, product=product, customer=customer
-        )
-        subscription.status = SubscriptionStatus.paused
-        await save_fixture(subscription)
-
-        preview = await subscription_service.preview_orders(
-            session, redis, subscription
-        )
-
-        assert preview.upcoming_orders == []
-
-    async def test_revoked(
-        self,
+        subscription_kwargs: dict[str, Any],
         session: AsyncSession,
         redis: Redis,
         save_fixture: SaveFixture,
@@ -579,7 +460,7 @@ class TestPreviewOrders:
         customer: Customer,
     ) -> None:
         subscription = await create_subscription(
-            save_fixture, product=product, customer=customer, revoke=True
+            save_fixture, product=product, customer=customer, **subscription_kwargs
         )
 
         preview = await subscription_service.preview_orders(
@@ -588,21 +469,15 @@ class TestPreviewOrders:
 
         assert preview.upcoming_orders == []
 
-    async def test_persists_nothing(
+    async def test_pending_product_change_persists_nothing(
         self,
         session: AsyncSession,
         redis: Redis,
         save_fixture: SaveFixture,
-        organization: Organization,
         product: Product,
+        new_product: Product,
         customer: Customer,
     ) -> None:
-        new_product = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            prices=[(5000, "usd")],
-        )
         subscription = await create_active_subscription(
             save_fixture, product=product, customer=customer
         )
@@ -614,23 +489,27 @@ class TestPreviewOrders:
         await save_fixture(subscription_update)
         subscription.pending_update = subscription_update
         await save_fixture(subscription)
-        subscription_id = subscription.id
         period_end = subscription.current_period_end
-        entries_before = await count(session, BillingEntry)
-        events_before = await count(session, Event)
+        row_counts = (await session.execute(PERSISTED_ROW_COUNTS)).one()
 
-        await subscription_service.preview_orders(session, redis, subscription)
+        preview = await subscription_service.preview_orders(
+            session, redis, subscription
+        )
         await session.flush()
 
-        subscription = await reload(session, subscription_id)
+        [renewal] = preview.upcoming_orders
+        assert renewal.product_id == new_product.id
+        assert [item.product_price_id for item in renewal.items] == [
+            new_product.prices[0].id
+        ]
+        assert renewal.subtotal_amount == 5000
+
+        await session.refresh(subscription)
+        await session.refresh(subscription_update)
         assert subscription.product_id == product.id
         assert subscription.current_period_end == period_end
-        assert subscription.pending_update is not None
-        assert subscription.pending_update.applied_at is None
-        assert await count(session, BillingEntry) == entries_before
-        assert await count(session, Event) == events_before
-        assert await count(session, OrderItem) == 0
-        assert await count(session, Order) == 0
+        assert subscription_update.applied_at is None
+        assert (await session.execute(PERSISTED_ROW_COUNTS)).one() == row_counts
 
 
 @pytest.mark.anyio
@@ -641,33 +520,17 @@ class TestPreviewChangeOrders:
         mocker: MockerFixture,
         session: AsyncSession,
         redis: Redis,
-        save_fixture: SaveFixture,
-        organization: Organization,
-        customer: Customer,
-        payment_method: PaymentMethod,
+        subscription_repository: SubscriptionRepository,
+        seat_subscription: Subscription,
     ) -> None:
         mocker.patch.object(order_service, "trigger_payment")
-        product = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            prices=[("seat", 1000, "usd")],
-        )
-        subscription = await create_subscription(
-            save_fixture,
-            product=product,
-            customer=customer,
-            payment_method=payment_method,
-            status=SubscriptionStatus.active,
-            current_period_start=utc_now() - timedelta(days=10),
-            seats=2,
-        )
-        subscription_id = subscription.id
+        subscription_id = seat_subscription.id
+        [seat_price] = seat_subscription.prices
 
         preview = await subscription_service.preview_change_orders(
             session,
             redis,
-            subscription,
+            seat_subscription,
             seats=5,
             proration_behavior=SubscriptionProrationBehavior.invoice,
         )
@@ -678,18 +541,19 @@ class TestPreviewChangeOrders:
         assert (
             immediate.billing_reason == OrderBillingReasonInternal.subscription_update
         )
-        assert immediate.items
-        seat_price_id = product.prices[0].id
         assert {
             (item.proration, item.product_price_id) for item in immediate.items
-        } == {(True, seat_price_id)}
+        } == {(True, seat_price.id)}
         [renewal] = preview.upcoming_orders
         assert renewal.subtotal_amount == 5000
         assert [(item.proration, item.product_price_id) for item in renewal.items] == [
-            (False, seat_price_id)
+            (False, seat_price.id)
         ]
 
-        subscription = await reload(session, subscription_id)
+        subscription = await subscription_repository.get_by_id(
+            subscription_id, options=subscription_repository.get_eager_options()
+        )
+        assert subscription is not None
         async with SubscriptionUpdateContext(
             session, subscription, subscription_service
         ) as ctx:
@@ -700,66 +564,50 @@ class TestPreviewChangeOrders:
                 seats=5,
                 proration_behavior=SubscriptionProrationBehavior.invoice,
             )
-        [order] = await get_subscription_orders(session, subscription_id)
+        order = await session.scalar(
+            select(Order).where(Order.subscription_id == subscription_id)
+        )
+        assert order is not None
 
-        assert_matches_order(immediate, order)
+        assert immediate == OrderPreview.from_order(
+            order, billed_at=immediate.billed_at
+        )
 
     async def test_downgrade_invoice_returns_credit(
         self,
         session: AsyncSession,
         redis: Redis,
-        save_fixture: SaveFixture,
-        organization: Organization,
-        customer: Customer,
+        seat_subscription: Subscription,
     ) -> None:
-        product = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            prices=[("seat", 1000, "usd")],
-        )
-        subscription = await create_subscription(
-            save_fixture,
-            product=product,
-            customer=customer,
-            status=SubscriptionStatus.active,
-            current_period_start=utc_now() - timedelta(days=10),
-            seats=5,
-        )
-
         preview = await subscription_service.preview_change_orders(
             session,
             redis,
-            subscription,
-            seats=2,
+            seat_subscription,
+            seats=1,
             proration_behavior=SubscriptionProrationBehavior.invoice,
         )
 
-        immediate = preview.immediate_order
-        assert immediate is not None
-        assert immediate.total_amount < 0
+        assert preview.immediate_order is not None
+        assert preview.immediate_order.total_amount < 0
 
-    async def test_prorate_product_change_bills_on_renewal(
+    @time_machine.travel("2026-06-15T12:00:00Z", tick=False)
+    async def test_prorate_product_change_matches_real_renewal(
         self,
         session: AsyncSession,
         redis: Redis,
         save_fixture: SaveFixture,
-        organization: Organization,
+        subscription_repository: SubscriptionRepository,
         product: Product,
+        new_product: Product,
         customer: Customer,
     ) -> None:
-        new_product = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            prices=[(5000, "usd")],
-        )
         subscription = await create_active_subscription(
             save_fixture,
             product=product,
             customer=customer,
             current_period_start=utc_now() - timedelta(days=10),
         )
+        subscription_id = subscription.id
 
         preview = await subscription_service.preview_change_orders(
             session,
@@ -785,80 +633,47 @@ class TestPreviewChangeOrders:
             ]
         )
 
-    @time_machine.travel("2026-06-15T12:00:00Z", tick=False)
-    async def test_prorate_product_change_matches_real_renewal(
-        self,
-        session: AsyncSession,
-        redis: Redis,
-        save_fixture: SaveFixture,
-        organization: Organization,
-        product: Product,
-        customer: Customer,
-    ) -> None:
-        new_product = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            prices=[(5000, "usd")],
+        reloaded = await subscription_repository.get_by_id(
+            subscription_id, options=subscription_repository.get_eager_options()
         )
-        subscription = await create_active_subscription(
-            save_fixture,
-            product=product,
-            customer=customer,
-            current_period_start=utc_now() - timedelta(days=10),
-        )
-        subscription_id = subscription.id
-
-        preview = await subscription_service.preview_change_orders(
-            session,
-            redis,
-            subscription,
-            product_id=new_product.id,
-            proration_behavior=SubscriptionProrationBehavior.prorate,
-        )
-        [renewal] = preview.upcoming_orders
-
-        subscription = await reload(session, subscription_id)
+        assert reloaded is not None
         async with SubscriptionUpdateContext(
-            session, subscription, subscription_service
+            session, reloaded, subscription_service
         ) as ctx:
-            subscription = await subscription_service.update_product(
+            await subscription_service.update_product(
                 session,
                 ctx,
-                subscription,
+                reloaded,
                 product_id=new_product.id,
                 proration_behavior=SubscriptionProrationBehavior.prorate,
             )
-        subscription = await reload(session, subscription_id)
-        cycle_at = subscription.current_period_end
+        reloaded = await subscription_repository.get_by_id(
+            subscription_id, options=subscription_repository.get_eager_options()
+        )
+        assert reloaded is not None
+        cycle_at = reloaded.current_period_end
         async with SubscriptionUpdateContext(
-            session, subscription, subscription_service
+            session, reloaded, subscription_service
         ) as ctx:
-            subscription = await subscription_service.cycle(session, ctx, subscription)
+            cycled = await subscription_service.cycle(session, ctx, reloaded)
         order = await order_service.create_subscription_order(
             session,
-            subscription,
+            cycled,
             OrderBillingReasonInternal.subscription_cycle,
             cutoff=cycle_at,
         )
 
-        assert_matches_order(renewal, order)
+        assert renewal == OrderPreview.from_order(order, billed_at=cycle_at)
 
     async def test_next_period_product_change(
         self,
         session: AsyncSession,
         redis: Redis,
         save_fixture: SaveFixture,
-        organization: Organization,
         product: Product,
+        new_product: Product,
         customer: Customer,
     ) -> None:
-        new_product = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            prices=[(5000, "usd")],
-        )
         subscription = await create_active_subscription(
             save_fixture, product=product, customer=customer
         )
@@ -882,16 +697,10 @@ class TestPreviewChangeOrders:
         session: AsyncSession,
         redis: Redis,
         save_fixture: SaveFixture,
-        organization: Organization,
         product: Product,
+        new_product: Product,
         customer: Customer,
     ) -> None:
-        new_product = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            prices=[(5000, "usd")],
-        )
         now = utc_now()
         subscription = await create_subscription(
             save_fixture,
@@ -930,16 +739,10 @@ class TestPreviewChangeOrders:
         session: AsyncSession,
         redis: Redis,
         save_fixture: SaveFixture,
-        organization: Organization,
         product: Product,
+        new_product: Product,
         customer: Customer,
     ) -> None:
-        new_product = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            prices=[(5000, "usd")],
-        )
         subscription = await create_active_subscription(
             save_fixture, product=product, customer=customer, cancel_at_period_end=True
         )
@@ -953,57 +756,46 @@ class TestPreviewChangeOrders:
         self,
         session: AsyncSession,
         redis: Redis,
-        save_fixture: SaveFixture,
-        organization: Organization,
-        customer: Customer,
+        subscription_repository: SubscriptionRepository,
+        seat_subscription: Subscription,
     ) -> None:
-        product = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            prices=[("seat", 1000, "usd")],
-        )
-        subscription = await create_subscription(
-            save_fixture,
-            product=product,
-            customer=customer,
-            status=SubscriptionStatus.active,
-            current_period_start=utc_now() - timedelta(days=10),
-            seats=2,
-        )
-        subscription_id = subscription.id
-        entries_before = await count(session, BillingEntry)
-        events_before = await count(session, Event)
+        subscription_id = seat_subscription.id
+        row_counts = (await session.execute(PERSISTED_ROW_COUNTS)).one()
 
         await subscription_service.preview_change_orders(
             session,
             redis,
-            subscription,
+            seat_subscription,
             seats=5,
             proration_behavior=SubscriptionProrationBehavior.invoice,
         )
+        subscription = await subscription_repository.get_by_id(
+            subscription_id, options=subscription_repository.get_eager_options()
+        )
+        assert subscription is not None
         await subscription_service.preview_change_orders(
             session,
             redis,
-            await reload(session, subscription_id),
+            subscription,
             seats=4,
             proration_behavior=SubscriptionProrationBehavior.next_period,
         )
         await session.flush()
 
-        subscription = await reload(session, subscription_id)
+        await session.refresh(subscription)
         assert subscription.seats == 2
-        assert subscription.pending_update is None
-        assert await count(session, SubscriptionUpdate) == 0
-        assert await count(session, BillingEntry) == entries_before
-        assert await count(session, Event) == events_before
-        assert await count(session, Order) == 0
+        assert (await session.execute(PERSISTED_ROW_COUNTS)).one() == row_counts
 
 
 @pytest.mark.anyio
 class TestPreviewRevokeOrders:
-    async def test_past_due_without_grace_period_voids_pending_orders(
+    @pytest.mark.parametrize(
+        ("grace_period", "voids_pending_order"), [(0, True), (7, False)]
+    )
+    async def test_past_due(
         self,
+        grace_period: int,
+        voids_pending_order: bool,
         session: AsyncSession,
         redis: Redis,
         save_fixture: SaveFixture,
@@ -1013,7 +805,7 @@ class TestPreviewRevokeOrders:
     ) -> None:
         organization.subscription_settings = {
             **organization.subscription_settings,
-            "benefit_revocation_grace_period": 0,
+            "benefit_revocation_grace_period": grace_period,
         }
         await save_fixture(organization)
         subscription = await create_subscription(
@@ -1035,71 +827,25 @@ class TestPreviewRevokeOrders:
             session, redis, subscription, bill_usage=True
         )
 
-        assert [order.id for order in preview.voided_orders] == [pending_order.id]
+        assert [order.id for order in preview.voided_orders] == (
+            [pending_order.id] if voids_pending_order else []
+        )
         assert preview.immediate_order is None
         assert preview.upcoming_orders == []
         assert preview.proration_behavior is None
-
-    async def test_grace_period_keeps_collecting(
-        self,
-        session: AsyncSession,
-        redis: Redis,
-        save_fixture: SaveFixture,
-        organization: Organization,
-        product: Product,
-        customer: Customer,
-    ) -> None:
-        organization.subscription_settings = {
-            **organization.subscription_settings,
-            "benefit_revocation_grace_period": 7,
-        }
-        await save_fixture(organization)
-        subscription = await create_subscription(
-            save_fixture,
-            product=product,
-            customer=customer,
-            status=SubscriptionStatus.past_due,
-            past_due_at=utc_now(),
-        )
-        await create_order(
-            save_fixture,
-            product=product,
-            customer=customer,
-            subscription=subscription,
-            status=OrderStatus.pending,
-        )
-
-        preview = await subscription_service.preview_revoke_orders(
-            session, redis, subscription, bill_usage=True
-        )
-
-        assert preview.voided_orders == []
 
     async def test_active_bills_usage(
         self,
         session: AsyncSession,
         redis: Redis,
-        save_fixture: SaveFixture,
-        product_recurring_fixed_and_metered: Product,
-        customer: Customer,
+        metered_subscription: Subscription,
     ) -> None:
-        subscription = await create_active_subscription(
-            save_fixture,
-            product=product_recurring_fixed_and_metered,
-            customer=customer,
-            current_period_start=utc_now() - timedelta(days=10),
-        )
-        await add_metered_usage(
-            save_fixture,
-            session,
-            subscription,
-            units=3,
-            at=subscription.current_period_start + timedelta(days=1),
-        )
-        subscription_id = subscription.id
+        [metered_price] = [
+            price for price in metered_subscription.prices if is_metered_price(price)
+        ]
 
         preview = await subscription_service.preview_revoke_orders(
-            session, redis, subscription, bill_usage=True
+            session, redis, metered_subscription, bill_usage=True
         )
 
         immediate = preview.immediate_order
@@ -1110,37 +856,21 @@ class TestPreviewRevokeOrders:
         )
         assert [
             (item.proration, item.product_price_id) for item in immediate.items
-        ] == [(False, get_metered_price_id(product_recurring_fixed_and_metered))]
+        ] == [(False, metered_price.id)]
         assert immediate.subtotal_amount == 300
 
-        subscription = await reload(session, subscription_id)
-        assert subscription.status == SubscriptionStatus.active
-        assert subscription.ended_at is None
+        await session.refresh(metered_subscription)
+        assert metered_subscription.status == SubscriptionStatus.active
+        assert metered_subscription.ended_at is None
 
     async def test_customer_revoke_bills_no_usage(
         self,
         session: AsyncSession,
         redis: Redis,
-        save_fixture: SaveFixture,
-        product_recurring_fixed_and_metered: Product,
-        customer: Customer,
+        metered_subscription: Subscription,
     ) -> None:
-        subscription = await create_active_subscription(
-            save_fixture,
-            product=product_recurring_fixed_and_metered,
-            customer=customer,
-            current_period_start=utc_now() - timedelta(days=10),
-        )
-        await add_metered_usage(
-            save_fixture,
-            session,
-            subscription,
-            units=3,
-            at=subscription.current_period_start + timedelta(days=1),
-        )
-
         preview = await subscription_service.preview_revoke_orders(
-            session, redis, subscription, bill_usage=False
+            session, redis, metered_subscription, bill_usage=False
         )
 
         assert preview.immediate_order is None

@@ -63,7 +63,7 @@ const AmountLabel: React.FC<AmountLabelProps> = ({
 
   return (
     <span className="inline-flex flex-row items-baseline gap-x-1">
-      {formatCurrency('compact')(amount, currency)}
+      {formatCurrency('standard')(amount, currency)}
       <span className="text-[max(12px,0.5em)]">
         {unit && ` / ${unit}`}
         {intervalDisplay}

@@ -52159,6 +52159,21 @@
             "title": "Organization Id",
             "description": "The ID of the organization owning the product."
           },
+          "external_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Id",
+            "description": "An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.",
+            "examples": [
+              "ext_1337"
+            ]
+          },
           "prices": {
             "items": {
               "oneOf": [
@@ -52206,6 +52221,7 @@
           "is_recurring",
           "is_archived",
           "organization_id",
+          "external_id",
           "prices",
           "benefits",
           "medias"
@@ -54775,6 +54791,21 @@
             "title": "Organization Id",
             "description": "The ID of the organization owning the product."
           },
+          "external_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Id",
+            "description": "An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.",
+            "examples": [
+              "ext_1337"
+            ]
+          },
           "prices": {
             "items": {
               "oneOf": [
@@ -54825,6 +54856,7 @@
           "is_recurring",
           "is_archived",
           "organization_id",
+          "external_id",
           "prices",
           "benefits",
           "medias",

@@ -23658,6 +23658,12 @@ export interface components {
        */
       organization_id: string
       /**
+       * External Id
+       * @description An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.
+       * @example ext_1337
+       */
+      external_id: string | null
+      /**
        * Prices
        * @description List of available prices for this product.
        */
@@ -25062,6 +25068,12 @@ export interface components {
        * @description The ID of the organization owning the product.
        */
       organization_id: string
+      /**
+       * External Id
+       * @description An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.
+       * @example ext_1337
+       */
+      external_id: string | null
       /**
        * Prices
        * @description List of prices for this product.

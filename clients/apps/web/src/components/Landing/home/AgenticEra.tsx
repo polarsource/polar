@@ -106,7 +106,7 @@ export const AgenticEra = () => {
               </Text>
               <PillLink href="/integrate" label="Integrate Polar" />
             </div>
-            <ul className="flex flex-col gap-3">
+            <ul className="flex flex-col gap-6">
               {ROLES.map(({ name, body, glyph }, index) => (
                 <li key={name}>
                   <button
@@ -115,32 +115,28 @@ export const AgenticEra = () => {
                     aria-controls={PANEL}
                     onClick={() => choose(index)}
                     className={twMerge(
-                      'flex cursor-pointer items-start gap-5 rounded-lg pr-3 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a3cff]',
+                      'flex cursor-pointer items-start gap-5 rounded-lg pr-3 transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a3cff]',
                       index === current
                         ? 'text-[#111112]'
-                        : 'text-[#8a8b8d] hover:text-[#111112]',
+                        : 'text-[#767779] hover:text-[#111112]',
                     )}
                   >
-                    <span className="flex h-11 shrink-0 items-center">
+                    <span className="flex h-12 shrink-0 items-center">
                       <AgentGlyph name={glyph} />
                     </span>
-                    <span className="flex min-h-11 flex-col justify-center text-left">
+                    <span className="flex flex-col text-left">
                       <Text variant="heading-xxs" as="span" color="inherit">
                         {name}
                       </Text>
                       <span
                         className={twMerge(
-                          'grid transition-[grid-template-rows] duration-300 motion-reduce:transition-none',
-                          index === current
-                            ? 'grid-rows-[1fr]'
-                            : 'grid-rows-[0fr]',
+                          'transition-colors duration-300',
+                          index === current && 'text-[#6b6c6e]',
                         )}
                       >
-                        <span className="overflow-hidden text-[#6b6c6e]">
-                          <Text variant="body" as="span" color="inherit">
-                            {body}
-                          </Text>
-                        </span>
+                        <Text variant="body" as="span" color="inherit">
+                          {body}
+                        </Text>
                       </span>
                     </span>
                   </button>

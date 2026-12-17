@@ -8,6 +8,7 @@ import { DisplayTitle } from '../DisplayTitle'
 import type { Tier } from '../Pricing'
 import { PageLink } from './ground'
 import { Light } from './Light'
+import { PlanGlyph } from './PlanGlyph'
 
 /** Monthly sales the slider stops at, in dollars. */
 const STOPS = [
@@ -77,10 +78,12 @@ const SalesSlider = ({
 
 const Plan = ({
   tier,
+  circles,
   cost,
   best,
 }: {
   tier: Tier
+  circles: number
   cost: number
   best: boolean
 }) => (
@@ -104,6 +107,9 @@ const Plan = ({
             Lowest cost
           </Text>
         ) : null}
+      </span>
+      <span className="relative flex justify-center">
+        <PlanGlyph circles={circles} />
       </span>
       <span className="relative flex items-end justify-between gap-6">
         <span className="flex flex-col gap-1">
@@ -146,6 +152,7 @@ export const PlanPicker = ({ tiers }: { tiers: Tier[] }) => {
           <Plan
             key={tier.name}
             tier={tier}
+            circles={index + 1}
             cost={costs[index]}
             best={index === best}
           />

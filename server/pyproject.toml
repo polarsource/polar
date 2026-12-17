@@ -59,7 +59,6 @@ dependencies = [
   "pydantic-ai-slim[openai,typesafe]>=2.2.0",
   "genai-prices>=0.1.13",
   "asgi-ratelimit>=0.10.0",
-  "aiocsv>=1.4.1",
   "alembic-utils>=0.8.8",
   "clickhouse-connect[async]>=1.7.1",
   "trafilatura>=2.1.0",

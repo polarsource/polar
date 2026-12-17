@@ -729,18 +729,6 @@ class OrganizationDetailView:
                                 with tag.a(
                                     hx_get=str(
                                         request.url_for(
-                                            "organizations:import_orders",
-                                            organization_id=self.org.id,
-                                        )
-                                    ),
-                                    hx_target="#modal",
-                                ):
-                                    icon("import")
-                                    text("Import Orders")
-                            with tag.li():
-                                with tag.a(
-                                    hx_get=str(
-                                        request.url_for(
                                             "organizations:add_payment_method_domain",
                                             organization_id=self.org.id,
                                         )

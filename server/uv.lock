@@ -50,49 +50,6 @@ wheels = [
 ]
 
 [[package]]
-name = "aiocsv"
-version = "1.4.2"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "typing-extensions" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/7f/7d/b7303286fe2957cc3de0d76b263de42a96736841cf12c4380e670c6552e9/aiocsv-1.4.2.tar.gz", hash = "sha256:74ad4bb7d7398e1ff4f90642f41d1a4da3d2e8b795ca4451390cabead1f315a4", size = 25710, upload-time = "2026-10-30T08:04:00.789Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/61/24/074178ac7b5d7abee5efdb7e3ae80281f02b2ee586e430c52dc33eccb931/aiocsv-1.4.2-cp314-cp314-macosx_10_15_x86_64.whl", hash = "sha256:a44eca8cdd2c504267933a5532f23dc87bbb362e04c87ea7e04b5618b9ec17ef", size = 27152, upload-time = "2026-10-30T08:11:24.851Z" },
-    { url = "https://files.pythonhosted.org/packages/a5/3e/5e4aa2310993de1c0257cea353b54ee02dd334afee4b54429f8b02ea0feb/aiocsv-1.4.2-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:f5bbe3a67f44b5b0cee841d906f88f6a585e0cf473e43715d47f6449fb089301", size = 27571, upload-time = "2026-10-30T08:11:25.837Z" },
-    { url = "https://files.pythonhosted.org/packages/85/ac/96997bec58fa1888e1847bb3a431680073b0346af3651c92d0f1b8faed03/aiocsv-1.4.2-cp314-cp314-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl", hash = "sha256:413ccdf975a0a79e37d889681033713773e8b4d4ba9da7cc631f3bf84aeddcfd", size = 51451, upload-time = "2026-10-30T08:11:26.734Z" },
-    { url = "https://files.pythonhosted.org/packages/f4/f8/63d5974876bfddcee4fd710adc23fb2a39ecdb9bc8c87f3456fb0acebff3/aiocsv-1.4.2-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:4ba448576df89586cd6cb9222e959f23703291188455f6f2d88e2f09814649a7", size = 52118, upload-time = "2026-10-30T08:11:27.583Z" },
-    { url = "https://files.pythonhosted.org/packages/1c/a7/b52c72d139e039a58892e90a19370c91160e5160ef49019f7263960cf0a7/aiocsv-1.4.2-cp314-cp314-musllinux_1_2_aarch64.whl", hash = "sha256:5f220cd192aa04d716dfa7f4e2f1a84f143b3e7afd1ddf5629af6565929ea2eb", size = 51087, upload-time = "2026-10-30T08:11:28.453Z" },
-    { url = "https://files.pythonhosted.org/packages/21/c5/c26b6101b662a98ff8f3dccbb1758ce64802ffe824006a08ca9412748024/aiocsv-1.4.2-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:8da91b8c49cfcdd67e4461dc2ca407c0b361b48ef689288eb0d8271cf565d4fd", size = 51109, upload-time = "2026-10-30T08:11:29.264Z" },
-    { url = "https://files.pythonhosted.org/packages/90/0f/6ae0db5b17e91b09c27a824a5976c4e94be0c1490164505be28dc13d421c/aiocsv-1.4.2-cp314-cp314-win32.whl", hash = "sha256:fd3bd7cf11c8c1b717cd8a4e4a3a55f7151b178759a737b76185aa256863f1c7", size = 28724, upload-time = "2026-10-30T08:11:30.055Z" },
-    { url = "https://files.pythonhosted.org/packages/7a/c4/4643ef221a0b7e11446b3bbcf7a5794011bf96e5a5b7b445807f0a0c6f99/aiocsv-1.4.2-cp314-cp314-win_amd64.whl", hash = "sha256:8de60c77400447ad81933252b0165e92a1d3d311b13b130e68872f1a152f9e33", size = 29393, upload-time = "2026-10-30T08:11:30.8Z" },
-    { url = "https://files.pythonhosted.org/packages/b6/a4/346d9f8471ab98228406fc9794acf5a1c3133307fd8c3e0997a9fa5721d1/aiocsv-1.4.2-cp314-cp314t-macosx_10_15_x86_64.whl", hash = "sha256:2c5504081812a853a7f381154e5e785ec55ef18837bb6cfabfcebea45e506bf6", size = 27611, upload-time = "2026-10-30T08:11:31.631Z" },
-    { url = "https://files.pythonhosted.org/packages/b1/1a/ddf854ed7c0bb97dc09a9ad19f694022db9bd4180976cfb08e492c3e5ed3/aiocsv-1.4.2-cp314-cp314t-macosx_11_0_arm64.whl", hash = "sha256:d4809c81e5db94cba838decff67be6ee94b5d0c58a8cbf901ab8269140c0d778", size = 27993, upload-time = "2026-10-30T08:11:32.38Z" },
-    { url = "https://files.pythonhosted.org/packages/b1/e0/32c036999a9242b906472c77cf3c3f6e166e06ea84178ed80dce18ed41ae/aiocsv-1.4.2-cp314-cp314t-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl", hash = "sha256:95877fff497eda14c9019953f8adc8a5947c21757bf8ec9929510b9a04765036", size = 57286, upload-time = "2026-10-30T08:11:33.167Z" },
-    { url = "https://files.pythonhosted.org/packages/2a/bd/e667adde76cfb9098a680827d60293df116b43f936471233f37ac7f2eb56/aiocsv-1.4.2-cp314-cp314t-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:fc4bc7c3236416e1bd594398d77b12f5580285f841256bd688740a868f73e11e", size = 58802, upload-time = "2026-10-30T08:11:34.173Z" },
-    { url = "https://files.pythonhosted.org/packages/47/e3/f882552e2654c9b5ecb1628b679a8bd25e69385a82bbcd776185d7d36cf8/aiocsv-1.4.2-cp314-cp314t-musllinux_1_2_aarch64.whl", hash = "sha256:ad8bc0261563dab12941447f2cb80bf234ecc7523e6356289b89dac349f48fe7", size = 57035, upload-time = "2026-10-30T08:11:35.003Z" },
-    { url = "https://files.pythonhosted.org/packages/3f/c0/db856e59b6b5e0e22210b157a462b4b1f7bf3591d43d9ac080cb4855d141/aiocsv-1.4.2-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:456b229ed9e605ab5e7e8341c8354f299cc4889ebf506b4ea2a5697e2d2d5022", size = 56439, upload-time = "2026-10-30T08:11:36.068Z" },
-    { url = "https://files.pythonhosted.org/packages/7a/84/00dce7e17f2108301677a78e9d5f14668696653a7eb2b79c8c458644014d/aiocsv-1.4.2-cp314-cp314t-win32.whl", hash = "sha256:9c9ce418790a56e7b9ed10811dc3886c9fee8634ade90b114c28c3d60ba66ca0", size = 29003, upload-time = "2026-10-30T08:11:37.127Z" },
-    { url = "https://files.pythonhosted.org/packages/7a/ae/bc64f4d1a108cbc6770f2f56d6b8d66dd937b38e3e0c7cf20eddc540abb9/aiocsv-1.4.2-cp314-cp314t-win_amd64.whl", hash = "sha256:f73d483a9d63eaa9f375800af5e36e5a95ccf2af9985c23b7897b145ab4bc1f5", size = 29736, upload-time = "2026-10-30T08:11:37.938Z" },
-    { url = "https://files.pythonhosted.org/packages/8f/88/a1ce580b9a55803b40c5a789c2cb79bd32fa55e157b9ee9ba4b3cad657dd/aiocsv-1.4.2-cp315-cp315-macosx_10_15_x86_64.whl", hash = "sha256:7a7be0d13554e78f8072c5491c37e83b6e45c0828ae8b08ff6e0433d16caa265", size = 27152, upload-time = "2026-10-30T08:11:38.744Z" },
-    { url = "https://files.pythonhosted.org/packages/15/9f/dab9e321ab28a771eae5349155197136acca1a267f81b46b35342c28c67b/aiocsv-1.4.2-cp315-cp315-macosx_11_0_arm64.whl", hash = "sha256:b3a7ccfd854889595b14dafac6857a310d22085bbad3f82164b3c705b556c403", size = 27597, upload-time = "2026-10-30T08:11:39.56Z" },
-    { url = "https://files.pythonhosted.org/packages/d9/d3/d42ef8c602340c676de6f13a3eb1300f3d6b895fdd8f5907b819da65d5ff/aiocsv-1.4.2-cp315-cp315-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl", hash = "sha256:7ea82ce8fdfb54b18bbeefc3718799154f5a8568f6c6bdc6723295b65c035ee5", size = 51632, upload-time = "2026-10-30T08:11:40.359Z" },
-    { url = "https://files.pythonhosted.org/packages/74/e9/7377016a06d1073792f45701663c3248b76832348fd06053b5e6145022cb/aiocsv-1.4.2-cp315-cp315-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:0774cdd4c6121d451e96911a1a0b8c1ffe9b1287e7c55174288601b800cc54bb", size = 52360, upload-time = "2026-10-30T08:11:41.306Z" },
-    { url = "https://files.pythonhosted.org/packages/d0/43/262a39d9186a8363e15f97a88b8b3f2ed2d6cc3a2008e4f49b574b4922e7/aiocsv-1.4.2-cp315-cp315-musllinux_1_2_aarch64.whl", hash = "sha256:64a4e500cd0e9493f2a357c8cbc289dd761126e02b462225814d391b546f2467", size = 51319, upload-time = "2026-10-30T08:11:42.153Z" },
-    { url = "https://files.pythonhosted.org/packages/cb/bc/969eba5d76422536db42bd86fda345dee63ecd77a3a61ccc5fec9cb45037/aiocsv-1.4.2-cp315-cp315-musllinux_1_2_x86_64.whl", hash = "sha256:9dad5be5c3811f2afba6c342fd544f899af2b7c24d7c9f70c2c85a03131bec1d", size = 51294, upload-time = "2026-10-30T08:11:43.194Z" },
-    { url = "https://files.pythonhosted.org/packages/2f/1d/398c8c37cecc57ad6afa6d6e4740c82689be65909ab1868802f6de7eae14/aiocsv-1.4.2-cp315-cp315-win32.whl", hash = "sha256:6769308ab269e3fbcc5af8b8052b1359792a43f880055cabdbbf54995192533b", size = 28724, upload-time = "2026-10-30T08:11:44.044Z" },
-    { url = "https://files.pythonhosted.org/packages/35/fe/617160c6fb22ccd0fc61e388c4a798084b968362764f1183d82b6083ad50/aiocsv-1.4.2-cp315-cp315-win_amd64.whl", hash = "sha256:132d2f917fc6e56ff60c22208d5887dc5440bae23f69546cb7ec7c99c339db50", size = 29392, upload-time = "2026-10-30T08:11:44.818Z" },
-    { url = "https://files.pythonhosted.org/packages/5f/2d/742e45e878d5a62a3ea7e8d16f8d4638f36333f11eccf9a4905c9e71944b/aiocsv-1.4.2-cp315-cp315t-macosx_10_15_x86_64.whl", hash = "sha256:b3a39c96512f9220589f47c33f8063f95fb5e8ab5193957d03835169f8360400", size = 27608, upload-time = "2026-10-30T08:11:45.614Z" },
-    { url = "https://files.pythonhosted.org/packages/4e/43/df820daf43392f6c8d2d58c6a5819c49588b55afa30eae5cb1f8457b3b2d/aiocsv-1.4.2-cp315-cp315t-macosx_11_0_arm64.whl", hash = "sha256:7b046b59380f16f351054117cd7f935f65f0bbcf50eb124a03e3c0aa33403145", size = 28017, upload-time = "2026-10-30T08:11:46.372Z" },
-    { url = "https://files.pythonhosted.org/packages/78/ff/4ab01c8836a07661a3da21d95ee7c93bcd20d231ad17921b8a1854a693ec/aiocsv-1.4.2-cp315-cp315t-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl", hash = "sha256:ee9bc563d534cda2347d417332ea026ac606cd2982a10734dae2225ce1939e8f", size = 57305, upload-time = "2026-10-30T08:11:47.172Z" },
-    { url = "https://files.pythonhosted.org/packages/ff/0d/77c2fcfa6ef248c67640622cf6f9312bb501fdf34b76388e12fddb1047bd/aiocsv-1.4.2-cp315-cp315t-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:68646ce584899b0361bc6999220920c3836cdbc10f0e64b4445b40338523f6ec", size = 58851, upload-time = "2026-10-30T08:11:48.21Z" },
-    { url = "https://files.pythonhosted.org/packages/00/79/5046075030310591469b026b3b914ecfd6c2372192af09f5a47cb128e883/aiocsv-1.4.2-cp315-cp315t-musllinux_1_2_aarch64.whl", hash = "sha256:8a27cb16888667c11d6249af4471ddc690e567ede6432f5da39b17462150eae4", size = 57047, upload-time = "2026-10-30T08:11:49.152Z" },
-    { url = "https://files.pythonhosted.org/packages/d0/8c/31cfcf273b74bac188ac5a9ffa4cc02141bddcb2b69b0a0df96e42c57801/aiocsv-1.4.2-cp315-cp315t-musllinux_1_2_x86_64.whl", hash = "sha256:2d7159c5ea4eb901755dd0b4d91feea5eb46086dd6df41cb3ce54b3c583a5e10", size = 56408, upload-time = "2026-10-30T08:11:50.094Z" },
-    { url = "https://files.pythonhosted.org/packages/93/a5/ba6225683835e737cea46d421ce3cf38c4ef44b0851630f85c887116bfd8/aiocsv-1.4.2-cp315-cp315t-win32.whl", hash = "sha256:e955f0b08bca30c696040740ec8b0ffa1de8a26456b69714e7d00b4a76614fbf", size = 29001, upload-time = "2026-10-30T08:11:51.012Z" },
-    { url = "https://files.pythonhosted.org/packages/81/64/0fa644d58431baff15d101335c152418926ddbc2714306dc6fa14c179178/aiocsv-1.4.2-cp315-cp315t-win_amd64.whl", hash = "sha256:42da53265381ed91da5756325b0301d0e7e153c8a196840a93402c4b087d0bae", size = 29737, upload-time = "2026-10-30T08:11:51.809Z" },
-]
-
-[[package]]
 name = "aiohappyeyeballs"
 version = "2.7.1"
 source = { registry = "https://pypi.org/simple" }
@@ -3006,7 +2963,6 @@ name = "polar"
 version = "0.0.0"
 source = { editable = "." }
 dependencies = [
-    { name = "aiocsv" },
     { name = "alembic" },
     { name = "alembic-utils" },
     { name = "anyio" },
@@ -3109,7 +3065,6 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "aiocsv", specifier = ">=1.4.1" },
     { name = "alembic", specifier = ">=1.18.5" },
     { name = "alembic-utils", specifier = ">=0.8.8" },
     { name = "anyio", specifier = "==4.16.0" },

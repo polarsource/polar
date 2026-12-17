@@ -1941,6 +1941,28 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/products/external/{external_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Product by External ID
+     * @description Get a product by external ID.
+     *
+     *     **Scopes**: `products:read` `products:write`
+     */
+    get: operations['products:get_external']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/products/{id}': {
     parameters: {
       query?: never
@@ -4043,6 +4065,28 @@ export interface paths {
      *     **Scopes**: `benefits:write`
      */
     post: operations['benefits:create']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/benefits/external/{external_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Benefit by External ID
+     * @description Get a benefit by external ID.
+     *
+     *     **Scopes**: `benefits:read` `benefits:write`
+     */
+    get: operations['benefits:get_external']
+    put?: never
+    post?: never
     delete?: never
     options?: never
     head?: never
@@ -9560,6 +9604,17 @@ export interface components {
       /** Detail */
       detail: string
     }
+    /** AmbiguousExternalBenefitID */
+    AmbiguousExternalBenefitID: {
+      /**
+       * Error
+       * @example AmbiguousExternalBenefitID
+       * @constant
+       */
+      error: 'AmbiguousExternalBenefitID'
+      /** Detail */
+      detail: string
+    }
     /** AmbiguousExternalCustomerID */
     AmbiguousExternalCustomerID: {
       /**
@@ -9590,6 +9645,17 @@ export interface components {
        * @constant
        */
       error: 'AmbiguousExternalOrganizationID'
+      /** Detail */
+      detail: string
+    }
+    /** AmbiguousExternalProductID */
+    AmbiguousExternalProductID: {
+      /**
+       * Error
+       * @example AmbiguousExternalProductID
+       * @constant
+       */
+      error: 'AmbiguousExternalProductID'
       /** Detail */
       detail: string
     }
@@ -54833,6 +54899,55 @@ export interface operations {
       }
     }
   }
+  'products:get_external': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        external_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Product']
+        }
+      }
+      /** @description Product not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description The external ID matches products in several accessible organizations. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AmbiguousExternalProductID']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   'products:get': {
     parameters: {
       query?: never
@@ -61660,6 +61775,55 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['NotPermitted']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'benefits:get_external': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        external_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Benefit']
+        }
+      }
+      /** @description Benefit not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description The external ID matches benefits in several accessible organizations. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AmbiguousExternalBenefitID']
         }
       }
       /** @description Validation Error */

@@ -32,7 +32,7 @@ from .schemas import (
     ProductNameCheckRequest,
     ProductUpdate,
 )
-from .service import ProductNotDeletable
+from .service import AmbiguousExternalProductID, ProductNotDeletable
 from .service import product as product_service
 from .sorting import ProductSortProperty
 
@@ -44,6 +44,12 @@ router = APIRouter(
 ProductNotFound = {
     "description": "Product not found.",
     "model": ResourceNotFound.schema(),
+}
+
+AmbiguousExternalProduct = {
+    "description": "The external ID matches products in several "
+    "accessible organizations.",
+    "model": AmbiguousExternalProductID.schema(),
 }
 
 
@@ -92,6 +98,30 @@ async def list(
     return ListResource.from_paginated_results(
         [ProductSchema.model_validate(result) for result in results], count, pagination
     )
+
+
+@router.get(
+    "/external/{external_id}",
+    summary="Get Product by External ID",
+    openapi_extra=cli_preview(
+        ("id", "ID"), ("name", "Name"), ("is_archived", "Archived")
+    ),
+    response_model=ProductSchema,
+    responses={404: ProductNotFound, 409: AmbiguousExternalProduct},
+)
+@version(starting_from=V2027_01)
+async def get_external(
+    external_id: str,
+    auth_subject: auth.CreatorProductsRead,
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> Product:
+    """Get a product by external ID."""
+    product = await product_service.get_external(session, auth_subject, external_id)
+
+    if product is None:
+        raise ResourceNotFound()
+
+    return product
 
 
 @router.get(

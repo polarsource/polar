@@ -1529,6 +1529,7 @@
                     "group": "Products",
                     "pages": [
                       "GET /v1/products/{id}",
+                      "GET /v1/products/external/{external_id}",
                       "GET /v1/products/",
                       "POST /v1/products/",
                       "PATCH /v1/products/{id}",
@@ -1560,6 +1561,7 @@
                     "pages": [
                       "POST /v1/benefits/",
                       "GET /v1/benefits/{id}",
+                      "GET /v1/benefits/external/{external_id}",
                       "GET /v1/benefits/",
                       "GET /v1/benefits/{id}/grants",
                       "GET /v1/benefits/{id}/files",

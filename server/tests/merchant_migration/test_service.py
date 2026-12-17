@@ -7309,6 +7309,75 @@ def _benefits_adapter(
     return adapter
 
 
+@pytest.mark.anyio
+class TestExecutePastPurchases:
+    @pytest.mark.auth
+    async def test_grants_buyers_the_migration_left_out(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+        redis: Redis,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        _benefits_adapter(
+            mocker,
+            purchases=[
+                CanonicalPurchase(
+                    source_id="order_1",
+                    product_source_id="variant_lifetime",
+                    email="bob@example.com",
+                    name="Bob",
+                    license_key=CanonicalLicenseKey(key="KEY-BOB", activations=[]),
+                )
+            ],
+        )
+        enqueue = mocker.patch("polar.merchant_migration.service.enqueue_job")
+        mocker.patch("polar.benefit.grant.service.enqueue_job")
+        mocker.patch("polar.merchant_migration.benefits.enqueue_job")
+        await service.set_up_benefits(
+            session,
+            auth_subject,
+            migration.id,
+            MerchantMigrationBenefitsCreate(ids=["1:license_keys:3:1:year"]),
+        )
+        for _ in range(5):
+            await service.execute_benefits(
+                session, redis, migration.id, _run(migration)
+            )
+        enqueue.reset_mock()
+
+        await service.execute_past_purchases(session, redis, migration.id, 1)
+
+        benefit = await BenefitRepository.from_session(
+            session
+        ).get_by_external_id_and_organization(
+            "lemon_squeezy:1:license_keys:3:1:year", organization.id
+        )
+        assert benefit is not None
+        result = await session.execute(
+            select(BenefitGrant).where(BenefitGrant.benefit_id == benefit.id)
+        )
+        [grant] = result.scalars().all()
+        assert dict(grant.properties) == {"user_provided_key": "KEY-BOB"}
+        enqueue.assert_not_called()
+
+
+class TestQueuePastPurchases:
+    def test_needs_the_source_key(
+        self, benefits_only_migration: MerchantMigration
+    ) -> None:
+        benefits_only_migration.source_credentials = {"store_id": "1"}
+
+        with pytest.raises(SourceNotConnected):
+            service.queue_past_purchases(benefits_only_migration)
+
+
 @pytest.fixture
 async def benefits_only_migration(
     save_fixture: SaveFixture, organization: Organization
@@ -7875,6 +7944,150 @@ class TestExecuteBenefits:
         await create_benefit_grant(save_fixture, late_buyer, benefit)
         listed = await service.get_benefits(session, auth_subject, migration.id)
         assert listed.past_buyers_granted == 0
+
+    @pytest.mark.auth
+    async def test_grants_a_deleted_variants_buyers_their_product_key(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+        redis: Redis,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+
+        adapter = _benefits_adapter(
+            mocker,
+            purchases=[
+                CanonicalPurchase(
+                    source_id="order_1",
+                    product_source_id="variant_deleted",
+                    source_product_id="3",
+                    email="bob@example.com",
+                    name=None,
+                    license_key=CanonicalLicenseKey(key="KEY-BOB", activations=[]),
+                ),
+                CanonicalPurchase(
+                    source_id="order_2",
+                    product_source_id="variant_deleted",
+                    source_product_id="3",
+                    email="carol@example.com",
+                    name=None,
+                    license_key=None,
+                ),
+                CanonicalPurchase(
+                    source_id="order_3",
+                    product_source_id="variant_free",
+                    source_product_id="3",
+                    email="dan@example.com",
+                    name=None,
+                    license_key=CanonicalLicenseKey(key="KEY-DAN", activations=[]),
+                ),
+            ],
+        )
+        adapter.variant_exists = mocker.AsyncMock(
+            side_effect=lambda variant_id: variant_id != "variant_deleted"
+        )
+        mocker.patch("polar.merchant_migration.service.enqueue_job")
+        mocker.patch("polar.benefit.grant.service.enqueue_job")
+        mocker.patch("polar.merchant_migration.benefits.enqueue_job")
+        await service.set_up_benefits(
+            session,
+            auth_subject,
+            migration.id,
+            MerchantMigrationBenefitsCreate(
+                ids=["1:license_keys:3:1:year"], grant_past_purchases=True
+            ),
+        )
+
+        for _ in range(5):
+            await service.execute_benefits(
+                session, redis, migration.id, _run(migration)
+            )
+
+        benefit = await BenefitRepository.from_session(
+            session
+        ).get_by_external_id_and_organization(
+            "lemon_squeezy:1:license_keys:3:1:year", organization.id
+        )
+        assert benefit is not None
+        result = await session.execute(
+            select(BenefitGrant).where(BenefitGrant.benefit_id == benefit.id)
+        )
+        [grant] = result.scalars().all()
+        assert dict(grant.properties) == {"user_provided_key": "KEY-BOB"}
+
+    @pytest.mark.auth
+    async def test_skips_a_deleted_variant_whose_product_has_several_key_settings(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+        redis: Redis,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        await MerchantMigrationRecordRepository.from_session(session).upsert(
+            migration,
+            organization,
+            CanonicalBenefit(
+                source_id="1:license_keys:3:5:never:never",
+                kind="license_keys",
+                description="Team license key",
+                product_source_ids=["variant_team"],
+                license_keys=CanonicalLicenseKeySettings(
+                    activation_limit=5, expires_ttl=None, expires_timeframe=None
+                ),
+            ),
+        )
+        adapter = _benefits_adapter(
+            mocker,
+            purchases=[
+                CanonicalPurchase(
+                    source_id="order_1",
+                    product_source_id="variant_deleted",
+                    source_product_id="3",
+                    email="bob@example.com",
+                    name=None,
+                    license_key=CanonicalLicenseKey(key="KEY-BOB", activations=[]),
+                )
+            ],
+        )
+        adapter.variant_exists = mocker.AsyncMock(return_value=False)
+        mocker.patch("polar.merchant_migration.service.enqueue_job")
+        mocker.patch("polar.benefit.grant.service.enqueue_job")
+        await service.set_up_benefits(
+            session,
+            auth_subject,
+            migration.id,
+            MerchantMigrationBenefitsCreate(
+                ids=["1:license_keys:3:1:year"], grant_past_purchases=True
+            ),
+        )
+
+        for _ in range(5):
+            await service.execute_benefits(
+                session, redis, migration.id, _run(migration)
+            )
+
+        benefit = await BenefitRepository.from_session(
+            session
+        ).get_by_external_id_and_organization(
+            "lemon_squeezy:1:license_keys:3:1:year", organization.id
+        )
+        assert benefit is not None
+        result = await session.execute(
+            select(BenefitGrant).where(BenefitGrant.benefit_id == benefit.id)
+        )
+        assert result.scalars().all() == []
 
     @pytest.mark.auth
     async def test_skips_a_file_that_fails_to_download(

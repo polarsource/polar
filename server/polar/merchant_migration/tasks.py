@@ -87,6 +87,26 @@ async def merchant_migration_set_up_benefits(
 
 
 @actor(
+    actor_name="merchant_migration.grant_past_purchases",
+    priority=TaskPriority.LOW,
+    time_limit=int(BENEFITS_RUN_LIMIT.total_seconds() * 1000),
+    max_retries=3,
+)
+async def merchant_migration_grant_past_purchases(
+    merchant_migration_id: Annotated[UUID, LoggableField],
+    page: int,
+) -> None:
+    session = SQLAlchemyMiddleware.get()
+    await merchant_migration_service.execute_past_purchases(
+        session,
+        RedisMiddleware.get(),
+        merchant_migration_id,
+        page,
+        snapshot=SQLAlchemyMiddleware.transaction,
+    )
+
+
+@actor(
     actor_name="merchant_migration.keep_license_key_activations",
     priority=TaskPriority.LOW,
     max_retries=10,

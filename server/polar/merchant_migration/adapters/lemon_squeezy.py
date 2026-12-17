@@ -167,6 +167,7 @@ class LemonSqueezyAdapter:
         self._redemption_counts: dict[str, int] = {}
         self._license_keys: dict[str, CanonicalLicenseKey | None] | None = None
         self._retrieved_orders: dict[str, dict[str, Any] | None] = {}
+        self._variant_exists: dict[str, bool] = {}
         self._latest_renewals: dict[str, dict[str, Any] | None] = {}
 
     async def _request(
@@ -1022,6 +1023,9 @@ class LemonSqueezyAdapter:
                 CanonicalPurchase(
                     source_id=order["id"],
                     product_source_id=str(item["variant_id"]),
+                    source_product_id=str(item["product_id"])
+                    if item.get("product_id")
+                    else None,
                     email=attributes["user_email"],
                     name=attributes.get("user_name"),
                     license_key=license_keys.get(str(item["id"])),
@@ -1030,6 +1034,18 @@ class LemonSqueezyAdapter:
                 )
             )
         return purchases, has_more
+
+    async def variant_exists(self, variant_id: str) -> bool:
+        """Whether the variant is still on the source. A deleted one is gone
+        from the store's variants, so no benefit lists it."""
+        if variant_id not in self._variant_exists:
+            response = await self._request("GET", f"/variants/{variant_id}")
+            if response.status_code == 404:
+                self._variant_exists[variant_id] = False
+            else:
+                response.raise_for_status()
+                self._variant_exists[variant_id] = True
+        return self._variant_exists[variant_id]
 
     def _is_subscription_order(self, item: dict[str, Any]) -> bool:
         """Whether the order started a subscription, from the price it was paid
@@ -1290,6 +1306,12 @@ def _customer_countries(included: list[dict[str, Any]]) -> dict[str, str]:
         for item in included
         if item["type"] == "customers" and item["attributes"].get("country")
     }
+
+
+def license_key_benefit_product_id(benefit: CanonicalBenefit) -> str:
+    """The source product whose variants give the license key benefit, from
+    its source id, ``{store}:license_keys:{product}:...``."""
+    return benefit.source_id.split(":")[2]
 
 
 def _license_key_settings(attributes: dict[str, Any]) -> CanonicalLicenseKeySettings:

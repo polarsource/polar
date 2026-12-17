@@ -13,6 +13,7 @@ from polar.merchant_migration.adapters.lemon_squeezy import (
     LemonSqueezyStoreNotFound,
     LemonSqueezyStoreRequired,
     _description,
+    license_key_benefit_product_id,
 )
 from polar.merchant_migration.canonical import (
     CanonicalBenefit,
@@ -1715,6 +1716,65 @@ class TestListPurchases:
             ("75", None, False),
             ("76", None, False),
         ]
+
+    async def test_keeps_the_product_of_the_order(self) -> None:
+        adapter, _ = _adapter(
+            {
+                "/v1/prices": _page([]),
+                "/v1/license-keys": _page([]),
+                "/v1/orders": _page(
+                    [
+                        {
+                            "type": "orders",
+                            "id": "70",
+                            "attributes": {
+                                "status": "paid",
+                                "user_email": "ada@example.com",
+                                "first_order_item": {
+                                    "id": 80,
+                                    "variant_id": 898889,
+                                    "product_id": 5,
+                                },
+                            },
+                        }
+                    ]
+                ),
+            },
+            store_id="1",
+        )
+
+        [purchase], _ = await adapter.list_purchases(1)
+
+        assert purchase.product_source_id == "898889"
+        assert purchase.source_product_id == "5"
+
+
+@pytest.mark.anyio
+class TestVariantExists:
+    async def test_reads_each_variant_once(self) -> None:
+        adapter, requests = _adapter(
+            {"/v1/variants/10": {"data": _variant("10", 5)}}, store_id="1"
+        )
+
+        assert await adapter.variant_exists("10")
+        assert not await adapter.variant_exists("898889")
+        assert not await adapter.variant_exists("898889")
+
+        assert [request.url.path for request in requests] == [
+            "/v1/variants/10",
+            "/v1/variants/898889",
+        ]
+
+
+def test_license_key_benefit_product_id() -> None:
+    benefit = CanonicalBenefit(
+        source_id="1:license_keys:5:3:1:year",
+        kind="license_keys",
+        description="Pro license key",
+        product_source_ids=["10"],
+    )
+
+    assert license_key_benefit_product_id(benefit) == "5"
 
 
 @pytest.mark.parametrize(

@@ -1,0 +1,42 @@
+clients/apps/halfpipe-ar/app/page.tsx
+  s_a54b65a05a8243::t_54685d813a621b 4,43-48,50-52,55
+clients/apps/halfpipe-ar/app/[organizationId]/meters/page.tsx
+  s_a54b65a05a8243::t_54685d813a621b 63
+clients/apps/halfpipe-ar/app/actions.ts
+  s_a54b65a05a8243::t_54685d813a621b 3,8,39-42,44
+clients/apps/halfpipe-ar/app/shell.tsx
+  s_a54b65a05a8243::t_54685d813a621b 45,55,65
+clients/apps/halfpipe-ar/lib/polar.test.ts
+  s_a54b65a05a8243::t_50d6050782dc65 27-33,52-61,84,87-88,91-94,96,103-104,107,110-112,118,144,146-150,153
+  s_a54b65a05a8243::t_5cae37305ac40f 85-86,89,151-152
+clients/apps/halfpipe-ar/README.md
+  s_a54b65a05a8243::t_50d6050782dc65 55,57-59,62-64
+  s_a54b65a05a8243::t_b2d167582e444d 56,65
+clients/apps/halfpipe-ar/app/[organizationId]/schedules/[id]/page.tsx
+  s_a54b65a05a8243::t_54685d813a621b 68
+clients/apps/halfpipe-ar/app/[organizationId]/schedules/new/page.tsx
+  s_a54b65a05a8243::t_54685d813a621b 36
+clients/apps/halfpipe-ar/lib/platform.ts
+  s_a54b65a05a8243::t_54685d813a621b 2-7,46-48,51-54,56,69-71,73-75,88,139,206
+  s_a54b65a05a8243::t_235e6b4c9e8705 44-45,49-50,57-65,72
+clients/apps/halfpipe-ar/app/[organizationId]/usage/page.tsx
+  s_a54b65a05a8243::t_54685d813a621b 73,102,228
+clients/apps/halfpipe-ar/app/[organizationId]/page.tsx
+  s_a54b65a05a8243::t_54685d813a621b 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cd445054cd699cb5b089e68b5262ff92a043a03d",
+  "prompts": {},
+  "sessions": {
+    "s_a54b65a05a8243": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2837b-a810-7c41-b1e6-6a93499d3dac",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

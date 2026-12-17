@@ -90,6 +90,8 @@ class Scope(StrEnum):
 
     webhooks_read = "webhooks:read"
     webhooks_write = "webhooks:write"
+    platform_webhooks_read = "platform:webhooks:read"
+    platform_webhooks_write = "platform:webhooks:write"
 
     license_keys_read = "license_keys:read"
     license_keys_write = "license_keys:write"
@@ -112,6 +114,7 @@ class Scope(StrEnum):
     ) -> JsonSchemaValue:
         json_schema = handler(core_schema)
         json_schema = handler.resolve_ref_schema(json_schema)
+        json_schema["enum"] = ENABLED_SCOPES
         json_schema["enumNames"] = SCOPES_SUPPORTED_DISPLAY_NAMES
         return json_schema
 
@@ -182,9 +185,12 @@ UNCLAIMED_AGENT_SCOPES: set[Scope] = {
     Scope.custom_fields_write,
 }
 
+PLATFORM_WEBHOOK_SCOPES = {Scope.platform_webhooks_read, Scope.platform_webhooks_write}
+ENABLED_SCOPES = [s for s in Scope if s not in PLATFORM_WEBHOOK_SCOPES]
+
 SCOPES_SUPPORTED = [
     s.value
-    for s in Scope
+    for s in ENABLED_SCOPES
     if s
     not in {
         Scope.identity_tokens_write,

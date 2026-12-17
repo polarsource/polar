@@ -1392,7 +1392,6 @@ class MerchantMigrationService:
             raise SourceNotConnected()
 
     def queue_past_purchases(self, migration: MerchantMigration) -> None:
-        """Queue granting past one-time buyers the created benefits again."""
         self._assert_benefits_source(migration)
         operation = migration.operation
         if (

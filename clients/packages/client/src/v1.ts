@@ -1709,14 +1709,20 @@ export interface paths {
      * Create Subscription
      * @description Create a subscription programmatically.
      *
-     *     Supports free products and paid products with a trial that does not require
-     *     upfront payment setup. Paid subscriptions start with the product's configured
-     *     trial period. For other paid products, use the checkout flow.
+     *     Works with any recurring product:
+     *
+     *     - Free products start an active subscription.
+     *     - Paid products with a trial start the trial. If the customer has no payment
+     *       method when it ends, they can reactivate the subscription from the customer
+     *       portal.
+     *     - Other paid products start a `past_due` subscription with a pending first
+     *       order. The customer is emailed a link to pay it, and the subscription
+     *       becomes active once they do. If it stays unpaid, the subscription is
+     *       revoked like any other past-due subscription. The organization must be
+     *       able to accept payments.
      *
      *     Reference the customer by Polar ID or external ID. Reference the product by
      *     Polar ID, or by external ID together with an external customer ID.
-     *
-     *     No initial order will be created and no confirmation email will be sent.
      *
      *     **Scopes**: `subscriptions:write`
      */
@@ -42115,11 +42121,11 @@ export interface components {
       /**
        * Product Id
        * Format: uuid4
-       * @description The ID of the recurring product to subscribe to. Must be a free product or have a trial with no upfront payment setup required. Otherwise, the customer should go through a checkout flow.
+       * @description The ID of the recurring product to subscribe to.
        * @example d8dd2de1-21b7-4a41-8bc3-ce909c0cfe23
        */
       product_id: string
-      /** @description The currency of the subscription. The product must have a free price in this currency or have a trial with no upfront payment setup required. If not set, the organization's default currency is used. */
+      /** @description The currency of the subscription. The product must have a price in this currency. If not set, the organization's default currency is used. */
       currency?: components['schemas']['PresentmentCurrency']
       /**
        * Customer Id
@@ -42159,7 +42165,7 @@ export interface components {
       external_customer_id: string
       /**
        * External Product Id
-       * @description The ID of the recurring product in your system to subscribe to. Resolves to the current version of the product. Must be a free product or have a trial with no upfront payment setup required. Otherwise, the customer should go through a checkout flow.
+       * @description The ID of the recurring product in your system to subscribe to. Resolves to the current version of the product.
        * @example ext_1337
        */
       external_product_id: string
@@ -42168,7 +42174,7 @@ export interface components {
        * @description The ID of the organization owning the customer and product. **Required unless your credential identifies one organization.** Omit this field when using an organization token.
        */
       organization_id?: string | null
-      /** @description The currency of the subscription. The product must have a free price in this currency or have a trial with no upfront payment setup required. If not set, the organization's default currency is used. */
+      /** @description The currency of the subscription. The product must have a price in this currency. If not set, the organization's default currency is used. */
       currency?: components['schemas']['PresentmentCurrency']
     }
     /**
@@ -42196,11 +42202,11 @@ export interface components {
       /**
        * Product Id
        * Format: uuid4
-       * @description The ID of the recurring product to subscribe to. Must be a free product or have a trial with no upfront payment setup required. Otherwise, the customer should go through a checkout flow.
+       * @description The ID of the recurring product to subscribe to.
        * @example d8dd2de1-21b7-4a41-8bc3-ce909c0cfe23
        */
       product_id: string
-      /** @description The currency of the subscription. The product must have a free price in this currency or have a trial with no upfront payment setup required. If not set, the organization's default currency is used. */
+      /** @description The currency of the subscription. The product must have a price in this currency. If not set, the organization's default currency is used. */
       currency?: components['schemas']['PresentmentCurrency']
       /**
        * External Customer Id
@@ -54319,6 +54325,15 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['Subscription']
+        }
+      }
+      /** @description The organization can't accept payments yet. */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PaymentNotReady']
         }
       }
       /** @description Conflict */

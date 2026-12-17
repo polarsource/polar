@@ -39,6 +39,7 @@ import { SubscriptionCycledAfterTrial } from './subscription_cycled_after_trial'
 import { SubscriptionFinalInvoice } from './subscription_final_invoice'
 import { SubscriptionPastDue } from './subscription_past_due'
 import { SubscriptionPaused } from './subscription_paused'
+import { SubscriptionPaymentRequired } from './subscription_payment_required'
 import { SubscriptionRenewalReminder } from './subscription_renewal_reminder'
 import { SubscriptionResumed } from './subscription_resumed'
 import { SubscriptionRevoked } from './subscription_revoked'
@@ -72,6 +73,7 @@ const TEMPLATES: Record<string, React.FC<never>> = {
   subscription_final_invoice: SubscriptionFinalInvoice,
   subscription_past_due: SubscriptionPastDue,
   subscription_paused: SubscriptionPaused,
+  subscription_payment_required: SubscriptionPaymentRequired,
   subscription_resumed: SubscriptionResumed,
   subscription_renewal_reminder: SubscriptionRenewalReminder,
   subscription_revoked: SubscriptionRevoked,

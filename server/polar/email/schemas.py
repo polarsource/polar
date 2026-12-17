@@ -59,6 +59,7 @@ class EmailTemplate(StrEnum):
     subscription_final_invoice = "subscription_final_invoice"
     subscription_past_due = "subscription_past_due"
     subscription_paused = "subscription_paused"
+    subscription_payment_required = "subscription_payment_required"
     subscription_resumed = "subscription_resumed"
     subscription_revoked = "subscription_revoked"
     subscription_uncanceled = "subscription_uncanceled"
@@ -446,6 +447,16 @@ class SubscriptionPastDueEmail(BaseModel):
     props: SubscriptionPastDueProps
 
 
+class SubscriptionPaymentRequiredProps(SubscriptionPropsBase): ...
+
+
+class SubscriptionPaymentRequiredEmail(BaseModel):
+    template: Literal[EmailTemplate.subscription_payment_required] = (
+        EmailTemplate.subscription_payment_required
+    )
+    props: SubscriptionPaymentRequiredProps
+
+
 class SubscriptionRenewalReminderProps(SubscriptionPropsBase):
     renewal_date: str
 
@@ -766,6 +777,7 @@ Email = Annotated[
     | SubscriptionRenewalReminderEmail
     | SubscriptionTrialConversionReminderEmail
     | SubscriptionTrialPaymentMethodRequiredEmail
+    | SubscriptionPaymentRequiredEmail
     | SubscriptionRevokedEmail
     | SubscriptionUncanceledEmail
     | SubscriptionUpdatedEmail

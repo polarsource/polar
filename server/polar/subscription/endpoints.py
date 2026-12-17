@@ -381,7 +381,7 @@ async def create(
     No initial order will be created and no confirmation email will be sent.
     """
     return await subscription_service.create(
-        session, subscription_create, auth_subject, allow_trial=False
+        session, subscription_create, auth_subject, allow_trial=False, allow_paid=False
     )
 
 
@@ -393,6 +393,10 @@ async def create(
     summary="Create Subscription",
     responses={
         201: {"description": "Subscription created."},
+        403: {
+            "description": "The organization can't accept payments yet.",
+            "model": PaymentNotReady.schema(),
+        },
         409: {
             "model": AlreadyActiveSubscription.schema() | TrialAlreadyRedeemed.schema()
         },
@@ -409,14 +413,20 @@ async def create_v2027_01(
     """
     Create a subscription programmatically.
 
-    Supports free products and paid products with a trial that does not require
-    upfront payment setup. Paid subscriptions start with the product's configured
-    trial period. For other paid products, use the checkout flow.
+    Works with any recurring product:
+
+    - Free products start an active subscription.
+    - Paid products with a trial start the trial. If the customer has no payment
+      method when it ends, they can reactivate the subscription from the customer
+      portal.
+    - Other paid products start a `past_due` subscription with a pending first
+      order. The customer is emailed a link to pay it, and the subscription
+      becomes active once they do. If it stays unpaid, the subscription is
+      revoked like any other past-due subscription. The organization must be
+      able to accept payments.
 
     Reference the customer by Polar ID or external ID. Reference the product by
     Polar ID, or by external ID together with an external customer ID.
-
-    No initial order will be created and no confirmation email will be sent.
     """
     return await subscription_service.create(session, subscription_create, auth_subject)
 

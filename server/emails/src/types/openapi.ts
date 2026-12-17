@@ -3398,6 +3398,31 @@ export interface components {
        */
       previous_billing_provider: string | null
     }
+    /** SubscriptionPaymentRequiredEmail */
+    SubscriptionPaymentRequiredEmail: {
+      /**
+       * Template
+       * @default subscription_payment_required
+       * @constant
+       */
+      template: 'subscription_payment_required'
+      props: components['schemas']['SubscriptionPaymentRequiredProps']
+    }
+    /** SubscriptionPaymentRequiredProps */
+    SubscriptionPaymentRequiredProps: {
+      /** Email */
+      email: string
+      organization: components['schemas']['Organization']
+      product: components['schemas']['ProductEmail']
+      subscription: components['schemas']['SubscriptionEmail']
+      /** Url */
+      url: string
+      /**
+       * Previous Billing Provider
+       * @default null
+       */
+      previous_billing_provider: string | null
+    }
     /**
      * SubscriptionProrationBehavior
      * @enum {string}

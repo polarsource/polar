@@ -339,8 +339,7 @@ SubscriptionCreateCurrency = Annotated[
     Field(
         description=(
             "The currency of the subscription. "
-            "The product must have a free price in this currency or have a trial "
-            "with no upfront payment setup required. "
+            "The product must have a price in this currency. "
             "If not set, the organization's default currency is used."
         ),
     ),
@@ -354,11 +353,7 @@ class SubscriptionCreateBase(MetadataInputMixin, Schema):
         VersionedJsonSchema(
             lambda schema: {
                 **schema,
-                "description": (
-                    "The ID of the recurring product to subscribe to. "
-                    "Must be a free product or have a trial with no upfront payment setup required. "
-                    "Otherwise, the customer should go through a checkout flow."
-                ),
+                "description": ("The ID of the recurring product to subscribe to."),
             },
             starting_from=V2027_01,
         ),
@@ -436,9 +431,7 @@ class SubscriptionCreateExternal(MetadataInputMixin, Schema):
     ] = Field(
         description=(
             "The ID of the recurring product in your system to subscribe to. "
-            "Resolves to the current version of the product. "
-            "Must be a free product or have a trial with no upfront payment setup required. "
-            "Otherwise, the customer should go through a checkout flow."
+            "Resolves to the current version of the product."
         ),
         examples=["ext_1337"],
     )

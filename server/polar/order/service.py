@@ -1934,7 +1934,10 @@ class OrderService:
         # Async mode, allow payment to fail and be retried later
         else:
             payment_method_id = (
-                subscription.payment_method_id or customer.default_payment_method_id
+                None
+                if payment_mode == PaymentMode.customer
+                else subscription.payment_method_id
+                or customer.default_payment_method_id
             )
             if payment_method_id is None:
                 previous_status = order.status
@@ -2698,7 +2701,10 @@ class OrderService:
                 == 0
             ):
                 order.subscription = await subscription_service.mark_active(
-                    session, locked_subscription
+                    session,
+                    locked_subscription,
+                    first_activation=order.billing_reason
+                    == OrderBillingReasonInternal.subscription_create,
                 )
 
         if update_dict:

@@ -183,3 +183,11 @@ class PaymentMode(StrEnum):
 
     Typical mode for subscription cycle orders that can be retried.
     """
+
+    customer = "customer"
+    """
+    No payment is attempted: the order goes straight to dunning, for the customer
+    to pay it from the customer portal.
+
+    Typical mode for the first order of a subscription created by the merchant.
+    """

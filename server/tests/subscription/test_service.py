@@ -18,6 +18,7 @@ from polar.checkout.eventstream import CheckoutEvent
 from polar.customer_seat.repository import CustomerSeatRepository
 from polar.customer_seat.service import seat_service
 from polar.email.schemas import (
+    SubscriptionPaymentRequiredEmail,
     SubscriptionRenewalReminderEmail,
     SubscriptionRevokedEmail,
     SubscriptionTrialConversionReminderEmail,
@@ -395,7 +396,7 @@ class TestCreate:
 
         with pytest.raises(PolarRequestValidationError) as exc_info:
             await subscription_service.create(
-                session, subscription_create, auth_subject
+                session, subscription_create, auth_subject, allow_paid=False
             )
 
         errors = exc_info.value.errors()
@@ -408,6 +409,7 @@ class TestCreate:
 
     @pytest.mark.auth
     @pytest.mark.parametrize("external_customer", [False, True])
+    @pytest.mark.parametrize("trial_payment_setup_required", [False, True])
     async def test_valid_trial(
         self,
         save_fixture: SaveFixture,
@@ -420,10 +422,11 @@ class TestCreate:
         subscription_hooks: Hooks,
         enqueue_benefits_grants_mock: MagicMock,
         external_customer: bool,
+        trial_payment_setup_required: bool,
     ) -> None:
         product.trial_interval = TrialInterval.day
         product.trial_interval_count = 14
-        product.trial_payment_setup_required = False
+        product.trial_payment_setup_required = trial_payment_setup_required
         product.meter_interval = SubscriptionRecurringInterval.month
         product.meter_interval_count = 1
         await save_fixture(product)
@@ -465,6 +468,86 @@ class TestCreate:
         assert redemption.customer_id == customer.id
         assert_hooks_called_once(subscription_hooks, {"activated", "updated"})
         enqueue_benefits_grants_mock.assert_called_once_with(session, subscription)
+
+    @pytest.mark.auth
+    async def test_valid_paid(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        product: Product,
+        customer: Customer,
+        user_organization: UserOrganization,
+        frozen_time: datetime,
+        subscription_hooks: Hooks,
+        enqueue_email_mock: MagicMock,
+    ) -> None:
+        customer.default_payment_method = await create_payment_method(
+            save_fixture, customer
+        )
+        await save_fixture(customer)
+        order_enqueue_job_mock = mocker.patch("polar.order.service.enqueue_job")
+        subscription_create = SubscriptionCreateCustomer(
+            product_id=product.id, customer_id=customer.id
+        )
+
+        subscription = await subscription_service.create(
+            session, subscription_create, auth_subject
+        )
+
+        assert subscription.status == SubscriptionStatus.past_due
+        assert subscription.past_due_at == frozen_time
+        assert subscription.payment_method_id is None
+
+        orders = await OrderRepository.from_session(session).get_all_by_subscription(
+            subscription.id
+        )
+        assert len(orders) == 1
+        order = orders[0]
+        assert order.status == OrderStatus.pending
+        assert order.billing_reason == OrderBillingReasonInternal.subscription_create
+        assert order.subtotal_amount == 1000
+        assert order.invoice_number is not None
+        assert order.next_payment_attempt_at is not None
+        assert "order.trigger_payment" not in [
+            enqueued.args[0] for enqueued in order_enqueue_job_mock.call_args_list
+        ]
+
+        subscription_hooks.activated.assert_not_called()
+
+        enqueue_email_mock.assert_called_once()
+        email = enqueue_email_mock.call_args[0][0]
+        assert isinstance(email, SubscriptionPaymentRequiredEmail)
+        assert f"/{organization.slug}/portal/orders/{order.id}/pay?" in (
+            email.props.url
+        )
+
+    @pytest.mark.auth
+    async def test_paid_organization_cannot_accept_payments(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        product: Product,
+        customer: Customer,
+        user_organization: UserOrganization,
+    ) -> None:
+        organization.capabilities = {
+            **organization.capabilities,
+            "checkout_payments": False,
+        }
+        await save_fixture(organization)
+        subscription_create = SubscriptionCreateCustomer(
+            product_id=product.id, customer_id=customer.id
+        )
+
+        with pytest.raises(PaymentNotReady):
+            await subscription_service.create(
+                session, subscription_create, auth_subject
+            )
 
     @pytest.mark.auth
     @pytest.mark.parametrize("prevent_trial_abuse", [False, True])
@@ -696,7 +779,7 @@ class TestCreate:
 
         with pytest.raises(PolarRequestValidationError) as exc_info:
             await subscription_service.create(
-                session, subscription_create, auth_subject
+                session, subscription_create, auth_subject, allow_paid=False
             )
 
         errors = exc_info.value.errors()
@@ -1008,7 +1091,7 @@ class TestCreate:
 
         with pytest.raises(PolarRequestValidationError) as exc_info:
             await subscription_service.create(
-                session, subscription_create, auth_subject
+                session, subscription_create, auth_subject, allow_paid=False
             )
 
         errors = exc_info.value.errors()
@@ -1058,7 +1141,7 @@ class TestCreate:
 
         with pytest.raises(PolarRequestValidationError) as exc_info:
             await subscription_service.create(
-                session, subscription_create, auth_subject
+                session, subscription_create, auth_subject, allow_paid=False
             )
 
         errors = exc_info.value.errors()
@@ -1093,7 +1176,7 @@ class TestCreate:
 
         with pytest.raises(PolarRequestValidationError) as exc_info:
             await subscription_service.create(
-                session, subscription_create, auth_subject
+                session, subscription_create, auth_subject, allow_paid=False
             )
 
         errors = exc_info.value.errors()
@@ -1136,7 +1219,7 @@ class TestCreate:
 
         with pytest.raises(PolarRequestValidationError) as exc_info:
             await subscription_service.create(
-                session, subscription_create, auth_subject
+                session, subscription_create, auth_subject, allow_paid=False
             )
 
         errors = exc_info.value.errors()
@@ -1172,7 +1255,7 @@ class TestCreate:
 
         with pytest.raises(PolarRequestValidationError) as exc_info:
             await subscription_service.create(
-                session, subscription_create, auth_subject
+                session, subscription_create, auth_subject, allow_paid=False
             )
 
         errors = exc_info.value.errors()

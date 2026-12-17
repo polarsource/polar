@@ -807,9 +807,11 @@ class SubscriptionService:
         *,
         created_at: datetime | None = None,
         allow_trial: bool = True,
+        allow_paid: bool = True,
     ) -> Subscription:
         errors: list[ValidationError] = []
         is_trial = False
+        is_paid = False
 
         product_loc: str
         product_input: uuid.UUID | str
@@ -876,14 +878,16 @@ class SubscriptionService:
                     }
                 )
             else:
+                has_paid_price = any(not price.is_free for price in currency_prices)
                 is_trial = (
                     allow_trial
-                    and any(not price.is_free for price in currency_prices)
+                    and has_paid_price
                     and product.trial_interval is not None
                     and product.trial_interval_count is not None
-                    and not product.trial_payment_setup_required
+                    and (allow_paid or not product.trial_payment_setup_required)
                 )
-                if any(not price.is_free for price in currency_prices) and not is_trial:
+                is_paid = has_paid_price and not is_trial
+                if is_paid and not allow_paid:
                     errors.append(
                         {
                             "type": "value_error",
@@ -904,6 +908,9 @@ class SubscriptionService:
         await assert_resource_permission(
             session, auth_subject, product, OrganizationPermission.customers_manage
         )
+
+        if is_paid and not product.organization.can_accept_payments:
+            raise PaymentNotReady()
 
         # Scope the customer lookup to the product's own org so a caller with
         # `customers:manage` on the product's org can't pair it with a customer
@@ -999,10 +1006,15 @@ class SubscriptionService:
         )
         anchor_day = current_period_start.day
 
+        status = SubscriptionStatus.active
+        if is_trial:
+            status = SubscriptionStatus.trialing
+        elif is_paid:
+            status = SubscriptionStatus.past_due
+
         subscription = Subscription(
-            status=SubscriptionStatus.trialing
-            if is_trial
-            else SubscriptionStatus.active,
+            status=status,
+            past_due_at=current_period_start if is_paid else None,
             started_at=current_period_start,
             trial_start=current_period_start if is_trial else None,
             trial_end=trial_end,
@@ -1052,6 +1064,18 @@ class SubscriptionService:
 
         # Enqueue the benefits grants for the subscription
         await self.enqueue_benefits_grants(session, subscription)
+
+        if is_paid:
+            from polar.order.service import order as order_service
+
+            await self._create_cycle_billing_entries(session, subscription)
+            order = await order_service.create_subscription_order(
+                session,
+                subscription,
+                OrderBillingReasonInternal.subscription_create,
+                payment_mode=PaymentMode.customer,
+            )
+            await self.send_payment_required_email(session, subscription, order)
 
         return subscription
 
@@ -4493,6 +4517,7 @@ class SubscriptionService:
         notify_customer: bool = True,
         customer_initiated: bool = False,
         previous_product: Product | None = None,
+        first_activation: bool = False,
     ) -> None:
         await self._on_subscription_updated(
             session, subscription, previous_product=previous_product
@@ -4510,10 +4535,12 @@ class SubscriptionService:
         )
         # Neither is a new subscription. A reactivated trial notifies the
         # merchant through its trial-conversion order, like any converted trial.
-        became_reactivated = became_activated and previous_status in {
-            SubscriptionStatus.past_due,
-            SubscriptionStatus.trial_ended,
-        }
+        became_reactivated = (
+            became_activated
+            and not first_activation
+            and previous_status
+            in {SubscriptionStatus.past_due, SubscriptionStatus.trial_ended}
+        )
         became_reinstated = (
             became_activated and previous_status == SubscriptionStatus.canceled
         )
@@ -5304,6 +5331,17 @@ class SubscriptionService:
             ),
         )
 
+    async def send_payment_required_email(
+        self, session: AsyncSession, subscription: Subscription, order: Order
+    ) -> None:
+        await self._send_customer_email(
+            session,
+            subscription,
+            subject_template="Complete your payment for {product.name}",
+            template_name="subscription_payment_required",
+            portal_path=f"orders/{order.id}/pay",
+        )
+
     def _has_payment_method(self, subscription: Subscription) -> bool:
         return (
             subscription.payment_method_id is not None
@@ -5324,6 +5362,7 @@ class SubscriptionService:
             "subscription_cancellation",
             "subscription_past_due",
             "subscription_paused",
+            "subscription_payment_required",
             "subscription_resumed",
             "subscription_renewal_reminder",
             "subscription_revoked",
@@ -5334,6 +5373,7 @@ class SubscriptionService:
         ],
         extra_context: dict[str, Any] | None = None,
         deduplication_key: str | None = None,
+        portal_path: str | None = None,
     ) -> None:
         product_repository = ProductRepository.from_session(session)
         product = await product_repository.get_by_id(
@@ -5393,7 +5433,10 @@ class SubscriptionService:
                         "email": recipient_email,
                     }
                 )
-                portal_url = f"{organization.hosted_portal_url}?{query_string}"
+                portal_url = organization.hosted_portal_url
+                if portal_path is not None:
+                    portal_url = f"{portal_url}/{portal_path}"
+                portal_url = f"{portal_url}?{query_string}"
 
                 email = EmailAdapter.validate_python(
                     {
@@ -5472,9 +5515,17 @@ class SubscriptionService:
         return subscription
 
     async def mark_active(
-        self, session: AsyncSession, subscription: Subscription
+        self,
+        session: AsyncSession,
+        subscription: Subscription,
+        *,
+        first_activation: bool = False,
     ) -> Subscription:
-        """Mark a subscription as active. Used when payment succeeds after being past due."""
+        """Mark a subscription as active. Used when payment succeeds after being past due.
+
+        ``first_activation`` is for a subscription whose first order was never
+        paid: it becomes active for the first time rather than being reactivated.
+        """
 
         previous_status = subscription.status
         previous_is_canceled = subscription.canceled
@@ -5515,6 +5566,7 @@ class SubscriptionService:
             subscription,
             previous_status=previous_status,
             previous_is_canceled=previous_is_canceled,
+            first_activation=first_activation,
         )
         await self.enqueue_benefits_grants(session, subscription)
 

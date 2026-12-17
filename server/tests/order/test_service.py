@@ -4417,13 +4417,26 @@ class TestHandlePayment:
         )
         assert updated_order.tax_processor == TaxProcessor.numeral
 
+    @pytest.mark.parametrize(
+        ("billing_reason", "reactivated"),
+        [
+            (OrderBillingReasonInternal.subscription_cycle, True),
+            (OrderBillingReasonInternal.subscription_create, False),
+        ],
+    )
     async def test_past_due_subscription(
         self,
+        mocker: MockerFixture,
         save_fixture: SaveFixture,
         session: AsyncSession,
         product: Product,
         customer: Customer,
+        billing_reason: OrderBillingReasonInternal,
+        reactivated: bool,
     ) -> None:
+        on_activated = mocker.patch.object(
+            SubscriptionService, "_on_subscription_activated"
+        )
         subscription = await create_subscription(
             save_fixture,
             product=product,
@@ -4436,6 +4449,7 @@ class TestHandlePayment:
             customer=customer,
             subscription=subscription,
             status=OrderStatus.pending,
+            billing_reason=billing_reason,
         )
 
         result = await order_service.handle_payment(session, order, None)
@@ -4443,6 +4457,8 @@ class TestHandlePayment:
         assert result is order
         assert result.status == OrderStatus.paid
         assert subscription.status == SubscriptionStatus.active
+        on_activated.assert_called_once()
+        assert on_activated.call_args.args[2] is reactivated
 
     @time_machine.travel("2026-11-24T12:00:00Z", tick=False)
     async def test_reactivates_ended_trial_using_settled_order(

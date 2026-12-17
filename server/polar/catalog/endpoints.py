@@ -100,21 +100,18 @@ async def list_removed(
     )
 
 
-OutdatedNotPermittedResponse = {
-    "description": (
-        "You can't read this organization's subscriptions, or it "
-        "doesn't use config as code."
-    ),
-    "model": NotPermitted.schema(),
-}
-
-
 @router.get(
     "/outdated",
     summary="Get Outdated Catalog Summary",
     response_model=CatalogOutdatedSummary,
     responses={
-        403: OutdatedNotPermittedResponse,
+        403: {
+            "description": (
+                "You can't read this organization's subscriptions, or it "
+                "doesn't use config as code."
+            ),
+            "model": NotPermitted.schema(),
+        },
         409: {
             "description": "The organization has no live catalog.",
             "model": NoLiveCatalog.schema(),
@@ -136,7 +133,15 @@ async def get_outdated(
     "/outdated/subscriptions",
     summary="List Outdated Subscriptions",
     response_model=ListResource[SubscriptionSchema],
-    responses={403: OutdatedNotPermittedResponse},
+    responses={
+        403: {
+            "description": (
+                "You can't read this organization's subscriptions, or it "
+                "doesn't use config as code."
+            ),
+            "model": NotPermitted.schema(),
+        }
+    },
 )
 async def list_outdated_subscriptions(
     params: Annotated[CatalogOutdatedSubscriptionsParams, Query()],
@@ -160,7 +165,15 @@ async def list_outdated_subscriptions(
     "/outdated/customers",
     summary="List Outdated Customers",
     response_model=ListResource[CustomerSchema],
-    responses={403: OutdatedNotPermittedResponse},
+    responses={
+        403: {
+            "description": (
+                "You can't read this organization's subscriptions, or it "
+                "doesn't use config as code."
+            ),
+            "model": NotPermitted.schema(),
+        }
+    },
 )
 async def list_outdated_customers(
     params: Annotated[CatalogOutdatedParams, Query()],

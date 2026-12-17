@@ -25,11 +25,7 @@ from polar.postgres import AsyncSession, get_db_session
 from .policies import finance as finance_policy
 from .policies import members
 from .policies import organization as org_policy
-from .service import (
-    get_accessible_org_ids,
-    get_accessible_organization,
-    get_platform_organization_id,
-)
+from .service import get_accessible_org_ids, get_accessible_organization
 from .types import PolicyFn
 
 
@@ -48,6 +44,14 @@ class AuthzContext[S: Platform | User | Organization | Agent]:
     auth_subject: AuthSubject[S]
 
 
+def _organization_id(id: OrganizationID) -> UUID:
+    return id
+
+
+def _external_organization_id(external_id: str) -> str:
+    return external_id
+
+
 def OrgPolicyGuard(
     policy_fn: PolicyFn | None = None,
     *,
@@ -60,7 +64,7 @@ def OrgPolicyGuard(
 
     Steps:
     1. Authenticate the subject via Authenticator.
-    2. Resolve the organization by ID or by the platform's external ID.
+    2. Resolve the organization by ID or external ID.
     3. Verify the subject is a member of the organization.
     4. Evaluate the policy function if provided.
     5. Return an ``AuthzContext`` (organization + auth_subject).
@@ -83,12 +87,14 @@ def OrgPolicyGuard(
     }
 
     _authenticator = Authenticator(
-        allowed_subjects={Platform} if by_external_id else _allowed,
+        allowed_subjects=_allowed,
         required_scopes=_scopes,
     )
 
+    identifier = _external_organization_id if by_external_id else _organization_id
+
     async def dependency(
-        id: OrganizationID,
+        id: Annotated[UUID | str, Depends(identifier)],
         auth_subject: Annotated[
             AuthSubject[Platform | User | Organization | Agent], Depends(_authenticator)
         ],
@@ -104,22 +110,7 @@ def OrgPolicyGuard(
                 raise NotPermitted(result)
         return AuthzContext(organization=organization, auth_subject=auth_subject)
 
-    if not by_external_id:
-        return dependency
-
-    async def external_dependency(
-        external_id: str,
-        auth_subject: Annotated[AuthSubject[Platform], Depends(_authenticator)],
-        session: AsyncSession = Depends(get_db_session),
-    ) -> AuthzContext[Platform | User | Organization | Agent]:
-        organization_id = await get_platform_organization_id(
-            session, auth_subject.subject.id, external_id
-        )
-        if organization_id is None:
-            raise ResourceNotFound()
-        return await dependency(organization_id, auth_subject, session)
-
-    return external_dependency
+    return dependency
 
 
 AuthorizeFinanceRead = Annotated[

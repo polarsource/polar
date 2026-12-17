@@ -62,16 +62,22 @@ OrganizationsManage = Annotated[
 ]
 
 OrganizationsAccessExternal = Annotated[
-    AuthzContext[Platform], Depends(OrgPolicyGuard(by_external_id=True))
+    AuthzContext[Platform | User | Organization | Agent],
+    Depends(
+        OrgPolicyGuard(
+            by_external_id=True, allowed_subjects={Platform, User, Organization, Agent}
+        )
+    ),
 ]
 
 OrganizationsManageExternal = Annotated[
-    AuthzContext[Platform],
+    AuthzContext[Platform | User | Organization | Agent],
     Depends(
         OrgPolicyGuard(
             org_policy.can_manage,
-            required_scopes={Scope.organizations_write},
             by_external_id=True,
+            allowed_subjects={Platform, User, Organization, Agent},
+            required_scopes={Scope.organizations_write},
         )
     ),
 ]

@@ -2572,7 +2572,7 @@ export interface paths {
     }
     /**
      * Get Organization by External ID
-     * @description Get an organization by its ID in your platform. Requires a platform access token.
+     * @description Get an organization by external ID.
      *
      *     **Scopes**: `organizations:read` `organizations:write`
      */
@@ -2584,7 +2584,7 @@ export interface paths {
     head?: never
     /**
      * Update Organization by External ID
-     * @description Update an organization by its ID in your platform. Requires a platform access token.
+     * @description Update an organization by external ID.
      *
      *     **Scopes**: `organizations:write`
      */
@@ -9461,6 +9461,17 @@ export interface components {
        * @constant
        */
       error: 'AmbiguousExternalMeterID'
+      /** Detail */
+      detail: string
+    }
+    /** AmbiguousExternalOrganizationID */
+    AmbiguousExternalOrganizationID: {
+      /**
+       * Error
+       * @example AmbiguousExternalOrganizationID
+       * @constant
+       */
+      error: 'AmbiguousExternalOrganizationID'
       /** Detail */
       detail: string
     }
@@ -55957,6 +55968,8 @@ export interface operations {
       query?: {
         /** @description Filter by slug. */
         slug?: string | null
+        /** @description Filter by organization external ID. */
+        external_id?: string | string[] | null
         /** @description Page number, defaults to 1. */
         page?: number
         /** @description Size of a page, defaults to 10. Maximum is 100. */
@@ -56216,6 +56229,15 @@ export interface operations {
           'application/json': components['schemas']['ResourceNotFound']
         }
       }
+      /** @description Several accessible organizations share this external ID. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AmbiguousExternalOrganizationID']
+        }
+      }
       /** @description Validation Error */
       422: {
         headers: {
@@ -56271,7 +56293,7 @@ export interface operations {
           'application/json': components['schemas']['ResourceNotFound']
         }
       }
-      /** @description Cannot enforce SSO without an enabled connection and a verified domain. */
+      /** @description Several accessible organizations share this external ID, or SSO cannot be enforced without an enabled connection and a verified domain. */
       409: {
         headers: {
           [name: string]: unknown
@@ -56280,6 +56302,7 @@ export interface operations {
           'application/json':
             | components['schemas']['SSOEnforcementRequiresConnection']
             | components['schemas']['SSORequiresVerifiedDomain']
+            | components['schemas']['AmbiguousExternalOrganizationID']
         }
       }
       /** @description Validation Error */

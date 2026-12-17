@@ -89,6 +89,36 @@ class TestListOrganizations:
         response = await client.get(f"/v1/organizations/{organization_second.id}")
         assert response.status_code == 404
 
+    @pytest.mark.api_version(V2026_10, V2027_01)
+    @pytest.mark.auth(AuthSubjectFixture(subject="platform"))
+    async def test_external_id_filter(
+        self,
+        api_version: APIVersion,
+        client: AsyncClient,
+        organization: Organization,
+        organization_second: Organization,
+        save_fixture: SaveFixture,
+    ) -> None:
+        organization.external_id = "acme"
+        organization_second.platform = Platform(name="Other")
+        organization_second.external_id = "other"
+        await save_fixture(organization_second)
+
+        response = await client.get(
+            "/v1/organizations/", params={"external_id": "other"}
+        )
+        assert response.status_code == 200
+        assert response.json()["pagination"]["total_count"] == (
+            0 if api_version == V2027_01 else 1
+        )
+
+        response = await client.get(
+            "/v1/organizations/", params={"external_id": ["other", "acme"]}
+        )
+        assert [item["id"] for item in response.json()["items"]] == [
+            str(organization.id)
+        ]
+
     @pytest.mark.auth
     async def test_slug_filter_excludes_platform_organizations(
         self,
@@ -189,12 +219,17 @@ class TestListRoles:
 @pytest.mark.api_version(V2027_01)
 class TestOrganizationExternalID:
     @pytest.mark.auth(
-        AuthSubjectFixture(subject="platform", scopes={Scope.organizations_write})
+        AuthSubjectFixture(subject="platform", scopes={Scope.organizations_write}),
+        AuthSubjectFixture(subject="user"),
+        AuthSubjectFixture(subject="organization"),
+        AuthSubjectFixture(subject="agent"),
     )
     async def test_update_and_get(
         self,
         client: AsyncClient,
         organization: Organization,
+        platform: Platform,
+        user_organization: UserOrganization,
         save_fixture: SaveFixture,
     ) -> None:
         organization.external_id = "slug"
@@ -269,11 +304,59 @@ class TestOrganizationExternalID:
         )
         assert response.status_code == 404
 
-    @pytest.mark.auth(
-        AuthSubjectFixture(subject="user"),
-        AuthSubjectFixture(subject="organization"),
-    )
-    async def test_requires_platform(self, client: AsyncClient) -> None:
+    @pytest.mark.auth
+    async def test_member_cannot_update(
+        self,
+        client: AsyncClient,
+        organization: Organization,
+        platform: Platform,
+        user_organization: UserOrganization,
+        save_fixture: SaveFixture,
+    ) -> None:
+        organization.external_id = "acme"
+        user_organization.role = OrganizationRole.member
+        await save_fixture(user_organization)
+
+        response = await client.get("/v1/organizations/external/acme")
+        assert response.status_code == 200
+        response = await client.patch(
+            "/v1/organizations/external/acme", json={"name": "Updated"}
+        )
+        assert response.status_code == 403
+
+    @pytest.mark.auth
+    async def test_ambiguous_external_id(
+        self,
+        client: AsyncClient,
+        organization: Organization,
+        organization_second: Organization,
+        platform: Platform,
+        user: User,
+        user_organization: UserOrganization,
+        save_fixture: SaveFixture,
+    ) -> None:
+        organization.external_id = organization_second.external_id = "acme"
+        organization_second.platform = Platform(name="Other")
+        await save_fixture(
+            UserOrganization(user=user, organization=organization_second)
+        )
+
+        response = await client.get("/v1/organizations/external/acme")
+        assert response.status_code == 409
+        response = await client.patch(
+            "/v1/organizations/external/acme", json={"name": "Updated"}
+        )
+        assert response.status_code == 409
+
+        response = await client.get(
+            "/v1/organizations/", params={"external_id": "acme"}
+        )
+        assert {item["id"] for item in response.json()["items"]} == {
+            str(organization.id),
+            str(organization_second.id),
+        }
+
+    async def test_anonymous(self, client: AsyncClient) -> None:
         response = await client.get("/v1/organizations/external/acme")
         assert response.status_code == 401
         response = await client.patch("/v1/organizations/external/acme", json={})

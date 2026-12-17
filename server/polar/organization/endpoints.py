@@ -20,6 +20,7 @@ from polar.authz.dependencies import (
     AuthorizeOrgManageUser,
     AuthorizeOrgManageUserRead,
 )
+from polar.authz.service import AmbiguousExternalOrganizationID
 from polar.config import settings
 from polar.email.schemas import OrganizationInviteEmail, OrganizationInviteProps
 from polar.email.sender import enqueue_email_template
@@ -184,6 +185,7 @@ async def list_organizations(
         session,
         auth_subject,
         slug=filters.slug,
+        external_id=filters.external_id,
         pagination=pagination,
         sorting=sorting,
     )
@@ -213,12 +215,18 @@ async def get(
     "/external/{external_id}",
     summary="Get Organization by External ID",
     response_model=OrganizationSchema,
-    responses={404: OrganizationNotFound},
+    responses={
+        404: OrganizationNotFound,
+        409: {
+            "description": "Several accessible organizations share this external ID.",
+            "model": AmbiguousExternalOrganizationID.schema(),
+        },
+    },
     tags=[APITag.public],
 )
 @version(starting_from=V2027_01)
 async def get_external(authz: auth.OrganizationsAccessExternal) -> Organization:
-    """Get an organization by its ID in your platform. Requires a platform access token."""
+    """Get an organization by external ID."""
     return authz.organization
 
 
@@ -246,7 +254,17 @@ OrganizationUpdateResponses: dict[int | str, dict[str, Any]] = {
     "/external/{external_id}",
     summary="Update Organization by External ID",
     response_model=OrganizationSchema,
-    responses=OrganizationUpdateResponses,
+    responses={
+        **OrganizationUpdateResponses,
+        409: {
+            "description": (
+                "Several accessible organizations share this external ID, or "
+                "SSO cannot be enforced without an enabled connection and a verified domain."
+            ),
+            "model": OrganizationUpdateResponses[409]["model"]
+            | AmbiguousExternalOrganizationID.schema(),
+        },
+    },
     tags=[APITag.public],
 )
 @version(starting_from=V2027_01)
@@ -255,7 +273,7 @@ async def update_external(
     organization_update: OrganizationUpdate,
     session: AsyncSession = Depends(get_db_session),
 ) -> Organization:
-    """Update an organization by its ID in your platform. Requires a platform access token."""
+    """Update an organization by external ID."""
     return await _update(authz, organization_update, session)
 
 

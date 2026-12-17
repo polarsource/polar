@@ -29,6 +29,7 @@ from polar.kit.schemas import (
     HttpUrlToStr,
     IDSchema,
     MergeJSONSchema,
+    MultipleQueryFilter,
     Schema,
     SlugValidator,
     TimestampedSchema,
@@ -1228,3 +1229,10 @@ class OrganizationSlugState(Schema):
 
 class OrganizationListParams(QuerySchema):
     slug: str | None = Field(None, description="Filter by slug.")
+    external_id: Annotated[
+        MultipleQueryFilter[str] | None, Version(starting_from=V2027_01)
+    ] = Field(
+        None,
+        title="ExternalID Filter",
+        description="Filter by organization external ID.",
+    )

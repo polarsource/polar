@@ -304,7 +304,6 @@ class Pagination(BaseModel):
 
 CLI_PREVIEW = "x-polar-cli-preview"
 CLI_API_VERSION = "x-polar-cli-api-version"
-ALLOWED_SUBJECTS = "x-polar-allowed-subjects"
 
 
 class CLIPreviewField(BaseModel):
@@ -336,7 +335,6 @@ class Method(BaseModel):
     cli_api_version: str | None = None
     destructive: bool | None = None
     security: list[dict[str, list[str]]] | None = None
-    allowed_subjects: list[str] | None = None
     pending_response: str | None = None
 
     @property
@@ -1419,9 +1417,6 @@ def _generate_ir_version(
                     )
                     or None,
                     security=security,
-                    allowed_subjects=(operation.__pydantic_extra__ or {}).get(
-                        ALLOWED_SUBJECTS
-                    ),
                     pending_response=(
                         accepted_response.description
                         if accepted_response is not None

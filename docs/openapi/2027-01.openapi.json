@@ -12097,6 +12097,30 @@
             "description": "Filter by slug."
           },
           {
+            "name": "external_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "ExternalID Filter",
+              "description": "Filter by organization external ID."
+            },
+            "description": "Filter by organization external ID."
+          },
+          {
             "name": "page",
             "in": "query",
             "required": false,
@@ -12525,11 +12549,23 @@
           "public"
         ],
         "summary": "Get Organization by External ID",
-        "description": "Get an organization by its ID in your platform. Requires a platform access token.\n\n**Scopes**: `organizations:read` `organizations:write`",
+        "description": "Get an organization by external ID.\n\n**Scopes**: `organizations:read` `organizations:write`",
         "operationId": "organizations:get_external",
         "security": [
           {
             "oidc": [
+              "organizations:read",
+              "organizations:write"
+            ]
+          },
+          {
+            "pat": [
+              "organizations:read",
+              "organizations:write"
+            ]
+          },
+          {
+            "oat": [
               "organizations:read",
               "organizations:write"
             ]
@@ -12567,6 +12603,16 @@
               }
             }
           },
+          "409": {
+            "description": "Several accessible organizations share this external ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AmbiguousExternalOrganizationID"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -12579,16 +12625,19 @@
           }
         },
         "x-polar-allowed-subjects": [
-          "Platform"
+          "Agent",
+          "Organization",
+          "Platform",
+          "User"
         ],
         "x-codeSamples": [
           {
             "lang": "python",
-            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_at_p_xxx\")\n\nresponse = polar.organizations.get_external(\n    'string',\n)\nprint(response)\n"
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.organizations.get_external(\n    'string',\n)\nprint(response)\n"
           },
           {
             "lang": "typescript",
-            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_at_p_xxx\",\n});\n\nconst response = await polar.organizations.getExternal(\n  \"string\",\n);\nconsole.log(response);\n"
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.organizations.getExternal(\n  \"string\",\n);\nconsole.log(response);\n"
           }
         ]
       },
@@ -12598,11 +12647,21 @@
           "public"
         ],
         "summary": "Update Organization by External ID",
-        "description": "Update an organization by its ID in your platform. Requires a platform access token.\n\n**Scopes**: `organizations:write`",
+        "description": "Update an organization by external ID.\n\n**Scopes**: `organizations:write`",
         "operationId": "organizations:update_external",
         "security": [
           {
             "oidc": [
+              "organizations:write"
+            ]
+          },
+          {
+            "pat": [
+              "organizations:write"
+            ]
+          },
+          {
+            "oat": [
               "organizations:write"
             ]
           }
@@ -12668,7 +12727,7 @@
             }
           },
           "409": {
-            "description": "Cannot enforce SSO without an enabled connection and a verified domain.",
+            "description": "Several accessible organizations share this external ID, or SSO cannot be enforced without an enabled connection and a verified domain.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12678,6 +12737,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/SSORequiresVerifiedDomain"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AmbiguousExternalOrganizationID"
                     }
                   ],
                   "title": "Response 409 Organizations:Update External"
@@ -12697,16 +12759,19 @@
           }
         },
         "x-polar-allowed-subjects": [
-          "Platform"
+          "Agent",
+          "Organization",
+          "Platform",
+          "User"
         ],
         "x-codeSamples": [
           {
             "lang": "python",
-            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_at_p_xxx\")\n\nresponse = polar.organizations.update_external(\n    'string',\n)\nprint(response)\n"
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.organizations.update_external(\n    'string',\n)\nprint(response)\n"
           },
           {
             "lang": "typescript",
-            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_at_p_xxx\",\n});\n\nconst response = await polar.organizations.updateExternal(\n  \"string\",\n  {},\n);\nconsole.log(response);\n"
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.organizations.updateExternal(\n  \"string\",\n  {},\n);\nconsole.log(response);\n"
           }
         ]
       }
@@ -28704,6 +28769,28 @@
           "detail"
         ],
         "title": "AmbiguousExternalMeterID"
+      },
+      "AmbiguousExternalOrganizationID": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "const": "AmbiguousExternalOrganizationID",
+            "title": "Error",
+            "examples": [
+              "AmbiguousExternalOrganizationID"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error",
+          "detail"
+        ],
+        "title": "AmbiguousExternalOrganizationID"
       },
       "AttachedCustomField": {
         "properties": {

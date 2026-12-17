@@ -10,6 +10,10 @@ History up to [1.0.0-alpha.22] is available in the existing GitHub releases.
 
 ## [Unreleased]
 
+### Added
+
+- 2027-01: get and update organizations by external ID with `organizations.getExternal` and `organizations.updateExternal` (`get_external` and `update_external` in Python). Pass one or more external IDs to `organizations.list` with `external_id`.
+
 ## [1.7.0] - 2026-12-16
 
 ### Added

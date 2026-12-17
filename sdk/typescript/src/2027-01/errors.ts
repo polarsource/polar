@@ -3,6 +3,7 @@ import type {
   AlreadyCanceledSubscription as AlreadyCanceledSubscriptionModel,
   AmbiguousExternalCustomerID as AmbiguousExternalCustomerIDModel,
   AmbiguousExternalMeterID as AmbiguousExternalMeterIDModel,
+  AmbiguousExternalOrganizationID as AmbiguousExternalOrganizationIDModel,
   BadRequest as BadRequestModel,
   BenefitGrantAlreadyExists as BenefitGrantAlreadyExistsModel,
   CannotCreateOrganizationError as CannotCreateOrganizationErrorModel,
@@ -928,6 +929,51 @@ export class OrganizationsUpdate409Error extends PolarClientError<
   ) {
     super(statusCode, error);
     this.name = "OrganizationsUpdate409Error";
+  }
+}
+/**
+ * Several accessible organizations share this external ID.
+ */
+export class AmbiguousExternalOrganizationID extends PolarClientError<AmbiguousExternalOrganizationIDModel> {
+  constructor(
+    public readonly statusCode: 409,
+    public readonly error: AmbiguousExternalOrganizationIDModel,
+  ) {
+    super(statusCode, error);
+    this.name = "AmbiguousExternalOrganizationID";
+  }
+}
+/**
+ * You don't have the permission to update this organization, or dispute auto-accept isn't enabled for it.
+ */
+export class OrganizationsUpdateExternal403Error extends PolarClientError<
+  NotPermittedModel | DisputeAutoAcceptNotEnabledModel
+> {
+  constructor(
+    public readonly statusCode: 403,
+    public readonly error: NotPermittedModel | DisputeAutoAcceptNotEnabledModel,
+  ) {
+    super(statusCode, error);
+    this.name = "OrganizationsUpdateExternal403Error";
+  }
+}
+/**
+ * Several accessible organizations share this external ID, or SSO cannot be enforced without an enabled connection and a verified domain.
+ */
+export class OrganizationsUpdateExternal409Error extends PolarClientError<
+  | SSOEnforcementRequiresConnectionModel
+  | SSORequiresVerifiedDomainModel
+  | AmbiguousExternalOrganizationIDModel
+> {
+  constructor(
+    public readonly statusCode: 409,
+    public readonly error:
+      | SSOEnforcementRequiresConnectionModel
+      | SSORequiresVerifiedDomainModel
+      | AmbiguousExternalOrganizationIDModel,
+  ) {
+    super(statusCode, error);
+    this.name = "OrganizationsUpdateExternal409Error";
   }
 }
 /**

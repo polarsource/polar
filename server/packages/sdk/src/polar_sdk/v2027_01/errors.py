@@ -14,6 +14,9 @@ from polar_sdk.v2027_01.outputs import (
     AmbiguousExternalMeterID as AmbiguousExternalMeterIDModel,
 )
 from polar_sdk.v2027_01.outputs import (
+    AmbiguousExternalOrganizationID as AmbiguousExternalOrganizationIDModel,
+)
+from polar_sdk.v2027_01.outputs import (
     BadRequest as BadRequestModel,
 )
 from polar_sdk.v2027_01.outputs import (
@@ -870,6 +873,53 @@ class OrganizationsUpdate409Error(PolarClientError):
         self,
         status_code: int,
         error: SSOEnforcementRequiresConnectionModel | SSORequiresVerifiedDomainModel,
+    ) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
+class AmbiguousExternalOrganizationID(PolarClientError):
+    error_type = AmbiguousExternalOrganizationIDModel
+    error: AmbiguousExternalOrganizationIDModel
+
+    def __init__(
+        self, status_code: int, error: AmbiguousExternalOrganizationIDModel
+    ) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
+class OrganizationsUpdateExternal403Error(PolarClientError):
+    error_type = NotPermittedModel | DisputeAutoAcceptNotEnabledModel
+    error: NotPermittedModel | DisputeAutoAcceptNotEnabledModel
+
+    def __init__(
+        self,
+        status_code: int,
+        error: NotPermittedModel | DisputeAutoAcceptNotEnabledModel,
+    ) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
+class OrganizationsUpdateExternal409Error(PolarClientError):
+    error_type = (
+        SSOEnforcementRequiresConnectionModel
+        | SSORequiresVerifiedDomainModel
+        | AmbiguousExternalOrganizationIDModel
+    )
+    error: (
+        SSOEnforcementRequiresConnectionModel
+        | SSORequiresVerifiedDomainModel
+        | AmbiguousExternalOrganizationIDModel
+    )
+
+    def __init__(
+        self,
+        status_code: int,
+        error: SSOEnforcementRequiresConnectionModel
+        | SSORequiresVerifiedDomainModel
+        | AmbiguousExternalOrganizationIDModel,
     ) -> None:
         self.error = error
         super().__init__(status_code, error)

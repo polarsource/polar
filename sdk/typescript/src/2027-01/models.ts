@@ -2143,6 +2143,20 @@ export interface AmbiguousExternalMeterID {
 }
 
 /**
+ * AmbiguousExternalOrganizationID
+ */
+export interface AmbiguousExternalOrganizationID {
+  /**
+   * error
+   */
+  error: "AmbiguousExternalOrganizationID";
+  /**
+   * detail
+   */
+  detail: string;
+}
+
+/**
  * Schema of a custom field attached to a resource.
  */
 export interface AttachedCustomField {

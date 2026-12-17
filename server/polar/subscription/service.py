@@ -33,6 +33,7 @@ from polar.billing_entry.service import billing_entry as billing_entry_service
 from polar.billing_interval.service import billing_interval as billing_interval_service
 from polar.checkout.eventstream import CheckoutEvent, publish_checkout_event
 from polar.checkout.guard import has_product_checkout
+from polar.custom_field.data import validate_custom_field_data
 from polar.customer.repository import CustomerRepository
 from polar.customer.service import customer as customer_service
 from polar.customer_meter.repository import CustomerMeterRepository
@@ -905,6 +906,31 @@ class SubscriptionService:
             session, auth_subject, product, OrganizationPermission.customers_manage
         )
 
+        if subscription_create.trial_end is not MISSING and not is_trial:
+            raise PolarRequestValidationError(
+                [
+                    {
+                        "type": "value_error",
+                        "loc": ("body", "trial_end"),
+                        "msg": (
+                            "Product doesn't have a trial "
+                            "with no upfront payment setup required."
+                        ),
+                        "input": subscription_create.trial_end,
+                    }
+                ]
+            )
+
+        custom_field_data = (
+            {}
+            if subscription_create.custom_field_data is MISSING
+            else validate_custom_field_data(
+                product.attached_custom_fields,
+                subscription_create.custom_field_data,
+                validate_required=False,
+            )
+        )
+
         # Scope the customer lookup to the product's own org so a caller with
         # `customers:manage` on the product's org can't pair it with a customer
         # belonging to another org they happen to also be a member of.
@@ -976,19 +1002,8 @@ class SubscriptionService:
                 currency=currency,
             )
 
-        # For seat-based products, determine initial seats from the price tiers
-        seats: int | None = None
-        if product.has_seat_based_price:
-            for p in currency_prices:
-                if is_seat_price(p):
-                    seats = p.get_minimum_seats()
-                    break
-
-        # For unit-based products, determine initial units from the price floor
-        units: int | None = None
-        unit_price = currency_prices.get_unit_price()
-        if unit_price is not None:
-            units = unit_price.get_minimum_purchasable_units()
+        seats = self._resolve_create_seats(currency_prices, subscription_create.seats)
+        units = self._resolve_create_units(currency_prices, subscription_create.units)
 
         subscription_product_prices: list[SubscriptionProductPrice] = []
         for price in currency_prices:
@@ -998,7 +1013,9 @@ class SubscriptionService:
 
         current_period_start = utc_now()
         trial_end: datetime | None = None
-        if is_trial:
+        if subscription_create.trial_end is not MISSING:
+            trial_end = subscription_create.trial_end
+        elif is_trial:
             assert product.trial_interval is not None
             assert product.trial_interval_count is not None
             trial_end = product.trial_interval.get_end(
@@ -1032,6 +1049,7 @@ class SubscriptionService:
             seats=seats,
             units=units,
             user_metadata=subscription_create.metadata,
+            custom_field_data=custom_field_data,
             pending_update=None,
             discount=discount,
         )
@@ -1072,6 +1090,90 @@ class SubscriptionService:
         await self.enqueue_benefits_grants(session, subscription)
 
         return subscription
+
+    def _resolve_create_seats(
+        self, currency_prices: PriceSet, seats: int | MISSING
+    ) -> int | None:
+        seat_price = next((p for p in currency_prices if is_seat_price(p)), None)
+        if seat_price is None:
+            if seats is not MISSING:
+                raise PolarRequestValidationError(
+                    [
+                        {
+                            "type": "value_error",
+                            "loc": ("body", "seats"),
+                            "msg": "Product is not seat-based.",
+                            "input": seats,
+                        }
+                    ]
+                )
+            return None
+
+        minimum_seats = seat_price.get_minimum_seats()
+        if seats is MISSING:
+            return minimum_seats
+        maximum_seats = seat_price.get_maximum_seats()
+        if seats < minimum_seats or (
+            maximum_seats is not None and seats > maximum_seats
+        ):
+            raise PolarRequestValidationError(
+                [
+                    {
+                        "type": "value_error",
+                        "loc": ("body", "seats"),
+                        "msg": self._quantity_range_message(
+                            "seats", minimum_seats, maximum_seats
+                        ),
+                        "input": seats,
+                    }
+                ]
+            )
+        return seats
+
+    def _resolve_create_units(
+        self, currency_prices: PriceSet, units: int | MISSING
+    ) -> int | None:
+        unit_price = currency_prices.get_unit_price()
+        if unit_price is None:
+            if units is not MISSING:
+                raise PolarRequestValidationError(
+                    [
+                        {
+                            "type": "value_error",
+                            "loc": ("body", "units"),
+                            "msg": "Product is not unit-based.",
+                            "input": units,
+                        }
+                    ]
+                )
+            return None
+
+        minimum_units = unit_price.get_minimum_purchasable_units()
+        if units is MISSING:
+            return minimum_units
+        maximum_units = unit_price.get_maximum_units()
+        if units < minimum_units or (
+            maximum_units is not None and units > maximum_units
+        ):
+            raise PolarRequestValidationError(
+                [
+                    {
+                        "type": "value_error",
+                        "loc": ("body", "units"),
+                        "msg": self._quantity_range_message(
+                            "units", minimum_units, maximum_units
+                        ),
+                        "input": units,
+                    }
+                ]
+            )
+        return units
+
+    @staticmethod
+    def _quantity_range_message(label: str, minimum: int, maximum: int | None) -> str:
+        if maximum is None:
+            return f"Number of {label} must be at least {minimum}."
+        return f"Number of {label} must be between {minimum} and {maximum}."
 
     async def _get_creatable_discount(
         self,

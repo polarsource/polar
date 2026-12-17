@@ -29,6 +29,7 @@ from polar.models import (
     UserOrganization,
 )
 from polar.models.billing_interval import UsagePolicy
+from polar.models.custom_field import CustomFieldType
 from polar.models.customer_seat import SeatStatus
 from polar.models.discount import DiscountDuration, DiscountType
 from polar.models.order import OrderStatus
@@ -46,6 +47,7 @@ from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     create_active_subscription,
     create_canceled_subscription,
+    create_custom_field,
     create_customer,
     create_customer_seat,
     create_discount,
@@ -562,6 +564,53 @@ class TestCreateSubscription:
         json = response.json()
         assert json["discount_id"] == str(discount.id)
         assert json["discount"]["id"] == str(discount.id)
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
+    async def test_valid_with_trial_end_seats_and_custom_field_data(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+        customer: Customer,
+    ) -> None:
+        custom_field = await create_custom_field(
+            save_fixture,
+            type=CustomFieldType.text,
+            slug="company",
+            organization=organization,
+        )
+        product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            prices=[("seat", 1000, "usd")],
+            attached_custom_fields=[(custom_field, False)],
+            trial_interval=TrialInterval.day,
+            trial_interval_count=14,
+            trial_payment_setup_required=False,
+        )
+        trial_end = (datetime.now(UTC) + timedelta(days=30)).replace(microsecond=0)
+
+        response = await client.post(
+            "/v1/subscriptions/",
+            json={
+                "product_id": str(product.id),
+                "customer_id": str(customer.id),
+                "trial_end": trial_end.isoformat(),
+                "seats": 3,
+                "custom_field_data": {"company": "Acme"},
+            },
+        )
+
+        assert response.status_code == 201
+        json = response.json()
+        assert json["status"] == SubscriptionStatus.trialing
+        assert datetime.fromisoformat(json["trial_end"]) == trial_end
+        assert json["seats"] == 3
+        assert json["amount"] == 3000
+        assert json["custom_field_data"] == {"company": "Acme"}
 
     @pytest.mark.auth
     async def test_valid_with_external_customer_id(

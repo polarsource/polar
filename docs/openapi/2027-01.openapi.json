@@ -8217,11 +8217,11 @@
         "x-codeSamples": [
           {
             "lang": "python",
-            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.subscriptions.create(\n    product_id='d8dd2de1-21b7-4a41-8bc3-ce909c0cfe23',\n    customer_id='992fae2a-2a17-4b7a-8d9e-e287cf90131b',\n)\nprint(response)\n"
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.subscriptions.create(\n    product_id='d8dd2de1-21b7-4a41-8bc3-ce909c0cfe23',\n    trial_end='2026-01-01T00:00:00.000000Z',\n    customer_id='992fae2a-2a17-4b7a-8d9e-e287cf90131b',\n)\nprint(response)\n"
           },
           {
             "lang": "typescript",
-            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.subscriptions.create(\n  {\n    \"product_id\": \"d8dd2de1-21b7-4a41-8bc3-ce909c0cfe23\",\n    \"customer_id\": \"992fae2a-2a17-4b7a-8d9e-e287cf90131b\"\n  },\n);\nconsole.log(response);\n"
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.subscriptions.create(\n  {\n    \"product_id\": \"d8dd2de1-21b7-4a41-8bc3-ce909c0cfe23\",\n    \"trial_end\": \"2026-01-01T00:00:00.000000Z\",\n    \"customer_id\": \"992fae2a-2a17-4b7a-8d9e-e287cf90131b\"\n  },\n);\nconsole.log(response);\n"
           }
         ]
       }
@@ -77750,6 +77750,64 @@
             "title": "Discount Id",
             "description": "ID of the discount to apply to the subscription. It must be applicable to the product and redeemable by the customer. On a trial, it applies from the first paid cycle."
           },
+          "trial_end": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Trial End",
+            "description": "End of the trial, overriding the product's trial length. The product must have a trial with no upfront payment setup required.",
+            "examples": [
+              "2026-01-01T00:00:00.000000Z"
+            ]
+          },
+          "seats": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
+            "title": "Seats",
+            "description": "Number of seats for a seat-based product. Defaults to the price's minimum number of seats.",
+            "ge": 1
+          },
+          "units": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
+            "title": "Units",
+            "description": "Number of units for a unit-based product. Defaults to the price's minimum number of units.",
+            "ge": 1
+          },
+          "custom_field_data": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string",
+                  "format": "date-time",
+                  "examples": [
+                    "2026-01-01T00:00:00.000000Z"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "propertyNames": {
+              "x-polar-catalog-reference": {
+                "resource": "custom_fields"
+              }
+            },
+            "type": "object",
+            "title": "Custom Field Data",
+            "description": "Key-value object storing values for the custom fields attached to the product."
+          },
           "customer_id": {
             "type": "string",
             "format": "uuid4",
@@ -77846,6 +77904,64 @@
             "format": "uuid4",
             "title": "Discount Id",
             "description": "ID of the discount to apply to the subscription. It must be applicable to the product and redeemable by the customer. On a trial, it applies from the first paid cycle."
+          },
+          "trial_end": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Trial End",
+            "description": "End of the trial, overriding the product's trial length. The product must have a trial with no upfront payment setup required.",
+            "examples": [
+              "2026-01-01T00:00:00.000000Z"
+            ]
+          },
+          "seats": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
+            "title": "Seats",
+            "description": "Number of seats for a seat-based product. Defaults to the price's minimum number of seats.",
+            "ge": 1
+          },
+          "units": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
+            "title": "Units",
+            "description": "Number of units for a unit-based product. Defaults to the price's minimum number of units.",
+            "ge": 1
+          },
+          "custom_field_data": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string",
+                  "format": "date-time",
+                  "examples": [
+                    "2026-01-01T00:00:00.000000Z"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "propertyNames": {
+              "x-polar-catalog-reference": {
+                "resource": "custom_fields"
+              }
+            },
+            "type": "object",
+            "title": "Custom Field Data",
+            "description": "Key-value object storing values for the custom fields attached to the product."
           }
         },
         "additionalProperties": false,
@@ -77905,6 +78021,64 @@
             "format": "uuid4",
             "title": "Discount Id",
             "description": "ID of the discount to apply to the subscription. It must be applicable to the product and redeemable by the customer. On a trial, it applies from the first paid cycle."
+          },
+          "trial_end": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Trial End",
+            "description": "End of the trial, overriding the product's trial length. The product must have a trial with no upfront payment setup required.",
+            "examples": [
+              "2026-01-01T00:00:00.000000Z"
+            ]
+          },
+          "seats": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
+            "title": "Seats",
+            "description": "Number of seats for a seat-based product. Defaults to the price's minimum number of seats.",
+            "ge": 1
+          },
+          "units": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
+            "title": "Units",
+            "description": "Number of units for a unit-based product. Defaults to the price's minimum number of units.",
+            "ge": 1
+          },
+          "custom_field_data": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string",
+                  "format": "date-time",
+                  "examples": [
+                    "2026-01-01T00:00:00.000000Z"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "propertyNames": {
+              "x-polar-catalog-reference": {
+                "resource": "custom_fields"
+              }
+            },
+            "type": "object",
+            "title": "Custom Field Data",
+            "description": "Key-value object storing values for the custom fields attached to the product."
           },
           "external_customer_id": {
             "type": "string",

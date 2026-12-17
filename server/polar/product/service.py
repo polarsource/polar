@@ -765,10 +765,10 @@ class ProductService:
 
         await session.refresh(product, {"prices", "all_prices"})
 
-        created = version is not None and await catalog_service.add_to_draft(
+        new_draft_version = version is not None and await catalog_service.add_to_draft(
             session, product.organization, product
         )
-        await (self.notify_created if created else self.notify_updated)(
+        await (self.notify_created if new_draft_version else self.notify_updated)(
             session, product
         )
         self._enqueue_organization_review(product)
@@ -880,11 +880,11 @@ class ProductService:
             # risk profile, so it does not warrant a review.
             self._enqueue_organization_review(product)
 
-        created = version is not None and await catalog_service.add_to_draft(
+        new_draft_version = version is not None and await catalog_service.add_to_draft(
             session, product.organization, product
         )
         if notify:
-            await (self.notify_created if created else self.notify_updated)(
+            await (self.notify_created if new_draft_version else self.notify_updated)(
                 session, product
             )
 

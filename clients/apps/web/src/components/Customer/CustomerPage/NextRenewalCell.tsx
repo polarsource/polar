@@ -9,7 +9,6 @@ import {
   EntityPreviewSection,
   EntityPreviewTitle,
 } from '@/components/Shared/EntityPreview'
-import { isSubscriptionWindingDown } from '@/components/Subscriptions/utils'
 import { toast } from '@/components/Toast/use-toast'
 import { useProduct } from '@/hooks/queries'
 import { useCatalog, useCatalogMigration } from '@/hooks/queries/catalogs'
@@ -109,6 +108,14 @@ export const NextRenewalCell = ({
   organization: schemas['Organization']
   subscription: schemas['Subscription']
 }) => {
+  const renews =
+    ['active', 'trialing', 'past_due'].includes(subscription.status) &&
+    subscription.ends_at === null &&
+    !subscription.pause_at_period_end &&
+    subscription.current_period_end
+  if (!renews) {
+    return <Text color="muted">—</Text>
+  }
   const pendingUpdate = subscription.pending_update
   if (pendingUpdate?.catalog_migration_id) {
     return (
@@ -119,13 +126,6 @@ export const NextRenewalCell = ({
         migrationId={pendingUpdate.catalog_migration_id}
       />
     )
-  }
-  const renews =
-    (subscription.status === 'active' || subscription.status === 'trialing') &&
-    !isSubscriptionWindingDown(subscription) &&
-    subscription.current_period_end
-  if (!renews) {
-    return <Text color="muted">—</Text>
   }
   return <Text>{formatDay(new Date(renews))}</Text>
 }

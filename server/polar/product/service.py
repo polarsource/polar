@@ -122,16 +122,11 @@ class _SavepointRollback(Exception):
 
 
 def _retarget_prices(
-    update_schema: ProductUpdate, product: Product, copy: Product
+    update_schema: ProductUpdate, copies: dict[uuid.UUID, uuid.UUID]
 ) -> ProductUpdate:
-    """The update names the prices it keeps by their ID on `product`. Point
-    each at its copy on `copy`, which lists them in the same order."""
-    if update_schema.prices is MISSING:
+    """Point the prices the update keeps at their copies."""
+    if update_schema.prices is MISSING or not copies:
         return update_schema
-    copies = {
-        price.id: price_copy.id
-        for price, price_copy in zip(product.prices, copy.prices, strict=True)
-    }
     return update_schema.model_copy(
         update={
             "prices": [
@@ -585,11 +580,10 @@ class ProductService:
             if product.organization.is_catalog_versioning_enabled:
                 if update_schema.is_archived is True:
                     raise CatalogArchiveNotSupported()
-                version = await catalog_service.draft_version(
+                version, price_copies = await catalog_service.draft_version(
                     session, product.organization, product
                 )
-                if version.catalog_id is None:
-                    update_schema = _retarget_prices(update_schema, product, version)
+                update_schema = _retarget_prices(update_schema, price_copies)
                 product = version
 
         errors: list[ValidationError] = []
@@ -827,7 +821,7 @@ class ProductService:
         if not declarative_config:
             await assert_catalog_editable(session, product.organization_id)
             if product.organization.is_catalog_versioning_enabled:
-                version = await catalog_service.draft_version(
+                version, _ = await catalog_service.draft_version(
                     session, product.organization, product
                 )
                 product = version

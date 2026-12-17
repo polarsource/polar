@@ -1130,13 +1130,15 @@ class CatalogService:
 
     async def draft_version(
         self, session: AsyncSession, organization: Organization, product: Product
-    ) -> Product:
+    ) -> tuple[Product, dict[uuid.UUID, uuid.UUID]]:
         """The version an API change to `product` is applied to, before
-        `add_to_draft`: the draft's version of its key, or else a new copy."""
+        `add_to_draft`: the draft's version of its key, or else a new copy. With
+        the ID of each copied price by the ID of the price it copies, when it's
+        a new copy."""
         draft, key = await self._draft_key(session, organization, product)
         if draft is not None:
             if product.catalog_id == draft.id:
-                return product
+                return product, {}
             existing = await CatalogProductRepository.from_session(
                 session
             ).get_products_by_external_ids(
@@ -1148,11 +1150,11 @@ class CatalogService:
                 ),
             )
             if existing and existing[0].catalog_id == draft.id:
-                return existing[0]
-        copy = copy_product(product)
+                return existing[0], {}
+        copy, prices = copy_product(product)
         session.add(copy)
         await session.flush()
-        return copy
+        return copy, {price_id: price.id for price_id, price in prices.items()}
 
     async def draft_lists_product(
         self, session: AsyncReadSession, organization: Organization, external_id: str

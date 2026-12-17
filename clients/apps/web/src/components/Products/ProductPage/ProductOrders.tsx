@@ -115,7 +115,7 @@ export const ProductOrders = ({
             ),
             cell: ({ row: { original: order } }) => (
               <span>
-                {formatCurrency('standard')(order.net_amount, order.currency)}
+                {formatCurrency('compact')(order.net_amount, order.currency)}
               </span>
             ),
           },

@@ -24,6 +24,7 @@ test('one platform exchange serves isolated organization workspaces', async ({
   const { workspace } = await import('./polar')
   vi.spyOn(process, 'cwd').mockReturnValue(dir)
   let exchanges = 0
+  let lookups = 0
   const batches: { org: string | null; size: number }[] = []
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     const { pathname } = new URL(url)
@@ -39,6 +40,7 @@ test('one platform exchange serves isolated organization workspaces', async ({
     expect(headers.get('Polar-Version')).toBe('2027-01')
     const org = headers.get('Polar-Organization')
     if (pathname.startsWith('/v1/organizations/')) {
+      lookups++
       expect(org).toBeNull()
       return Response.json({ id: pathname.split('/').at(-1) })
     }
@@ -46,6 +48,9 @@ test('one platform exchange serves isolated organization workspaces', async ({
       return Response.json({ id: 'meter-' + org })
     expect(pathname).toBe('/v1/events/ingest')
     const { events } = await new Response(init.body).json()
+    if (events[0].external_customer_id === 'invalid') {
+      return Response.json({ detail: 'Rejected' }, { status: 422 })
+    }
     batches.push({ org, size: events.length })
     return Response.json({ inserted: events.length })
   })
@@ -68,11 +73,26 @@ test('one platform exchange serves isolated organization workspaces', async ({
     await org.ingest('backfill', 'same-customer', events)
     expect(batches.splice(0)).toEqual([{ org: org.organization.id, size: 101 }])
   }
+  const secondTab = await workspace(ids[0])
+  expect(lookups).toBe(3)
+  const event = { meter, timestamp: new Date() }
+  await Promise.all([
+    a.ingest('live', 'first', [event]),
+    secondTab.ingest('live', 'second', [event]),
+  ])
+  expect(batches).toEqual([{ org: ids[0], size: 2 }])
+  const [delivery] = (await a.load()).apiLog
+  expect(delivery.curl).toContain('"external_customer_id": "first"')
+  expect(delivery.curl).toContain('"external_customer_id": "second"')
+  await expect(secondTab.ingest('live', 'invalid', [event])).rejects.toThrow()
+  const [failed] = (await a.load()).apiLog
+  expect(failed.ok).toBe(false)
+  expect(failed.curl).toContain('"external_customer_id": "invalid"')
   expect(exchanges).toBe(1)
   await a.reset()
   expect((await a.load()).apiLog).toHaveLength(0)
   const { apiLog } = await b.load()
-  expect(apiLog).toHaveLength(2)
+  expect(apiLog).toHaveLength(3)
   expect(apiLog[0].curl).toContain('Polar-Organization: ' + ids[1])
   expect(apiLog[0].curl).not.toContain('platform-token')
 })

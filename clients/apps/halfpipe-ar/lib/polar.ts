@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { errors } from '@polar-sh/sdk/2027-01'
+import { MeteringDeliveryError } from '@polar-sh/sdk/metering'
 import { meterExternalId, type Meter, type UsageEvent } from './meters'
 import { connect } from './platform'
 
 export type Workspace = Awaited<ReturnType<typeof workspace>>
 
 export async function workspace(organizationId: string) {
-  const { sdk, load, call, ...local } = await connect(organizationId)
+  const { sdk, load, call, recordEvents, ...local } =
+    await connect(organizationId)
 
   const meterIds = new Map<string, Promise<string>>()
 
@@ -84,35 +86,34 @@ export async function workspace(organizationId: string) {
     externalCustomerId: string,
     events: UsageEvent[],
   ) => {
-    const counts = events.reduce<Record<string, number>>((acc, { meter }) => {
-      acc[meter.event] = (acc[meter.event] ?? 0) + 1
-      return acc
-    }, {})
-
-    const body = {
-      events: events.map(({ meter, timestamp, value }) => ({
-        external_id: randomUUID(),
-        name: meter.event,
-        external_customer_id: externalCustomerId,
-        timestamp: timestamp.toISOString(),
-        ...(meter.aggregation.func !== 'count' && value !== undefined
-          ? { metadata: { [meter.aggregation.property]: value } }
-          : {}),
-      })),
-    }
-    return call(
-      'POST',
-      '/v1/events/ingest',
-      `${Object.entries(counts)
-        .map(([name, count]) => `${count}× ${name}`)
-        .join(', ')} for ${externalCustomerId}`,
-      async () => {
-        if (mode === 'backfill') return sdk.events.ingest(body)
-        for (const event of body.events) await sdk.track(event)
+    const batch = events.map(({ meter, timestamp, value }) => ({
+      external_id: randomUUID(),
+      name: meter.event,
+      external_customer_id: externalCustomerId,
+      timestamp: timestamp.toISOString(),
+      ...(meter.aggregation.func !== 'count' && value !== undefined
+        ? { metadata: { [meter.aggregation.property]: value } }
+        : {}),
+    }))
+    if (mode === 'live') {
+      for (const event of batch) await sdk.track(event)
+      try {
         await sdk.flush()
-      },
-      { body },
-    )
+      } catch (error) {
+        if (error instanceof MeteringDeliveryError)
+          await recordEvents(error.events, false)
+        throw error
+      }
+      return
+    }
+
+    try {
+      await sdk.events.ingest({ events: batch })
+    } catch (error) {
+      await recordEvents(batch, false)
+      throw error
+    }
+    await recordEvents(batch, true)
   }
 
   const getQuantities = async (

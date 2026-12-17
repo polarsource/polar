@@ -36,10 +36,11 @@ every organization on the configured platform. Keep it on localhost.
 4. Choose **Switch organization** in the sidebar and create a second merchant.
    Open both in separate tabs and compare their API logs.
 
-Live usage buttons and the simulator use `sdk.track()`. Each action flushes
-the SDK's in-memory queue before refreshing the dashboard so it can report
-delivery errors. Historical backfills use `sdk.events.ingest()` in batches of
-up to 500 events.
+Live usage buttons and the simulator use `sdk.track()`. Each server process
+reuses one SDK client and in-memory queue per organization. Actions flush
+the queue before refreshing. The API log shows the batches Polar accepted,
+which can include events from several actions, and flags delivery failures.
+Historical backfills use `sdk.events.ingest()` in batches of up to 500 events.
 
 The SDK exchanges a CLI identity token for a short-lived platform token using
 Workload Identity Federation. The platform client lists and creates organizations.

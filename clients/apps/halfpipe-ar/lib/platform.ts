@@ -1,6 +1,7 @@
-import { createPolar, errors } from '@polar-sh/sdk/2027-01'
+import { createPolar, errors, type Polar } from '@polar-sh/sdk/2027-01'
 import { workloadIdentity } from '@polar-sh/sdk/auth'
 import { polarCLI } from '@polar-sh/sdk/auth/polar-cli'
+import type { EventInput } from '@polar-sh/sdk/metering'
 import { notFound, redirect } from 'next/navigation'
 import { store } from './store'
 
@@ -12,6 +13,8 @@ const accessToken = platformId
 export const platform = accessToken
   ? createPolar({ baseUrl, accessToken })
   : null
+
+const clients = new Map<string, Polar>()
 
 type Request = {
   path?: string
@@ -33,7 +36,6 @@ export async function connect(organizationId: string) {
       if (error instanceof errors.ResourceNotFound) notFound()
       throw error
     })
-  const sdk = createPolar({ baseUrl, accessToken, organizationId })
   const local = store(organizationId)
 
   const curl = (method: string, path: string, { query, body }: Request) => {
@@ -56,7 +58,53 @@ export async function connect(organizationId: string) {
     ].join(' \\\n')
   }
 
-  // Records every Polar call so the demo can show what Halfpipe sends
+  const record = (
+    method: string,
+    path: string,
+    detail: string,
+    request: Request,
+    ok: boolean,
+  ) =>
+    local.update((state) => {
+      state.apiLog.unshift({
+        at: new Date().toISOString(),
+        method,
+        path,
+        detail,
+        ok,
+        curl: curl(method, request.path ?? path, request),
+      })
+      state.apiLog.length = Math.min(state.apiLog.length, 50)
+    })
+
+  const recordEvents = (events: EventInput[], ok: boolean) => {
+    const counts = new Map<string, number>()
+    for (const event of events) {
+      const customer =
+        'external_customer_id' in event
+          ? event.external_customer_id
+          : event.customer_id
+      const key = `${event.name} for ${customer}`
+      counts.set(key, (counts.get(key) ?? 0) + 1)
+    }
+    const detail = Array.from(
+      counts,
+      ([key, count]) => `${count}× ${key}`,
+    ).join(', ')
+    return record('POST', '/v1/events/ingest', detail, { body: { events } }, ok)
+  }
+
+  let sdk = clients.get(organizationId)
+  if (!sdk) {
+    sdk = createPolar({
+      baseUrl,
+      accessToken,
+      organizationId,
+      onEventAck: (events) => recordEvents(events, true),
+    })
+    clients.set(organizationId, sdk)
+  }
+
   const call = async <T>(
     method: string,
     path: string,
@@ -64,25 +112,12 @@ export async function connect(organizationId: string) {
     fn: () => Promise<T>,
     request: Request = {},
   ): Promise<T> => {
-    const record = (ok: boolean) =>
-      local.update((state) => {
-        state.apiLog.unshift({
-          at: new Date().toISOString(),
-          method,
-          path,
-          detail,
-          ok,
-          curl: curl(method, request.path ?? path, request),
-        })
-        state.apiLog.length = Math.min(state.apiLog.length, 50)
-      })
-
     try {
       const result = await fn()
-      await record(true)
+      await record(method, path, detail, request, true)
       return result
     } catch (error) {
-      await record(false)
+      await record(method, path, detail, request, false)
       throw error
     }
   }
@@ -93,6 +128,7 @@ export async function connect(organizationId: string) {
       name: organization.name ?? organization.external_id ?? organization.id,
     },
     sdk,
+    recordEvents,
     ...local,
     curl,
     call,

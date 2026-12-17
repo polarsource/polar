@@ -168,7 +168,7 @@ For example, a yearly plan accepts a meter cycle of 1, 2, 3, 4, 6 or 12 months, 
 
 - **Renewal**: the last meter period of a billing period is invoiced in the regular renewal order, together with the base price. No separate `subscription_meter_cycle` order is created, and the meter cycle restarts from the new billing period.
 - **Trials**: the meter cycle starts when the trial converts to a paid subscription.
-- **Plan change**: an immediate switch leaves usage before and after the change pending and invoices both together at the next meter cycle (or renewal) on each product's prices. A switch scheduled for the next period keeps the current meter cycle until renewal, then starts the new product's meter cycle.
+- **Plan change**: usage is billed at the price that applied when it happened. If you switch plans mid-cycle, the next usage invoice covers both parts, each at its own plan's price.
 - **Immediate cancellation**: usage up to the cancellation is invoiced right away. A cancellation at the end of the period invoices the final usage at the end of that period, as usual.
 
 ### Discounts

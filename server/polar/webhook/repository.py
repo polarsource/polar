@@ -187,7 +187,8 @@ class WebhookDeliveryRepository(
         self, org_ids: set[AccessibleOrganizationID]
     ) -> Select[WebhookDelivery]:
         return self.get_base_statement().where(
-            WebhookDelivery.organization_id.in_(org_ids)
+            WebhookDelivery.organization_id.in_(org_ids),
+            WebhookDelivery.platform_id.is_(None),
         )
 
     def apply_filters(

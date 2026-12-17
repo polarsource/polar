@@ -303,6 +303,7 @@ class WebhookService:
             session, auth_subject, permission=OrganizationPermission.organization_manage
         )
 
+        statement = repository.get_statement_by_org_ids(org_ids)
         if endpoint_id is not None:
             endpoint_repository = WebhookEndpointRepository.from_session(session)
             allowed_endpoint_ids = await endpoint_repository.get_accessible_ids(
@@ -310,14 +311,12 @@ class WebhookService:
             )
             if not allowed_endpoint_ids:
                 return [], 0
-            base_statement = repository.get_base_statement().where(
+            statement = statement.where(
                 WebhookDelivery.webhook_endpoint_id.in_(allowed_endpoint_ids)
             )
-        else:
-            base_statement = repository.get_statement_by_org_ids(org_ids)
 
         statement = repository.apply_filters(
-            base_statement,
+            statement,
             start_timestamp=start_timestamp,
             end_timestamp=end_timestamp,
             succeeded=succeeded,

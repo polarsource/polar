@@ -151,15 +151,18 @@ const render = ({
       'Migrations',
       migrations.length === 0
         ? ui.step('No migrations yet')
-        : table(
-            migrations.map((migration) => [
+        : table([
+            ['', 'Started', 'Version', 'Progress', 'Details'].map((title) =>
+              cell(title, ui.dim),
+            ),
+            ...migrations.map((migration) => [
               glyph(migration),
               started(migration),
               version(migration, catalogs),
               progress(migration),
               detail(migration),
             ]),
-          ),
+          ]),
     ),
     ...migrateHint(outdated),
     ui.blank,

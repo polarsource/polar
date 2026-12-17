@@ -142,6 +142,7 @@ describe('polar config migrations', () => {
     )
     expect(output).toContain('02 / Migrations')
     expect(rows(output).slice(2)).toEqual([
+      '   Started     Version         Progress            Details',
       '●  2026-12-16  Summer pricing  80 so far',
       "◐  2026-12-07  Untitled        40 of 120 switched  2 customers' credits",
       '✔  2026-12-05  Untitled        1 of 1 switched     1 customer only',
@@ -169,7 +170,7 @@ describe('polar config migrations', () => {
         },
       ],
     )
-    expect(rows(output).slice(2)).toEqual([
+    expect(rows(output).slice(3)).toEqual([
       '✔  2026-12-05  Untitled  Nothing moved',
       "✔  2026-12-05  Untitled  No subscriptions  3 customers' credits",
     ])

@@ -248,18 +248,23 @@ class MigrationBenefits:
         an existing grant is skipped. ``selected`` None means every created
         benefit."""
         benefits_by_variant: dict[str, list[Benefit]] = {}
-        key_benefits_by_product: dict[str, list[Benefit]] = {}
+        # Every license key setting of a product, None where not granted, so
+        # a deleted variant is matched only when its product has one setting.
+        key_benefits_by_product: dict[str, list[Benefit | None]] = {}
         for proposal in await self.proposals():
-            if proposal.created is None or (
-                selected is not None and proposal.source.source_id not in selected
-            ):
-                continue
-            for variant_id in proposal.source.product_source_ids:
-                benefits_by_variant.setdefault(variant_id, []).append(proposal.created)
+            granted = (
+                proposal.created
+                if selected is None or proposal.source.source_id in selected
+                else None
+            )
             if proposal.source.kind == BenefitType.license_keys:
                 key_benefits_by_product.setdefault(
                     license_key_benefit_product_id(proposal.source), []
-                ).append(proposal.created)
+                ).append(granted)
+            if granted is None:
+                continue
+            for variant_id in proposal.source.product_source_ids:
+                benefits_by_variant.setdefault(variant_id, []).append(granted)
         for page in range(first_page, first_page + PURCHASE_PAGES_PER_RUN):
             purchases, has_more = await self.adapter.list_purchases(page)
             for purchase in purchases:
@@ -277,14 +282,14 @@ class MigrationBenefits:
     async def _deleted_variant_benefits(
         self,
         purchase: CanonicalPurchase,
-        key_benefits_by_product: dict[str, list[Benefit]],
+        key_benefits_by_product: dict[str, list[Benefit | None]],
     ) -> list[Benefit]:
         """The product's license key benefit, for a purchase of a deleted
         variant, whose own settings, files and links can't be read anymore."""
         if purchase.license_key is None or purchase.source_product_id is None:
             return []
         benefits = key_benefits_by_product.get(purchase.source_product_id, [])
-        if not benefits or await self.adapter.variant_exists(
+        if not any(benefits) or await self.adapter.variant_exists(
             purchase.product_source_id
         ):
             return []
@@ -296,7 +301,7 @@ class MigrationBenefits:
                 variant_source_id=purchase.product_source_id,
             )
             return []
-        return benefits
+        return [benefit for benefit in benefits if benefit is not None]
 
     async def _create(
         self, source: CanonicalBenefit

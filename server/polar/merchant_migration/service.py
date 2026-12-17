@@ -1415,8 +1415,18 @@ class MerchantMigrationService:
             "api_key_encrypted"
         ):
             return
-        benefits = await self._migration_benefits(session, redis, migration)
-        next_page = await benefits.grant_purchases(None, page)
+        try:
+            benefits = await self._migration_benefits(session, redis, migration)
+            next_page = await benefits.grant_purchases(None, page)
+        except Exception:
+            log.exception(
+                "merchant_migration.past_purchases_failed",
+                merchant_migration_id=migration.id,
+                page=page,
+            )
+            if can_retry():
+                raise
+            return
         if next_page is not None:
             enqueue_job(
                 _PAST_PURCHASES_TASK, merchant_migration_id=migration.id, page=next_page

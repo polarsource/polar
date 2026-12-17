@@ -1,6 +1,7 @@
 from collections.abc import Sequence
 from datetime import datetime
 from decimal import Decimal
+from enum import StrEnum
 from typing import Any, Protocol, assert_never
 from uuid import UUID
 
@@ -17,7 +18,14 @@ from .types import UsageSummary
 ONE = Decimal(1)
 
 
+class AggregationMode(StrEnum):
+    numeric = "numeric"
+    unique = "unique"
+
+
 class BucketStrategy(Protocol):
+    mode: AggregationMode
+
     def extract(self, aggregation: Aggregation, event: Event) -> Any | None: ...
 
     def reduce_entries(
@@ -34,6 +42,8 @@ class BucketStrategy(Protocol):
 
 
 class NumericStrategy:
+    mode = AggregationMode.numeric
+
     def new_bucket_columns(self, summary: UsageSummary) -> dict[str, Any]:
         return {
             "count": summary.count,
@@ -113,6 +123,8 @@ class MaxStrategy(PropertyStrategy):
 
 
 class UniqueStrategy:
+    mode = AggregationMode.unique
+
     def extract(self, aggregation: Aggregation, event: Event) -> UUID | None:
         assert isinstance(aggregation, UniqueAggregation)
         return aggregation.get_value(event)

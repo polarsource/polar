@@ -282,7 +282,7 @@ class BillingIntervalService:
                 session, reducer.organization_id, [key]
             )
             credits[max(unbilled, key=lambda group: group[1])] = max(
-                Decimal(pending[key][1]), Decimal(0)
+                pending[key].total, Decimal(0)
             )
         return credits
 

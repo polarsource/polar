@@ -63,34 +63,8 @@ def get_slot_intervals(
     ]
 
 
-def to_usage_summary(
-    count: int,
-    total: Decimal,
-    minimum: Decimal | None,
-    maximum: Decimal | None,
-    hashes: Sequence[UUID] | None = None,
-) -> UsageSummary:
-    return UsageSummary(
-        count=int(count),
-        total=Decimal(total),
-        minimum=minimum,
-        maximum=maximum,
-        unique_hashes=frozenset(hashes) if hashes else frozenset(),
-    )
-
-
 def merge_summaries(summaries: Sequence[UsageSummary]) -> UsageSummary:
-    minimums = [summary.minimum for summary in summaries if summary.minimum is not None]
-    maximums = [summary.maximum for summary in summaries if summary.maximum is not None]
-    return UsageSummary(
-        count=sum(summary.count for summary in summaries),
-        total=sum((summary.total for summary in summaries), Decimal(0)),
-        minimum=min(minimums, default=None),
-        maximum=max(maximums, default=None),
-        unique_hashes=frozenset[UUID]().union(
-            *(summary.unique_hashes for summary in summaries)
-        ),
-    )
+    return UsageSummary.merge(summaries)
 
 
 def reduce_events_to_bucket_contributions(
@@ -212,16 +186,17 @@ async def split_interval(
         )
         return False
 
-    before = (
+    strategy = get_strategy(reducer.aggregation)
+    before = strategy.new_bucket_columns(
         await repository.aggregate_events(
             reducer, interval_start, split_at, customer_id, external_customer_id
         )
-    )._asdict()
-    after = (
+    )
+    after = strategy.new_bucket_columns(
         await repository.aggregate_events(
             reducer, split_at, interval_end, customer_id, external_customer_id
         )
-    )._asdict()
+    )
     if bucket is None:
         await repository.create(
             ReducerBucket(
@@ -434,18 +409,12 @@ async def seal_buckets(
                     reducer, identities, since=since, until=until
                 )
             ):
-                summaries: dict[UUID, list[UsageSummary]] = defaultdict(list)
-                for (
-                    bucket_id,
-                    summary,
-                ) in await repository.aggregate_unsynced_for_seal(
+                summaries = await repository.aggregate_unsynced_for_seal(
                     reducer, identities, since=since, until=until
-                ):
-                    summaries[bucket_id].append(summary)
+                )
+                strategy = get_strategy(reducer.aggregation)
                 for bucket in buckets:
-                    if bucket.id in summaries:
-                        summary = merge_summaries(summaries[bucket.id])
-                        strategy = get_strategy(reducer.aggregation)
+                    if (summary := summaries.get(bucket.id)) is not None:
                         await repository.update(
                             bucket,
                             update_dict={
@@ -489,12 +458,10 @@ async def get_unbilled(
             since=since,
             until=until,
         ) as span:
-            unbilled_ids, *totals = await repository.get_unbilled_totals(
+            unbilled_ids, summary = await repository.get_unbilled_totals(
                 reducer, identities, since=since, until=until
             )
-            quantity = finalize_quantity(
-                to_usage_summary(*totals), reducer.aggregation.func
-            )
+            quantity = finalize_quantity(summary, reducer.aggregation.func)
             span.set_attribute("billed_buckets", len(unbilled_ids))
             span.set_attribute("quantity", str(quantity))
         quantities[reducer.id] = quantity
@@ -511,47 +478,32 @@ async def sync_bucket_intervals(
 ) -> bool:
     """Whether a bucket was synced for the first time or its statistics changed."""
     changed = False
+    strategy = get_strategy(reducer.aggregation)
     for start, end in await get_intervals(
         repository, reducer, bucket_start, customer_id, external_customer_id
     ):
         previous = await repository.get_latest_for_update(
             reducer, start, customer_id, external_customer_id
         )
-        count, total, minimum, maximum, hashes = await repository.aggregate_events(
+        summary = await repository.aggregate_events(
             reducer, start, end, customer_id, external_customer_id
         )
-        if count == 0:
+        if summary.count == 0:
             continue
-        if (
-            hashes is not None
-            and len(hashes) >= redis_store.UNIQUE_BUCKET_MAX_HOT_HASHES
-        ):
+        if len(summary.unique_hashes) >= redis_store.UNIQUE_BUCKET_MAX_HOT_HASHES:
             log.warning(
                 "High-cardinality unique reducer bucket",
                 organization_id=str(reducer.organization_id),
                 reducer_id=str(reducer.id),
-                unique_hash_count=len(hashes),
+                unique_hash_count=len(summary.unique_hashes),
             )
-        statistics = {
-            "count": count,
-            "sum": total,
-            "min": minimum,
-            "max": maximum,
-            "hashes": hashes,
-        }
+        statistics = strategy.new_bucket_columns(summary)
         # Sealed buckets were billed: events since go to a new generation.
         if previous is not None and previous.sealed_at is None:
             changed = (
                 changed
                 or previous.synced_at is None
-                or (
-                    previous.count,
-                    previous.sum,
-                    previous.min,
-                    previous.max,
-                    previous.hashes,
-                )
-                != (count, total, minimum, maximum, hashes)
+                or UsageSummary.from_bucket(previous) != summary
             )
             await repository.update(
                 previous,

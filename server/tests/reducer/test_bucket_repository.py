@@ -53,17 +53,13 @@ class TestAggregateEvents:
                 metadata={"meter_id": str(meter_id), "units": units, "rollover": False},
             )
 
-        (
-            count,
-            total,
-            minimum,
-            maximum,
-            hashes,
-        ) = await ReducerBucketRepository.from_session(session).aggregate_events(
+        summary = await ReducerBucketRepository.from_session(session).aggregate_events(
             reducer, BUCKET_START, BUCKET_END, customer.id, None
         )
 
-        assert (count, total, minimum, maximum, hashes) == (2, 7, -3, 10, None)
+        assert summary == UsageSummary(
+            count=2, total=Decimal(7), minimum=Decimal(-3), maximum=Decimal(10)
+        )
 
     async def test_usage_reducer_bounds_ingestion_by_the_bucket_start(
         self,
@@ -90,11 +86,11 @@ class TestAggregateEvents:
                 customer=customer,
             )
 
-        count, *_ = await ReducerBucketRepository.from_session(
-            session
-        ).aggregate_events(reducer, BUCKET_START, BUCKET_END, customer.id, None)
+        summary = await ReducerBucketRepository.from_session(session).aggregate_events(
+            reducer, BUCKET_START, BUCKET_END, customer.id, None
+        )
 
-        assert count == 1
+        assert summary.count == 1
 
     async def test_unique_reducer_aggregates_events_and_staged_events(
         self,
@@ -137,17 +133,11 @@ class TestAggregateEvents:
             )
         )
 
-        (
-            count,
-            total,
-            minimum,
-            maximum,
-            hashes,
-        ) = await ReducerBucketRepository.from_session(session).aggregate_events(
+        summary = await ReducerBucketRepository.from_session(session).aggregate_events(
             reducer, BUCKET_START, BUCKET_END, customer.id, None
         )
 
-        expected_hashes = sorted(
+        expected_hashes = frozenset(
             h
             for h in (
                 hash_unique_value("alice"),
@@ -156,8 +146,7 @@ class TestAggregateEvents:
             )
             if h is not None
         )
-        assert (count, total, minimum, maximum) == (5, Decimal(0), None, None)
-        assert hashes == expected_hashes
+        assert summary == UsageSummary(count=5, unique_hashes=expected_hashes)
 
 
 @pytest.mark.anyio
@@ -341,12 +330,7 @@ class TestAggregateEventsBatch:
             ]
         )
 
-        assert summaries == [
-            (0, UsageSummary(count=1, total=Decimal(0), minimum=None, maximum=None)),
-            (0, UsageSummary(count=1, total=Decimal(0), minimum=None, maximum=None)),
-            (1, UsageSummary(count=0, total=Decimal(0), minimum=None, maximum=None)),
-            (1, UsageSummary(count=0, total=Decimal(0), minimum=None, maximum=None)),
-        ]
+        assert summaries == {0: UsageSummary(count=2)}
 
 
 @pytest.mark.anyio
@@ -447,7 +431,7 @@ class TestGetUnsealedTotalsByIdentity:
             },
         )
 
-        assert [count for count, *_ in totals.values()] == [1, 2]
+        assert [summary.count for summary in totals.values()] == [1, 2]
 
     async def test_bounds_a_bucket_pairing_two_customers_identities_by_its_own(
         self,
@@ -489,8 +473,79 @@ class TestGetUnsealedTotalsByIdentity:
             },
         )
 
-        count, *_ = totals[(reducer.id, (customer.id, "second"))]
-        assert count == 1
+        summary = totals[(reducer.id, (customer.id, "second"))]
+        assert summary.count == 1
+
+    async def test_mixes_numeric_and_unique_reducers_in_one_call(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        meter: Meter,
+    ) -> None:
+        numeric_reducer = await reducer_service.sync_meter(session, meter)
+        unique_meter = await create_meter(
+            save_fixture,
+            id=uuid.uuid4(),
+            organization=organization,
+            aggregation=UniqueAggregation(property="user_id"),
+        )
+        unique_reducer = await reducer_service.sync_meter(session, unique_meter)
+        h1 = hash_unique_value("alice")
+        h2 = hash_unique_value("bob")
+        assert h1 is not None
+        assert h2 is not None
+        await save_fixture(
+            ReducerBucket(
+                organization=organization,
+                reducer=numeric_reducer,
+                customer_id=customer.id,
+                bucket_start=BUCKET_START,
+                bucket_end=BUCKET_END,
+                count=3,
+                sum=Decimal(15),
+                min=Decimal(2),
+                max=Decimal(8),
+            )
+        )
+        for bucket_start, hashes in (
+            (BUCKET_START, [h1]),
+            (BUCKET_END, [h1, h2]),
+        ):
+            await save_fixture(
+                ReducerBucket(
+                    organization=organization,
+                    reducer=unique_reducer,
+                    customer_id=customer.id,
+                    bucket_start=bucket_start,
+                    bucket_end=bucket_start + timedelta(minutes=5),
+                    count=len(hashes),
+                    sum=Decimal(0),
+                    hashes=hashes,
+                )
+            )
+
+        totals = await ReducerBucketRepository.from_session(
+            session
+        ).get_unsealed_totals_by_identity(
+            organization.id,
+            {
+                (numeric_reducer.id, (customer.id, None)): None,
+                (unique_reducer.id, (customer.id, None)): None,
+            },
+            aggregations={
+                numeric_reducer.id: numeric_reducer.aggregation,
+                unique_reducer.id: unique_reducer.aggregation,
+            },
+        )
+
+        assert totals[(numeric_reducer.id, (customer.id, None))] == UsageSummary(
+            count=3, total=Decimal(15), minimum=Decimal(2), maximum=Decimal(8)
+        )
+        assert totals[(unique_reducer.id, (customer.id, None))] == UsageSummary(
+            count=3, unique_hashes=frozenset({h1, h2})
+        )
 
 
 @pytest.mark.anyio

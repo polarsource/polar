@@ -601,10 +601,8 @@ class TestRevokeMeterCredit:
         again = await service.revoke(benefit, customer, grant_properties)
         assert again == grant_properties
 
-    @pytest.mark.parametrize("reducer_billing_enabled", [True, False])
     async def test_seat_reassignment_grants_no_extra_credits(
         self,
-        reducer_billing_enabled: bool,
         session: AsyncSession,
         redis: Redis,
         save_fixture: SaveFixture,
@@ -612,10 +610,6 @@ class TestRevokeMeterCredit:
         customer: Customer,
         product_recurring_seat_based: Product,
     ) -> None:
-        organization.feature_settings = {
-            "reducer_billing_enabled": reducer_billing_enabled
-        }
-        await save_fixture(organization)
         subscription = await create_subscription_with_seats(
             save_fixture, product=product_recurring_seat_based, customer=customer
         )
@@ -737,8 +731,6 @@ class TestRevokeMeterCredit:
         customer: Customer,
         organization: Organization,
     ) -> None:
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
         meter = await create_meter(save_fixture, organization=organization)
         benefit = await create_benefit(
             save_fixture,

@@ -161,11 +161,6 @@ def test_ingest_late_events(
 async def seed_reducer_billed_organization(
     session: AsyncSession, save_fixture: SaveFixture, organization: Organization
 ) -> None:
-    organization.feature_settings = {
-        **organization.feature_settings,
-        "reducer_billing_enabled": True,
-    }
-    await save_fixture(organization)
     await create_metered_reducer(session, save_fixture, organization)
 
 

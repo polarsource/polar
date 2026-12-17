@@ -1,0 +1,47 @@
+server/packages/sdk/src/polar_sdk/v2027_01/services/organizations.py
+  s_32696f3c08f2e3::t_8c41db26d1d056 42,56,76,94,108,128,272-364,508,522,542,560,574,594,739-818
+  s_88f887d04ec273::t_b1119ad1a58b7e 13,18-19,819-831
+server/packages/sdk/src/polar_sdk/v2027_01/errors.py
+  s_32696f3c08f2e3::t_8c41db26d1d056 16-18,881-927
+server/packages/sdk/src/polar_sdk/v2027_01/outputs.py
+  s_32696f3c08f2e3::t_8c41db26d1d056 131-134
+  s_88f887d04ec273::t_ec50167d95d4ae 129-130,135
+sdk/CHANGELOG.md
+  s_88f887d04ec273::t_6df1dc205039a6 13-16
+sdk/python/src/polar/v2027_01/errors.py
+  s_88f887d04ec273::t_81252a139ee05a 16-18,881-927
+sdk/python/src/polar/v2027_01/outputs.py
+  s_88f887d04ec273::t_157874353da780 129-135
+sdk/python/src/polar/v2027_01/services/organizations.py
+  s_88f887d04ec273::t_7956950f1bf29d 13,18-19,42,56,76,94,108,128,272-364,508,522,542,560,574,594,739-831
+sdk/typescript/src/2027-01/errors.ts
+  s_88f887d04ec273::t_18adcf410fdac9 6,934-978
+sdk/typescript/src/2027-01/models.ts
+  s_88f887d04ec273::t_0e285c556eadf5 2145-2158
+sdk/typescript/src/2027-01/services/organizations.ts
+  s_88f887d04ec273::t_865da8a5f8f0a3 13,18-19,40,50,85,221-299,427-428
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "71f44858e909b0636aa9ae89b85ad17cb4ae5de1",
+  "prompts": {},
+  "sessions": {
+    "s_32696f3c08f2e3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2832c-c534-7e32-bf42-8f95b10b4f09",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    },
+    "s_88f887d04ec273": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a282f0-72ec-7072-96b7-09b4e5c1f075",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

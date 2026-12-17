@@ -1,0 +1,95 @@
+clients/apps/halfpipe-ar/lib/polar.test.ts
+  s_a54b65a05a8243::t_999e7b091868b2 1-65
+clients/apps/halfpipe-ar/lib/polar.ts
+  s_a54b65a05a8243::t_c4356bb1b87bbd 32,77
+  s_a54b65a05a8243::t_81a519c855f8a4 2,6-10
+  s_a54b65a05a8243::t_ef41f040ea44b0 4,13,15,36
+  s_a54b65a05a8243::t_999e7b091868b2 16,238-240
+  s_a54b65a05a8243::t_70040049c254d0 18,20-26,28-29,31,33-34,37-49,56,60-66,69-76,78-86,89-116,118-146,148-159,161,164-172,174-203,205-215,219-220,223-234,237,241-247
+  s_a54b65a05a8243::t_273d8cbbaa4829 51-55
+  s_a54b65a05a8243::t_ee163f95d92ecf 50,57
+clients/apps/halfpipe-ar/app/globals.css
+  s_a54b65a05a8243::t_ce69cfa31251f3 872
+clients/apps/halfpipe-ar/app/usage-loop.tsx
+  s_a54b65a05a8243::t_70040049c254d0 10-16,27
+  s_a54b65a05a8243::t_ce69cfa31251f3 40
+  s_a54b65a05a8243::t_944bc25cef24e4 4
+clients/apps/halfpipe-ar/app/usage-actions.ts
+  s_a54b65a05a8243::t_273d8cbbaa4829 3-5
+  s_a54b65a05a8243::t_ef41f040ea44b0 6
+  s_a54b65a05a8243::t_37612dabc99d1b 1-2,7-101
+clients/apps/halfpipe-ar/app/page.tsx
+  s_a54b65a05a8243::t_70040049c254d0 1-3,5-6,11-90
+  s_a54b65a05a8243::t_a846cc31dd3154 4
+clients/apps/halfpipe-ar/next.config.ts
+  s_a54b65a05a8243::t_ce69cfa31251f3 7
+clients/apps/halfpipe-ar/app/[organizationId]/page.tsx
+  s_a54b65a05a8243::t_ef41f040ea44b0 2
+  s_a54b65a05a8243::t_ce69cfa31251f3 1,3-5,13,15
+  s_a54b65a05a8243::t_70040049c254d0 6-12,14
+clients/apps/halfpipe-ar/postcss.config.mjs
+  s_a54b65a05a8243::t_70040049c254d0 11
+  s_a54b65a05a8243::t_ce69cfa31251f3 1-10,12-20
+clients/apps/halfpipe-ar/lib/meters.ts
+  s_a54b65a05a8243::t_70040049c254d0 1
+clients/apps/halfpipe-ar/app/[organizationId]/usage/page.tsx
+  s_a54b65a05a8243::t_ce69cfa31251f3 1-2,4-32,42-56,59-60,62-63,67-71,74-75,78-100,103-108,111-114,116-226,230-277,279-291
+  s_a54b65a05a8243::t_ef41f040ea44b0 3
+  s_a54b65a05a8243::t_70040049c254d0 33-41,57-58,61,64-66,72-73,76-77,101-102,109-110,115,227-229,278
+clients/apps/halfpipe-ar/lib/platform.ts
+  s_a54b65a05a8243::t_ef41f040ea44b0 22,37-68,96
+  s_a54b65a05a8243::t_c4356bb1b87bbd 27-29,88,99
+  s_a54b65a05a8243::t_273d8cbbaa4829 95,97-98
+  s_a54b65a05a8243::t_d2a94a93e82bbb 1-21,23-26,30-36,69-87,89-94,100
+clients/apps/halfpipe-ar/lib/store.ts
+  s_a54b65a05a8243::t_81a519c855f8a4 65-68,100
+  s_a54b65a05a8243::t_70040049c254d0 69-76,79-89,91
+  s_a54b65a05a8243::t_f6ba76b9e0a8f3 93-99
+clients/apps/halfpipe-ar/app/shell.tsx
+  s_a54b65a05a8243::t_70040049c254d0 15,21,27-28,55,65-68,88,93,113-116,179
+  s_a54b65a05a8243::t_ef41f040ea44b0 4
+  s_a54b65a05a8243::t_ce69cfa31251f3 5,37-40,45,82,103,144,184
+clients/apps/halfpipe-ar/app/[organizationId]/schedules/new/page.tsx
+  s_a54b65a05a8243::t_ef41f040ea44b0 1
+  s_a54b65a05a8243::t_ce69cfa31251f3 2-16,24-34,39-96
+  s_a54b65a05a8243::t_70040049c254d0 17-23,35-38
+clients/apps/halfpipe-ar/app/[organizationId]/schedules/[id]/page.tsx
+  s_a54b65a05a8243::t_ef41f040ea44b0 12
+  s_a54b65a05a8243::t_273d8cbbaa4829 14-15
+  s_a54b65a05a8243::t_70040049c254d0 37,39-40,47-48,57-58,63-64,162-165,223-228,237,255,303-308
+  s_a54b65a05a8243::t_ce69cfa31251f3 1-11,13,16-36,38,41-46,49-56,59-62,65-161,166-222,229-236,238-254,256-302,309-380
+clients/apps/halfpipe-ar/app/actions.ts
+  s_a54b65a05a8243::t_ef41f040ea44b0 8-9
+  s_a54b65a05a8243::t_70040049c254d0 44-48,84,108-112,127-132,144,151-152,156-161,173,204-205
+  s_a54b65a05a8243::t_81a519c855f8a4 3,10,33-38,40,42-43,56,75-77,81,85,87-88,92,95,113,134,137-138,143,147,149,153,164,168-169,172,193,197-198,201,206-207
+  s_a54b65a05a8243::t_c4356bb1b87bbd 39,41
+  s_a54b65a05a8243::t_1ca61e167ab1ab 133,145,162
+clients/apps/halfpipe-ar/babel.config.js
+  s_a54b65a05a8243::t_ce69cfa31251f3 1-19
+clients/apps/halfpipe-ar/app/[organizationId]/meters/page.tsx
+  s_a54b65a05a8243::t_ef41f040ea44b0 7
+  s_a54b65a05a8243::t_ce69cfa31251f3 1,8-13,21-28,32-61,66-118
+  s_a54b65a05a8243::t_70040049c254d0 2-6,14-20,29-31,62-65
+clients/apps/halfpipe-ar/README.md
+  s_a54b65a05a8243::t_abf03087e93c84 3-48
+clients/apps/halfpipe-ar/package.json
+  s_a54b65a05a8243::t_31f3413c5a8a4f 5-6,12-14,20-21,26-27
+clients/pnpm-lock.yaml
+  s_a54b65a05a8243::t_f343faf6f7af75 831,833-835,837-839,850-855,871-872,5748-5780,9978,19335-19336,19339-19345,19347-19353,19355-19357,19359-19360,19364-19370,19373-19389,19525-19528,19529,19553-19554,19567-19571,19572,19586-19587,19598-19604,19632-19637,19638,20087-20088,20089-20092,23150-23157,23159-23160,23163-23164,23166-23167,23179,23198,23206-23213,23215,23219-23220,23223,23225-23233,23235-23236,23239-23240,23242,23255,23275,23283-23291,23293,23297-23298,23301,31937,31939-31940,31942-31951,31953-31956,31985-31986,31988
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "315be009c5df7e244974a753fa6a8681cf826f5e",
+  "prompts": {},
+  "sessions": {
+    "s_a54b65a05a8243": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2837b-a810-7c41-b1e6-6a93499d3dac",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

@@ -51,7 +51,7 @@ const migratingRows = ({ preview, items }: MigrationReview): Row[] => {
           ]
         : []),
       ...(preview.customers_count > 0
-        ? [['Right away', credits(preview.customers_count)] as const]
+        ? [['Credits', credits(preview.customers_count)] as const]
         : []),
     ]
   }
@@ -62,7 +62,7 @@ const migratingRows = ({ preview, items }: MigrationReview): Row[] => {
         : []
     }
     return item.customers_count > 0
-      ? [[item.name, `${credits(item.customers_count)}, right away`]]
+      ? [[item.name, credits(item.customers_count)]]
       : []
   })
 }

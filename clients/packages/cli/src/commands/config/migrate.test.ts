@@ -180,7 +180,7 @@ describe('polar config migrate', () => {
     expect(output).toMatch(/Pro +200 subscriptions/)
     expect(output).toMatch(/Starter +12 subscriptions/)
     expect(output).not.toMatch(/Legacy/)
-    expect(output).toMatch(/API calls +credits of 14 customers, right away/)
+    expect(output).toMatch(/API calls +credits of 14 customers +│/)
     expect(output).toMatch(
       /Takes effect +2026-12-19 to 2027-11-30, at each renewal/,
     )
@@ -211,7 +211,7 @@ describe('polar config migrate', () => {
     expect(previewed).toEqual([['customer-1', 'customer-2']])
     expect(migrated).toEqual([['customer-1', 'customer-2']])
     expect(output).toMatch(/Next renewal +212 subscriptions/)
-    expect(output).toMatch(/Right away +credits of 14 customers/)
+    expect(output).toMatch(/Credits +credits of 14 customers/)
     expect(output).toMatch(/Canceling +2 subscriptions +│/)
     expect(output).not.toContain('Takes effect')
   })

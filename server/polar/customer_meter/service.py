@@ -620,7 +620,7 @@ class CustomerMeterService:
 
     async def get_unused_units(
         self,
-        session: AsyncReadSession,
+        session: AsyncSession,
         customer: Customer,
         meter: Meter,
         *,
@@ -652,7 +652,7 @@ class CustomerMeterService:
 
     async def _get_window_balance(
         self,
-        session: AsyncReadSession,
+        session: AsyncSession,
         customer: Customer,
         meter: Meter,
         *,
@@ -700,7 +700,7 @@ class CustomerMeterService:
 
     async def _get_latest_current_window_event(
         self,
-        session: AsyncReadSession,
+        session: AsyncSession,
         customer: Customer,
         meter: Meter,
         ingested_at_lower_bound: datetime | None = None,
@@ -858,7 +858,7 @@ class CustomerMeterService:
 
     async def _get_usage_quantity(
         self,
-        session: AsyncReadSession,
+        session: AsyncSession,
         customer: Customer,
         meter: Meter,
         *,

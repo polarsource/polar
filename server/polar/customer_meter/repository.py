@@ -1,6 +1,6 @@
 from collections.abc import Collection, Sequence
 from datetime import datetime
-from typing import cast
+from typing import NamedTuple, cast
 from uuid import UUID
 
 from sqlalchemy import (
@@ -8,8 +8,10 @@ from sqlalchemy import (
     ColumnExpressionArgument,
     Select,
     and_,
+    any_,
     exists,
     func,
+    or_,
     select,
     update,
 )
@@ -27,10 +29,17 @@ from polar.kit.repository import (
 from polar.kit.repository.base import Options
 from polar.kit.utils import utc_now
 from polar.meter.repository import MeterRepository
-from polar.models import Customer, CustomerMeter, Meter
+from polar.models import CatalogMigration, Customer, CustomerMeter, Meter
 from polar.subscription.repository import SubscriptionRepository
 
 from .sorting import CustomerMeterSortProperty
+
+
+class RetiredMeterCustomerCount(NamedTuple):
+    live_meter_id: UUID
+    external_id: str
+    name: str
+    customers: int
 
 
 class CustomerMeterRepository(
@@ -261,18 +270,41 @@ class CustomerMeterRepository(
         result = await self.session.execute(statement.limit(limit))
         return result.scalars().all()
 
-    async def get_retired_meter_balance_customers(
+    async def count_retired_meter_customers(
         self, organization_id: UUID, *, customer_ids: Sequence[UUID] | None = None
-    ) -> Sequence[Customer]:
-        """Customers of `get_retired_meter_customer_ids` with a positive saved
-        balance on a meter of an archived version."""
-        candidates = self._get_retired_meter_customers_statement(
+    ) -> int:
+        """Like `get_retired_meter_customer_ids`, counting only the meters with
+        a positive balance."""
+        statement = self._get_retired_meter_customers_statement(
             organization_id, customer_ids=customer_ids
-        ).where(CustomerMeter.balance > 0)
-        result = await self.session.execute(
-            select(Customer).where(Customer.id.in_(candidates)).order_by(Customer.id)
+        ).where(CustomerMeter.balance > 0, ~self._recounted_by_migration_clause())
+        count = await self.session.scalar(
+            select(func.count()).select_from(statement.subquery())
         )
-        return result.scalars().all()
+        return count or 0
+
+    async def count_retired_meter_customers_by_meter(
+        self, organization_id: UUID, *, customer_ids: Sequence[UUID] | None = None
+    ) -> Sequence[RetiredMeterCustomerCount]:
+        """Like `count_retired_meter_customers`, per live meter, by meter name."""
+        live_meter = aliased(Meter)
+        statement = (
+            self._get_retired_meter_customers_statement(
+                organization_id, customer_ids=customer_ids
+            )
+            .where(CustomerMeter.balance > 0, ~self._recounted_by_migration_clause())
+            .join(live_meter, and_(*self._live_meter_clauses(live_meter)))
+            .with_only_columns(
+                live_meter.id,
+                live_meter.external_id,
+                live_meter.name,
+                func.count(CustomerMeter.customer_id.distinct()),
+            )
+            .group_by(live_meter.id)
+            .order_by(live_meter.name, live_meter.id)
+        )
+        result = await self.session.execute(statement)
+        return [RetiredMeterCustomerCount._make(row) for row in result.all()]
 
     def _get_retired_meter_customers_statement(
         self, organization_id: UUID, *, customer_ids: Sequence[UUID] | None
@@ -322,6 +354,23 @@ class CustomerMeterRepository(
             self.session
         ).get_meter_used_by_customer_clause(
             CustomerMeter.customer_id, CustomerMeter.meter_id
+        )
+
+    @staticmethod
+    def _recounted_by_migration_clause() -> ColumnElement[bool]:
+        """A finished migration that covers the customer started after the
+        meter's balance last changed. Its run recounted the balance from the
+        events, which can disagree with the saved one, and moved what it could."""
+        return exists().where(
+            CatalogMigration.organization_id == Customer.organization_id,
+            CatalogMigration.deleted_at.is_(None),
+            CatalogMigration.completed_at.is_not(None),
+            CatalogMigration.created_at
+            > func.coalesce(CustomerMeter.modified_at, CustomerMeter.created_at),
+            or_(
+                CatalogMigration.customer_ids.is_(None),
+                CustomerMeter.customer_id == any_(CatalogMigration.customer_ids),
+            ),
         )
 
     @staticmethod

@@ -9,7 +9,6 @@ from pytest_mock import MockerFixture
 from polar.auth.models import AuthSubject, is_organization
 from polar.auth.scope import Scope
 from polar.enums import SubscriptionProrationBehavior, SubscriptionRecurringInterval
-from polar.event.system import SystemEvent
 from polar.kit.utils import utc_now
 from polar.models import (
     Catalog,
@@ -22,7 +21,6 @@ from polar.models import (
 )
 from polar.models.benefit import BenefitType
 from polar.models.catalog import CatalogStatus
-from polar.models.event import EventSource
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
@@ -30,7 +28,6 @@ from tests.fixtures.random_objects import (
     create_benefit,
     create_benefit_grant,
     create_customer,
-    create_event,
     create_meter,
     create_product,
 )
@@ -400,11 +397,11 @@ class TestOutdated:
             id=uuid.uuid4(),
             external_id="tokens",
         )
-        with_credits, moved, subscribed, granted, spent = [
+        with_credits, moved, subscribed, granted = [
             await create_customer(
                 save_fixture, organization=organization, email=f"{name}@example.com"
             )
-            for name in ("credits", "moved", "subscribed", "granted", "spent")
+            for name in ("credits", "moved", "subscribed", "granted")
         ]
         product = await create_product(
             save_fixture,
@@ -442,20 +439,10 @@ class TestOutdated:
             (moved, 0),
             (subscribed, 100),
             (granted, 100),
-            (spent, 500),
         ):
             await save_fixture(
                 CustomerMeter(customer=customer, meter=retired, balance=balance)
             )
-        await create_event(
-            save_fixture,
-            organization=organization,
-            customer=with_credits,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            timestamp=utc_now() - timedelta(days=1),
-            metadata={"meter_id": str(retired.id), "units": 300, "rollover": False},
-        )
 
         response = await client.get(
             "/v1/catalogs/outdated",
@@ -469,6 +456,75 @@ class TestOutdated:
         assert item["external_id"] == "tokens"
         assert item["customers_count"] == 1
         assert item["subscriptions_count"] == 0
+
+    @pytest.mark.auth
+    @pytest.mark.usefixtures("user_organization")
+    async def test_balances_a_finished_migration_recounted(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        live_catalog: Catalog,
+    ) -> None:
+        retired = await create_meter(
+            save_fixture,
+            organization=organization,
+            id=uuid.uuid4(),
+            external_id="tokens",
+            is_current=False,
+        )
+        await create_meter(
+            save_fixture,
+            organization=organization,
+            id=uuid.uuid4(),
+            external_id="tokens",
+        )
+        recounted, changed_since, not_covered = [
+            await create_customer(
+                save_fixture, organization=organization, email=f"{name}@example.com"
+            )
+            for name in ("recounted", "changed", "uncovered")
+        ]
+        migrated_at = utc_now()
+        for customer, modified_at in (
+            (recounted, None),
+            (changed_since, migrated_at + timedelta(minutes=1)),
+            (not_covered, None),
+        ):
+            await save_fixture(
+                CustomerMeter(
+                    customer=customer,
+                    meter=retired,
+                    balance=300,
+                    created_at=migrated_at - timedelta(hours=1),
+                    modified_at=modified_at,
+                )
+            )
+        await save_fixture(
+            CatalogMigration(
+                organization=organization,
+                catalog=live_catalog,
+                customer_ids=[recounted.id, changed_since.id],
+                created_at=migrated_at,
+                completed_at=migrated_at,
+            )
+        )
+        await save_fixture(
+            CatalogMigration(
+                organization=organization, catalog=live_catalog, created_at=migrated_at
+            )
+        )
+
+        response = await client.get(
+            "/v1/catalogs/outdated",
+            params={"organization_id": str(organization.id)},
+        )
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["customers_count"] == 2
+        [item] = [item for item in json["items"] if item["resource"] == "meter"]
+        assert item["customers_count"] == 2
 
     @pytest.mark.auth
     async def test_not_member(

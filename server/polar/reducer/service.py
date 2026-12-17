@@ -19,7 +19,6 @@ from polar.meter.aggregation import (
     Aggregation,
     AggregationFunction,
     PropertyAggregation,
-    UniqueAggregation,
 )
 from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
 from polar.models import (
@@ -55,7 +54,6 @@ from .repository import ReducerRepository
 from .types import (
     Contributions,
     MeterUsage,
-    UniqueContributions,
     UsageSummary,
     UsageWindow,
     WindowUsage,
@@ -99,7 +97,6 @@ __all__ = [
     "SEAL_DELAY",
     "Contributions",
     "ReducerService",
-    "UniqueContributions",
     "get_reducer_bucket_start",
     "merge_summaries",
     "reducer",
@@ -298,41 +295,14 @@ class ReducerService:
                     for bucket_start in (previous_bucket_start, current_bucket_start)
                     if window.start <= bucket_start < window.end
                 ]
-                if function == AggregationFunction.unique:
-                    hot_unique_summaries = (
-                        [
-                            UsageSummary(
-                                count=0,
-                                total=Decimal(0),
-                                minimum=None,
-                                maximum=None,
-                                unique_hashes=frozenset(hashes),
-                            )
-                            for hashes in await redis_store.get_unique_bucket_hashes(
-                                redis, reducer.id, hot_bucket_starts, identities
-                            )
-                            if hashes
-                        ]
-                        if hot_bucket_starts
-                        else []
+                hot = (
+                    await redis_store.get_bucket_totals(
+                        redis, reducer.id, function, hot_bucket_starts, identities
                     )
-                    summary = merge_summaries(
-                        [to_usage_summary(*cold), *hot_unique_summaries]
-                    )
-                else:
-                    hot = (
-                        await redis_store.get_bucket_totals(
-                            redis, reducer.id, function, hot_bucket_starts, identities
-                        )
-                        if hot_bucket_starts
-                        else []
-                    )
-                    summary = merge_summaries(
-                        [
-                            to_usage_summary(*cold),
-                            *(UsageSummary(*totals) for totals in hot),
-                        ]
-                    )
+                    if hot_bucket_starts
+                    else []
+                )
+                summary = merge_summaries([to_usage_summary(*cold), *hot])
                 window_usage.append(WindowUsage(window, summary))
             credit = credit_reducers.get(meter_id)
             credits = Decimal(0)
@@ -462,93 +432,39 @@ class ReducerService:
         if not reducers:
             return 0
 
-        numeric_reducers: list[Reducer] = []
-        unique_reducers: list[Reducer] = []
-        for reducer in reducers:
-            if isinstance(reducer.aggregation, UniqueAggregation):
-                unique_reducers.append(reducer)
-            else:
-                numeric_reducers.append(reducer)
-
         now = utc_now()
         current_bucket_start = get_reducer_bucket_start(now)
         oldest_active_bucket_start = current_bucket_start - REDUCER_BUCKET_SIZE
-        contributions: Contributions = (
-            buckets.reduce_events_to_bucket_contributions(numeric_reducers, events)
-            if numeric_reducers
-            else {}
-        )
-        unique_contributions: UniqueContributions = (
-            buckets.reduce_events_to_unique_contributions(unique_reducers, events)
-            if unique_reducers
-            else {}
-        )
-        contributions_to_active_buckets = (
-            {
-                bucket_id: [value for _, value in values]
-                for bucket_id, values in contributions.items()
-                if bucket_id[1] >= oldest_active_bucket_start
-            }
-            if contributions
-            else {}
-        )
-        unique_contributions_to_active_buckets = (
-            {
-                bucket_id: [value for _, value in values]
-                for bucket_id, values in unique_contributions.items()
-                if bucket_id[1] >= oldest_active_bucket_start
-            }
-            if unique_contributions
-            else {}
-        )
-        if contributions_to_active_buckets or unique_contributions_to_active_buckets:
+        contributions = buckets.reduce_events_to_bucket_contributions(reducers, events)
+
+        active = {
+            bucket_id: values
+            for bucket_id, values in contributions.items()
+            if bucket_id[1] >= oldest_active_bucket_start
+        }
+        if active:
             # Roll up active events into buckets in Redis
             try:
-                if contributions_to_active_buckets:
-                    await redis_store.add_to_buckets(
-                        redis, contributions_to_active_buckets
-                    )
-                if unique_contributions_to_active_buckets:
-                    await redis_store.add_to_unique_buckets(
-                        redis, unique_contributions_to_active_buckets
-                    )
+                await redis_store.add_to_buckets(redis, active)
             except RedisError:
                 log.exception(
                     "Failed to update active reducer buckets in Redis",
                     organization_id=organization_id,
-                    bucket_count=len(contributions_to_active_buckets)
-                    + len(unique_contributions_to_active_buckets),
+                    bucket_count=len(active),
                     event_count=len(events),
                 )
 
-        contributions_to_closed_buckets = (
-            {
-                bucket_id: values
-                for bucket_id, values in contributions.items()
-                if bucket_id[1] < current_bucket_start
-            }
-            if contributions
-            else {}
-        )
-        unique_contributions_to_closed_buckets = (
-            {
-                bucket_id: values
-                for bucket_id, values in unique_contributions.items()
-                if bucket_id[1] < current_bucket_start
-            }
-            if unique_contributions
-            else {}
-        )
-        if contributions_to_closed_buckets or unique_contributions_to_closed_buckets:
-            await buckets.add_to_closed_buckets(
-                session,
-                contributions_to_closed_buckets,
-                unique_contributions_to_closed_buckets,
-            )
+        closed = {
+            bucket_id: values
+            for bucket_id, values in contributions.items()
+            if bucket_id[1] < current_bucket_start
+        }
+        if closed:
+            await buckets.add_to_closed_buckets(session, closed)
 
         # Current buckets are only in Redis: `enqueue_bucket_syncs` persists them
         # once they close.
-        return len(contributions) + len(unique_contributions)
+        return len(contributions)
 
     async def enqueue_bucket_syncs(
         self, session: AsyncSession, *, at: datetime
@@ -762,13 +678,6 @@ class ReducerService:
                 list[tuple[UUID | None, str | None]],
             ]
         ] = []
-        unique_hot_requests: list[
-            tuple[
-                UUID,
-                list[datetime],
-                list[tuple[UUID | None, str | None]],
-            ]
-        ] = []
         for (customer, _), rows in zip(
             customer_meters, rows_by_customer_meter, strict=True
         ):
@@ -808,24 +717,16 @@ class ReducerService:
                     if since is None or bucket_start >= since
                 ]
                 identities = get_customer_identities(customer)
-                if isinstance(aggregation, UniqueAggregation):
-                    unique_hot_requests.append((reducer_id, hot_starts, identities))
-                else:
-                    hot_requests.append(
-                        (reducer_id, aggregation.func, hot_starts, identities)
-                    )
+                hot_requests.append(
+                    (reducer_id, aggregation.func, hot_starts, identities)
+                )
             parsed.append(
                 (usage, usage_cold_agg_values, unsplit_identities, credited_units)
             )
 
-        hot_agg_values_by_request = iter(
+        hot_summaries_by_request = iter(
             await redis_store.get_many_bucket_totals(redis, hot_requests)
             if hot_requests
-            else []
-        )
-        unique_hot_hashes_by_request = iter(
-            await redis_store.get_many_unique_bucket_hashes(redis, unique_hot_requests)
-            if unique_hot_requests
             else []
         )
 
@@ -895,23 +796,7 @@ class ReducerService:
                 results.append((None, credited_units))
                 continue
             _, aggregation, _ = usage
-            if isinstance(aggregation, UniqueAggregation):
-                hot_summaries = [
-                    UsageSummary(
-                        count=0,
-                        total=Decimal(0),
-                        minimum=None,
-                        maximum=None,
-                        unique_hashes=frozenset(hashes),
-                    )
-                    for hashes in next(unique_hot_hashes_by_request)
-                    if hashes
-                ]
-            else:
-                hot_summaries = [
-                    UsageSummary(*agg_values)
-                    for agg_values in next(hot_agg_values_by_request)
-                ]
+            hot_summaries = next(hot_summaries_by_request)
             summary = merge_summaries(
                 [
                     *(

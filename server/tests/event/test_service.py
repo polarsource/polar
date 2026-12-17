@@ -65,8 +65,8 @@ from polar.order.service import order as order_service
 from polar.postgres import AsyncSession
 from polar.redis import Redis
 from polar.reducer.redis_store import (
+    get_bucket_totals,
     get_reducer_bucket_key,
-    get_unique_bucket_hashes,
 )
 from polar.reducer.repository import ReducerRepository
 from polar.reducer.service import (
@@ -1107,13 +1107,16 @@ class TestIngest:
 
         assert cast(bytes | None, await redis.get(key(count_reducer))) == b"2"
         assert cast(bytes | None, await redis.get(key(sum_reducer))) == b"7"
-        [unique_hashes] = await get_unique_bucket_hashes(
+        [unique_summary] = await get_bucket_totals(
             redis,
             unique_reducer.id,
+            AggregationFunction.unique,
             [get_reducer_bucket_start(timestamp)],
             [(None, "test")],
         )
-        assert unique_hashes == {hash_unique_value(3), hash_unique_value(4)}
+        assert unique_summary.unique_hashes == frozenset(
+            {hash_unique_value(3), hash_unique_value(4)}
+        )
         assert await redis.exists(key(archived_reducer)) == 0
         assert await redis.exists(key(count_reducer, late_timestamp)) == 0
         assert await redis.exists(key(sum_reducer, late_timestamp)) == 0

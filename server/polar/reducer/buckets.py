@@ -2,7 +2,7 @@ from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, assert_never
 from uuid import UUID
 
 import logfire
@@ -10,7 +10,12 @@ import structlog
 
 from polar.kit.utils import utc_now
 from polar.logging import Logger
-from polar.meter.aggregation import PropertyAggregation, UniqueAggregation
+from polar.meter.aggregation import (
+    Aggregation,
+    CountAggregation,
+    PropertyAggregation,
+    UniqueAggregation,
+)
 from polar.models import Customer, Event, Reducer, ReducerBucket
 from polar.models.reducer import ReducerKind
 from polar.outpost.stream import enqueue as enqueue_outpost_event
@@ -19,7 +24,7 @@ from polar.postgres import AsyncReadSession, AsyncSession
 from . import redis_store
 from .bucket_repository import ReducerBucketRepository
 from .helpers import finalize_quantity, get_reducer_identities
-from .types import BucketId, Contributions, UniqueContributions, UsageSummary
+from .types import BucketId, Contributions, UsageSummary
 
 log: Logger = structlog.get_logger()
 
@@ -95,21 +100,57 @@ def merge_summaries(summaries: Sequence[UsageSummary]) -> UsageSummary:
     )
 
 
+def _extract_event_value(
+    aggregation: Aggregation, event: Event
+) -> Decimal | UUID | None:
+    match aggregation:
+        case CountAggregation():
+            return ONE
+        case PropertyAggregation():
+            value = aggregation.get_value(event)
+            return None if value is None else Decimal(str(value))
+        case UniqueAggregation():
+            return aggregation.get_value(event)
+        case _:
+            assert_never(aggregation)
+
+
+def _new_bucket_row(
+    reducer: Reducer,
+    customer_id: UUID | None,
+    external_customer_id: str | None,
+    start: datetime,
+    end: datetime,
+    latest: ReducerBucket | None,
+    *,
+    count: int,
+    total: Decimal = Decimal(0),
+    minimum: Decimal | None = None,
+    maximum: Decimal | None = None,
+    hashes: list[UUID] | None = None,
+) -> dict[str, Any]:
+    return {
+        "organization_id": reducer.organization_id,
+        "reducer_id": reducer.id,
+        "customer_id": customer_id,
+        "external_customer_id": external_customer_id,
+        "bucket_start": start,
+        "bucket_end": end,
+        "count": count,
+        "sum": total,
+        "min": minimum,
+        "max": maximum,
+        "hashes": hashes,
+        "generation": 1 if latest is None else latest.generation + 1,
+    }
+
+
 def reduce_events_to_bucket_contributions(
     reducers: Sequence[Reducer], events: Sequence[Event]
 ) -> Contributions:
     """The timestamped values each event adds to the buckets of the reducers it
     matches."""
-    prepared = [
-        (
-            reducer,
-            reducer.filter,
-            reducer.aggregation
-            if isinstance(reducer.aggregation, PropertyAggregation)
-            else None,
-        )
-        for reducer in reducers
-    ]
+    prepared = [(reducer, reducer.filter, reducer.aggregation) for reducer in reducers]
     if not prepared:
         return {}
     contributions: Contributions = defaultdict(list)
@@ -119,12 +160,9 @@ def reduce_events_to_bucket_contributions(
         for reducer, filter, aggregation in prepared:
             if not filter.matches(event):
                 continue
-            value = ONE
-            if aggregation is not None:
-                property_value = aggregation.get_value(event)
-                if property_value is None:
-                    continue
-                value = Decimal(str(property_value))
+            value = _extract_event_value(aggregation, event)
+            if value is None:
+                continue
             bucket_id = (
                 reducer,
                 bucket_start,
@@ -132,38 +170,6 @@ def reduce_events_to_bucket_contributions(
                 event.external_customer_id,
             )
             contributions[bucket_id].append((timestamp, value))
-    return contributions
-
-
-def reduce_events_to_unique_contributions(
-    reducers: Sequence[Reducer], events: Sequence[Event]
-) -> UniqueContributions:
-    """The timestamped unique value hashes each event adds to the buckets of the
-    unique reducers it matches."""
-    prepared = [
-        (reducer, reducer.filter, reducer.aggregation)
-        for reducer in reducers
-        if isinstance(reducer.aggregation, UniqueAggregation)
-    ]
-    if not prepared:
-        return {}
-    contributions: UniqueContributions = defaultdict(list)
-    for event in events:
-        timestamp = event.timestamp
-        bucket_start = get_reducer_bucket_start(timestamp)
-        for reducer, filter, aggregation in prepared:
-            if not filter.matches(event):
-                continue
-            value_hash = aggregation.get_value(event)
-            if value_hash is None:
-                continue
-            bucket_id = (
-                reducer,
-                bucket_start,
-                event.customer_id,
-                event.external_customer_id,
-            )
-            contributions[bucket_id].append((timestamp, value_hash))
     return contributions
 
 
@@ -334,15 +340,13 @@ async def split_at_boundaries(
 async def add_to_closed_buckets(
     session: AsyncSession,
     contributions: Contributions,
-    unique_contributions: UniqueContributions | None = None,
 ) -> None:
     """Adds the contributions in a fixed number of statements, whatever the
     number of buckets."""
-    unique_contributions = unique_contributions or {}
     repository = ReducerBucketRepository.from_session(session)
     # Locks are all taken before writing any row, and rows are written in
     # chronological order like seal locks them, so a seal can't deadlock with us.
-    bucket_ids = sorted([*contributions, *unique_contributions], key=get_bucket_key)
+    bucket_ids = sorted(contributions, key=get_bucket_key)
     await lock_buckets(repository, bucket_ids)
     buckets_by_slot: dict[
         tuple[UUID, datetime, UUID | None, str | None], list[ReducerBucket]
@@ -376,84 +380,68 @@ async def add_to_closed_buckets(
         slot_buckets = buckets_by_slot[
             (reducer.id, bucket_start, customer_id, external_customer_id)
         ]
-        if isinstance(reducer.aggregation, UniqueAggregation):
-            for start, end in get_slot_intervals(slot_buckets, bucket_start):
-                event_hashes = [
-                    value
-                    for timestamp, value in unique_contributions[bucket_id]
-                    if start <= timestamp < end
-                ]
-                if not event_hashes:
-                    continue
-                count = len(event_hashes)
-                sorted_hashes = sorted(set(event_hashes))
-                latest = max(
-                    (bucket for bucket in slot_buckets if bucket.bucket_start == start),
-                    key=lambda bucket: bucket.generation,
-                    default=None,
-                )
-                if latest is not None and latest.sealed_at is None:
-                    unique_additions.append((latest.id, count, sorted_hashes))
-                    continue
-                new_buckets.append(
-                    {
-                        "organization_id": reducer.organization_id,
-                        "reducer_id": reducer.id,
-                        "customer_id": customer_id,
-                        "external_customer_id": external_customer_id,
-                        "bucket_start": start,
-                        "bucket_end": end,
-                        "count": count,
-                        "sum": Decimal(0),
-                        "min": None,
-                        "max": None,
-                        "hashes": sorted_hashes,
-                        "generation": 1 if latest is None else latest.generation + 1,
-                    }
-                )
-        else:
-            for start, end in get_slot_intervals(slot_buckets, bucket_start):
-                values = [
-                    value
-                    for timestamp, value in contributions[bucket_id]
-                    if start <= timestamp < end
-                ]
-                if not values:
-                    continue
-                count = len(values)
-                total = Decimal(0)
-                minimum: Decimal | None = None
-                maximum: Decimal | None = None
-                if isinstance(reducer.aggregation, PropertyAggregation):
-                    total, minimum, maximum = (
-                        sum(values, Decimal(0)),
-                        min(values),
-                        max(values),
-                    )
-                latest = max(
-                    (bucket for bucket in slot_buckets if bucket.bucket_start == start),
-                    key=lambda bucket: bucket.generation,
-                    default=None,
-                )
-                if latest is not None and latest.sealed_at is None:
-                    additions.append((latest.id, count, total, minimum, maximum))
-                    continue
-                new_buckets.append(
-                    {
-                        "organization_id": reducer.organization_id,
-                        "reducer_id": reducer.id,
-                        "customer_id": customer_id,
-                        "external_customer_id": external_customer_id,
-                        "bucket_start": start,
-                        "bucket_end": end,
-                        "count": count,
-                        "sum": total,
-                        "min": minimum,
-                        "max": maximum,
-                        "hashes": None,
-                        "generation": 1 if latest is None else latest.generation + 1,
-                    }
-                )
+        for start, end in get_slot_intervals(slot_buckets, bucket_start):
+            entries = [
+                (timestamp, value)
+                for timestamp, value in contributions[bucket_id]
+                if start <= timestamp < end
+            ]
+            if not entries:
+                continue
+            count = len(entries)
+            latest = max(
+                (bucket for bucket in slot_buckets if bucket.bucket_start == start),
+                key=lambda bucket: bucket.generation,
+                default=None,
+            )
+            match reducer.aggregation:
+                case UniqueAggregation():
+                    sorted_hashes = sorted({value for _, value in entries})
+                    if latest is not None and latest.sealed_at is None:
+                        unique_additions.append((latest.id, count, sorted_hashes))
+                    else:
+                        new_buckets.append(
+                            _new_bucket_row(
+                                reducer,
+                                customer_id,
+                                external_customer_id,
+                                start,
+                                end,
+                                latest,
+                                count=count,
+                                hashes=sorted_hashes,
+                            )
+                        )
+                case CountAggregation() | PropertyAggregation():
+                    total = Decimal(0)
+                    minimum: Decimal | None = None
+                    maximum: Decimal | None = None
+                    if isinstance(reducer.aggregation, PropertyAggregation):
+                        values = [value for _, value in entries]
+                        total, minimum, maximum = (
+                            sum(values, Decimal(0)),
+                            min(values),
+                            max(values),
+                        )
+                    if latest is not None and latest.sealed_at is None:
+                        additions.append((latest.id, count, total, minimum, maximum))
+                    else:
+                        new_buckets.append(
+                            _new_bucket_row(
+                                reducer,
+                                customer_id,
+                                external_customer_id,
+                                start,
+                                end,
+                                latest,
+                                count=count,
+                                total=total,
+                                minimum=minimum,
+                                maximum=maximum,
+                            )
+                        )
+                case _:
+                    assert_never(reducer.aggregation)
         enqueue_bucket_outpost_event(reducer, customer_id, external_customer_id)
     await repository.add_contributions(additions)
     await repository.add_unique_contributions(unique_additions)

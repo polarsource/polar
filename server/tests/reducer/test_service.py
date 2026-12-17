@@ -43,9 +43,9 @@ from polar.reducer.bucket_repository import ReducerBucketRepository
 from polar.reducer.credit_service import credit_reducer as credit_reducer_service
 from polar.reducer.helpers import finalize_quantity, get_customer_identities
 from polar.reducer.redis_store import (
-    add_to_unique_buckets,
+    add_to_buckets,
+    get_bucket_totals,
     get_reducer_bucket_key,
-    get_unique_bucket_hashes,
 )
 from polar.reducer.repository import ReducerRepository
 from polar.reducer.service import (
@@ -444,10 +444,16 @@ class TestRollup:
             ],
         )
 
-        [hot_hashes] = await get_unique_bucket_hashes(
-            redis, reducer.id, [BUCKET_START], [(None, "external")]
+        [hot_summary] = await get_bucket_totals(
+            redis,
+            reducer.id,
+            AggregationFunction.unique,
+            [BUCKET_START],
+            [(None, "external")],
         )
-        assert hot_hashes == {hash_unique_value("a"), hash_unique_value("b")}
+        assert hot_summary.unique_hashes == frozenset(
+            {hash_unique_value("a"), hash_unique_value("b")}
+        )
 
         buckets = await ReducerBucketRepository.from_session(
             session
@@ -528,9 +534,14 @@ class TestRollup:
         ]
 
         await reducer_service.rollup(session, redis, organization.id, events)
-        [redis_hashes] = await get_unique_bucket_hashes(
-            redis, reducer.id, [BUCKET_START], [(customer.id, None)]
+        [redis_summary] = await get_bucket_totals(
+            redis,
+            reducer.id,
+            AggregationFunction.unique,
+            [BUCKET_START],
+            [(customer.id, None)],
         )
+        redis_hashes = set(redis_summary.unique_hashes)
 
         await reducer_service.sync_bucket(
             session, reducer.id, BUCKET_START, customer.id, None
@@ -2504,19 +2515,24 @@ class TestBillUsageWindows:
                 hashes=sorted([h_alice, h_bob]),
             )
         )
-        await add_to_unique_buckets(
+        await add_to_buckets(
             redis,
             {
                 (reducer, previous_slot, None, external_customer.external_id): [
-                    h_bob,
-                    h_carol,
+                    (previous_slot, h_bob),
+                    (previous_slot, h_carol),
                 ]
             },
         )
-        await add_to_unique_buckets(
+        await add_to_buckets(
             redis,
-            {(reducer, current_slot, external_customer.id, None): [h_dave, h_alice]},
-            max_hashes=1,
+            {
+                (reducer, current_slot, external_customer.id, None): [
+                    (current_slot, h_dave),
+                    (current_slot, h_alice),
+                ]
+            },
+            max_unique_hashes=1,
         )
 
         pending = await reducer_service.get_pending_usage(
@@ -2916,14 +2932,24 @@ class TestGetCustomerMeterUnits:
                 hashes=sorted([h_alice, h_bob]),
             )
         )
-        await add_to_unique_buckets(
+        await add_to_buckets(
             redis,
-            {(reducer, previous_slot, None, "external"): [h_bob, h_carol]},
+            {
+                (reducer, previous_slot, None, "external"): [
+                    (previous_slot, h_bob),
+                    (previous_slot, h_carol),
+                ]
+            },
         )
-        await add_to_unique_buckets(
+        await add_to_buckets(
             redis,
-            {(reducer, current_slot, customer.id, None): [h_dave, h_alice]},
-            max_hashes=1,
+            {
+                (reducer, current_slot, customer.id, None): [
+                    (current_slot, h_dave),
+                    (current_slot, h_alice),
+                ]
+            },
+            max_unique_hashes=1,
         )
 
         [
@@ -3003,8 +3029,13 @@ class TestGetCustomerMeterUnits:
         )
         h_after_2 = hash_unique_value("after_reset_2")
         assert h_after_2 is not None
-        await add_to_unique_buckets(
-            redis, {(reducer, NEXT_BUCKET_START, customer.id, None): [h_after_2]}
+        await add_to_buckets(
+            redis,
+            {
+                (reducer, NEXT_BUCKET_START, customer.id, None): [
+                    (NEXT_BUCKET_START, h_after_2)
+                ]
+            },
         )
 
         [
@@ -3077,8 +3108,13 @@ class TestGetCustomerMeterUnits:
                 hashes=[h_alice],
             )
         )
-        await add_to_unique_buckets(
-            redis, {(unique_reducer, current_slot, customer.id, None): [h_bob]}
+        await add_to_buckets(
+            redis,
+            {
+                (unique_reducer, current_slot, customer.id, None): [
+                    (current_slot, h_bob)
+                ]
+            },
         )
 
         results = await reducer_service.get_customer_meter_units(

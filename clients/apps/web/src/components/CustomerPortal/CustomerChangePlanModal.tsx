@@ -136,9 +136,9 @@ const BenefitChanges = ({
 )
 
 const getNextInvoiceType = (
-  order: schemas['OrderPreview'] | null,
+  order: schemas['OrderPreview'],
 ): 'charge' | 'balance' | 'credit' => {
-  if (!order || order.total_amount <= 0) return 'credit'
+  if (order.total_amount <= 0) return 'credit'
   if (order.due_amount === 0) return 'balance'
   return 'charge'
 }
@@ -251,7 +251,11 @@ const ChangePlanDialog = ({
       selectedProduct.recurring_interval_count !==
         subscription.recurring_interval_count
 
-    if (preview.proration_behavior === 'invoice' && isIntervalChange) {
+    if (
+      preview.proration_behavior === 'invoice' &&
+      isIntervalChange &&
+      preview.immediate_order !== null
+    ) {
       const interval = selectedProduct.recurring_interval ?? 'month'
       const count = selectedProduct.recurring_interval_count ?? 1
       const newPeriod =

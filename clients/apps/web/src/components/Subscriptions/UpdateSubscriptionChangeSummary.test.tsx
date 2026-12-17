@@ -72,6 +72,20 @@ describe('UpdateSubscriptionChangeSummary', () => {
     expect(screen.getByText('Remaining time on Yearly')).toBeTruthy()
   })
 
+  it('shows no change summary for a discount-only edit', () => {
+    render(
+      <UpdateSubscriptionChangeSummary
+        subscription={subscription}
+        selectedProduct={undefined}
+        change={null}
+        isChangingDiscount
+        newDiscountId={null}
+        trialOutcome={null}
+      />,
+    )
+    expect(screen.queryByText('Remaining time on Yearly')).toBeNull()
+  })
+
   it('charges today when the server invoices the change immediately', () => {
     preview = createOrderPreviewResponse({
       proration_behavior: 'invoice',

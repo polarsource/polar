@@ -112,7 +112,8 @@ export const UpdateSubscriptionChangeSummary = ({
   const preview = useSubscriptionOrderPreview(subscription.id, change, {
     enabled: change !== null,
   })
-  const summary = preview.data ? summarizeChange(preview.data) : null
+  const summary =
+    change !== null && preview.data ? summarizeChange(preview.data) : null
   const { data: currentDiscount } = useDiscount(
     organizationId,
     subscription.discount_id,

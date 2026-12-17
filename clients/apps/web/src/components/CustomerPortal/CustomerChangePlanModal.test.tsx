@@ -157,6 +157,21 @@ describe('CustomerChangePlanModal', () => {
     ).toBeTruthy()
   })
 
+  it('shows no credit notice when nothing is billed now', () => {
+    vi.mocked(useCustomerOrderPreview).mockReturnValue({
+      data: createOrderPreviewResponse({
+        proration_behavior: 'invoice',
+        immediate_order: null,
+      }),
+      isFetching: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useCustomerOrderPreview>)
+
+    renderAndSelectSeatPlan()
+
+    expect(screen.queryByText(/credit on your next invoice/)).toBeNull()
+  })
+
   it.each([
     [
       'prorate',

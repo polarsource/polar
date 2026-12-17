@@ -232,6 +232,12 @@ export default {
         tryAgain: 'Intentar de nuevo',
         requestInvite: 'Solicitar invitación de Slack',
       },
+      downloadables: {
+        sessionExpiredTitle: 'Tu sesión ha expirado',
+        sessionExpiredDescription:
+          'Inicia sesión de nuevo para descargar tus archivos.',
+        signInAgain: 'Inicia sesión de nuevo',
+      },
     },
     confirmation: {
       confirmPayment: 'Confirmar pago',

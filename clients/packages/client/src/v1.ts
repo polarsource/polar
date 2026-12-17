@@ -1941,6 +1941,28 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/products/external/{external_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Product by External ID
+     * @description Get a product by external ID.
+     *
+     *     **Scopes**: `products:read` `products:write`
+     */
+    get: operations['products:get_external']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/products/{id}': {
     parameters: {
       query?: never
@@ -2561,6 +2583,34 @@ export interface paths {
      *     **Scopes**: `organizations:write`
      */
     patch: operations['organizations:update']
+    trace?: never
+  }
+  '/v1/organizations/external/{external_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Organization by External ID
+     * @description Get an organization by external ID.
+     *
+     *     **Scopes**: `organizations:read` `organizations:write`
+     */
+    get: operations['organizations:get_external']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /**
+     * Update Organization by External ID
+     * @description Update an organization by external ID.
+     *
+     *     **Scopes**: `organizations:write`
+     */
+    patch: operations['organizations:update_external']
     trace?: never
   }
   '/v1/organizations/{id}/account': {
@@ -4015,6 +4065,28 @@ export interface paths {
      *     **Scopes**: `benefits:write`
      */
     post: operations['benefits:create']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/benefits/external/{external_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Benefit by External ID
+     * @description Get a benefit by external ID.
+     *
+     *     **Scopes**: `benefits:read` `benefits:write`
+     */
+    get: operations['benefits:get_external']
+    put?: never
+    post?: never
     delete?: never
     options?: never
     head?: never
@@ -5794,6 +5866,90 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/organization-invitations/{token}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get
+     * @description Get a pending invitation from its token.
+     */
+    get: operations['organization_invitations:get']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/organization-invitations/accept': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Accept
+     * @description Accept an invitation and join its organization.
+     */
+    post: operations['organization_invitations:accept']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/organizations/{id}/invitations/': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List Pending
+     * @description List pending invitations of an organization.
+     *
+     *     **Scopes**: `organizations:read` `organizations:write`
+     */
+    get: operations['organization_invitations:list_pending']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/organizations/{id}/invitations/{invitation_id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /**
+     * Revoke
+     * @description Revoke a pending invitation.
+     *
+     *     **Scopes**: `organizations:write`
+     */
+    delete: operations['organization_invitations:revoke']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/wallets/': {
     parameters: {
       query?: never
@@ -6848,6 +7004,29 @@ export interface paths {
      *     **Scopes**: `catalogs:read` `catalogs:write`
      */
     get: operations['catalogs:get_outdated']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/catalogs/outdated/subscriptions': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List Outdated Subscriptions
+     * @description List the subscriptions still on older versions of the live catalog's
+     *     products, by next renewal.
+     *
+     *     **Scopes**: `catalogs:read` `catalogs:write`
+     */
+    get: operations['catalogs:list_outdated_subscriptions']
     put?: never
     post?: never
     delete?: never
@@ -9414,6 +9593,28 @@ export interface components {
       /** Detail */
       detail: string
     }
+    /** AlreadyMember */
+    AlreadyMember: {
+      /**
+       * Error
+       * @example AlreadyMember
+       * @constant
+       */
+      error: 'AlreadyMember'
+      /** Detail */
+      detail: string
+    }
+    /** AmbiguousExternalBenefitID */
+    AmbiguousExternalBenefitID: {
+      /**
+       * Error
+       * @example AmbiguousExternalBenefitID
+       * @constant
+       */
+      error: 'AmbiguousExternalBenefitID'
+      /** Detail */
+      detail: string
+    }
     /** AmbiguousExternalCustomerID */
     AmbiguousExternalCustomerID: {
       /**
@@ -9433,6 +9634,28 @@ export interface components {
        * @constant
        */
       error: 'AmbiguousExternalMeterID'
+      /** Detail */
+      detail: string
+    }
+    /** AmbiguousExternalOrganizationID */
+    AmbiguousExternalOrganizationID: {
+      /**
+       * Error
+       * @example AmbiguousExternalOrganizationID
+       * @constant
+       */
+      error: 'AmbiguousExternalOrganizationID'
+      /** Detail */
+      detail: string
+    }
+    /** AmbiguousExternalProductID */
+    AmbiguousExternalProductID: {
+      /**
+       * Error
+       * @example AmbiguousExternalProductID
+       * @constant
+       */
+      error: 'AmbiguousExternalProductID'
       /** Detail */
       detail: string
     }
@@ -18404,17 +18627,6 @@ export interface components {
       type: 'checkbox'
       properties: components['schemas']['CustomFieldCheckboxProperties']
     }
-    /** ConfigCustomFieldConflict */
-    ConfigCustomFieldConflict: {
-      /**
-       * Error
-       * @example ConfigCustomFieldConflict
-       * @constant
-       */
-      error: 'ConfigCustomFieldConflict'
-      /** Detail */
-      detail: string
-    }
     /** ConfigCustomFieldDate */
     ConfigCustomFieldDate: {
       /**
@@ -22208,6 +22420,8 @@ export interface components {
       external_id?: string | null
       /** Name */
       name?: string | null
+      /** Billing Name */
+      billing_name?: string | null
       billing_address?: components['schemas']['AddressInput'] | null
       /** Tax Id */
       tax_id?: string | null
@@ -23509,6 +23723,12 @@ export interface components {
        * @description The ID of the organization owning the product.
        */
       organization_id: string
+      /**
+       * External Id
+       * @description An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.
+       * @example ext_1337
+       */
+      external_id: string | null
       /**
        * Prices
        * @description List of available prices for this product.
@@ -24915,6 +25135,12 @@ export interface components {
        */
       organization_id: string
       /**
+       * External Id
+       * @description An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.
+       * @example ext_1337
+       */
+      external_id: string | null
+      /**
        * Prices
        * @description List of prices for this product.
        */
@@ -25128,6 +25354,8 @@ export interface components {
       external_id?: string | null
       /** Name */
       name?: string | null
+      /** Billing Name */
+      billing_name?: string | null
       billing_address?: components['schemas']['AddressInput'] | null
       /** Tax Id */
       tax_id?: string | null
@@ -25185,6 +25413,8 @@ export interface components {
       email?: string
       /** Name */
       name?: string | null
+      /** Billing Name */
+      billing_name?: string | null
       billing_address?: components['schemas']['AddressInput']
       /** Tax Id */
       tax_id?: string | null
@@ -25230,6 +25460,8 @@ export interface components {
       email?: string
       /** Name */
       name?: string | null
+      /** Billing Name */
+      billing_name?: string | null
       billing_address?: components['schemas']['AddressInput']
       /** Tax Id */
       tax_id?: string | null
@@ -27465,8 +27697,71 @@ export interface components {
        * Scopes
        * @description Maximal set of scopes of the access tokens issued by the policy.
        */
-      scopes: components['schemas']['AvailableScope'][]
+      scopes: components['schemas']['FederationPolicyScope'][]
     }
+    /**
+     * FederationPolicyScope
+     * @enum {string}
+     */
+    FederationPolicyScope:
+      | 'benefits:read'
+      | 'benefits:write'
+      | 'catalogs:read'
+      | 'catalogs:write'
+      | 'checkout_links:read'
+      | 'checkout_links:write'
+      | 'checkouts:read'
+      | 'checkouts:write'
+      | 'custom_fields:read'
+      | 'custom_fields:write'
+      | 'customer_meters:read'
+      | 'customer_portal:read'
+      | 'customer_portal:write'
+      | 'customer_seats:read'
+      | 'customer_seats:write'
+      | 'customer_sessions:write'
+      | 'customers:read'
+      | 'customers:write'
+      | 'discounts:read'
+      | 'discounts:write'
+      | 'disputes:read'
+      | 'disputes:write'
+      | 'events:read'
+      | 'events:write'
+      | 'files:read'
+      | 'files:write'
+      | 'license_keys:read'
+      | 'license_keys:write'
+      | 'member_sessions:write'
+      | 'members:read'
+      | 'members:write'
+      | 'meters:read'
+      | 'meters:write'
+      | 'metrics:read'
+      | 'metrics:write'
+      | 'notification_recipients:read'
+      | 'notification_recipients:write'
+      | 'notifications:read'
+      | 'notifications:write'
+      | 'orders:read'
+      | 'orders:write'
+      | 'organizations:read'
+      | 'organizations:write'
+      | 'payments:read'
+      | 'payouts:read'
+      | 'payouts:write'
+      | 'products:read'
+      | 'products:write'
+      | 'refunds:read'
+      | 'refunds:write'
+      | 'subscriptions:read'
+      | 'subscriptions:write'
+      | 'transactions:read'
+      | 'transactions:write'
+      | 'wallets:read'
+      | 'wallets:write'
+      | 'webhooks:read'
+      | 'webhooks:write'
     /** FederationPolicyUpdate */
     FederationPolicyUpdate: {
       /**
@@ -27488,7 +27783,7 @@ export interface components {
        * Scopes
        * @description Maximal set of scopes of the access tokens issued by the policy.
        */
-      scopes?: components['schemas']['AvailableScope'][]
+      scopes?: components['schemas']['FederationPolicyScope'][]
     }
     /** Feedback */
     Feedback: {
@@ -28059,6 +28354,17 @@ export interface components {
        * @constant
        */
       error: 'InvalidVerificationCode'
+      /** Detail */
+      detail: string
+    }
+    /** InvitationNotFound */
+    InvitationNotFound: {
+      /**
+       * Error
+       * @example InvitationNotFound
+       * @constant
+       */
+      error: 'InvitationNotFound'
       /** Detail */
       detail: string
     }
@@ -29043,6 +29349,12 @@ export interface components {
     ListResource_OrganizationDomain_: {
       /** Items */
       items: components['schemas']['OrganizationDomain'][]
+      pagination: components['schemas']['Pagination']
+    }
+    /** ListResource[OrganizationInvitation] */
+    ListResource_OrganizationInvitation_: {
+      /** Items */
+      items: components['schemas']['OrganizationInvitation'][]
       pagination: components['schemas']['Pagination']
     }
     /** ListResource[OrganizationMember] */
@@ -34740,6 +35052,66 @@ export interface components {
        */
       type: 'individual'
     }
+    /** OrganizationInvitation */
+    OrganizationInvitation: {
+      /**
+       * Created At
+       * Format: date-time
+       * @description Creation timestamp of the object.
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      created_at: string
+      /**
+       * Modified At
+       * @description Last modification timestamp of the object.
+       */
+      modified_at: string | null
+      /**
+       * Id
+       * Format: uuid4
+       * @description The ID of the object.
+       */
+      id: string
+      /** Email */
+      email: string
+      role: components['schemas']['OrganizationRole']
+      /** Inviter Email */
+      inviter_email: string
+      /**
+       * Expires At
+       * Format: date-time
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      expires_at: string
+    }
+    /** OrganizationInvitationAccept */
+    OrganizationInvitationAccept: {
+      /** Token */
+      token: string
+    }
+    /** OrganizationInvitationPreview */
+    OrganizationInvitationPreview: {
+      /**
+       * Organization Id
+       * Format: uuid
+       */
+      organization_id: string
+      /** Organization Name */
+      organization_name: string
+      /** Organization Slug */
+      organization_slug: string
+      /** Email */
+      email: string
+      role: components['schemas']['OrganizationRole']
+      /** Inviter Email */
+      inviter_email: string
+      /**
+       * Expires At
+       * Format: date-time
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      expires_at: string
+    }
     /**
      * OrganizationKYC
      * @description Organization with compliance/KYC details. Only returned from the dedicated KYC endpoint.
@@ -35150,6 +35522,13 @@ export interface components {
        * @description Email address of the user to invite
        */
       email: string
+      /**
+       * Role
+       * @description The role the user gets once they accept the invitation.
+       * @default member
+       * @enum {string}
+       */
+      role: 'admin' | 'finance' | 'member'
     }
     /** OrganizationMemberRoleUpdate */
     OrganizationMemberRoleUpdate: {
@@ -36696,6 +37075,17 @@ export interface components {
      * @enum {string}
      */
     OutdatedCatalogItemResource: 'product' | 'meter'
+    /**
+     * OutdatedSubscriptionOutcome
+     * @description What a migration started now would do with a subscription still on an
+     *     older product version.
+     * @enum {string}
+     */
+    OutdatedSubscriptionOutcome:
+      | 'switch_at_renewal'
+      | 'already_switching'
+      | 'canceling'
+      | 'changing'
     /** Pagination */
     Pagination: {
       /** Total Count */
@@ -54509,6 +54899,55 @@ export interface operations {
       }
     }
   }
+  'products:get_external': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        external_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Product']
+        }
+      }
+      /** @description Product not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description The external ID matches products in several accessible organizations. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AmbiguousExternalProductID']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   'products:get': {
     parameters: {
       query?: never
@@ -55940,6 +56379,8 @@ export interface operations {
       query?: {
         /** @description Filter by slug. */
         slug?: string | null
+        /** @description Filter by organization external ID. */
+        external_id?: string | string[] | null
         /** @description Page number, defaults to 1. */
         page?: number
         /** @description Size of a page, defaults to 10. Maximum is 100. */
@@ -56157,6 +56598,122 @@ export interface operations {
           'application/json':
             | components['schemas']['SSOEnforcementRequiresConnection']
             | components['schemas']['SSORequiresVerifiedDomain']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'organizations:get_external': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        external_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Organization']
+        }
+      }
+      /** @description Organization not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Several accessible organizations share this external ID. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AmbiguousExternalOrganizationID']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'organizations:update_external': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        external_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['OrganizationUpdate']
+      }
+    }
+    responses: {
+      /** @description Organization updated. */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Organization']
+        }
+      }
+      /** @description You don't have the permission to update this organization, or dispute auto-accept isn't enabled for it. */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            | components['schemas']['NotPermitted']
+            | components['schemas']['DisputeAutoAcceptNotEnabled']
+        }
+      }
+      /** @description Organization not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Several accessible organizations share this external ID, or SSO cannot be enforced without an enabled connection and a verified domain. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            | components['schemas']['SSOEnforcementRequiresConnection']
+            | components['schemas']['SSORequiresVerifiedDomain']
+            | components['schemas']['AmbiguousExternalOrganizationID']
         }
       }
       /** @description Validation Error */
@@ -56821,21 +57378,21 @@ export interface operations {
     }
     responses: {
       /** @description Successful Response */
-      200: {
+      201: {
         headers: {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['OrganizationMember']
+          'application/json': components['schemas']['OrganizationInvitation']
         }
       }
-      /** @description Forbidden */
-      403: {
+      /** @description Conflict */
+      409: {
         headers: {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['UserCannotAuthenticate']
+          'application/json': components['schemas']['AlreadyMember']
         }
       }
       /** @description Validation Error */
@@ -61218,6 +61775,55 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['NotPermitted']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'benefits:get_external': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        external_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Benefit']
+        }
+      }
+      /** @description Benefit not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description The external ID matches benefits in several accessible organizations. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AmbiguousExternalBenefitID']
         }
       }
       /** @description Validation Error */
@@ -66404,6 +67010,158 @@ export interface operations {
       }
     }
   }
+  'organization_invitations:get': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        token: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OrganizationInvitationPreview']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['InvitationNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'organization_invitations:accept': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['OrganizationInvitationAccept']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OrganizationInvitationPreview']
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['InvitationNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'organization_invitations:list_pending': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ListResource_OrganizationInvitation_']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'organization_invitations:revoke': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        invitation_id: string
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['InvitationNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   'wallets:list': {
     parameters: {
       query?: {
@@ -69308,6 +70066,56 @@ export interface operations {
       }
     }
   }
+  'catalogs:list_outdated_subscriptions': {
+    parameters: {
+      query?: {
+        /** @description The organization to check. Required unless you use an organization token. */
+        organization_id?: string | null
+        /** @description Filter by what a migration started now would do with them. */
+        outcome?:
+          | components['schemas']['OutdatedSubscriptionOutcome']
+          | components['schemas']['OutdatedSubscriptionOutcome'][]
+          | null
+        /** @description Page number, defaults to 1. */
+        page?: number
+        /** @description Size of a page, defaults to 10. Maximum is 100. */
+        limit?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ListResource_Subscription_']
+        }
+      }
+      /** @description You can't read this organization's subscriptions, or it doesn't use config as code. */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NotPermitted']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   'catalogs:get': {
     parameters: {
       query?: never
@@ -69678,18 +70486,13 @@ export interface operations {
             | components['schemas']['ConfigAsCodeNotEnabled']
         }
       }
-      /** @description The config has blocking issues, or another request created the same resource concurrently. */
+      /** @description The config has blocking issues. */
       409: {
         headers: {
           [name: string]: unknown
         }
         content: {
-          'application/json':
-            | components['schemas']['ConfigInvalid']
-            | components['schemas']['ConfigMeterConflict']
-            | components['schemas']['ConfigBenefitConflict']
-            | components['schemas']['ConfigProductConflict']
-            | components['schemas']['ConfigCustomFieldConflict']
+          'application/json': components['schemas']['ConfigInvalid']
         }
       }
       /** @description Validation Error */
@@ -79146,6 +79949,68 @@ export const eventTypesSortPropertyValues: ReadonlyArray<
   'last_seen',
   '-last_seen',
 ]
+export const federationPolicyScopeValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['FederationPolicyScope']
+> = [
+  'benefits:read',
+  'benefits:write',
+  'catalogs:read',
+  'catalogs:write',
+  'checkout_links:read',
+  'checkout_links:write',
+  'checkouts:read',
+  'checkouts:write',
+  'custom_fields:read',
+  'custom_fields:write',
+  'customer_meters:read',
+  'customer_portal:read',
+  'customer_portal:write',
+  'customer_seats:read',
+  'customer_seats:write',
+  'customer_sessions:write',
+  'customers:read',
+  'customers:write',
+  'discounts:read',
+  'discounts:write',
+  'disputes:read',
+  'disputes:write',
+  'events:read',
+  'events:write',
+  'files:read',
+  'files:write',
+  'license_keys:read',
+  'license_keys:write',
+  'member_sessions:write',
+  'members:read',
+  'members:write',
+  'meters:read',
+  'meters:write',
+  'metrics:read',
+  'metrics:write',
+  'notification_recipients:read',
+  'notification_recipients:write',
+  'notifications:read',
+  'notifications:write',
+  'orders:read',
+  'orders:write',
+  'organizations:read',
+  'organizations:write',
+  'payments:read',
+  'payouts:read',
+  'payouts:write',
+  'products:read',
+  'products:write',
+  'refunds:read',
+  'refunds:write',
+  'subscriptions:read',
+  'subscriptions:write',
+  'transactions:read',
+  'transactions:write',
+  'wallets:read',
+  'wallets:write',
+  'webhooks:read',
+  'webhooks:write',
+]
 export const feedbackStatusValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['FeedbackStatus']
 > = ['new', 'triaged']
@@ -80180,6 +81045,9 @@ export const organizationKYCCountryAnyOf0Values: ReadonlyArray<
   'ZM',
   'ZW',
 ]
+export const organizationMemberInviteRoleValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['OrganizationMemberInvite']['role']
+> = ['admin', 'finance', 'member']
 export const organizationMemberRoleUpdateRoleValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OrganizationMemberRoleUpdate']['role']
 > = ['admin', 'finance', 'member']
@@ -80793,6 +81661,9 @@ export const organizationWithRoleCountryAnyOf0Values: ReadonlyArray<
 export const outdatedCatalogItemResourceValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OutdatedCatalogItemResource']
 > = ['product', 'meter']
+export const outdatedSubscriptionOutcomeValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['OutdatedSubscriptionOutcome']
+> = ['switch_at_renewal', 'already_switching', 'canceling', 'changing']
 export const panStepActorValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['PanStepActor']
 > = ['merchant', 'ops', 'system']

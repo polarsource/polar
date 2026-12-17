@@ -235,6 +235,12 @@ export default {
         tryAgain: '再試行',
         requestInvite: 'Slack招待をリクエスト',
       },
+      downloadables: {
+        sessionExpiredTitle: 'セッションの有効期限が切れました',
+        sessionExpiredDescription:
+          'ファイルをダウンロードするには、再度サインインしてください。',
+        signInAgain: '再度サインイン',
+      },
     },
     confirmation: {
       confirmPayment: '支払いを確認',

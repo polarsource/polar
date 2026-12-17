@@ -50,8 +50,8 @@ code.
 
 Use your workload's OpenID Connect (OIDC) identity to call Polar without storing a long-lived
 Polar access token. On the first request, the SDK exchanges an ID token for a short-lived
-Polar access token. Reuse the client to share its in-memory cache. The SDK refreshes the
-token on demand as it approaches expiration.
+Polar access token. Clients that reuse the same result of `workloadIdentity()` share its
+in-memory token for each API base URL. The SDK refreshes it on demand one minute before expiry.
 
 Create a federation policy in Polar for your workload and grant it the scopes it needs.
 
@@ -137,6 +137,20 @@ const customers = await acme.customers.list();
 ```
 
 Organization access tokens already act on their own organization and don't need it.
+
+With a platform token, pass either `organizationId` or `organizationExternalId`
+to `createPolar` or `createPolarCore`. Pass the raw external ID. For example, `"acme"`
+sends `Polar-Organization: external/acme`.
+
+```typescript
+const accessToken = workloadIdentity({ platformId: "your_platform_id", provider: githubActions() });
+const acme = createPolar({ accessToken, organizationExternalId: "acme" });
+const other = createPolar({ accessToken, organizationId: "other_organization_id" });
+const [acmeProducts, otherProducts] = await Promise.all([acme.products.list(), other.products.list()]);
+```
+
+These clients share a platform token. Setting `organizationExternalId` on
+`workloadIdentity()` itself requests a token scoped to that organization.
 
 ## Individual API Functions
 

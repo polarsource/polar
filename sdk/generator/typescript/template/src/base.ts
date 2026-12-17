@@ -128,15 +128,24 @@ const buildUrl = (
   return formattedUrl;
 };
 
-export interface ClientOptions {
-  baseUrl: string;
-  version: string;
+export type ClientOptions = {
   accessToken: string | WorkloadIdentity;
   /** Default request timeout, in seconds. */
   timeout?: number;
-  /** Organization to act on, sent in the `Polar-Organization` header. */
-  organizationId?: string | undefined;
-}
+} & (
+  | {
+      /** Organization ID to send in the `Polar-Organization` header. */
+      organizationId?: string | undefined;
+      organizationExternalId?: never;
+    }
+  | {
+      /** Raw external organization ID, sent as `Polar-Organization: external/<id>`. */
+      organizationExternalId?: string | undefined;
+      organizationId?: never;
+    }
+);
+
+type ResolvedClientOptions = ClientOptions & { baseUrl: string; version: string };
 
 export interface RequestOptions {
   signal?: AbortSignal;
@@ -166,12 +175,18 @@ export const resolveBaseUrl = (
 };
 
 export class ClientBase {
-  protected readonly options: ClientOptions;
+  protected readonly options: ResolvedClientOptions;
   private readonly exchange?: ReturnType<WorkloadIdentity>;
 
   readonly workloadIdentityResource?: string;
 
-  constructor(options: ClientOptions) {
+  constructor(options: ResolvedClientOptions) {
+    if (options.organizationExternalId !== undefined && options.organizationId !== undefined) {
+      throw new TypeError("Provide at most one of organizationId or organizationExternalId");
+    }
+    if (options.organizationExternalId === "") {
+      throw new TypeError("organizationExternalId cannot be empty");
+    }
     this.options = {
       timeout: 5.0,
       ...options,
@@ -204,6 +219,8 @@ export class ClientBase {
     }
     if (this.options.organizationId !== undefined) {
       headers.set("Polar-Organization", this.options.organizationId);
+    } else if (this.options.organizationExternalId !== undefined) {
+      headers.set("Polar-Organization", `external/${this.options.organizationExternalId}`);
     }
     return [
       fullUrl,

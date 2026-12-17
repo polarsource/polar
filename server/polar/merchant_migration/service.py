@@ -158,6 +158,7 @@ IMPORT_SCOPE_STEPS = {MerchantMigrationStep.source_setup, *IMPORTABLE_STEPS}
 
 _IMPORT_TASK = "merchant_migration.import_catalog"
 _BENEFITS_TASK = "merchant_migration.set_up_benefits"
+_PAST_PURCHASES_TASK = "merchant_migration.grant_past_purchases"
 # The set-up actor's time limit: a run copies all of one benefit's files.
 BENEFITS_RUN_LIMIT = timedelta(hours=1)
 _BENEFITS_FAILURE = (
@@ -1306,14 +1307,7 @@ class MerchantMigrationService:
         selected = set(cursor.get("benefit_ids", []))
         try:
             async with session.begin_nested():
-                organization = await self._get_organization(session, migration)
-                benefits = MigrationBenefits(
-                    session,
-                    redis,
-                    migration,
-                    organization,
-                    await self._benefits_adapter(migration),
-                )
+                benefits = await self._migration_benefits(session, redis, migration)
                 more = await benefits.create_next(selected)
                 if not more and cursor.get("grant_past_purchases"):
                     next_page = await benefits.grant_purchases(
@@ -1396,6 +1390,63 @@ class MerchantMigrationService:
             raise BenefitsUnavailable()
         if not migration.source_credentials.get("api_key_encrypted"):
             raise SourceNotConnected()
+
+    def queue_past_purchases(self, migration: MerchantMigration) -> None:
+        self._assert_benefits_source(migration)
+        operation = migration.operation
+        if (
+            operation is not None
+            and operation.is_active
+            and operation.kind == MerchantMigrationOperationKind.benefits
+        ):
+            raise MigrationOperationInProgress()
+        enqueue_job(_PAST_PURCHASES_TASK, merchant_migration_id=migration.id, page=1)
+
+    async def execute_past_purchases(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        migration_id: UUID,
+        page: int,
+        snapshot: SnapshotSession | None = None,
+    ) -> None:
+        migration = await self._load(session, migration_id, snapshot)
+        if migration is None or not migration.source_credentials.get(
+            "api_key_encrypted"
+        ):
+            return
+        try:
+            benefits = await self._migration_benefits(session, redis, migration)
+            next_page = await benefits.grant_purchases(None, page)
+        except Exception:
+            log.exception(
+                "merchant_migration.past_purchases_failed",
+                merchant_migration_id=migration.id,
+                page=page,
+            )
+            if can_retry():
+                raise
+            return
+        if next_page is not None:
+            enqueue_job(
+                _PAST_PURCHASES_TASK, merchant_migration_id=migration.id, page=next_page
+            )
+            return
+        log.info(
+            "merchant_migration.past_purchases_granted",
+            merchant_migration_id=migration.id,
+        )
+
+    async def _migration_benefits(
+        self, session: AsyncSession, redis: Redis, migration: MerchantMigration
+    ) -> MigrationBenefits:
+        return MigrationBenefits(
+            session,
+            redis,
+            migration,
+            await self._get_organization(session, migration),
+            await self._benefits_adapter(migration),
+        )
 
     async def _benefits_adapter(
         self, migration: MerchantMigration

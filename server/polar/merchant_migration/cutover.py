@@ -64,7 +64,7 @@ from .cards import CARD_TYPE, AmbiguousCopiedCard, link_payment_method
 from .importer import (
     _CUSTOMER_ALREADY_SUBSCRIBED,
     create_imported_subscription,
-    find_imported_price,
+    find_or_add_imported_price,
     find_or_create_add_on_product,
 )
 from .precheck import (
@@ -579,7 +579,7 @@ class SubscriptionCutover:
             self.migration.organization_id, staged.customer_source_id
         )
         product_record = await self.record_repository.get_imported_product_dependency(
-            self.migration.organization_id, staged.price_source_id
+            self.migration.organization_id, staged.price_source_id, staged.currency
         )
         if (
             customer_record is None
@@ -644,7 +644,9 @@ class SubscriptionCutover:
             return _skip(_NOT_IMPORTED)
         if not isinstance(canonical_product, CanonicalProduct):
             return _skip(_NOT_IMPORTED)
-        price = find_imported_price(product, canonical_product, staged)
+        price = await find_or_add_imported_price(
+            self.session, product, canonical_product, staged
+        )
         if price is None:
             return _skip(_NOT_IMPORTED)
 
@@ -1043,7 +1045,7 @@ class SubscriptionCutover:
         has kept renewing in between, so the staged period is stale."""
         end = self._period_end(source, subscription)
         start = source.current_period_start
-        if start is None or start >= end:
+        if start is None or start >= end or start > utc_now():
             # Polar's own start belongs to whichever period the import caught,
             # which can be renewals behind this end. Reuse its length, not it.
             length = subscription.current_period_end - subscription.current_period_start

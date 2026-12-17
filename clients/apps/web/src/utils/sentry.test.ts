@@ -45,7 +45,7 @@ describe('isInjectedScriptError', () => {
       false,
     ],
     ['other script under scripts/', ['app:///scripts/main.js'], false],
-    ['Stripe.js', ['app:///clover/stripe.js'], false],
+    ['Stripe.js', ['app:///endive/stripe.js'], false],
     ['inline script in our page', ['app:///checkout/polar_c_abc'], false],
     ['frame without a filename', [undefined], false],
     ['no frames', [], false],
@@ -87,7 +87,7 @@ describe('isInjectedScriptError', () => {
     ],
     [
       'Stripe.js calling a Puppeteer script',
-      ['app:///clover/stripe.js', PUPPETEER_FRAME],
+      ['app:///endive/stripe.js', PUPPETEER_FRAME],
       RAF_MECHANISM,
       false,
     ],

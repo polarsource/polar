@@ -600,11 +600,16 @@ class CustomerService:
                     ]
                 ) from e
 
+        if customer_update.billing_address is not MISSING:
+            customer.billing_address = customer_update.billing_address
+
         try:
             updated_customer = await repository.update(
                 customer,
                 update_dict=customer_update.model_dump(
-                    exclude={"email", "tax_id"}, exclude_unset=True, by_alias=True
+                    exclude={"email", "tax_id", "billing_address"},
+                    exclude_unset=True,
+                    by_alias=True,
                 ),
             )
         except IntegrityError as e:

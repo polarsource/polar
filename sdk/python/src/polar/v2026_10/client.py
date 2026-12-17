@@ -9,6 +9,7 @@ from polar.base import (
     RequestTimeout,
     _DefaultEventQueue,
     resolve_base_url,
+    resolve_organization,
 )
 from polar.metering.meter import CustomerMeter
 from polar.metering.queue import EventQueue, OnAck, OnRejected
@@ -58,6 +59,7 @@ SERVERS: typing.Final[dict[Environment, str]] = {
 class Polar(PolarSyncBase):
     version: str = "2026-10"
 
+    @typing.overload
     def __init__(
         self,
         access_token: str | WorkloadIdentity[str],
@@ -66,9 +68,36 @@ class Polar(PolarSyncBase):
         base_url: str | None = None,
         timeout: RequestTimeout | None = 5.0,
         organization_id: str | None = None,
+        organization_external_id: None = None,
+    ) -> None: ...
+    @typing.overload
+    def __init__(
+        self,
+        access_token: str | WorkloadIdentity[str],
+        *,
+        environment: Environment = "production",
+        base_url: str | None = None,
+        timeout: RequestTimeout | None = 5.0,
+        organization_id: None = None,
+        organization_external_id: str | None = None,
+    ) -> None: ...
+    def __init__(
+        self,
+        access_token: str | WorkloadIdentity[str],
+        *,
+        environment: Environment = "production",
+        base_url: str | None = None,
+        timeout: RequestTimeout | None = 5.0,
+        organization_id: str | None = None,
+        organization_external_id: str | None = None,
     ) -> None:
         resolved_base_url = resolve_base_url(SERVERS, environment, base_url)
-        super().__init__(resolved_base_url, access_token, timeout, organization_id)
+        super().__init__(
+            resolved_base_url,
+            access_token,
+            timeout,
+            resolve_organization(organization_id, organization_external_id),
+        )
         self.events = EventsSync(self._client)
         self.customer_portal = CustomerPortalSync(self._client)
         self.customers = CustomersSync(self._client)
@@ -105,6 +134,7 @@ class Actor(ActorBase):
 class PolarAsync(PolarAsyncBase):
     version: str = "2026-10"
 
+    @typing.overload
     def __init__(
         self,
         access_token: str | WorkloadIdentity[str | typing.Awaitable[str]],
@@ -113,6 +143,40 @@ class PolarAsync(PolarAsyncBase):
         base_url: str | None = None,
         timeout: RequestTimeout | None = 5.0,
         organization_id: str | None = None,
+        organization_external_id: None = None,
+        event_queue: EventQueue
+        | None
+        | typing.Literal[_DefaultEventQueue.MEMORY] = _DefaultEventQueue.MEMORY,
+        on_event_ack: OnAck | None = None,
+        on_event_rejected: OnRejected | None = None,
+        outpost: OutpostOptions | None = None,
+    ) -> None: ...
+    @typing.overload
+    def __init__(
+        self,
+        access_token: str | WorkloadIdentity[str | typing.Awaitable[str]],
+        *,
+        environment: Environment = "production",
+        base_url: str | None = None,
+        timeout: RequestTimeout | None = 5.0,
+        organization_id: None = None,
+        organization_external_id: str | None = None,
+        event_queue: EventQueue
+        | None
+        | typing.Literal[_DefaultEventQueue.MEMORY] = _DefaultEventQueue.MEMORY,
+        on_event_ack: OnAck | None = None,
+        on_event_rejected: OnRejected | None = None,
+        outpost: OutpostOptions | None = None,
+    ) -> None: ...
+    def __init__(
+        self,
+        access_token: str | WorkloadIdentity[str | typing.Awaitable[str]],
+        *,
+        environment: Environment = "production",
+        base_url: str | None = None,
+        timeout: RequestTimeout | None = 5.0,
+        organization_id: str | None = None,
+        organization_external_id: str | None = None,
         event_queue: EventQueue
         | None
         | typing.Literal[_DefaultEventQueue.MEMORY] = _DefaultEventQueue.MEMORY,
@@ -125,7 +189,7 @@ class PolarAsync(PolarAsyncBase):
             resolved_base_url,
             access_token,
             timeout,
-            organization_id,
+            resolve_organization(organization_id, organization_external_id),
             event_queue=event_queue,
             on_event_ack=on_event_ack,
             on_event_rejected=on_event_rejected,

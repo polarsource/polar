@@ -6,6 +6,7 @@ from typing import Literal
 
 from pydantic import MISSING
 from sqlalchemy import select
+from sqlalchemy.exc import MultipleResultsFound
 from sqlalchemy.orm import contains_eager, selectinload, undefer
 
 from polar.auth.models import Agent, AuthSubject
@@ -100,6 +101,17 @@ class ProductNotDeletable(ProductError):
             "and cannot be deleted. Archive it instead."
         )
         super().__init__(message, 409)
+
+
+class AmbiguousExternalProductID(ProductError):
+    def __init__(self, external_id: str) -> None:
+        self.external_id = external_id
+        super().__init__(
+            "Several products across your organizations share this external ID. "
+            "Use an organization-scoped token, the Polar product ID, "
+            "or a unique external ID to disambiguate.",
+            409,
+        )
 
 
 class _SavepointRollback(Exception):
@@ -220,6 +232,26 @@ class ProductService:
             .options(undefer(Product.is_deletable), *repository.get_eager_options())
         )
         return await repository.get_one_or_none(statement)
+
+    async def get_external(
+        self,
+        session: AsyncReadSession,
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
+        external_id: str,
+    ) -> Product | None:
+        repository = ProductRepository.from_session(session)
+        org_ids = await get_accessible_org_ids(
+            session, auth_subject, permission=OrganizationPermission.products_read
+        )
+        statement = (
+            repository.get_statement_by_org_ids(org_ids)
+            .where(Product.external_id == external_id, Product.is_current)
+            .options(undefer(Product.is_deletable), *repository.get_eager_options())
+        )
+        try:
+            return await repository.get_one_or_none(statement)
+        except MultipleResultsFound as e:
+            raise AmbiguousExternalProductID(external_id) from e
 
     async def get_by_external_ids(
         self,

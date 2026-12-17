@@ -17,6 +17,9 @@ async function getIdentityToken(audience: string): Promise<string> {
     case "https://sandbox-api.polar.sh":
       flag = "--sandbox";
       break;
+    case "http://127.0.0.1:8000":
+      flag = "--local";
+      break;
     default:
       throw new TypeError("The Polar CLI requires the production or sandbox API");
   }

@@ -26,6 +26,9 @@ export function useCustomerPortalContext(): CustomerPortalContextValue {
   return context
 }
 
+export const useIsCustomerPortal = (): boolean =>
+  useContext(CustomerPortalContext) !== null
+
 export interface CustomerPortalProviderProps {
   token: string
   organizationId: string

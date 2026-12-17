@@ -470,6 +470,120 @@ class TestOutdated:
 
 
 @pytest.mark.anyio
+@pytest.mark.usefixtures("config_as_code_enabled", "live_catalog")
+class TestOutdatedSubscriptions:
+    @pytest.mark.auth(
+        AuthSubjectFixture(subject="user", scopes={Scope.catalogs_read}),
+        AuthSubjectFixture(subject="organization", scopes={Scope.catalogs_read}),
+    )
+    @pytest.mark.usefixtures("user_organization", "subscription_on_archived_version")
+    async def test_valid(
+        self,
+        client: AsyncClient,
+        organization: Organization,
+        customer: Customer,
+        auth_subject: AuthSubject[User | Organization],
+    ) -> None:
+        response = await client.get(
+            "/v1/catalogs/outdated/subscriptions",
+            params=_body(organization, auth_subject),
+        )
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["pagination"] == {"total_count": 1, "max_page": 1}
+        [item] = json["items"]
+        assert item["customer"]["id"] == str(customer.id)
+
+    @pytest.mark.auth
+    @pytest.mark.usefixtures("user_organization", "subscription_on_archived_version")
+    async def test_by_outcome(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        archived = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            external_id="basic",
+            is_current=False,
+        )
+        live = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            external_id="basic",
+        )
+        other = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            external_id="team",
+        )
+        canceling = await create_active_subscription(
+            save_fixture, product=archived, customer=customer, cancel_at_period_end=True
+        )
+        updated: dict[uuid.UUID, list[str]] = {}
+        for product in (live, live, other):
+            subscription = await create_active_subscription(
+                save_fixture, product=archived, customer=customer
+            )
+            await save_fixture(
+                SubscriptionUpdate(
+                    subscription=subscription,
+                    product=product,
+                    applies_at=subscription.current_period_end,
+                    proration_behavior=SubscriptionProrationBehavior.next_period,
+                )
+            )
+            updated.setdefault(product.id, []).append(str(subscription.id))
+
+        async def list_ids(*outcomes: str) -> list[str]:
+            response = await client.get(
+                "/v1/catalogs/outdated/subscriptions",
+                params={"organization_id": str(organization.id), "outcome": outcomes},
+            )
+            assert response.status_code == 200
+            return sorted(item["id"] for item in response.json()["items"])
+
+        assert await list_ids("canceling") == [str(canceling.id)]
+        assert await list_ids("already_switching") == sorted(updated[live.id])
+        assert await list_ids("changing") == updated[other.id]
+        assert await list_ids("canceling", "changing") == sorted(
+            [str(canceling.id), *updated[other.id]]
+        )
+        assert len(await list_ids("switch_at_renewal")) == 1
+        assert len(await list_ids()) == 5
+
+        response = await client.get(
+            "/v1/catalogs/outdated/subscriptions",
+            params={
+                "organization_id": str(organization.id),
+                "outcome": "already_switching",
+                "limit": 1,
+                "page": 2,
+            },
+        )
+        json = response.json()
+        assert len(json["items"]) == 1
+        assert json["pagination"] == {"total_count": 2, "max_page": 2}
+
+    @pytest.mark.auth
+    async def test_not_member(
+        self, client: AsyncClient, organization: Organization
+    ) -> None:
+        response = await client.get(
+            "/v1/catalogs/outdated/subscriptions",
+            params={"organization_id": str(organization.id)},
+        )
+
+        assert response.status_code == 422
+
+
+@pytest.mark.anyio
 @pytest.mark.usefixtures("config_as_code_enabled")
 class TestList:
     @pytest.mark.auth

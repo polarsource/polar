@@ -233,6 +233,12 @@ export default {
         tryAgain: 'Opnieuw proberen',
         requestInvite: 'Slack-uitnodiging aanvragen',
       },
+      downloadables: {
+        sessionExpiredTitle: 'Je sessie is verlopen',
+        sessionExpiredDescription:
+          'Log opnieuw in om je bestanden te downloaden.',
+        signInAgain: 'Opnieuw inloggen',
+      },
     },
     confirmation: {
       confirmPayment: 'Betaling bevestigen',

@@ -20,6 +20,7 @@ import {
 
 const sandbox = 'https://sandbox-api.polar.sh'
 const production = 'https://api.polar.sh'
+const local = 'http://127.0.0.1:8000'
 const sandboxToken = `POST ${sandbox}/v1/cli/identity-token`
 const sub = '019354d6-571b-7cae-9f88-308b27fa548e'
 
@@ -49,6 +50,7 @@ beforeEach(() => {
   store = fakeCredentials({
     sandbox: session('sandbox-secret'),
     production: session('production-secret'),
+    local: session('local-secret'),
   })
   oauth = fakeOAuth()
 })
@@ -84,6 +86,7 @@ const run = async (...args: string[]) => {
 test.each([
   ['sandbox', sandbox],
   ['production', production],
+  ['local', local],
 ])(
   'uses only the saved %s session and passes through each signed assertion',
   async (environment, origin) => {
@@ -125,7 +128,7 @@ test('shows the raw subject without exposing credentials or issuing a token', as
   expect(api.requests).toHaveLength(1)
 })
 
-test.each([[], ['--sandbox', '--production']])(
+test.each([[], ['--sandbox', '--production'], ['--production', '--local']])(
   'requires exactly one environment (%s)',
   async (...flags) => {
     const result = await run('identity-token', ...flags)

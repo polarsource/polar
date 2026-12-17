@@ -1,6 +1,8 @@
 from typing import Protocol
 from uuid import UUID
 
+from sqlalchemy.exc import MultipleResultsFound
+
 from polar.auth.models import (
     Agent,
     AuthSubject,
@@ -13,7 +15,7 @@ from polar.auth.models import (
     is_user,
 )
 from polar.auth.permission import PERMISSION_DENIED_MESSAGE, OrganizationPermission
-from polar.exceptions import NotPermitted
+from polar.exceptions import NotPermitted, PolarError
 from polar.models.organization import Organization as OrganizationModel
 from polar.postgres import AsyncReadSession
 
@@ -50,14 +52,28 @@ async def get_accessible_org_ids(
     return set()
 
 
+class AmbiguousExternalOrganizationID(PolarError):
+    def __init__(self) -> None:
+        super().__init__(
+            "Several organizations you can access share this external ID. "
+            "Use the Polar organization ID or an organization-scoped token.",
+            409,
+        )
+
+
 async def get_accessible_organization(
     session: AsyncReadSession,
     auth_subject: AuthSubject[Platform | User | Organization | Agent],
-    organization_id: UUID,
+    organization_id: UUID | str,
 ) -> OrganizationModel | None:
-    """Fetch an organization by ID, returning it only if the subject can access it."""
+    """Fetch an accessible organization by Polar UUID or external ID."""
     repository = AuthzRepository.from_session(session)
-    return await repository.get_accessible_organization(auth_subject, organization_id)
+    try:
+        return await repository.get_accessible_organization(
+            auth_subject, organization_id
+        )
+    except MultipleResultsFound as e:
+        raise AmbiguousExternalOrganizationID() from e
 
 
 async def get_platform_organization_id(

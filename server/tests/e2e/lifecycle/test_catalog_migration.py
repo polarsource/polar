@@ -102,10 +102,6 @@ class Scenario:
     async def _drain(self) -> None:
         await self.drain(ignored_actors={"email.send"})
 
-    async def given_an_organization_on_reducer_billing(self) -> None:
-        self.organization.feature_settings = {"reducer_billing_enabled": True}
-        await self.save_fixture(self.organization)
-
     async def given_a_meter(self, name: str, *, external_id: str = "tokens") -> Meter:
         meter = await create_meter(
             self.save_fixture,
@@ -320,7 +316,6 @@ class TestCatalogMigration:
     async def test_unused_rollover_credits_move_to_the_live_meter_at_renewal(
         self, scenario: Scenario, metered: bool
     ) -> None:
-        await scenario.given_an_organization_on_reducer_billing()
         tokens_v1 = await scenario.given_a_meter("Tokens v1")
         max_v1 = await scenario.given_a_monthly_plan(
             "Max v1", meter=tokens_v1, base=10000, credits=1000, metered=metered
@@ -351,9 +346,10 @@ class TestCatalogMigration:
 
         subscription = await scenario.then_the_subscription()
         assert subscription["product"]["name"] == "Max v2"
-        # 1,000 + 500 credited, 1,000 used: the pack's 500 are left.
+        # 1,000 + 500 credited, 1,000 used: the pack's 500 are left and move to
+        # v2, next to the 2,000 Max v2 grants.
         assert await scenario.then_the_balance_on(tokens_v1, at=FEB_1) == 0
-        assert await scenario.then_the_balance_on(tokens_v2, at=FEB_1) == 500
+        assert await scenario.then_the_balance_on(tokens_v2, at=FEB_1) == 2500
         if metered:
             assert await scenario.then_the_latest_renewal_usage_lines() == [
                 (
@@ -382,7 +378,6 @@ class TestCatalogMigration:
     async def test_credits_of_a_customer_without_subscription_move_right_away(
         self, scenario: Scenario
     ) -> None:
-        await scenario.given_an_organization_on_reducer_billing()
         tokens_v1 = await scenario.given_a_meter("Tokens v1")
         await scenario.given_a_customer_without_subscription()
         await scenario.when_a_pack_is_credited(500, meter=tokens_v1, at=JAN_1)
@@ -415,7 +410,6 @@ class TestCatalogMigration:
     async def test_credits_of_a_customer_with_subscription_move_at_renewal(
         self, scenario: Scenario
     ) -> None:
-        await scenario.given_an_organization_on_reducer_billing()
         tokens = await scenario.given_a_meter("Tokens")
         images_v1 = await scenario.given_a_meter("Images v1", external_id="images")
         max_v1 = await scenario.given_a_monthly_plan(
@@ -461,7 +455,6 @@ class TestCatalogMigration:
     async def test_credits_of_a_customer_whose_plan_did_not_change_move_right_away(
         self, scenario: Scenario
     ) -> None:
-        await scenario.given_an_organization_on_reducer_billing()
         tokens = await scenario.given_a_meter("Tokens")
         images_v1 = await scenario.given_a_meter("Images v1", external_id="images")
         max_v1 = await scenario.given_a_monthly_plan(

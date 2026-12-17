@@ -157,6 +157,11 @@ class TestCreateFederationPolicy:
             {"subject": ""},
             {"scopes": []},
             {"scopes": ["organization_access_tokens:write"]},
+            {"scopes": ["openid"]},
+            {"scopes": ["profile"]},
+            {"scopes": ["email"]},
+            {"scopes": ["user:read"]},
+            {"scopes": ["orders:read", "user:write"]},
         ],
     )
     @pytest.mark.auth
@@ -241,6 +246,20 @@ class TestCreateFederationPolicy:
 
 @pytest.mark.anyio
 class TestUpdateFederationPolicy:
+    @pytest.mark.auth
+    async def test_identity_scope(
+        self,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+        federation_policy: FederationPolicy,
+    ) -> None:
+        response = await client.patch(
+            _url(organization, federation_policy.id),
+            json={"scopes": ["orders:read", "email"]},
+        )
+        assert response.status_code == 422
+
     @pytest.mark.auth
     async def test_stale_session(
         self,

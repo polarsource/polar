@@ -38,7 +38,7 @@ from polar.kit.schemas import (
     empty_str_to_none,
 )
 from polar.kit.time_queries import TimeInterval
-from polar.kit.versioning import Omissible, QuerySchema
+from polar.kit.versioning import Omissible, QuerySchema, Version
 from polar.member import MemberOwnerCreate
 from polar.models.customer import CustomerType
 from polar.organization.schemas import OrganizationID
@@ -48,6 +48,7 @@ from polar.payment_method.schemas import (
     PaymentMethodKrCard,
 )
 from polar.tax.tax_id import TaxID
+from polar.version import V2027_01
 
 CustomerID = Annotated[UUID4, Path(description="The customer ID.")]
 ExternalCustomerID = Annotated[str, Path(description="The customer external ID.")]
@@ -102,6 +103,9 @@ class CustomerCreateBase(MetadataInputMixin, Schema):
         examples=[_external_id_example],
     )
     name: CustomerNameInput | None = None
+    billing_name: Annotated[
+        CustomerBillingNameInput | None, Version(starting_from=V2027_01)
+    ] = None
     billing_address: AddressInput | None = None
     tax_id: Annotated[str | None, EmptyStrToNoneValidator] = None
     locale: Locale | None = None
@@ -173,6 +177,9 @@ class CustomerUpdateBase(MetadataInputMixin, Schema):
         default=MISSING, description=_email_description, examples=[_email_example]
     )
     name: CustomerNameInput | None = None
+    billing_name: Annotated[
+        Omissible[CustomerBillingNameInput | None], Version(starting_from=V2027_01)
+    ] = MISSING
     billing_address: Omissible[AddressInput] = MISSING
     tax_id: Annotated[Omissible[str | None], EmptyStrToNoneValidator] = MISSING
     locale: Locale | None = None

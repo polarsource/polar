@@ -5,12 +5,9 @@ from collections.abc import AsyncGenerator, AsyncIterator, Sequence
 from typing import TYPE_CHECKING, Any, Final, Literal, Unpack, cast, overload
 from urllib.parse import urlencode
 
-import httpx
+import httpx2
 import structlog
-from stripe.params._customer_create_params import (
-    CustomerCreateParams,
-    CustomerCreateParamsTaxIdDatum,
-)
+from stripe.params._customer_create_params import CustomerCreateParams
 from stripe.params._customer_modify_params import CustomerModifyParams
 from stripe.params._payment_intent_create_params import (
     PaymentIntentCreateParams,
@@ -55,15 +52,15 @@ SEPA_PAYMENT_METHOD_TYPES: Final = ("bancontact", "ideal", "sepa_debit", "sofort
 
 
 stripe_lib.api_key = settings.STRIPE_SECRET_KEY
-stripe_lib.api_version = "2026-01-28.clover"
+stripe_lib.api_version = "2026-11-18.endive"
 
 # HTTPXClient takes no SSL context: swap in clients that require TLS 1.3 and
 # keep Stripe's bundled roots.
 _stripe_ssl_context = ssl.create_default_context(cafile=stripe_lib.ca_bundle_path)
 _stripe_ssl_context.minimum_version = ssl.TLSVersion.TLSv1_3
 stripe_http_client = stripe_lib.HTTPXClient(allow_sync_methods=True)
-stripe_http_client._client_async = httpx.AsyncClient(verify=_stripe_ssl_context)
-stripe_http_client._client = httpx.Client(verify=_stripe_ssl_context)
+stripe_http_client._client_async = httpx2.AsyncClient(verify=_stripe_ssl_context)
+stripe_http_client._client = httpx2.Client(verify=_stripe_ssl_context)
 instrument_httpx(stripe_http_client._client_async)
 stripe_lib.default_http_client = stripe_http_client
 
@@ -202,7 +199,7 @@ class StripeService:
         *,
         amount: int | None = None,
         metadata: dict[str, str] | None = None,
-    ) -> stripe_lib.Reversal:
+    ) -> stripe_lib.TransferReversal:
         reverse_params: TransferCreateReversalParams = {
             "metadata": metadata or {},
             "idempotency_key": f"polar:transfer_reverse:{id}",
@@ -351,7 +348,7 @@ class StripeService:
     ) -> stripe_lib.PaymentIntent:
         if (
             params.get("setup_future_usage") == "off_session"
-            and "payment_method_types" not in params
+            and "allowed_payment_method_types" not in params
         ):
             params["excluded_payment_method_types"] = [
                 *params.get("excluded_payment_method_types", []),
@@ -378,7 +375,7 @@ class StripeService:
         params["stripe_version"] = SHARED_PAYMENT_TOKENS_API_VERSION
         # Stripe rejects return_url on SPT-backed intents: the agent owns it.
         params.pop("return_url", None)
-        if "payment_method_types" not in params:
+        if "allowed_payment_method_types" not in params:
             params["automatic_payment_methods"] = {
                 "enabled": True,
                 "allow_redirects": "never",
@@ -404,7 +401,7 @@ class StripeService:
     async def create_setup_intent(
         self, **params: Unpack[SetupIntentCreateParams]
     ) -> stripe_lib.SetupIntent:
-        if "payment_method_types" not in params:
+        if "allowed_payment_method_types" not in params:
             params["excluded_payment_method_types"] = [
                 *params.get("excluded_payment_method_types", []),
                 *SEPA_PAYMENT_METHOD_TYPES,
@@ -443,33 +440,9 @@ class StripeService:
         return await stripe_lib.Customer.create_async(**params)
 
     async def update_customer(
-        self,
-        id: str,
-        tax_id: CustomerCreateParamsTaxIdDatum | None = None,
-        **params: Unpack[CustomerModifyParams],
+        self, id: str, **params: Unpack[CustomerModifyParams]
     ) -> stripe_lib.Customer:
-        params = {**params, "expand": ["tax_ids"]}
-        customer = await stripe_lib.Customer.modify_async(id, **params)
-        if tax_id is None:
-            return customer
-
-        if any(
-            existing_tax_id.value == tax_id["value"]
-            and existing_tax_id.type == tax_id["type"]
-            for existing_tax_id in customer.tax_ids or []
-        ):
-            return customer
-
-        try:
-            await stripe_lib.Customer.create_tax_id_async(id, **tax_id)
-        except stripe_lib.InvalidRequestError as e:
-            # Potential race condition with Stripe not returning the new Tax ID
-            # during our customer modification, but exists upon attempted
-            # creation. Since the matching resource exists we can return vs. raise.
-            if e.code != "resource_already_exists":
-                raise e
-
-        return customer
+        return await stripe_lib.Customer.modify_async(id, **params)
 
     async def create_customer_session(
         self, customer_id: str

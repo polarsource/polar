@@ -48,7 +48,6 @@ const MeterFormAggregation = () => {
     useFormContext<schemas['MeterCreate']>()
   const organization = useDashboardOrganization()
   const supportsUniqueMeters =
-    !organization.feature_settings?.reducer_billing_enabled ||
     !!organization.feature_settings?.reducer_unique_meters_enabled
   const aggregationFunctions = supportsUniqueMeters
     ? ALL_AGGREGATION_FUNCTIONS

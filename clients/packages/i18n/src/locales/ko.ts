@@ -229,6 +229,11 @@ export default {
         tryAgain: '다시 시도',
         requestInvite: 'Slack 초대 요청',
       },
+      downloadables: {
+        sessionExpiredTitle: '세션이 만료되었습니다',
+        sessionExpiredDescription: '파일을 다운로드하려면 다시 로그인하세요.',
+        signInAgain: '다시 로그인',
+      },
     },
     confirmation: {
       confirmPayment: '결제 확인',

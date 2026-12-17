@@ -43,7 +43,6 @@ COMPANY_FIELD = {"type": "text", "slug": "company", "name": "Company", "properti
 @pytest.mark.anyio
 class TestInit:
     @pytest.mark.auth
-    @pytest.mark.usefixtures("reducer_billing_enabled")
     async def test_valid(
         self,
         session: AsyncSession,

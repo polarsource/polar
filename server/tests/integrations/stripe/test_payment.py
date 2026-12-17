@@ -181,7 +181,7 @@ class TestHandleFailure:
             status=CheckoutStatus.confirmed,
             payment_processor_metadata=metadata,
         )
-        failure.metadata = stripe_lib.convert_to_stripe_object(
+        failure.metadata = stripe_lib.convert_to_stripe_object(  # type: ignore[assignment]
             {
                 "organization_id": str(product.organization_id),
                 "checkout_id": str(checkout.id),
@@ -251,7 +251,7 @@ class TestHandleFailure:
             order.payment_processor_metadata = {"intent_id": current_intent_id}
         await save_fixture(order)
 
-        failure.metadata = stripe_lib.convert_to_stripe_object(
+        failure.metadata = stripe_lib.convert_to_stripe_object(  # type: ignore[assignment]
             {
                 "organization_id": str(order.organization_id),
                 "order_id": str(order.id),

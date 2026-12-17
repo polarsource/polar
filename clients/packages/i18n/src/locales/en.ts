@@ -348,6 +348,11 @@ export default {
         tryAgain: 'Try again',
         requestInvite: 'Request Slack invite',
       },
+      downloadables: {
+        sessionExpiredTitle: 'Your session has expired',
+        sessionExpiredDescription: 'Sign in again to download your files.',
+        signInAgain: 'Sign in again',
+      },
       licenseKey: {
         copy: 'Copy',
         copyFailed: 'Copy failed',

@@ -231,6 +231,12 @@ export default {
         tryAgain: 'Próbáld újra',
         requestInvite: 'Slack-meghívó kérése',
       },
+      downloadables: {
+        sessionExpiredTitle: 'A munkamenet lejárt',
+        sessionExpiredDescription:
+          'Jelentkezzen be újra a fájlok letöltéséhez.',
+        signInAgain: 'Újra bejelentkezés',
+      },
     },
     confirmation: {
       confirmPayment: 'Fizetés megerősítése',

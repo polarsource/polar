@@ -1,12 +1,25 @@
 'use client'
 
+import LogoIcon from '@/components/Brand/logos/LogoIcon'
 import AWSIcon from '@/components/Icons/AWSIcon'
 import GitHubIcon from '@/components/Icons/GitHubIcon'
 import GoogleIcon from '@/components/Icons/GoogleIcon'
 import VercelIcon from '@/components/Icons/VercelIcon'
-import { Text } from '@polar-sh/orbit'
+import { useAuth } from '@/hooks'
+import { CONFIG } from '@/utils/config'
+import { schemas } from '@polar-sh/client'
+import { Input, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { CircleCheck, Globe } from '@polar-sh/orbit/icons'
+import {
+  FormControl,
+  FormDescription,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from '@polar-sh/ui/components/ui/form'
+import { useFormContext } from 'react-hook-form'
 import {
   FEDERATION_POLICY_PRESETS,
   FederationPolicyPreset,
@@ -25,11 +38,12 @@ export const FederationPolicyProviderIcon = ({
   preset: FederationPolicyPreset
 }) => {
   if (preset.value === 'custom') return <Globe size={16} aria-hidden="true" />
+  if (preset.value === 'cli') return <LogoIcon size={16} />
   const Icon = BRAND_ICONS[preset.value]
   return <Icon width={16} height={16} aria-hidden="true" />
 }
 
-export const FederationPolicyProviderCards = ({
+const FederationPolicyProviderCards = ({
   selected,
   onPick,
 }: {
@@ -108,3 +122,81 @@ export const FederationPolicyProviderCards = ({
     })}
   </Box>
 )
+
+export const FederationPolicyProviderFields = ({
+  preset,
+  onChange,
+}: {
+  preset: FederationPolicyPreset
+  onChange: (preset: FederationPolicyPreset) => void
+}) => {
+  const { currentUser } = useAuth()
+  const { control, setValue } =
+    useFormContext<schemas['FederationPolicyCreate']>()
+
+  const onPickProvider = (next: FederationPolicyPreset) => {
+    if (next.value === preset.value) return
+    onChange(next)
+    setValue('issuer', next.issuer ?? '')
+    setValue('subject', next.value === 'cli' ? (currentUser?.id ?? '') : '')
+    if (next.value === 'cli' || preset.value === 'cli') {
+      setValue('audience', next.value === 'cli' ? CONFIG.BASE_URL : '')
+    }
+  }
+
+  return (
+    <>
+      <FederationPolicyProviderCards
+        selected={preset.value}
+        onPick={onPickProvider}
+      />
+      <Text color="muted">{preset.explainer}</Text>
+      {preset.issuer ? (
+        <Box flexDirection="column" gap="xs">
+          <Text as="label" variant="title" htmlFor="federation-policy-issuer">
+            Issuer URL
+          </Text>
+          <Input
+            id="federation-policy-issuer"
+            value={preset.issuer}
+            readOnly
+            className="font-mono"
+          />
+        </Box>
+      ) : (
+        <FormField
+          control={control}
+          name="issuer"
+          rules={{
+            required: 'Enter the issuer URL',
+            pattern: preset.issuerPattern
+              ? {
+                  value: preset.issuerPattern,
+                  message:
+                    preset.issuerPatternMessage ?? 'Enter the issuer URL',
+                }
+              : {
+                  value: /^https:\/\/\S+$/,
+                  message: 'Enter a URL that starts with https://',
+                },
+          }}
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Issuer URL</FormLabel>
+              <FormControl>
+                <Input
+                  {...field}
+                  placeholder={preset.issuerPlaceholder}
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              </FormControl>
+              <FormDescription>{preset.issuerDescription}</FormDescription>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+      )}
+    </>
+  )
+}

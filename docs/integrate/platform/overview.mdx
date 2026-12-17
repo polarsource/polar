@@ -1,0 +1,208 @@
+---
+title: "Platform API"
+description: "Create Polar organizations for your merchants and use their external IDs to call the API on their behalf."
+---
+
+<Info>
+  **The Platform API is invite-only.** The Polar team manages access and federation policies directly with you. There's no dashboard for managing your platform.
+</Info>
+
+The **Platform API** lets you create a Polar organization for each merchant on your platform. You can then use the merchant's ID in your system to act on their behalf, for example to list their products or create a Checkout Session.
+
+<Note>Available from API version `2027-01`.</Note>
+
+## Authenticate as a platform
+
+Use [Workload Identity Federation (WIF)](/integrate/workload-identity-federation#set-up-your-identity-provider) to authenticate your backend. The Polar team sets up a **federation policy** that specifies which workloads your platform trusts and what they can do.
+
+The examples use the Polar [sandbox](/integrate/sandbox). Set `POLAR_PLATFORM_ID` to the sandbox platform ID the Polar team gives you. Request `organizations:write` to create, read and update organizations and `products:read` to list products.
+
+Choose the [Polar CLI](#develop-locally-with-the-polar-cli) for local development or [AWS](#run-on-aws) for a deployed workload. Both examples create the same `platform` client.
+
+On the first request, the SDK exchanges an ID token for a short-lived platform access token. Clients that reuse the same workload identity share the cached token. The SDK renews it as needed.
+
+### Develop locally with the Polar CLI
+
+[Install the Polar CLI](/integrate/cli/introduction#installation), sign in to the sandbox and [check your identity](/integrate/cli/reference/auth#polar-auth-identity).
+
+```bash Terminal
+polar auth login --sandbox
+polar auth identity --sandbox
+```
+
+Give the Polar team the **Issuer**, **Audience** and **Subject** from the second command. The subject is your sandbox user ID. Ask the team to create a separate federation policy for your CLI session on the sandbox platform.
+
+Install `@polar-sh/sdk` for TypeScript or `polar-sdk` for Python. Make sure `polar` is on your app's `PATH`. The SDK runs `polar auth identity-token --sandbox` when it needs a fresh ID token.
+
+<CodeGroup>
+```typescript TypeScript
+import { createPolar } from "@polar-sh/sdk/2027-01";
+import { workloadIdentity } from "@polar-sh/sdk/auth";
+import { polarCLI } from "@polar-sh/sdk/auth/polar-cli";
+
+const accessToken = workloadIdentity({
+  platformId: process.env.POLAR_PLATFORM_ID!,
+  provider: polarCLI(),
+});
+const platform = createPolar({ accessToken, environment: "sandbox" });
+```
+
+```python Python
+import os
+
+from polar.auth import WorkloadIdentity
+from polar.auth.providers import PolarCLI
+from polar.v2027_01 import Polar
+
+identity = WorkloadIdentity(
+    platform_id=os.environ["POLAR_PLATFORM_ID"],
+    provider=PolarCLI(),
+)
+platform = Polar(identity, environment="sandbox")
+```
+
+```bash cURL
+ID_TOKEN=$(polar auth identity-token --sandbox)
+POLAR_ACCESS_TOKEN=$(curl -fsS https://sandbox-api.polar.sh/v1/oauth2/token \
+  -H "Polar-Version: 2027-01" \
+  -d "grant_type=urn:ietf:params:oauth:grant-type:token-exchange" \
+  -d "subject_token_type=urn:ietf:params:oauth:token-type:id_token" \
+  --data-urlencode "subject_token=$ID_TOKEN" \
+  -d "resource=https://sandbox-api.polar.sh/v1/platforms/$POLAR_PLATFORM_ID" \
+  | jq -er .access_token)
+```
+</CodeGroup>
+
+### Run on AWS
+
+[Set up AWS](/integrate/workload-identity-federation#aws) and give the Polar team your issuer URL, IAM role ARN and audience (`https://sandbox-api.polar.sh`).
+
+Install `@polar-sh/sdk` and `@aws-sdk/client-sts` for TypeScript or `polar-sdk[aws]` for Python. For cURL, set `ID_TOKEN` to a fresh ID token from AWS.
+
+<CodeGroup>
+```typescript TypeScript
+import { createPolar } from "@polar-sh/sdk/2027-01";
+import { workloadIdentity } from "@polar-sh/sdk/auth";
+import { aws } from "@polar-sh/sdk/auth/aws";
+
+const accessToken = workloadIdentity({
+  platformId: process.env.POLAR_PLATFORM_ID!,
+  provider: aws(),
+});
+const platform = createPolar({ accessToken, environment: "sandbox" });
+```
+
+```python Python
+import os
+
+from polar.auth import WorkloadIdentity
+from polar.auth.providers import AWS
+from polar.v2027_01 import Polar
+
+identity = WorkloadIdentity(
+    platform_id=os.environ["POLAR_PLATFORM_ID"],
+    provider=AWS(),
+)
+platform = Polar(identity, environment="sandbox")
+```
+
+```bash cURL
+POLAR_ACCESS_TOKEN=$(curl -fsS https://sandbox-api.polar.sh/v1/oauth2/token \
+  -H "Polar-Version: 2027-01" \
+  -d "grant_type=urn:ietf:params:oauth:grant-type:token-exchange" \
+  -d "subject_token_type=urn:ietf:params:oauth:token-type:id_token" \
+  --data-urlencode "subject_token=$ID_TOKEN" \
+  -d "resource=https://sandbox-api.polar.sh/v1/platforms/$POLAR_PLATFORM_ID" \
+  | jq -er .access_token)
+```
+</CodeGroup>
+
+## Create an organization
+
+When you [create an organization](/api-reference/next/organizations/create-organization), pass the merchant's ID in your system as `external_id`. It must be unique within your platform. In this example, Acme's ID is `merchant_123`.
+
+<CodeGroup>
+```typescript TypeScript
+await platform.organizations.create({
+  name: "Acme",
+  external_id: "merchant_123",
+});
+```
+
+```python Python
+platform.organizations.create(name="Acme", external_id="merchant_123")
+```
+
+```bash cURL
+curl -fsS https://sandbox-api.polar.sh/v1/organizations/ \
+  -H "Authorization: Bearer $POLAR_ACCESS_TOKEN" \
+  -H "Polar-Version: 2027-01" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Acme","external_id":"merchant_123"}'
+```
+</CodeGroup>
+
+## Get and update an organization by external ID
+
+Use the same ID to [get Acme's organization](/api-reference/next/organizations/get-organization-by-external-id) or [update its settings](/api-reference/next/organizations/update-organization-by-external-id). You don't need to store the Polar organization ID.
+
+<CodeGroup>
+```typescript TypeScript
+const organization = await platform.organizations.getExternal("merchant_123");
+
+await platform.organizations.updateExternal("merchant_123", {
+  website: "https://example.com",
+});
+```
+
+```python Python
+organization = platform.organizations.get_external("merchant_123")
+
+platform.organizations.update_external("merchant_123", website="https://example.com")
+```
+
+```bash cURL
+curl -fsS https://sandbox-api.polar.sh/v1/organizations/external/merchant_123 \
+  -H "Authorization: Bearer $POLAR_ACCESS_TOKEN" \
+  -H "Polar-Version: 2027-01"
+
+curl -fsS -X PATCH https://sandbox-api.polar.sh/v1/organizations/external/merchant_123 \
+  -H "Authorization: Bearer $POLAR_ACCESS_TOKEN" \
+  -H "Polar-Version: 2027-01" \
+  -H "Content-Type: application/json" \
+  -d '{"website":"https://example.com"}'
+```
+</CodeGroup>
+
+To look up several merchants at once, [list organizations](/api-reference/next/organizations/list-organizations) and pass an array of IDs as `external_id`. Over HTTP, repeat the query parameter for each ID.
+
+## Downscope requests by external ID
+
+To list only Acme's products, create a client with the same workload identity and pass Acme's external ID. The SDK adds `Polar-Organization: external/merchant_123` to each request from this client. Pass the raw ID to the SDK, without the `external/` prefix.
+
+<CodeGroup>
+```typescript TypeScript
+const acme = createPolar({
+  accessToken,
+  environment: "sandbox",
+  organizationExternalId: "merchant_123",
+});
+const products = await acme.products.list();
+```
+
+```python Python
+acme = Polar(identity, environment="sandbox", organization_external_id="merchant_123")
+products = acme.products.list()
+```
+
+```bash cURL
+curl -fsS https://sandbox-api.polar.sh/v1/products/ \
+  -H "Authorization: Bearer $POLAR_ACCESS_TOKEN" \
+  -H "Polar-Version: 2027-01" \
+  -H "Polar-Organization: external/merchant_123"
+```
+</CodeGroup>
+
+The header limits each request. The token still has platform access, so keep it on your server and verify which merchant the caller can act for.
+
+To restrict the token itself to one organization, set `organizationExternalId` on `workloadIdentity()` in TypeScript or `organization_external_id` on `WorkloadIdentity` in Python alongside the platform ID. Omit the organization option on the client.

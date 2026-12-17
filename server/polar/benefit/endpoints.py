@@ -31,6 +31,7 @@ from .schemas import (
     BenefitUpdate,
     benefit_schema_map,
 )
+from .service import AmbiguousExternalBenefitID
 from .service import benefit as benefit_service
 from .strategies.downloadables.schemas import BenefitDownloadableFile
 from .strategies.downloadables.service import (
@@ -44,6 +45,12 @@ router = APIRouter(
 BenefitNotFound = {
     "description": "Benefit not found.",
     "model": ResourceNotFound.schema(),
+}
+
+AmbiguousExternalBenefit = {
+    "description": "The external ID matches benefits in several "
+    "accessible organizations.",
+    "model": AmbiguousExternalBenefitID.schema(),
 }
 
 
@@ -85,6 +92,30 @@ async def list(
         count,
         pagination,
     )
+
+
+@router.get(
+    "/external/{external_id}",
+    summary="Get Benefit by External ID",
+    openapi_extra=cli_preview(
+        ("id", "ID"), ("type", "Type"), ("description", "Description")
+    ),
+    response_model=BenefitSchema,
+    responses={404: BenefitNotFound, 409: AmbiguousExternalBenefit},
+)
+@version(starting_from=V2027_01)
+async def get_external(
+    external_id: str,
+    auth_subject: auth.BenefitsRead,
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> Benefit:
+    """Get a benefit by external ID."""
+    benefit = await benefit_service.get_external(session, auth_subject, external_id)
+
+    if benefit is None:
+        raise ResourceNotFound()
+
+    return benefit
 
 
 @router.get(

@@ -207,6 +207,9 @@
     "checkout.loading.paymentFormNotLoaded": "The payment form failed to load. Please refresh the page and try again.",
     "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay.",
     "checkout.loading.confirmFailed": "Something went wrong, please try again.",
+    "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
+    "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
+    "checkout.benefits.downloadables.signInAgain": "Sign in again",
     "checkout.benefits.licenseKey.copyFailed": "Copy failed"
   },
   "fr": {
@@ -417,6 +420,9 @@
     "checkout.pricing.units.maximum": "Maximum {max} {unitLabelPlural}",
     "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay.",
     "checkout.loading.confirmFailed": "Something went wrong, please try again.",
+    "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
+    "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
+    "checkout.benefits.downloadables.signInAgain": "Sign in again",
     "checkout.benefits.licenseKey.copyFailed": "Copy failed"
   },
   "sv": {
@@ -627,6 +633,9 @@
     "checkout.pricing.units.maximum": "Maximum {max} {unitLabelPlural}",
     "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay.",
     "checkout.loading.confirmFailed": "Something went wrong, please try again.",
+    "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
+    "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
+    "checkout.benefits.downloadables.signInAgain": "Sign in again",
     "checkout.benefits.licenseKey.copyFailed": "Copy failed"
   },
   "es": {
@@ -837,6 +846,9 @@
     "checkout.loading.paymentFormNotLoaded": "The payment form failed to load. Please refresh the page and try again.",
     "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay.",
     "checkout.loading.confirmFailed": "Something went wrong, please try again.",
+    "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
+    "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
+    "checkout.benefits.downloadables.signInAgain": "Sign in again",
     "checkout.benefits.licenseKey.copyFailed": "Copy failed"
   },
   "de": {
@@ -1047,6 +1059,9 @@
     "checkout.loading.paymentFormNotLoaded": "The payment form failed to load. Please refresh the page and try again.",
     "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay.",
     "checkout.loading.confirmFailed": "Something went wrong, please try again.",
+    "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
+    "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
+    "checkout.benefits.downloadables.signInAgain": "Sign in again",
     "checkout.benefits.licenseKey.copyFailed": "Copy failed"
   },
   "hu": {
@@ -1249,6 +1264,9 @@
     "checkout.pricing.units.maximum": "Maximum {max} {unitLabelPlural}",
     "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay.",
     "checkout.loading.confirmFailed": "Something went wrong, please try again.",
+    "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
+    "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
+    "checkout.benefits.downloadables.signInAgain": "Sign in again",
     "checkout.benefits.licenseKey.copyFailed": "Copy failed"
   },
   "it": {
@@ -1451,6 +1469,9 @@
     "checkout.loading.paymentFormNotLoaded": "The payment form failed to load. Please refresh the page and try again.",
     "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay.",
     "checkout.loading.confirmFailed": "Something went wrong, please try again.",
+    "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
+    "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
+    "checkout.benefits.downloadables.signInAgain": "Sign in again",
     "checkout.benefits.licenseKey.copyFailed": "Copy failed"
   },
   "ko": {
@@ -1653,6 +1674,9 @@
     "checkout.pricing.units.maximum": "Maximum {max} {unitLabelPlural}",
     "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay.",
     "checkout.loading.confirmFailed": "Something went wrong, please try again.",
+    "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
+    "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
+    "checkout.benefits.downloadables.signInAgain": "Sign in again",
     "checkout.benefits.licenseKey.copyFailed": "Copy failed"
   },
   "pt": {
@@ -1855,6 +1879,9 @@
     "checkout.pricing.units.maximum": "Maximum {max} {unitLabelPlural}",
     "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay.",
     "checkout.loading.confirmFailed": "Something went wrong, please try again.",
+    "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
+    "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
+    "checkout.benefits.downloadables.signInAgain": "Sign in again",
     "checkout.benefits.licenseKey.copyFailed": "Copy failed"
   },
   "pt-PT": {
@@ -2057,6 +2084,9 @@
     "checkout.pricing.units.maximum": "Maximum {max} {unitLabelPlural}",
     "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay.",
     "checkout.loading.confirmFailed": "Something went wrong, please try again.",
+    "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
+    "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
+    "checkout.benefits.downloadables.signInAgain": "Sign in again",
     "checkout.benefits.licenseKey.copyFailed": "Copy failed"
   },
   "ja": {
@@ -2259,6 +2289,9 @@
     "checkout.loading.paymentFormNotLoaded": "The payment form failed to load. Please refresh the page and try again.",
     "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay.",
     "checkout.loading.confirmFailed": "Something went wrong, please try again.",
+    "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
+    "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
+    "checkout.benefits.downloadables.signInAgain": "Sign in again",
     "checkout.benefits.licenseKey.copyFailed": "Copy failed"
   },
   "tr": {
@@ -2461,6 +2494,9 @@
     "checkout.loading.paymentFormNotLoaded": "The payment form failed to load. Please refresh the page and try again.",
     "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay.",
     "checkout.loading.confirmFailed": "Something went wrong, please try again.",
+    "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
+    "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
+    "checkout.benefits.downloadables.signInAgain": "Sign in again",
     "checkout.benefits.licenseKey.copyFailed": "Copy failed"
   },
   "pl": {
@@ -2663,6 +2699,9 @@
     "checkout.loading.paymentFormNotLoaded": "The payment form failed to load. Please refresh the page and try again.",
     "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay.",
     "checkout.loading.confirmFailed": "Something went wrong, please try again.",
+    "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
+    "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
+    "checkout.benefits.downloadables.signInAgain": "Sign in again",
     "checkout.benefits.licenseKey.copyFailed": "Copy failed"
   },
   "zh-TW": {
@@ -2865,6 +2904,9 @@
     "checkout.pricing.units.maximum": "Maximum {max} {unitLabelPlural}",
     "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay.",
     "checkout.loading.confirmFailed": "Something went wrong, please try again.",
+    "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
+    "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
+    "checkout.benefits.downloadables.signInAgain": "Sign in again",
     "checkout.benefits.licenseKey.copyFailed": "Copy failed"
   }
 }

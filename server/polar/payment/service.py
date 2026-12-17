@@ -136,9 +136,9 @@ class PaymentService:
         payment_method_details = charge.payment_method_details
         assert payment_method_details is not None
         payment.method = payment_method_details.type
-        payment.method_metadata = dict(
-            payment_method_details[payment_method_details.type]
-        )
+        payment.method_metadata = payment_method_details[
+            payment_method_details.type
+        ].to_dict()
         payment.customer_email = charge.billing_details.email
 
         if charge.outcome is not None:
@@ -198,7 +198,7 @@ class PaymentService:
         payment_method = payment_error.payment_method
         assert payment_method is not None
         payment.method = payment_method.type
-        payment.method_metadata = dict(payment_method[payment_method.type])
+        payment.method_metadata = payment_method[payment_method.type].to_dict()
         payment.customer_email = payment_intent.receipt_email
 
         payment.decline_reason = getattr(payment_error, "code", None)

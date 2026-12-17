@@ -231,6 +231,12 @@ export default {
         tryAgain: 'Försök igen',
         requestInvite: 'Begär Slack-inbjudan',
       },
+      downloadables: {
+        sessionExpiredTitle: 'Din session har gått ut',
+        sessionExpiredDescription:
+          'Logga in igen för att ladda ner dina filer.',
+        signInAgain: 'Logga in igen',
+      },
     },
     confirmation: {
       confirmPayment: 'Bekräfta betalning',

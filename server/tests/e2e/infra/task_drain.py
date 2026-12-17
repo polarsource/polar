@@ -12,6 +12,7 @@ from typing import Any, Protocol
 import dramatiq
 from dramatiq import Retry
 from dramatiq.middleware.current_message import CurrentMessage
+from dramatiq.middleware.group_callbacks import GroupCallbacks
 
 from polar.config import settings
 from polar.event.service import event as event_service
@@ -74,6 +75,15 @@ class DrainFn(Protocol):
         ignored_actors: set[str] | None = None,
         raise_on_failure: bool = True,
     ) -> DrainResult: ...
+
+
+def _run_group_callbacks(message: dramatiq.Message[Any]) -> None:
+    """Enqueue a group's completion callbacks once its last message succeeded,
+    as the worker's ``GroupCallbacks`` middleware does."""
+    broker = dramatiq.get_broker()
+    for middleware in broker.middleware:
+        if isinstance(middleware, GroupCallbacks):
+            middleware.after_process_message(broker, message)
 
 
 class TaskDrainError(Exception):
@@ -282,6 +292,7 @@ class TaskDrain:
                 # are visible in the outer transaction.
                 if nested.is_active:
                     await nested.commit()
+                _run_group_callbacks(msg)
                 return None
         finally:
             CurrentMessage._MESSAGE.set(None)

@@ -1,4 +1,5 @@
 from datetime import datetime
+from enum import StrEnum
 from typing import TYPE_CHECKING, Literal
 from uuid import UUID
 
@@ -46,6 +47,16 @@ _subscriptions = table(
     column("cancel_at_period_end", Boolean),
     column("ends_at", TIMESTAMP(timezone=True)),
 )
+
+
+class OutdatedSubscriptionOutcome(StrEnum):
+    """What a migration started now would do with a subscription still on an
+    older product version."""
+
+    switch_at_renewal = "switch_at_renewal"
+    already_switching = "already_switching"
+    canceling = "canceling"
+    changing = "changing"
 
 
 class CatalogMigration(RecordModel):

@@ -10,10 +10,13 @@ from polar.base import (
     parse_response_json,
 )
 from polar.v2027_01.errors import (
+    AmbiguousExternalOrganizationID,
     CannotCreateOrganizationError,
     HTTPValidationError,
     OrganizationsUpdate403Error,
     OrganizationsUpdate409Error,
+    OrganizationsUpdateExternal403Error,
+    OrganizationsUpdateExternal409Error,
     ResourceNotFound,
 )
 from polar.v2027_01.inputs import (
@@ -36,6 +39,7 @@ class OrganizationsSync(SyncServiceBase):
         self,
         *,
         slug: str | None = None,
+        external_id: str | builtins.list[str] | None = None,
         page: int = 1,
         limit: int = 10,
         sorting: builtins.list[OrganizationSortProperty] | None = ["created_at"],
@@ -49,6 +53,7 @@ class OrganizationsSync(SyncServiceBase):
 
         Args:
             slug: Filter by slug.
+            external_id: Filter by organization external ID.
             page: Page number, defaults to 1.
             limit: Size of a page, defaults to 10. Maximum is 100.
             sorting: Sorting criterion. Several criteria can be used simultaneously and will be applied in order. Add a minus sign `-` before the criteria name to sort by descending order.
@@ -68,6 +73,7 @@ class OrganizationsSync(SyncServiceBase):
             path_params={},
             query_params={
                 "slug": slug,
+                "external_id": external_id,
                 "page": page,
                 "limit": limit,
                 "sorting": sorting,
@@ -85,6 +91,7 @@ class OrganizationsSync(SyncServiceBase):
         self,
         *,
         slug: str | None = None,
+        external_id: str | builtins.list[str] | None = None,
         page: int = 1,
         limit: int = 10,
         sorting: builtins.list[OrganizationSortProperty] | None = ["created_at"],
@@ -98,6 +105,7 @@ class OrganizationsSync(SyncServiceBase):
 
         Args:
             slug: Filter by slug.
+            external_id: Filter by organization external ID.
             page: Page number, defaults to 1.
             limit: Size of a page, defaults to 10. Maximum is 100.
             sorting: Sorting criterion. Several criteria can be used simultaneously and will be applied in order. Add a minus sign `-` before the criteria name to sort by descending order.
@@ -117,6 +125,7 @@ class OrganizationsSync(SyncServiceBase):
         while True:
             response = self.list(
                 slug=slug,
+                external_id=external_id,
                 page=page,
                 limit=limit,
                 sorting=sorting,
@@ -256,6 +265,99 @@ class OrganizationsSync(SyncServiceBase):
             403: OrganizationsUpdate403Error,
             404: ResourceNotFound,
             409: OrganizationsUpdate409Error,
+            422: HTTPValidationError,
+        }
+        return parse_response_json(response, Organization, method_errors)
+
+    def get_external(
+        self,
+        external_id: str,
+        *,
+        request_timeout: RequestTimeout | None = None,
+        request_access_token: str | None = None,
+    ) -> Organization:
+        """
+        Get an organization by external ID.
+
+        **Scopes**: `organizations:read` `organizations:write`
+
+        Args:
+            external_id:
+            request_timeout: Timeout override for this request, in seconds or as an HTTPX or HTTPX2 Timeout instance.
+            request_access_token: Access token override for this request.
+
+
+        Raises:
+            ResourceNotFound: Organization not found.
+            AmbiguousExternalOrganizationID: Several accessible organizations share this external ID.
+            HTTPValidationError: Validation Error
+            PolarNetworkError: Raised when a network error occurs while making the request.
+            PolarRateLimitError: Raised when the rate limit is exceeded.
+            PolarServerError: Raised when the server returns a 5xx error response.
+        """
+        request = self.client.build_request(
+            method="GET",
+            url="/v1/organizations/external/{external_id}",
+            path_params={
+                "external_id": external_id,
+            },
+            query_params={},
+            request_timeout=request_timeout,
+            request_access_token=request_access_token,
+        )
+        response = self.client.send_request(request)
+        method_errors = {
+            404: ResourceNotFound,
+            409: AmbiguousExternalOrganizationID,
+            422: HTTPValidationError,
+        }
+        return parse_response_json(response, Organization, method_errors)
+
+    def update_external(
+        self,
+        external_id: str,
+        *,
+        request_timeout: RequestTimeout | None = None,
+        request_access_token: str | None = None,
+        **kwargs: typing.Unpack[OrganizationUpdate],
+    ) -> Organization:
+        """
+        Update an organization by external ID.
+
+        **Scopes**: `organizations:write`
+
+        Args:
+            external_id:
+            request_timeout: Timeout override for this request, in seconds or as an HTTPX or HTTPX2 Timeout instance.
+            request_access_token: Access token override for this request.
+
+            **kwargs: Request body parameters
+
+        Raises:
+            OrganizationsUpdateExternal403Error: You don't have the permission to update this organization, or dispute auto-accept isn't enabled for it.
+            ResourceNotFound: Organization not found.
+            OrganizationsUpdateExternal409Error: Several accessible organizations share this external ID, or SSO cannot be enforced without an enabled connection and a verified domain.
+            HTTPValidationError: Validation Error
+            PolarNetworkError: Raised when a network error occurs while making the request.
+            PolarRateLimitError: Raised when the rate limit is exceeded.
+            PolarServerError: Raised when the server returns a 5xx error response.
+        """
+        request = self.client.build_request(
+            method="PATCH",
+            url="/v1/organizations/external/{external_id}",
+            path_params={
+                "external_id": external_id,
+            },
+            query_params={},
+            request_timeout=request_timeout,
+            request_access_token=request_access_token,
+            body=kwargs,
+        )
+        response = self.client.send_request(request)
+        method_errors = {
+            403: OrganizationsUpdateExternal403Error,
+            404: ResourceNotFound,
+            409: OrganizationsUpdateExternal409Error,
             422: HTTPValidationError,
         }
         return parse_response_json(response, Organization, method_errors)
@@ -403,6 +505,7 @@ class OrganizationsAsync(AsyncServiceBase):
         self,
         *,
         slug: str | None = None,
+        external_id: str | builtins.list[str] | None = None,
         page: int = 1,
         limit: int = 10,
         sorting: builtins.list[OrganizationSortProperty] | None = ["created_at"],
@@ -416,6 +519,7 @@ class OrganizationsAsync(AsyncServiceBase):
 
         Args:
             slug: Filter by slug.
+            external_id: Filter by organization external ID.
             page: Page number, defaults to 1.
             limit: Size of a page, defaults to 10. Maximum is 100.
             sorting: Sorting criterion. Several criteria can be used simultaneously and will be applied in order. Add a minus sign `-` before the criteria name to sort by descending order.
@@ -435,6 +539,7 @@ class OrganizationsAsync(AsyncServiceBase):
             path_params={},
             query_params={
                 "slug": slug,
+                "external_id": external_id,
                 "page": page,
                 "limit": limit,
                 "sorting": sorting,
@@ -452,6 +557,7 @@ class OrganizationsAsync(AsyncServiceBase):
         self,
         *,
         slug: str | None = None,
+        external_id: str | builtins.list[str] | None = None,
         page: int = 1,
         limit: int = 10,
         sorting: builtins.list[OrganizationSortProperty] | None = ["created_at"],
@@ -465,6 +571,7 @@ class OrganizationsAsync(AsyncServiceBase):
 
         Args:
             slug: Filter by slug.
+            external_id: Filter by organization external ID.
             page: Page number, defaults to 1.
             limit: Size of a page, defaults to 10. Maximum is 100.
             sorting: Sorting criterion. Several criteria can be used simultaneously and will be applied in order. Add a minus sign `-` before the criteria name to sort by descending order.
@@ -484,6 +591,7 @@ class OrganizationsAsync(AsyncServiceBase):
         while True:
             response = await self.list(
                 slug=slug,
+                external_id=external_id,
                 page=page,
                 limit=limit,
                 sorting=sorting,
@@ -624,6 +732,99 @@ class OrganizationsAsync(AsyncServiceBase):
             403: OrganizationsUpdate403Error,
             404: ResourceNotFound,
             409: OrganizationsUpdate409Error,
+            422: HTTPValidationError,
+        }
+        return parse_response_json(response, Organization, method_errors)
+
+    async def get_external(
+        self,
+        external_id: str,
+        *,
+        request_timeout: RequestTimeout | None = None,
+        request_access_token: str | None = None,
+    ) -> Organization:
+        """
+        Get an organization by external ID.
+
+        **Scopes**: `organizations:read` `organizations:write`
+
+        Args:
+            external_id:
+            request_timeout: Timeout override for this request, in seconds or as an HTTPX or HTTPX2 Timeout instance.
+            request_access_token: Access token override for this request.
+
+
+        Raises:
+            ResourceNotFound: Organization not found.
+            AmbiguousExternalOrganizationID: Several accessible organizations share this external ID.
+            HTTPValidationError: Validation Error
+            PolarNetworkError: Raised when a network error occurs while making the request.
+            PolarRateLimitError: Raised when the rate limit is exceeded.
+            PolarServerError: Raised when the server returns a 5xx error response.
+        """
+        request = self.client.build_request(
+            method="GET",
+            url="/v1/organizations/external/{external_id}",
+            path_params={
+                "external_id": external_id,
+            },
+            query_params={},
+            request_timeout=request_timeout,
+            request_access_token=request_access_token,
+        )
+        response = await self.client.send_request(request)
+        method_errors = {
+            404: ResourceNotFound,
+            409: AmbiguousExternalOrganizationID,
+            422: HTTPValidationError,
+        }
+        return parse_response_json(response, Organization, method_errors)
+
+    async def update_external(
+        self,
+        external_id: str,
+        *,
+        request_timeout: RequestTimeout | None = None,
+        request_access_token: str | None = None,
+        **kwargs: typing.Unpack[OrganizationUpdate],
+    ) -> Organization:
+        """
+        Update an organization by external ID.
+
+        **Scopes**: `organizations:write`
+
+        Args:
+            external_id:
+            request_timeout: Timeout override for this request, in seconds or as an HTTPX or HTTPX2 Timeout instance.
+            request_access_token: Access token override for this request.
+
+            **kwargs: Request body parameters
+
+        Raises:
+            OrganizationsUpdateExternal403Error: You don't have the permission to update this organization, or dispute auto-accept isn't enabled for it.
+            ResourceNotFound: Organization not found.
+            OrganizationsUpdateExternal409Error: Several accessible organizations share this external ID, or SSO cannot be enforced without an enabled connection and a verified domain.
+            HTTPValidationError: Validation Error
+            PolarNetworkError: Raised when a network error occurs while making the request.
+            PolarRateLimitError: Raised when the rate limit is exceeded.
+            PolarServerError: Raised when the server returns a 5xx error response.
+        """
+        request = self.client.build_request(
+            method="PATCH",
+            url="/v1/organizations/external/{external_id}",
+            path_params={
+                "external_id": external_id,
+            },
+            query_params={},
+            request_timeout=request_timeout,
+            request_access_token=request_access_token,
+            body=kwargs,
+        )
+        response = await self.client.send_request(request)
+        method_errors = {
+            403: OrganizationsUpdateExternal403Error,
+            404: ResourceNotFound,
+            409: OrganizationsUpdateExternal409Error,
             422: HTTPValidationError,
         }
         return parse_response_json(response, Organization, method_errors)

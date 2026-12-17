@@ -18,6 +18,7 @@ from polar.kit.sorting import Sorting, SortingGetter
 from polar.merchant_migration import card_mapping_import
 from polar.merchant_migration.card_mapping_import import CardMappingImportFile
 from polar.merchant_migration.cards import PaymentMethodMappingCSVError
+from polar.merchant_migration.errors import MerchantMigrationError
 from polar.merchant_migration.pan_transfer import (
     STEP_STRIPE_COPY,
     PanStepOwner,
@@ -683,8 +684,25 @@ async def get_migration(
                     with tag.a(href=organization_url, classes="no-underline"):
                         text(migration.organization.display_name)
                 views.attention_badge(triage)
-                if not is_finished(migration):
-                    with tag.div(classes="ml-auto"):
+                with tag.div(classes="ml-auto flex gap-2"):
+                    if (
+                        migration.source_platform
+                        == MerchantMigrationSourcePlatform.lemon_squeezy
+                        and migration.source_credentials.get("api_key_encrypted")
+                    ):
+                        with button(
+                            size="sm",
+                            ghost=True,
+                            hx_get=str(
+                                request.url_for(
+                                    "merchant_migrations:confirm_past_purchases",
+                                    id=migration.id,
+                                )
+                            ),
+                            hx_target="#modal",
+                        ):
+                            text("Grant past purchases again")
+                    if not is_finished(migration):
                         with button(
                             variant="error",
                             size="sm",
@@ -775,6 +793,44 @@ async def get_migration(
                     with tag.h2(classes="text-xl"):
                         text("Failed records")
                     views.failed_records_table(failed, failed_total)
+
+
+@router.get("/{id}/past-purchases", name="merchant_migrations:confirm_past_purchases")
+async def confirm_past_purchases(
+    request: Request,
+    id: UUID4,
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> None:
+    migration = await _get_migration(session, id)
+    with confirmation_dialog(
+        "Grant past purchases again",
+        "Goes through the store's one-time orders again and gives their buyers "
+        "the benefits this migration created, keeping their license keys. "
+        "Buyers who already have a benefit are skipped, and no one is emailed.",
+        confirm_text="Grant",
+        open=True,
+    ):
+        attr(
+            "hx-post",
+            str(request.url_for("merchant_migrations:past_purchases", id=migration.id)),
+        )
+        attr("hx-target", "#modal")
+
+
+@router.post("/{id}/past-purchases", name="merchant_migrations:past_purchases")
+async def grant_past_purchases(
+    request: Request,
+    id: UUID4,
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> HXRedirectResponse:
+    migration = await _get_migration(session, id)
+    try:
+        merchant_migration_service.queue_past_purchases(migration)
+    except MerchantMigrationError as error:
+        await add_toast(request, error.message, "error")
+    else:
+        await add_toast(request, "Granting past purchases.", "success")
+    return _detail_redirect(request, migration.id)
 
 
 @router.get("/{id}/close", name="merchant_migrations:confirm_close")

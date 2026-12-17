@@ -13,6 +13,7 @@ from pydantic import (
 from pydantic.json_schema import SkipJsonSchema
 
 from polar.enums import SubscriptionProrationBehavior
+from polar.kit.external_id import ExternalIDOutputMixin
 from polar.kit.schemas import (
     IDSchema,
     Int32,
@@ -43,7 +44,7 @@ from polar.version import V2026_10, V2027_01
 from .organization import CustomerOrganization
 
 
-class CustomerSubscriptionProduct(ProductBase):
+class CustomerSubscriptionProduct(ExternalIDOutputMixin, ProductBase):
     prices: ProductPriceList
     benefits: BenefitPublicList
     medias: ProductMediaList

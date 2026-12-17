@@ -232,6 +232,11 @@ export default {
         activationDeactivationFailed: '解除啟用失敗',
         copyFailed: '複製失敗',
       },
+      downloadables: {
+        sessionExpiredTitle: '您的工作階段已過期',
+        sessionExpiredDescription: '請重新登入以下載您的檔案。',
+        signInAgain: '重新登入',
+      },
     },
     confirmation: {
       confirmPayment: '確認付款',

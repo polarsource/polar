@@ -140,16 +140,36 @@ async def list_webhooks(
                 pass
 
 
+def _render_owner(request: Request, webhook: WebhookEndpoint) -> None:
+    label, owner, href = _owner(request, webhook)
+    with tag.h2(classes="card-title"):
+        text(label)
+
+    items: list[description_list.DescriptionListItem[Organization | Platform]] = [
+        description_list.DescriptionListLinkItem(
+            "name", "Name", href_getter=lambda _r, _i: href
+        ),
+    ]
+    if isinstance(owner, Organization):
+        items.append(description_list.DescriptionListAttrItem("slug", "Slug"))
+    items.append(description_list.DescriptionListAttrItem("id", "ID", clipboard=True))
+    with description_list.DescriptionList(*items).render(request, owner):
+        pass
+
+
 @router.get("/{id}", name="webhooks:get")
 async def get(
     request: Request,
     id: UUID4,
-    session: AsyncSession = Depends(get_db_read_session),
+    session: AsyncReadSession = Depends(get_db_read_session),
 ) -> None:
     repository = WebhookEndpointRepository.from_session(session)
     webhook = await repository.get_by_id(
         id,
-        options=(joinedload(WebhookEndpoint.organization),),
+        options=(
+            joinedload(WebhookEndpoint.organization),
+            joinedload(WebhookEndpoint.platform),
+        ),
     )
 
     if webhook is None:
@@ -194,50 +214,32 @@ async def get(
                             ).render(request, webhook):
                                 pass
 
-                        with tag.div(classes="divider"):
-                            pass
+                        if webhook.organization_id is not None:
+                            with tag.div(classes="divider"):
+                                pass
 
-                        with tag.div(
-                            id="webhook-enabled-status",
-                            classes="flex items-center justify-between",
-                        ):
-                            with tag.span(classes="label-text font-medium"):
-                                text("Enabled")
-                            with button(
-                                variant="success" if webhook.enabled else "neutral",
-                                size="sm",
-                                hx_get=str(
-                                    request.url_for(
-                                        "webhooks:confirm_toggle_enabled", id=webhook.id
-                                    )
-                                ),
-                                hx_target="#modal",
+                            with tag.div(
+                                id="webhook-enabled-status",
+                                classes="flex items-center justify-between",
                             ):
-                                text("Enabled" if webhook.enabled else "Disabled")
+                                with tag.span(classes="label-text font-medium"):
+                                    text("Enabled")
+                                with button(
+                                    variant="success" if webhook.enabled else "neutral",
+                                    size="sm",
+                                    hx_get=str(
+                                        request.url_for(
+                                            "webhooks:confirm_toggle_enabled",
+                                            id=webhook.id,
+                                        )
+                                    ),
+                                    hx_target="#modal",
+                                ):
+                                    text("Enabled" if webhook.enabled else "Disabled")
 
                 with tag.div(classes="card card-border w-full shadow-sm"):
                     with tag.div(classes="card-body"):
-                        with tag.h2(classes="card-title"):
-                            text("Organization")
-                        with description_list.DescriptionList[WebhookEndpoint](
-                            description_list.DescriptionListLinkItem[WebhookEndpoint](
-                                "organization.name",
-                                "Name",
-                                href_getter=lambda r, i: str(
-                                    r.url_for(
-                                        "organizations:detail",
-                                        organization_id=i.organization_id,
-                                    )
-                                ),
-                            ),
-                            description_list.DescriptionListAttrItem(
-                                "organization.slug", "Slug"
-                            ),
-                            description_list.DescriptionListAttrItem(
-                                "organization_id", "ID", clipboard=True
-                            ),
-                        ).render(request, webhook):
-                            pass
+                        _render_owner(request, webhook)
 
             with tag.div(classes="flex flex-col gap-4 pt-8"):
                 with tag.h2(classes="text-2xl"):
@@ -263,12 +265,12 @@ async def get(
 async def confirm_toggle_enabled(
     request: Request,
     id: UUID4,
-    session: AsyncSession = Depends(get_db_read_session),
+    session: AsyncReadSession = Depends(get_db_read_session),
 ) -> None:
     repository = WebhookEndpointRepository.from_session(session)
     webhook = await repository.get_by_id(id)
 
-    if webhook is None:
+    if webhook is None or webhook.organization_id is None:
         raise HTTPException(status_code=404)
 
     action = "disable" if webhook.enabled else "enable"
@@ -300,7 +302,7 @@ async def toggle_enabled(
     repository = WebhookEndpointRepository.from_session(session)
     webhook = await repository.get_by_id(id)
 
-    if webhook is None:
+    if webhook is None or webhook.organization_id is None:
         raise HTTPException(status_code=404)
 
     is_enabling = not webhook.enabled

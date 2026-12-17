@@ -18,7 +18,7 @@ jar="$here/tla/tla2tools.jar"
   https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
 for config in real real_large no_due_check no_for_update; do
   echo "-- $config"
-  (cd "$here/tla" && java -cp "$jar" tlc2.TLC -config "$config.cfg" -workers auto \
+  (cd "$here/tla" && java -cp "$jar" tlc2.TLC -noGenerateSpecTE -config "$config.cfg" -workers auto \
     -metadir "$here/tla/states/$config" SubscriptionCycle.tla \
     | grep -E "No error|Invariant .* is violated|distinct states") || true
 done

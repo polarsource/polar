@@ -1684,6 +1684,13 @@ class TestCatalogVersioning:
         assert response.status_code == 201
         assert response.json()["is_current"] is False
 
+        response = await client.post(
+            "/v1/products/", json={**payload, "external_id": "starter"}
+        )
+
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"] == ["body", "external_id"]
+
     async def test_delete_removes_from_draft(
         self,
         client: AsyncClient,

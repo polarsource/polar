@@ -455,10 +455,15 @@ class ProductService:
                 f"Organization has reached its limit of {organization.products_limit} products."
             )
 
-        if (
-            create_schema.external_id is not MISSING
-            and await repository.get_by_external_id_and_organization(
+        if create_schema.external_id is not MISSING and (
+            await repository.get_by_external_id_and_organization(
                 create_schema.external_id, organization.id
+            )
+            or (
+                in_draft
+                and await catalog_service.draft_lists_product(
+                    session, organization, create_schema.external_id
+                )
             )
         ):
             raise PolarRequestValidationError(

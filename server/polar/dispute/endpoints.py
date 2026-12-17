@@ -7,7 +7,7 @@ from polar.authz.service import assert_resource_permission
 from polar.exceptions import ResourceNotFound
 from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.models import Dispute
-from polar.openapi import APITag
+from polar.openapi import APITag, destructive
 from polar.postgres import (
     AsyncReadSession,
     AsyncSession,
@@ -22,7 +22,9 @@ from .schemas import DisputeID, DisputeListParams, DisputeNotFound
 from .service import DisputeNotOpenError
 from .service import dispute as dispute_service
 
-router = APIRouter(prefix="/disputes", tags=["disputes", APITag.public])
+router = APIRouter(
+    prefix="/disputes", tags=["disputes", APITag.public, APITag.mcp, APITag.cli]
+)
 
 
 @router.get("/", summary="List Disputes", response_model=ListResource[DisputeSchema])
@@ -79,6 +81,7 @@ async def get(
         404: DisputeNotFound,
         409: {"model": DisputeNotOpenError.schema()},
     },
+    openapi_extra=destructive(),
 )
 async def accept(
     id: DisputeID,

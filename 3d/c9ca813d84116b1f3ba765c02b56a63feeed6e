@@ -1,0 +1,16 @@
+docs/docs.json
+  h_868de2c7aaf22e 335,861,1386
+docs/integrate/workload-identity-federation.mdx
+  h_868de2c7aaf22e 1-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3dc9ca813d84116b1f3ba765c02b56a63feeed6e",
+  "prompts": {},
+  "humans": {
+    "h_868de2c7aaf22e": {
+      "author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

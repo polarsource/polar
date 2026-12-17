@@ -1,0 +1,21 @@
+clients/apps/web/src/components/Subscriptions/SubscriptionBillingIntervals.tsx
+  s_e6c35b23c8d2d1::t_1d42656507935a 125
+clients/apps/web/src/components/Customer/CustomerMeter/CustomerMeterBilling.tsx
+  s_e6c35b23c8d2d1::t_1d42656507935a 11,23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8dba75a2395428af87d7a915925d080e0815b5b4",
+  "prompts": {},
+  "sessions": {
+    "s_e6c35b23c8d2d1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d20531b6-8758-4a16-a490-344aacac4a52",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+sdk/CHANGELOG.md
+  s_13451bf058b596::t_f417e901412648 13-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8cdbe67da93edf29b0ed68b1f1592096b80f6a5c",
+  "prompts": {},
+  "sessions": {
+    "s_13451bf058b596": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27fb6-ea4c-7880-ae8a-6510e7d075e5",
+        "model": "unknown"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

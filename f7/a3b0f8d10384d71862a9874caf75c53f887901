@@ -1,0 +1,20 @@
+sdk/CHANGELOG.md
+  s_d517ad0ca9c1f9::t_0e702c52d4620f 13-23
+  s_d517ad0ca9c1f9::t_8688e681ac0df0 24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f7a3b0f8d10384d71862a9874caf75c53f887901",
+  "prompts": {},
+  "sessions": {
+    "s_d517ad0ca9c1f9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27e0f-2f87-7cc1-a8e9-c1114330117f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

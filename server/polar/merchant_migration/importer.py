@@ -60,6 +60,7 @@ from .canonical import (
     CanonicalCustomer,
     CanonicalDiscount,
     CanonicalDiscountType,
+    CanonicalPrice,
     CanonicalProduct,
     CanonicalSubscription,
     PriceKey,
@@ -75,6 +76,7 @@ from .precheck import (
     Reason,
     archived_price_keys,
     imports_archived,
+    is_importable_price,
     plan_customer_imports,
     plan_discount_imports,
     plan_product_imports,
@@ -182,11 +184,17 @@ def _polar_product_ids(
     ]
 
 
-def find_imported_price(
+async def find_or_add_imported_price(
+    session: AsyncSession,
     product: Product,
     canonical_product: CanonicalProduct,
     subscription: CanonicalSubscription,
 ) -> ProductPriceFixed | None:
+    """The Polar price at the subscriber's own amount, so moving never changes
+    what they pay. A price the product's row took after its import, like one the
+    source added or a copy in an older store currency, isn't on the Polar
+    product yet: it's added as an archived price, which only bills the
+    subscribers moved onto it."""
     key = subscription_price_key(subscription)
     if key is None:
         return None
@@ -200,8 +208,33 @@ def find_imported_price(
     )
     if canonical_price is None:
         return None
+    price = _price_at_amount(product, canonical_price)
+    if price is not None:
+        return price
+    if canonical_price.amount is None or not is_importable_price(
+        canonical_product, canonical_price
+    ):
+        return None
+    await MerchantMigrationRecordRepository.from_session(
+        session
+    ).lock_imported_product_prices(product.id)
+    await session.refresh(product, ["all_prices"])
+    price = _price_at_amount(product, canonical_price)
+    if price is None:
+        price = ProductPriceFixed(
+            price_currency=canonical_price.currency.lower(),
+            price_amount=canonical_price.amount,
+            is_archived=True,
+        )
+        product.all_prices.append(price)
+        await session.flush()
+    return price
+
+
+def _price_at_amount(
+    product: Product, canonical_price: CanonicalPrice
+) -> ProductPriceFixed | None:
     currency = canonical_price.currency.lower()
-    # Only the subscriber's own amount, so moving never changes what they pay.
     return next(
         (
             price

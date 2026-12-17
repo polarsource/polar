@@ -6,6 +6,7 @@ from urllib.parse import parse_qs, urlparse
 
 import jwt
 import pytest
+from authlib.oauth2.rfc6749.errors import InvalidScopeError
 from authlib.oauth2.rfc7636 import create_s256_code_challenge
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -19,6 +20,7 @@ from polar.auth.scope import (
     DEFAULT_CLIENT_SCOPES,
     SCOPES_SUPPORTED,
     UNCLAIMED_AGENT_SCOPES,
+    WORKLOAD_SCOPES,
     Scope,
     scope_to_set,
 )
@@ -641,6 +643,22 @@ class TestOAuth2ConfigureDelete:
         assert other_token is not None
         assert other_token.access_token_revoked_at == 0
         assert other_token.refresh_token_revoked_at == 0
+
+
+@pytest.mark.parametrize("value", ["platform:webhooks:read", "platform:webhooks:write"])
+def test_platform_webhook_scope_is_recognized_only(
+    sync_session: Session, value: str
+) -> None:
+    scope = Scope(value)
+    assert scope_to_set(value) == {scope}
+    assert scope not in DEFAULT_CLIENT_SCOPES
+    assert scope not in CLAIMED_AGENT_SCOPES
+    assert scope not in UNCLAIMED_AGENT_SCOPES
+    assert scope not in WORKLOAD_SCOPES
+    assert scope not in SCOPES_SUPPORTED
+    assert value not in AvailableScope
+    with pytest.raises(InvalidScopeError):
+        AuthorizationServer.build(sync_session).validate_requested_scope(value)
 
 
 def test_identity_token_scope_is_reserved() -> None:

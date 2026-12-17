@@ -93,6 +93,8 @@ class TestComplete:
         )
         assert user_session is not None
         assert Scope.identity_tokens_write not in user_session.scopes
+        assert Scope.platform_webhooks_read not in user_session.scopes
+        assert Scope.platform_webhooks_write not in user_session.scopes
 
     @pytest.mark.auth
     async def test_replay_with_user_session(

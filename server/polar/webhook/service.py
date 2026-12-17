@@ -9,9 +9,7 @@ from uuid import UUID
 
 import structlog
 from pydantic import AnyUrl
-from sqlalchemy import CursorResult, String, desc, or_, select, text, update
-from sqlalchemy import cast as sql_cast
-from sqlalchemy.orm import joinedload
+from sqlalchemy import CursorResult, or_, select, text, update
 
 from polar.auth.models import AuthSubject
 from polar.auth.permission import OrganizationPermission
@@ -318,57 +316,15 @@ class WebhookService:
         else:
             base_statement = repository.get_statement_by_org_ids(org_ids)
 
-        statement = base_statement.options(
-            joinedload(WebhookDelivery.webhook_event)
-        ).order_by(desc(WebhookDelivery.created_at))
-
-        if start_timestamp is not None:
-            statement = statement.where(WebhookDelivery.created_at > start_timestamp)
-
-        if end_timestamp is not None:
-            statement = statement.where(WebhookDelivery.created_at < end_timestamp)
-
-        if succeeded is not None:
-            statement = statement.where(WebhookDelivery.succeeded == succeeded)
-
-        if query is not None:
-            statement = statement.where(
-                or_(
-                    sql_cast(WebhookDelivery.id, String).ilike(f"%{query}%"),
-                    sql_cast(WebhookDelivery.webhook_event_id, String).ilike(
-                        f"%{query}%"
-                    ),
-                    sql_cast(WebhookDelivery.http_code, String).ilike(f"%{query}%"),
-                )
-            )
-
-        if http_code_class is not None:
-            if http_code_class == "2xx":
-                statement = statement.where(
-                    WebhookDelivery.http_code >= 200,
-                    WebhookDelivery.http_code < 300,
-                )
-            elif http_code_class == "3xx":
-                statement = statement.where(
-                    WebhookDelivery.http_code >= 300,
-                    WebhookDelivery.http_code < 400,
-                )
-            elif http_code_class == "4xx":
-                statement = statement.where(
-                    WebhookDelivery.http_code >= 400,
-                    WebhookDelivery.http_code < 500,
-                )
-            elif http_code_class == "5xx":
-                statement = statement.where(
-                    WebhookDelivery.http_code >= 500,
-                    WebhookDelivery.http_code < 600,
-                )
-
-        if event_type is not None:
-            statement = statement.join(
-                WebhookEvent, WebhookDelivery.webhook_event_id == WebhookEvent.id
-            ).where(WebhookEvent.type.in_(event_type))
-
+        statement = repository.apply_filters(
+            base_statement,
+            start_timestamp=start_timestamp,
+            end_timestamp=end_timestamp,
+            succeeded=succeeded,
+            query=query,
+            http_code_class=http_code_class,
+            event_type=event_type,
+        )
         return await repository.paginate(
             statement, limit=pagination.limit, page=pagination.page
         )

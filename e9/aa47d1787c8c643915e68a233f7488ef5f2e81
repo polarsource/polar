@@ -1,0 +1,93 @@
+server/tests/backoffice/platforms/test_endpoints.py
+  s_88f887d04ec273::t_2b3039f20986cf 179-189
+  s_88f887d04ec273::t_fe6af02f58366d 10-16
+  s_88f887d04ec273::t_9072a14ab1e283 9,92-127
+  s_88f887d04ec273::t_08e9d79d325622 134-136,139-142
+  s_88f887d04ec273::t_a470435594b2cb 191-192,196-200,202-205,210,213-214,216,218,233-239
+  s_88f887d04ec273::t_40eadfb0ea66d7 1-8,17-40,43-60,64-65,69-74,79-83,87-91,145,150-153,156-170,173-178,190,193-195,211-212,215,217,240-243,247-248,254-257,261-262,266-268
+  s_88f887d04ec273::t_5b277bd860854f 41-42,61-63,66-68,75-78,84-86,146-149,171-172,206-209,244-246,249-253,258-260,263-265
+  s_88f887d04ec273::t_547db94a1409f6 128-133,137-138,143-144
+  s_88f887d04ec273::t_2021acf2f312a5 154-155,201,219-231
+  s_88f887d04ec273::t_8a13202ed830b4 232
+server/polar/backoffice/app.py
+  s_88f887d04ec273::t_c491c0f3b955fa 26,61
+server/polar/federation_policy/service.py
+  s_88f887d04ec273::t_c491c0f3b955fa 8,11,35,40,46,49,54-55,58,84-85,96,103
+  s_88f887d04ec273::t_5b277bd860854f 26
+server/tests/backoffice/organizations_v2/test_endpoints.py
+  s_88f887d04ec273::t_51c9f26faaa948 21,1093-1105,1111-1114,1118-1121
+  s_88f887d04ec273::t_08e9d79d325622 1106-1108
+  s_88f887d04ec273::t_547db94a1409f6 1109-1110
+  s_88f887d04ec273::t_5b277bd860854f 1115-1117
+  s_88f887d04ec273::t_d597200612abbc 1122,1156
+  s_88f887d04ec273::t_c887b737ae4aaa 1123,1133
+  s_88f887d04ec273::t_ded21e8536e86b 1143-1147
+  s_88f887d04ec273::t_5b505a69aa8b76 37,1124-1132,1134-1142,1148-1154
+  s_88f887d04ec273::t_3e5b4400bdfedc 1155
+server/polar/backoffice/platforms/forms.py
+  s_88f887d04ec273::t_547db94a1409f6 11,25-27,29-48,61,65-69,71-79,88-96
+  s_88f887d04ec273::t_5b277bd860854f 13-18,22-23,136-138
+  s_88f887d04ec273::t_08e9d79d325622 49,56-60,62-64
+  s_88f887d04ec273::t_dc878c02268c5f 1-8,10,19-21,24,97-117,119-135
+  s_88f887d04ec273::t_0af8e65e3a5fc3 12,28,50-55,70,80-87
+  s_88f887d04ec273::t_3c3ea0443ba7d5 9,118
+server/polar/federation_policy/endpoints.py
+  s_88f887d04ec273::t_c491c0f3b955fa 106,133
+server/polar/backoffice/platforms/endpoints.py
+  s_88f887d04ec273::t_5b277bd860854f 12-14,18-23,48-50,53-55,66-70,76-78,97-99,104-107,113-115,122-124,136-140,148-153,166-168,171-174,182-189,194-198,213-215,238,240,243,245-246,254-256,269-272,283
+  s_88f887d04ec273::t_547db94a1409f6 29,267
+  s_88f887d04ec273::t_dc878c02268c5f 1-5,7,9-11,15-17,24,26-28,30-31,32-47,51-52,56-65,71-75,79-96,100-103,108-112,116-121,125-135,141-146,155-165,169-170,175-181,190-193,199-212,216-237,241-242,247-253,257-266,268,273-278,284-288,290-292
+  s_88f887d04ec273::t_c76f48d87921de 296-298
+  s_88f887d04ec273::t_2b3039f20986cf 6,25,147,154,279-282,289,293-295,299-309
+  s_88f887d04ec273::t_3c3ea0443ba7d5 8,239,244
+server/polar/backoffice/organizations_v2/endpoints.py
+  s_88f887d04ec273::t_5b277bd860854f 21-28,963-965
+  s_88f887d04ec273::t_d2ac3c836f1571 15,52,120,704-706,755-756,962,983-984
+  s_88f887d04ec273::t_c887b737ae4aaa 798,808
+server/polar/platform/repository.py
+  s_88f887d04ec273::t_ddeaf8a5ab666a 1-21
+server/polar/backoffice/organizations_v2/views/list_view.py
+  s_88f887d04ec273::t_d2ac3c836f1571 15,557-558
+  s_88f887d04ec273::t_586ef32e43c11f 839-847,851-856
+  s_88f887d04ec273::t_a470435594b2cb 26
+  s_88f887d04ec273::t_08e9d79d325622 848-850
+  s_88f887d04ec273::t_3e2cbbd7d84ec4 857
+server/polar/backoffice/navigation.py
+  s_88f887d04ec273::t_5910aeb71ed347 57
+server/polar/federation_policy/repository.py
+  s_88f887d04ec273::t_c491c0f3b955fa 22-23,25-28,30,32-33,36
+clients/packages/client/src/enums.ts
+  s_88f887d04ec273::t_fc019155476ee8 9
+server/tests/federation_policy/test_endpoints.py
+  s_88f887d04ec273::t_2021acf2f312a5 160-164,249-262
+clients/apps/web/src/components/Settings/FederationPolicies/FederationPolicyForm.tsx
+  s_88f887d04ec273::t_fc019155476ee8 32,67
+server/polar/auth/scope.py
+  s_88f887d04ec273::t_adbe284b01d6c2 196-201
+  s_88f887d04ec273::t_3c3ea0443ba7d5 202-203
+clients/apps/web/src/components/Settings/FederationPolicies/federationPolicyScopes.ts
+  s_88f887d04ec273::t_fc019155476ee8 3,19
+  s_88f887d04ec273::t_05dedc55ef6af4 20,26-28
+server/polar/federation_policy/schemas.py
+  s_88f887d04ec273::t_3c3ea0443ba7d5 1,6,31-35
+clients/apps/web/src/components/Settings/FederationPolicies/federationPolicyScopes.test.ts
+  s_88f887d04ec273::t_fc019155476ee8 44-46
+clients/packages/client/src/v1.ts
+  s_88f887d04ec273::t_e7fe86d3e2b3d5 27496,27498-27560,27582,79353-79414
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e9aa47d1787c8c643915e68a233f7488ef5f2e81",
+  "prompts": {},
+  "sessions": {
+    "s_88f887d04ec273": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a282f0-72ec-7072-96b7-09b4e5c1f075",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

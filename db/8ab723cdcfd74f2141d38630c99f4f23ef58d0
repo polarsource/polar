@@ -1,0 +1,24 @@
+server/tests/backoffice/organizations_v2/test_endpoints.py
+  s_88f887d04ec273::t_c887b737ae4aaa 1123,1133
+  s_88f887d04ec273::t_ded21e8536e86b 1143-1147
+  s_88f887d04ec273::t_5b505a69aa8b76 37,1124-1132,1134-1142,1148-1154
+  s_88f887d04ec273::t_3e5b4400bdfedc 1155
+server/polar/backoffice/organizations_v2/endpoints.py
+  s_88f887d04ec273::t_c887b737ae4aaa 798,808
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "db8ab723cdcfd74f2141d38630c99f4f23ef58d0",
+  "prompts": {},
+  "sessions": {
+    "s_88f887d04ec273": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a282f0-72ec-7072-96b7-09b4e5c1f075",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

@@ -1,0 +1,50 @@
+sdk/CHANGELOG.md
+  s_9090e1489ee8f2::t_cb98f0138f310f 18-26
+  s_9090e1489ee8f2::t_05c20b689f7439 13-14,182-183
+sdk/python/src/polar/__init__.py
+  s_9090e1489ee8f2::t_f154f4118f434f 12
+sdk/python/src/polar/base.py
+  s_9090e1489ee8f2::t_4a4ac597a736df 211
+sdk/python/tests/test_base.py
+  s_9090e1489ee8f2::t_7dceeed84e09d8 486
+sdk/python/uv.lock
+  s_9090e1489ee8f2::t_b96298e98738b1 79,86,88,93,100,102
+sdk/typescript/package.json
+  s_9090e1489ee8f2::t_70dc559550d3ad 3
+sdk/typescript/pnpm-lock.yaml
+  s_9090e1489ee8f2::t_79c3e522cf2ce9 174,226-227,230-231,234-235,238-239,242-243,246-247,250-251,254-255,258-259,262-263,266-267,274-275,282-283,1802,1804-1805,1814,1817,1825,1827,1833,1835,1843,1845-1852,1859,1861-1862,1868,1870-1875,1882,1884,1890,1892-1894,1900,1902-1903,1909,1911,1927,1929-1930,1941
+sdk/typescript/src/base.test.ts
+  s_9090e1489ee8f2::t_d8b4c1ef1a1530 485
+sdk/typescript/src/base.ts
+  s_9090e1489ee8f2::t_83a3a482cc7735 205
+sdk/typescript/src/version.ts
+  s_9090e1489ee8f2::t_52c71330346230 1
+server/packages/sdk/src/polar_sdk/__init__.py
+  s_9090e1489ee8f2::t_3f6502cb301e19 12
+server/packages/sdk/src/polar_sdk/auth/__init__.py
+  s_9090e1489ee8f2::t_e595c7230414a3 7,10,25-37,46-48,51-52,83,96,102-104,116-123,140-142,146-150
+server/packages/sdk/src/polar_sdk/base.py
+  s_9090e1489ee8f2::t_644e02aea47f83 190-203,211
+server/packages/sdk/src/polar_sdk/v2026_04/client.py
+  s_9090e1489ee8f2::t_6e42365ec206e4 12,80,89-110,113-118,155-188,197,210
+server/packages/sdk/src/polar_sdk/v2026_10/client.py
+  s_9090e1489ee8f2::t_61e191efd74393 12,80,89-110,113-118,155-188,197,210
+server/packages/sdk/src/polar_sdk/v2027_01/client.py
+  s_9090e1489ee8f2::t_ae0b4bc932d041 12,86-107,116,119-124,182-215,224,237
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a6e213f6f0ccd91c7f2d76d4a56f785786d132af",
+  "prompts": {},
+  "sessions": {
+    "s_9090e1489ee8f2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2835b-16d6-78c3-833e-edc6e6570be8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

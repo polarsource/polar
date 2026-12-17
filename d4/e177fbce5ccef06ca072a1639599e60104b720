@@ -1,0 +1,25 @@
+sdk/generator/typescript/template/src/auth/index.ts
+  s_a595d8ff09c2c6::t_62423b9989998d 34,74,112-117
+sdk/generator/typescript/template/src/auth/auth.test.ts
+  s_a595d8ff09c2c6::t_7e048d769e916d 73-89
+sdk/typescript/src/auth/auth.test.ts
+  s_a595d8ff09c2c6::t_edfb0143f5b2c5 73-92
+sdk/typescript/src/auth/index.ts
+  s_a595d8ff09c2c6::t_cf9ce4c42cda35 34,74,112-117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d4e177fbce5ccef06ca072a1639599e60104b720",
+  "prompts": {},
+  "sessions": {
+    "s_a595d8ff09c2c6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a282f9-905b-7ca2-b456-376aae324119",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

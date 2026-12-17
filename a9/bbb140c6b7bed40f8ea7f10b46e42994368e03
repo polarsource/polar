@@ -1,0 +1,43 @@
+server/polar/organization/endpoints.py
+  s_32696f3c08f2e3::t_3ae081a1bdf529 23,188,218-224,229,257-267,276
+server/polar/organization/auth.py
+  s_32696f3c08f2e3::t_3ae081a1bdf529 65-70,74,79-80
+server/polar/auth/dependencies.py
+  s_32696f3c08f2e3::t_3ae081a1bdf529 84
+server/polar/authz/dependencies.py
+  s_32696f3c08f2e3::t_3ae081a1bdf529 28,47-54,67,90,94-95,97,113
+sdk/generator/python/template/code_sample.py.jinja
+  s_32696f3c08f2e3::t_3ae081a1bdf529 13
+server/polar/authz/repository.py
+  s_32696f3c08f2e3::t_3ae081a1bdf529 153,155,160-164
+sdk/generator/typescript/template/code_sample.ts.jinja
+  s_32696f3c08f2e3::t_3ae081a1bdf529 13
+server/polar/organization/service.py
+  s_32696f3c08f2e3::t_3ae081a1bdf529 453,469-470
+server/polar/authz/service.py
+  s_32696f3c08f2e3::t_3ae081a1bdf529 4-5,18,55-63,67,69,71-76
+server/polar/organization/schemas.py
+  s_32696f3c08f2e3::t_3ae081a1bdf529 32,1232-1238
+clients/packages/client/src/v1.ts
+  s_32696f3c08f2e3::t_e793c007b84757 2575,2587,9467-9477,55971-55972,56232-56240,56296,56305
+docs/openapi/2027-01.openapi.json
+  s_32696f3c08f2e3::t_7266de5150592f 12099-12122,12552,12560-12571,12606-12615,12628-12631,12636,12640,12650,12657-12666,12730,12740-12742,12762-12765,12770,12774,28773-28794
+server/tests/organization/test_endpoints.py
+  s_32696f3c08f2e3::t_9b2a5ae629aa3c 92-121,222-225,231-232,307-359
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a9bbb140c6b7bed40f8ea7f10b46e42994368e03",
+  "prompts": {},
+  "sessions": {
+    "s_32696f3c08f2e3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2832c-c534-7e32-bf42-8f95b10b4f09",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

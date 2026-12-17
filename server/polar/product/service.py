@@ -544,17 +544,15 @@ class ProductService:
         version: Product | None = None
         if not declarative_config:
             await assert_catalog_editable(session, product.organization_id)
-            if (
-                update_schema.is_archived is True
-                and await catalog_service.remove_from_draft(
+            if product.organization.is_catalog_versioning_enabled:
+                if update_schema.is_archived is True:
+                    await catalog_service.remove_from_draft(
+                        session, product.organization, product
+                    )
+                    return product
+                version = await catalog_service.draft_version(
                     session, product.organization, product
                 )
-            ):
-                return product
-            version = await catalog_service.draft_version(
-                session, product.organization, product
-            )
-            if version is not None:
                 if version.catalog_id is None:
                     update_schema = _retarget_prices(update_schema, product, version)
                 product = version
@@ -793,10 +791,10 @@ class ProductService:
         version: Product | None = None
         if not declarative_config:
             await assert_catalog_editable(session, product.organization_id)
-            version = await catalog_service.draft_version(
-                session, product.organization, product
-            )
-            if version is not None:
+            if product.organization.is_catalog_versioning_enabled:
+                version = await catalog_service.draft_version(
+                    session, product.organization, product
+                )
                 product = version
 
         previous_benefits = set(product.benefits)
@@ -900,9 +898,10 @@ class ProductService:
             session, auth_subject, product, OrganizationPermission.products_manage
         )
         await assert_catalog_editable(session, product.organization_id)
-        if await catalog_service.remove_from_draft(
-            session, product.organization, product
-        ):
+        if product.organization.is_catalog_versioning_enabled:
+            await catalog_service.remove_from_draft(
+                session, product.organization, product
+            )
             return product
 
         if not product.is_deletable:

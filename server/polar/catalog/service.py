@@ -1121,13 +1121,9 @@ class CatalogService:
 
     async def draft_version(
         self, session: AsyncSession, organization: Organization, product: Product
-    ) -> Product | None:
+    ) -> Product:
         """The version an API change to `product` is applied to, before
-        `add_to_draft`: the draft's version of its key, or else a new copy. None
-        when the organization doesn't version its catalog, so the change goes to
-        `product` itself."""
-        if not organization.is_catalog_versioning_enabled:
-            return None
+        `add_to_draft`: the draft's version of its key, or else a new copy."""
         draft, key = await self._draft_key(session, organization, product)
         if draft is not None:
             if product.catalog_id == draft.id:
@@ -1166,17 +1162,13 @@ class CatalogService:
 
     async def remove_from_draft(
         self, session: AsyncSession, organization: Organization, product: Product
-    ) -> bool:
+    ) -> None:
         """Take this product's key out of the catalog the organization's draft
-        publishes, like removing it from the config. False when the organization
-        doesn't version its catalog, so the caller removes the product itself."""
-        if not organization.is_catalog_versioning_enabled:
-            return False
+        publishes, like removing it from the config."""
         _, key = await self._draft_key(session, organization, product)
         await self._update_draft(
             session, organization, CatalogMembers(), CatalogRemovals(products=[key])
         )
-        return True
 
     async def _draft_key(
         self, session: AsyncSession, organization: Organization, product: Product

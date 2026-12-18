@@ -6,27 +6,26 @@ orders and billing entries so tests can check money invariants on them.
 
 import json
 import uuid
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-import stripe as stripe_lib
 import time_machine
 from httpx2 import AsyncClient
-from sqlalchemy import select
 
 from polar.enums import SubscriptionRecurringInterval
 from polar.kit.db.postgres import AsyncSession
 from polar.meter.aggregation import AggregationFunction, PropertyAggregation
-from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
-from polar.models import Discount, Meter, Organization, Product, Subscription
+from polar.models import Discount, Meter, Organization, Product
 from polar.models.benefit import BenefitType
 from polar.models.discount import DiscountDuration, DiscountType
 from polar.redis import Redis
 from polar.reducer.service import reducer as reducer_service
+from polar.subscription.repository import SubscriptionRepository
 from tests.e2e.infra import DrainFn, SchedulerSimulator, StripeSimulator
-from tests.e2e.infra.stripe_simulator import simulate_webhook
-from tests.e2e.infra.task_drain import QUEUE_NAMES
+from tests.e2e.infra.task_drain import QUEUE_NAMES, DrainResult
+from tests.e2e.purchase.conftest import BILLING_ADDRESS
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     METER_TEST_EVENT,
@@ -37,14 +36,6 @@ from tests.fixtures.random_objects import (
     set_product_benefits,
 )
 
-BILLING_ADDRESS = {
-    "country": "US",
-    "city": "San Francisco",
-    "postal_code": "94105",
-    "line1": "123 Market St",
-    "state": "CA",
-}
-
 Json = dict[str, Any]
 
 # Debounced actors run seconds after they're enqueued in production. The task
@@ -54,36 +45,35 @@ DEBOUNCED_ACTORS = frozenset(
 )
 
 
-class World:
-    def __init__(
-        self,
-        client: AsyncClient,
-        session: AsyncSession,
-        stripe_sim: StripeSimulator,
-        drain: DrainFn,
-        scheduler_sim: SchedulerSimulator,
-        organization: Organization,
-        save_fixture: SaveFixture,
-        redis: Redis,
-    ) -> None:
-        self.redis = redis
-        self.client = client
-        self.session = session
-        self.stripe_sim = stripe_sim
-        self.drain = drain
-        self.scheduler_sim = scheduler_sim
-        self.organization = organization
-        self.save_fixture = save_fixture
-        self.meter: Meter | None = None
-        self.paid_order_ids: set[str] = set()
-        self.currency = "usd"
+def at(value: str) -> datetime:
+    return datetime.fromisoformat(f"{value}+00:00")
 
-    async def settle(self) -> None:
-        await self.drain(ignored_actors={"email.send"})
+
+@dataclass
+class World:
+    client: AsyncClient
+    session: AsyncSession
+    stripe_sim: StripeSimulator
+    drain: DrainFn
+    scheduler_sim: SchedulerSimulator
+    organization: Organization
+    save_fixture: SaveFixture
+    redis: Redis
+    meter: Meter | None = None
+    paid_order_ids: set[str] = field(default_factory=set)
+    currency: str = "usd"
+
+    async def settle(self, *, raise_on_failure: bool = True) -> DrainResult:
+        result = await self.drain(
+            ignored_actors={"email.send"}, raise_on_failure=raise_on_failure
+        )
         for _ in range(5):
             if not await self._release_debounced():
                 break
-            await self.drain(ignored_actors={"email.send"})
+            await self.drain(
+                ignored_actors={"email.send"}, raise_on_failure=raise_on_failure
+            )
+        return result
 
     async def _release_debounced(self) -> int:
         released = 0
@@ -119,16 +109,6 @@ class World:
             organization=self.organization,
             id=uuid.uuid4(),
             name=f"Meter {METER_TEST_EVENT}",
-            filter=Filter(
-                conjunction=FilterConjunction.and_,
-                clauses=[
-                    FilterClause(
-                        property="name",
-                        operator=FilterOperator.eq,
-                        value=METER_TEST_EVENT,
-                    )
-                ],
-            ),
             aggregation=PropertyAggregation(
                 func=AggregationFunction.sum, property="tokens"
             ),
@@ -196,19 +176,12 @@ class World:
             organization=self.organization,
         )
 
-    async def fixed_discount(
-        self,
-        amount: int,
-        duration: DiscountDuration,
-        *,
-        months: int | None = None,
-    ) -> Discount:
+    async def fixed_discount(self, amount: int, duration: DiscountDuration) -> Discount:
         return await create_discount(
             self.save_fixture,
             type=DiscountType.fixed,
             amounts={self.currency: amount},
             duration=duration,
-            duration_in_months=months,
             organization=self.organization,
         )
 
@@ -257,7 +230,11 @@ class World:
             await self.settle()
 
             if free:
-                await self._send_setup_intent_succeeded(checkout["id"])
+                await self.stripe_sim.send_setup_intent_webhook(
+                    self.session,
+                    organization_id=self.organization.id,
+                    checkout_id=checkout["id"],
+                )
             else:
                 await self.stripe_sim.send_charge_webhook(
                     self.session,
@@ -266,44 +243,17 @@ class World:
                 )
             await self.settle()
 
-        subscription = await self._subscription_for_checkout(checkout["id"])
+        subscription = await SubscriptionRepository.from_session(
+            self.session
+        ).get_by_checkout_id(uuid.UUID(checkout["id"]))
+        assert subscription is not None
         for order in await self.orders():
             if order["status"] == "paid":
                 self.paid_order_ids.add(order["id"])
         return {
-            "checkout": checkout,
             "subscription_id": str(subscription.id),
             "customer_id": str(subscription.customer_id),
         }
-
-    async def _send_setup_intent_succeeded(self, checkout_id: str) -> None:
-        setup_intent_mock = self.stripe_sim.mock.create_setup_intent.return_value
-        setup_intent = stripe_lib.SetupIntent.construct_from(
-            {
-                "id": setup_intent_mock.id,
-                "object": "setup_intent",
-                "client_secret": setup_intent_mock.client_secret,
-                "status": "succeeded",
-                "customer": self.stripe_sim.customer_id,
-                "payment_method": "pm_e2e_setup",
-                "metadata": {
-                    "organization_id": str(self.organization.id),
-                    "checkout_id": checkout_id,
-                    "type": "product",
-                },
-            },
-            None,
-        )
-        await simulate_webhook(self.session, "setup_intent.succeeded", setup_intent)
-
-    async def _subscription_for_checkout(self, checkout_id: str) -> Subscription:
-        result = await self.session.execute(
-            select(Subscription).where(
-                Subscription.checkout_id == uuid.UUID(checkout_id)
-            )
-        )
-        subscription = result.scalar_one()
-        return subscription
 
     async def report_usage(
         self,
@@ -330,18 +280,6 @@ class World:
             assert response.status_code == 200, response.text
             await self.settle()
 
-    async def update(
-        self, subscription_id: str, body: Json, *, at: datetime
-    ) -> tuple[int, Json]:
-        with time_machine.travel(at, tick=False):
-            response = await self.client.patch(
-                f"/v1/subscriptions/{subscription_id}", json=body
-            )
-            if response.status_code == 200:
-                await self.settle()
-                await self.pay_pending_orders()
-            return response.status_code, response.json()
-
     async def change_plan(
         self,
         subscription_id: str,
@@ -350,11 +288,15 @@ class World:
         at: datetime,
         behavior: str = "prorate",
     ) -> tuple[int, Json]:
-        return await self.update(
-            subscription_id,
-            {"product_id": str(plan.id), "proration_behavior": behavior},
-            at=at,
-        )
+        with time_machine.travel(at, tick=False):
+            response = await self.client.patch(
+                f"/v1/subscriptions/{subscription_id}",
+                json={"product_id": str(plan.id), "proration_behavior": behavior},
+            )
+            if response.status_code == 200:
+                await self.settle()
+                await self.pay_pending_orders()
+            return response.status_code, response.json()
 
     async def run_scheduler(
         self,
@@ -362,18 +304,9 @@ class World:
         at: datetime,
         expected: int | None = None,
         decline: bool = False,
-    ) -> int:
-        async def drain(**_kwargs: object) -> object:
-            result = await self.drain(
-                ignored_actors={"email.send"}, raise_on_failure=not decline
-            )
-            for _ in range(5):
-                if not await self._release_debounced():
-                    break
-                await self.drain(
-                    ignored_actors={"email.send"}, raise_on_failure=not decline
-                )
-            return result
+    ) -> None:
+        async def drain(**_kwargs: object) -> DrainResult:
+            return await self.settle(raise_on_failure=not decline)
 
         with time_machine.travel(at, tick=False):
             due = await self.scheduler_sim.get_due_count()
@@ -382,7 +315,7 @@ class World:
             if due:
                 if decline:
                     self.stripe_sim.expect_off_session_payment(amount=0, declined=True)
-                await self.scheduler_sim.trigger_due_cycles(drain)  # type: ignore[arg-type]
+                await self.scheduler_sim.trigger_due_cycles(drain)
                 if decline:
                     self.stripe_sim.mock.create_payment_intent.side_effect = None
                     for order in await self.orders():
@@ -390,34 +323,17 @@ class World:
                             self.paid_order_ids.add(order["id"])
                 else:
                     await self.pay_pending_orders()
-        return due
 
     async def fail_order_payment(self, order_id: str, *, at: datetime) -> None:
         with time_machine.travel(at, tick=False):
             order = next(o for o in await self.orders() if o["id"] == order_id)
-            charge = self.stripe_sim._build_order_charge(
+            await self.stripe_sim.send_order_charge_failed_webhook(
+                self.session,
+                organization_id=self.organization.id,
+                order_id=order_id,
                 amount=order["due_amount"],
                 currency=order["currency"],
-                metadata={
-                    "organization_id": str(self.organization.id),
-                    "order_id": order_id,
-                },
             )
-            charge["status"] = "failed"
-            charge["paid"] = False
-            charge["failure_code"] = "card_declined"
-            charge["failure_message"] = "Your card was declined."
-            charge["outcome"] = stripe_lib.StripeObject.construct_from(
-                {
-                    "network_status": "declined_by_network",
-                    "reason": "generic_decline",
-                    "risk_level": "normal",
-                    "seller_message": "The bank did not return any further details.",
-                    "type": "issuer_declined",
-                },
-                None,
-            )
-            await simulate_webhook(self.session, "charge.failed", charge)
             await self.settle()
 
     async def pay_order(self, order_id: str, *, at: datetime) -> None:

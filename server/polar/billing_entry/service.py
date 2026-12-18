@@ -383,13 +383,11 @@ class BillingEntryService:
                 float(line.units), credited_units
             )
             if price.meter.aggregation.is_summable():
-                amount_through_line, _ = price.get_amount_and_label(
-                    float(units_before + line.units), charge.credited_units
+                amount = price.get_marginal_amount(
+                    line.units,
+                    units_before=units_before,
+                    credited_units=charge.credited_units,
                 )
-                amount_before_line, _ = price.get_amount_and_label(
-                    float(units_before), charge.credited_units
-                )
-                amount = amount_through_line - amount_before_line
                 units_before += line.units
                 credited_units = max(Decimal(0), credited_units - line.units)
             if line.period_share < 1:

@@ -282,13 +282,12 @@ def _generate_product_subscription_update(
         new_cycle_start, new_cycle_end = next_cycle_bounds(
             subscription_update.applies_at, new_product
         )
+        subscription_update.new_cycle_start = new_cycle_start
+        subscription_update.new_cycle_end = new_cycle_end
     else:
         # Don't change the cycle if we're just changing to a different product with the same interval or if the proration behavior is not reset
         new_cycle_start = subscription.current_period_start
         new_cycle_end = subscription.current_period_end
-
-    subscription_update.new_cycle_start = new_cycle_start
-    subscription_update.new_cycle_end = new_cycle_end
 
     billing_entries: list[BillingEntry] = []
 

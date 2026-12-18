@@ -5,7 +5,6 @@ scheduler path produced the data.
 """
 
 from collections import defaultdict
-from collections.abc import Collection
 from typing import Any
 from uuid import UUID
 
@@ -36,21 +35,16 @@ CUSTOMER_INITIATED_REASONS = {
 }
 
 
-async def billing_invariant_violations(
-    session: AsyncSession, *, skip: Collection[str] = ()
-) -> list[str]:
-    rules = {
-        "order_arithmetic": _order_arithmetic,
-        "pending_billing_entries": _pending_billing_entries,
-        "meter_balances": _meter_balances,
-        "checkout_minimum_charge": _checkout_minimum_charge,
-        "credits_once_per_period": _credits_once_per_period,
-    }
-    assert set(skip) <= rules.keys(), f"unknown rules {set(skip) - rules.keys()}"
+async def billing_invariant_violations(session: AsyncSession) -> list[str]:
     violations: list[str] = []
-    for name, rule in rules.items():
-        if name not in skip:
-            violations.extend(await rule(session))
+    for rule in (
+        _order_arithmetic,
+        _pending_billing_entries,
+        _meter_balances,
+        _checkout_minimum_charge,
+        _credits_once_per_period,
+    ):
+        violations.extend(await rule(session))
     return violations
 
 
@@ -166,7 +160,7 @@ async def _checkout_minimum_charge(session: AsyncSession) -> list[str]:
         select(
             Order.id,
             Order.currency,
-            Order.net_amount + Order.tax_amount,
+            Order.total_amount,
         ).where(Order.billing_reason.in_(CUSTOMER_INITIATED_REASONS))
     )
     return [
@@ -181,16 +175,36 @@ async def _checkout_minimum_charge(session: AsyncSession) -> list[str]:
 async def _credits_once_per_period(session: AsyncSession) -> list[str]:
     """Between two resets of a customer meter, the non-rollover credits its
     benefits grant, net of what revokes took back, never exceed one round of
-    every grant the customer holds on that meter."""
-    grants = await session.execute(
-        select(BenefitGrant.customer_id, Benefit.properties)
-        .join(Benefit, Benefit.id == BenefitGrant.benefit_id)
-        .where(Benefit.type == BenefitType.meter_credit)
+    every grant the customer has held on that meter. A grant moved to another
+    customer counts for both, as each was credited by it."""
+    benefits = await session.execute(
+        select(Benefit.id, Benefit.properties).where(
+            Benefit.type == BenefitType.meter_credit
+        )
     )
+    credit_benefits: dict[str, dict[str, Any]] = {
+        str(benefit_id): dict(properties) for benefit_id, properties in benefits
+    }
+    current_holders = await session.execute(
+        select(BenefitGrant.customer_id, BenefitGrant.id, BenefitGrant.benefit_id)
+    )
+    grant_events = await session.execute(
+        select(Event.customer_id, Event.user_metadata).where(
+            Event.source == EventSource.system,
+            Event.name.in_([SystemEvent.benefit_granted, SystemEvent.benefit_cycled]),
+        )
+    )
+    held: set[tuple[UUID | None, str, str]] = {
+        (holder_id, str(grant_id), str(benefit_id))
+        for holder_id, grant_id, benefit_id in current_holders
+    } | {
+        (holder_id, metadata["benefit_grant_id"], metadata["benefit_id"])
+        for holder_id, metadata in grant_events
+    }
     per_round: dict[tuple[UUID | None, str], float] = defaultdict(float)
-    for holder_id, benefit_properties in grants:
-        properties: dict[str, Any] = dict(benefit_properties)
-        if not properties.get("rollover", False):
+    for holder_id, _, benefit_id in held:
+        properties = credit_benefits.get(benefit_id)
+        if properties is not None and not properties.get("rollover", False):
             per_round[(holder_id, properties["meter_id"])] += properties["units"]
 
     events = await session.execute(

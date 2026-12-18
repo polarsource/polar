@@ -21,12 +21,7 @@ BILLING_AUTH = pytest.mark.auth(
             Scope.subscriptions_read,
             Scope.subscriptions_write,
             Scope.events_write,
-            Scope.customers_read,
-            Scope.customers_write,
             Scope.customer_meters_read,
-            Scope.orders_write,
-            Scope.discounts_read,
-            Scope.discounts_write,
         },
     )
 )

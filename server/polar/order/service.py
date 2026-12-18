@@ -167,6 +167,13 @@ from .sorting import OrderSortProperty
 
 log: Logger = structlog.get_logger()
 
+RENEWAL_BILLING_REASONS = frozenset(
+    {
+        OrderBillingReasonInternal.subscription_cycle,
+        OrderBillingReasonInternal.subscription_cycle_after_trial,
+    }
+)
+
 
 class OrderError(PolarError): ...
 
@@ -2694,11 +2701,7 @@ class OrderService:
                 order.subscription = await subscription_service.mark_active(
                     session,
                     locked_subscription,
-                    renewal_paid=order.billing_reason
-                    in (
-                        OrderBillingReasonInternal.subscription_cycle,
-                        OrderBillingReasonInternal.subscription_cycle_after_trial,
-                    ),
+                    renewal_paid=order.billing_reason in RENEWAL_BILLING_REASONS,
                 )
 
         if update_dict:
@@ -3512,9 +3515,9 @@ class OrderService:
             ),
         )
 
-        if order.subscription_id is not None and order.billing_reason in (
-            OrderBillingReasonInternal.subscription_cycle,
-            OrderBillingReasonInternal.subscription_cycle_after_trial,
+        if (
+            order.subscription_id is not None
+            and order.billing_reason in RENEWAL_BILLING_REASONS
         ):
             enqueue_job(
                 "benefit.enqueue_benefit_grant_cycles",

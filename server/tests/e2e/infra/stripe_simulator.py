@@ -162,10 +162,18 @@ class StripeSimulator:
         return self
 
     def _build_order_charge(
-        self, *, amount: int, currency: str, metadata: dict[str, str] | None = None
+        self,
+        *,
+        amount: int,
+        currency: str,
+        metadata: dict[str, str] | None = None,
+        status: str = "succeeded",
+        outcome: dict[str, Any] | None = None,
     ) -> stripe_lib.Charge:
         charge = build_stripe_charge(
             id=_e2e_id("ch"),
+            status=status,
+            outcome=outcome,
             amount=amount,
             currency=currency,
             customer=self.customer_id,
@@ -201,6 +209,63 @@ class StripeSimulator:
             metadata={"organization_id": str(organization_id), "order_id": order_id},
         )
         await simulate_webhook(session, "charge.succeeded", charge)
+
+    async def send_order_charge_failed_webhook(
+        self,
+        session: AsyncSession,
+        *,
+        organization_id: uuid.UUID,
+        order_id: str,
+        amount: int,
+        currency: str = "usd",
+    ) -> None:
+        """Simulate the ``charge.failed`` webhook of a declined order charge."""
+        charge = self._build_order_charge(
+            amount=amount,
+            currency=currency,
+            metadata={"organization_id": str(organization_id), "order_id": order_id},
+            status="failed",
+            outcome={
+                "network_status": "declined_by_network",
+                "reason": "generic_decline",
+                "seller_message": "The bank did not return any further details.",
+                "type": "issuer_declined",
+            },
+        )
+        charge["paid"] = False
+        charge["failure_code"] = "card_declined"
+        charge["failure_message"] = "Your card was declined."
+        await simulate_webhook(session, "charge.failed", charge)
+
+    async def send_setup_intent_webhook(
+        self,
+        session: AsyncSession,
+        *,
+        organization_id: uuid.UUID,
+        checkout_id: str,
+    ) -> None:
+        """
+        Simulate the ``setup_intent.succeeded`` webhook of the setup intent
+        configured by ``expect_setup()``, as a free or trial checkout gets.
+        """
+        setup_intent_mock = self.mock.create_setup_intent.return_value
+        setup_intent = stripe_lib.SetupIntent.construct_from(
+            {
+                "id": setup_intent_mock.id,
+                "object": "setup_intent",
+                "client_secret": setup_intent_mock.client_secret,
+                "status": "succeeded",
+                "customer": self.customer_id,
+                "payment_method": "pm_e2e_setup",
+                "metadata": {
+                    "organization_id": str(organization_id),
+                    "checkout_id": checkout_id,
+                    "type": "product",
+                },
+            },
+            None,
+        )
+        await simulate_webhook(session, "setup_intent.succeeded", setup_intent)
 
     def build_charge(
         self,

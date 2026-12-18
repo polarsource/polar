@@ -8474,8 +8474,8 @@ class TestUpdateProduct:
         assert subscription_update.product_id == product.id
         assert subscription_update.applied_at is None
         assert subscription_update.applies_at == subscription.current_period_end
-        assert subscription_update.new_cycle_start == current_period_start
-        assert subscription_update.new_cycle_end == current_period_end
+        assert subscription_update.new_cycle_start is None
+        assert subscription_update.new_cycle_end is None
 
     async def test_next_period_behavior_existing_seats_update(
         self,
@@ -9277,7 +9277,7 @@ class TestUpdateTrial:
         subscription.pending_update = subscription_update
         await save_fixture(subscription)
 
-        assert subscription_update.new_cycle_end == original_trial_end
+        assert subscription_update.new_cycle_end is None
 
         time_before_update = utc_now()
         async with SubscriptionUpdateContext(
@@ -9316,7 +9316,7 @@ class TestUpdateTrial:
         subscription.pending_update = subscription_update
         await save_fixture(subscription)
 
-        assert subscription_update.new_cycle_end == original_trial_end
+        assert subscription_update.new_cycle_end is None
 
         async with SubscriptionUpdateContext(
             session, subscription, subscription_service
@@ -12688,7 +12688,7 @@ class TestUpdateBillingPeriod:
         await save_fixture(subscription)
 
         assert subscription_update.applies_at == old_period_end
-        assert subscription_update.new_cycle_end == old_period_end
+        assert subscription_update.new_cycle_end is None
 
         new_period_end = old_period_end + timedelta(days=7)
         async with SubscriptionUpdateContext(

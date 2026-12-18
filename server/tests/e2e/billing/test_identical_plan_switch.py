@@ -11,6 +11,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
+from typing import Any
 
 import pytest
 import time_machine
@@ -19,23 +20,18 @@ from polar.enums import SubscriptionRecurringInterval
 from polar.models import Discount, Product
 from polar.models.discount import DiscountDuration
 from polar.product.tiers import Tier, Tiers, TierType
-from tests.e2e.infra.invariants import billing_invariant_violations
 from tests.fixtures.random_objects import (
     create_product,
     create_product_price_metered_tiers,
 )
 
 from .conftest import BILLING_AUTH
-from .world import Json, World
+from .world import Json, World, at
 
 PlanFactory = Callable[[World, str], Awaitable[Product]]
 DiscountFactory = Callable[[World], Awaitable[Discount]]
 
 ROUNDING_TOLERANCE = 2
-
-
-def at(value: str) -> datetime:
-    return datetime.fromisoformat(f"{value}+00:00")
 
 
 async def unit_plan(world: World, name: str) -> Product:
@@ -120,14 +116,14 @@ JAN_15 = at("2024-01-15T12:00:00")
 MID_JANUARY_USAGE = [(at("2024-01-20T12:00:00"), 30), (at("2024-01-28T12:00:00"), 30)]
 
 
-def monthly(plan: PlanFactory, **kwargs: object) -> Variant:
+def monthly(plan: PlanFactory, **kwargs: Any) -> Variant:
+    kwargs.setdefault("usage", MID_JANUARY_USAGE)
     return Variant(
         plan=plan,
         start=JAN_15,
         switch_at=at("2024-01-25T12:00:00"),
         until=at("2024-03-20T12:00:00"),
-        usage=MID_JANUARY_USAGE,
-        **kwargs,  # type: ignore[arg-type]
+        **kwargs,
     )
 
 
@@ -137,11 +133,8 @@ VARIANTS = {
     "unit-next_period": monthly(unit_plan, behavior="next_period"),
     "unit-once-discount": monthly(unit_plan, discount=ten_dollars_once),
     "cap": monthly(cap_plan),
-    "free-tier": Variant(
-        plan=free_tier_plan,
-        start=JAN_15,
-        switch_at=at("2024-01-25T12:00:00"),
-        until=at("2024-03-20T12:00:00"),
+    "free-tier": monthly(
+        free_tier_plan,
         usage=[(at("2024-01-20T12:00:00"), 80), (at("2024-01-28T12:00:00"), 80)],
     ),
     "credits": monthly(credits_plan),
@@ -176,24 +169,23 @@ def checkpoints(variant: Variant) -> list[datetime]:
     return moments
 
 
-async def outcome(world: World, bought: Json, *, at: datetime) -> Json:
+async def outcome(
+    world: World, bought: Json, orders: list[Json], *, at: datetime
+) -> Json:
     subscription = await world.subscription(bought["subscription_id"])
-    orders = [
-        order
-        for order in await world.orders()
-        if order["customer_id"] == bought["customer_id"]
-    ]
-    result: Json = {
-        "charged": sum(order["total_amount"] for order in orders),
+    return {
+        "charged": sum(
+            order["total_amount"]
+            for order in orders
+            if order["customer_id"] == bought["customer_id"]
+        ),
         "status": subscription["status"],
         "current_period_start": subscription["current_period_start"],
         "current_period_end": subscription["current_period_end"],
+        "meter_balance": (await world.balance(bought["customer_id"], at=at)).get(
+            "balance"
+        ),
     }
-    if world.meter is not None:
-        result["meter_balance"] = (
-            await world.balance(bought["customer_id"], at=at)
-        ).get("balance")
-    return result
 
 
 @pytest.mark.anyio
@@ -245,14 +237,11 @@ class TestSwitchingToAnIdenticalPlan:
             else:
                 await world.run_scheduler(at=moment)
 
-        expected = await outcome(world, control, at=variant.until)
-        actual = await outcome(world, switched, at=variant.until)
-        assert abs(actual.pop("charged") - expected.pop("charged")) <= (
-            ROUNDING_TOLERANCE
-        ), (
-            "Charged differently",
-            await outcome(world, control, at=variant.until),
-            await outcome(world, switched, at=variant.until),
+        orders = await world.orders()
+        expected = await outcome(world, control, orders, at=variant.until)
+        actual = await outcome(world, switched, orders, at=variant.until)
+        assert abs(actual["charged"] - expected["charged"]) <= ROUNDING_TOLERANCE, (
+            expected,
+            actual,
         )
-        assert actual == expected
-        assert await billing_invariant_violations(world.session) == []
+        assert {**actual, "charged": None} == {**expected, "charged": None}

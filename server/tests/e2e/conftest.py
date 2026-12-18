@@ -19,7 +19,6 @@ import dramatiq
 import fakeredis
 import pytest
 from pytest_mock import MockerFixture
-from sqlalchemy.exc import SQLAlchemyError
 
 from polar.auth.scope import Scope
 from polar.config import settings
@@ -166,7 +165,7 @@ async def drain(
 
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_makereport(
-    item: pytest.Item, call: pytest.CallInfo[None]
+    item: pytest.Item,
 ) -> Generator[None, pytest.TestReport, pytest.TestReport]:
     report = yield
     item.stash.setdefault(_reports_key, {})[report.when] = report
@@ -184,28 +183,22 @@ async def _billing_invariants(
     produce. Set ``BILLING_INVARIANTS_REPORT`` to a file to also record every
     violation, including those of tests that fail or are expected to."""
     yield
-    reports = request.node.stash.get(_reports_key, {})
-    call = reports.get("call")
+    call = request.node.stash.get(_reports_key, {}).get("call")
     if call is None:
         return
-    try:
-        violations = await billing_invariant_violations(
-            session,
-            skip={
-                marker.args[0]
-                for marker in request.node.iter_markers("billing_invariants_skip")
-            },
-        )
-    except SQLAlchemyError:
+    report_path = os.environ.get("BILLING_INVARIANTS_REPORT")
+    enforced = call.passed and not hasattr(call, "wasxfail")
+    if not enforced and report_path is None:
         return
+    violations = await billing_invariant_violations(session)
     if not violations:
         return
-    if report_path := os.environ.get("BILLING_INVARIANTS_REPORT"):
+    if report_path is not None:
         _append_line(
             report_path,
             json.dumps({"test": request.node.nodeid, "violations": violations}),
         )
-    if call.passed and not hasattr(call, "wasxfail"):
+    if enforced:
         pytest.fail("Billing invariants broken:\n" + "\n".join(violations))
 
 

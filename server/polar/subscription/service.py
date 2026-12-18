@@ -1599,12 +1599,11 @@ class SubscriptionService:
                 period_start=usage_period_start,
             )
         else:
-            enqueue_job(
-                "order.create_subscription_order",
-                subscription.id,
+            self._enqueue_subscription_order(
+                subscription,
                 billing_reason,
-                cutoff=cycle_at.isoformat(),
-                period_start=usage_period_start.isoformat(),
+                cutoff=cycle_at,
+                period_start=usage_period_start,
             )
 
         if not revoke:
@@ -2080,6 +2079,22 @@ class SubscriptionService:
                     timestamp=reset_at,
                 ),
             )
+
+    def _enqueue_subscription_order(
+        self,
+        subscription: Subscription,
+        billing_reason: OrderBillingReasonInternal,
+        *,
+        cutoff: datetime,
+        period_start: datetime,
+    ) -> None:
+        enqueue_job(
+            "order.create_subscription_order",
+            subscription.id,
+            billing_reason,
+            cutoff=cutoff.isoformat(),
+            period_start=period_start.isoformat(),
+        )
 
     def _enqueue_meter_cycle_order(
         self, subscription: Subscription, cutoff: datetime
@@ -3782,15 +3797,12 @@ class SubscriptionService:
             if bill_usage and subscription.status == SubscriptionStatus.active:
                 # The final order settles the usage so far and the prorations
                 # still waiting for a renewal that won't come.
-                enqueue_job(
-                    "order.create_subscription_order",
-                    subscription.id,
+                self._enqueue_subscription_order(
+                    subscription,
                     OrderBillingReasonInternal.subscription_cancel,
-                    cutoff=now.isoformat(),
-                    period_start=(
-                        subscription.current_meter_period_start
-                        or subscription.current_period_start
-                    ).isoformat(),
+                    cutoff=now,
+                    period_start=subscription.current_meter_period_start
+                    or subscription.current_period_start,
                 )
             # Trial usage is never billed: drop it when an ended trial is closed.
             if subscription.status == SubscriptionStatus.trial_ended:

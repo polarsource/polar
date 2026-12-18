@@ -29,7 +29,6 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-import stripe as stripe_lib
 import time_machine
 from httpx2 import AsyncClient
 from sqlalchemy import select
@@ -42,7 +41,6 @@ from polar.models import Order, Organization, Product
 from polar.reducer.service import reducer as reducer_service
 from polar.subscription.repository import SubscriptionRepository
 from tests.e2e.infra import DrainFn, SchedulerSimulator, StripeSimulator
-from tests.e2e.infra.stripe_simulator import simulate_webhook
 from tests.e2e.purchase.conftest import BILLING_ADDRESS, BUYER_EMAIL, BUYER_NAME
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
@@ -130,24 +128,9 @@ async def _complete_trial_checkout(
     await drain()
 
     # 3. Fire setup_intent.succeeded → handle_success → subscription created
-    setup_intent_mock = stripe_sim.mock.create_setup_intent.return_value
-    setup_intent = stripe_lib.SetupIntent.construct_from(
-        {
-            "id": setup_intent_mock.id,
-            "object": "setup_intent",
-            "client_secret": setup_intent_mock.client_secret,
-            "status": "succeeded",
-            "customer": stripe_sim.customer_id,
-            "payment_method": "pm_e2e_trial",
-            "metadata": {
-                "organization_id": str(organization.id),
-                "checkout_id": checkout_id,
-                "type": "product",
-            },
-        },
-        None,
+    await stripe_sim.send_setup_intent_webhook(
+        session, organization_id=organization.id, checkout_id=checkout_id
     )
-    await simulate_webhook(session, "setup_intent.succeeded", setup_intent)
     await drain(ignored_actors={"email.send"})
 
     # Grab the subscription that the webhook created.

@@ -52,12 +52,6 @@ INCLUDED_UNITS = 10
 WORKSPACE_KEY = "workspace"
 SUBSCRIPTION_KEY = "workspace_id"
 
-pytestmark = pytest.mark.billing_invariants_skip(
-    "credits_once_per_period",
-    "The move hands benefit grants to the new customer, while the credits "
-    "they gave stay with the old one",
-)
-
 auth_subject_fixture = pytest.mark.auth(
     AuthSubjectFixture(
         subject="user",

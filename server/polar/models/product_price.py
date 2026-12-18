@@ -285,6 +285,28 @@ class MeteredPrice:
             )
         return label
 
+    def get_amount_and_label(
+        self, units: float, credited_units: int | Decimal = 0
+    ) -> tuple[int, str]:
+        raise NotImplementedError()
+
+    def get_marginal_amount(
+        self,
+        units: Decimal,
+        *,
+        units_before: Decimal,
+        credited_units: int | Decimal,
+    ) -> int:
+        """What ``units`` add to the ``units_before`` already consumed in the
+        period, so credits, tiers and the cap apply once over the period."""
+        amount_through, _ = self.get_amount_and_label(
+            float(units_before + units), credited_units
+        )
+        amount_before, _ = self.get_amount_and_label(
+            float(units_before), credited_units
+        )
+        return amount_through - amount_before
+
     def _apply_cap(self, raw_amount: Decimal, label: str) -> tuple[int, str]:
         amount = polar_round(raw_amount)
         if self.cap_amount is not None and amount > self.cap_amount:

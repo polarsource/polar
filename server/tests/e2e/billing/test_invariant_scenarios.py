@@ -4,21 +4,15 @@ Each test only drives a flow; the billing invariants decide whether the money
 it left behind is right.
 """
 
-from datetime import datetime
 from decimal import Decimal
 
 import pytest
 
 from polar.enums import SubscriptionRecurringInterval
 from polar.models.discount import DiscountDuration
-from tests.e2e.infra.invariants import billing_invariant_violations
 
 from .conftest import BILLING_AUTH
-from .world import World
-
-
-def at(value: str) -> datetime:
-    return datetime.fromisoformat(f"{value}+00:00")
+from .world import World, at
 
 
 @pytest.mark.anyio
@@ -55,7 +49,6 @@ class TestPastDueRecovery:
 
         subscription = await world.subscription(bought["subscription_id"])
         assert subscription["status"] == "active"
-        assert await billing_invariant_violations(world.session) == []
 
 
 @pytest.mark.anyio
@@ -77,4 +70,3 @@ class TestDiscountedCheckout:
         )
 
         assert response.status_code == 201, response.text
-        assert await billing_invariant_violations(world.session) == []

@@ -221,7 +221,14 @@
                   "features/custom-fields",
                   "features/checkout/payment-methods",
                   "features/checkout/localization",
-                  "features/checkout/agents"
+                  {
+                    "group": "AI agents",
+                    "pages": [
+                      "features/checkout/agents",
+                      "features/checkout/webmcp",
+                      "features/checkout/shared-payment-tokens"
+                    ]
+                  }
                 ]
               },
               {

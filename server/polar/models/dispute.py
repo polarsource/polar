@@ -70,6 +70,8 @@ class DisputeStatus(StrEnum):
     def from_stripe(
         cls,
         status: Literal[
+            "appeal_needs_response",
+            "appeal_under_review",
             "lost",
             "needs_response",
             "prevented",
@@ -84,9 +86,9 @@ class DisputeStatus(StrEnum):
         match status:
             case "lost":
                 return DisputeStatus.lost
-            case "needs_response" | "warning_needs_response":
+            case "needs_response" | "warning_needs_response" | "appeal_needs_response":
                 return DisputeStatus.needs_response
-            case "under_review" | "warning_under_review":
+            case "under_review" | "warning_under_review" | "appeal_under_review":
                 return DisputeStatus.under_review
             case "won":
                 return DisputeStatus.won

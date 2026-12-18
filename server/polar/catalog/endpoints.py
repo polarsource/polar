@@ -1,7 +1,7 @@
 import builtins
 from typing import Annotated
 
-from fastapi import Depends, Query
+from fastapi import Depends, Query, status
 from pydantic import UUID4
 
 from polar.catalog.publish import catalog_publish as catalog_publish_service
@@ -27,6 +27,7 @@ from polar.routing import APIRouter
 from . import auth
 from .schemas import Catalog as CatalogSchema
 from .schemas import (
+    CatalogEnable,
     CatalogListParams,
     CatalogPublish,
     CatalogUpdate,
@@ -35,6 +36,7 @@ from .schemas import (
     RemovedCatalogItemsParams,
 )
 from .service import (
+    CatalogExternalIDConflict,
     CatalogMissingCurrency,
     CatalogNotDraft,
     CatalogNotFound,
@@ -147,6 +149,47 @@ async def get(
         raise ResourceNotFound()
     changes = await catalog_service.get_changes(session, [catalog])
     return CatalogVersion.model_validate_overlay(catalog, changes=changes[catalog.id])
+
+
+@router.post(
+    "/enable",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Enable Catalog Versioning",
+    responses={
+        204: {"description": "Catalog ready for versioning."},
+        403: {
+            "description": (
+                "Not allowed to manage this organization, or catalog versioning "
+                "isn't enabled for it."
+            ),
+            "model": NotPermitted.schema(),
+        },
+        409: {
+            "description": "Another request gave a resource the same external ID.",
+            "model": CatalogExternalIDConflict.schema(),
+        },
+    },
+)
+async def enable(
+    catalog_enable: CatalogEnable,
+    auth_subject: auth.CatalogOrganizationWrite,
+    session: AsyncSession = Depends(get_db_session),
+) -> None:
+    """
+    Get the organization's catalog ready for versioning.
+
+    With `external_ids`, also give existing meters, benefits and products
+    without an `external_id` the requested one. Requires the write scope of
+    each resource type the assignments touch.
+
+    The products, benefits and meters that have an `external_id` are published
+    as the first catalog, unless one is already live.
+
+    Catalog versioning has to be enabled for the organization, which Polar
+    does for now. From then on, changing them through the API changes the
+    draft catalog.
+    """
+    await catalog_service.enable(session, auth_subject, catalog_enable)
 
 
 @router.patch(

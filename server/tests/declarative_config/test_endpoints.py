@@ -61,6 +61,9 @@ class TestInit:
         ).get_by_id(organization.id)
         assert updated_organization is not None
         assert updated_organization.is_config_as_code_enabled
+        assert "catalog_versioning_enabled" not in (
+            updated_organization.feature_settings
+        )
 
 
 @pytest.mark.anyio

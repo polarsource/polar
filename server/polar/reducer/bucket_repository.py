@@ -1,4 +1,5 @@
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -8,6 +9,8 @@ from sqlalchemy import (
     ARRAY,
     CTE,
     TIMESTAMP,
+    BigInteger,
+    Boolean,
     ColumnElement,
     ColumnExpressionArgument,
     Numeric,
@@ -19,6 +22,7 @@ from sqlalchemy import (
     any_,
     bindparam,
     case,
+    cast,
     column,
     distinct,
     false,
@@ -32,14 +36,17 @@ from sqlalchemy import (
     union,
     union_all,
     update,
+    values,
 )
-from sqlalchemy.dialects.postgresql import aggregate_order_by, insert
+from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by, insert
 from sqlalchemy.orm import InstrumentedAttribute, aliased
+from sqlalchemy.orm.attributes import set_committed_value
 
 from polar.event.repository import EventRepository
 from polar.event.schemas import TIMESTAMP_AHEAD_TOLERANCE
 from polar.kit.db.locking import pg_advisory_xact_locks
 from polar.kit.repository import RepositoryBase
+from polar.kit.utils import utc_now
 from polar.meter.aggregation import (
     AggregationFunction,
     PropertyAggregation,
@@ -60,6 +67,8 @@ from .redis_store import get_reducer_bucket_key
 from .types import BucketId, BucketTotals, CustomerIdentity, UsageSummary
 
 INGESTED_BEFORE_TIMESTAMP_MARGIN = TIMESTAMP_AHEAD_TOLERANCE
+# 10 bind parameters per row; keep well under asyncpg's 32,767 parameter limit.
+_UPDATE_BATCH_SIZE = 3_000
 
 # count, sum, min and max.
 type Totals = tuple[Any, Any, Any, Any]
@@ -69,6 +78,39 @@ type UnsealedTotals = tuple[Any, Any, Any, Any, list[UUID] | None]
 type BilledTotals = tuple[list[UUID], Any, Any, Any, Any, list[UUID] | None]
 # A customer identity's buckets on one reducer.
 type ReducerIdentity = tuple[UUID, CustomerIdentity]
+
+
+@dataclass(frozen=True, slots=True)
+class BucketUpdate:
+    bucket: ReducerBucket
+    count: int
+    sum: Decimal
+    min: Decimal | None
+    max: Decimal | None
+    hashes: list[UUID] | None
+    hashes_changed: bool
+    last: Any
+    last_at: datetime | None
+    last_changed: bool
+
+    @classmethod
+    def from_merge(
+        cls, bucket: ReducerBucket, merged: Mapping[str, Any]
+    ) -> "BucketUpdate":
+        hashes_changed = "hashes" in merged
+        last_changed = "last" in merged
+        return cls(
+            bucket=bucket,
+            count=merged.get("count", bucket.count),
+            sum=merged.get("sum", bucket.sum),
+            min=merged.get("min", bucket.min),
+            max=merged.get("max", bucket.max),
+            hashes=merged["hashes"] if hashes_changed else None,
+            hashes_changed=hashes_changed,
+            last=merged["last"] if last_changed else None,
+            last_at=merged.get("last_at", bucket.last_at),
+            last_changed=last_changed,
+        )
 
 
 def _is_customer(
@@ -1017,6 +1059,76 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         if not buckets:
             return
         await self.session.execute(insert(ReducerBucket), buckets)
+
+    async def update_all(self, updates: Sequence[BucketUpdate]) -> None:
+        """Updates each bucket's statistics in batched single-statement updates,
+        preserving unchanged `hashes` and `last` TOAST values."""
+        if not updates:
+            return
+        now = utc_now()
+        for offset in range(0, len(updates), _UPDATE_BATCH_SIZE):
+            batch = updates[offset : offset + _UPDATE_BATCH_SIZE]
+            updated = values(
+                column("id", Uuid),
+                column("count", BigInteger),
+                column("sum", Numeric),
+                column("min", Numeric),
+                column("max", Numeric),
+                column("hashes", ARRAY(Uuid)),
+                column("hashes_changed", Boolean),
+                column("last", JSONB(none_as_null=True)),
+                column("last_at", TIMESTAMP(timezone=True)),
+                column("last_changed", Boolean),
+                name="updated",
+            ).data(
+                [
+                    (
+                        u.bucket.id,
+                        u.count,
+                        u.sum,
+                        u.min,
+                        u.max,
+                        u.hashes,
+                        u.hashes_changed,
+                        u.last,
+                        u.last_at,
+                        u.last_changed,
+                    )
+                    for u in batch
+                ]
+            )
+            await self.session.execute(
+                update(ReducerBucket)
+                .where(ReducerBucket.id == updated.c.id)
+                .values(
+                    count=updated.c.count,
+                    sum=updated.c.sum,
+                    min=cast(updated.c.min, Numeric),
+                    max=cast(updated.c.max, Numeric),
+                    hashes=case(
+                        (updated.c.hashes_changed, cast(updated.c.hashes, ARRAY(Uuid))),
+                        else_=ReducerBucket.hashes,
+                    ),
+                    last=case(
+                        (updated.c.last_changed, cast(updated.c.last, JSONB)),
+                        else_=ReducerBucket.last,
+                    ),
+                    last_at=cast(updated.c.last_at, TIMESTAMP(timezone=True)),
+                    modified_at=now,
+                )
+                .execution_options(synchronize_session=False)
+            )
+        for u in updates:
+            set_committed_value(u.bucket, "count", u.count)
+            set_committed_value(u.bucket, "sum", u.sum)
+            set_committed_value(u.bucket, "min", u.min)
+            set_committed_value(u.bucket, "max", u.max)
+            if u.hashes_changed:
+                set_committed_value(u.bucket, "hashes", u.hashes)
+            if u.last_changed:
+                set_committed_value(u.bucket, "last", u.last)
+            set_committed_value(u.bucket, "last_at", u.last_at)
+            set_committed_value(u.bucket, "modified_at", now)
 
     def _get_open_ids_for_update_statement(
         self,

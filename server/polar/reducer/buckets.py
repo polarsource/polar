@@ -16,7 +16,7 @@ from polar.outpost.stream import enqueue as enqueue_outpost_event
 from polar.postgres import AsyncReadSession, AsyncSession
 
 from . import redis_store
-from .bucket_repository import ReducerBucketRepository
+from .bucket_repository import BucketUpdate, ReducerBucketRepository
 from .helpers import finalize_quantity, get_reducer_identities
 from .strategies import get_strategy
 from .types import BucketId, Contributions, UsageSummary
@@ -328,6 +328,7 @@ async def add_to_closed_buckets(
             )
         ].append(bucket)
 
+    updated_buckets: list[BucketUpdate] = []
     new_buckets: list[dict[str, Any]] = []
     for bucket_id in bucket_ids:
         reducer, bucket_start, customer_id, external_customer_id = bucket_id
@@ -350,8 +351,10 @@ async def add_to_closed_buckets(
                 default=None,
             )
             if latest is not None and latest.sealed_at is None:
-                await repository.update(
-                    latest, update_dict=strategy.merge_into_bucket(latest, delta)
+                updated_buckets.append(
+                    BucketUpdate.from_merge(
+                        latest, strategy.merge_into_bucket(latest, delta)
+                    )
                 )
             else:
                 new_buckets.append(
@@ -367,6 +370,7 @@ async def add_to_closed_buckets(
                     }
                 )
         enqueue_bucket_outpost_event(reducer, customer_id, external_customer_id)
+    await repository.update_all(updated_buckets)
     await repository.insert_all(new_buckets)
 
 

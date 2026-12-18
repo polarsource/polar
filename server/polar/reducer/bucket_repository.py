@@ -1,4 +1,5 @@
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -9,6 +10,7 @@ from sqlalchemy import (
     CTE,
     TIMESTAMP,
     BigInteger,
+    Boolean,
     ColumnElement,
     ColumnExpressionArgument,
     Numeric,
@@ -36,8 +38,9 @@ from sqlalchemy import (
     update,
     values,
 )
-from sqlalchemy.dialects.postgresql import aggregate_order_by, insert
+from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by, insert
 from sqlalchemy.orm import InstrumentedAttribute, aliased
+from sqlalchemy.orm.attributes import set_committed_value
 
 from polar.event.repository import EventRepository
 from polar.event.schemas import TIMESTAMP_AHEAD_TOLERANCE
@@ -64,6 +67,8 @@ from .redis_store import get_reducer_bucket_key
 from .types import BucketId, BucketTotals, CustomerIdentity, UsageSummary
 
 INGESTED_BEFORE_TIMESTAMP_MARGIN = TIMESTAMP_AHEAD_TOLERANCE
+# 10 bind parameters per row; keep well under asyncpg's 32,767 parameter limit.
+_UPDATE_BATCH_SIZE = 3_000
 
 # count, sum, min and max.
 type Totals = tuple[Any, Any, Any, Any]
@@ -73,6 +78,39 @@ type UnsealedTotals = tuple[Any, Any, Any, Any, list[UUID] | None]
 type BilledTotals = tuple[list[UUID], Any, Any, Any, Any, list[UUID] | None]
 # A customer identity's buckets on one reducer.
 type ReducerIdentity = tuple[UUID, CustomerIdentity]
+
+
+@dataclass(frozen=True, slots=True)
+class BucketUpdate:
+    bucket: ReducerBucket
+    count: int
+    sum: Decimal
+    min: Decimal | None
+    max: Decimal | None
+    hashes: list[UUID] | None
+    hashes_changed: bool
+    last: Any
+    last_at: datetime | None
+    last_changed: bool
+
+    @classmethod
+    def from_merge(
+        cls, bucket: ReducerBucket, merged: Mapping[str, Any]
+    ) -> "BucketUpdate":
+        hashes_changed = "hashes" in merged
+        last_changed = "last" in merged
+        return cls(
+            bucket=bucket,
+            count=merged.get("count", bucket.count),
+            sum=merged.get("sum", bucket.sum),
+            min=merged.get("min", bucket.min),
+            max=merged.get("max", bucket.max),
+            hashes=merged["hashes"] if hashes_changed else None,
+            hashes_changed=hashes_changed,
+            last=merged["last"] if last_changed else None,
+            last_at=merged.get("last_at", bucket.last_at),
+            last_changed=last_changed,
+        )
 
 
 def _is_customer(
@@ -1017,95 +1055,80 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         result = await self.session.execute(select(func.now()))
         return result.scalar_one()
 
-    async def add_contributions(
-        self,
-        contributions: Sequence[
-            tuple[UUID, int, Decimal, Decimal | None, Decimal | None]
-        ],
-    ) -> None:
-        """Adds each (bucket id, count, total, minimum, maximum) to its bucket, in
-        one statement."""
-        if not contributions:
-            return
-        added = values(
-            column("id", Uuid),
-            column("count", BigInteger),
-            column("sum", Numeric),
-            column("min", Numeric),
-            column("max", Numeric),
-            name="added",
-        ).data(list(contributions))
-        await self.session.execute(
-            update(ReducerBucket)
-            .where(ReducerBucket.id == added.c.id)
-            .values(
-                count=ReducerBucket.count + added.c.count,
-                sum=ReducerBucket.sum + added.c.sum,
-                # A column of NULLs only (count reducers) would be typed as text.
-                min=func.least(ReducerBucket.min, cast(added.c.min, Numeric)),
-                max=func.greatest(ReducerBucket.max, cast(added.c.max, Numeric)),
-                modified_at=utc_now(),
-            )
-            .execution_options(synchronize_session=False)
-        )
-
-    async def add_unique_contributions(
-        self,
-        contributions: Sequence[tuple[UUID, int, list[UUID]]],
-    ) -> None:
-        """Adds each `(bucket id, count, hashes)` to its unique bucket, in one
-        statement, preserving the existing TOAST value when no new hashes arrive."""
-        if not contributions:
-            return
-        added = values(
-            column("id", Uuid),
-            column("count", BigInteger),
-            column("hashes", ARRAY(Uuid)),
-            name="added",
-        ).data(list(contributions))
-        unnested = (
-            func.unnest(
-                func.coalesce(ReducerBucket.hashes, literal_column("'{}'::uuid[]")).op(
-                    "||"
-                )(added.c.hashes)
-            )
-            .table_valued(column("hash", Uuid))
-            .render_derived("h")
-        )
-        merged_hashes = case(
-            (
-                and_(
-                    ReducerBucket.hashes.is_not(None),
-                    ReducerBucket.hashes.op("@>")(added.c.hashes),
-                ),
-                ReducerBucket.hashes,
-            ),
-            else_=select(
-                func.coalesce(
-                    func.array_agg(
-                        aggregate_order_by(distinct(unnested.c.hash), unnested.c.hash)
-                    ),
-                    literal_column("'{}'::uuid[]"),
-                )
-            )
-            .select_from(unnested)
-            .scalar_subquery(),
-        )
-        await self.session.execute(
-            update(ReducerBucket)
-            .where(ReducerBucket.id == added.c.id)
-            .values(
-                count=ReducerBucket.count + added.c.count,
-                hashes=merged_hashes,
-                modified_at=utc_now(),
-            )
-            .execution_options(synchronize_session=False)
-        )
-
     async def insert_all(self, buckets: Sequence[dict[str, Any]]) -> None:
         if not buckets:
             return
         await self.session.execute(insert(ReducerBucket), buckets)
+
+    async def update_all(self, updates: Sequence[BucketUpdate]) -> None:
+        """Updates each bucket's statistics in batched single-statement updates,
+        preserving unchanged `hashes` and `last` TOAST values."""
+        if not updates:
+            return
+        now = utc_now()
+        for offset in range(0, len(updates), _UPDATE_BATCH_SIZE):
+            batch = updates[offset : offset + _UPDATE_BATCH_SIZE]
+            updated = values(
+                column("id", Uuid),
+                column("count", BigInteger),
+                column("sum", Numeric),
+                column("min", Numeric),
+                column("max", Numeric),
+                column("hashes", ARRAY(Uuid)),
+                column("hashes_changed", Boolean),
+                column("last", JSONB(none_as_null=True)),
+                column("last_at", TIMESTAMP(timezone=True)),
+                column("last_changed", Boolean),
+                name="updated",
+            ).data(
+                [
+                    (
+                        u.bucket.id,
+                        u.count,
+                        u.sum,
+                        u.min,
+                        u.max,
+                        u.hashes,
+                        u.hashes_changed,
+                        u.last,
+                        u.last_at,
+                        u.last_changed,
+                    )
+                    for u in batch
+                ]
+            )
+            await self.session.execute(
+                update(ReducerBucket)
+                .where(ReducerBucket.id == updated.c.id)
+                .values(
+                    count=updated.c.count,
+                    sum=updated.c.sum,
+                    min=cast(updated.c.min, Numeric),
+                    max=cast(updated.c.max, Numeric),
+                    hashes=case(
+                        (updated.c.hashes_changed, cast(updated.c.hashes, ARRAY(Uuid))),
+                        else_=ReducerBucket.hashes,
+                    ),
+                    last=case(
+                        (updated.c.last_changed, cast(updated.c.last, JSONB)),
+                        else_=ReducerBucket.last,
+                    ),
+                    last_at=cast(updated.c.last_at, TIMESTAMP(timezone=True)),
+                    modified_at=now,
+                )
+                .execution_options(synchronize_session=False)
+            )
+        for u in updates:
+            set_committed_value(u.bucket, "count", u.count)
+            set_committed_value(u.bucket, "sum", u.sum)
+            set_committed_value(u.bucket, "min", u.min)
+            set_committed_value(u.bucket, "max", u.max)
+            if u.hashes_changed:
+                set_committed_value(u.bucket, "hashes", u.hashes)
+            if u.last_changed:
+                set_committed_value(u.bucket, "last", u.last)
+            set_committed_value(u.bucket, "last_at", u.last_at)
+            set_committed_value(u.bucket, "modified_at", now)
 
     def _get_open_ids_for_update_statement(
         self,

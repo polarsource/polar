@@ -2846,29 +2846,15 @@ class SubscriptionService:
             or pending_update.discount_id is not None
             or pending_update.discount_unset
         )
-        # Whether the scope has something to clear, and the fields to reset
-        # when the rest of the pending update stays scheduled.
-        has_scope = True
-        partial_clear: dict[str, Any] | None = None
-        if scope == SubscriptionPendingUpdateScope.migration:
-            has_scope = is_migration
-            if has_other_changes:
-                partial_clear = {
-                    "product": None,
-                    "catalog_migration_id": None,
-                    "new_cycle_start": None,
-                    "new_cycle_end": None,
-                }
-        elif scope == SubscriptionPendingUpdateScope.changes and is_migration:
-            has_scope = has_other_changes
-            partial_clear = {
-                "seats": None,
-                "units": None,
-                "discount": None,
-                "discount_unset": False,
-            }
-
-        if pending_update is None or not has_scope:
+        if (
+            pending_update is None
+            or (scope == SubscriptionPendingUpdateScope.migration and not is_migration)
+            or (
+                scope == SubscriptionPendingUpdateScope.changes
+                and is_migration
+                and not has_other_changes
+            )
+        ):
             raise PolarRequestValidationError(
                 [
                     {
@@ -2883,9 +2869,29 @@ class SubscriptionService:
         subscription_update_repository = SubscriptionUpdateRepository.from_session(
             session
         )
-        if partial_clear is not None:
+        # With both parts scheduled, a scope naming one of them leaves the other.
+        has_both_parts = is_migration and has_other_changes
+        if has_both_parts and scope == SubscriptionPendingUpdateScope.migration:
             await subscription_update_repository.update(
-                pending_update, update_dict=partial_clear, flush=True
+                pending_update,
+                update_dict={
+                    "product": None,
+                    "catalog_migration_id": None,
+                    "new_cycle_start": None,
+                    "new_cycle_end": None,
+                },
+                flush=True,
+            )
+        elif has_both_parts and scope == SubscriptionPendingUpdateScope.changes:
+            await subscription_update_repository.update(
+                pending_update,
+                update_dict={
+                    "seats": None,
+                    "units": None,
+                    "discount": None,
+                    "discount_unset": False,
+                },
+                flush=True,
             )
         else:
             await (

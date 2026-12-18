@@ -91,9 +91,8 @@ class UpdateDisputeSettingsForm(forms.BaseForm):
         BeforeValidator(empty_str_to_none),
         forms.InputField(type="number", min=0, placeholder="10000"),
         Field(
-            title="Alert refund limit in CENTS (USD)",
-            description="ChargebackStop alerts up to this amount are refunded. "
-            "Leave empty to use the global limit.",
+            title="Refund alerts up to, in CENTS (USD)",
+            description="Leave empty to use the global limit. 0 means never refund.",
         ),
     ] = None
 

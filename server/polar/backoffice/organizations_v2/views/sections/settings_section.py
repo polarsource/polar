@@ -148,29 +148,51 @@ class SettingsSection:
                     ):
                         text("Edit")
 
-                threshold = self.org.dispute_auto_accept_below_amount
-                with tag.div(classes="mb-2"):
-                    with tag.div(classes="text-sm text-base-content/60 mb-1"):
-                        text("Auto-accept below")
-                    with tag.div(classes="text-sm"):
-                        if threshold is None:
-                            text("Off")
-                        elif not self.org.is_dispute_auto_accept_enabled:
-                            text(f"{formatters.currency(threshold, 'usd')} (flag off)")
-                        else:
-                            text(formatters.currency(threshold, "usd"))
-
                 refund_limit = self.org.alert_refund_up_to_amount
+                with tag.div(classes="pb-4 mb-4 border-b border-base-200"):
+                    with tag.div(
+                        classes="text-xs font-semibold uppercase tracking-wide text-info mb-1"
+                    ):
+                        text("1 · Before a chargeback")
+                    with tag.div(classes="flex justify-between items-baseline"):
+                        with tag.div(classes="text-sm"):
+                            text("Refund ChargebackStop alerts up to")
+                        with tag.div(classes="font-semibold"):
+                            if refund_limit is None:
+                                text(
+                                    f"{formatters.currency(settings.CHARGEBACK_STOP_ALERT_REFUND_UP_TO, 'usd')} (global)"
+                                )
+                            else:
+                                text(formatters.currency(refund_limit, "usd"))
+                    with tag.div(classes="text-xs text-base-content/60 mt-1"):
+                        text(
+                            "The bank warns us first. Refunding stops the chargeback: "
+                            "no fee, no hit to the dispute ratio."
+                        )
+
+                threshold = self.org.dispute_auto_accept_below_amount
                 with tag.div():
-                    with tag.div(classes="text-sm text-base-content/60 mb-1"):
-                        text("ChargebackStop alert refund limit")
-                    with tag.div(classes="text-sm"):
-                        if refund_limit is None:
-                            text(
-                                f"{formatters.currency(settings.CHARGEBACK_STOP_ALERT_REFUND_UP_TO, 'usd')} (global)"
-                            )
-                        else:
-                            text(formatters.currency(refund_limit, "usd"))
+                    with tag.div(
+                        classes="text-xs font-semibold uppercase tracking-wide text-warning mb-1"
+                    ):
+                        text("2 · After a chargeback")
+                    with tag.div(classes="flex justify-between items-baseline"):
+                        with tag.div(classes="text-sm"):
+                            text("Accept disputes without fighting below")
+                        with tag.div(classes="font-semibold"):
+                            if threshold is None:
+                                text("Off")
+                            elif not self.org.is_dispute_auto_accept_enabled:
+                                text(
+                                    f"{formatters.currency(threshold, 'usd')} (flag off)"
+                                )
+                            else:
+                                text(formatters.currency(threshold, "usd"))
+                    with tag.div(classes="text-xs text-base-content/60 mt-1"):
+                        text(
+                            "The chargeback already happened. Below this amount we accept "
+                            "it instead of sending evidence. Set by the merchant."
+                        )
 
             with card(bordered=True):
                 with tag.div(classes="flex items-center justify-between mb-4"):

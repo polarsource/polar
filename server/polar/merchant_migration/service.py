@@ -84,6 +84,7 @@ from .cards import (
     AmbiguousCopiedCard,
     PaymentMethodMapping,
     PaymentMethodMappingCSVError,
+    PaymentMethodMappingFile,
     link_mapped_payment_method,
     link_payment_method,
     parse_payment_method_mapping_csv,
@@ -1779,23 +1780,9 @@ class MerchantMigrationService:
         migration: MerchantMigration,
         contents: bytes,
     ) -> PaymentMethodMappingImport:
-        mapping_file = parse_payment_method_mapping_csv(contents)
-        if not mapping_file.customer_ids:
-            raise PaymentMethodMappingCSVError("The mapping has no customers.")
-        customer_ids = await self._mapped_customer_ids(
-            session, migration, mapping_file.customer_ids
+        mapping_file, customer_ids = await self._owned_payment_method_mapping(
+            session, migration, contents
         )
-        # Refuse a mapping with none of this merchant's customers: Stripe writes
-        # the file, so its customer IDs are the only thing tying it to us, and
-        # they are unique across Stripe accounts. Unknown ones alone are fine: a
-        # copy can cover customers the merchant left out or will move in a later
-        # migration.
-        if not customer_ids:
-            raise PaymentMethodMappingCSVError(
-                f"None of the {len(mapping_file.customer_ids)} customers in this "
-                "mapping belong to this organization. Check that it is this "
-                "merchant's file."
-            )
         bound = await self._bind_copied_stripe_customers(
             session, migration, customer_ids
         )
@@ -1813,6 +1800,41 @@ class MerchantMigrationService:
             not_migrated_customers=len(not_migrated),
             unknown_customers=len(skipped - not_migrated),
         )
+
+    async def check_payment_method_mapping(
+        self,
+        session: AsyncReadSession,
+        migration: MerchantMigration,
+        contents: bytes,
+    ) -> None:
+        """Refuse a file that can't be this migration's mapping before queuing
+        its import, so the operator sees the mistake right away."""
+        await self._owned_payment_method_mapping(session, migration, contents)
+
+    async def _owned_payment_method_mapping(
+        self,
+        session: AsyncReadSession,
+        migration: MerchantMigration,
+        contents: bytes,
+    ) -> tuple[PaymentMethodMappingFile, dict[str, UUID]]:
+        mapping_file = parse_payment_method_mapping_csv(contents)
+        if not mapping_file.customer_ids:
+            raise PaymentMethodMappingCSVError("The mapping has no customers.")
+        customer_ids = await self._mapped_customer_ids(
+            session, migration, mapping_file.customer_ids
+        )
+        # Refuse a mapping with none of this merchant's customers: Stripe writes
+        # the file, so its customer IDs are the only thing tying it to us, and
+        # they are unique across Stripe accounts. Unknown ones alone are fine: a
+        # copy can cover customers the merchant left out or will move in a later
+        # migration.
+        if not customer_ids:
+            raise PaymentMethodMappingCSVError(
+                f"None of the {len(mapping_file.customer_ids)} customers in this "
+                "mapping belong to this organization. Check that it is this "
+                "merchant's file."
+            )
+        return mapping_file, customer_ids
 
     async def _mapped_customer_ids(
         self,

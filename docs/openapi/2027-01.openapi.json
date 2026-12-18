@@ -22244,7 +22244,7 @@
           "public"
         ],
         "summary": "Create Customer Session",
-        "description": "Create a customer session.\n\nIf your organization has `member_model_enabled`, pass `member_id` or\n`external_member_id` to create a member session for a specific member of a\nteam customer. If you omit both, Polar creates a member session for the\ncustomer's owner.\n\n**Scopes**: `customer_sessions:write`",
+        "description": "Create a customer session.\n\nPass `member_id` or `external_member_id` to create a member session for a\nspecific member of a team customer. If you omit both, Polar creates a member\nsession for the customer's owner.\n\n**Scopes**: `customer_sessions:write`",
         "operationId": "customer-sessions:create",
         "requestBody": {
           "content": {

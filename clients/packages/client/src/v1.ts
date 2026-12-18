@@ -5179,10 +5179,9 @@ export interface paths {
      * Create Customer Session
      * @description Create a customer session.
      *
-     *     If your organization has `member_model_enabled`, pass `member_id` or
-     *     `external_member_id` to create a member session for a specific member of a
-     *     team customer. If you omit both, Polar creates a member session for the
-     *     customer's owner.
+     *     Pass `member_id` or `external_member_id` to create a member session for a
+     *     specific member of a team customer. If you omit both, Polar creates a member
+     *     session for the customer's owner.
      *
      *     **Scopes**: `customer_sessions:write`
      */

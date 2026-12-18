@@ -67,7 +67,7 @@ dependencies = [
   "anyio==4.16.0", # Potential culprit for Sep 23-24 memory leak
   "markdown-it-py>=4.2.0",
   "tzdata>=2026.2",
-  "reauth[sqlalchemy]==0.6.1",
+  "reauth[sqlalchemy]==0.7.0",
   "langcodes>=3.5.1",
   "pypdf>=6.21.4",
   "google-auth[urllib3]>=2.38.0",

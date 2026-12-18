@@ -38,9 +38,10 @@ from ..authentication_session import (
     get_authentication_session,
     get_org_authentication_session_service,
 )
-from ..exceptions import PolarAuthRedirectionError
+from ..exceptions import GetEmailError, PolarAuthRedirectionError
 from ..factors import get_org_factors
 from ..helpers import OIDC_ERROR_MESSAGE, check_factor, set_state_cookie
+from ..oauth2.factor import get_verified_email
 from ..schemas import AuthenticationSession as AuthenticationSessionSchema
 from ..schemas import AuthenticationSessionStart
 from ..service import auth as auth_service
@@ -241,25 +242,10 @@ async def callback(
     if oauth_account is None or oauth_account.id_token is None:
         raise PolarAuthRedirectionError(OIDC_ERROR_MESSAGE)
 
-    claims = await factor.get_id_token_claims(oauth_account.id_token)
-    email_verified = claims.get("email_verified")
-    if email_verified is not True:
-        if email_verified is False:
-            raise PolarAuthRedirectionError("The email address could not be verified")
-        try:
-            # Some providers (e.g. Okta) omit `email_verified` from the id_token but
-            # assert it at the userinfo endpoint. Fall back to the profile before failing.
-            profile = await factor.get_profile(oauth_account.access_token)
-        except (OAuth2GetProfileException, NotImplementedError) as e:
-            raise PolarAuthRedirectionError(
-                "The email address could not be verified"
-            ) from e
-        if profile.get("email_verified") is not True:
-            raise PolarAuthRedirectionError("The email address could not be verified")
-
-    email = claims.get("email")
-    if email is None:
-        raise PolarAuthRedirectionError("The identity provider did not assert an email")
+    try:
+        email = await get_verified_email(factor, oauth_account)
+    except GetEmailError as e:
+        raise PolarAuthRedirectionError(e.message) from e
 
     domain = validate_email_syntax(email).domain
     domain_repository = OrganizationDomainRepository.from_session(session)

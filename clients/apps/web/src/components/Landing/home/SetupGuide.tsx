@@ -2,6 +2,7 @@
 
 import { Button, SegmentedControl, Text } from '@polar-sh/orbit'
 import { useEffect, useState } from 'react'
+import { highlight, type TokenKind } from './highlight'
 
 const GUIDES = {
   agent: `# Install the CLI
@@ -45,7 +46,16 @@ const OPTIONS: { value: Guide; label: string }[] = [
   { value: 'sdk', label: 'SDK' },
 ]
 
-const isComment = (line: string) => /^(#|\/\/)/.test(line)
+const COLOR: Record<TokenKind, string> = {
+  plain: 'text-[#111112]',
+  comment: 'text-[#9a9b9d]',
+  string: 'text-[#17633a]',
+  keyword: 'text-[#6d4bc4]',
+  command: 'text-[#6d4bc4]',
+  flag: 'text-[#6b6c6e]',
+  number: 'text-[#a3541a]',
+  property: 'text-[#1f5fa8]',
+}
 
 /** The ways to set Polar up, one at a time on a white sheet that keeps its height, ready to copy. */
 export const SetupGuide = () => {
@@ -83,14 +93,19 @@ export const SetupGuide = () => {
       <div className="min-h-[23rem] rounded-md bg-white p-6 md:p-8">
         {GUIDES[guide].split('\n').map((line, index) => (
           <div key={index} className="wrap-anywhere whitespace-pre-wrap">
-            <Text
-              variant="default"
-              as="span"
-              color={isComment(line) ? 'muted' : 'default'}
-              monospace
-            >
-              {line || <br />}
-            </Text>
+            {line ? (
+              highlight(line, guide === 'sdk' ? 'ts' : 'shell').map(
+                ([kind, text], at) => (
+                  <span key={at} className={COLOR[kind]}>
+                    <Text variant="default" as="span" color="inherit" monospace>
+                      {text}
+                    </Text>
+                  </span>
+                ),
+              )
+            ) : (
+              <br />
+            )}
           </div>
         ))}
       </div>

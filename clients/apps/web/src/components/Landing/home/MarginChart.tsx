@@ -1,28 +1,35 @@
 import { Text } from '@polar-sh/orbit'
 import type { PropsWithChildren } from 'react'
 import { twMerge } from 'tailwind-merge'
-import { Light } from './Light'
 
 /** Where today sits, in percent of the width. Everything after it is the future. */
 const TODAY = 62
-const SAMPLES = 120
+/** Days between two points on a line. */
+const DAY = 2
 
 type Curve = (x: number) => number
 
-const wobble: Curve = (x) =>
-  Math.sin(x * 0.31) * 1.1 +
-  Math.sin(x * 0.77 + 1) * 0.7 +
-  Math.sin(x * 1.63 + 2) * 0.35
+/** The same unevenness every time, so the server and the browser draw one chart. */
+const uneven = (day: number) => {
+  const value = Math.sin(day * 12.9898) * 43758.5453
+  return value - Math.floor(value) - 0.5
+}
+/** Quieter at the weekend. */
+const weekend = (day: number) => (day % 7 >= 5 ? 1 : 0)
+const daily = (x: number, seed: number) => {
+  const day = Math.round(x / DAY)
+  return uneven(day + seed) + weekend(day) * 0.9
+}
 
 /** Heights in percent from the top. The prices part at today, so every curve meets there. */
-const cost: Curve = (x) => 84 - x * 0.2 + wobble(x + 40) * 0.9
-const revenue: Curve = (x) => 64 - x * 0.36 + wobble(x)
+const cost: Curve = (x) => 86 - x * 0.2 + daily(x, 40) * 1.6
+const revenue: Curve = (x) => 66 - x * 0.36 + daily(x, 0) * 3
 const nextRevenue: Curve = (x) =>
   revenue(x) - 20 * (1 - Math.exp(-Math.max(x - TODAY, 0) / 14))
 
 const sample = (curve: Curve, from: number, to: number) =>
-  Array.from({ length: SAMPLES + 1 }, (_, index) => {
-    const x = from + ((to - from) * index) / SAMPLES
+  Array.from({ length: (to - from) / DAY + 1 }, (_, index) => {
+    const x = from + index * DAY
     return [x.toFixed(2), curve(x).toFixed(2)] as const
   })
 
@@ -47,6 +54,8 @@ const FUTURE = {
   nextRevenue: line(nextRevenue, TODAY, 100),
   kept: between(nextRevenue, cost, TODAY, 100),
 }
+
+const GRID = [0, 1, 2, 3, 4]
 
 /** Uncovers what it holds from left to right, between two points of the width, as a step is scrolled. */
 const Reveal = ({
@@ -80,8 +89,8 @@ const Lines = ({
     fill="none"
     stroke="#111112"
     strokeWidth={1.5}
-    strokeLinecap="round"
-    strokeDasharray={dotted ? '0.1 5' : undefined}
+    strokeLinejoin="round"
+    strokeDasharray={dotted ? '3 4' : undefined}
   >
     {paths.map((path) => (
       <path key={path} d={path} vectorEffect="non-scaling-stroke" />
@@ -90,9 +99,10 @@ const Lines = ({
 )
 
 const Kept = ({ shape }: { shape: string }) => (
-  <div className="absolute inset-0" style={{ clipPath: shape }}>
-    <Light name="payments" sizes="100vw" />
-  </div>
+  <div
+    className="absolute inset-0 bg-[#111112]/[0.07]"
+    style={{ clipPath: shape }}
+  />
 )
 
 /** A figure beside a curve, shown once its step is nearly drawn. */
@@ -127,7 +137,12 @@ const Figure = ({
 
 /** One customer's margin, drawn a step at a time: the cost, what is kept above it, a new price, and that price live. */
 export const MarginChart = ({ live }: { live: boolean }) => (
-  <div aria-hidden className="relative min-h-0 grow">
+  <div aria-hidden className="relative mx-6 min-h-0 grow md:mx-8">
+    <div className="absolute inset-0 flex flex-col justify-between">
+      {GRID.map((row) => (
+        <div key={row} className="h-px bg-[#111112]/[0.06]" />
+      ))}
+    </div>
     <Reveal step={1} from={0} to={TODAY}>
       <Kept shape={PAST.kept} />
       <Lines paths={[PAST.revenue]} />
@@ -165,15 +180,15 @@ export const MarginChart = ({ live }: { live: boolean }) => (
       step={1}
       x={TODAY}
       y={(revenue(TODAY) + cost(TODAY)) / 2}
-      className="-translate-y-1/2 text-white"
+      className="-translate-y-1/2"
     >
       $260 kept
     </Figure>
     <Figure
       step={2}
       x={100}
-      y={nextRevenue(96)}
-      className="-translate-y-full pr-6 pb-4 md:pr-8"
+      y={nextRevenue(100)}
+      className="-translate-y-full pb-6"
     >
       {live ? 'Pro at $30, live' : 'Pro at $30?'}
     </Figure>

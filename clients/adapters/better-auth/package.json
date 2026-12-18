@@ -1,6 +1,6 @@
 {
   "name": "@polar-sh/better-auth",
-  "version": "3.0.2",
+  "version": "3.0.3",
   "description": "Polar integration for better-auth",
   "repository": {
     "type": "git",

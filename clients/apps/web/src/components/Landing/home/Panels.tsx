@@ -40,7 +40,13 @@ const COLUMNS = {
   3: 'md:grid-cols-3',
 }
 
-const Caption = ({ name, body, early = false, soon = false }: PanelBase) => (
+const Caption = ({
+  name,
+  body,
+  early = false,
+  soon = false,
+  bright = false,
+}: PanelBase & { bright?: boolean }) => (
   <span className="relative flex items-end justify-between gap-6 p-6">
     <span className="flex max-w-xs flex-col gap-1">
       <span className="flex gap-2">
@@ -55,13 +61,23 @@ const Caption = ({ name, body, early = false, soon = false }: PanelBase) => (
           </span>
         ) : null}
       </span>
-      <span className="text-balance opacity-75 md:min-h-[3rem]">
-        <Text variant="body" as="span" color="inherit" wrap="pretty">
+      <span
+        className={twMerge(
+          '*:block *:leading-[1.35]! md:min-h-[2.75rem]',
+          bright ? 'opacity-90' : 'opacity-75',
+        )}
+      >
+        <Text variant="body" as="span" color="inherit" wrap="balance">
           {body}
         </Text>
       </span>
     </span>
-    <span className="pb-0.5 opacity-75 transition-[opacity,translate] group-hover:translate-x-1 group-hover:opacity-100 motion-reduce:transition-none">
+    <span
+      className={twMerge(
+        'pb-0.5 transition-[opacity,translate] group-hover:translate-x-1 group-hover:opacity-100 motion-reduce:transition-none',
+        bright ? 'opacity-90' : 'opacity-75',
+      )}
+    >
       <ArrowRight size={18} />
     </span>
   </span>
@@ -75,7 +91,7 @@ const PanelLink = (panel: Panel) =>
     <li className="flex min-w-0">
       <PageLink
         href={panel.href}
-        className={`group relative flex min-h-[26rem] w-full flex-col justify-end overflow-hidden rounded-lg bg-[#d4d4d4] text-[#111112] md:min-h-[30rem] ${FOCUS}`}
+        className={`group relative flex min-h-[26rem] w-full flex-col justify-end overflow-hidden rounded-lg bg-[#d4d4d4] text-white md:min-h-[30rem] ${FOCUS}`}
       >
         <StaticImage
           src={panel.render}
@@ -91,11 +107,11 @@ const PanelLink = (panel: Panel) =>
           className={twMerge(
             'absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t to-transparent',
             panel.busy
-              ? 'from-[#e2e2e2] via-[#e2e2e2]/95 via-50%'
-              : 'from-[#e6e6e6]/90',
+              ? 'from-[#9c9c9c] via-[#9c9c9c]/90 via-50%'
+              : 'from-[#9c9c9c]/90',
           )}
         />
-        <Caption {...panel} />
+        <Caption {...panel} bright />
       </PageLink>
     </li>
   ) : !('Preview' in panel) ? (

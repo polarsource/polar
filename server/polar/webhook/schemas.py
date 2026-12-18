@@ -37,7 +37,7 @@ from polar.kit.versioning import (
 from polar.models.webhook_endpoint import WebhookEventType, WebhookFormat
 from polar.openapi import destructive_when_equals
 from polar.organization.schemas import OrganizationID
-from polar.version import CURRENT_API_VERSION, V2027_01, VERSIONS
+from polar.version import CURRENT_API_VERSION, V2026_10, V2027_01, VERSIONS
 from polar.webhook.constants import (
     uses_standard_webhook_signature as secret_uses_standard_webhook_signature,
 )
@@ -164,7 +164,7 @@ class WebhookEndpoint(IDSchema, TimestampedSchema, ExternalIDOutputMixin):
         description="The API version that'll be used in event payloads."
     )
     format: EndpointFormat
-    secret: EndpointSecret
+    secret: Annotated[EndpointSecret, Version(up_to=V2026_10)]
     organization_id: UUID4 = Field(
         description="The organization ID associated with the webhook endpoint."
     )
@@ -185,6 +185,12 @@ class WebhookEndpoint(IDSchema, TimestampedSchema, ExternalIDOutputMixin):
     @property
     def uses_standard_webhook_signature(self) -> bool:
         return secret_uses_standard_webhook_signature(self.secret_generated_at)
+
+
+class WebhookEndpointWithSecret(WebhookEndpoint):
+    """A webhook endpoint with its newly issued signing secret."""
+
+    secret: EndpointSecret
 
 
 class WebhookEndpointCreate(Schema):

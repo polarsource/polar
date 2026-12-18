@@ -496,7 +496,11 @@ export const useResumeSubscription = (id: string) =>
 
 export const useClearPendingSubscriptionUpdate = (id: string) =>
   useMutation({
-    mutationFn: async (scope: schemas['SubscriptionPendingUpdateScope']) => {
+    mutationFn: async ({
+      scope,
+    }: {
+      scope: schemas['SubscriptionPendingUpdateScope']
+    }) => {
       const result = await api.PATCH('/v1/subscriptions/{id}', {
         params: { path: { id } },
         body: {

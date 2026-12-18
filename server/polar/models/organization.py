@@ -865,6 +865,10 @@ class Organization(RateLimitGroupMixin, RecordModel):
         nullable=False,
         default=settings.ORGANIZATION_DEFAULT_BENEFITS_LIMIT,
     )
+    alert_refund_up_to_amount: Mapped[int | None] = mapped_column(
+        Integer, nullable=True, default=None
+    )
+    """Overrides `CHARGEBACK_STOP_ALERT_REFUND_UP_TO` for this organization, in USD cents."""
 
     sso_enforced: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 

@@ -10,6 +10,7 @@ from polar.merchant_migration.repository import MerchantMigrationRepository
 from polar.models import Organization
 from polar.models.merchant_migration import (
     MerchantMigrationSourcePlatform,
+    MerchantMigrationStep,
 )
 from polar.worker import JobQueueManager, enqueue_job
 from scripts.unbind_customers_awaiting_stripe_copy import (
@@ -62,13 +63,47 @@ class TestUnbindCustomersAwaitingStripeCopy:
         )
 
         repository = MerchantMigrationRepository.from_session(session)
-        assert await repository.list_open_before_stripe_copy() == [migration]
+        assert await repository.list_before_stripe_copy() == [migration]
 
         unbinding = await unbind_migration_customers(session, migration, execute=True)
 
         assert unbinding is not None
         assert unbinding.unbind == [bound]
         assert unbinding.charged == [charged]
+        await session.flush()
+        await session.refresh(bound)
+        assert bound.stripe_customer_id is None
+
+    async def test_unbinds_customers_of_a_migration_finished_without_copy(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await awaiting_copy(
+            save_fixture,
+            organization,
+            MerchantMigrationSourcePlatform.lemon_squeezy,
+            until="start_copy",
+        )
+        migration.step = MerchantMigrationStep.closed
+        await save_fixture(migration)
+        bound = await imported_customer(
+            save_fixture,
+            migration,
+            organization,
+            source_id="ls_1",
+            own_stripe_customer_id="cus_ls_1",
+            copied_stripe_customer_id="cus_ls_1",
+        )
+
+        repository = MerchantMigrationRepository.from_session(session)
+        assert await repository.list_before_stripe_copy() == [migration]
+
+        unbinding = await unbind_migration_customers(session, migration, execute=True)
+
+        assert unbinding is not None
+        assert unbinding.unbind == [bound]
         await session.flush()
         await session.refresh(bound)
         assert bound.stripe_customer_id is None
@@ -95,7 +130,7 @@ class TestUnbindCustomersAwaitingStripeCopy:
         )
 
         repository = MerchantMigrationRepository.from_session(session)
-        assert await repository.list_open_before_stripe_copy() == []
+        assert await repository.list_before_stripe_copy() == []
         assert (
             await unbind_migration_customers(session, migration, execute=True) is None
         )
@@ -141,7 +176,7 @@ class TestUnbindCustomersAwaitingStripeCopyCommand:
             self.reset()
 
         migration_repository = MagicMock()
-        migration_repository.from_session.return_value.list_open_before_stripe_copy = (
+        migration_repository.from_session.return_value.list_before_stripe_copy = (
             AsyncMock(return_value=[migration])
         )
 

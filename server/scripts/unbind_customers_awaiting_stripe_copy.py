@@ -9,6 +9,8 @@ this: customers move onto their copied Stripe customer when the payment method
 mapping is imported, or once their cards are found when no mapping comes. This
 clears the early binding on migrations whose copy hasn't completed, including
 those that haven't started their card transfer, so they follow the same path.
+A migration finished without a copy never gets that customer, so its
+customers are unbound too and checkout gives them a new one.
 
 A customer with a saved card or an active subscription keeps its Stripe
 customer: those only exist once Stripe accepted it, and they are reported.
@@ -114,7 +116,7 @@ async def unbind_customers_awaiting_stripe_copy(
             async with JobQueueManager.open(broker, redis, session) as manager:
                 migrations = await MerchantMigrationRepository.from_session(
                     session
-                ).list_open_before_stripe_copy()
+                ).list_before_stripe_copy()
                 for migration in migrations:
                     unbinding = await unbind_migration_customers(
                         session, migration, execute=execute

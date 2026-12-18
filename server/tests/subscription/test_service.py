@@ -3867,11 +3867,10 @@ class TestRevoke:
             )
 
         enqueue_job_mock.assert_any_call(
-            "order.create_meter_cycle_order",
+            "order.create_subscription_order",
             subscription.id,
-            frozen_time.isoformat(),
-            [spp.product_price_id for spp in subscription.subscription_product_prices],
-            product_recurring_metered.id,
+            OrderBillingReasonInternal.subscription_cancel,
+            cutoff=frozen_time.isoformat(),
             period_start=subscription.current_period_start.isoformat(),
         )
 
@@ -3902,11 +3901,10 @@ class TestRevoke:
             )
 
         enqueue_job_mock.assert_any_call(
-            "order.create_meter_cycle_order",
+            "order.create_subscription_order",
             subscription.id,
-            frozen_time.isoformat(),
-            [spp.product_price_id for spp in subscription.subscription_product_prices],
-            product_recurring_metered.id,
+            OrderBillingReasonInternal.subscription_cancel,
+            cutoff=frozen_time.isoformat(),
             period_start=meter_period_start.isoformat(),
         )
 
@@ -3930,7 +3928,7 @@ class TestRevoke:
             )
 
         assert not any(
-            call.args and call.args[0] == "order.create_meter_cycle_order"
+            call.args and call.args[0] == "order.create_subscription_order"
             for call in enqueue_job_mock.call_args_list
         )
 
@@ -3955,11 +3953,10 @@ class TestRevoke:
             )
 
         enqueue_job_mock.assert_any_call(
-            "order.create_meter_cycle_order",
+            "order.create_subscription_order",
             subscription.id,
-            frozen_time.isoformat(),
-            [spp.product_price_id for spp in subscription.subscription_product_prices],
-            product_recurring_metered.id,
+            OrderBillingReasonInternal.subscription_cancel,
+            cutoff=frozen_time.isoformat(),
             period_start=subscription.current_period_start.isoformat(),
         )
 
@@ -3986,7 +3983,7 @@ class TestRevoke:
             )
 
         assert not any(
-            call.args and call.args[0] == "order.create_meter_cycle_order"
+            call.args and call.args[0] == "order.create_subscription_order"
             for call in enqueue_job_mock.call_args_list
         )
 
@@ -4015,7 +4012,7 @@ class TestRevoke:
             await subscription_service.revoke(session, ctx, subscription)
 
         assert not any(
-            call.args and call.args[0] == "order.create_meter_cycle_order"
+            call.args and call.args[0] == "order.create_subscription_order"
             for call in enqueue_job_mock.call_args_list
         )
 

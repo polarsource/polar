@@ -167,7 +167,6 @@ VARIANTS = {
 KNOWN_BUGS = {
     "cap": "Each plan's metered price applies its own cap, so a mid-period change doubles the cap",
     "free-tier": "Each plan's metered price restarts its tiers, so a mid-period change grants the free tier twice",
-    "revoke": "Revoking after a prorated plan change leaves the proration entries pending forever",
 }
 
 

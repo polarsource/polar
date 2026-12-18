@@ -3780,7 +3780,18 @@ class SubscriptionService:
 
         if immediately:
             if bill_usage and subscription.status == SubscriptionStatus.active:
-                self._enqueue_meter_cycle_order(subscription, now)
+                # The final order settles the usage so far and the prorations
+                # still waiting for a renewal that won't come.
+                enqueue_job(
+                    "order.create_subscription_order",
+                    subscription.id,
+                    OrderBillingReasonInternal.subscription_cancel,
+                    cutoff=now.isoformat(),
+                    period_start=(
+                        subscription.current_meter_period_start
+                        or subscription.current_period_start
+                    ).isoformat(),
+                )
             # Trial usage is never billed: drop it when an ended trial is closed.
             if subscription.status == SubscriptionStatus.trial_ended:
                 await self.reset_meters(

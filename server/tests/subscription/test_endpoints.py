@@ -1696,7 +1696,7 @@ class TestSubscriptionRevoke:
         updated_subscription = response.json()
         assert updated_subscription["status"] == SubscriptionStatus.canceled
         assert any(
-            call.args[0] == "order.create_meter_cycle_order"
+            call.args[0] == "order.create_subscription_order"
             and call.args[1] == subscription.id
             for call in enqueue_job_mock.call_args_list
         )

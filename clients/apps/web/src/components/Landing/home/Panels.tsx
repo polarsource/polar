@@ -75,6 +75,7 @@ const PanelLink = (panel: Panel) =>
       >
         <StaticImage
           src={panel.render}
+          unoptimized
           alt=""
           fill
           sizes="(min-width: 768px) 40vw, 100vw"

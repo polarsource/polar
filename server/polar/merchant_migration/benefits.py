@@ -11,8 +11,8 @@ import asyncio
 import hashlib
 import mimetypes
 import tempfile
-from collections.abc import Collection, Sequence
-from dataclasses import dataclass
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import IO, cast
 from uuid import UUID
@@ -137,6 +137,7 @@ async def list_proposals(
             organization_id, [benefit_external_id(source) for source in sources]
         )
     }
+    sources = _not_covered_by_created(sources, created)
     variant_ids = {
         variant_id for source in sources for variant_id in source.product_source_ids
     }
@@ -163,6 +164,34 @@ async def list_proposals(
         )
         for source in sources
     ]
+
+
+def _not_covered_by_created(
+    sources: Sequence[CanonicalBenefit], created: Mapping[str | None, Benefit]
+) -> list[CanonicalBenefit]:
+    """Leave out the variants a created benefit of the same kind already gives,
+    and a benefit left with none. The grouping changed after that one was
+    created, and offering both would put two license keys on the same
+    product."""
+    covered = {
+        (source.kind, variant_id)
+        for source in sources
+        if benefit_external_id(source) in created
+        for variant_id in source.product_source_ids
+    }
+    remaining: list[CanonicalBenefit] = []
+    for source in sources:
+        if benefit_external_id(source) in created:
+            remaining.append(source)
+            continue
+        variant_ids = [
+            variant_id
+            for variant_id in source.product_source_ids
+            if (source.kind, variant_id) not in covered
+        ]
+        if variant_ids:
+            remaining.append(replace(source, product_source_ids=variant_ids))
+    return remaining
 
 
 class MigrationBenefits:

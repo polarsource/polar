@@ -1530,6 +1530,74 @@ class TestListBenefits:
         assert subscription_only.product_source_ids == ["14"]
         assert not subscription_only.for_one_time
 
+    @pytest.mark.parametrize(
+        ("professional_billing", "expected"),
+        [
+            pytest.param(
+                {},
+                [
+                    ("1:license_keys:5:10:3:never:never", ["10"], "App - Personal"),
+                    ("1:license_keys:5:11:3:never:never", ["11"], "App - Pro"),
+                ],
+                id="tiers billed alike split",
+            ),
+            pytest.param(
+                {"renewal_interval_unit": "year"},
+                [("1:license_keys:5:3:never:never", ["10", "11"], "App")],
+                id="billing options share",
+            ),
+        ],
+    )
+    async def test_variants_billed_alike_get_a_license_benefit_each(
+        self,
+        professional_billing: dict[str, Any],
+        expected: list[tuple[str, list[str], str]],
+    ) -> None:
+        license = {"has_license_keys": True, "license_activation_limit": 3}
+        adapter, _ = _adapter(
+            {
+                "/v1/products": _page(
+                    [
+                        {
+                            "type": "products",
+                            "id": "5",
+                            "attributes": {"store_id": 1, "name": "App"},
+                        }
+                    ]
+                ),
+                "/v1/variants": _page(
+                    [
+                        _variant("10", 5, name="Personal", **license),
+                        _variant("11", 5, name="Pro", **license),
+                    ]
+                ),
+                "/v1/files": _page([]),
+                "/v1/prices": _page(
+                    [
+                        _price("20", 10, 1000, "2025-01-01T00:00:00Z"),
+                        _price(
+                            "21",
+                            11,
+                            2000,
+                            "2025-01-01T00:00:00Z",
+                            **professional_billing,
+                        ),
+                    ]
+                ),
+            },
+            store_id="1",
+        )
+
+        benefits = await adapter.list_benefits()
+
+        assert [
+            (benefit.source_id, benefit.product_source_ids, benefit.description)
+            for benefit in benefits
+        ] == [
+            (source_id, variants, f"{name} license key")
+            for source_id, variants, name in expected
+        ]
+
     async def test_files_are_listed_in_small_pages(self) -> None:
         adapter, requests = _adapter(store_id="1")
 

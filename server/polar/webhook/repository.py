@@ -104,6 +104,20 @@ class WebhookEventRepository(
             )
         )
 
+    async def get_by_platform(
+        self, platform_id: UUID, event_id: UUID
+    ) -> WebhookEvent | None:
+        statement = (
+            self.get_base_statement()
+            .join(WebhookEvent.webhook_endpoint)
+            .where(
+                WebhookEvent.id == event_id,
+                WebhookEndpoint.platform_id == platform_id,
+                ~WebhookEndpoint.is_deleted,
+            )
+        )
+        return await self.get_one_or_none(statement)
+
     async def count_earlier_pending(
         self, event: WebhookEvent, *, max_age: timedelta
     ) -> int:
@@ -192,6 +206,18 @@ class WebhookDeliveryRepository(
             WebhookDelivery.platform_id.is_(None),
         )
 
+    def get_statement_by_platform(
+        self, platform_id: UUID, endpoint_ids: Sequence[UUID] | None
+    ) -> Select[WebhookDelivery]:
+        statement = self.get_base_statement().where(
+            WebhookDelivery.platform_id == platform_id
+        )
+        if endpoint_ids is not None:
+            statement = statement.where(
+                WebhookDelivery.webhook_endpoint_id.in_(endpoint_ids)
+            )
+        return statement
+
     def apply_filters(
         self,
         statement: Select[WebhookDelivery],
@@ -273,6 +299,20 @@ class WebhookEndpointRepository(
                 WebhookEndpoint.expires_at.is_(None),
                 WebhookEndpoint.expires_at > utc_now(),
             ),
+        )
+
+    def get_statement_by_platform(self, platform_id: UUID) -> Select[WebhookEndpoint]:
+        return self.get_base_statement().where(
+            WebhookEndpoint.platform_id == platform_id
+        )
+
+    async def get_by_platform(
+        self, platform_id: UUID, endpoint_id: UUID
+    ) -> WebhookEndpoint | None:
+        return await self.get_one_or_none(
+            self.get_statement_by_platform(platform_id).where(
+                WebhookEndpoint.id == endpoint_id
+            )
         )
 
     async def get_event_targets(

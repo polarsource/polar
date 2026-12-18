@@ -11,8 +11,9 @@ import structlog
 from pydantic import AnyUrl
 from sqlalchemy import CursorResult, select, update
 
-from polar.auth.models import AuthSubject
+from polar.auth.models import AuthSubject, is_platform
 from polar.auth.permission import OrganizationPermission
+from polar.auth.scope import Scope
 from polar.authz.service import (
     assert_organization_permission,
     get_accessible_org_ids,
@@ -25,7 +26,7 @@ from polar.email.schemas import EmailAdapter
 from polar.email.sender import enqueue_email_template
 from polar.exceptions import PolarError, PolarRequestValidationError, ResourceNotFound
 from polar.kit.crypto import generate_token
-from polar.kit.db.postgres import AsyncSession
+from polar.kit.db.postgres import AsyncReadSession, AsyncSession
 from polar.kit.pagination import PaginationParams
 from polar.kit.utils import generate_uuid, utc_now
 from polar.logging import Logger
@@ -57,7 +58,7 @@ from polar.organization.resolver import get_payload_organization
 from polar.user_organization.service import (
     user_organization as user_organization_service,
 )
-from polar.version import CURRENT_API_VERSION
+from polar.version import CURRENT_API_VERSION, V2027_01
 from polar.webhook.repository import (
     WebhookDeliveryRepository,
     WebhookEndpointRepository,
@@ -73,6 +74,9 @@ from .constants import (
 from .eventstream import publish_webhook_event
 from .schemas import (
     DeprecatedWebhookEndpointCreateWithSecret,
+    PlatformWebhookEndpointCreate,
+    PlatformWebhookEndpointUpdate,
+    WebhookDeliveryListParams,
     WebhookEndpointCreate,
     WebhookEndpointUpdate,
     validate_hostname,
@@ -166,7 +170,6 @@ class WebhookService:
         auth_subject: AuthSubject[Platform | User | Organization],
         create_schema: WebhookEndpointCreate,
     ) -> WebhookEndpoint:
-        repository = WebhookEndpointRepository.from_session(session)
         organization = await get_payload_organization(
             session, auth_subject, create_schema
         )
@@ -176,6 +179,46 @@ class WebhookService:
             organization.id,
             OrganizationPermission.organization_manage,
         )
+        return await self._create_endpoint(session, organization, create_schema)
+
+    async def list_platform_endpoints(
+        self,
+        session: AsyncReadSession,
+        auth_subject: AuthSubject[Platform],
+        pagination: PaginationParams,
+    ) -> tuple[Sequence[WebhookEndpoint], int]:
+        repository = WebhookEndpointRepository.from_session(session)
+        statement = repository.get_statement_by_platform(
+            auth_subject.subject.id
+        ).order_by(WebhookEndpoint.created_at.desc())
+        return await repository.paginate(
+            statement, limit=pagination.limit, page=pagination.page
+        )
+
+    async def get_platform_endpoint(
+        self, session: AsyncReadSession, auth_subject: AuthSubject[Platform], id: UUID
+    ) -> WebhookEndpoint:
+        repository = WebhookEndpointRepository.from_session(session)
+        endpoint = await repository.get_by_platform(auth_subject.subject.id, id)
+        if endpoint is None:
+            raise ResourceNotFound()
+        return endpoint
+
+    async def create_platform_endpoint(
+        self,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Platform],
+        create_schema: PlatformWebhookEndpointCreate,
+    ) -> WebhookEndpoint:
+        return await self._create_endpoint(session, auth_subject.subject, create_schema)
+
+    async def _create_endpoint(
+        self,
+        session: AsyncSession,
+        owner: Organization | Platform,
+        create_schema: WebhookEndpointCreate | PlatformWebhookEndpointCreate,
+    ) -> WebhookEndpoint:
+        repository = WebhookEndpointRepository.from_session(session)
         secret: str
         secret_generated_at: datetime.datetime | None
         if (
@@ -190,13 +233,19 @@ class WebhookService:
             secret_generated_at = utc_now()
 
         id = WebhookEndpoint.generate_id()
+        fields = create_schema.model_dump(
+            exclude={"secret", "organization_id"}, by_alias=True
+        )
+        if isinstance(owner, Platform):
+            fields["api_version"] = V2027_01
         endpoint = await repository.create(
             WebhookEndpoint(
-                **create_schema.model_dump(exclude={"secret"}, by_alias=True),
+                **fields,
                 id=id,
                 secret_encrypted=await WebhookEndpoint.encrypt_secret(id, secret),
                 secret_generated_at=secret_generated_at,
-                organization=organization,
+                organization=owner if isinstance(owner, Organization) else None,
+                platform=owner if isinstance(owner, Platform) else None,
             ),
             flush=True,
         )
@@ -209,7 +258,7 @@ class WebhookService:
         auth_subject: AuthSubject[Platform | User | Organization],
         *,
         endpoint: WebhookEndpoint,
-        update_schema: WebhookEndpointUpdate,
+        update_schema: WebhookEndpointUpdate | PlatformWebhookEndpointUpdate,
     ) -> WebhookEndpoint:
         await self._authorize_endpoint_write(session, auth_subject, endpoint)
         update_dict = update_schema.model_dump()
@@ -320,6 +369,39 @@ class WebhookService:
         return await repository.paginate(
             statement, limit=pagination.limit, page=pagination.page
         )
+
+    async def list_platform_deliveries(
+        self,
+        session: AsyncReadSession,
+        auth_subject: AuthSubject[Platform],
+        filters: WebhookDeliveryListParams,
+        pagination: PaginationParams,
+    ) -> tuple[Sequence[WebhookDelivery], int]:
+        repository = WebhookDeliveryRepository.from_session(session)
+        statement = repository.get_statement_by_platform(
+            auth_subject.subject.id, filters.endpoint_id
+        )
+        statement = repository.apply_filters(
+            statement,
+            start_timestamp=filters.start_timestamp,
+            end_timestamp=filters.end_timestamp,
+            succeeded=filters.succeeded,
+            query=filters.query,
+            http_code_class=filters.http_code_class,
+            event_type=filters.event_type,
+        )
+        return await repository.paginate(
+            statement, limit=pagination.limit, page=pagination.page
+        )
+
+    async def redeliver_platform_event(
+        self, session: AsyncSession, auth_subject: AuthSubject[Platform], id: UUID
+    ) -> None:
+        repository = WebhookEventRepository.from_session(session)
+        event = await repository.get_by_platform(auth_subject.subject.id, id)
+        if event is None:
+            raise ResourceNotFound()
+        enqueue_job("webhook_event.send", webhook_event_id=event.id, redeliver=True)
 
     async def redeliver_event(
         self,
@@ -1029,7 +1111,14 @@ class WebhookService:
         endpoint: WebhookEndpoint,
     ) -> None:
         if endpoint.organization_id is None:
-            raise ResourceNotFound()
+            if (
+                not is_platform(auth_subject)
+                or auth_subject.organization_ids is not None
+                or Scope.platform_webhooks_write not in auth_subject.scopes
+                or endpoint.platform_id != auth_subject.subject.id
+            ):
+                raise ResourceNotFound()
+            return
         await assert_organization_permission(
             session,
             auth_subject,

@@ -89,6 +89,30 @@ class TestPlatforms:
 
 @pytest.mark.anyio
 class TestPlatformPolicies:
+    async def test_webhook_scopes(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        platform: Platform,
+        session: AsyncSession,
+    ) -> None:
+        url = f"/platforms/{platform.id}/federation-policies/edit"
+        form = await backoffice_client.get(url)
+        assert 'value="platform:webhooks:read"' in form.text
+        assert 'value="platform:webhooks:write"' in form.text
+        response = await backoffice_client.post(
+            url, data={**POLICY, "scopes": "platform:webhooks:read"}
+        )
+        assert response.headers["HX-Redirect"].endswith("/federation-policies")
+        policy = (await session.scalars(select(FederationPolicy))).one()
+        assert policy.scope == "platform:webhooks:read"
+        response = await backoffice_client.post(
+            f"{url}?policy_id={policy.id}",
+            data={**POLICY, "scopes": "platform:webhooks:write"},
+        )
+        assert response.headers["HX-Redirect"].endswith("/federation-policies")
+        await session.refresh(policy, ["scope", "oauth2_client"])
+        assert policy.scope == policy.oauth2_client.scope == "platform:webhooks:write"
+
     async def test_polar_cli_preset(
         self,
         backoffice_client: httpx2.AsyncClient,

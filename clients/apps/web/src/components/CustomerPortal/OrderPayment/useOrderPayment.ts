@@ -10,15 +10,6 @@ export const MAX_POLL_ATTEMPTS = 60
 const PAYMENT_FAILED = 'Your payment failed. Try again or use another card.'
 const PAYMENT_NOT_COMPLETED = "Your payment wasn't completed. Try again."
 
-// Stripe appends these when it sends the customer back from their bank
-const REDIRECT_PARAMS = [
-  'payment_intent',
-  'payment_intent_client_secret',
-  'setup_intent',
-  'setup_intent_client_secret',
-  'redirect_status',
-]
-
 export type OrderPaymentSource =
   | { elements: StripeElements }
   | { paymentMethodId: string }
@@ -53,9 +44,10 @@ export const getRedirectClientSecret = (search: URLSearchParams) =>
   search.get('payment_intent_client_secret') ??
   search.get('setup_intent_client_secret')
 
+// The confirmation page is a sibling of the pay page
 const getReturnUrl = () => {
-  const url = new URL(window.location.href)
-  REDIRECT_PARAMS.forEach((param) => url.searchParams.delete(param))
+  const url = new URL('confirmation', window.location.href)
+  url.search = window.location.search
   return url.toString()
 }
 
@@ -150,7 +142,7 @@ export const useOrderPayment = ({
   const payOrder = useCustomerOrderPay(api)
   const [state, setState] = useState<OrderPaymentState>({ status: 'idle' })
   const onSucceededRef = useRef(onSucceeded)
-  const resumedRef = useRef(false)
+  const redirectConfirmedRef = useRef(false)
 
   useEffect(() => {
     onSucceededRef.current = onSucceeded
@@ -241,15 +233,18 @@ export const useOrderPayment = ({
     }
   }
 
-  const resume = async (stripe: Stripe) => {
-    const clientSecret = getRedirectClientSecret(
-      new URLSearchParams(window.location.search),
-    )
-    if (!clientSecret || resumedRef.current) {
+  const confirmRedirect = async (
+    stripe: Stripe | null,
+    clientSecret: string,
+  ) => {
+    if (redirectConfirmedRef.current) {
       return
     }
-    resumedRef.current = true
-    window.history.replaceState(null, '', getReturnUrl())
+    redirectConfirmedRef.current = true
+    if (!stripe) {
+      fail("We couldn't check your payment. Refresh the page.")
+      return
+    }
     setState({ status: 'paying' })
 
     try {
@@ -277,5 +272,5 @@ export const useOrderPayment = ({
       current.status === 'failed' ? { status: 'idle' } : current,
     )
 
-  return { state, pay, resume, clearError }
+  return { state, pay, confirmRedirect, clearError }
 }

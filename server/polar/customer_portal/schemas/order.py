@@ -107,8 +107,8 @@ ReturnURL = Annotated[
     Field(
         description=(
             "Where to send the customer back after authorizing the payment "
-            "with their bank. Defaults to the order's payment page in the "
-            "customer portal."
+            "with their bank. Defaults to the order's payment confirmation "
+            "page in the customer portal."
         )
     ),
 ]

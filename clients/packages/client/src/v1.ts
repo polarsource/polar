@@ -23017,7 +23017,7 @@ export interface components {
       confirmation_token_id: string
       /**
        * Return Url
-       * @description Where to send the customer back after authorizing the payment with their bank. Defaults to the order's payment page in the customer portal.
+       * @description Where to send the customer back after authorizing the payment with their bank. Defaults to the order's payment confirmation page in the customer portal.
        */
       return_url?: string | null
     }
@@ -23047,7 +23047,7 @@ export interface components {
       payment_method_id: string
       /**
        * Return Url
-       * @description Where to send the customer back after authorizing the payment with their bank. Defaults to the order's payment page in the customer portal.
+       * @description Where to send the customer back after authorizing the payment with their bank. Defaults to the order's payment confirmation page in the customer portal.
        */
       return_url?: string | null
     }

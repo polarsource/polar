@@ -62,7 +62,7 @@ describe('useOrderPayment', () => {
       id: 'order-1',
       body: {
         payment_method_id: 'pm_1',
-        return_url: `${window.location.origin}/`,
+        return_url: `${window.location.origin}/confirmation`,
       },
     })
     expect(result.current.state.status).toBe('confirming')
@@ -217,11 +217,11 @@ describe('useOrderPayment', () => {
     expect(getOrder).not.toHaveBeenCalled()
   })
 
-  it('returns to the pay page without leftover redirect params', async () => {
+  it('returns to the confirmation page with the portal params', async () => {
     window.history.replaceState(
       null,
       '',
-      '/acme/portal/orders/order-1/pay?customer_session_token=abc&redirect_status=failed&payment_intent=pi_1',
+      '/acme/portal/orders/order-1/pay?customer_session_token=abc',
     )
     mutateAsync.mockResolvedValue(payResponse())
     getOrder.mockResolvedValue(orderWithStatus('pending'))
@@ -230,28 +230,12 @@ describe('useOrderPayment', () => {
     await act(() => result.current.pay(null, { paymentMethodId: 'pm_1' }))
 
     expect(mutateAsync.mock.calls[0][0].body.return_url).toBe(
-      `${window.location.origin}/acme/portal/orders/order-1/pay?customer_session_token=abc`,
+      `${window.location.origin}/acme/portal/orders/order-1/confirmation?customer_session_token=abc`,
     )
   })
 
-  describe('resume', () => {
-    it('does nothing without a redirect', async () => {
-      const retrievePaymentIntent = vi.fn()
-      const stripe = { retrievePaymentIntent } as unknown as Stripe
-      const { result } = renderPayment()
-
-      await act(() => result.current.resume(stripe))
-
-      expect(retrievePaymentIntent).not.toHaveBeenCalled()
-      expect(result.current.state.status).toBe('idle')
-    })
-
+  describe('confirmRedirect', () => {
     it('confirms the order after the bank authorized the payment', async () => {
-      window.history.replaceState(
-        null,
-        '',
-        '/pay?customer_session_token=abc&payment_intent=pi_1&payment_intent_client_secret=pi_1_secret&redirect_status=succeeded',
-      )
       getOrder.mockResolvedValue(orderWithStatus('paid'))
       const retrievePaymentIntent = vi
         .fn()
@@ -259,10 +243,9 @@ describe('useOrderPayment', () => {
       const stripe = { retrievePaymentIntent } as unknown as Stripe
       const { result } = renderPayment()
 
-      await act(() => result.current.resume(stripe))
+      await act(() => result.current.confirmRedirect(stripe, 'pi_1_secret'))
 
       expect(retrievePaymentIntent).toHaveBeenCalledWith('pi_1_secret')
-      expect(window.location.search).toBe('?customer_session_token=abc')
       expect(result.current.state.status).toBe('confirming')
 
       await advancePolls(1)
@@ -271,11 +254,6 @@ describe('useOrderPayment', () => {
     })
 
     it('fails when the bank declined the setup', async () => {
-      window.history.replaceState(
-        null,
-        '',
-        '/pay?setup_intent=seti_1&setup_intent_client_secret=seti_1_secret&redirect_status=failed',
-      )
       const retrieveSetupIntent = vi.fn().mockResolvedValue({
         setupIntent: {
           status: 'requires_payment_method',
@@ -285,8 +263,8 @@ describe('useOrderPayment', () => {
       const stripe = { retrieveSetupIntent } as unknown as Stripe
       const { result } = renderPayment()
 
-      await act(() => result.current.resume(stripe))
-      await act(() => result.current.resume(stripe))
+      await act(() => result.current.confirmRedirect(stripe, 'seti_1_secret'))
+      await act(() => result.current.confirmRedirect(stripe, 'seti_1_secret'))
 
       expect(retrieveSetupIntent).toHaveBeenCalledOnce()
       expect(result.current.state).toEqual({

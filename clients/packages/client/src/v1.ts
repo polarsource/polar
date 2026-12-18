@@ -35161,11 +35161,6 @@ export interface components {
        */
       catalog_versioning_enabled: boolean
       /**
-       * Reducer Billing Enabled
-       * @default false
-       */
-      reducer_billing_enabled: boolean
-      /**
        * Reducer Unique Meters Enabled
        * @description If this organization can use unique aggregation meters with reducer billing.
        * @default false

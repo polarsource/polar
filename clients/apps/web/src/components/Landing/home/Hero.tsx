@@ -4,6 +4,7 @@ import { Button } from '@polar-sh/orbit'
 import Link from 'next/link'
 import { DisplayTitle } from '../DisplayTitle'
 import { Ground } from './ground'
+import { Showcase } from './Showcase'
 
 /** The headline, the way in and the vision behind it, above a picture of what Polar does. */
 export const Hero = () => (
@@ -23,16 +24,31 @@ export const Hero = () => (
         </Button>
       </Link>
     </div>
-    <div className="relative mt-8 aspect-[3/2] w-full overflow-hidden rounded-lg bg-[#b9b9b9] md:mt-16">
-      <StaticImage
-        src="/assets/landing/renders/invoice.webp"
-        alt="Two sheets of paper above a plinth: an invoice for usage, and the words Ingest, Measure, Invoice, Charge."
-        fill
-        priority
-        unoptimized
-        sizes="(min-width: 1280px) 1280px, 100vw"
-        className="object-cover"
-      />
+    <div className="mt-8 w-full md:mt-16">
+      <Showcase
+        tone="light"
+        fade
+        title="Usage billing"
+        statement={
+          <>
+            <span>Charge for what gets used.</span>{' '}
+            <span>
+              <span>Down to the last token.</span>
+            </span>
+          </>
+        }
+        link={{ href: '/features/usage-billing', label: 'How it works' }}
+      >
+        <StaticImage
+          src="/assets/landing/renders/invoice.webp"
+          alt="Two sheets of paper above a plinth: an invoice for usage, and the words Ingest, Measure, Invoice, Charge."
+          fill
+          priority
+          unoptimized
+          sizes="(min-width: 1280px) 1280px, 100vw"
+          className="object-cover object-top"
+        />
+      </Showcase>
     </div>
   </Ground>
 )

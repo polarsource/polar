@@ -1,0 +1,54 @@
+import type { PropsWithChildren, ReactNode } from 'react'
+import { DisplayTitle } from '../DisplayTitle'
+import { PillLink } from './ground'
+
+const TONE = {
+  dark: 'bg-[#111112] text-white',
+  light: 'bg-[#b9b9b9] text-[#111112]',
+}
+
+interface ShowcaseProps {
+  title: string
+  /** The large lines at the foot. Wrap a line in a span to dim it. */
+  statement: ReactNode
+  link: { href: string; label: string }
+  /** Dark for a backdrop that takes white type, light for one that takes ink. */
+  tone: keyof typeof TONE
+  /** A soft light gradient rising from the foot, for a backdrop with detail under the type. */
+  fade?: boolean
+}
+
+/** A wide card over a backdrop: what it is at the top, what it says at the foot, and the way to more. The backdrop is its children. */
+export const Showcase = ({
+  title,
+  statement,
+  link,
+  tone,
+  fade = false,
+  children,
+}: PropsWithChildren<ShowcaseProps>) => (
+  <div
+    className={`relative flex min-h-[36rem] w-full flex-col justify-between gap-64 overflow-hidden rounded-lg p-8 text-left md:min-h-[48rem] md:p-14 ${TONE[tone]}`}
+  >
+    {children}
+    {fade ? (
+      <span
+        aria-hidden
+        className="absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t from-[#e6e6e6]/90 to-transparent"
+      />
+    ) : null}
+    <div className="relative">
+      <DisplayTitle as="h2" size="clamp(1.5rem, 1.9vw, 1.75rem)">
+        {title}
+      </DisplayTitle>
+    </div>
+    <div className="relative flex flex-col items-start gap-8 md:flex-row md:items-end md:justify-between">
+      <div className="max-w-[17em] text-[clamp(1.75rem,3.4vw,3rem)] [&_span]:block [&_span]:leading-[1.15] [&_span_span]:opacity-60">
+        <DisplayTitle as="p" size="1em">
+          {statement}
+        </DisplayTitle>
+      </div>
+      <PillLink href={link.href} label={link.label} />
+    </div>
+  </div>
+)

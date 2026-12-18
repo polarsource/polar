@@ -1,12 +1,6 @@
 import { Text } from '@polar-sh/orbit'
 import { TitledGround } from './ground'
 import { Panels, type Panel } from './Panels'
-import {
-  GuardrailPreview,
-  MarginPreview,
-  MeterPreview,
-  SimulationPreview,
-} from './previews/primitives'
 
 const PRIMITIVES: Panel[] = [
   {
@@ -19,32 +13,12 @@ const PRIMITIVES: Panel[] = [
   {
     name: 'Meters',
     body: 'Every token and agent run, counted as it happens.',
-    light: 'meters',
-    Preview: MeterPreview,
     href: '/features/meters',
   },
   {
     name: 'Margins',
     body: 'What you keep, for every customer, plan and model.',
-    light: 'margins',
-    Preview: MarginPreview,
     href: '/features/cost-insights',
-  },
-  {
-    name: 'Simulations',
-    body: 'A new price, tried on real usage before it ships.',
-    light: 'simulations',
-    Preview: SimulationPreview,
-    href: '/field-guide',
-    early: true,
-  },
-  {
-    name: 'Guardrails',
-    body: 'A floor for every margin, held while agents run.',
-    light: 'guardrails',
-    Preview: GuardrailPreview,
-    href: '/field-guide#early-access',
-    early: true,
   },
   {
     name: 'Versioning',
@@ -53,6 +27,18 @@ const PRIMITIVES: Panel[] = [
     position: '50% 12%',
     busy: true,
     href: '/features/versioning',
+  },
+  {
+    name: 'Simulations',
+    body: 'A new price, tried on real usage before it ships.',
+    href: '/field-guide',
+    soon: true,
+  },
+  {
+    name: 'Guardrails',
+    body: 'A floor for every margin, held while agents run.',
+    href: '/field-guide#early-access',
+    soon: true,
   },
 ]
 

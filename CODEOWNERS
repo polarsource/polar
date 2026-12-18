@@ -52,6 +52,7 @@ clients/packages/orbit/** @emilwidlund @sebastianekstrom
 /docs/openapi/**
 /docs/integrate/cli/reference.mdx
 /docs/integrate/cli/reference/**
+/docs/docs.json
 
 # ADR
 adr/** @frankie567

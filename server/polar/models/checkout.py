@@ -6,6 +6,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Literal, TypedDict
 from uuid import UUID
 
+from polar_currency import get_minimum_currency_amount
 from sqlalchemy import (
     TIMESTAMP,
     BigInteger,
@@ -382,11 +383,18 @@ class Checkout(
 
     @property
     def discount_amount(self) -> int:
-        return (
-            self.discount.get_discount_amount(self.amount, self.currency)
-            if self.discount
-            else 0
-        )
+        if self.discount is None:
+            return 0
+        discount_amount = self.discount.get_discount_amount(self.amount, self.currency)
+        # The processor can't charge less than its minimum, so a discount that
+        # leaves less than that covers the whole amount.
+        if (
+            0
+            < self.amount - discount_amount
+            < get_minimum_currency_amount(self.currency)
+        ):
+            return self.amount
+        return discount_amount
 
     @property
     def total_amount(self) -> int:

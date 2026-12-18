@@ -71,15 +71,7 @@ class TestPastDueRecovery:
 class TestDiscountedCheckout:
     @pytest.mark.parametrize(
         "discount_amount",
-        [
-            900,
-            pytest.param(
-                975,
-                marks=known_bug(
-                    "A discount can leave a checkout total under the processor's minimum charge"
-                ),
-            ),
-        ],
+        [900, 975],
     )
     @BILLING_AUTH
     async def test_fixed_discount_close_to_the_price(

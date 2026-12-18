@@ -1473,6 +1473,35 @@ class TestCreate:
         )
 
     @pytest.mark.auth
+    async def test_discount_leaving_less_than_the_minimum_charge(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User | Organization],
+        user_organization: UserOrganization,
+        organization: Organization,
+        product_one_time: Product,
+    ) -> None:
+        price = product_one_time.prices[0]
+        assert isinstance(price, ProductPriceFixed)
+        discount = await create_discount(
+            save_fixture,
+            type=DiscountType.fixed,
+            amounts={"usd": price.price_amount - 25},
+            duration=DiscountDuration.once,
+            organization=organization,
+        )
+
+        checkout = await checkout_service.create(
+            session,
+            CheckoutPriceCreate(product_price_id=price.id, discount_id=discount.id),
+            auth_subject,
+        )
+
+        assert checkout.discount_amount == price.price_amount
+        assert checkout.net_amount == 0
+
+    @pytest.mark.auth
     async def test_product_not_existing(
         self, session: AsyncSession, auth_subject: AuthSubject[User]
     ) -> None:

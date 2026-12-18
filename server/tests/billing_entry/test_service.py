@@ -44,7 +44,7 @@ from polar.product.guard import (
     is_metered_price,
     is_seat_price,
 )
-from polar.product.tiers import Tiers, TierType
+from polar.product.tiers import Tier, Tiers, TierType
 from polar.redis import Redis
 from polar.reducer.repository import ReducerRepository
 from polar.reducer.service import reducer as reducer_service
@@ -1710,3 +1710,75 @@ class TestCreateOrderItemsFromReducers:
         else:
             with pytest.raises(ReducerUsageAlreadyBilled):
                 await create()
+
+
+@pytest.mark.anyio
+class TestGetReducerChargeAmount:
+    async def test_cap_applies_once_across_a_plan_change(
+        self, save_fixture: SaveFixture, session: AsyncSession, meter: Meter
+    ) -> None:
+        old_price, new_price = [
+            await create_product_price_metered_unit(
+                save_fixture,
+                product=await create_product(
+                    save_fixture,
+                    organization=meter.organization,
+                    recurring_interval=SubscriptionRecurringInterval.month,
+                    prices=[],
+                ),
+                meter=meter,
+                unit_amount=Decimal(100),
+                cap_amount=20_00,
+            )
+            for _ in range(2)
+        ]
+        charge = MeterCharge(
+            Decimal(60),
+            (
+                MeterChargeLine(old_price.id, Decimal(30), Decimal(1)),
+                MeterChargeLine(new_price.id, Decimal(30), Decimal(1)),
+            ),
+            Decimal(0),
+        )
+
+        assert (
+            await billing_entry_service.get_reducer_charge_amount(session, charge)
+            == 20_00
+        )
+
+    async def test_tiers_continue_across_a_plan_change(
+        self, save_fixture: SaveFixture, session: AsyncSession, meter: Meter
+    ) -> None:
+        old_price, new_price = [
+            await create_product_price_metered_tiers(
+                save_fixture,
+                product=await create_product(
+                    save_fixture,
+                    organization=meter.organization,
+                    recurring_interval=SubscriptionRecurringInterval.month,
+                    prices=[],
+                ),
+                meter=meter,
+                tiers=Tiers(
+                    type=TierType.graduated,
+                    tiers=[
+                        Tier(bound=100, unit_amount=Decimal(0)),
+                        Tier(unit_amount=Decimal(10)),
+                    ],
+                ),
+            )
+            for _ in range(2)
+        ]
+        charge = MeterCharge(
+            Decimal(160),
+            (
+                MeterChargeLine(old_price.id, Decimal(80), Decimal(1)),
+                MeterChargeLine(new_price.id, Decimal(80), Decimal(1)),
+            ),
+            Decimal(0),
+        )
+
+        assert (
+            await billing_entry_service.get_reducer_charge_amount(session, charge)
+            == 6_00
+        )

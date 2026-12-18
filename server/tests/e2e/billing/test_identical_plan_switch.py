@@ -25,7 +25,7 @@ from tests.fixtures.random_objects import (
     create_product_price_metered_tiers,
 )
 
-from .conftest import BILLING_AUTH, known_bug
+from .conftest import BILLING_AUTH
 from .world import Json, World
 
 PlanFactory = Callable[[World, str], Awaitable[Product]]
@@ -164,12 +164,6 @@ VARIANTS = {
 }
 
 
-KNOWN_BUGS = {
-    "cap": "Each plan's metered price applies its own cap, so a mid-period change doubles the cap",
-    "free-tier": "Each plan's metered price restarts its tiers, so a mid-period change grants the free tier twice",
-}
-
-
 def checkpoints(variant: Variant) -> list[datetime]:
     """Every day a period of either customer can end on, at second one."""
     days = {variant.start.day, 28, 29, 30, 31, 1}
@@ -204,17 +198,7 @@ async def outcome(world: World, bought: Json, *, at: datetime) -> Json:
 
 @pytest.mark.anyio
 class TestSwitchingToAnIdenticalPlan:
-    @pytest.mark.parametrize(
-        "variant",
-        [
-            pytest.param(
-                variant,
-                id=name,
-                marks=[known_bug(KNOWN_BUGS[name])] if name in KNOWN_BUGS else [],
-            )
-            for name, variant in VARIANTS.items()
-        ],
-    )
+    @pytest.mark.parametrize("variant", VARIANTS.values(), ids=VARIANTS.keys())
     @pytest.mark.parametrize("currency", ["usd", "eur"])
     @BILLING_AUTH
     async def test_changes_nothing(

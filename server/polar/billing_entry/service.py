@@ -364,12 +364,14 @@ class BillingEntryService:
         self, session: AsyncReadSession, charge: MeterCharge
     ) -> list[tuple[MeteredPrice, int, str]]:
         """The amount and label of each line the meter's usage is charged on.
-        Credits come off a sum or count at the oldest price first. A max, min or
-        average is charged above the credits at every price, for its share of the
-        period."""
+        A sum or count is one usage for the whole period: each line charges what
+        its units add to the units before it, at its price, so credits, tiers
+        and caps apply once. A max, min or average is charged above the credits
+        at every price, for its share of the period."""
         repository = ProductPriceRepository.from_session(session)
         priced: list[tuple[MeteredPrice, int, str]] = []
         credited_units = charge.credited_units
+        units_before = Decimal(0)
         for line in charge.lines:
             if line.units <= 0:
                 continue
@@ -380,12 +382,20 @@ class BillingEntryService:
             amount, amount_label = price.get_amount_and_label(
                 float(line.units), credited_units
             )
+            if price.meter.aggregation.is_summable():
+                amount_through_line, _ = price.get_amount_and_label(
+                    float(units_before + line.units), charge.credited_units
+                )
+                amount_before_line, _ = price.get_amount_and_label(
+                    float(units_before), charge.credited_units
+                )
+                amount = amount_through_line - amount_before_line
+                units_before += line.units
+                credited_units = max(Decimal(0), credited_units - line.units)
             if line.period_share < 1:
                 amount = polar_round(amount * line.period_share)
                 amount_label += f" — {line.period_share:.0%} of the period"
             priced.append((price, amount, amount_label))
-            if price.meter.aggregation.is_summable():
-                credited_units = max(Decimal(0), credited_units - line.units)
         return priced
 
     def create_order_items_from_pending(

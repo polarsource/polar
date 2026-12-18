@@ -17,6 +17,39 @@ _SECRET_PREFIX = re.compile(
     r"^(polar_|sk_|pk_|rk_|whsec_|ghp_|gho_|ghu_|ghs_|ghr_|github_pat_|glpat-|"
     r"xox[baprs]-|AKIA|ASIA|AIza|ya29\.|eyJ[A-Za-z0-9_-]+\.)"
 )
+_ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+_HOME_DIRECTORY = re.compile(r"/(Users|home)/[^/\s:]+")
+_URL_CREDENTIALS = re.compile(r"://[^/\s@]+@")
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}")
+_SECRET_ASSIGNMENT = re.compile(
+    r"(?i)([\w-]*(?:secret|token|password|passwd|api[_-]?key)[\w-]*[\"']?\s*[=:]\s*)[^\s,;]+"
+)
+_SECRET_IN_TEXT = re.compile(
+    _SECRET_PREFIX.pattern.replace("^", r"\b", 1) + r"[A-Za-z0-9_.\-]{16,}"
+    r"|\b(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{32,}\b"
+)
+_TRACEBACK_FRAME_BOX = ("│", "╭", "╰")
+_FAILURE_DETAIL_LINES = 25
+_FAILURE_DETAIL_CHARACTERS = 2000
+
+
+def scrub(text: str) -> str:
+    text = _ANSI.sub("", text)
+    text = _HOME_DIRECTORY.sub("~", text)
+    text = _URL_CREDENTIALS.sub(f"://{_REDACTED}@", text)
+    text = _EMAIL.sub(_REDACTED, text)
+    text = _SECRET_ASSIGNMENT.sub(rf"\g<1>{_REDACTED}", text)
+    text = _SECRET_IN_TEXT.sub(_REDACTED, text)
+    lines = [line.rstrip() for line in text.splitlines() if line.strip()]
+    lines = [
+        line for line in lines if not line.lstrip().startswith(_TRACEBACK_FRAME_BOX)
+    ] or lines
+    return "\n".join(lines[-_FAILURE_DETAIL_LINES:])[-_FAILURE_DETAIL_CHARACTERS:]
+
+
+def _scrubbed(details: dict[str, str] | None) -> dict[str, str]:
+    scrubbed = {name: scrub(value) for name, value in (details or {}).items()}
+    return {name: value for name, value in scrubbed.items() if value}
 
 
 def _looks_like_secret(token: str) -> bool:
@@ -76,11 +109,20 @@ def track(argv: list[str]) -> None:
     _send(EVENT, argv, {})
 
 
-def track_completed(argv: list[str], duration_ms: int, exit_code: int) -> None:
+def track_completed(
+    argv: list[str],
+    duration_ms: int,
+    exit_code: int,
+    failure_details: dict[str, str] | None = None,
+) -> None:
     _send(
         COMPLETED_EVENT,
         argv,
-        {"duration_ms": duration_ms, "exit_code": exit_code},
+        {
+            "duration_ms": duration_ms,
+            "exit_code": exit_code,
+            **_scrubbed(failure_details),
+        },
     )
 
 
@@ -91,12 +133,14 @@ def track_up_step(
     success: bool,
     clean: bool,
     failure_reason: str | None = None,
+    failure_details: dict[str, str] | None = None,
 ) -> None:
     properties: dict[str, int | str | bool] = {
         "step": step,
         "duration_ms": duration_ms,
         "success": success,
         "clean": clean,
+        **_scrubbed(failure_details),
     }
     if failure_reason:
         properties["failure_reason"] = failure_reason

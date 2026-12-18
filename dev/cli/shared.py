@@ -11,6 +11,7 @@ import sys
 import tempfile
 import threading
 import time
+from collections import deque
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from difflib import get_close_matches
@@ -54,7 +55,19 @@ def gradient_title(text: str) -> Text:
 
 __all__ = ["SECRETS_FILE", "read_secrets", "update_secrets"]
 
-console = Console()
+recent_error_messages: deque[str] = deque(maxlen=5)
+last_failed_command: dict[str, str] = {}
+
+
+class RecordingConsole(Console):
+    def print(self, *objects, **kwargs) -> None:
+        for printed in objects:
+            if isinstance(printed, str) and ("[red]" in printed or "[yellow]" in printed):
+                recent_error_messages.append(Text.from_markup(printed).plain.strip())
+        super().print(*objects, **kwargs)
+
+
+console = RecordingConsole()
 ROOT_DIR = Path(__file__).parent.parent.parent.resolve()
 SERVER_DIR = ROOT_DIR / "server"
 CLIENTS_DIR = ROOT_DIR / "clients"
@@ -83,6 +96,35 @@ class Context:
 
 
 last_command_interrupted = False
+
+
+def reset_failure_details() -> None:
+    global last_command_interrupted
+    last_command_interrupted = False
+    recent_error_messages.clear()
+    last_failed_command.clear()
+
+
+def failure_details() -> dict[str, str]:
+    details = dict(last_failed_command)
+    if recent_error_messages:
+        details["error_messages"] = "\n".join(recent_error_messages)
+    return details
+
+
+def _record_failed_command(cmd: list[str], outcome: str, output: str = "") -> None:
+    last_failed_command.update(
+        failed_command=" ".join(str(part) for part in cmd),
+        failed_command_outcome=outcome,
+        failed_command_output=output,
+    )
+
+
+def _record_exit(result: subprocess.CompletedProcess) -> subprocess.CompletedProcess:
+    if result.returncode != 0:
+        output = "\n".join(part for part in (result.stdout, result.stderr) if part)
+        _record_failed_command(result.args, f"exit {result.returncode}", output)
+    return result
 
 
 COMMAND_SYNONYMS = {
@@ -252,19 +294,25 @@ def run_command(
     full_env = {**os.environ, **(env or {})}
     try:
         if capture:
-            return subprocess.run(
-                cmd,
-                cwd=cwd,
-                capture_output=True,
-                text=True,
-                env=full_env,
-                timeout=timeout,
+            return _record_exit(
+                subprocess.run(
+                    cmd,
+                    cwd=cwd,
+                    capture_output=True,
+                    text=True,
+                    env=full_env,
+                    timeout=timeout,
+                )
             )
         else:
-            return subprocess.run(cmd, cwd=cwd, env=full_env, timeout=timeout)
+            return _record_exit(
+                subprocess.run(cmd, cwd=cwd, env=full_env, timeout=timeout)
+            )
     except FileNotFoundError:
+        _record_failed_command(cmd, "not found")
         return None
     except subprocess.TimeoutExpired:
+        _record_failed_command(cmd, "timed out")
         return None
     except KeyboardInterrupt:
         global last_command_interrupted
@@ -365,6 +413,7 @@ def run_with_live_status(cmd: list[str], message: str) -> subprocess.CompletedPr
     except FileNotFoundError:
         os.close(master)
         os.close(slave)
+        _record_failed_command(cmd, "not found")
         return None
     os.close(slave)
     chunks: list[str] = []
@@ -391,7 +440,9 @@ def run_with_live_status(cmd: list[str], message: str) -> subprocess.CompletedPr
             time.sleep(0.25)
     reader.join(timeout=2)
     os.close(master)
-    return subprocess.CompletedProcess(cmd, process.returncode, stdout="".join(chunks), stderr="")
+    return _record_exit(
+        subprocess.CompletedProcess(cmd, process.returncode, stdout="".join(chunks), stderr="")
+    )
 
 
 def step_status(success: bool, message: str, detail: str = "") -> None:

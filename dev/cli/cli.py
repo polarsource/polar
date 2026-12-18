@@ -167,6 +167,7 @@ def _track_up_step(
             success=success,
             clean=clean,
             failure_reason=failure_reason,
+            failure_details=None if success else shared.failure_details(),
         )
     except Exception:
         pass
@@ -208,7 +209,7 @@ def up(
     for i, (name, module) in enumerate(steps, 1):
         console.print(f"[bold blue][{i}/{total}][/bold blue] [bold]{name}[/bold]")
         step_started_at = time.monotonic()
-        shared.last_command_interrupted = False
+        shared.reset_failure_details()
         success = module.run(ctx)
         failure_reason = None
         if not success:
@@ -416,20 +417,25 @@ if __name__ == "__main__":
         pass
 
     exit_code = 0
+    failure_details: dict[str, str] = {}
     try:
         app()
     except SystemExit as exc:
         exit_code = _exit_code(exc.code)
         raise
-    except BaseException:
+    except BaseException as exc:
         exit_code = 1
+        failure_details["exception"] = f"{type(exc).__name__}: {exc}"
         raise
     finally:
         try:
+            if exit_code != 0:
+                failure_details |= shared.failure_details()
             analytics.track_completed(
                 sys.argv,
                 duration_ms=round((time.monotonic() - started_at) * 1000),
                 exit_code=exit_code,
+                failure_details=failure_details,
             )
         except Exception:
             pass

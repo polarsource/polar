@@ -1,5 +1,5 @@
 import { Ground } from './home/ground'
-import { PlanPicker } from './home/PlanPicker'
+import { Plans } from './home/Plans'
 
 export type Tier = {
   name: string
@@ -52,9 +52,9 @@ export const TIERS: Tier[] = [
   },
 ]
 
-/** The plans, and which of them costs least for what you sell. */
+/** The plans and what each costs. */
 export const Pricing = () => (
   <Ground id="pricing" ruled={false}>
-    <PlanPicker tiers={TIERS} />
+    <Plans tiers={TIERS} />
   </Ground>
 )

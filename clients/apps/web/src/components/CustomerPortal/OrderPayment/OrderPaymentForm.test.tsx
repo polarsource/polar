@@ -117,6 +117,30 @@ describe('OrderPaymentForm', () => {
     expect(payButton()).toBeEnabled()
   })
 
+  it('drops a selected method that the updated order no longer accepts', () => {
+    const amazonPay = {
+      id: 'pm_2',
+      type: 'amazon_pay',
+      method_metadata: {},
+    } as unknown as schemas['CustomerPaymentMethod']
+    const order = buildOrder(completeAddress)
+    const { rerender } = renderForm(order, [savedCard, amazonPay])
+
+    fireEvent.click(screen.getByText('Amazon Pay'))
+    rerender(
+      <OrderPaymentForm
+        api={{} as Client}
+        order={order}
+        customer={customer}
+        savedPaymentMethods={[savedCard]}
+        onOrderUpdated={vi.fn()}
+        onSucceeded={vi.fn()}
+      />,
+    )
+
+    expect(payButton()).toBeDisabled()
+  })
+
   it('enables the pay button with a new card and complete billing details', () => {
     renderForm(buildOrder(completeAddress), [])
 

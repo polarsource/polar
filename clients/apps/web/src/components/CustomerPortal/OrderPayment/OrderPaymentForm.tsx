@@ -41,18 +41,16 @@ export const OrderPaymentForm = ({
     orderId: order.id,
     onSucceeded,
   })
-  const [savedPaymentMethodId, setSavedPaymentMethodId] = useState<
+  const [selectedPaymentMethodId, setSelectedPaymentMethodId] = useState<
     string | null
-  >(
-    () =>
-      savedPaymentMethods.find(
-        (paymentMethod) =>
-          paymentMethod.id === customer.default_payment_method_id,
-      )?.id ?? null,
-  )
-  const [useNewPaymentMethod, setUseNewPaymentMethod] = useState(
-    savedPaymentMethods.length === 0,
-  )
+  >(customer.default_payment_method_id ?? null)
+  const [prefersNewPaymentMethod, setPrefersNewPaymentMethod] = useState(false)
+  // A billing change can narrow the order's payment method types
+  const savedPaymentMethodId =
+    savedPaymentMethods.find(({ id }) => id === selectedPaymentMethodId)?.id ??
+    null
+  const useNewPaymentMethod =
+    prefersNewPaymentMethod || savedPaymentMethods.length === 0
   const [editingBilling, setEditingBilling] = useState(
     () => !hasCompleteBillingAddress(order.billing_address),
   )
@@ -113,11 +111,11 @@ export const OrderPaymentForm = ({
             useNewPaymentMethod={useNewPaymentMethod}
             onUseNewPaymentMethodChange={(value) => {
               clearError()
-              setUseNewPaymentMethod(value)
+              setPrefersNewPaymentMethod(value)
             }}
             onSelectSavedPaymentMethod={(paymentMethodId) => {
               clearError()
-              setSavedPaymentMethodId(paymentMethodId)
+              setSelectedPaymentMethodId(paymentMethodId)
             }}
             onNewPaymentMethodChange={clearError}
             disabled={isBusy}

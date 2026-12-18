@@ -5,10 +5,9 @@ import { Button, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Check } from '@polar-sh/orbit/icons'
 import { type KeyboardEvent, useState } from 'react'
-import CreditCardBrandIcon from '../CreditCardBrandIcon'
 import {
+  PaymentMethodDisplay,
   getPaymentMethodCardInfo,
-  getPaymentMethodTypeLabel,
 } from '../PaymentMethodDisplay'
 import { PortalText } from './PortalPrimitives'
 
@@ -49,15 +48,6 @@ const SavedPaymentMethodOption = ({
   disabled: boolean
   onSelect: () => void
 }) => {
-  const card = getPaymentMethodCardInfo(paymentMethod)
-  const label = card?.brand
-    ? card.brand.charAt(0).toUpperCase() + card.brand.slice(1)
-    : getPaymentMethodTypeLabel(paymentMethod.type)
-  const expiry =
-    card?.exp_month !== undefined && card?.exp_year !== undefined
-      ? `${card.exp_month.toString().padStart(2, '0')}/${card.exp_year}`
-      : null
-
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
@@ -92,23 +82,11 @@ const SavedPaymentMethodOption = ({
       // oxlint-disable-next-line polar/no-classname-box
       className="ring-offset-background focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
     >
-      <Box alignItems="center" columnGap="m" minWidth={0}>
-        <CreditCardBrandIcon
-          width="2.5em"
-          brand={card?.brand ?? 'unknown'}
-          className="shrink-0 rounded-sm"
-        />
-        <Text wrap="nowrap">
-          {`${label}${card?.last4 ? ` •••• ${card.last4}` : ''}`}
-        </Text>
-      </Box>
-      {selected ? (
-        <SelectedBadge />
-      ) : expiry ? (
-        <Text color="muted" wrap="nowrap">
-          {`Expires ${expiry}`}
-        </Text>
-      ) : null}
+      <PaymentMethodDisplay
+        type={paymentMethod.type}
+        card={getPaymentMethodCardInfo(paymentMethod)}
+      />
+      {selected && <SelectedBadge />}
     </Box>
   )
 }

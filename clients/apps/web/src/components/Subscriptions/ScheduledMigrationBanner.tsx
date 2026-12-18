@@ -113,7 +113,7 @@ export const ScheduledMigrationBanner = ({
             await clearPendingUpdate.mutateAsync()
           } catch (error) {
             toast({
-              title: 'Error',
+              title: "Couldn't cancel the migration",
               description: (error as Error).message,
             })
           }

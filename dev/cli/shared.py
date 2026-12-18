@@ -59,11 +59,18 @@ recent_error_messages: deque[str] = deque(maxlen=5)
 last_failed_command: dict[str, str] = {}
 
 
+ERROR_STYLE_TAG = re.compile(r"\[[^\]/]*\b(?:red|yellow)\b[^\]]*\]")
+
+
+def _record_error_message(markup: str) -> None:
+    recent_error_messages.append(Text.from_markup(markup).plain.strip())
+
+
 class RecordingConsole(Console):
     def print(self, *objects, **kwargs) -> None:
         for printed in objects:
-            if isinstance(printed, str) and ("[red]" in printed or "[yellow]" in printed):
-                recent_error_messages.append(Text.from_markup(printed).plain.strip())
+            if isinstance(printed, str) and ERROR_STYLE_TAG.search(printed):
+                _record_error_message(printed)
         super().print(*objects, **kwargs)
 
 
@@ -164,6 +171,7 @@ def _suggestion_table(rows: list[tuple[str, str]]) -> Table:
 
 
 def _print_mistake(title: str, body, hint: str | None) -> None:
+    _record_error_message(title)
     Console(stderr=True, highlight=False).print(
         "",
         Panel(

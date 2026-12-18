@@ -22,7 +22,7 @@ _HOME_DIRECTORY = re.compile(r"/(Users|home)/[^/\s:]+")
 _URL_CREDENTIALS = re.compile(r"://[^/\s@]+@")
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}")
 _SECRET_ASSIGNMENT = re.compile(
-    r"(?i)([\w-]*(?:secret|token|password|passwd|api[_-]?key)[\w-]*[\"']?\s*[=:]\s*)[^\s,;]+"
+    r"(?i)([\w-]*(?:secret|token|password|passwd|api[_-]?key)[\w-]*[\"']?\s*[=:]\s*)(?:\"[^\"]*\"|'[^']*'|[^\s,;]+)"
 )
 _SECRET_IN_TEXT = re.compile(
     _SECRET_PREFIX.pattern.replace("^", r"\b", 1) + r"[A-Za-z0-9_.\-]{16,}"

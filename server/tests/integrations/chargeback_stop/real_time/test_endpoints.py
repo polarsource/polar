@@ -168,6 +168,28 @@ class TestAlertDecision:
 
         assert response.json()["action"] == "ACCEPT_DISPUTE"
 
+    async def test_organization_refund_limit(
+        self,
+        post_real_time: PostRealTime,
+        alert_request: AlertRequest,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        organization.alert_refund_up_to_amount = 20_000
+        await save_fixture(organization)
+        await create_payment(
+            save_fixture, organization, processor_id="ch_usd", amount=15_000
+        )
+
+        response = await post_real_time(
+            alert_request(
+                transaction_amount_in_cents=15_000,
+                integration_transaction_id="ch_usd",
+            )
+        )
+
+        assert response.json()["action"] == "REFUND"
+
     async def test_slow_decision_falls_back(
         self,
         post_real_time: PostRealTime,

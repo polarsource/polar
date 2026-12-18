@@ -7,6 +7,7 @@ from babel.dates import format_timedelta
 from fastapi import Request
 from tagflow import tag, text
 
+from polar.config import settings
 from polar.models import Organization
 from polar.models.organization import CAPABILITY_METADATA, STATUS_CAPABILITIES
 
@@ -133,9 +134,22 @@ class SettingsSection:
                 with tag.div(classes="flex items-center justify-between mb-4"):
                     with tag.h2(classes="text-lg font-bold"):
                         text("Dispute Settings")
+                    with button(
+                        variant="secondary",
+                        size="sm",
+                        ghost=True,
+                        hx_get=str(
+                            request.url_for(
+                                "organizations:edit_dispute_settings",
+                                organization_id=self.org.id,
+                            )
+                        ),
+                        hx_target="#modal",
+                    ):
+                        text("Edit")
 
                 threshold = self.org.dispute_auto_accept_below_amount
-                with tag.div():
+                with tag.div(classes="mb-2"):
                     with tag.div(classes="text-sm text-base-content/60 mb-1"):
                         text("Auto-accept below")
                     with tag.div(classes="text-sm"):
@@ -145,6 +159,18 @@ class SettingsSection:
                             text(f"{formatters.currency(threshold, 'usd')} (flag off)")
                         else:
                             text(formatters.currency(threshold, "usd"))
+
+                refund_limit = self.org.alert_refund_up_to_amount
+                with tag.div():
+                    with tag.div(classes="text-sm text-base-content/60 mb-1"):
+                        text("ChargebackStop alert refund limit")
+                    with tag.div(classes="text-sm"):
+                        if refund_limit is None:
+                            text(
+                                f"{formatters.currency(settings.CHARGEBACK_STOP_ALERT_REFUND_UP_TO, 'usd')} (global)"
+                            )
+                        else:
+                            text(formatters.currency(refund_limit, "usd"))
 
             with card(bordered=True):
                 with tag.div(classes="flex items-center justify-between mb-4"):

@@ -83,6 +83,19 @@ class UpdateCatalogLimitsForm(forms.BaseForm):
     ]
 
 
+class UpdateDisputeSettingsForm(forms.BaseForm):
+    alert_refund_up_to_amount: Annotated[
+        int | None,
+        forms.InputField(type="number", min=0, placeholder="10000"),
+        Field(
+            ge=0,
+            title="Alert refund limit in CENTS (USD)",
+            description="ChargebackStop alerts up to this amount are refunded. "
+            "Leave empty to use the global limit.",
+        ),
+    ] = None
+
+
 class UpdateOrganizationDetailsDataForm(forms.BaseForm):
     about: Annotated[
         EmptyStrToNone,

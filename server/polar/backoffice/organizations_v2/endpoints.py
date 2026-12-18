@@ -150,6 +150,7 @@ from .forms import (
     AddPaymentMethodDomainForm,
     UpdateAccountSettingsForm,
     UpdateCatalogLimitsForm,
+    UpdateDisputeSettingsForm,
     UpdateOrganizationBasicForm,
     UpdateOrganizationDetailsForm,
     UpdateRateLimitGroupForm,
@@ -4014,6 +4015,68 @@ async def edit_catalog_limits(
             hx_post=str(
                 request.url_for(
                     "organizations:edit_catalog_limits",
+                    organization_id=organization_id,
+                )
+            ),
+            hx_target="#modal",
+            classes="flex flex-col",
+        ):
+            with tag.div(classes="modal-action pt-6 border-t border-base-200"):
+                with tag.form(method="dialog"):
+                    with button(ghost=True):
+                        text("Cancel")
+                with button(type="submit", variant="primary"):
+                    text("Save Changes")
+
+    return None
+
+
+@router.api_route(
+    "/{organization_id}/edit-dispute-settings",
+    name="organizations:edit_dispute_settings",
+    methods=["GET", "POST"],
+    response_model=None,
+)
+async def edit_dispute_settings(
+    request: Request,
+    organization_id: UUID4,
+    session: AsyncSession = Depends(get_db_session),
+) -> HXRedirectResponse | None:
+    repository = OrganizationRepository(session)
+
+    organization = await repository.get_by_id(organization_id, include_blocked=True)
+    if not organization:
+        raise HTTPException(status_code=404, detail="Organization not found")
+
+    validation_error: ValidationError | None = None
+
+    if request.method == "POST":
+        data = await request.form()
+        try:
+            form = UpdateDisputeSettingsForm.model_validate_form(data)
+            await repository.update(organization, update_dict=form.model_dump())
+            return HXRedirectResponse(
+                request,
+                str(
+                    request.url_for(
+                        "organizations:detail", organization_id=organization_id
+                    )
+                )
+                + "?section=settings",
+                303,
+            )
+        except ValidationError as e:
+            validation_error = e
+
+    with modal("Edit Dispute Settings", open=True):
+        with UpdateDisputeSettingsForm.render(
+            data={
+                "alert_refund_up_to_amount": organization.alert_refund_up_to_amount,
+            },
+            validation_error=validation_error,
+            hx_post=str(
+                request.url_for(
+                    "organizations:edit_dispute_settings",
                     organization_id=organization_id,
                 )
             ),

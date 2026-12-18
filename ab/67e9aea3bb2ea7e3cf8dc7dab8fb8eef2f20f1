@@ -1,0 +1,24 @@
+server/polar/logfire.py
+  s_7eb52fe65acda0::t_0bb375acbdb24b 135-136
+server/polar/auth/middlewares.py
+  s_7eb52fe65acda0::t_0bb375acbdb24b 342-345
+server/tests/auth/test_middlewares.py
+  s_7eb52fe65acda0::t_a5a4471b52aba1 7,9-10,34,706-727,729-736
+  s_7eb52fe65acda0::t_9ff3265deee361 728,737-738
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ab67e9aea3bb2ea7e3cf8dc7dab8fb8eef2f20f1",
+  "prompts": {},
+  "sessions": {
+    "s_7eb52fe65acda0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27e1c-217c-7181-9887-17113a691dd7",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

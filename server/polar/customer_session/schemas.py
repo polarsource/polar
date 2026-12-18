@@ -14,7 +14,6 @@ class CustomerSessionCreateBase(Schema):
     member_id: Annotated[
         UUID4 | None,
         DescriptionSuffix(
-            "In this version, team customers also fall back to their owner. "
             "Don't pass `member_id` with `external_member_id`.",
             starting_from=V2027_01,
         ),

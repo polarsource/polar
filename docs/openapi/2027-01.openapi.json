@@ -52974,7 +52974,7 @@
               }
             ],
             "title": "Member Id",
-            "description": "ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers. In this version, team customers also fall back to their owner. Don't pass `member_id` with `external_member_id`."
+            "description": "ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers. Don't pass `member_id` with `external_member_id`."
           },
           "external_member_id": {
             "anyOf": [
@@ -53032,7 +53032,7 @@
               }
             ],
             "title": "Member Id",
-            "description": "ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers. In this version, team customers also fall back to their owner. Don't pass `member_id` with `external_member_id`."
+            "description": "ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers. Don't pass `member_id` with `external_member_id`."
           },
           "external_member_id": {
             "anyOf": [

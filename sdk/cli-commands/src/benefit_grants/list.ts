@@ -31,6 +31,9 @@ export const command = Command.make(
           Flag.optional,
           Flag.withDescription('Filter by customer external ID.'),
         ),
+      benefit_id: Flag.String('benefit-id')
+        .pipe(Flag.atLeast(1))
+        .pipe(Flag.optional, Flag.withDescription('Filter by benefit ID.')),
       external_benefit_id: Flag.String('external-benefit-id')
         .pipe(Flag.atLeast(1))
         .pipe(
@@ -84,6 +87,7 @@ export const command = Command.make(
         organization_id: config.input.organization_id,
         customer_id: config.input.customer_id,
         external_customer_id: config.input.external_customer_id,
+        benefit_id: config.input.benefit_id,
         external_benefit_id: config.input.external_benefit_id,
         member_id: config.input.member_id,
         external_member_id: config.input.external_member_id,

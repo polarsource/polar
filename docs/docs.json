@@ -120,6 +120,7 @@
                       "integrate/cli/reference/customer_seats",
                       "integrate/cli/reference/customers",
                       "integrate/cli/reference/discounts",
+                      "integrate/cli/reference/disputes",
                       "integrate/cli/reference/event_types",
                       "integrate/cli/reference/events",
                       "integrate/cli/reference/files",

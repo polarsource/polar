@@ -14,8 +14,8 @@ class CustomerSessionCreateBase(Schema):
     member_id: Annotated[
         UUID4 | None,
         DescriptionSuffix(
-            "Team customers fall back to their owner member too. "
-            "Can't be combined with `external_member_id`.",
+            "In this version, team customers also fall back to their owner. "
+            "Don't pass `member_id` with `external_member_id`.",
             starting_from=V2027_01,
         ),
         Field(
@@ -29,9 +29,9 @@ class CustomerSessionCreateBase(Schema):
     external_member_id: Annotated[
         str | None,
         DescriptionSuffix(
-            "Can't be combined with it. "
-            "Works with either `customer_id` or `external_customer_id`: "
-            "the member must belong to that customer.",
+            "Don't pass `external_member_id` with `member_id`. "
+            "You can use this field with either `customer_id` or "
+            "`external_customer_id`. The member must belong to that customer.",
             starting_from=V2027_01,
         ),
         Field(

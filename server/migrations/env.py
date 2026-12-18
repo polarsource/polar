@@ -12,7 +12,7 @@ from polar.models import Model
 UNMAPPED_COLUMNS: set[tuple[str, str]] = {("discounts", "external_id")}
 # Tables whose model is gone but which are dropped in a later migration, once
 # no running code uses them.
-UNMAPPED_TABLES: set[str] = {"meter_events", "subscription_bulk_updates"}
+UNMAPPED_TABLES: set[str] = {"subscription_bulk_updates"}
 
 
 def include_object(object, name, type_, reflected, compare_to):

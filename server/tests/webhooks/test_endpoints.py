@@ -5,7 +5,7 @@ from httpx2 import AsyncClient
 
 from polar.auth.scope import Scope
 from polar.kit.utils import utc_now
-from polar.models import User
+from polar.models import Platform, User
 from polar.models.organization import Organization
 from polar.models.user_organization import UserOrganization
 from polar.models.webhook_delivery import WebhookDelivery
@@ -441,6 +441,31 @@ class TestDeleteWebhookEndpoint:
 
 @pytest.mark.anyio
 class TestListWebhookDeliveries:
+    @pytest.mark.auth(
+        AuthSubjectFixture(subject="organization", scopes={Scope.webhooks_read})
+    )
+    @pytest.mark.parametrize("filter_by_endpoint", [False, True])
+    async def test_excludes_platform_deliveries(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        platform: Platform,
+        webhook_delivery: WebhookDelivery,
+        filter_by_endpoint: bool,
+    ) -> None:
+        webhook_delivery.platform = platform
+        await save_fixture(webhook_delivery)
+        params = (
+            {"endpoint_id": str(webhook_delivery.webhook_endpoint_id)}
+            if filter_by_endpoint
+            else {}
+        )
+        response = await client.get("/v1/webhooks/deliveries", params=params)
+
+        assert response.status_code == 200
+        assert response.json()["items"] == []
+        assert response.json()["pagination"]["total_count"] == 0
+
     @pytest.mark.auth
     async def test_user_not_member(
         self,

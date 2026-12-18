@@ -9,15 +9,12 @@ from uuid import UUID
 
 import structlog
 from pydantic import AnyUrl
-from sqlalchemy import CursorResult, String, desc, or_, select, text, update
-from sqlalchemy import cast as sql_cast
-from sqlalchemy.orm import joinedload
+from sqlalchemy import CursorResult, or_, select, text, update
 
 from polar.auth.models import AuthSubject
 from polar.auth.permission import OrganizationPermission
 from polar.authz.service import (
     assert_organization_permission,
-    assert_resource_permission,
     get_accessible_org_ids,
 )
 from polar.checkout.eventstream import CheckoutEvent, publish_checkout_event
@@ -214,9 +211,7 @@ class WebhookService:
         endpoint: WebhookEndpoint,
         update_schema: WebhookEndpointUpdate,
     ) -> WebhookEndpoint:
-        await assert_resource_permission(
-            session, auth_subject, endpoint, OrganizationPermission.organization_manage
-        )
+        await self._authorize_endpoint_write(session, auth_subject, endpoint)
         update_dict = update_schema.model_dump()
         if endpoint.format == WebhookFormat.mcp and update_dict.keys() - {"enabled"}:
             raise MCPWebhookEndpointReadOnly()
@@ -256,9 +251,7 @@ class WebhookService:
         *,
         endpoint: WebhookEndpoint,
     ) -> WebhookEndpoint:
-        await assert_resource_permission(
-            session, auth_subject, endpoint, OrganizationPermission.organization_manage
-        )
+        await self._authorize_endpoint_write(session, auth_subject, endpoint)
         if endpoint.format == WebhookFormat.mcp:
             raise MCPWebhookEndpointReadOnly()
         repository = WebhookEndpointRepository.from_session(session)
@@ -280,9 +273,7 @@ class WebhookService:
         *,
         endpoint: WebhookEndpoint,
     ) -> WebhookEndpoint:
-        await assert_resource_permission(
-            session, auth_subject, endpoint, OrganizationPermission.organization_manage
-        )
+        await self._authorize_endpoint_write(session, auth_subject, endpoint)
         repository = WebhookEndpointRepository.from_session(session)
         return await repository.soft_delete(endpoint)
 
@@ -305,6 +296,7 @@ class WebhookService:
             session, auth_subject, permission=OrganizationPermission.organization_manage
         )
 
+        statement = repository.get_statement_by_org_ids(org_ids)
         if endpoint_id is not None:
             endpoint_repository = WebhookEndpointRepository.from_session(session)
             allowed_endpoint_ids = await endpoint_repository.get_accessible_ids(
@@ -312,63 +304,19 @@ class WebhookService:
             )
             if not allowed_endpoint_ids:
                 return [], 0
-            base_statement = repository.get_base_statement().where(
+            statement = statement.where(
                 WebhookDelivery.webhook_endpoint_id.in_(allowed_endpoint_ids)
             )
-        else:
-            base_statement = repository.get_statement_by_org_ids(org_ids)
 
-        statement = base_statement.options(
-            joinedload(WebhookDelivery.webhook_event)
-        ).order_by(desc(WebhookDelivery.created_at))
-
-        if start_timestamp is not None:
-            statement = statement.where(WebhookDelivery.created_at > start_timestamp)
-
-        if end_timestamp is not None:
-            statement = statement.where(WebhookDelivery.created_at < end_timestamp)
-
-        if succeeded is not None:
-            statement = statement.where(WebhookDelivery.succeeded == succeeded)
-
-        if query is not None:
-            statement = statement.where(
-                or_(
-                    sql_cast(WebhookDelivery.id, String).ilike(f"%{query}%"),
-                    sql_cast(WebhookDelivery.webhook_event_id, String).ilike(
-                        f"%{query}%"
-                    ),
-                    sql_cast(WebhookDelivery.http_code, String).ilike(f"%{query}%"),
-                )
-            )
-
-        if http_code_class is not None:
-            if http_code_class == "2xx":
-                statement = statement.where(
-                    WebhookDelivery.http_code >= 200,
-                    WebhookDelivery.http_code < 300,
-                )
-            elif http_code_class == "3xx":
-                statement = statement.where(
-                    WebhookDelivery.http_code >= 300,
-                    WebhookDelivery.http_code < 400,
-                )
-            elif http_code_class == "4xx":
-                statement = statement.where(
-                    WebhookDelivery.http_code >= 400,
-                    WebhookDelivery.http_code < 500,
-                )
-            elif http_code_class == "5xx":
-                statement = statement.where(
-                    WebhookDelivery.http_code >= 500,
-                    WebhookDelivery.http_code < 600,
-                )
-
-        if event_type is not None:
-            statement = statement.join(
-                WebhookEvent, WebhookDelivery.webhook_event_id == WebhookEvent.id
-            ).where(WebhookEvent.type.in_(event_type))
-
+        statement = repository.apply_filters(
+            statement,
+            start_timestamp=start_timestamp,
+            end_timestamp=end_timestamp,
+            succeeded=succeeded,
+            query=query,
+            http_code_class=http_code_class,
+            event_type=event_type,
+        )
         return await repository.paginate(
             statement, limit=pagination.limit, page=pagination.page
         )
@@ -495,6 +443,8 @@ class WebhookService:
 
             # Send email to all organization members
             organization_id = endpoint.organization_id
+            if organization_id is None:
+                return
             user_organizations = await user_organization_service.list_by_org(
                 session, organization_id
             )
@@ -1067,6 +1017,21 @@ class WebhookService:
                 await asyncio.sleep(sleep_seconds)
 
         return total_deleted
+
+    async def _authorize_endpoint_write(
+        self,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Platform | User | Organization],
+        endpoint: WebhookEndpoint,
+    ) -> None:
+        if endpoint.organization_id is None:
+            raise ResourceNotFound()
+        await assert_organization_permission(
+            session,
+            auth_subject,
+            endpoint.organization_id,
+            OrganizationPermission.organization_manage,
+        )
 
     async def _get_event_target_endpoints(
         self,

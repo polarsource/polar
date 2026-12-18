@@ -1420,7 +1420,10 @@ async def overview_payment_metrics(
     """Lazily loaded payment metrics card of the overview section."""
     organization = await _get_overview_card_organization(session, organization_id)
     payment_stats = await _build_payment_stats(session, organization)
-    with OverviewSection(organization).payment_card(payment_stats):
+    auth_outcomes = await PaymentAnalyticsService(session).get_auth_outcomes(
+        organization.id
+    )
+    with OverviewSection(organization).payment_card(payment_stats, auth_outcomes):
         pass
 
 

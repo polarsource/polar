@@ -4,9 +4,12 @@ in USD cents via Transaction records rather than summing presentment currency
 amounts directly from Payment, Refund, or Dispute records.
 """
 
+from datetime import timedelta
+
 import pytest
 
 from polar.backoffice.organizations_v2.analytics import PaymentAnalyticsService
+from polar.kit.utils import utc_now
 from polar.models import Account
 from polar.models.dispute import DisputeStatus
 from polar.models.payment import PaymentStatus
@@ -456,3 +459,39 @@ class TestGetDisputeStats:
         assert dispute_amount == 0
         assert chargeback_count == 0
         assert chargeback_amount == 0
+
+
+@pytest.mark.anyio
+class TestGetAuthOutcomes:
+    async def test_groups_by_status_and_reason(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        account: Account,
+    ) -> None:
+        org = await create_organization(save_fixture, account)
+        old = utc_now() - timedelta(days=60)
+        await create_payment(save_fixture, org, status=PaymentStatus.succeeded)
+        await create_payment(
+            save_fixture, org, status=PaymentStatus.succeeded, created_at=old
+        )
+        for created_at in (None, old, old):
+            await create_payment(
+                save_fixture,
+                org,
+                status=PaymentStatus.failed,
+                decline_reason="insufficient_funds",
+                created_at=created_at,
+            )
+        await create_payment(
+            save_fixture, org, status=PaymentStatus.failed, decline_reason="rule"
+        )
+
+        service = PaymentAnalyticsService(session)
+        outcomes = await service.get_auth_outcomes(org.id)
+
+        assert list(outcomes) == [
+            (PaymentStatus.failed, "insufficient_funds", 3, 1),
+            (PaymentStatus.succeeded, None, 2, 1),
+            (PaymentStatus.failed, "rule", 1, 1),
+        ]

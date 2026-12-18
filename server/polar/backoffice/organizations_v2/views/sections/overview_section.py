@@ -17,6 +17,7 @@ from polar.models import (
     OrganizationReviewFeedback,
 )
 from polar.models.organization_risk_signal import OrganizationRiskSignal
+from polar.models.payment import PaymentStatus
 from polar.organization_review.collectors.setup import is_on_verified_domain
 from polar.organization_review.report import AnyAgentReport
 from polar.organization_review.schemas import DimensionAssessment, ReviewVerdict
@@ -40,6 +41,9 @@ from ._shared import (
     render_review_context_badge,
 )
 from .risk_signals import render_risk_signals_block
+
+AuthOutcome = tuple[PaymentStatus, str | None, int, int]
+AUTH_BREAKDOWN_TOP_REASONS = 8
 
 _PAYOUT_STATUS_DOTS = {
     PayoutAccountStatus.ready: "bg-success",
@@ -416,7 +420,9 @@ class OverviewSection(ChecklistMixin):
 
     @contextlib.contextmanager
     def payment_card(
-        self, payment_stats: dict[str, int | float] | None = None
+        self,
+        payment_stats: dict[str, int | float] | None = None,
+        auth_outcomes: Sequence[AuthOutcome] = (),
     ) -> Generator[None]:
         """Render payment statistics card with health-rate metrics."""
 
@@ -477,12 +483,15 @@ class OverviewSection(ChecklistMixin):
                     # Rate metrics
                     auth_rate = payment_stats.get("auth_rate", 100)
                     failed_count = payment_stats.get("failed_count", 0)
-                    self._payment_line(
-                        "Auth Rate",
-                        f"{auth_rate:.1f}%",
-                        variant=self._to_variant(AUTH_RATE.evaluate(auth_rate)),
-                        detail=f"{failed_count} failed",
-                    )
+                    with tag.details():
+                        with tag.summary(classes="cursor-pointer list-none"):
+                            self._payment_line(
+                                "Auth Rate ▾",
+                                f"{auth_rate:.1f}%",
+                                variant=self._to_variant(AUTH_RATE.evaluate(auth_rate)),
+                                detail=f"{failed_count} failed · by reason",
+                            )
+                        self._auth_rate_breakdown(auth_outcomes)
 
                     refund_rate = payment_stats.get("refund_rate", 0)
                     self._payment_line(
@@ -537,6 +546,53 @@ class OverviewSection(ChecklistMixin):
                         )
 
             yield
+
+    @staticmethod
+    def _auth_rate_breakdown(outcomes: Sequence[AuthOutcome]) -> None:
+        """Share of attempts per outcome, all time and last 30 days."""
+        totals = (sum(o[2] for o in outcomes), sum(o[3] for o in outcomes))
+        succeeded = [o for o in outcomes if o[0] == PaymentStatus.succeeded]
+        rows = [
+            ("Succeeded", sum(o[2] for o in succeeded), sum(o[3] for o in succeeded))
+        ]
+        failed = [
+            (reason or "unknown", all_time, recent)
+            for status, reason, all_time, recent in outcomes
+            if status == PaymentStatus.failed
+        ]
+        rows += failed[:AUTH_BREAKDOWN_TOP_REASONS]
+        rest = failed[AUTH_BREAKDOWN_TOP_REASONS:]
+        if rest:
+            rows.append(
+                (
+                    f"other ({len(rest)} reasons)",
+                    sum(r[1] for r in rest),
+                    sum(r[2] for r in rest),
+                )
+            )
+
+        def share(count: int, total: int) -> str:
+            return f"{count:,} · {count / total * 100:.0f}%" if total else "–"
+
+        with tag.table(classes="table table-xs table-fixed w-full my-1 text-xs"):
+            with tag.thead():
+                with tag.tr():
+                    for heading in ("", "All time", "30 days"):
+                        with tag.th(classes="px-1 text-right first:text-left"):
+                            text(heading)
+            with tag.tbody():
+                for label, all_time, recent in rows:
+                    with tag.tr():
+                        with tag.td(classes="px-1 truncate", title=label):
+                            text(label)
+                        with tag.td(
+                            classes="px-1 font-mono text-right whitespace-nowrap"
+                        ):
+                            text(share(all_time, totals[0]))
+                        with tag.td(
+                            classes="px-1 font-mono text-right whitespace-nowrap"
+                        ):
+                            text(share(recent, totals[1]))
 
     @staticmethod
     def _payment_line(

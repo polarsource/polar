@@ -1,8 +1,12 @@
 """Analytics service for organization account review functionality."""
 
+from collections.abc import Sequence
+from datetime import timedelta
+
 from pydantic import UUID4
 from sqlalchemy import func, select
 
+from polar.kit.utils import utc_now
 from polar.models import (
     Benefit,
     CheckoutLink,
@@ -101,6 +105,28 @@ class PaymentAnalyticsService:
             .with_only_columns(func.count(Payment.id))
         )
         return result.scalar() or 0
+
+    async def get_auth_outcomes(
+        self, organization_id: UUID4
+    ) -> Sequence[tuple[PaymentStatus, str | None, int, int]]:
+        """(status, decline_reason, all-time count, last-30-days count), largest first."""
+        since = utc_now() - timedelta(days=30)
+        result = await self.session.execute(
+            self.payment_repo.get_base_statement()
+            .where(
+                Payment.organization_id == organization_id,
+                Payment.status.in_([PaymentStatus.succeeded, PaymentStatus.failed]),
+            )
+            .with_only_columns(
+                Payment.status,
+                Payment.decline_reason,
+                func.count(Payment.id),
+                func.count(Payment.id).filter(Payment.created_at >= since),
+            )
+            .group_by(Payment.status, Payment.decline_reason)
+            .order_by(func.count(Payment.id).desc())
+        )
+        return result.all()
 
     async def get_dispute_stats(
         self, organization_id: UUID4

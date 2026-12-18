@@ -1,7 +1,7 @@
 """add organization alert_refund_up_to_amount
 
 Revision ID: dbdb93fbe138
-Revises: 1e88e98bdada
+Revises: 53f961f6b379
 Create Date: 2026-12-18 07:33:37.548063
 
 """
@@ -13,7 +13,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision = "dbdb93fbe138"
-down_revision = "1e88e98bdada"
+down_revision = "53f961f6b379"
 branch_labels: tuple[str] | None = None
 depends_on: tuple[str] | None = None
 

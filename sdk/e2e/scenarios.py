@@ -5,12 +5,13 @@ from polar.outpost.client import GrantsSnapshot, Snapshot
 from polar.outpost.reducer import BUCKET_SIZE, Reducer, ReducerMeter, hash_unique_value
 
 from harness import (
-    BenefitCheckRequest,
-    CheckStep,
+    BenefitRequest,
+    BenefitStep,
     DisconnectStep,
     ExternalCustomerID,
     ExternalCustomerMeterRequest,
     Failure,
+    GrantedBenefit,
     GrantsStep,
     IngestedStep,
     IngestStep,
@@ -227,10 +228,17 @@ GRANTS: GrantsSnapshot = {
 }
 
 
-def check(
-    at: float, client: str, expected: bool, selector: BenefitCheckRequest
-) -> CheckStep:
-    return CheckStep(at, client, {**CUSTOMER, **selector}, expected, within=2)
+PRO: GrantedBenefit = {
+    "id": "pro",
+    "external_id": "pro-plan",
+    "metadata": {"fees_percent": 5, "priority_support": True},
+}
+
+
+def benefit(
+    at: float, client: str, expected: GrantedBenefit | None, selector: BenefitRequest
+) -> BenefitStep:
+    return BenefitStep(at, client, {**CUSTOMER, **selector}, expected, within=2)
 
 
 SCENARIOS = [
@@ -625,38 +633,42 @@ SCENARIOS = [
     ),
     Scenario(
         "benefit checks",
-        CONFIGURATION,
+        {**CONFIGURATION, "benefits": [PRO]},
         [INITIAL],
         [
-            check(0, "writer", True, {"benefit_id": "pro"}),
-            check(
+            benefit(0, "writer", PRO, {"benefit_id": "pro"}),
+            benefit(
                 0,
                 "reader",
-                True,
+                PRO,
                 {"external_benefit_id": "pro-plan", "external_member_id": "carol"},
             ),
-            check(
-                0, "writer", True, {"benefit_id": "seat", "external_member_id": "bob"}
+            # A benefit the configuration does not hold: no metadata.
+            benefit(
+                0,
+                "writer",
+                {"id": "seat", "external_id": None, "metadata": {}},
+                {"benefit_id": "seat", "external_member_id": "bob"},
             ),
-            check(
+            benefit(
                 0,
                 "reader",
-                False,
+                None,
                 {"benefit_id": "seat", "external_member_id": "carol"},
             ),
-            CheckStep(
+            BenefitStep(
                 0,
                 "writer",
                 {"external_customer_id": "mallory", "benefit_id": "pro"},
-                False,
+                None,
                 within=2,
             ),
             GrantsStep(
                 0.5,
                 {**GRANTS, "version": BUCKET + 2, "benefits": GRANTS["benefits"][1:]},
             ),
-            check(0.6, "writer", False, {"benefit_id": "pro"}),
-            check(0.6, "reader", False, {"benefit_id": "pro"}),
+            benefit(0.6, "writer", None, {"benefit_id": "pro"}),
+            benefit(0.6, "reader", None, {"benefit_id": "pro"}),
         ],
         grants=[GRANTS],
     ),

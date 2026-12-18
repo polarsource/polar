@@ -8,10 +8,11 @@ import { useTheme } from '@/design-system/useTheme'
 import { useMetrics } from '@/hooks/polar/metrics'
 import { useOrders } from '@/hooks/polar/orders'
 import { useProduct } from '@/hooks/polar/products'
+import { useMountTime } from '@/hooks/useMountTime'
 import { OrganizationContext } from '@/providers/OrganizationProvider'
 import { formatCurrency } from '@polar-sh/currency'
 import { Stack, useLocalSearchParams } from 'expo-router'
-import { useContext, useMemo } from 'react'
+import { useContext } from 'react'
 import { RefreshControl, ScrollView } from 'react-native'
 
 export default function Index() {
@@ -25,7 +26,7 @@ export default function Index() {
     isRefetching,
   } = useProduct(organization?.id, id as string)
 
-  const now = useMemo(() => new Date(), [])
+  const now = useMountTime()
 
   const { data: metrics } = useMetrics(
     organization?.id,

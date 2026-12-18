@@ -23,6 +23,10 @@ program
     try {
       const propsJson = props ?? (await readStdin())
       const parsedProps = JSON.parse(propsJson)
+      // Emails queued before display_name was added carry the original organization name.
+      if (parsedProps.organization) {
+        parsedProps.organization.display_name ??= parsedProps.organization.name
+      }
       const TemplateComponent = emails[template]
       if (!TemplateComponent) {
         console.error(`Template ${template} not found`)

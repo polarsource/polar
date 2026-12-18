@@ -1,15 +1,15 @@
 import json
 import uuid
 from collections import defaultdict
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from itertools import chain
 from typing import Any, Literal, cast
 
 import dramatiq
 import pytest
 from logfire.testing import CaptureLogfire
-from opentelemetry.sdk.trace import ReadableSpan
 from pytest_mock import MockerFixture
 from sqlalchemy import select
 
@@ -19,13 +19,13 @@ from polar.meter.aggregation import (
     Aggregation,
     AggregationFunction,
     CountAggregation,
+    LastAggregation,
     PropertyAggregation,
     UniqueAggregation,
     hash_unique_value,
 )
 from polar.models import (
     Customer,
-    CustomerMeter,
     Event,
     Meter,
     MeterReducer,
@@ -39,28 +39,24 @@ from polar.models.event import EventSource
 from polar.models.reducer import ReducerKind
 from polar.postgres import AsyncSession
 from polar.redis import Redis
-from polar.reducer.bucket_repository import (
-    ReducerBucketRepository,
-    get_customer_identities,
-)
+from polar.reducer import buckets
+from polar.reducer.bucket_repository import ReducerBucketRepository
+from polar.reducer.credit_service import credit_reducer as credit_reducer_service
+from polar.reducer.helpers import finalize_quantity, get_customer_identities
 from polar.reducer.redis_store import (
-    add_to_unique_buckets,
+    add_to_buckets,
+    get_bucket_totals,
     get_reducer_bucket_key,
-    get_unique_bucket_hashes,
 )
 from polar.reducer.repository import ReducerRepository
 from polar.reducer.service import (
     REDUCER_BUCKET_SIZE,
-    finalize_quantity,
     get_reducer_bucket_start,
     merge_summaries,
 )
 from polar.reducer.service import reducer as reducer_service
-from polar.reducer.types import (
-    UsageSummary,
-    UsageWindow,
-    WindowUsage,
-)
+from polar.reducer.strategies import get_strategy
+from polar.reducer.types import MeterUsage, UsageSummary, UsageWindow, WindowUsage
 from polar.worker import JobQueueManager
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
@@ -162,7 +158,7 @@ class TestRollup:
         organization: Organization,
     ) -> None:
         enqueue_outpost_event = mocker.patch(
-            "polar.reducer.service.enqueue_outpost_event"
+            "polar.reducer.buckets.enqueue_outpost_event"
         )
         previous_start = BUCKET_START - REDUCER_BUCKET_SIZE
         for batch in ((0.1, 0.2), (0.3,)):
@@ -450,10 +446,16 @@ class TestRollup:
             ],
         )
 
-        [hot_hashes] = await get_unique_bucket_hashes(
-            redis, reducer.id, [BUCKET_START], [(None, "external")]
+        [hot_summary] = await get_bucket_totals(
+            redis,
+            reducer.id,
+            AggregationFunction.unique,
+            [BUCKET_START],
+            [(None, "external")],
         )
-        assert hot_hashes == {hash_unique_value("a"), hash_unique_value("b")}
+        assert hot_summary.unique_hashes == frozenset(
+            {hash_unique_value("a"), hash_unique_value("b")}
+        )
 
         buckets = await ReducerBucketRepository.from_session(
             session
@@ -478,12 +480,20 @@ class TestRollup:
                 ),
             ],
         )
-        await session.refresh(buckets[0])
-        assert buckets[0].count == 3
+        [bucket] = await ReducerBucketRepository.from_session(
+            session
+        ).get_all_starting_within(
+            reducer,
+            closed_start,
+            closed_start + REDUCER_BUCKET_SIZE,
+            None,
+            "external",
+        )
+        assert bucket.count == 3
         expected_closed = sorted(
             h for h in (hash_unique_value("c"), hash_unique_value("d")) if h is not None
         )
-        assert buckets[0].hashes == expected_closed
+        assert bucket.hashes == expected_closed
 
     async def test_unique_python_redis_and_sql_sync_produce_identical_hashes(
         self,
@@ -534,9 +544,14 @@ class TestRollup:
         ]
 
         await reducer_service.rollup(session, redis, organization.id, events)
-        [redis_hashes] = await get_unique_bucket_hashes(
-            redis, reducer.id, [BUCKET_START], [(customer.id, None)]
+        [redis_summary] = await get_bucket_totals(
+            redis,
+            reducer.id,
+            AggregationFunction.unique,
+            [BUCKET_START],
+            [(customer.id, None)],
         )
+        redis_hashes = set(redis_summary.unique_hashes)
 
         await reducer_service.sync_bucket(
             session, reducer.id, BUCKET_START, customer.id, None
@@ -602,9 +617,9 @@ class TestRollup:
             None,
         )
 
-        outpost_mock = mocker.patch("polar.reducer.service.enqueue_outpost_event")
+        outpost_mock = mocker.patch("polar.reducer.buckets.enqueue_outpost_event")
         mocker.patch("polar.reducer.redis_store.UNIQUE_BUCKET_MAX_HOT_HASHES", 2)
-        log_warning = mocker.patch("polar.reducer.service.log.warning")
+        log_warning = mocker.patch("polar.reducer.buckets.log.warning")
         await reducer_service.sync_bucket(
             session, reducer.id, BUCKET_START, customer.id, None
         )
@@ -775,7 +790,7 @@ class TestSyncBucket:
         )
 
         enqueue_outpost_event = mocker.patch(
-            "polar.reducer.service.enqueue_outpost_event"
+            "polar.reducer.buckets.enqueue_outpost_event"
         )
 
         await reducer_service.sync_bucket(
@@ -815,7 +830,7 @@ class TestSyncBucket:
         organization: Organization,
     ) -> None:
         enqueue_outpost_event = mocker.patch(
-            "polar.reducer.service.enqueue_outpost_event"
+            "polar.reducer.buckets.enqueue_outpost_event"
         )
         await create_tokens_event(save_fixture, organization, 3)
 
@@ -907,7 +922,7 @@ class TestSyncBucket:
             await reducer_service.sync_bucket(
                 session, sum_reducer.id, BUCKET_START, None, "external"
             )
-        mocker.patch("polar.reducer.service.utc_now", return_value=BILLED_AT)
+        mocker.patch("polar.reducer.buckets.utc_now", return_value=BILLED_AT)
 
         # Unchanged, but synced again.
         await reducer_service.sync_bucket(
@@ -1067,7 +1082,7 @@ class TestEnqueueBucketSyncs:
 class TestSealBuckets:
     @pytest.fixture(autouse=True)
     def now(self, mocker: MockerFixture) -> None:
-        mocker.patch("polar.reducer.service.utc_now", return_value=BILLED_AT)
+        mocker.patch("polar.reducer.buckets.utc_now", return_value=BILLED_AT)
         mocker.patch("polar.reducer.service.enqueue_job")
 
     async def test_splits_at_cutoff(
@@ -1451,10 +1466,55 @@ async def order(save_fixture: SaveFixture, external_customer: Customer) -> Order
     return await create_order(save_fixture, customer=external_customer)
 
 
+async def bill_buckets(
+    session: AsyncSession,
+    reducers: Sequence[Reducer],
+    customer: Customer,
+    *,
+    order_id: uuid.UUID,
+    since: datetime,
+    until: datetime,
+) -> dict[uuid.UUID, Decimal]:
+    quantities, bucket_ids = await buckets.get_unbilled(
+        session, reducers, customer, since=since, until=until
+    )
+    await reducer_service.mark_as_billed(session, bucket_ids, order_id=order_id)
+    return quantities
+
+
+async def bill(
+    session: AsyncSession,
+    customer: Customer,
+    meter_ids: Sequence[uuid.UUID],
+    *,
+    order_id: uuid.UUID,
+    windows: Sequence[UsageWindow],
+    cutoff: datetime,
+) -> dict[uuid.UUID, tuple[Decimal, Decimal]]:
+    """The usage and credits per meter of an order billing the windows."""
+    usage, bucket_ids = await reducer_service.seal_usage(
+        session, customer, meter_ids, windows=windows, cutoff=cutoff
+    )
+    await reducer_service.mark_as_billed(
+        session, list(chain.from_iterable(bucket_ids.values())), order_id=order_id
+    )
+    return {
+        meter_id: (
+            finalize_quantity(
+                merge_summaries([window.summary for window in meter_usage.windows]),
+                meter_usage.function,
+            ),
+            meter_usage.credits,
+        )
+        for meter_id, meter_usage in usage.items()
+    }
+
+
 @pytest.mark.anyio
 class TestBillBuckets:
     @pytest.fixture(autouse=True)
     def now(self, mocker: MockerFixture) -> None:
+        mocker.patch("polar.reducer.buckets.utc_now", return_value=BILLED_AT)
         mocker.patch("polar.reducer.service.utc_now", return_value=BILLED_AT)
         mocker.patch("polar.reducer.service.enqueue_job")
 
@@ -1487,7 +1547,7 @@ class TestBillBuckets:
             session, [max_reducer], external_customer, until=NEXT_BUCKET_START
         )
 
-        quantities, _ = await reducer_service._bill_buckets(
+        quantities = await bill_buckets(
             session,
             [max_reducer],
             external_customer,
@@ -1531,7 +1591,7 @@ class TestBillBuckets:
                 session, [max_reducer], external_customer, until=at
             )
 
-        quantities, _ = await reducer_service._bill_buckets(
+        quantities = await bill_buckets(
             session,
             [max_reducer],
             external_customer,
@@ -1570,16 +1630,14 @@ class TestBillBuckets:
         )
 
         quantities = [
-            (
-                await reducer_service._bill_buckets(
-                    session,
-                    [max_reducer],
-                    external_customer,
-                    order_id=order.id,
-                    since=START,
-                    until=NEXT_BUCKET_START,
-                )
-            )[0]
+            await bill_buckets(
+                session,
+                [max_reducer],
+                external_customer,
+                order_id=order.id,
+                since=START,
+                until=NEXT_BUCKET_START,
+            )
             for _ in range(2)
         ]
 
@@ -1647,7 +1705,7 @@ class TestBillBuckets:
             session, [reducer], external_customer, until=NEXT_BUCKET_START
         )
 
-        quantities, _ = await reducer_service._bill_buckets(
+        quantities = await bill_buckets(
             session,
             [reducer],
             external_customer,
@@ -1669,7 +1727,7 @@ class TestBillBuckets:
         meter: Meter,
     ) -> None:
         enqueue_outpost_event = mocker.patch(
-            "polar.reducer.service.enqueue_outpost_event"
+            "polar.reducer.buckets.enqueue_outpost_event"
         )
         usage = await create_reducer(
             save_fixture, organization=organization, meters=[meter]
@@ -1826,39 +1884,12 @@ async def add_credit(
         timestamp=timestamp,
         metadata={"meter_id": str(meter.id), "units": units, "rollover": False},
     )
-    await reducer_service.add_credit(session, event)
-
-
-@pytest.mark.anyio
-class TestAddCredit:
-    @pytest.mark.parametrize("reducer_billing", [False, True])
-    async def test_failure_raises_only_on_reducer_billing(
-        self,
-        reducer_billing: bool,
-        mocker: MockerFixture,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        organization: Organization,
-        customer: Customer,
-        meter: Meter,
-    ) -> None:
-        organization.feature_settings = {"reducer_billing_enabled": reducer_billing}
-        await save_fixture(organization)
-        await reducer_service.sync_meter(session, meter)
-        mocker.patch.object(
-            reducer_service, "_add_to_closed_buckets", side_effect=RuntimeError
-        )
-
-        if reducer_billing:
-            with pytest.raises(RuntimeError):
-                await add_credit(save_fixture, session, customer, meter, 5, RESET)
-        else:
-            await add_credit(save_fixture, session, customer, meter, 5, RESET)
+    await credit_reducer_service.add_event(session, event)
 
 
 @pytest.mark.anyio
 class TestBill:
-    async def test_bills_the_windows_usage_and_the_credits(
+    async def test_seals_the_windows_usage_and_the_credits(
         self,
         mocker: MockerFixture,
         save_fixture: SaveFixture,
@@ -1879,38 +1910,35 @@ class TestBill:
         for timestamp in (RESET, CUTOFF):
             await create_reset_event(save_fixture, customer, meter, timestamp)
         window = usage_window(meter, START, CUTOFF)
-        observe = mocker.patch.object(
+        window_usage = WindowUsage(window, UsageSummary(3, Decimal(3), None, None))
+        seal_windows = mocker.patch.object(
             reducer_service,
-            "_bill_windows",
-            return_value=(
-                [WindowUsage(window, UsageSummary(3, Decimal(3), None, None))],
-                defaultdict(list),
-            ),
+            "_seal_windows",
+            return_value=([window_usage], defaultdict(list)),
         )
-        seal = mocker.patch.object(reducer_service, "_seal_buckets")
-        bill = mocker.patch.object(
-            reducer_service, "_bill_buckets", return_value=({credit.id: Decimal(2)}, [])
-        )
-        order_id = uuid.uuid4()
-
-        quantities = await reducer_service.bill(
-            session,
-            customer,
-            [meter.id],
-            order_id=order_id,
-            windows=[window],
-            cutoff=CUTOFF,
+        seal_buckets = mocker.patch("polar.reducer.credit_service.buckets.seal_buckets")
+        get_unbilled = mocker.patch(
+            "polar.reducer.credit_service.buckets.get_unbilled",
+            return_value=({credit.id: Decimal(2)}, []),
         )
 
-        assert quantities == {meter.id: (Decimal(3), Decimal(2))}
-        observe.assert_called_once_with(
-            session, customer, {meter.id: usage}, [window], order_id=order_id
+        sealed, _ = await reducer_service.seal_usage(
+            session, customer, [meter.id], windows=[window], cutoff=CUTOFF
         )
-        seal.assert_called_once_with(
+
+        assert sealed == {
+            meter.id: MeterUsage(
+                AggregationFunction.cnt, (window_usage,), credits=Decimal(2)
+            )
+        }
+        seal_windows.assert_called_once_with(
+            session, customer, {meter.id: usage}, [window]
+        )
+        seal_buckets.assert_called_once_with(
             session, [credit], customer, since=RESET, until=CUTOFF
         )
-        bill.assert_called_once_with(
-            session, [credit], customer, order_id=order_id, since=RESET, until=CUTOFF
+        get_unbilled.assert_called_once_with(
+            session, [credit], customer, since=RESET, until=CUTOFF
         )
 
     async def test_bills_the_credits_since_the_latest_reset(
@@ -1931,7 +1959,7 @@ class TestBill:
             await add_credit(save_fixture, session, customer, meter, units, timestamp)
         order = await create_order(save_fixture, customer=customer)
 
-        quantities = await reducer_service.bill(
+        quantities = await bill(
             session,
             customer,
             [meter.id],
@@ -1958,7 +1986,7 @@ class TestBill:
         await add_credit(save_fixture, session, customer, meter, -5, RESET)
         order = await create_order(save_fixture, customer=customer)
 
-        quantities = await reducer_service.bill(
+        quantities = await bill(
             session,
             customer,
             [meter.id],
@@ -1999,7 +2027,7 @@ class TestBill:
             session, reducer.id, BUCKET_START, None, "external"
         )
 
-        quantities = await reducer_service.bill(
+        quantities = await bill(
             session,
             external_customer,
             [meter.id],
@@ -2164,7 +2192,7 @@ class TestBill:
             ],
         )
 
-        quantities = await reducer_service.bill(
+        quantities = await bill(
             session,
             external_customer,
             [meter.id],
@@ -2226,7 +2254,7 @@ async def tokens_events(
     save_fixture: SaveFixture,
     organization: Organization,
 ) -> None:
-    mocker.patch("polar.reducer.service.utc_now", return_value=BILLED_AT)
+    mocker.patch("polar.reducer.buckets.utc_now", return_value=BILLED_AT)
     for timestamp, tokens in ((CLOSED, 5), (CUTOFF, 3)):
         await create_tokens_event(
             save_fixture,
@@ -2248,7 +2276,7 @@ class TestBillUsageWindows:
         tokens_meter: Meter,
         order: Order,
     ) -> None:
-        await reducer_service.bill(
+        await bill(
             session,
             external_customer,
             [tokens_meter.id],
@@ -2280,7 +2308,7 @@ class TestBillUsageWindows:
         second_order = await create_order(save_fixture, customer=external_customer)
 
         quantities = [
-            await reducer_service.bill(
+            await bill(
                 session,
                 external_customer,
                 [tokens_meter.id],
@@ -2312,7 +2340,7 @@ class TestBillUsageWindows:
             aggregation=UniqueAggregation(property="user_id"),
         )
 
-        quantities = await reducer_service.bill(
+        quantities = await bill(
             session,
             external_customer,
             [tokens_meter.id, meter.id],
@@ -2388,7 +2416,7 @@ class TestBillUsageWindows:
         )
         assert marked == 3
 
-        second_quantities = await reducer_service.bill(
+        second_quantities = await bill(
             session,
             external_customer,
             [meter.id],
@@ -2431,7 +2459,7 @@ class TestBillUsageWindows:
                 metadata={"user_id": user_id},
             )
 
-        quantities = await reducer_service.bill(
+        quantities = await bill(
             session,
             external_customer,
             [meter.id],
@@ -2497,19 +2525,24 @@ class TestBillUsageWindows:
                 hashes=sorted([h_alice, h_bob]),
             )
         )
-        await add_to_unique_buckets(
+        await add_to_buckets(
             redis,
             {
                 (reducer, previous_slot, None, external_customer.external_id): [
-                    h_bob,
-                    h_carol,
+                    (previous_slot, h_bob),
+                    (previous_slot, h_carol),
                 ]
             },
         )
-        await add_to_unique_buckets(
+        await add_to_buckets(
             redis,
-            {(reducer, current_slot, external_customer.id, None): [h_dave, h_alice]},
-            max_hashes=1,
+            {
+                (reducer, current_slot, external_customer.id, None): [
+                    (current_slot, h_dave),
+                    (current_slot, h_alice),
+                ]
+            },
+            max_unique_hashes=1,
         )
 
         pending = await reducer_service.get_pending_usage(
@@ -2548,7 +2581,7 @@ class TestBillUsageWindows:
             boundaries=(),
         )
 
-        quantities = await reducer_service.bill(
+        quantities = await bill(
             session,
             external_customer,
             [tokens_meter.id],
@@ -2909,14 +2942,24 @@ class TestGetCustomerMeterUnits:
                 hashes=sorted([h_alice, h_bob]),
             )
         )
-        await add_to_unique_buckets(
+        await add_to_buckets(
             redis,
-            {(reducer, previous_slot, None, "external"): [h_bob, h_carol]},
+            {
+                (reducer, previous_slot, None, "external"): [
+                    (previous_slot, h_bob),
+                    (previous_slot, h_carol),
+                ]
+            },
         )
-        await add_to_unique_buckets(
+        await add_to_buckets(
             redis,
-            {(reducer, current_slot, customer.id, None): [h_dave, h_alice]},
-            max_hashes=1,
+            {
+                (reducer, current_slot, customer.id, None): [
+                    (current_slot, h_dave),
+                    (current_slot, h_alice),
+                ]
+            },
+            max_unique_hashes=1,
         )
 
         [
@@ -2996,8 +3039,13 @@ class TestGetCustomerMeterUnits:
         )
         h_after_2 = hash_unique_value("after_reset_2")
         assert h_after_2 is not None
-        await add_to_unique_buckets(
-            redis, {(reducer, NEXT_BUCKET_START, customer.id, None): [h_after_2]}
+        await add_to_buckets(
+            redis,
+            {
+                (reducer, NEXT_BUCKET_START, customer.id, None): [
+                    (NEXT_BUCKET_START, h_after_2)
+                ]
+            },
         )
 
         [
@@ -3070,8 +3118,13 @@ class TestGetCustomerMeterUnits:
                 hashes=[h_alice],
             )
         )
-        await add_to_unique_buckets(
-            redis, {(unique_reducer, current_slot, customer.id, None): [h_bob]}
+        await add_to_buckets(
+            redis,
+            {
+                (unique_reducer, current_slot, customer.id, None): [
+                    (current_slot, h_bob)
+                ]
+            },
         )
 
         results = await reducer_service.get_customer_meter_units(
@@ -3183,6 +3236,137 @@ class TestGetCustomerMeterUnits:
         assert consumed_units is None
         assert credited_units == 10
 
+    async def test_preserves_negative_credits(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        customer: Customer,
+        meter: Meter,
+    ) -> None:
+        await reducer_service.sync_meter(session, meter)
+        await add_credit(save_fixture, session, customer, meter, -25, RESET)
+
+        [
+            (consumed_units, credited_units)
+        ] = await reducer_service.get_customer_meter_units(
+            session, redis, [(customer, meter.id)]
+        )
+
+        assert consumed_units == Decimal(0)
+        assert credited_units == Decimal(-25)
+
+    async def test_reads_usage_without_redis_up_to_cutoff(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        sum_meter = await create_meter(
+            save_fixture,
+            id=uuid.uuid4(),
+            organization=organization,
+            aggregation=PropertyAggregation(
+                func=AggregationFunction.sum, property="tokens"
+            ),
+        )
+        last_meter = await create_meter(
+            save_fixture,
+            id=uuid.uuid4(),
+            organization=organization,
+            aggregation=LastAggregation(property="tokens"),
+        )
+        await reducer_service.sync_meter(session, sum_meter)
+        await reducer_service.sync_meter(session, last_meter)
+
+        now = utc_now()
+        current_slot = get_reducer_bucket_start(now)
+        reset_slot = current_slot - 4 * REDUCER_BUCKET_SIZE
+        cold_slot = current_slot - 3 * REDUCER_BUCKET_SIZE
+        cutoff_slot = current_slot - 2 * REDUCER_BUCKET_SIZE
+        reset_at = reset_slot + timedelta(minutes=2)
+        cutoff = cutoff_slot + timedelta(minutes=3)
+
+        for meter in (sum_meter, last_meter):
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                source=EventSource.system,
+                name=SystemEvent.meter_reset,
+                timestamp=reset_at,
+                ingested_at=reset_at,
+                metadata={"meter_id": str(meter.id)},
+            )
+            await add_credit(save_fixture, session, customer, meter, 100, cold_slot)
+
+        events = [
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=reset_at - timedelta(seconds=10),
+                ingested_at=reset_at - timedelta(seconds=10),
+                metadata={"tokens": 50},
+            ),
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=reset_at + timedelta(seconds=10),
+                ingested_at=reset_at + timedelta(seconds=10),
+                metadata={"tokens": 2},
+            ),
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=cold_slot + timedelta(minutes=1),
+                ingested_at=cold_slot + timedelta(minutes=1),
+                metadata={"tokens": 5},
+            ),
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=cutoff_slot + timedelta(minutes=1),
+                ingested_at=cutoff_slot + timedelta(minutes=1),
+                metadata={"tokens": 9},
+            ),
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=cutoff + timedelta(seconds=10),
+                ingested_at=cutoff + timedelta(seconds=10),
+                metadata={"tokens": 40},
+            ),
+        ]
+        await reducer_service.rollup(session, redis, organization.id, events)
+        # Seal through cutoff_slot so the cutoff slot has a sealed bucket.
+        for meter in (sum_meter, last_meter):
+            usage_reducer = await ReducerRepository.from_session(
+                session
+            ).get_by_meter_and_kind(meter.id, ReducerKind.usage)
+            assert usage_reducer is not None
+            await reducer_service._seal_buckets(
+                session,
+                [usage_reducer],
+                customer,
+                until=cutoff_slot + REDUCER_BUCKET_SIZE,
+            )
+
+        results = await reducer_service.get_customer_meter_units(
+            session,
+            None,
+            [(customer, sum_meter.id), (customer, last_meter.id)],
+            cutoff=cutoff,
+        )
+
+        assert results == [(Decimal(16), None), (Decimal(9), None)]
+
 
 async def get_meter_reducers(session: AsyncSession, meter: Meter) -> list[Reducer]:
     return list(
@@ -3201,305 +3385,6 @@ def build_credit_event(meter_id: uuid.UUID, units: int) -> Event:
         source=EventSource.system,
         user_metadata={"meter_id": str(meter_id), "units": units, "rollover": False},
     )
-
-
-@pytest.mark.anyio
-class TestLogCustomerMeterComparison:
-    @pytest.fixture(autouse=True)
-    def now(self, mocker: MockerFixture) -> None:
-        mocker.patch(
-            "polar.reducer.service.utc_now",
-            return_value=BUCKET_START + timedelta(minutes=1),
-        )
-        mocker.patch("polar.reducer.service.enqueue_job")
-
-    @pytest.mark.parametrize(
-        ("aggregation", "legacy_consumed_units"),
-        [
-            (CountAggregation(), Decimal(5)),
-            (SUM_TOKENS, Decimal(20)),
-            (
-                PropertyAggregation(func=AggregationFunction.avg, property="tokens"),
-                Decimal(4),
-            ),
-            (
-                PropertyAggregation(func=AggregationFunction.min, property="tokens"),
-                Decimal(1),
-            ),
-            (
-                PropertyAggregation(func=AggregationFunction.max, property="tokens"),
-                Decimal(10),
-            ),
-        ],
-    )
-    async def test_merges_late_usage_on_mismatch(
-        self,
-        capfire: CaptureLogfire,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        organization: Organization,
-        aggregation: Aggregation,
-        legacy_consumed_units: Decimal,
-    ) -> None:
-        meter = await rollup_tokens(
-            save_fixture, session, redis, organization, aggregation
-        )
-        await create_reducer(
-            save_fixture,
-            organization=organization,
-            meters=[meter],
-            kind=ReducerKind.credit,
-        )
-        customer = await create_customer(
-            save_fixture, organization=organization, external_id="external"
-        )
-        customer_meter = CustomerMeter(
-            customer=customer,
-            meter=meter,
-            consumed_units=legacy_consumed_units,
-            credited_units=0,
-            balance=-legacy_consumed_units,
-        )
-        await save_fixture(customer_meter)
-
-        async def get_late_usage() -> UsageSummary:
-            return UsageSummary(
-                count=2, total=Decimal(11), minimum=Decimal(1), maximum=Decimal(10)
-            )
-
-        async def get_legacy_usage() -> Decimal:
-            raise AssertionError("legacy usage shouldn't be read again")
-
-        async def get_usage_ingested_before(before: datetime) -> UsageSummary:
-            raise AssertionError("usage ingested before shouldn't be read")
-
-        await reducer_service.log_customer_meter_comparison(
-            session,
-            redis,
-            customer_meter,
-            get_late_usage,
-            get_legacy_usage,
-            get_usage_ingested_before,
-        )
-
-        span = get_comparison_span(capfire)
-        assert span.attributes is not None
-        assert span.attributes["match"] is True
-        assert json.loads(cast(str, span.attributes["reducer"]))["late_events"] == 2
-
-    async def test_unique_meter_merges_late_usage_on_mismatch(
-        self,
-        capfire: CaptureLogfire,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        organization: Organization,
-    ) -> None:
-        meter = await create_meter(
-            save_fixture,
-            organization=organization,
-            aggregation=UniqueAggregation(property="user_id"),
-        )
-        reducer = await create_reducer(
-            save_fixture, organization=organization, meters=[meter]
-        )
-        await create_reducer(
-            save_fixture,
-            organization=organization,
-            meters=[meter],
-            kind=ReducerKind.credit,
-        )
-        customer = await create_customer(
-            save_fixture, organization=organization, external_id="external"
-        )
-        h_alice = hash_unique_value("alice")
-        h_bob = hash_unique_value("bob")
-        assert h_alice is not None
-        assert h_bob is not None
-        await add_to_unique_buckets(
-            redis, {(reducer, BUCKET_START, None, "external"): [h_alice]}
-        )
-        customer_meter = CustomerMeter(
-            customer=customer,
-            meter=meter,
-            consumed_units=2,
-            credited_units=0,
-            balance=-2,
-        )
-        await save_fixture(customer_meter)
-
-        async def get_late_usage() -> UsageSummary:
-            return UsageSummary(
-                count=2,
-                total=Decimal(0),
-                minimum=None,
-                maximum=None,
-                unique_hashes=frozenset({h_alice, h_bob}),
-            )
-
-        async def get_legacy_usage() -> Decimal:
-            raise AssertionError("legacy usage shouldn't be read again")
-
-        async def get_usage_ingested_before(before: datetime) -> UsageSummary:
-            raise AssertionError("usage ingested before shouldn't be read")
-
-        await reducer_service.log_customer_meter_comparison(
-            session,
-            redis,
-            customer_meter,
-            get_late_usage,
-            get_legacy_usage,
-            get_usage_ingested_before,
-        )
-
-        span = get_comparison_span(capfire)
-        assert span.attributes is not None
-        assert span.attributes["match"] is True
-        assert json.loads(cast(str, span.attributes["reducer"]))["late_events"] == 2
-
-    @pytest.mark.parametrize(
-        ("legacy_usage_after", "match"),
-        [(Decimal(12), True), (Decimal(9), True), (Decimal(8), False)],
-    )
-    async def test_bounds_usage_ingested_after_the_legacy_read(
-        self,
-        capfire: CaptureLogfire,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        organization: Organization,
-        legacy_usage_after: Decimal,
-        match: bool,
-    ) -> None:
-        meter = await rollup_tokens(
-            save_fixture, session, redis, organization, SUM_TOKENS
-        )
-        await create_reducer(
-            save_fixture,
-            organization=organization,
-            meters=[meter],
-            kind=ReducerKind.credit,
-        )
-        customer = await create_customer(
-            save_fixture, organization=organization, external_id="external"
-        )
-        customer_meter = CustomerMeter(
-            customer=customer,
-            meter=meter,
-            consumed_units=Decimal(5),
-            credited_units=0,
-            balance=Decimal(-5),
-        )
-        await save_fixture(customer_meter)
-
-        async def get_late_usage() -> UsageSummary:
-            return UsageSummary(count=0, total=Decimal(0), minimum=None, maximum=None)
-
-        async def get_legacy_usage() -> Decimal:
-            return legacy_usage_after
-
-        async def get_usage_ingested_before(before: datetime) -> UsageSummary:
-            return UsageSummary(
-                count=1, total=Decimal(100), minimum=Decimal(100), maximum=Decimal(100)
-            )
-
-        await reducer_service.log_customer_meter_comparison(
-            session,
-            redis,
-            customer_meter,
-            get_late_usage,
-            get_legacy_usage,
-            get_usage_ingested_before,
-        )
-
-        span = get_comparison_span(capfire)
-        assert span.attributes is not None
-        assert span.attributes["match"] is match
-        legacy = json.loads(cast(str, span.attributes["legacy"]))
-        assert legacy["consumed_units_after_reducer"] == f"{legacy_usage_after:g}"
-
-    @pytest.mark.parametrize(
-        ("usage_ingested_before", "match"), [(Decimal(17), True), (Decimal(16), False)]
-    )
-    async def test_merges_usage_ingested_before_the_reducer(
-        self,
-        capfire: CaptureLogfire,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        organization: Organization,
-        usage_ingested_before: Decimal,
-        match: bool,
-    ) -> None:
-        meter = await rollup_tokens(
-            save_fixture, session, redis, organization, SUM_TOKENS
-        )
-        await create_reducer(
-            save_fixture,
-            organization=organization,
-            meters=[meter],
-            kind=ReducerKind.credit,
-        )
-        reducer = await ReducerRepository.from_session(session).get_by_meter_and_kind(
-            meter.id, ReducerKind.usage
-        )
-        assert reducer is not None
-        customer = await create_customer(
-            save_fixture, organization=organization, external_id="external"
-        )
-        customer_meter = CustomerMeter(
-            customer=customer,
-            meter=meter,
-            consumed_units=Decimal(30),
-            credited_units=0,
-            balance=Decimal(-30),
-        )
-        await save_fixture(customer_meter)
-
-        async def get_late_usage() -> UsageSummary:
-            return UsageSummary(
-                count=1, total=Decimal(4), minimum=Decimal(4), maximum=Decimal(4)
-            )
-
-        async def get_legacy_usage() -> Decimal:
-            return Decimal(30)
-
-        async def get_usage_ingested_before(before: datetime) -> UsageSummary:
-            assert before == reducer.created_at
-            return UsageSummary(
-                count=3,
-                total=usage_ingested_before,
-                minimum=Decimal(1),
-                maximum=Decimal(10),
-            )
-
-        await reducer_service.log_customer_meter_comparison(
-            session,
-            redis,
-            customer_meter,
-            get_late_usage,
-            get_legacy_usage,
-            get_usage_ingested_before,
-        )
-
-        span = get_comparison_span(capfire)
-        assert span.attributes is not None
-        assert span.attributes["match"] is match
-        assert (
-            json.loads(cast(str, span.attributes["reducer"]))["pre_reducer_events"] == 3
-        )
-
-
-def get_comparison_span(capfire: CaptureLogfire) -> ReadableSpan:
-    [span] = [
-        span
-        for span in capfire.exporter.exported_spans
-        if span.name == "Compare customer meter with reducer"
-        and span.attributes is not None
-        and span.attributes.get("logfire.span_type") == "span"
-    ]
-    return span
 
 
 @pytest.mark.anyio
@@ -3534,7 +3419,9 @@ class TestSyncMeter:
         assert credit.kind == ReducerKind.credit
         assert isinstance(credit.aggregation, PropertyAggregation)
         assert credit.filter.matches(build_credit_event(meter.id, 10))
-        assert credit.aggregation.get_value(build_credit_event(meter.id, 10)) == 10
+        assert get_strategy(credit.aggregation).extract(
+            credit.aggregation, build_credit_event(meter.id, 10)
+        ) == Decimal(10)
         assert not credit.filter.matches(build_credit_event(uuid.uuid4(), 10))
         assert not credit.filter.matches(build_event(meter.organization))
 
@@ -3590,15 +3477,15 @@ class TestSyncCredits:
         assert credit is not None
 
         for _ in range(2):
-            await reducer_service.sync_credits(session, customer, meter.id)
+            await credit_reducer_service.sync(session, customer, meter.id)
 
             totals = await ReducerBucketRepository.from_session(
                 session
             ).get_unsealed_totals_by_identity(
                 organization.id, {(credit.id, (customer.id, None)): None}
             )
-            count, total, *_ = totals[(credit.id, (customer.id, None))]
-            assert (count, total) == (2, 10)
+            summary = totals[(credit.id, (customer.id, None))]
+            assert (summary.count, summary.total) == (2, Decimal(10))
 
 
 class TestFinalizeQuantity:
@@ -3611,12 +3498,15 @@ class TestFinalizeQuantity:
             (AggregationFunction.min, Decimal(2)),
             (AggregationFunction.max, Decimal(10)),
             (AggregationFunction.unique, Decimal(3)),
+            (AggregationFunction.last, Decimal(7)),
         ],
     )
     def test_merges_summaries_before_finalizing(
         self, function: AggregationFunction, quantity: Decimal
     ) -> None:
         h1, h2, h3 = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+        t1 = datetime(2026, 10, 7, 12, 0, tzinfo=UTC)
+        t2 = datetime(2026, 10, 7, 12, 5, tzinfo=UTC)
         summary = merge_summaries(
             [
                 UsageSummary(
@@ -3625,6 +3515,8 @@ class TestFinalizeQuantity:
                     Decimal(2),
                     Decimal(6),
                     unique_hashes=frozenset({h1, h2}),
+                    last=4,
+                    last_at=t1,
                 ),
                 UsageSummary(
                     1,
@@ -3632,11 +3524,32 @@ class TestFinalizeQuantity:
                     Decimal(10),
                     Decimal(10),
                     unique_hashes=frozenset({h2, h3}),
+                    last=7,
+                    last_at=t2,
                 ),
             ]
         )
 
         assert finalize_quantity(summary, function) == quantity
+
+    def test_last_finalize_edge_cases(self) -> None:
+        t = datetime(2026, 10, 7, 12, 0, tzinfo=UTC)
+        assert finalize_quantity(
+            UsageSummary(count=1, last=0, last_at=t), AggregationFunction.last
+        ) == Decimal(0)
+        assert finalize_quantity(
+            UsageSummary(count=1, last=True, last_at=t), AggregationFunction.last
+        ) == Decimal(0)
+        assert finalize_quantity(
+            UsageSummary(count=1, last="pro", last_at=t), AggregationFunction.last
+        ) == Decimal(0)
+        merged = merge_summaries(
+            [
+                UsageSummary(count=1, last=10, last_at=t),
+                UsageSummary(count=1, last=0, last_at=t),
+            ]
+        )
+        assert merged == UsageSummary(count=2, last=0, last_at=t)
 
     @pytest.mark.parametrize(
         "function",
@@ -3647,6 +3560,7 @@ class TestFinalizeQuantity:
             AggregationFunction.min,
             AggregationFunction.max,
             AggregationFunction.unique,
+            AggregationFunction.last,
         ],
     )
     def test_no_usage_is_zero(self, function: AggregationFunction) -> None:
@@ -3655,18 +3569,14 @@ class TestFinalizeQuantity:
 
 @pytest.mark.anyio
 class TestResendBilledVersions:
-    @pytest.mark.parametrize("reducer_billing", [True, False])
     async def test_resends_the_snapshots_of_versioned_meters(
         self,
-        reducer_billing: bool,
         mocker: MockerFixture,
         save_fixture: SaveFixture,
         session: AsyncSession,
         organization: Organization,
         customer_external_id: Customer,
     ) -> None:
-        organization.feature_settings = {"reducer_billing_enabled": reducer_billing}
-        await save_fixture(organization)
         versions = [
             await create_meter(
                 save_fixture,
@@ -3691,7 +3601,7 @@ class TestResendBilledVersions:
             for kind in ReducerKind
         ]
         enqueue_outpost_event = mocker.patch(
-            "polar.reducer.service.enqueue_outpost_event"
+            "polar.reducer.buckets.enqueue_outpost_event"
         )
 
         await reducer_service.resend_billed_versions(
@@ -3707,16 +3617,133 @@ class TestResendBilledVersions:
             for call in enqueue_outpost_event.call_args_list
         }
         assert enqueue_outpost_event.call_count == len(sent)
-        assert sent == (
-            {
-                (reducer.id, customer_id, external_customer_id)
-                for reducer in reducers[:4]
-                for customer_id, external_customer_id in (
-                    (customer_external_id.id, None),
-                    (None, customer_external_id.external_id),
-                    (customer_external_id.id, customer_external_id.external_id),
-                )
-            }
-            if reducer_billing
-            else set()
+        assert sent == {
+            (reducer.id, customer_id, external_customer_id)
+            for reducer in reducers[:4]
+            for customer_id, external_customer_id in (
+                (customer_external_id.id, None),
+                (None, customer_external_id.external_id),
+                (customer_external_id.id, customer_external_id.external_id),
+            )
+        }
+
+
+@pytest.mark.anyio
+class TestLastReducerLifecycle:
+    async def test_rollup_sync_seal_and_customer_meter_units(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        organization: Organization,
+        customer: Customer,
+        order: Order,
+    ) -> None:
+        now = datetime(2026, 10, 7, 12, 32, tzinfo=UTC)
+        mocker.patch("polar.reducer.buckets.utc_now", return_value=now)
+        mocker.patch("polar.reducer.service.utc_now", return_value=now)
+        mocker.patch("polar.reducer.service.enqueue_job")
+
+        last_meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=LastAggregation(property="seats"),
         )
+        await reducer_service.sync_meter(session, last_meter)
+        reducer = await ReducerRepository.from_session(session).get_by_meter_and_kind(
+            last_meter.id, ReducerKind.usage
+        )
+        assert reducer is not None
+
+        closed_slot = datetime(2026, 10, 7, 12, 0, tzinfo=UTC)
+        hot_slot = datetime(2026, 10, 7, 12, 30, tzinfo=UTC)
+
+        # Rollup writes closed slot to Postgres and hot slot to Redis.
+        closed_events = [
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=closed_slot + timedelta(minutes=1),
+                ingested_at=closed_slot + timedelta(minutes=1),
+                metadata={"seats": 10},
+            ),
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=closed_slot + timedelta(minutes=3),
+                ingested_at=closed_slot + timedelta(minutes=3),
+                metadata={"seats": 25},
+            ),
+        ]
+        hot_event = await create_event(
+            save_fixture,
+            organization=organization,
+            customer=customer,
+            timestamp=hot_slot + timedelta(seconds=30),
+            ingested_at=hot_slot + timedelta(seconds=30),
+            metadata={"seats": 15},
+        )
+        await reducer_service.rollup(
+            session, redis, organization.id, [*closed_events, hot_event]
+        )
+
+        # Customer meter reads cold + hot = 15.
+        [(consumed, _)] = await reducer_service.get_customer_meter_units(
+            session, redis, [(customer, last_meter.id)]
+        )
+        assert consumed == Decimal(15)
+
+        # Seal splits the closed slot at mid-slot cutoff (12:02): first window=10, second=25.
+        cutoff = closed_slot + timedelta(minutes=2)
+        subscription_id = uuid.uuid4()
+        window_1 = UsageWindow(
+            uuid.uuid4(), subscription_id, last_meter.id, closed_slot, cutoff
+        )
+        window_2 = UsageWindow(
+            uuid.uuid4(),
+            subscription_id,
+            last_meter.id,
+            cutoff,
+            closed_slot + REDUCER_BUCKET_SIZE,
+        )
+        usage, bucket_ids = await reducer_service.seal_usage(
+            session,
+            customer,
+            [last_meter.id],
+            windows=[window_1, window_2],
+            cutoff=closed_slot + REDUCER_BUCKET_SIZE,
+        )
+        await reducer_service.mark_as_billed(
+            session, bucket_ids[last_meter.id], order_id=order.id
+        )
+        by_window = {
+            w.window.interval_id: finalize_quantity(w.summary, AggregationFunction.last)
+            for w in usage[last_meter.id].windows
+        }
+        assert by_window == {
+            window_1.interval_id: Decimal(10),
+            window_2.interval_id: Decimal(25),
+        }
+
+        # Pending usage includes unbilled hot slot (15).
+        hot_window = UsageWindow(
+            uuid.uuid4(),
+            subscription_id,
+            last_meter.id,
+            closed_slot,
+            hot_slot + REDUCER_BUCKET_SIZE,
+        )
+        pending = await reducer_service.get_pending_usage(
+            session,
+            redis,
+            customer,
+            [last_meter.id],
+            windows=[hot_window],
+        )
+        assert finalize_quantity(
+            merge_summaries([w.summary for w in pending[last_meter.id].windows]),
+            AggregationFunction.last,
+        ) == Decimal(15)

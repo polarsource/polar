@@ -2893,6 +2893,51 @@ def test_field_keeps_a_description_declared_beside_a_reference() -> None:
     assert api.input_models[0].fields[0].description == "The visibility of the widget."
 
 
+def test_reference_to_a_named_primitive_keeps_the_primitive() -> None:
+    spec = op.OpenAPI.model_validate(
+        {
+            "openapi": "3.1.0",
+            "info": {"title": "Test API", "version": "2026-10"},
+            "paths": {
+                "/widgets": {
+                    "post": {
+                        "operationId": "widgets:create",
+                        "requestBody": {
+                            "required": True,
+                            "content": {
+                                "application/json": {
+                                    "schema": {
+                                        "$ref": "#/components/schemas/WidgetCreate"
+                                    }
+                                }
+                            },
+                        },
+                        "responses": {"204": {"description": "Success"}},
+                    }
+                }
+            },
+            "components": {
+                "schemas": {
+                    "Microseconds": {"type": "integer"},
+                    "WidgetCreate": {
+                        "type": "object",
+                        "properties": {
+                            "version": {"$ref": "#/components/schemas/Microseconds"}
+                        },
+                    },
+                }
+            },
+        }
+    )
+
+    api = generate_ir(spec).versions[0]
+
+    assert [model.name for model in api.input_models] == ["WidgetCreate"]
+    assert api.input_models[0].fields[0].type == PrimitiveType(
+        kind="primitive", type="integer"
+    )
+
+
 def test_strings_and_map_keys_keep_their_catalog_reference() -> None:
     reference = {"resource": "products"}
     spec = op.OpenAPI.model_validate(

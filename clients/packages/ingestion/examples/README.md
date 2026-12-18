@@ -66,12 +66,13 @@ The LLM Strategy ingests the tokens used by every model call, so you can charge 
 
 Pass a model, an adapter or a client to `LLMStrategy`. `client()` gives you back the same thing, ready to use.
 
-| Library                                                                                 | Pass                                        | Example                                                                                                              |
-| --------------------------------------------------------------------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| [AI SDK](https://ai-sdk.dev) 5, 6 and 7                                                 | A model, like `openai('gpt-4o')`            | [`ai-sdk.ts`](./llm/ai-sdk.ts), [`ai-sdk-stream.ts`](./llm/ai-sdk-stream.ts)                                         |
-| [TanStack AI](https://tanstack.com/ai) 1.x                                              | A text adapter, like `openaiText('gpt-4o')` | [`tanstack-ai.ts`](./llm/tanstack-ai.ts)                                                                             |
-| [OpenAI SDK](https://github.com/openai/openai-node) 7.x                                 | A client, `new OpenAI()`                    | [`openai-responses.ts`](./llm/openai-responses.ts), [`openai-chat-completions.ts`](./llm/openai-chat-completions.ts) |
-| [Anthropic SDK](https://github.com/anthropics/anthropic-sdk-typescript) 0.130 and later | A client, `new Anthropic()`                 | [`anthropic.ts`](./llm/anthropic.ts)                                                                                 |
+| Library                                                                                 | Pass                                                                       | Example                                                                                                              |
+| --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| [AI SDK](https://ai-sdk.dev) 5, 6 and 7                                                 | A model, like `openai('gpt-4o')`                                           | [`ai-sdk.ts`](./llm/ai-sdk.ts), [`ai-sdk-stream.ts`](./llm/ai-sdk-stream.ts)                                         |
+| [TanStack AI](https://tanstack.com/ai) 1.x                                              | A text adapter, like `openaiText('gpt-4o')`                                | [`tanstack-ai.ts`](./llm/tanstack-ai.ts)                                                                             |
+| [OpenAI SDK](https://github.com/openai/openai-node) 7.x                                 | A client, `new OpenAI()`                                                   | [`openai-responses.ts`](./llm/openai-responses.ts), [`openai-chat-completions.ts`](./llm/openai-chat-completions.ts) |
+| [Anthropic SDK](https://github.com/anthropics/anthropic-sdk-typescript) 0.130 and later | A client, `new Anthropic()`                                                | [`anthropic.ts`](./llm/anthropic.ts)                                                                                 |
+| [Effect AI](https://effect.website) with `effect` 4.2 and later                         | Nothing. Provide `PolarMetering.layer()` from `@polar-sh/ingestion/effect` | [`effect.ts`](./llm/effect.ts)                                                                                       |
 
 Every model call is ingested as its own event, including each step of a tool loop and structured output. With the AI SDK and TanStack AI, you pick the model when you set up the strategy. With the OpenAI and Anthropic SDKs, you pick it on each call.
 
@@ -92,6 +93,8 @@ With a model from the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) yo
 
 The gateway charges nothing for a call made with your own provider key, so those events have no cost unless you set `cost()`.
 
+TanStack AI adapters that report a cost, like `openRouterText()` from `@tanstack/ai-openrouter`, work the same way.
+
 ### Change the event metadata
 
 The event name is the first argument to `ingest()`. Pass a function as the second argument to send your own metadata instead.
@@ -106,7 +109,7 @@ const llmIngestion = Ingestion(polar)
   }))
 ```
 
-Your metadata replaces the default metadata, so `_llm` is no longer sent. `_cost` is still sent when you set `cost()` or the Vercel AI Gateway reports a cost.
+Your metadata replaces the default metadata, so `_llm` is no longer sent. `_cost` is still sent when you set `cost()` or the Vercel AI Gateway, OpenRouter, Router or a TanStack AI adapter reports a cost.
 
 Both functions receive the token usage of the call in `ctx._llm`: `vendor`, `model`, `inputTokens`, `uncachedInputTokens`, `outputTokens` and `totalTokens`, plus `cacheReadInputTokens`, `cacheWriteInputTokens`, `cacheWrite1hInputTokens` and `reasoningOutputTokens` when the provider reports them. `inputTokens` includes the cache reads and writes.
 
@@ -135,7 +138,7 @@ Both functions receive the token usage of the call in `ctx._llm`: `vendor`, `mod
 }
 ```
 
-`_cost` is only sent when you set `cost()` or the Vercel AI Gateway reports a cost.
+`_cost` is only sent when you set `cost()` or the Vercel AI Gateway, OpenRouter, Router or a TanStack AI adapter reports a cost.
 
 ## With an access token
 

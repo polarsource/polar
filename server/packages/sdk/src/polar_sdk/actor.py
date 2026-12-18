@@ -1,5 +1,6 @@
 import typing
 
+from polar_sdk.benefit import GrantedBenefit
 from polar_sdk.metering.events import ContextualEventInput
 from polar_sdk.metering.meter import CustomerMeter
 
@@ -75,10 +76,10 @@ class ActorBase:
             external_customer_id=self.external_customer_id, **selectors
         )
 
-    async def _check(
+    async def _benefit(
         self, *, benefit_id: str | None = None, external_benefit_id: str | None = None
-    ) -> bool:
-        return await self.polar._check(
+    ) -> GrantedBenefit | None:
+        return await self.polar._benefit(
             customer_id=self.customer_id,
             external_customer_id=self.external_customer_id,
             member_id=self.member_id,

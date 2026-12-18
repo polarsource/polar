@@ -152,7 +152,7 @@ class PayoutAccountService:
             session,
             auth_subject.subject,
             payout_account_create.country,
-            organization.name,
+            organization.display_name,
         )
 
         # Don't make it active while a ready account is still paying them out.

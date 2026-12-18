@@ -23,11 +23,11 @@ it('updates organizations when the server refreshes the signed-in user', () => {
       <OrganizationList />
     </AuthContext>,
   )
-  expect(screen.queryByText(organization.name)).toBeNull()
+  expect(screen.queryByText('New organization')).toBeNull()
   rerender(
     <AuthContext value={{ ...user, organizations: [organization] }}>
       <OrganizationList />
     </AuthContext>,
   )
-  expect(screen.getByText(organization.name)).toBeInTheDocument()
+  expect(screen.getByText('New organization')).toBeInTheDocument()
 })

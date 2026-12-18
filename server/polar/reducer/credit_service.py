@@ -1,0 +1,155 @@
+from collections import defaultdict
+from collections.abc import Sequence
+from datetime import datetime
+from decimal import Decimal
+from uuid import UUID
+
+from polar.event.repository import EventRepository
+from polar.kit.db.postgres import AsyncReadSession
+from polar.models import Customer, Event
+from polar.models.reducer import ReducerKind
+from polar.postgres import AsyncSession
+
+from . import buckets
+from .bucket_repository import ReducerBucketRepository
+from .repository import ReducerRepository
+from .types import UsageSummary
+
+
+class CreditReducerService:
+    async def add_event(self, session: AsyncSession, event: Event) -> None:
+        """Adds a `meter.credited` event to its meter's credit reducer."""
+        meter_id = UUID(event.user_metadata["meter_id"])
+        reducer = await ReducerRepository.from_session(session).get_by_meter_and_kind(
+            meter_id, ReducerKind.credit
+        )
+        if reducer is None:
+            return
+        await buckets.add_to_closed_buckets(
+            session,
+            buckets.reduce_events_to_bucket_contributions([reducer], [event]),
+        )
+
+    async def seal_at(
+        self,
+        session: AsyncSession,
+        customer: Customer,
+        meter_id: UUID,
+        *,
+        at: datetime,
+    ) -> None:
+        """Seals the customer's credits before `at` right away: unlike usage, they
+        are all in Postgres already."""
+        reducer = await ReducerRepository.from_session(session).get_by_meter_and_kind(
+            meter_id, ReducerKind.credit
+        )
+        if reducer is None:
+            return
+        await buckets.seal_buckets(session, [reducer], customer, until=at)
+
+    async def sync(
+        self, session: AsyncSession, customer: Customer, meter_id: UUID
+    ) -> None:
+        """Rebuilds the customer's credit buckets from its credit events: seals
+        the credits before the latest reset and recomputes the slots after it."""
+        reducer = await ReducerRepository.from_session(session).get_by_meter_and_kind(
+            meter_id, ReducerKind.credit
+        )
+        if reducer is None:
+            return
+        event_repository = EventRepository.from_session(session)
+        reset = await event_repository.get_latest_meter_reset(customer, meter_id)
+        if reset is not None:
+            await self.seal_at(session, customer, meter_id, at=reset.timestamp)
+        timestamps = await event_repository.get_meter_credit_timestamps(
+            customer, meter_id, since=reset.timestamp if reset is not None else None
+        )
+        bucket_ids = {
+            (reducer, buckets.get_reducer_bucket_start(timestamp), customer.id, None)
+            for timestamp in timestamps
+        }
+        repository = ReducerBucketRepository.from_session(session)
+        await buckets.lock_buckets(repository, bucket_ids)
+        for _, bucket_start, customer_id, external_customer_id in bucket_ids:
+            await buckets.sync_bucket_intervals(
+                repository, reducer, bucket_start, customer_id, external_customer_id
+            )
+
+    async def get_totals(
+        self,
+        session: AsyncReadSession,
+        organization_id: UUID,
+        customers: Sequence[tuple[UUID, UUID]],
+    ) -> dict[tuple[UUID, UUID], UsageSummary]:
+        """Usage summary of each customer's credits on its credit reducer since
+        the meter's latest reset: the reducer's unsealed buckets."""
+        totals = await ReducerBucketRepository.from_session(
+            session
+        ).get_unsealed_totals_by_identity(
+            organization_id,
+            {
+                (reducer_id, (customer_id, None)): None
+                for reducer_id, customer_id in customers
+            },
+        )
+        return {
+            (reducer_id, customer_id): totals[(reducer_id, (customer_id, None))]
+            for reducer_id, customer_id in customers
+        }
+
+    async def settle(
+        self,
+        session: AsyncSession,
+        customer: Customer,
+        meter_ids: Sequence[UUID],
+        *,
+        cutoff: datetime,
+    ) -> tuple[dict[UUID, Decimal], dict[UUID, list[UUID]]]:
+        """Seals the credits in `[latest_reset(< cutoff), cutoff)` for each meter's
+        credit reducer, and returns them with the ids of their buckets."""
+        reducer_repository = ReducerRepository.from_session(session)
+        event_repository = EventRepository.from_session(session)
+        credits: dict[UUID, Decimal] = {}
+        bucket_ids: dict[UUID, list[UUID]] = defaultdict(list)
+        for meter_id in meter_ids:
+            credit_reducer = await reducer_repository.get_by_meter_and_kind(
+                meter_id, ReducerKind.credit
+            )
+            if credit_reducer is None:
+                continue
+            reset = await event_repository.get_latest_meter_reset(
+                customer, meter_id, cutoff=cutoff
+            )
+            since = None if reset is None else reset.timestamp
+            await buckets.seal_buckets(
+                session,
+                [credit_reducer],
+                customer,
+                since=since,
+                until=cutoff,
+            )
+            unbilled, credit_bucket_ids = await buckets.get_unbilled(
+                session, [credit_reducer], customer, since=since, until=cutoff
+            )
+            credits[meter_id] = unbilled[credit_reducer.id]
+            bucket_ids[meter_id].extend(credit_bucket_ids)
+        return credits, bucket_ids
+
+    async def is_billed(
+        self,
+        session: AsyncReadSession,
+        customer: Customer,
+        meter_id: UUID,
+        credit: Event,
+    ) -> bool:
+        reducer = await ReducerRepository.from_session(session).get_by_meter_and_kind(
+            meter_id, ReducerKind.credit
+        )
+        if reducer is None:
+            return False
+        return await ReducerBucketRepository.from_session(session).is_credit_billed(
+            reducer, customer, credit, bucket_size=buckets.REDUCER_BUCKET_SIZE
+        )
+
+
+credit_reducer = CreditReducerService()

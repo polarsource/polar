@@ -387,6 +387,10 @@ class ProductRepository(
         )
         return set(await self.session.scalars(statement))
 
+    async def get_external_id(self, id: UUID) -> str | None:
+        statement = select(Product.external_id).where(Product.id == id)
+        return await self.session.scalar(statement)
+
     async def get_external_ids(
         self, organization_id: UUID, *, current: bool = False
     ) -> set[str]:

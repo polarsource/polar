@@ -169,6 +169,16 @@ class BenefitRepository(
             .order_by(Benefit.created_at, Benefit.id)
         )
 
+    async def list_by_organization(self, organization_id: UUID) -> Sequence[Benefit]:
+        """Every version of the organization's benefits."""
+        statement = (
+            self.get_base_statement()
+            .where(Benefit.organization_id == organization_id)
+            .order_by(Benefit.created_at, Benefit.id)
+            .options(undefer(Benefit.external_id))
+        )
+        return await self.get_all(statement)
+
     async def get_descriptions_excluding_types(
         self, organization_id: UUID, types: Sequence[BenefitType]
     ) -> Sequence[str]:

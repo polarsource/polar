@@ -18,8 +18,9 @@ from polar.logging import Logger
 from polar.member.repository import MemberRepository
 from polar.member.service import member_service
 from polar.member_session.service import member_session as member_session_service
-from polar.models import Customer, CustomerSession, Member, MemberSession
+from polar.models import Customer, CustomerSession, Member, MemberSession, Platform
 from polar.models.customer import CustomerType
+from polar.models.organization import HostedPortalUnavailable
 from polar.postgres import AsyncSession
 
 from .repository import CustomerSessionRepository
@@ -45,10 +46,12 @@ class CustomerSessionService(ResourceServiceReader[CustomerSession]):
     async def create(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         customer_create: CustomerSessionCreate,
     ) -> CustomerSession | MemberSession:
         customer = await self._get_customer(session, auth_subject, customer_create)
+        if not customer.organization.has_hosted_portal:
+            raise HostedPortalUnavailable()
 
         member = await self._resolve_member(session, customer, customer_create)
         token, member_session = await member_session_service.create_member_session(
@@ -60,7 +63,7 @@ class CustomerSessionService(ResourceServiceReader[CustomerSession]):
     async def _get_customer(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         customer_create: CustomerSessionCreate,
     ) -> Customer:
         repository = CustomerRepository.from_session(session)
@@ -118,18 +121,6 @@ class CustomerSessionService(ResourceServiceReader[CustomerSession]):
         if customer_create.external_member_id is not None:
             return await self._get_member_by_external_id(
                 member_repository, customer, customer_create.external_member_id
-            )
-
-        if customer.type == CustomerType.team:
-            raise PolarRequestValidationError(
-                [
-                    {
-                        "loc": ("body", "member_id"),
-                        "msg": "member_id is required for team customers.",
-                        "type": "value_error",
-                        "input": None,
-                    }
-                ]
             )
 
         return await self._resolve_owner_member(session, member_repository, customer)
@@ -191,7 +182,7 @@ class CustomerSessionService(ResourceServiceReader[CustomerSession]):
         customer: Customer,
     ) -> Member:
         member = await member_repository.get_owner_by_customer_id(customer.id)
-        if member is None:
+        if member is None and customer.type != CustomerType.team:
             # create_owner_member doesn't set the customer relationship,
             # set it for response serialization
             member = await member_service.create_owner_member(

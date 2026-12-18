@@ -1,5 +1,24 @@
 # polar-nextjs
 
+## 1.2.1
+
+### Patch Changes
+
+- 89fe7be: Update `@polar-sh/sdk` to version 1.9.0.
+- Updated dependencies [89fe7be]
+  - @polar-sh/adapter-utils@1.2.1
+
+## 1.2.0
+
+### Minor Changes
+
+- 98f954f: `CustomerPortal` takes `getMemberId` and `getExternalMemberId`, to open the portal of a team customer for one of its members.
+
+### Patch Changes
+
+- Updated dependencies [98f954f]
+  - @polar-sh/adapter-utils@1.2.0
+
 ## 1.1.2
 
 ### Patch Changes

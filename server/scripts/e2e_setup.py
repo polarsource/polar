@@ -59,18 +59,28 @@ def list_orgs() -> None:
         async with sessionmaker() as session:
             organizations = await session.execute(
                 select(Organization.slug, Organization.name)
-                .where(Organization.can_authenticate)
+                .where(
+                    Organization.platform_id.is_(None),
+                    Organization.slug.is_not(None),
+                    Organization.can_authenticate,
+                )
                 .order_by(Organization.slug)
             )
             for slug, name in organizations.all():
-                typer.echo(f"{slug}\t{name}")
+                typer.echo(f"{slug}\t{name or slug}")
 
     asyncio.run(run())
 
 
 async def _get_organization(session: AsyncSession, slug: str) -> Organization:
     organization = (
-        (await session.execute(select(Organization).where(Organization.slug == slug)))
+        (
+            await session.execute(
+                select(Organization).where(
+                    Organization.platform_id.is_(None), Organization.slug == slug
+                )
+            )
+        )
         .unique()
         .scalar_one_or_none()
     )
@@ -113,7 +123,7 @@ async def _get_manager(session: AsyncSession, organization: Organization) -> Use
     )
     if user is None:
         typer.echo(
-            f"Organization '{organization.slug}' has no admin or owner to mint a token as.",
+            f"Organization '{organization.slug or organization.id}' has no admin or owner to mint a token as.",
             err=True,
         )
         raise typer.Exit(1)

@@ -23,7 +23,6 @@ def test_reset_proration_behavior_accepted_in_schema() -> None:
         slug="test-org",
         email=None,
         website=None,
-        socials=None,
         details=None,
         country=None,
         subscription_settings=OrganizationSubscriptionSettings(
@@ -103,6 +102,20 @@ class TestBlockedWords:
     def test_update_rejects_null_name(self) -> None:
         with pytest.raises(ValidationError, match="name"):
             OrganizationUpdate.model_validate({"name": None})
+
+
+class TestName:
+    def test_strips_whitespace_on_create(self) -> None:
+        org = OrganizationCreate(name="  Acme Inc  ", slug="acme")
+        assert org.name == "Acme Inc"
+
+    def test_strips_whitespace_on_update(self) -> None:
+        update = OrganizationUpdate(name="\tAcme Inc\n")
+        assert update.name == "Acme Inc"
+
+    def test_rejects_name_too_short_after_strip(self) -> None:
+        with pytest.raises(ValidationError):
+            OrganizationCreate(name="  ab  ", slug="acme")
 
 
 class TestSlugReservedKeywords:

@@ -12,8 +12,6 @@ against the batch's 1000-element IN list. Cost per batch is therefore
 - `test_static_flow_quadratic_blowup` drives the real
   `create_order_items_from_pending` on the static-entry shape (one OrderItem
   per entry), showing per-update cost growing before the fix and flat after.
-- `test_real_flow_speedup` drives the same flow on the metered shape, where
-  nothing stays resident — a control showing the fix is a no-op there.
 
 Deselected by default (marked `benchmark`); run explicitly with:
 
@@ -59,7 +57,6 @@ from tests.fixtures.random_objects import (
     create_product,
 )
 
-ENTRIES = 20_000
 BATCH_SIZE = 1000
 
 
@@ -202,81 +199,6 @@ async def _clear_order_item_id(session: AsyncSession, ids: Sequence[uuid.UUID]) 
             .execution_options(synchronize_session=False)
         )
     await session.flush()
-
-
-@pytest.mark.benchmark
-@pytest.mark.anyio
-async def test_real_flow_speedup(
-    session: AsyncSession,
-    save_fixture: SaveFixture,
-    organization: Organization,
-    customer: Customer,
-    product: Product,
-    subscription: Subscription,
-    order: Order,
-) -> None:
-    """
-    Drive the real `create_order_items_from_pending` flow, then time the update
-    loop against the session state that flow actually leaves behind.
-    """
-    ids = await _seed_metered_entries(
-        session, organization, customer, product, subscription, ENTRIES
-    )
-
-    async with billing_entry_service.create_order_items_from_pending(
-        session, subscription
-    ) as items:
-        assert len(items) == 1
-        # The real caller (`order_service._create_order`) persists the items
-        # inside this block, before the update loop runs on exit.
-        for item in items:
-            item.order = order
-            session.add(item)
-        await session.flush()
-
-        resident_states = len(list(session.identity_map.all_states()))
-        resident_entries = sum(
-            1
-            for state in session.identity_map.all_states()
-            if state.class_ is BillingEntry
-        )
-
-    print(
-        f"\n{ENTRIES} pending entries; at the update loop the session holds "
-        f"{resident_states} states ({resident_entries} BillingEntry)"
-    )
-
-    await _clear_order_item_id(session, ids)
-
-    item_unfixed = await _make_order_item(save_fixture, order, product, "unfixed")
-    item_fixed = await _make_order_item(save_fixture, order, product, "fixed")
-    batches = (len(ids) + BATCH_SIZE - 1) // BATCH_SIZE
-
-    start = time.perf_counter()
-    await _run_unfixed(session, ids, item_unfixed.id)
-    unfixed_seconds = time.perf_counter() - start
-
-    await _clear_order_item_id(session, ids)
-
-    repository = BillingEntryRepository.from_session(session)
-    start = time.perf_counter()
-    await repository.update_order_item_id(ids, item_fixed.id)
-    fixed_seconds = time.perf_counter() - start
-
-    print(
-        f"before fix: {unfixed_seconds:7.3f}s total "
-        f"({unfixed_seconds / batches * 1000:8.1f} ms/batch)"
-    )
-    print(
-        f"after fix:  {fixed_seconds:7.3f}s total "
-        f"({fixed_seconds / batches * 1000:8.1f} ms/batch)"
-    )
-    print(f"speedup:    {unfixed_seconds / fixed_seconds:7.1f}x")
-
-    updated = await session.execute(
-        select(BillingEntry.id).where(BillingEntry.order_item_id == item_fixed.id)
-    )
-    assert len(updated.scalars().all()) == ENTRIES
 
 
 @pytest.fixture

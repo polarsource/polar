@@ -1,3 +1,4 @@
+import type { GrantedBenefit } from "../benefit";
 import type { EventSchema } from "../references";
 import type { CustomerMeter, MeterInput } from "./meter";
 import type { EventQueue, EventQueueHooks, EventQueueStartOptions } from "./queue/index";
@@ -28,7 +29,8 @@ interface OutpostBackend {
   track(event: EventInput): Promise<void>;
   actor(input: MeterInput): Promise<void>;
   meter(input: Record<string, string | undefined>): Promise<CustomerMeter | null>;
-  check(input: ActorInput & BenefitSelector): Promise<boolean>;
+  benefit(input: ActorInput & BenefitSelector): Promise<GrantedBenefit | null>;
+  apply(event: { type: string }): Promise<void>;
   flush(): Promise<void>;
   onAck(events: EventInput[]): Promise<void>;
   onRejected(events: EventInput[], reason: DropReason): Promise<void>;
@@ -44,8 +46,7 @@ export type OutpostFactory = (client: ClientBase) => OutpostBackend;
 
 interface GrantsPage {
   items: {
-    benefit_id: string;
-    benefit: { external_id?: string | null };
+    benefit: GrantedBenefit;
     member_id: string | null;
     member: { external_id?: string | null } | null;
     manually_revoked_at: string | null;
@@ -144,7 +145,7 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
       warmup: () => this.warmup(customer),
       track: (event) => this.track({ ...event, ...identity }),
       meter: (selector) => this.meter({ ...selector, ...customer }),
-      check: (selector) => this.check({ ...selector, ...identity }),
+      benefit: (selector) => this.benefit({ ...selector, ...identity }),
     };
   }
 
@@ -191,20 +192,44 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
    * If enabled, Outpost answers. Otherwise, the customer's grants come from the Polar API.
    *
    * @param input Customer, optional member, and benefit identifiers.
+   * @returns The granted benefit with its metadata, or null if the customer does not hold it.
    * @throws TypeError if customer, member or benefit identifiers are inconsistent.
    */
-  async check(input: ActorInput & BenefitSelector): Promise<boolean> {
+  async benefit(input: ActorInput & BenefitSelector): Promise<GrantedBenefit | null> {
     validateActor(input);
     validateBenefit(input);
     this.begin();
     try {
       try {
         const outpost = await this.startOutpostForRead();
-        if (outpost) return await outpost.check(input);
+        if (outpost) return await outpost.benefit(input);
       } catch (error) {
         if (!isUnavailable(error)) throw error;
       }
-      return await this.checkGrants(input);
+      return await this.grantedBenefit(input);
+    } finally {
+      if (--this.activeOperations === 0) this.onDrained?.();
+    }
+  }
+
+  /**
+   * Apply a webhook event Polar sent, already checked with `validateEvent`, to Outpost: a
+   * `customer.state_changed` updates the customer's benefits before the next pull.
+   *
+   * Without Outpost, or while Redis is out of reach, it does nothing: the pull catches up.
+   *
+   * @throws TypeError if a `customer.state_changed` comes from an API version before 2027-01.
+   *
+   * @internal
+   */
+  async apply(event: { type: string }): Promise<void> {
+    if (event.type !== "customer.state_changed") return;
+    this.begin();
+    try {
+      const outpost = await this.startOutpost();
+      await outpost?.apply(event);
+    } catch (error) {
+      if (!isUnavailable(error)) throw error;
     } finally {
       if (--this.activeOperations === 0) this.onDrained?.();
     }
@@ -251,9 +276,11 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
     }
   }
 
-  // The API filters grants by customer and external benefit ID only: the benefit ID and the
-  // member are matched here, so that a grant to the customer counts for each member.
-  private async checkGrants(input: ActorInput & BenefitSelector): Promise<boolean> {
+  // The API filters grants by customer and benefit: the member is matched here, so that a grant
+  // to the customer counts for each member.
+  private async grantedBenefit(
+    input: ActorInput & BenefitSelector,
+  ): Promise<GrantedBenefit | null> {
     const customer =
       input.customer_id != null
         ? { customer_id: input.customer_id }
@@ -265,6 +292,7 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
         {},
         {
           ...customer,
+          benefit_id: input.benefit_id,
           external_benefit_id: input.external_benefit_id,
           is_granted: true,
           limit: GRANTS_PAGE_SIZE,
@@ -273,12 +301,9 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
       );
       const response = await this.client.sendRequest(request);
       const { items, pagination } = await this.client.parseResponse<GrantsPage>(response, "json");
-      const held = items.some(
+      const held = items.find(
         (grant) =>
           grant.manually_revoked_at === null &&
-          (input.benefit_id != null
-            ? grant.benefit_id === input.benefit_id
-            : grant.benefit.external_id === input.external_benefit_id) &&
           (grant.member_id === null ||
             (input.member_id != null
               ? grant.member_id === input.member_id
@@ -286,8 +311,13 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
                 ? grant.member?.external_id === input.external_member_id
                 : true)),
       );
-      if (held) return true;
-      if (page >= pagination.max_page) return false;
+      if (held)
+        return {
+          id: held.benefit.id,
+          external_id: held.benefit.external_id,
+          metadata: held.benefit.metadata,
+        };
+      if (page >= pagination.max_page) return null;
     }
   }
 

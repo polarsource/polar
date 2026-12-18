@@ -65,9 +65,9 @@ export function SubscriptionTrialPaymentMethodRequired({
         {copy.action} before then to continue on the paid plan. Otherwise, your
         subscription will end when the trial ends.
       </Text>
-      {previous_billing_provider && organization.name && (
+      {previous_billing_provider && (
         <BillingMigrationNotice
-          organizationName={organization.name}
+          organizationName={organization.display_name}
           previousBillingProvider={previous_billing_provider}
         />
       )}

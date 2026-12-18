@@ -301,3 +301,48 @@ describe('LLMStrategy with an OpenRouter model', () => {
     expect(context).not.toHaveProperty('_cost')
   })
 })
+
+describe('LLMStrategy with an OpenAI Responses model on Router', () => {
+  const responses = (provider: string, raw: Record<string, JSONValue>) => {
+    const usage = { ...breakdown, raw }
+
+    return new MockLanguageModelV4({
+      provider,
+      doGenerate: { content, warnings, finishReason: stop, usage },
+      doStream: {
+        stream: convertArrayToReadableStream([
+          { type: 'finish' as const, finishReason: stop, usage },
+        ]),
+      },
+    })
+  }
+
+  const routerUsage = { input_tokens: 10, output_tokens: 5, cost: 0.0042 }
+
+  it.each(['openai.responses', 'router.responses'])(
+    'should ingest the cost a %s model reports in cents',
+    async (provider) => {
+      const { model, execute } = track(responses(provider, routerUsage))
+
+      await streamText({ model, prompt }).consumeStream()
+
+      expect(execute).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ _cost: { amount: 0.42, currency: 'usd' } }),
+        { customer_id: customerId },
+      )
+    },
+  )
+
+  it.each([
+    { provider: 'openai.responses', raw: { input_tokens: 10 } },
+    { provider: 'openai.chat', raw: routerUsage },
+    { provider: 'mock-provider', raw: routerUsage },
+  ])('should not report a cost for %o', async ({ provider, raw }) => {
+    const { model, execute } = track(responses(provider, raw))
+
+    await generateText({ model, prompt })
+
+    const [context] = execute.mock.calls[0] ?? []
+    expect(context).not.toHaveProperty('_cost')
+  })
+})

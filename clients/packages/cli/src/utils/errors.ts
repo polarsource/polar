@@ -1,3 +1,4 @@
+import { Match } from 'effect'
 import type { ApiCommandError } from '@polar-sh/cli-commands'
 import type { ListenError } from '@/services/listen'
 import type { TriggerError } from '@/schemas/Trigger'
@@ -5,6 +6,7 @@ import type { UpdateError } from '@/services/update'
 import type { AgentSetupError } from '@/schemas/AgentSetup'
 import type { AuthError } from '@/schemas/Auth'
 import type { BillingConfigError } from '@/schemas/BillingConfig'
+import type { DocsError } from '@/schemas/Docs'
 import type { GitHubReleaseError } from '@/services/github-releases'
 import type { UpdaterError } from '@/services/updater'
 import type { JsonUnsupportedError } from '@/utils/command'
@@ -16,6 +18,7 @@ type CommandError =
   | ApiCommandError
   | AuthError
   | BillingConfigError
+  | DocsError
   | ListenError
   | TriggerError
   | UpdateError
@@ -54,6 +57,7 @@ const isCommandError = (error: unknown): error is CommandError =>
     'ApiCommandError',
     'AuthError',
     'BillingConfigError',
+    'DocsError',
     'ListenError',
     'TriggerError',
     'UpdateError',
@@ -102,26 +106,32 @@ const describeUnknown = (error: unknown): ErrorDescription => ({
 
 export const describeError = (error: unknown): ErrorDescription => {
   if (!isCommandError(error)) return describeUnknown(error)
-  switch (error._tag) {
-    case 'AuthError':
-      return { title: error.message }
-    case 'BillingConfigError':
-    case 'AgentSetupError':
-    case 'ApiCommandError':
-    case 'TriggerError':
-    case 'PullRequestCommentError':
-      return withHint(error.message, error.hint)
-    case 'ListenError':
-      return withHint(error.message, listenHint(error.code))
-    case 'JsonUnsupportedError':
-      return { title: error.message, hint: error.hint }
-    case 'UpdateError':
-    case 'UpdaterError':
-      return { title: error.message, hint: error.hint ?? releasesHint }
-    case 'GitHubReleaseError':
-      return {
-        title: `Could not check for updates: ${error.message}`,
-        hint: releasesHint,
-      }
-  }
+  return Match.value(error).pipe(
+    Match.tag('AuthError', (error) => ({ title: error.message })),
+    Match.tag(
+      'BillingConfigError',
+      'AgentSetupError',
+      'ApiCommandError',
+      'DocsError',
+      'TriggerError',
+      'PullRequestCommentError',
+      (error) => withHint(error.message, error.hint),
+    ),
+    Match.tag('ListenError', (error) =>
+      withHint(error.message, listenHint(error.code)),
+    ),
+    Match.tag('JsonUnsupportedError', (error) => ({
+      title: error.message,
+      hint: error.hint,
+    })),
+    Match.tag('UpdateError', 'UpdaterError', (error) => ({
+      title: error.message,
+      hint: error.hint ?? releasesHint,
+    })),
+    Match.tag('GitHubReleaseError', (error) => ({
+      title: `Could not check for updates: ${error.message}`,
+      hint: releasesHint,
+    })),
+    Match.exhaustive,
+  )
 }

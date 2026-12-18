@@ -4,12 +4,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BunServices } from '@effect/platform-bun'
 import { Effect, Layer } from 'effect'
-import { CLIConfig, layer } from '@/services/config'
+import { CLIConfig } from '@/services/config'
 
 let directory: string
 let file: string
 const configEffect = Effect.service(CLIConfig).pipe(
-  Effect.provide(layer.pipe(Layer.provide(BunServices.layer))),
+  Effect.provide(CLIConfig.layer.pipe(Layer.provide(BunServices.layer))),
 )
 const sandboxOrg = { id: 'org_sandbox', environment: 'sandbox' as const }
 const productionOrg = {

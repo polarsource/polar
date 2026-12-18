@@ -143,12 +143,12 @@ async def organization_offboarded(
             OrganizationOffboardedEmail(
                 props=OrganizationOffboardedProps(
                     email=email,
-                    organization_name=organization.name,
+                    organization_name=organization.display_name,
                     account_url=organization.account_url,
                 )
             ),
             to_email_addr=email,
-            subject=f"{organization.name} has been offboarded from Polar",
+            subject=f"{organization.display_name} has been offboarded from Polar",
         )
 
 

@@ -106,6 +106,22 @@ class TestPolicyGuardGetAccount:
 class TestPolicyGuardUpdateOrganization:
     """Test PolicyGuard behavior on PATCH /organizations/{id}."""
 
+    @pytest.mark.auth(AuthSubjectFixture(subject="platform"))
+    async def test_platform_can_update_only_owned_organizations(
+        self,
+        client: AsyncClient,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        response = await client.patch(
+            f"/v1/organizations/{organization.id}", json={"name": "Updated"}
+        )
+        assert response.status_code == 200
+        response = await client.patch(
+            f"/v1/organizations/{organization_second.id}", json={"name": "Updated"}
+        )
+        assert response.status_code == 404
+
     async def test_anonymous_returns_401(self, client: AsyncClient) -> None:
         response = await client.patch(f"/v1/organizations/{uuid.uuid4()}", json={})
         assert response.status_code == 401

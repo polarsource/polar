@@ -1,9 +1,11 @@
+import hashlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from typing import Any, cast
+from typing import IO, Any, cast
 from unittest.mock import Mock
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import dramatiq
 import httpx2
@@ -17,24 +19,31 @@ from sqlalchemy.orm import selectinload
 
 from polar.auth.models import AuthSubject
 from polar.benefit.repository import BenefitRepository
+from polar.benefit.strategies.downloadables.properties import (
+    BenefitDownloadablesProperties,
+)
 from polar.config import Environment, settings
 from polar.customer.repository import CustomerRepository
 from polar.customer.service import customer as customer_service
 from polar.discount.service import discount as discount_service
 from polar.email.schemas import MerchantMigrationSwitchReadyEmail
-from polar.enums import PaymentProcessor
+from polar.enums import PaymentProcessor, RecurringInterval
+from polar.file.s3 import S3_SERVICES
 from polar.kit import encryption
 from polar.kit.encryption import LocalKeyProvider
 from polar.kit.pagination import PaginationParams
 from polar.kit.utils import utc_now
+from polar.merchant_migration import card_mapping_import
 from polar.merchant_migration.adapters.base import ExtractionPage
 from polar.merchant_migration.adapters.lemon_squeezy import (
     LemonSqueezyAdapter,
     LemonSqueezyStoreRequired,
 )
+from polar.merchant_migration.benefits import FileCopyFailed, list_proposals
 from polar.merchant_migration.canonical import (
     CanonicalAccount,
     CanonicalBenefit,
+    CanonicalBenefitFile,
     CanonicalCollectionMethod,
     CanonicalCustomer,
     CanonicalDiscountDuration,
@@ -54,9 +63,14 @@ from polar.merchant_migration.canonical import (
     deserialize,
     serialize,
 )
+from polar.merchant_migration.card_mapping_import import (
+    CardMappingImportFile,
+    CardMappingImportStatus,
+)
 from polar.merchant_migration.card_status import MerchantMigrationCardStatus
 from polar.merchant_migration.cards import (
     AmbiguousCopiedCard,
+    PaymentMethodMappingCSVError,
 )
 from polar.merchant_migration.cutover import CutoverOutcome, SubscriptionCutover
 from polar.merchant_migration.errors import MerchantMigrationError
@@ -65,6 +79,7 @@ from polar.merchant_migration.pan_transfer import (
     STEP_CUTOVER,
     STEP_MOVE_SUBSCRIPTIONS,
     STEP_VERIFY_CARDS,
+    STRIPE_MIGRATION_REQUEST_ID_INPUT,
     PanStepActor,
     PanStepStatus,
     PanTransferNotReady,
@@ -96,12 +111,14 @@ from polar.merchant_migration.service import (
     MigrationOperationInProgress,
     MissingStripeScopes,
     OrganizationNotOnboarded,
+    PaymentMethodMappingImport,
     SourceAccountAlreadyMigrated,
     SourceAccountNotMigratable,
     SourceKeyModeMismatch,
     SourceNotConnected,
     SourceVerificationUnavailable,
     UnsupportedMigrationSource,
+    _next_renewal,
 )
 from polar.merchant_migration.service import merchant_migration as service
 from polar.models import (
@@ -119,7 +136,10 @@ from polar.models import (
     User,
     UserOrganization,
 )
+from polar.models.benefit import BenefitType
+from polar.models.checkout import CheckoutStatus
 from polar.models.discount import DiscountDuration
+from polar.models.file import FileServiceTypes
 from polar.models.merchant_migration import (
     MerchantMigrationImportScope,
     MerchantMigrationSourcePlatform,
@@ -147,20 +167,26 @@ from polar.product.service import product as product_service
 from polar.redis import Redis
 from polar.subscription.repository import SubscriptionRepository
 from polar.tax.tax_id import TaxIDFormat
+from polar.worker import SQLAlchemyMiddleware
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
+    create_benefit,
     create_benefit_grant,
+    create_checkout,
     create_customer,
     create_payment_method,
     create_subscription,
 )
 from tests.fixtures.stripe import build_stripe_payment_method
 from tests.merchant_migration._helpers import (
+    MAPPING_CSV_HEADER,
     assert_no_migrations,
+    awaiting_copy,
     build_connected_migration,
     canonical_discount,
     canonical_subscription,
     copied_cards,
+    imported_customer,
     pan_steps_until,
 )
 
@@ -2041,7 +2067,7 @@ class TestImportCatalog:
             "alice@example.com", organization.id
         )
         assert customer is not None
-        assert customer.stripe_customer_id == "cus_1"
+        assert customer.stripe_customer_id is None
         assert customer.billing_address is not None
         assert customer.billing_address.country == "US"
         assert customer.tax_id is None
@@ -2203,6 +2229,107 @@ class TestImportCatalog:
         assert by_source["sub_legacy"].dependencies_imported is True
 
     @pytest.mark.auth
+    async def test_price_from_an_older_store_currency_imports_archived_in_it(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        records: list[CanonicalRecord] = [
+            CanonicalProduct(
+                source_id="variant_1",
+                product_source_id="variant_1",
+                name="Standard Monthly",
+                recurring_interval="month",
+                recurring_interval_count=1,
+                prices=[
+                    CanonicalPrice(
+                        source_id="price_old",
+                        currency="usd",
+                        amount=30000,
+                        pricing_scheme=CanonicalPricingScheme.fixed,
+                        active=False,
+                    ),
+                    CanonicalPrice(
+                        source_id="price_new",
+                        currency="usd",
+                        amount=500,
+                        pricing_scheme=CanonicalPricingScheme.fixed,
+                        is_default=True,
+                    ),
+                    CanonicalPrice(
+                        source_id="price_old",
+                        currency="php",
+                        amount=30000,
+                        pricing_scheme=CanonicalPricingScheme.fixed,
+                        active=False,
+                    ),
+                ],
+            ),
+            CanonicalCustomer(
+                source_id="cus_1", email="alice@example.com", name="Alice", country="PH"
+            ),
+            CanonicalSubscription(
+                source_id="sub_php",
+                customer_source_id="cus_1",
+                price_source_id="price_old",
+                status=CanonicalSubscriptionStatus.active,
+                collection_method=CanonicalCollectionMethod.charge_automatically,
+                current_period_start=None,
+                current_period_end=None,
+                trialing=False,
+                paused_collection=False,
+                line_item_count=1,
+                quantity=1,
+                payment_method=None,
+                currency="php",
+            ),
+        ]
+        migration = await _staged_migration(
+            mocker,
+            session,
+            save_fixture,
+            auth_subject,
+            organization,
+            records=records,
+        )
+
+        await _import_catalog(session, auth_subject, migration.id)
+
+        [product] = (
+            (
+                await session.execute(
+                    select(Product)
+                    .where(Product.organization_id == organization.id)
+                    .options(selectinload(Product.all_prices))
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert product.is_archived is False
+        assert {
+            (price.price_currency, price.price_amount, price.is_archived)
+            for price in product.all_prices
+            if isinstance(price, ProductPriceFixed)
+        } == {("usd", 500, False), ("usd", 30000, True), ("php", 30000, True)}
+        items, _ = await service.list_records(
+            session,
+            auth_subject,
+            migration.id,
+            entity=PrecheckEntity.subscriptions,
+            status=None,
+            pagination=PaginationParams(page=1, limit=20),
+        )
+        [item] = items
+        assert item.status == PrecheckRecordStatus.importable
+        assert (item.amount, item.currency) == (30000, "php")
+        assert item.dependencies_imported is True
+
+    @pytest.mark.auth
     async def test_skipped_row_sharing_a_price_does_not_hold_back_the_pending_one(
         self,
         mocker: MockerFixture,
@@ -2255,6 +2382,166 @@ class TestImportCatalog:
         )
         assert record is not None
         assert record.source_id == "prod_1:month:1"
+        assert record.target_id == polar_product.id
+
+    @pytest.mark.auth
+    async def test_a_price_added_after_an_earlier_import_joins_its_product(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        earlier = await _staged_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        await _import_catalog(session, auth_subject, earlier.id)
+        records = _catalog_with_subscription()
+        product = next(
+            record for record in records if isinstance(record, CanonicalProduct)
+        )
+        product.prices = [
+            replace(product.prices[0], active=False),
+            CanonicalPrice(
+                source_id="price_downgrade",
+                currency="usd",
+                amount=700,
+                pricing_scheme=CanonicalPricingScheme.fixed,
+                is_default=True,
+            ),
+        ]
+        subscription = next(
+            record for record in records if isinstance(record, CanonicalSubscription)
+        )
+        subscription.price_source_id = "price_downgrade"
+        later = await _staged_migration(
+            mocker, session, save_fixture, auth_subject, organization, records
+        )
+
+        items, _ = await service.list_records(
+            session,
+            auth_subject,
+            later.id,
+            entity=PrecheckEntity.subscriptions,
+            status=None,
+            pagination=PaginationParams(page=1, limit=20),
+        )
+        [item] = items
+        assert item.status == PrecheckRecordStatus.importable
+        assert (item.amount, item.currency) == (700, "usd")
+        assert item.dependencies_imported is True
+
+        await _import_catalog(session, auth_subject, later.id)
+
+        [polar_product] = await _products(session, organization)
+        record = await MerchantMigrationRecordRepository.from_session(
+            session
+        ).get_imported_product_dependency(organization.id, "price_downgrade", "usd")
+        assert record is not None
+        assert record.source_id == "prod_1:month:1"
+        assert record.target_id == polar_product.id
+
+    @pytest.mark.auth
+    async def test_older_currency_copy_on_an_imported_product_joins_it(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        def standard_monthly(*prices: CanonicalPrice) -> CanonicalProduct:
+            return CanonicalProduct(
+                source_id="variant_1",
+                product_source_id="variant_1",
+                name="Standard Monthly",
+                recurring_interval="month",
+                recurring_interval_count=1,
+                prices=list(prices),
+            )
+
+        old_usd = CanonicalPrice(
+            source_id="price_old",
+            currency="usd",
+            amount=30000,
+            pricing_scheme=CanonicalPricingScheme.fixed,
+            active=False,
+        )
+        new_usd = CanonicalPrice(
+            source_id="price_new",
+            currency="usd",
+            amount=500,
+            pricing_scheme=CanonicalPricingScheme.fixed,
+            is_default=True,
+        )
+        customer = CanonicalCustomer(
+            source_id="cus_1", email="alice@example.com", name="Alice", country="PH"
+        )
+        subscription = CanonicalSubscription(
+            source_id="sub_php",
+            customer_source_id="cus_1",
+            price_source_id="price_old",
+            status=CanonicalSubscriptionStatus.active,
+            collection_method=CanonicalCollectionMethod.charge_automatically,
+            current_period_start=None,
+            current_period_end=None,
+            trialing=False,
+            paused_collection=False,
+            line_item_count=1,
+            quantity=1,
+            payment_method=None,
+            currency="php",
+        )
+        migration = await _staged_migration(
+            mocker,
+            session,
+            save_fixture,
+            auth_subject,
+            organization,
+            records=[
+                standard_monthly(old_usd, new_usd),
+                customer,
+                replace(subscription, currency="usd"),
+            ],
+        )
+        await _import_catalog(session, auth_subject, migration.id)
+        mocker.patch(
+            "polar.merchant_migration.service.StripeAdapter",
+            return_value=_FakeAdapter(
+                [
+                    standard_monthly(
+                        old_usd, new_usd, replace(old_usd, currency="php")
+                    ),
+                    customer,
+                    subscription,
+                ]
+            ),
+        )
+        await service.run_precheck(session, auth_subject, migration.id)
+
+        items, _ = await service.list_records(
+            session,
+            auth_subject,
+            migration.id,
+            entity=PrecheckEntity.subscriptions,
+            status=None,
+            pagination=PaginationParams(page=1, limit=20),
+        )
+        [item] = items
+        assert item.status == PrecheckRecordStatus.importable
+        assert (item.amount, item.currency) == (30000, "php")
+
+        await _import_catalog(session, auth_subject, migration.id)
+
+        [polar_product] = await _products(session, organization)
+        record = await MerchantMigrationRecordRepository.from_session(
+            session
+        ).get_imported_product_dependency(organization.id, "price_old", "php")
+        assert record is not None
+        assert record.source_id == "variant_1"
         assert record.target_id == polar_product.id
 
     @pytest.mark.auth
@@ -3121,7 +3408,7 @@ class TestImportCatalog:
         assert items[0].reason_level == PrecheckReasonLevel.action_required
 
     @pytest.mark.auth
-    async def test_customer_moved_to_source_stripe_id_when_unused(
+    async def test_customer_imported_when_own_stripe_id_unused(
         self,
         mocker: MockerFixture,
         session: AsyncSession,
@@ -3162,7 +3449,7 @@ class TestImportCatalog:
         )
         assert customer_record is not None
         assert customer_record.target_id == polar_customer.id
-        assert polar_customer.stripe_customer_id == "cus_1"
+        assert polar_customer.stripe_customer_id == "cus_existing"
 
     @pytest.mark.auth
     async def test_rerunning_precheck_does_not_regress_step(
@@ -3254,10 +3541,9 @@ class TestImportCatalog:
         )
         customers = list(matches.scalars().all())
         assert len(customers) == 1
-        # the existing customer is reused, with the source id reconciled onto it
         reused = customers[0]
         assert reused.id == existing.id
-        assert reused.stripe_customer_id == "cus_1"
+        assert reused.stripe_customer_id is None
 
     @pytest.mark.auth
     async def test_is_idempotent_on_rerun(
@@ -4376,7 +4662,291 @@ async def _imported_subscription(
 
 
 @pytest.mark.anyio
+class TestMatchPaymentMethodMapping:
+    async def test_matches_the_migration_with_the_files_customers(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        stripe_migration = await awaiting_copy(
+            save_fixture, organization, MerchantMigrationSourcePlatform.stripe
+        )
+        await imported_customer(
+            save_fixture, stripe_migration, organization, source_id="cus_1"
+        )
+        lemon_squeezy_migration = await awaiting_copy(
+            save_fixture,
+            organization_second,
+            MerchantMigrationSourcePlatform.lemon_squeezy,
+        )
+        await create_customer(
+            save_fixture,
+            organization=organization_second,
+            email="ls@example.com",
+            stripe_customer_id="cus_ls_1",
+        )
+
+        stripe_match = await service.match_payment_method_mapping(
+            session, MAPPING_CSV_HEADER + b"cus_1,pm_1,cus_1,pm_2\ncus_x,,cus_x,\n"
+        )
+        lemon_squeezy_match = await service.match_payment_method_mapping(
+            session, MAPPING_CSV_HEADER + b"cus_ls_1,pm_1,cus_ls_1,pm_2\n"
+        )
+
+        assert stripe_match.customers == 2
+        assert [
+            (candidate.migration.id, candidate.matched_customers)
+            for candidate in stripe_match.candidates
+        ] == [(stripe_migration.id, 1)]
+        assert [
+            candidate.migration.id for candidate in lemon_squeezy_match.candidates
+        ] == [lemon_squeezy_migration.id]
+
+    async def test_matches_lemon_squeezy_customers_before_they_are_bound(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await awaiting_copy(
+            save_fixture, organization, MerchantMigrationSourcePlatform.lemon_squeezy
+        )
+        await imported_customer(
+            save_fixture,
+            migration,
+            organization,
+            source_id="ls_customer_1",
+            own_stripe_customer_id=None,
+            copied_stripe_customer_id="cus_ls_1",
+        )
+
+        match = await service.match_payment_method_mapping(
+            session, _LEMON_SQUEEZY_MAPPING
+        )
+
+        assert [
+            (candidate.migration.id, candidate.matched_customers)
+            for candidate in match.candidates
+        ] == [(migration.id, 1)]
+
+    async def test_puts_the_migration_named_by_the_file_first(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migrations = [
+            await awaiting_copy(
+                save_fixture,
+                organization,
+                MerchantMigrationSourcePlatform.lemon_squeezy,
+            )
+            for _ in range(2)
+        ]
+        named = migrations[1]
+        named.pan_transfer_steps = [
+            step.model_copy(
+                update={
+                    "inputs": {
+                        STRIPE_MIGRATION_REQUEST_ID_INPUT: "migreq_1UiRJlEkNJHWF2"
+                    }
+                }
+            )
+            if step.key == "start_copy"
+            else step
+            for step in named.pan_transfer_steps
+        ]
+        await save_fixture(named)
+        await create_customer(
+            save_fixture,
+            organization=organization,
+            email="ls@example.com",
+            stripe_customer_id="cus_ls_1",
+        )
+
+        match = await service.match_payment_method_mapping(
+            session,
+            MAPPING_CSV_HEADER + b"cus_ls_1,pm_1,cus_ls_1,pm_2\n",
+            filename="payment_methods_migreq_1UiRJmDG1jUQrXw.csv",
+        )
+
+        assert [
+            (candidate.migration.id, candidate.request_id_matches)
+            for candidate in match.candidates
+        ] == [(named.id, True), (migrations[0].id, False)]
+
+    @pytest.mark.parametrize("until", ["start_copy", "authorize_copy"])
+    async def test_matches_a_migration_still_before_its_copy(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        until: str,
+    ) -> None:
+        migration = await awaiting_copy(
+            save_fixture,
+            organization,
+            MerchantMigrationSourcePlatform.stripe,
+            until=until,
+        )
+        await imported_customer(
+            save_fixture,
+            migration,
+            organization,
+            source_id="customer_1",
+            own_stripe_customer_id=None,
+            copied_stripe_customer_id="cus_1",
+        )
+
+        match = await service.match_payment_method_mapping(
+            session,
+            MAPPING_CSV_HEADER + b"cus_1,pm_1,cus_1,pm_2\n",
+            filename="payment_methods_migreq_1UiRJmDG1jUQrXw.csv",
+        )
+
+        assert match.request_id == "migreq_1UiRJmDG1jUQrXw"
+        assert [
+            (candidate.migration.id, candidate.matched_customers)
+            for candidate in match.candidates
+        ] == [(migration.id, 1)]
+
+    async def test_skips_a_closed_migration_before_its_copy(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await awaiting_copy(
+            save_fixture,
+            organization,
+            MerchantMigrationSourcePlatform.stripe,
+            until="start_copy",
+        )
+        migration.step = MerchantMigrationStep.closed
+        await save_fixture(migration)
+        await imported_customer(
+            save_fixture, migration, organization, source_id="cus_1"
+        )
+
+        match = await service.match_payment_method_mapping(
+            session, MAPPING_CSV_HEADER + b"cus_1,pm_1,cus_1,pm_2\n"
+        )
+
+        assert match.candidates == []
+
+    async def test_skips_a_migration_past_its_copy(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await awaiting_copy(
+            save_fixture,
+            organization,
+            MerchantMigrationSourcePlatform.stripe,
+            until="verify_cards",
+        )
+        await imported_customer(
+            save_fixture, migration, organization, source_id="cus_1"
+        )
+
+        match = await service.match_payment_method_mapping(
+            session, MAPPING_CSV_HEADER + b"cus_1,pm_1,cus_1,pm_2\n"
+        )
+
+        assert match.candidates == []
+
+    async def test_refuses_an_invalid_file(self, session: AsyncSession) -> None:
+        with pytest.raises(PaymentMethodMappingCSVError):
+            await service.match_payment_method_mapping(session, b"not,a,mapping\n")
+
+
+_LEMON_SQUEEZY_MAPPING = MAPPING_CSV_HEADER + b"cus_ls_1,pm_old,cus_ls_1,pm_new\n"
+
+
+@pytest.mark.anyio
 class TestImportPaymentMethodMappings:
+    async def test_binds_the_copied_stripe_customer(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await awaiting_copy(
+            save_fixture, organization, MerchantMigrationSourcePlatform.lemon_squeezy
+        )
+        customer = await imported_customer(
+            save_fixture,
+            migration,
+            organization,
+            source_id="ls_customer_1",
+            own_stripe_customer_id=None,
+            copied_stripe_customer_id="cus_ls_1",
+        )
+        stripe_payment_method = build_stripe_payment_method(customer="cus_ls_1")
+        stripe_payment_method.id = "pm_new"
+        mocker.patch(
+            "polar.merchant_migration.cards.stripe_service.get_payment_method",
+            new=mocker.AsyncMock(return_value=stripe_payment_method),
+        )
+
+        await service.import_payment_method_mappings(
+            session, migration, _LEMON_SQUEEZY_MAPPING
+        )
+
+        assert customer.stripe_customer_id == "cus_ls_1"
+        payment_method = await PaymentMethodRepository.from_session(
+            session
+        ).get_by_customer_and_processor_id(
+            customer.id, PaymentProcessor.stripe, "pm_new"
+        )
+        assert payment_method is not None
+
+    @pytest.mark.parametrize("charge", ["saved_card", "payment_in_progress"])
+    async def test_keeps_a_stripe_customer_charged_during_the_copy(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        product: Product,
+        charge: str,
+    ) -> None:
+        migration = await awaiting_copy(
+            save_fixture, organization, MerchantMigrationSourcePlatform.lemon_squeezy
+        )
+        customer = await imported_customer(
+            save_fixture,
+            migration,
+            organization,
+            source_id="ls_customer_1",
+            own_stripe_customer_id="cus_paid_on_polar",
+            copied_stripe_customer_id="cus_ls_1",
+        )
+        if charge == "saved_card":
+            await create_payment_method(save_fixture, customer)
+        else:
+            await create_checkout(
+                save_fixture,
+                products=[product],
+                customer=customer,
+                status=CheckoutStatus.confirmed,
+            )
+        get_payment_method = mocker.patch(
+            "polar.merchant_migration.cards.stripe_service.get_payment_method"
+        )
+
+        unknown = await service.import_payment_method_mappings(
+            session, migration, _LEMON_SQUEEZY_MAPPING
+        )
+
+        assert unknown == PaymentMethodMappingImport()
+        assert customer.stripe_customer_id == "cus_paid_on_polar"
+        get_payment_method.assert_not_called()
+
     async def test_reaches_a_lemon_squeezy_customer_by_its_stripe_customer(
         self,
         mocker: MockerFixture,
@@ -4506,7 +5076,52 @@ class TestImportPaymentMethodMappings:
         ).payment_method_coverage(migration.id, exact=True)
         assert coverage == {mapped.id, uncovered.id}
 
-    async def test_skips_a_mapping_for_another_migration(
+    async def test_ignores_a_lemon_squeezy_source_id_in_the_mapping(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await awaiting_copy(
+            save_fixture, organization, MerchantMigrationSourcePlatform.lemon_squeezy
+        )
+        await imported_customer(
+            save_fixture,
+            migration,
+            organization,
+            source_id="ls_customer_1",
+            own_stripe_customer_id=None,
+        )
+
+        with pytest.raises(PaymentMethodMappingCSVError, match="None of the 1"):
+            await service.import_payment_method_mappings(
+                session,
+                migration,
+                MAPPING_CSV_HEADER + b"ls_customer_1,pm_old,ls_customer_1,pm_new\n",
+            )
+
+    async def test_rejects_a_mapping_for_another_migration(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await build_connected_migration(save_fixture, organization)
+        await imported_customer(
+            save_fixture, migration, organization, source_id="cus_1"
+        )
+
+        with pytest.raises(PaymentMethodMappingCSVError, match="None of the 1"):
+            await service.import_payment_method_mappings(
+                session,
+                migration,
+                (
+                    b"customer_id_old,source_id_old,customer_id_new,source_id_new\n"
+                    b"cus_unknown,pm_old,cus_unknown,pm_new\n"
+                ),
+            )
+
+    async def test_rejects_a_mapping_without_customers(
         self,
         session: AsyncSession,
         save_fixture: SaveFixture,
@@ -4514,14 +5129,142 @@ class TestImportPaymentMethodMappings:
     ) -> None:
         migration = await build_connected_migration(save_fixture, organization)
 
-        await service.import_payment_method_mappings(
+        with pytest.raises(PaymentMethodMappingCSVError, match="no customers"):
+            await service.import_payment_method_mappings(
+                session,
+                migration,
+                b"customer_id_old,source_id_old,customer_id_new,source_id_new\n",
+            )
+
+    async def test_counts_customers_from_outside_this_migration(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        earlier = await build_connected_migration(save_fixture, organization)
+        await imported_customer(save_fixture, earlier, organization, source_id="cus_1")
+        migration = await build_connected_migration(save_fixture, organization)
+        await imported_customer(
+            save_fixture, migration, organization, source_id="cus_2"
+        )
+
+        unknown = await service.import_payment_method_mappings(
             session,
             migration,
             (
                 b"customer_id_old,source_id_old,customer_id_new,source_id_new\n"
-                b"cus_unknown,pm_old,cus_unknown,pm_new\n"
+                b"cus_1,,cus_1,\n"
+                b"cus_2,,cus_2,\n"
+                b"cus_later,,cus_later,\n"
             ),
         )
+
+        assert unknown == PaymentMethodMappingImport(unknown_customers=1)
+
+    async def test_tells_customers_left_out_of_the_migration_from_unknown_ones(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await build_connected_migration(save_fixture, organization)
+        await imported_customer(
+            save_fixture, migration, organization, source_id="cus_1"
+        )
+        await save_fixture(
+            MerchantMigrationRecord(
+                merchant_migration=migration,
+                organization=organization,
+                type=MerchantMigrationRecordType.customer,
+                status=MerchantMigrationRecordStatus.pending,
+                source_id="cus_past_buyer",
+                canonical=serialize(
+                    CanonicalCustomer(
+                        source_id="cus_past_buyer",
+                        email="past@example.com",
+                        name=None,
+                        country=None,
+                    )
+                ),
+            )
+        )
+
+        skipped = await service.import_payment_method_mappings(
+            session,
+            migration,
+            (
+                b"customer_id_old,source_id_old,customer_id_new,source_id_new\n"
+                b"cus_1,,cus_1,\n"
+                b"cus_past_buyer,,cus_past_buyer,\n"
+                b"cus_later,,cus_later,\n"
+            ),
+        )
+
+        assert skipped == PaymentMethodMappingImport(
+            not_migrated_customers=1, unknown_customers=1
+        )
+
+    async def test_lemon_squeezy_accepts_customers_it_did_not_import(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = MerchantMigration(
+            organization=organization,
+            source_platform=MerchantMigrationSourcePlatform.lemon_squeezy,
+            step=MerchantMigrationStep.copy_cards,
+        )
+        await save_fixture(migration)
+        await create_customer(
+            save_fixture,
+            organization=organization,
+            email="ls@example.com",
+            stripe_customer_id="cus_ls_1",
+        )
+
+        unknown = await service.import_payment_method_mappings(
+            session,
+            migration,
+            (
+                b"customer_id_old,source_id_old,customer_id_new,source_id_new\n"
+                b"cus_ls_1,,cus_ls_1,\n"
+                b"cus_not_imported,,cus_not_imported,\n"
+            ),
+        )
+
+        assert unknown == PaymentMethodMappingImport(unknown_customers=1)
+
+    async def test_rejects_a_lemon_squeezy_mapping_for_another_merchant(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        migration = MerchantMigration(
+            organization=organization,
+            source_platform=MerchantMigrationSourcePlatform.lemon_squeezy,
+            step=MerchantMigrationStep.copy_cards,
+        )
+        await save_fixture(migration)
+        await create_customer(
+            save_fixture,
+            organization=organization_second,
+            email="ls@example.com",
+            stripe_customer_id="cus_ls_1",
+        )
+
+        with pytest.raises(PaymentMethodMappingCSVError, match="None of the 1"):
+            await service.import_payment_method_mappings(
+                session,
+                migration,
+                (
+                    b"customer_id_old,source_id_old,customer_id_new,source_id_new\n"
+                    b"cus_ls_1,pm_old,cus_ls_1,pm_new\n"
+                ),
+            )
 
     async def test_all_customers_without_payment_method(
         self,
@@ -4550,7 +5293,6 @@ class TestImportPaymentMethodMappings:
             (
                 b"customer_id_old,source_id_old,customer_id_new,source_id_new\n"
                 b"cus_sub_1,,cus_sub_1,\n"
-                b"cus_other,,cus_other,\n"
             ),
         )
 
@@ -6218,6 +6960,56 @@ class TestGetCutoverReport:
         assert migration.operation.status == MerchantMigrationOperationStatus.running
 
 
+class TestNextRenewal:
+    @pytest.mark.parametrize(
+        ("period_end", "interval", "count", "anchor_day", "expected"),
+        [
+            pytest.param(
+                datetime(2027, 1, 8, tzinfo=UTC),
+                RecurringInterval.month,
+                1,
+                8,
+                datetime(2027, 1, 8, tzinfo=UTC),
+                id="still ahead",
+            ),
+            pytest.param(
+                datetime(2026, 10, 8, tzinfo=UTC),
+                RecurringInterval.month,
+                1,
+                8,
+                datetime(2027, 1, 8, tzinfo=UTC),
+                id="several renewals behind",
+            ),
+            pytest.param(
+                datetime(2026, 11, 30, tzinfo=UTC),
+                RecurringInterval.month,
+                1,
+                31,
+                datetime(2026, 12, 31, tzinfo=UTC),
+                id="keeps a month-end anchor",
+            ),
+            pytest.param(
+                datetime(2026, 9, 8, tzinfo=UTC),
+                RecurringInterval.month,
+                3,
+                8,
+                datetime(2027, 3, 8, tzinfo=UTC),
+                id="quarterly",
+            ),
+        ],
+    )
+    def test_rolls_forward(
+        self,
+        period_end: datetime,
+        interval: RecurringInterval,
+        count: int,
+        anchor_day: int,
+        expected: datetime,
+    ) -> None:
+        now = datetime(2026, 12, 13, tzinfo=UTC)
+        assert _next_renewal(period_end, interval, count, anchor_day, now) == expected
+
+
 @pytest.mark.anyio
 class TestListRecordsCutover:
     @pytest.mark.auth
@@ -6270,6 +7062,60 @@ class TestListRecordsCutover:
         assert item.cutover_error == "Renews too soon."
         assert item.has_payment_method is True
         assert item.renews_at is not None
+
+    @pytest.mark.auth
+    @pytest.mark.parametrize(
+        ("cancel_at_period_end", "cancel_at", "expected"),
+        [
+            (False, None, datetime(2027, 1, 8, tzinfo=UTC)),
+            (True, None, datetime(2026, 12, 8, tzinfo=UTC)),
+            (
+                False,
+                datetime(2026, 12, 20, tzinfo=UTC),
+                datetime(2026, 12, 8, tzinfo=UTC),
+            ),
+        ],
+    )
+    async def test_rolls_a_past_renewal_forward(
+        self,
+        cancel_at_period_end: bool,
+        cancel_at: datetime | None,
+        expected: datetime,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+        product: Product,
+    ) -> None:
+        migration = await build_connected_migration(save_fixture, organization)
+        record = await _imported_subscription(
+            save_fixture,
+            migration,
+            organization,
+            product,
+            source_id="sub_1",
+            email="a@example.com",
+        )
+        staged = _canonical_subscription(source_id="sub_1", payment_method=None)
+        staged.current_period_start = datetime(2026, 11, 8, tzinfo=UTC)
+        staged.current_period_end = datetime(2026, 12, 8, tzinfo=UTC)
+        staged.cancel_at_period_end = cancel_at_period_end
+        staged.cancel_at = cancel_at
+        record.canonical = serialize(staged)
+        await save_fixture(record)
+
+        with time_machine.travel(datetime(2026, 12, 13, tzinfo=UTC), tick=False):
+            items, _ = await service.list_records(
+                session,
+                auth_subject,
+                migration.id,
+                entity=PrecheckEntity.subscriptions,
+                status=None,
+                pagination=PaginationParams(page=1, limit=50),
+            )
+
+        assert items[0].renews_at == expected
 
     @pytest.mark.auth
     async def test_reads_the_status_of_the_card_it_would_charge(
@@ -6389,6 +7235,39 @@ def _license_benefit() -> CanonicalBenefit:
     )
 
 
+def _file_benefit(*file_names: str) -> CanonicalBenefit:
+    return CanonicalBenefit(
+        source_id="1:downloadables:10",
+        kind="downloadables",
+        description="Sample pack",
+        product_source_ids=["variant_lifetime"],
+        files=[
+            CanonicalBenefitFile(source_id=name, name=name, size=4)
+            for name in file_names
+        ],
+    )
+
+
+@pytest.fixture
+def failing_downloads(mocker: MockerFixture) -> dict[str, int]:
+    """Files named in the returned dict answer with that status; the rest
+    download."""
+    failing: dict[str, int] = {}
+
+    async def download(url: str, buffer: IO[bytes]) -> tuple[int, Any]:
+        status = failing.get(url.rsplit("/", 1)[-1])
+        if status is not None:
+            raise FileCopyFailed(status)
+        buffer.write(b"data")
+        return 4, hashlib.sha256(b"data")
+
+    mocker.patch("polar.merchant_migration.benefits._download", new=download)
+    s3 = mocker.Mock()
+    s3.get_head_or_raise.return_value = {}
+    mocker.patch.dict(S3_SERVICES, {FileServiceTypes.downloadable: s3})
+    return failing
+
+
 async def _lemon_squeezy_imported_migration(
     mocker: MockerFixture,
     session: AsyncSession,
@@ -6420,12 +7299,85 @@ def _run(migration: MerchantMigration) -> str:
 
 def _benefits_adapter(
     mocker: MockerFixture, purchases: list[CanonicalPurchase] | None = None
-) -> None:
+) -> Any:
     adapter = mocker.Mock(spec=LemonSqueezyAdapter)
     adapter.list_purchases = mocker.AsyncMock(return_value=(purchases or [], False))
+    adapter.file_download_url = mocker.AsyncMock(
+        side_effect=lambda file_source_id: f"https://files.test/{file_source_id}"
+    )
     mocker.patch.object(
         service, "_benefits_adapter", new=mocker.AsyncMock(return_value=adapter)
     )
+    return adapter
+
+
+@pytest.mark.anyio
+class TestExecutePastPurchases:
+    @pytest.mark.auth
+    async def test_grants_buyers_the_migration_left_out(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+        redis: Redis,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        _benefits_adapter(
+            mocker,
+            purchases=[
+                CanonicalPurchase(
+                    source_id="order_1",
+                    product_source_id="variant_lifetime",
+                    email="bob@example.com",
+                    name="Bob",
+                    license_key=CanonicalLicenseKey(key="KEY-BOB", activations=[]),
+                )
+            ],
+        )
+        enqueue = mocker.patch("polar.merchant_migration.service.enqueue_job")
+        mocker.patch("polar.benefit.grant.service.enqueue_job")
+        mocker.patch("polar.merchant_migration.benefits.enqueue_job")
+        await service.set_up_benefits(
+            session,
+            auth_subject,
+            migration.id,
+            MerchantMigrationBenefitsCreate(ids=["1:license_keys:3:1:year"]),
+        )
+        for _ in range(5):
+            await service.execute_benefits(
+                session, redis, migration.id, _run(migration)
+            )
+        enqueue.reset_mock()
+
+        await service.execute_past_purchases(session, redis, migration.id, 1)
+
+        benefit = await BenefitRepository.from_session(
+            session
+        ).get_by_external_id_and_organization(
+            "lemon_squeezy:1:license_keys:3:1:year", organization.id
+        )
+        assert benefit is not None
+        result = await session.execute(
+            select(BenefitGrant).where(BenefitGrant.benefit_id == benefit.id)
+        )
+        [grant] = result.scalars().all()
+        assert dict(grant.properties) == {"user_provided_key": "KEY-BOB"}
+        enqueue.assert_not_called()
+
+
+class TestQueuePastPurchases:
+    def test_needs_the_source_key(
+        self, benefits_only_migration: MerchantMigration
+    ) -> None:
+        benefits_only_migration.source_credentials = {"store_id": "1"}
+
+        with pytest.raises(SourceNotConnected):
+            service.queue_past_purchases(benefits_only_migration)
 
 
 @pytest.fixture
@@ -6590,6 +7542,93 @@ class TestGetBenefits:
         listed = await service.get_benefits(session, auth_subject, later.id)
 
         assert [item.id for item in listed.items] == ["1:license_keys:3:1:year"]
+
+    @pytest.mark.auth
+    async def test_leaves_out_a_split_of_a_created_benefit(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        created = await create_benefit(
+            save_fixture,
+            organization=organization,
+            type=BenefitType.license_keys,
+            properties={"prefix": None, "expires": None, "activations": None},
+            external_id="lemon_squeezy:1:license_keys:3:1:year",
+        )
+        repository = MerchantMigrationRecordRepository.from_session(session)
+        for staged in (
+            CanonicalBenefit(
+                source_id="1:license_keys:3:variant_lifetime:3:1:year",
+                kind="license_keys",
+                description="Pro - Lifetime license key",
+                product_source_ids=["variant_lifetime"],
+                license_keys=CanonicalLicenseKeySettings(
+                    activation_limit=3, expires_ttl=1, expires_timeframe="year"
+                ),
+            ),
+            _file_benefit("pack.zip"),
+        ):
+            await repository.upsert(migration, organization, staged)
+
+        listed = await service.get_benefits(session, auth_subject, migration.id)
+
+        assert [(item.id, item.benefit_id) for item in listed.items] == [
+            ("1:license_keys:3:1:year", created.id),
+            ("1:downloadables:10", None),
+        ]
+
+    async def test_keeps_a_benefit_for_variants_a_created_one_misses(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        settings = CanonicalLicenseKeySettings(
+            activation_limit=3, expires_ttl=1, expires_timeframe="year"
+        )
+        created = await create_benefit(
+            save_fixture,
+            organization=organization,
+            type=BenefitType.license_keys,
+            properties={"prefix": None, "expires": None, "activations": None},
+            external_id="lemon_squeezy:1:license_keys:3:variant_lifetime:3:1:year",
+        )
+        sources = [
+            CanonicalBenefit(
+                source_id="1:license_keys:3:variant_lifetime:3:1:year",
+                kind="license_keys",
+                description="Pro - Lifetime license key",
+                product_source_ids=["variant_lifetime"],
+                license_keys=settings,
+            ),
+            CanonicalBenefit(
+                source_id="1:license_keys:3:3:1:year",
+                kind="license_keys",
+                description="Pro license key",
+                product_source_ids=["variant_lifetime", "variant_new"],
+                license_keys=settings,
+            ),
+        ]
+
+        proposals = await list_proposals(session, organization.id, sources)
+
+        assert [
+            (proposal.source.source_id, proposal.source.product_source_ids)
+            for proposal in proposals
+            if proposal.source.kind == "license_keys"
+        ] == [
+            ("1:license_keys:3:variant_lifetime:3:1:year", ["variant_lifetime"]),
+            ("1:license_keys:3:3:1:year", ["variant_new"]),
+        ]
+        assert proposals[0].created == created
 
     @pytest.mark.auth
     async def test_leaves_out_other_stores(
@@ -6994,3 +8033,376 @@ class TestExecuteBenefits:
         await create_benefit_grant(save_fixture, late_buyer, benefit)
         listed = await service.get_benefits(session, auth_subject, migration.id)
         assert listed.past_buyers_granted == 0
+
+    @pytest.mark.auth
+    async def test_grants_a_deleted_variants_buyers_their_product_key(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+        redis: Redis,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+
+        adapter = _benefits_adapter(
+            mocker,
+            purchases=[
+                CanonicalPurchase(
+                    source_id="order_1",
+                    product_source_id="variant_deleted",
+                    source_product_id="3",
+                    email="bob@example.com",
+                    name=None,
+                    license_key=CanonicalLicenseKey(key="KEY-BOB", activations=[]),
+                ),
+                CanonicalPurchase(
+                    source_id="order_2",
+                    product_source_id="variant_deleted",
+                    source_product_id="3",
+                    email="carol@example.com",
+                    name=None,
+                    license_key=None,
+                ),
+                CanonicalPurchase(
+                    source_id="order_3",
+                    product_source_id="variant_free",
+                    source_product_id="3",
+                    email="dan@example.com",
+                    name=None,
+                    license_key=CanonicalLicenseKey(key="KEY-DAN", activations=[]),
+                ),
+            ],
+        )
+        adapter.variant_exists = mocker.AsyncMock(
+            side_effect=lambda variant_id: variant_id != "variant_deleted"
+        )
+        mocker.patch("polar.merchant_migration.service.enqueue_job")
+        mocker.patch("polar.benefit.grant.service.enqueue_job")
+        mocker.patch("polar.merchant_migration.benefits.enqueue_job")
+        await service.set_up_benefits(
+            session,
+            auth_subject,
+            migration.id,
+            MerchantMigrationBenefitsCreate(
+                ids=["1:license_keys:3:1:year"], grant_past_purchases=True
+            ),
+        )
+
+        for _ in range(5):
+            await service.execute_benefits(
+                session, redis, migration.id, _run(migration)
+            )
+
+        benefit = await BenefitRepository.from_session(
+            session
+        ).get_by_external_id_and_organization(
+            "lemon_squeezy:1:license_keys:3:1:year", organization.id
+        )
+        assert benefit is not None
+        result = await session.execute(
+            select(BenefitGrant).where(BenefitGrant.benefit_id == benefit.id)
+        )
+        [grant] = result.scalars().all()
+        assert dict(grant.properties) == {"user_provided_key": "KEY-BOB"}
+
+    @pytest.mark.auth
+    async def test_skips_a_deleted_variant_whose_product_has_several_key_settings(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+        redis: Redis,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        await MerchantMigrationRecordRepository.from_session(session).upsert(
+            migration,
+            organization,
+            CanonicalBenefit(
+                source_id="1:license_keys:3:5:never:never",
+                kind="license_keys",
+                description="Team license key",
+                product_source_ids=["variant_team"],
+                license_keys=CanonicalLicenseKeySettings(
+                    activation_limit=5, expires_ttl=None, expires_timeframe=None
+                ),
+            ),
+        )
+        adapter = _benefits_adapter(
+            mocker,
+            purchases=[
+                CanonicalPurchase(
+                    source_id="order_1",
+                    product_source_id="variant_deleted",
+                    source_product_id="3",
+                    email="bob@example.com",
+                    name=None,
+                    license_key=CanonicalLicenseKey(key="KEY-BOB", activations=[]),
+                )
+            ],
+        )
+        adapter.variant_exists = mocker.AsyncMock(return_value=False)
+        mocker.patch("polar.merchant_migration.service.enqueue_job")
+        mocker.patch("polar.benefit.grant.service.enqueue_job")
+        await service.set_up_benefits(
+            session,
+            auth_subject,
+            migration.id,
+            MerchantMigrationBenefitsCreate(
+                ids=["1:license_keys:3:1:year"], grant_past_purchases=True
+            ),
+        )
+
+        for _ in range(5):
+            await service.execute_benefits(
+                session, redis, migration.id, _run(migration)
+            )
+
+        benefit = await BenefitRepository.from_session(
+            session
+        ).get_by_external_id_and_organization(
+            "lemon_squeezy:1:license_keys:3:1:year", organization.id
+        )
+        assert benefit is not None
+        result = await session.execute(
+            select(BenefitGrant).where(BenefitGrant.benefit_id == benefit.id)
+        )
+        assert result.scalars().all() == []
+
+    @pytest.mark.auth
+    async def test_skips_a_file_that_fails_to_download(
+        self,
+        mocker: MockerFixture,
+        failing_downloads: dict[str, int],
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+        redis: Redis,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        record_repository = MerchantMigrationRecordRepository.from_session(session)
+        await record_repository.upsert(
+            migration, organization, _file_benefit("broken.zip", "manual.pdf")
+        )
+        _benefits_adapter(
+            mocker,
+            purchases=[
+                CanonicalPurchase(
+                    source_id="order_1",
+                    product_source_id="variant_lifetime",
+                    email="bob@example.com",
+                    name="Bob",
+                    license_key=None,
+                )
+            ],
+        )
+        failing_downloads["broken.zip"] = 403
+        mocker.patch("polar.merchant_migration.service.enqueue_job")
+        mocker.patch("polar.benefit.grant.service.enqueue_job")
+        await service.set_up_benefits(
+            session,
+            auth_subject,
+            migration.id,
+            MerchantMigrationBenefitsCreate(
+                ids=["1:license_keys:3:1:year", "1:downloadables:10"],
+                grant_past_purchases=True,
+            ),
+        )
+
+        for _ in range(5):
+            await service.execute_benefits(
+                session, redis, migration.id, _run(migration)
+            )
+
+        assert migration.operation is not None
+        assert migration.operation.status == MerchantMigrationOperationStatus.done
+        benefit = await BenefitRepository.from_session(
+            session
+        ).get_by_external_id_and_organization(
+            "lemon_squeezy:1:downloadables:10", organization.id
+        )
+        assert benefit is not None
+        assert (
+            len(cast(BenefitDownloadablesProperties, benefit.properties)["files"]) == 1
+        )
+        record = await record_repository.get_by_source(
+            organization_id=organization.id,
+            type=MerchantMigrationRecordType.benefit,
+            source_id="1:downloadables:10",
+        )
+        assert record is not None
+        assert record.status == MerchantMigrationRecordStatus.failed
+        assert record.target_id == benefit.id
+        assert record.error is not None
+        assert "broken.zip" in record.error
+        assert "manual.pdf" not in record.error
+        license_benefit = await BenefitRepository.from_session(
+            session
+        ).get_by_external_id_and_organization(
+            "lemon_squeezy:1:license_keys:3:1:year", organization.id
+        )
+        assert license_benefit is not None
+        granted = await session.execute(
+            select(BenefitGrant.benefit_id).where(
+                BenefitGrant.benefit_id.in_([benefit.id, license_benefit.id])
+            )
+        )
+        assert set(granted.scalars().all()) == {benefit.id, license_benefit.id}
+
+    @pytest.mark.auth
+    @pytest.mark.parametrize("refused_by", ["storage", "file_lookup"])
+    async def test_goes_on_when_no_file_of_a_benefit_downloads(
+        self,
+        refused_by: str,
+        mocker: MockerFixture,
+        failing_downloads: dict[str, int],
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+        redis: Redis,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        record_repository = MerchantMigrationRecordRepository.from_session(session)
+        await record_repository.upsert(
+            migration, organization, _file_benefit("broken.zip")
+        )
+        adapter = _benefits_adapter(mocker)
+        if refused_by == "storage":
+            failing_downloads["broken.zip"] = 403
+        else:
+            adapter.file_download_url.side_effect = httpx2.HTTPStatusError(
+                "Not Found",
+                request=httpx2.Request("GET", "https://api.test/files/broken.zip"),
+                response=httpx2.Response(404),
+            )
+        mocker.patch("polar.merchant_migration.service.enqueue_job")
+        await service.set_up_benefits(
+            session,
+            auth_subject,
+            migration.id,
+            MerchantMigrationBenefitsCreate(
+                ids=["1:downloadables:10", "1:license_keys:3:1:year"]
+            ),
+        )
+
+        for _ in range(5):
+            await service.execute_benefits(
+                session, redis, migration.id, _run(migration)
+            )
+
+        assert migration.operation is not None
+        assert migration.operation.status == MerchantMigrationOperationStatus.done
+        benefit_repository = BenefitRepository.from_session(session)
+        assert (
+            await benefit_repository.get_by_external_id_and_organization(
+                "lemon_squeezy:1:downloadables:10", organization.id
+            )
+            is None
+        )
+        assert (
+            await benefit_repository.get_by_external_id_and_organization(
+                "lemon_squeezy:1:license_keys:3:1:year", organization.id
+            )
+            is not None
+        )
+        record = await record_repository.get_by_source(
+            organization_id=organization.id,
+            type=MerchantMigrationRecordType.benefit,
+            source_id="1:downloadables:10",
+        )
+        assert record is not None
+        assert record.status == MerchantMigrationRecordStatus.failed
+        assert record.target_id is None
+        assert record.error is not None
+        assert "broken.zip" in record.error
+
+    @pytest.mark.auth
+    async def test_retries_a_file_the_storage_failed_to_serve(
+        self,
+        mocker: MockerFixture,
+        failing_downloads: dict[str, int],
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+        redis: Redis,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        await MerchantMigrationRecordRepository.from_session(session).upsert(
+            migration, organization, _file_benefit("busy.zip")
+        )
+        _benefits_adapter(mocker)
+        failing_downloads["busy.zip"] = 503
+        mocker.patch("polar.merchant_migration.service.enqueue_job")
+        mocker.patch("polar.merchant_migration.service.can_retry", return_value=True)
+        await service.set_up_benefits(
+            session,
+            auth_subject,
+            migration.id,
+            MerchantMigrationBenefitsCreate(ids=["1:downloadables:10"]),
+        )
+
+        with pytest.raises(RuntimeError):
+            await service.execute_benefits(
+                session, redis, migration.id, _run(migration)
+            )
+
+
+@pytest.mark.anyio
+class TestRunCardMappingImport:
+    async def test_fails_a_file_whose_contents_expired(
+        self, session: AsyncSession, redis: Redis
+    ) -> None:
+        import_id = await card_mapping_import.create(
+            redis, [(CardMappingImportFile("mapping.csv", uuid4(), "Acme"), b"")]
+        )
+        await card_mapping_import.delete_contents(redis, import_id, 0)
+
+        await service.run_card_mapping_import(
+            redis, import_id, 0, transaction=SQLAlchemyMiddleware.transaction
+        )
+
+        file = await card_mapping_import.get_file(redis, import_id, 0)
+        assert file is not None
+        assert file.status == CardMappingImportStatus.failed
+        assert file.message is not None
+        assert "expired" in file.message
+
+    async def test_fails_the_file_on_an_unexpected_error(
+        self, mocker: MockerFixture, session: AsyncSession, redis: Redis
+    ) -> None:
+        mocker.patch.object(
+            service, "_import_card_mapping", side_effect=RuntimeError("boom")
+        )
+        import_id = await card_mapping_import.create(
+            redis, [(CardMappingImportFile("mapping.csv", uuid4(), "Acme"), b"x")]
+        )
+
+        with pytest.raises(RuntimeError):
+            await service.run_card_mapping_import(
+                redis, import_id, 0, transaction=SQLAlchemyMiddleware.transaction
+            )
+
+        file = await card_mapping_import.get_file(redis, import_id, 0)
+        assert file is not None
+        assert file.status == CardMappingImportStatus.failed

@@ -11,3 +11,4 @@ export {
   resolveCustomerIpAddress,
 } from './ipAddress/ipAddress'
 export type { CustomerIpAddressOption } from './ipAddress/ipAddress'
+export type { MemberOption } from './member/member'

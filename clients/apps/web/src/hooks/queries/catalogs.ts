@@ -1,7 +1,12 @@
 import { getQueryClient } from '@/utils/api/query'
 import { api } from '@/utils/client'
 import { schemas, unwrap } from '@polar-sh/client'
-import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+} from '@tanstack/react-query'
 import { defaultRetry } from './retry'
 
 export const useLiveCatalog = (organizationId: string, enabled: boolean) =>
@@ -221,6 +226,102 @@ export const usePublishCatalog = () =>
       ]) {
         queryClient.invalidateQueries({ queryKey })
       }
+    },
+  })
+
+export const useCatalogMigration = (id: string | null) =>
+  useQuery({
+    queryKey: ['catalogs', 'migrations', { id }],
+    queryFn: () =>
+      unwrap(
+        api.GET('/v1/catalogs/migrations/{id}', {
+          params: { path: { id: id ?? '' } },
+        }),
+      ),
+    retry: defaultRetry,
+    enabled: !!id,
+  })
+
+export const useLatestCatalogMigration = (organizationId: string) =>
+  useQuery({
+    queryKey: ['catalogs', 'migrations', 'latest', { organizationId }],
+    queryFn: async () => {
+      const data = await unwrap(
+        api.GET('/v1/catalogs/migrations/', {
+          params: { query: { organization_id: organizationId, limit: 1 } },
+        }),
+      )
+      return data.items[0] ?? null
+    },
+    retry: defaultRetry,
+    staleTime: 0,
+    refetchInterval: ({ state }) =>
+      state.data?.status === 'running' ? 2000 : false,
+  })
+
+export const useOutdatedCatalogSummary = (
+  organizationId: string,
+  enabled: boolean,
+) =>
+  useQuery({
+    queryKey: ['catalogs', 'outdated', { organizationId }],
+    queryFn: () =>
+      unwrap(
+        api.GET('/v1/catalogs/outdated', {
+          params: { query: { organization_id: organizationId } },
+        }),
+      ),
+    retry: defaultRetry,
+    staleTime: 0,
+    enabled,
+  })
+
+export const useOutdatedSubscriptions = (
+  organizationId: string,
+  outcome: schemas['OutdatedSubscriptionOutcome'],
+  page: number,
+  limit: number,
+) =>
+  useQuery({
+    queryKey: [
+      'catalogs',
+      'outdated',
+      'subscriptions',
+      { organizationId, outcome, page, limit },
+    ],
+    queryFn: () =>
+      unwrap(
+        api.GET('/v1/catalogs/outdated/subscriptions', {
+          params: {
+            query: { organization_id: organizationId, outcome, page, limit },
+          },
+        }),
+      ),
+    placeholderData: keepPreviousData,
+    retry: defaultRetry,
+  })
+
+export const useStartCatalogMigration = (organizationId: string) =>
+  useMutation({
+    mutationFn: () =>
+      api.POST('/v1/catalogs/migrations/', {
+        body: { organization_id: organizationId, dry_run: false },
+      }),
+    onSuccess: (result) => {
+      const queryClient = getQueryClient()
+      const latestKey = ['catalogs', 'migrations', 'latest', { organizationId }]
+      if (result.error) {
+        // Most likely one is already running, e.g. started from the CLI
+        queryClient.invalidateQueries({ queryKey: latestKey })
+        return
+      }
+      if (!('dry_run' in result.data)) {
+        queryClient.setQueryData(latestKey, result.data)
+      }
+      queryClient.removeQueries({
+        queryKey: ['catalogs', 'outdated', { organizationId }],
+      })
+      queryClient.invalidateQueries({ queryKey: ['subscriptions'] })
     },
   })
 

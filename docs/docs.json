@@ -16,7 +16,7 @@
   },
   "background": {
     "color": {
-      "dark": "#131316"
+      "dark": "#090909"
     }
   },
   "favicon": "./logo/favicon.png",
@@ -103,6 +103,7 @@
                       "integrate/cli/reference/auth",
                       "integrate/cli/reference/agent",
                       "integrate/cli/reference/config",
+                      "integrate/cli/reference/docs",
                       "integrate/cli/reference/webhook",
                       "integrate/cli/reference/update"
                     ]
@@ -119,6 +120,7 @@
                       "integrate/cli/reference/customer_seats",
                       "integrate/cli/reference/customers",
                       "integrate/cli/reference/discounts",
+                      "integrate/cli/reference/disputes",
                       "integrate/cli/reference/event_types",
                       "integrate/cli/reference/events",
                       "integrate/cli/reference/files",
@@ -142,18 +144,26 @@
           {
             "group": "Usage",
             "pages": [
-              "features/usage-based-billing/event-ingestion",
+              "features/usage-based-billing/introduction",
               "features/usage-based-billing/meters",
-              "features/usage-based-billing/credits",
-              "features/usage-based-billing/zero-latency-metering",
-              "features/cost-insights/introduction",
               {
-                "group": "Ingestion strategies",
+                "group": "Track usage",
                 "pages": [
+                  "features/usage-based-billing/event-ingestion",
                   "features/usage-based-billing/ingestion-strategies/ingestion-strategy",
                   "features/usage-based-billing/ingestion-strategies/llm-strategy"
                 ]
-              }
+              },
+              {
+                "group": "Monitor usage",
+                "pages": [
+                  "features/usage-based-billing/monitor-dashboard",
+                  "features/usage-based-billing/monitor-application",
+                  "features/usage-based-billing/zero-latency-metering"
+                ]
+              },
+              "features/usage-based-billing/credits",
+              "features/cost-insights/introduction"
             ]
           },
           {
@@ -213,7 +223,14 @@
                   "features/custom-fields",
                   "features/checkout/payment-methods",
                   "features/checkout/localization",
-                  "features/checkout/agents"
+                  {
+                    "group": "AI agents",
+                    "pages": [
+                      "features/checkout/agents",
+                      "features/checkout/webmcp",
+                      "features/checkout/shared-payment-tokens"
+                    ]
+                  }
                 ]
               },
               {
@@ -258,7 +275,8 @@
                 ]
               },
               "features/refunds",
-              "features/disputes"
+              "features/disputes",
+              "features/respond-to-disputes"
             ]
           },
           {
@@ -323,6 +341,7 @@
                 "pages": [
                   "api-reference/2026-04/introduction",
                   "integrate/authentication",
+                  "integrate/workload-identity-federation",
                   "integrate/oat",
                   "integrate/external-ids",
                   "api-reference/2026-04/versioning"
@@ -848,6 +867,7 @@
                 "pages": [
                   "api-reference/2026-10/introduction",
                   "integrate/authentication",
+                  "integrate/workload-identity-federation",
                   "integrate/oat",
                   "integrate/external-ids",
                   "api-reference/2026-10/versioning"
@@ -1372,6 +1392,8 @@
                 "pages": [
                   "api-reference/2027-01/introduction",
                   "integrate/authentication",
+                  "integrate/workload-identity-federation",
+                  "integrate/platform/overview",
                   "integrate/oat",
                   "integrate/external-ids",
                   "api-reference/2027-01/versioning"
@@ -1516,6 +1538,7 @@
                     "group": "Products",
                     "pages": [
                       "GET /v1/products/{id}",
+                      "GET /v1/products/external/{external_id}",
                       "GET /v1/products/",
                       "POST /v1/products/",
                       "PATCH /v1/products/{id}",
@@ -1547,6 +1570,7 @@
                     "pages": [
                       "POST /v1/benefits/",
                       "GET /v1/benefits/{id}",
+                      "GET /v1/benefits/external/{external_id}",
                       "GET /v1/benefits/",
                       "GET /v1/benefits/{id}/grants",
                       "GET /v1/benefits/{id}/files",
@@ -1623,6 +1647,8 @@
                       "GET /v1/organizations/",
                       "POST /v1/organizations/",
                       "PATCH /v1/organizations/{id}",
+                      "GET /v1/organizations/external/{external_id}",
+                      "PATCH /v1/organizations/external/{external_id}",
                       "GET /v1/organizations/{id}/embed-hosts",
                       "POST /v1/organizations/{id}/embed-hosts",
                       "DELETE /v1/organizations/{id}/embed-hosts",
@@ -1875,6 +1901,19 @@
                       "PATCH /v1/webhooks/endpoints/{id}/secret",
                       "GET /v1/webhooks/deliveries",
                       "POST /v1/webhooks/events/{id}/redeliver"
+                    ]
+                  },
+                  {
+                    "group": "Platform Endpoints",
+                    "pages": [
+                      "POST /v1/platforms/webhooks/endpoints",
+                      "GET /v1/platforms/webhooks/endpoints/{id}",
+                      "GET /v1/platforms/webhooks/endpoints",
+                      "PATCH /v1/platforms/webhooks/endpoints/{id}",
+                      "DELETE /v1/platforms/webhooks/endpoints/{id}",
+                      "PATCH /v1/platforms/webhooks/endpoints/{id}/secret",
+                      "GET /v1/platforms/webhooks/deliveries",
+                      "POST /v1/platforms/webhooks/events/{id}/redeliver"
                     ]
                   }
                 ]
@@ -3547,10 +3586,6 @@
       "destination": "/integrate/cli/webhooks"
     },
     {
-      "source": "/features/usage-based-billing/introduction",
-      "destination": "/concepts/usage"
-    },
-    {
       "source": "/features/benefits/credits",
       "destination": "/features/usage-based-billing/credits"
     },
@@ -3669,6 +3704,58 @@
     {
       "source": "/docs/changelog/recent",
       "destination": "/changelog/recent"
+    },
+    {
+      "source": "/merchant-of-record/account-reviews/checklist",
+      "destination": "/merchant-of-record/review-checklist"
+    },
+    {
+      "source": "/merchant-of-record/account-review",
+      "destination": "/merchant-of-record/account-reviews"
+    },
+    {
+      "source": "/features/finance/payout-accounts",
+      "destination": "/features/finance/accounts"
+    },
+    {
+      "source": "/finance/payout-accounts",
+      "destination": "/features/finance/accounts"
+    },
+    {
+      "source": "/features/finance/fees",
+      "destination": "/merchant-of-record/fees"
+    },
+    {
+      "source": "/merchant-of-record/balance-and-payouts",
+      "destination": "/features/finance/payouts"
+    },
+    {
+      "source": "/merchant-of-record/acceptable-use-policy",
+      "destination": "/merchant-of-record/acceptable-use/introduction"
+    },
+    {
+      "source": "/merchant-of-record/taxes",
+      "destination": "/merchant-of-record/introduction"
+    },
+    {
+      "source": "/merchant-of-record/money-flow",
+      "destination": "/concepts/money-flow"
+    },
+    {
+      "source": "/supported-countries",
+      "destination": "/merchant-of-record/supported-countries"
+    },
+    {
+      "source": "/api-reference/customer-sessions/create-customer-session",
+      "destination": "/api-reference/current/customer-sessions/create-customer-session"
+    },
+    {
+      "source": "/api-reference/customer-sessions/create",
+      "destination": "/api-reference/current/customer-sessions/create-customer-session"
+    },
+    {
+      "source": "/api-reference/2026-10/checkouts/create-session",
+      "destination": "/api-reference/2026-10/checkouts/create-checkout-session"
     }
   ]
 }

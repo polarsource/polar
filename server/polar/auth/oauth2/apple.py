@@ -2,7 +2,6 @@ import uuid
 
 from fastapi import Depends
 from reauth.factors.oauth2.apple import AppleOAuth2Factor as AppleOAuth2FactorBase
-from reauth.factors.oauth2.base import OAuth2Account
 from reauth.factors.oauth2.base import OAuth2Enrollment as OAuth2EnrollmentDataclass
 from sqlalchemy import update
 
@@ -11,8 +10,7 @@ from polar.models import OAuthAccount
 from polar.models.user import OAuthPlatform
 from polar.postgres import AsyncSession, get_db_session
 
-from ..exceptions import GetEmailError, UnverifiedEmailError
-from .factor import OAuth2FactorMixin
+from .factor import OAuth2FactorMixin, get_verified_email
 from .state import OAuth2StateService, get_oauth2_state_service
 
 
@@ -43,7 +41,7 @@ class AppleFactor(OAuth2FactorMixin, AppleOAuth2FactorBase):
             expires_at=enrollment.expires_at,
             refresh_token_expires_at=enrollment.refresh_token_expires_at,
             account_id=enrollment.account_id,
-            account_email=claims["email"],
+            account_email=await get_verified_email(self, enrollment),
             account_username=claims.get("name"),
             user_id=enrollment.identity_id,
         )
@@ -77,20 +75,6 @@ class AppleFactor(OAuth2FactorMixin, AppleOAuth2FactorBase):
         )
         await self.session.execute(statement)
         await self.session.flush()
-
-    async def get_email(
-        self, callback_result: OAuth2EnrollmentDataclass | OAuth2Account
-    ) -> str:
-        if callback_result.id_token is None:
-            raise GetEmailError()
-
-        claims = await self.get_id_token_claims(callback_result.id_token)
-        try:
-            if not claims["email_verified"]:
-                raise UnverifiedEmailError()
-            return claims["email"]
-        except KeyError as e:
-            raise GetEmailError() from e
 
 
 async def get_apple_factor(

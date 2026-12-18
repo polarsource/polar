@@ -15,7 +15,7 @@ from polar.kit.metadata import MetadataQuery, get_metadata_query_openapi_schema
 from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.kit.versioning import version
 from polar.models import Subscription
-from polar.openapi import APITag, cli_api_version, cli_preview
+from polar.openapi import APITag, cli_api_version, cli_preview, open_world
 from polar.order.service import PaymentActionRequired, PaymentFailed
 from polar.postgres import (
     AsyncReadSession,
@@ -27,7 +27,7 @@ from polar.routing import APIRouter
 from polar.subscription.schemas import SubscriptionListParams
 from polar.version import V2027_01
 
-from . import auth, sorting
+from . import auth, legacy_schemas, sorting
 from .export import (
     SubscriptionExportParams,
     generate_csv,
@@ -42,7 +42,6 @@ from .schemas import (
     SubscriptionChangeSeats,
     SubscriptionChangeUnits,
     SubscriptionChargePreview,
-    SubscriptionCreate,
     SubscriptionCreateV2027_01,
     SubscriptionID,
     SubscriptionMeterChargePreview,
@@ -106,6 +105,7 @@ async def list(
         started_after=filters.started_after,
         started_before=filters.started_before,
         query=filters.query,
+        catalog_migration_id=filters.catalog_migration_id,
         metadata=metadata,
         pagination=pagination,
         sorting=sorting,
@@ -269,7 +269,7 @@ async def list_billing_intervals(
     """List the subscription's billing intervals with their usage, newest first."""
     subscription = await subscription_service.get(session, auth_subject, id)
 
-    if subscription is None or not subscription.organization.is_reducer_billing_enabled:
+    if subscription is None:
         raise ResourceNotFound()
 
     return await billing_interval_service.list_usage(session, subscription)
@@ -364,9 +364,11 @@ async def preview_change(
     status_code=201,
     summary="Create Subscription",
     responses={201: {"description": "Subscription created."}},
+    tags=[APITag.mcp, APITag.cli],
+    openapi_extra=open_world(),
 )
 async def create(
-    subscription_create: SubscriptionCreate,
+    subscription_create: legacy_schemas.SubscriptionCreate,
     auth_subject: auth.SubscriptionsWrite,
     session: AsyncSession = Depends(get_db_session),
 ) -> Subscription:
@@ -395,6 +397,8 @@ async def create(
             "model": AlreadyActiveSubscription.schema() | TrialAlreadyRedeemed.schema()
         },
     },
+    tags=[APITag.mcp, APITag.cli],
+    openapi_extra={**open_world(), **cli_api_version(V2027_01)},
 )
 @version(starting_from=V2027_01)
 async def create_v2027_01(
@@ -542,4 +546,6 @@ async def revoke(
     async with SubscriptionUpdateContext(
         session, subscription, subscription_service
     ) as ctx:
-        return await subscription_service.revoke(session, ctx, subscription)
+        return await subscription_service.revoke(
+            session, ctx, subscription, bill_usage=True
+        )

@@ -1,8 +1,11 @@
+from collections.abc import Iterable
 from enum import StrEnum
 
 from pydantic import GetJsonSchemaHandler
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import core_schema as cs
+
+from polar.exceptions import PolarRequestValidationError
 
 
 class Scope(StrEnum):
@@ -11,6 +14,7 @@ class Scope(StrEnum):
     email = "email"
     user_read = "user:read"
     user_write = "user:write"
+    identity_tokens_write = "identity_tokens:write"
 
     organizations_read = "organizations:read"
     organizations_write = "organizations:write"
@@ -86,6 +90,8 @@ class Scope(StrEnum):
 
     webhooks_read = "webhooks:read"
     webhooks_write = "webhooks:write"
+    platform_webhooks_read = "platform:webhooks:read"
+    platform_webhooks_write = "platform:webhooks:write"
 
     license_keys_read = "license_keys:read"
     license_keys_write = "license_keys:write"
@@ -108,6 +114,7 @@ class Scope(StrEnum):
     ) -> JsonSchemaValue:
         json_schema = handler(core_schema)
         json_schema = handler.resolve_ref_schema(json_schema)
+        json_schema["enum"] = ENABLED_SCOPES
         json_schema["enumNames"] = SCOPES_SUPPORTED_DISPLAY_NAMES
         return json_schema
 
@@ -178,15 +185,29 @@ UNCLAIMED_AGENT_SCOPES: set[Scope] = {
     Scope.custom_fields_write,
 }
 
+PLATFORM_WEBHOOK_SCOPES = {Scope.platform_webhooks_read, Scope.platform_webhooks_write}
+ENABLED_SCOPES = [s for s in Scope if s not in PLATFORM_WEBHOOK_SCOPES]
+
 SCOPES_SUPPORTED = [
     s.value
-    for s in Scope
+    for s in ENABLED_SCOPES
     if s
     not in {
+        Scope.identity_tokens_write,
         Scope.organization_access_tokens_read,
         Scope.organization_access_tokens_write,
     }
 ]
+
+WORKLOAD_SCOPES = {Scope(s) for s in SCOPES_SUPPORTED} - {
+    Scope.openid,
+    Scope.profile,
+    Scope.email,
+    Scope.user_read,
+    Scope.user_write,
+}
+
+PLATFORM_WORKLOAD_SCOPES = WORKLOAD_SCOPES | PLATFORM_WEBHOOK_SCOPES
 
 # Publishing catalogs is granted to a token deliberately, so it's left out of
 # OAuth clients' default scope and of claimed agents' tokens, which carry that
@@ -201,6 +222,7 @@ SCOPES_SUPPORTED_DISPLAY_NAMES: dict[Scope, str] = {
     Scope.email: "Read your email address",
     Scope.user_read: "Read your user account",
     Scope.user_write: "Manage your user account",
+    Scope.identity_tokens_write: "Issue short-lived CLI identity tokens",
     Scope.organizations_read: "Read your organizations",
     Scope.organizations_write: "Create or modify organizations",
     Scope.custom_fields_read: "Read custom fields",
@@ -272,3 +294,20 @@ def scope_to_set(scope: str) -> set[Scope]:
 
 def scope_to_list(scope: str) -> list[Scope]:
     return list(scope_to_set(scope))
+
+
+def validate_scopes_within_caller(
+    caller_scopes: set[Scope], requested_scopes: Iterable[str]
+) -> None:
+    excess = {Scope(s) for s in requested_scopes} - caller_scopes
+    if excess:
+        raise PolarRequestValidationError(
+            [
+                {
+                    "type": "value_error",
+                    "loc": ("body", "scopes"),
+                    "msg": "Requested scopes exceed the caller's own scopes.",
+                    "input": sorted(s.value for s in excess),
+                }
+            ]
+        )

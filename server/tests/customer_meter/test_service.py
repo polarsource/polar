@@ -7,9 +7,10 @@ from pytest_mock import MockerFixture
 from redis import RedisError
 
 from polar.auth.models import AuthSubject
-from polar.config import settings
+from polar.benefit.strategies.meter_credit.service import BenefitMeterCreditService
 from polar.customer.service import customer as customer_service
 from polar.customer_meter.repository import CustomerMeterRepository
+from polar.customer_meter.service import CreditBalance
 from polar.customer_meter.service import customer_meter as customer_meter_service
 from polar.enums import SubscriptionRecurringInterval
 from polar.event.repository import EventRepository
@@ -19,6 +20,7 @@ from polar.kit.utils import generate_uuid, utc_now
 from polar.meter.aggregation import (
     AggregationFunction,
     CountAggregation,
+    LastAggregation,
     PropertyAggregation,
 )
 from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
@@ -32,15 +34,16 @@ from polar.models import (
     User,
     UserOrganization,
 )
+from polar.models.benefit import BenefitType
 from polar.models.event import EventSource
 from polar.postgres import AsyncSession
 from polar.redis import Redis
 from polar.reducer.service import reducer as reducer_service
-from polar.reducer.types import UsageSummary
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     METER_TEST_EVENT,
     create_active_subscription,
+    create_benefit,
     create_customer,
     create_event,
     create_meter,
@@ -68,8 +71,10 @@ async def customer_with_external_id(
 
 
 @pytest.fixture
-async def meter(save_fixture: SaveFixture, organization: Organization) -> Meter:
-    return await create_meter(
+async def meter(
+    save_fixture: SaveFixture, session: AsyncSession, organization: Organization
+) -> Meter:
+    meter = await create_meter(
         save_fixture,
         name="Lite Model Usage",
         filter=Filter(
@@ -83,32 +88,40 @@ async def meter(save_fixture: SaveFixture, organization: Organization) -> Meter:
         ),
         organization=organization,
     )
+    await reducer_service.sync_meter(session, meter)
+    return meter
 
 
 @pytest.fixture
 async def events(
-    save_fixture: SaveFixture, customer: Customer, meter: Meter
+    save_fixture: SaveFixture,
+    session: AsyncSession,
+    redis: Redis,
+    customer: Customer,
+    meter: Meter,
 ) -> list[Event]:
-    timestamp = utc_now()
-    return [
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=1),
-            ingested_at=timestamp + timedelta(seconds=1),
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 20, "model": "lite"},
-        ),
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=2),
-            ingested_at=timestamp + timedelta(seconds=2),
-            organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_reset,
-            metadata={"meter_id": str(meter.id)},
-        ),
+    timestamp = utc_now() - timedelta(seconds=10)
+    e1 = await create_event(
+        save_fixture,
+        timestamp=timestamp + timedelta(seconds=1),
+        ingested_at=timestamp + timedelta(seconds=1),
+        organization=customer.organization,
+        customer=customer,
+        metadata={"tokens": 20, "model": "lite"},
+    )
+    await reducer_service.rollup(session, redis, customer.organization_id, [e1])
+    r1 = await create_event(
+        save_fixture,
+        timestamp=timestamp + timedelta(seconds=2),
+        ingested_at=timestamp + timedelta(seconds=2),
+        organization=customer.organization,
+        customer=customer,
+        source=EventSource.system,
+        name=SystemEvent.meter_reset,
+        metadata={"meter_id": str(meter.id)},
+    )
+    await reducer_service.handle_system_event(session, r1)
+    post_reset_usage = [
         await create_event(
             save_fixture,
             timestamp=timestamp + timedelta(seconds=3),
@@ -133,45 +146,55 @@ async def events(
             customer=customer,
             metadata={"tokens": 0, "model": "lite"},
         ),
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=6),
-            ingested_at=timestamp + timedelta(seconds=6),
-            organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={"units": 10, "meter_id": str(meter.id)},
-        ),
-        # Events that should not be considered by the meter
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=7),
-            ingested_at=timestamp + timedelta(seconds=7),
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 100, "model": "pro"},
-        ),
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=8),
-            ingested_at=timestamp + timedelta(seconds=8),
-            organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={"units": 10, "meter_id": str(uuid.uuid4())},
-        ),
     ]
+    c1 = await create_event(
+        save_fixture,
+        timestamp=timestamp + timedelta(seconds=6),
+        ingested_at=timestamp + timedelta(seconds=6),
+        organization=customer.organization,
+        customer=customer,
+        source=EventSource.system,
+        name=SystemEvent.meter_credited,
+        metadata={"units": 10, "meter_id": str(meter.id)},
+    )
+    await reducer_service.handle_system_event(session, c1)
+    # Events that should not be considered by the meter
+    e_other = await create_event(
+        save_fixture,
+        timestamp=timestamp + timedelta(seconds=7),
+        ingested_at=timestamp + timedelta(seconds=7),
+        organization=customer.organization,
+        customer=customer,
+        metadata={"tokens": 100, "model": "pro"},
+    )
+    await reducer_service.rollup(
+        session, redis, customer.organization_id, [*post_reset_usage, e_other]
+    )
+    c_other = await create_event(
+        save_fixture,
+        timestamp=timestamp + timedelta(seconds=8),
+        ingested_at=timestamp + timedelta(seconds=8),
+        organization=customer.organization,
+        customer=customer,
+        source=EventSource.system,
+        name=SystemEvent.meter_credited,
+        metadata={"units": 10, "meter_id": str(uuid.uuid4())},
+    )
+    await reducer_service.handle_system_event(session, c_other)
+    return [e1, r1, *post_reset_usage, c1, e_other, c_other]
 
 
 @pytest.fixture
 async def events_for_external_customer(
-    save_fixture: SaveFixture, customer_with_external_id: Customer, meter: Meter
+    save_fixture: SaveFixture,
+    session: AsyncSession,
+    redis: Redis,
+    customer_with_external_id: Customer,
+    meter: Meter,
 ) -> list[Event]:
-    """Events for a customer with external_id - tests the UNION code path."""
-    timestamp = utc_now()
-    return [
+    """Events for a customer with external_id."""
+    timestamp = utc_now() - timedelta(seconds=10)
+    created = [
         await create_event(
             save_fixture,
             timestamp=timestamp + timedelta(seconds=1),
@@ -196,6 +219,16 @@ async def events_for_external_customer(
             metadata={"units": 50, "meter_id": str(meter.id)},
         ),
     ]
+    await reducer_service.rollup(
+        session,
+        redis,
+        customer_with_external_id.organization_id,
+        [e for e in created if e.source == EventSource.user],
+    )
+    for event in created:
+        if event.source == EventSource.system:
+            await reducer_service.handle_system_event(session, event)
+    return created
 
 
 @pytest.mark.anyio
@@ -267,42 +300,6 @@ class TestUpdateCustomerMeter:
         assert customer_meter.balance == Decimal(-10)
         assert customer_meter.last_balanced_event == events[-3]
 
-        assert updated is True
-
-    async def test_historical_usage_ingested_after_reset_timestamp_is_included(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        customer: Customer,
-        meter: Meter,
-    ) -> None:
-        reset_timestamp = utc_now()
-        await create_event(
-            save_fixture,
-            timestamp=reset_timestamp - timedelta(days=1),
-            ingested_at=reset_timestamp + timedelta(seconds=1),
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 20, "model": "lite"},
-        )
-        await create_event(
-            save_fixture,
-            timestamp=reset_timestamp,
-            ingested_at=reset_timestamp + timedelta(seconds=2),
-            organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_reset,
-            metadata={"meter_id": str(meter.id)},
-        )
-
-        customer_meter, updated = await customer_meter_service.update_customer_meter(
-            session, redis, customer, meter
-        )
-
-        assert customer_meter is not None
-        assert customer_meter.consumed_units == Decimal(20)
         assert updated is True
 
     async def test_existing_customer_meter_new_event(
@@ -382,7 +379,7 @@ class TestUpdateCustomerMeter:
         customer: Customer,
         meter: Meter,
     ) -> None:
-        timestamp = utc_now()
+        timestamp = utc_now() - timedelta(seconds=10)
         events = [
             await create_event(
                 save_fixture,
@@ -403,6 +400,10 @@ class TestUpdateCustomerMeter:
                 metadata={"meter_id": str(meter.id)},
             ),
         ]
+        await reducer_service.rollup(
+            session, redis, customer.organization_id, [events[0]]
+        )
+        await reducer_service.handle_system_event(session, events[1])
         customer_meter = CustomerMeter(
             customer=customer,
             meter=meter,
@@ -437,7 +438,7 @@ class TestUpdateCustomerMeter:
         customer: Customer,
         meter: Meter,
     ) -> None:
-        timestamp = utc_now()
+        timestamp = utc_now() - timedelta(seconds=10)
         events = [
             await create_event(
                 save_fixture,
@@ -458,6 +459,10 @@ class TestUpdateCustomerMeter:
                 metadata={"meter_id": str(meter.id)},
             ),
         ]
+        await reducer_service.rollup(
+            session, redis, customer.organization_id, [events[0]]
+        )
+        await reducer_service.handle_system_event(session, events[1])
         customer_meter = CustomerMeter(
             customer=customer,
             meter=meter,
@@ -523,18 +528,21 @@ class TestUpdateCustomerMeter:
         customer: Customer,
         meter: Meter,
     ) -> None:
-        timestamp = utc_now()
+        timestamp = utc_now() - timedelta(seconds=10)
         different_meter_id = uuid.uuid4()
         # Usage event
-        await create_event(
+        usage_event = await create_event(
             save_fixture,
             timestamp=timestamp + timedelta(seconds=1),
             organization=customer.organization,
             customer=customer,
             metadata={"tokens": 30, "model": "lite"},
         )
+        await reducer_service.rollup(
+            session, redis, customer.organization_id, [usage_event]
+        )
         # Credit for our meter
-        await create_event(
+        credit_event = await create_event(
             save_fixture,
             timestamp=timestamp + timedelta(seconds=2),
             organization=customer.organization,
@@ -543,8 +551,9 @@ class TestUpdateCustomerMeter:
             name=SystemEvent.meter_credited,
             metadata={"units": 50, "meter_id": str(meter.id)},
         )
+        await reducer_service.handle_system_event(session, credit_event)
         # Credit for different meter - should be ignored
-        await create_event(
+        other_credit = await create_event(
             save_fixture,
             timestamp=timestamp + timedelta(seconds=3),
             organization=customer.organization,
@@ -553,6 +562,7 @@ class TestUpdateCustomerMeter:
             name=SystemEvent.meter_credited,
             metadata={"units": 200, "meter_id": str(different_meter_id)},
         )
+        await reducer_service.handle_system_event(session, other_credit)
 
         customer_meter, updated = await customer_meter_service.update_customer_meter(
             session, redis, customer, meter
@@ -577,25 +587,22 @@ class TestUpdateCustomerMeter:
             aggregation=CountAggregation(),
             organization=customer.organization,
         )
-        timestamp = utc_now()
-        await create_event(
-            save_fixture,
-            timestamp=timestamp,
-            organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={"units": 50, "meter_id": str(match_all_meter.id)},
-        )
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=1),
-            organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={"units": 200, "meter_id": str(uuid.uuid4())},
-        )
+        await reducer_service.sync_meter(session, match_all_meter)
+        timestamp = utc_now() - timedelta(seconds=10)
+        for offset, units, target_id in (
+            (0, 50, match_all_meter.id),
+            (1, 200, uuid.uuid4()),
+        ):
+            event = await create_event(
+                save_fixture,
+                timestamp=timestamp + timedelta(seconds=offset),
+                organization=customer.organization,
+                customer=customer,
+                source=EventSource.system,
+                name=SystemEvent.meter_credited,
+                metadata={"units": units, "meter_id": str(target_id)},
+            )
+            await reducer_service.handle_system_event(session, event)
 
         customer_meter, _ = await customer_meter_service.update_customer_meter(
             session, redis, customer, match_all_meter
@@ -612,35 +619,19 @@ class TestUpdateCustomerMeter:
         customer: Customer,
         meter: Meter,
     ) -> None:
-        timestamp = utc_now()
+        timestamp = utc_now() - timedelta(seconds=10)
         # Multiple credit events should sum correctly
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=1),
-            organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={"units": 30, "meter_id": str(meter.id)},
-        )
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=2),
-            organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={"units": 40, "meter_id": str(meter.id)},
-        )
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=3),
-            organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={"units": 30, "meter_id": str(meter.id)},
-        )
+        for offset, units in ((1, 30), (2, 40), (3, 30)):
+            event = await create_event(
+                save_fixture,
+                timestamp=timestamp + timedelta(seconds=offset),
+                organization=customer.organization,
+                customer=customer,
+                source=EventSource.system,
+                name=SystemEvent.meter_credited,
+                metadata={"units": units, "meter_id": str(meter.id)},
+            )
+            await reducer_service.handle_system_event(session, event)
 
         customer_meter, updated = await customer_meter_service.update_customer_meter(
             session, redis, customer, meter
@@ -652,7 +643,7 @@ class TestUpdateCustomerMeter:
         assert customer_meter.balance == Decimal(100)
         assert updated is True
 
-    async def test_non_negative_running_sum_behavior(
+    async def test_overdraft_before_the_grant_is_not_floored(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
@@ -660,46 +651,66 @@ class TestUpdateCustomerMeter:
         customer: Customer,
         meter: Meter,
     ) -> None:
-        timestamp = utc_now()
-        # Credits sequence: [100, -150, 50] should yield 50 (not -100)
-        # The running sum goes: 100 -> max(0, 100-150)=0 -> 0+50=50
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=1),
-            organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={"units": 100, "meter_id": str(meter.id)},
-        )
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=2),
-            organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={"units": -150, "meter_id": str(meter.id)},
-        )
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=3),
-            organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={"units": 50, "meter_id": str(meter.id)},
-        )
+        timestamp = utc_now() - timedelta(seconds=10)
+        for units, reason in ((-123.5, "overdraft"), (2000, "benefit")):
+            event = await create_event(
+                save_fixture,
+                timestamp=timestamp,
+                organization=customer.organization,
+                customer=customer,
+                source=EventSource.system,
+                name=SystemEvent.meter_credited,
+                metadata={
+                    "units": units,
+                    "meter_id": str(meter.id),
+                    "rollover": False,
+                    "reason": reason,
+                },
+            )
+            await reducer_service.handle_system_event(session, event)
 
-        customer_meter, updated = await customer_meter_service.update_customer_meter(
+        customer_meter, _ = await customer_meter_service.update_customer_meter(
             session, redis, customer, meter
         )
+
+        assert customer_meter is not None
+        assert customer_meter.credited_units == Decimal("1876.5")
+        assert customer_meter.balance == Decimal("1876.5")
+
+    async def test_clamped_revoke_preserves_subsequent_credits(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        customer: Customer,
+        meter: Meter,
+    ) -> None:
+        first_benefit = await create_benefit(
+            save_fixture,
+            organization=customer.organization,
+            type=BenefitType.meter_credit,
+            properties={"meter_id": str(meter.id), "units": 100, "rollover": False},
+        )
+        second_benefit = await create_benefit(
+            save_fixture,
+            organization=customer.organization,
+            type=BenefitType.meter_credit,
+            properties={"meter_id": str(meter.id), "units": 50, "rollover": False},
+        )
+        benefit_service = BenefitMeterCreditService(session, redis)
+        grant_properties = await benefit_service.grant(first_benefit, customer, {})
+        await benefit_service.revoke(first_benefit, customer, grant_properties)
+        await benefit_service.revoke(first_benefit, customer, grant_properties)
+        await benefit_service.grant(second_benefit, customer, {})
+
+        customer_meter = await CustomerMeterRepository.from_session(
+            session
+        ).get_by_customer_and_meter(customer.id, meter.id)
 
         assert customer_meter is not None
         assert customer_meter.consumed_units == Decimal(0)
         assert customer_meter.credited_units == Decimal(50)
         assert customer_meter.balance == Decimal(50)
-        assert updated is True
 
     async def test_zero_token_events_counted(
         self,
@@ -709,23 +720,28 @@ class TestUpdateCustomerMeter:
         customer: Customer,
         meter: Meter,
     ) -> None:
-        timestamp = utc_now()
+        timestamp = utc_now() - timedelta(seconds=10)
         # Events with tokens=0 should be counted in aggregation (sum is still 0)
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=1),
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 0, "model": "lite"},
+        usage_events = [
+            await create_event(
+                save_fixture,
+                timestamp=timestamp + timedelta(seconds=1),
+                organization=customer.organization,
+                customer=customer,
+                metadata={"tokens": 0, "model": "lite"},
+            ),
+            await create_event(
+                save_fixture,
+                timestamp=timestamp + timedelta(seconds=2),
+                organization=customer.organization,
+                customer=customer,
+                metadata={"tokens": 0, "model": "lite"},
+            ),
+        ]
+        await reducer_service.rollup(
+            session, redis, customer.organization_id, usage_events
         )
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=2),
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 0, "model": "lite"},
-        )
-        await create_event(
+        credit_event = await create_event(
             save_fixture,
             timestamp=timestamp + timedelta(seconds=3),
             organization=customer.organization,
@@ -734,6 +750,7 @@ class TestUpdateCustomerMeter:
             name=SystemEvent.meter_credited,
             metadata={"units": 10, "meter_id": str(meter.id)},
         )
+        await reducer_service.handle_system_event(session, credit_event)
 
         customer_meter, updated = await customer_meter_service.update_customer_meter(
             session, redis, customer, meter
@@ -753,9 +770,9 @@ class TestUpdateCustomerMeter:
         customer: Customer,
         meter: Meter,
     ) -> None:
-        timestamp = utc_now()
+        timestamp = utc_now() - timedelta(seconds=10)
         # First reset
-        await create_event(
+        e1 = await create_event(
             save_fixture,
             timestamp=timestamp + timedelta(seconds=1),
             ingested_at=timestamp + timedelta(seconds=1),
@@ -763,7 +780,8 @@ class TestUpdateCustomerMeter:
             customer=customer,
             metadata={"tokens": 100, "model": "lite"},
         )
-        await create_event(
+        await reducer_service.rollup(session, redis, customer.organization_id, [e1])
+        r1 = await create_event(
             save_fixture,
             timestamp=timestamp + timedelta(seconds=2),
             ingested_at=timestamp + timedelta(seconds=2),
@@ -773,8 +791,9 @@ class TestUpdateCustomerMeter:
             name=SystemEvent.meter_reset,
             metadata={"meter_id": str(meter.id)},
         )
+        await reducer_service.handle_system_event(session, r1)
         # Second reset
-        await create_event(
+        e2 = await create_event(
             save_fixture,
             timestamp=timestamp + timedelta(seconds=3),
             ingested_at=timestamp + timedelta(seconds=3),
@@ -782,7 +801,8 @@ class TestUpdateCustomerMeter:
             customer=customer,
             metadata={"tokens": 50, "model": "lite"},
         )
-        await create_event(
+        await reducer_service.rollup(session, redis, customer.organization_id, [e2])
+        r2 = await create_event(
             save_fixture,
             timestamp=timestamp + timedelta(seconds=4),
             ingested_at=timestamp + timedelta(seconds=4),
@@ -792,8 +812,9 @@ class TestUpdateCustomerMeter:
             name=SystemEvent.meter_reset,
             metadata={"meter_id": str(meter.id)},
         )
+        await reducer_service.handle_system_event(session, r2)
         # Events after latest reset
-        await create_event(
+        e3 = await create_event(
             save_fixture,
             timestamp=timestamp + timedelta(seconds=5),
             ingested_at=timestamp + timedelta(seconds=5),
@@ -801,7 +822,8 @@ class TestUpdateCustomerMeter:
             customer=customer,
             metadata={"tokens": 20, "model": "lite"},
         )
-        await create_event(
+        await reducer_service.rollup(session, redis, customer.organization_id, [e3])
+        c1 = await create_event(
             save_fixture,
             timestamp=timestamp + timedelta(seconds=6),
             ingested_at=timestamp + timedelta(seconds=6),
@@ -811,6 +833,7 @@ class TestUpdateCustomerMeter:
             name=SystemEvent.meter_credited,
             metadata={"units": 30, "meter_id": str(meter.id)},
         )
+        await reducer_service.handle_system_event(session, c1)
 
         customer_meter, updated = await customer_meter_service.update_customer_meter(
             session, redis, customer, meter
@@ -847,36 +870,40 @@ class TestUpdateCustomerMeter:
             aggregation=UniqueAggregation(property="user_id"),
             organization=organization,
         )
+        await reducer_service.sync_meter(session, meter)
 
-        timestamp = utc_now()
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=1),
-            organization=organization,
-            customer=customer_with_external_id,
-            metadata={"action": "login", "user_id": "user_a"},
-        )
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=2),
-            organization=organization,
-            customer=customer_with_external_id,
-            metadata={"action": "login", "user_id": "user_b"},
-        )
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=3),
-            organization=organization,
-            external_customer_id=customer_with_external_id.external_id,
-            metadata={"action": "login", "user_id": "user_a"},
-        )
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=4),
-            organization=organization,
-            external_customer_id=customer_with_external_id.external_id,
-            metadata={"action": "login", "user_id": "user_c"},
-        )
+        timestamp = utc_now() - timedelta(seconds=10)
+        created = [
+            await create_event(
+                save_fixture,
+                timestamp=timestamp + timedelta(seconds=1),
+                organization=organization,
+                customer=customer_with_external_id,
+                metadata={"action": "login", "user_id": "user_a"},
+            ),
+            await create_event(
+                save_fixture,
+                timestamp=timestamp + timedelta(seconds=2),
+                organization=organization,
+                customer=customer_with_external_id,
+                metadata={"action": "login", "user_id": "user_b"},
+            ),
+            await create_event(
+                save_fixture,
+                timestamp=timestamp + timedelta(seconds=3),
+                organization=organization,
+                external_customer_id=customer_with_external_id.external_id,
+                metadata={"action": "login", "user_id": "user_a"},
+            ),
+            await create_event(
+                save_fixture,
+                timestamp=timestamp + timedelta(seconds=4),
+                organization=organization,
+                external_customer_id=customer_with_external_id.external_id,
+                metadata={"action": "login", "user_id": "user_c"},
+            ),
+        ]
+        await reducer_service.rollup(session, redis, organization.id, created)
 
         customer_meter, updated = await customer_meter_service.update_customer_meter(
             session, redis, customer_with_external_id, meter
@@ -911,38 +938,40 @@ class TestUpdateCustomerMeter:
             ),
             organization=organization,
         )
+        await reducer_service.sync_meter(session, meter)
 
-        timestamp = utc_now()
-        # Events via customer_id
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=1),
-            organization=organization,
-            customer=customer_with_external_id,
-            metadata={"type": "score", "value": 50},
-        )
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=2),
-            organization=organization,
-            customer=customer_with_external_id,
-            metadata={"type": "score", "value": 30},
-        )
-        # Events via external_customer_id
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=3),
-            organization=organization,
-            external_customer_id=customer_with_external_id.external_id,
-            metadata={"type": "score", "value": 80},
-        )
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=4),
-            organization=organization,
-            external_customer_id=customer_with_external_id.external_id,
-            metadata={"type": "score", "value": 20},
-        )
+        timestamp = utc_now() - timedelta(seconds=10)
+        created = [
+            await create_event(
+                save_fixture,
+                timestamp=timestamp + timedelta(seconds=1),
+                organization=organization,
+                customer=customer_with_external_id,
+                metadata={"type": "score", "value": 50},
+            ),
+            await create_event(
+                save_fixture,
+                timestamp=timestamp + timedelta(seconds=2),
+                organization=organization,
+                customer=customer_with_external_id,
+                metadata={"type": "score", "value": 30},
+            ),
+            await create_event(
+                save_fixture,
+                timestamp=timestamp + timedelta(seconds=3),
+                organization=organization,
+                external_customer_id=customer_with_external_id.external_id,
+                metadata={"type": "score", "value": 80},
+            ),
+            await create_event(
+                save_fixture,
+                timestamp=timestamp + timedelta(seconds=4),
+                organization=organization,
+                external_customer_id=customer_with_external_id.external_id,
+                metadata={"type": "score", "value": 20},
+            ),
+        ]
+        await reducer_service.rollup(session, redis, organization.id, created)
 
         customer_meter, updated = await customer_meter_service.update_customer_meter(
             session, redis, customer_with_external_id, meter
@@ -976,22 +1005,26 @@ class TestUpdateCustomerMeter:
             ),
             organization=organization,
         )
+        await reducer_service.sync_meter(session, meter)
 
-        timestamp = utc_now()
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=1),
-            organization=organization,
-            customer=customer_with_external_id,
-            metadata={"type": "llm", "_llm": {"total_tokens": 200}},
-        )
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=2),
-            organization=organization,
-            external_customer_id=customer_with_external_id.external_id,
-            metadata={"type": "llm", "_llm": {"total_tokens": 100}},
-        )
+        timestamp = utc_now() - timedelta(seconds=10)
+        created = [
+            await create_event(
+                save_fixture,
+                timestamp=timestamp + timedelta(seconds=1),
+                organization=organization,
+                customer=customer_with_external_id,
+                metadata={"type": "llm", "_llm": {"total_tokens": 200}},
+            ),
+            await create_event(
+                save_fixture,
+                timestamp=timestamp + timedelta(seconds=2),
+                organization=organization,
+                external_customer_id=customer_with_external_id.external_id,
+                metadata={"type": "llm", "_llm": {"total_tokens": 100}},
+            ),
+        ]
+        await reducer_service.rollup(session, redis, organization.id, created)
 
         customer_meter, updated = await customer_meter_service.update_customer_meter(
             session, redis, customer_with_external_id, meter
@@ -1025,22 +1058,26 @@ class TestUpdateCustomerMeter:
             ),
             organization=organization,
         )
+        await reducer_service.sync_meter(session, meter)
 
-        timestamp = utc_now()
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=1),
-            organization=organization,
-            customer=customer_with_external_id,
-            metadata={"type": "llm", "cost": 0.1},
-        )
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=2),
-            organization=organization,
-            external_customer_id=customer_with_external_id.external_id,
-            metadata={"type": "llm", "cost": 0.2},
-        )
+        timestamp = utc_now() - timedelta(seconds=10) - timedelta(minutes=15)
+        created = [
+            await create_event(
+                save_fixture,
+                timestamp=timestamp + timedelta(seconds=1),
+                organization=organization,
+                customer=customer_with_external_id,
+                metadata={"type": "llm", "cost": 0.1},
+            ),
+            await create_event(
+                save_fixture,
+                timestamp=timestamp + timedelta(seconds=2),
+                organization=organization,
+                external_customer_id=customer_with_external_id.external_id,
+                metadata={"type": "llm", "cost": 0.2},
+            ),
+        ]
+        await reducer_service.rollup(session, redis, organization.id, created)
 
         customer_meter, _ = await customer_meter_service.update_customer_meter(
             session, redis, customer_with_external_id, meter
@@ -1048,150 +1085,6 @@ class TestUpdateCustomerMeter:
 
         assert customer_meter is not None
         assert customer_meter.consumed_units == Decimal("0.3")
-
-
-@pytest.mark.anyio
-class TestGetLateUsage:
-    async def test_ingested_after_reset_timestamped_before(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        customer: Customer,
-        meter: Meter,
-    ) -> None:
-        reset_timestamp = utc_now() - timedelta(hours=1)
-        await create_event(
-            save_fixture,
-            timestamp=reset_timestamp,
-            ingested_at=reset_timestamp,
-            organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_reset,
-            metadata={"meter_id": str(meter.id)},
-        )
-        await create_event(
-            save_fixture,
-            timestamp=reset_timestamp - timedelta(hours=7),
-            ingested_at=reset_timestamp + timedelta(minutes=15),
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 20, "model": "lite"},
-        )
-        await create_event(
-            save_fixture,
-            timestamp=reset_timestamp + timedelta(minutes=1),
-            ingested_at=reset_timestamp + timedelta(minutes=15),
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 5, "model": "lite"},
-        )
-
-        assert await customer_meter_service._get_late_usage(
-            session, customer, meter
-        ) == UsageSummary(
-            count=1, total=Decimal(20), minimum=Decimal(20), maximum=Decimal(20)
-        )
-
-    async def test_without_reset(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        customer: Customer,
-        meter: Meter,
-    ) -> None:
-        await create_event(
-            save_fixture,
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 20, "model": "lite"},
-        )
-
-        assert await customer_meter_service._get_late_usage(
-            session, customer, meter
-        ) == UsageSummary(count=0, total=Decimal(0), minimum=None, maximum=None)
-
-
-@pytest.mark.anyio
-class TestGetUsageIngestedBefore:
-    async def test_without_reset(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        customer: Customer,
-        meter: Meter,
-    ) -> None:
-        before = utc_now() - timedelta(hours=1)
-        await create_event(
-            save_fixture,
-            timestamp=before + timedelta(minutes=1),
-            ingested_at=before - timedelta(days=30),
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 20, "model": "lite"},
-        )
-        await create_event(
-            save_fixture,
-            timestamp=before - timedelta(days=1),
-            ingested_at=before + timedelta(minutes=1),
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 5, "model": "lite"},
-        )
-
-        assert await customer_meter_service._get_usage_ingested_before(
-            session, customer, meter, before
-        ) == UsageSummary(
-            count=1, total=Decimal(20), minimum=Decimal(20), maximum=Decimal(20)
-        )
-
-    async def test_since_reset(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        customer: Customer,
-        meter: Meter,
-    ) -> None:
-        before = utc_now() - timedelta(hours=1)
-        reset_timestamp = before - timedelta(days=1)
-        await create_event(
-            save_fixture,
-            timestamp=reset_timestamp,
-            ingested_at=reset_timestamp,
-            organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_reset,
-            metadata={"meter_id": str(meter.id)},
-        )
-        await create_event(
-            save_fixture,
-            ingested_at=reset_timestamp - timedelta(minutes=1),
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 20, "model": "lite"},
-        )
-        await create_event(
-            save_fixture,
-            ingested_at=reset_timestamp + timedelta(minutes=1),
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 5, "model": "lite"},
-        )
-        await create_event(
-            save_fixture,
-            timestamp=reset_timestamp - timedelta(hours=1),
-            ingested_at=reset_timestamp + timedelta(minutes=1),
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 7, "model": "lite"},
-        )
-
-        assert await customer_meter_service._get_usage_ingested_before(
-            session, customer, meter, before
-        ) == UsageSummary(
-            count=1, total=Decimal(5), minimum=Decimal(5), maximum=Decimal(5)
-        )
 
 
 @pytest.mark.anyio
@@ -1298,7 +1191,7 @@ class TestGetRolloverUnits:
         customer: Customer,
         meter: Meter,
     ) -> None:
-        timestamp = utc_now()
+        timestamp = utc_now() - timedelta(seconds=10)
         # Create usage event if needed
         if usage_tokens > 0:
             await create_event(
@@ -1350,7 +1243,7 @@ class TestGetRolloverUnits:
         customer: Customer,
         meter: Meter,
     ) -> None:
-        timestamp = utc_now()
+        timestamp = utc_now() - timedelta(seconds=10)
         await create_event(
             save_fixture,
             timestamp=timestamp,
@@ -1372,7 +1265,7 @@ class TestGetRolloverUnits:
         customer: Customer,
         meter: Meter,
     ) -> None:
-        timestamp = utc_now()
+        timestamp = utc_now() - timedelta(seconds=10)
         # Credit before reset - should be ignored
         await create_event(
             save_fixture,
@@ -1421,7 +1314,7 @@ class TestGetRolloverUnits:
         customer: Customer,
         meter: Meter,
     ) -> None:
-        timestamp = utc_now()
+        timestamp = utc_now() - timedelta(seconds=10)
         different_meter_id = uuid.uuid4()
         # Credit for our meter
         await create_event(
@@ -1455,49 +1348,70 @@ class TestGetRolloverUnits:
         # Only the 50 for our meter should be counted
         assert rollover_units == 50
 
-    async def test_non_negative_running_sum_with_negative_credits(
+    async def test_clamped_revoke_preserves_subsequent_rollover_credits(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
+        redis: Redis,
         customer: Customer,
         meter: Meter,
     ) -> None:
-        timestamp = utc_now()
-        # Credits sequence: [100, -150, 50] should yield 50 (not -100)
-        # The running sum goes: 100 -> max(0, 100-150)=0 -> 0+50=50
-        await create_event(
+        first_benefit = await create_benefit(
             save_fixture,
-            timestamp=timestamp + timedelta(seconds=1),
             organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={"units": 100, "meter_id": str(meter.id), "rollover": True},
+            type=BenefitType.meter_credit,
+            properties={"meter_id": str(meter.id), "units": 100, "rollover": True},
         )
-        await create_event(
+        second_benefit = await create_benefit(
             save_fixture,
-            timestamp=timestamp + timedelta(seconds=2),
             organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={"units": -150, "meter_id": str(meter.id), "rollover": True},
+            type=BenefitType.meter_credit,
+            properties={"meter_id": str(meter.id), "units": 50, "rollover": True},
         )
-        await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=3),
-            organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={"units": 50, "meter_id": str(meter.id), "rollover": True},
-        )
+        benefit_service = BenefitMeterCreditService(session, redis)
+        grant_properties = await benefit_service.grant(first_benefit, customer, {})
+        await benefit_service.revoke(first_benefit, customer, grant_properties)
+        await benefit_service.revoke(first_benefit, customer, grant_properties)
+        await benefit_service.grant(second_benefit, customer, {})
 
         rollover_units = await customer_meter_service.get_rollover_units(
             session, customer, meter
         )
 
         assert rollover_units == 50
+
+    async def test_overdraft_eats_the_rollover_credits(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        customer: Customer,
+        meter: Meter,
+    ) -> None:
+        timestamp = utc_now() - timedelta(seconds=10)
+        for units, rollover, reason in (
+            (-30, False, "overdraft"),
+            (100, True, "benefit"),
+        ):
+            await create_event(
+                save_fixture,
+                timestamp=timestamp,
+                organization=customer.organization,
+                customer=customer,
+                source=EventSource.system,
+                name=SystemEvent.meter_credited,
+                metadata={
+                    "units": units,
+                    "meter_id": str(meter.id),
+                    "rollover": rollover,
+                    "reason": reason,
+                },
+            )
+
+        rollover_units = await customer_meter_service.get_rollover_units(
+            session, customer, meter
+        )
+
+        assert rollover_units == 70
 
     async def test_multiple_rollover_credits(
         self,
@@ -1506,7 +1420,7 @@ class TestGetRolloverUnits:
         customer: Customer,
         meter: Meter,
     ) -> None:
-        timestamp = utc_now()
+        timestamp = utc_now() - timedelta(seconds=10)
         # Multiple rollover credits should sum
         await create_event(
             save_fixture,
@@ -1542,15 +1456,13 @@ class TestGetRolloverUnits:
 
         assert rollover_units == 100
 
-    async def test_counts_staged_events_on_reducer_billing(
+    async def test_counts_staged_events(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
         customer: Customer,
         meter: Meter,
     ) -> None:
-        customer.organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(customer.organization)
 
         cutoff = utc_now()
         await create_event(
@@ -1591,15 +1503,13 @@ class TestGetRolloverUnits:
             == 65
         )
 
-    async def test_counts_staged_events_non_summable_and_external_id_on_reducer_billing(
+    async def test_counts_staged_events_non_summable_and_external_id(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
         organization: Organization,
         customer_with_external_id: Customer,
     ) -> None:
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
         max_meter = await create_meter(
             save_fixture,
             organization=organization,
@@ -1607,6 +1517,7 @@ class TestGetRolloverUnits:
                 func=AggregationFunction.max, property="tokens"
             ),
         )
+        await reducer_service.sync_meter(session, max_meter)
 
         now = utc_now()
         await create_event(
@@ -1645,6 +1556,63 @@ class TestGetRolloverUnits:
             )
             == 55
         )
+
+
+@pytest.mark.anyio
+class TestGetOverdraftUnits:
+    async def test_usage_beyond_the_credits(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        customer: Customer,
+        meter: Meter,
+    ) -> None:
+        timestamp = utc_now() - timedelta(seconds=10)
+        await create_event(
+            save_fixture,
+            timestamp=timestamp,
+            organization=customer.organization,
+            customer=customer,
+            source=EventSource.system,
+            name=SystemEvent.meter_credited,
+            metadata={"units": 100, "meter_id": str(meter.id), "rollover": False},
+        )
+        await create_event(
+            save_fixture,
+            timestamp=timestamp + timedelta(seconds=1),
+            organization=customer.organization,
+            customer=customer,
+            metadata={"tokens": 123.5, "model": "lite"},
+        )
+
+        overdraft_units = await customer_meter_service.get_overdraft_units(
+            session, customer, meter
+        )
+
+        assert overdraft_units == Decimal("23.5")
+
+    async def test_credits_left(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        customer: Customer,
+        meter: Meter,
+    ) -> None:
+        await create_event(
+            save_fixture,
+            timestamp=utc_now(),
+            organization=customer.organization,
+            customer=customer,
+            source=EventSource.system,
+            name=SystemEvent.meter_credited,
+            metadata={"units": 100, "meter_id": str(meter.id), "rollover": False},
+        )
+
+        overdraft_units = await customer_meter_service.get_overdraft_units(
+            session, customer, meter
+        )
+
+        assert overdraft_units == 0
 
 
 @pytest.mark.anyio
@@ -1715,7 +1683,7 @@ class TestBulkEventProcessing:
         """Test bulk event processing with 50k events."""
         event_repository = EventRepository.from_session(session)
 
-        timestamp = utc_now()
+        timestamp = utc_now() - timedelta(seconds=10)
         event_count = 50_000
         tokens_per_event = 10
 
@@ -1736,6 +1704,12 @@ class TestBulkEventProcessing:
         inserted_ids, duplicates = await event_repository.insert_batch(events)
         assert len(inserted_ids) == event_count
         assert duplicates == 0
+        await reducer_service.rollup(
+            session,
+            redis,
+            organization.id,
+            [Event(**event) for event in events],
+        )
 
         customer_meter, updated = await customer_meter_service.update_customer_meter(
             session, redis, customer, meter
@@ -1800,10 +1774,6 @@ async def late_usage(
 
 @pytest.mark.anyio
 class TestUpdateCustomerMeterFromReducer:
-    @pytest.fixture(autouse=True)
-    def enabled(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(settings, "CUSTOMER_METER_UNITS_FROM_REDUCER", True)
-
     async def test_counts_usage_timestamped_since_the_reset(
         self,
         session: AsyncSession,
@@ -1820,7 +1790,7 @@ class TestUpdateCustomerMeterFromReducer:
         assert customer_meter is not None
         assert customer_meter.consumed_units == Decimal(3)
 
-    async def test_falls_back_to_legacy_when_redis_fails(
+    async def test_reads_usage_when_redis_fails(
         self,
         mocker: MockerFixture,
         session: AsyncSession,
@@ -1838,81 +1808,177 @@ class TestUpdateCustomerMeterFromReducer:
 
         assert updated is True
         assert customer_meter is not None
-        assert customer_meter.consumed_units == Decimal(8)
+        assert customer_meter.consumed_units == Decimal(3)
 
-    async def test_falls_back_to_legacy_without_a_reducer(
+    async def test_last_meter_updates_from_reducer(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
         redis: Redis,
         organization: Organization,
     ) -> None:
-        meter = await create_meter(
+        last_meter = await create_meter(
             save_fixture,
             organization=organization,
-            aggregation=PropertyAggregation(
-                func=AggregationFunction.sum, property="tokens"
-            ),
+            aggregation=LastAggregation(property="seats"),
         )
+        await reducer_service.sync_meter(session, last_meter)
         customer = await create_customer(save_fixture, organization=organization)
-        await create_event(
-            save_fixture,
-            organization=organization,
-            customer=customer,
-            metadata={"tokens": 4},
-        )
+        now = utc_now()
+        events = [
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=now - timedelta(seconds=20),
+                ingested_at=now - timedelta(seconds=20),
+                metadata={"seats": 10},
+            ),
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=now - timedelta(seconds=10),
+                ingested_at=now - timedelta(seconds=10),
+                metadata={"seats": 4},
+            ),
+        ]
+        await reducer_service.rollup(session, redis, organization.id, events)
 
         customer_meter, updated = await customer_meter_service.update_customer_meter(
-            session, redis, customer, meter, activate_meter=True
+            session, redis, customer, last_meter, activate_meter=True
         )
-
         assert updated is True
         assert customer_meter is not None
         assert customer_meter.consumed_units == Decimal(4)
 
+    async def test_last_meter_reads_usage_when_redis_fails(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        organization: Organization,
+    ) -> None:
+        last_meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=LastAggregation(property="seats"),
+        )
+        await reducer_service.sync_meter(session, last_meter)
+        customer = await create_customer(save_fixture, organization=organization)
+        now = utc_now()
+        events = [
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=now - timedelta(minutes=20),
+                ingested_at=now - timedelta(minutes=20),
+                metadata={"seats": 10},
+            ),
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=now - timedelta(seconds=10),
+                ingested_at=now - timedelta(seconds=10),
+                metadata={"seats": 6},
+            ),
+        ]
+        await reducer_service.rollup(session, redis, organization.id, events)
+        mocker.patch(
+            "polar.reducer.redis_store.get_many_bucket_totals", side_effect=RedisError
+        )
+
+        customer_meter, updated = await customer_meter_service.update_customer_meter(
+            session, redis, customer, last_meter, activate_meter=True
+        )
+        assert updated is True
+        assert customer_meter is not None
+        assert customer_meter.consumed_units == Decimal(6)
+
+    async def test_last_meter_rollover_and_overdraft_at_cutoff(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        organization: Organization,
+    ) -> None:
+        last_meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=LastAggregation(property="seats"),
+        )
+        await reducer_service.sync_meter(session, last_meter)
+        customer = await create_customer(save_fixture, organization=organization)
+        now = utc_now()
+        cutoff = now - timedelta(minutes=12)
+        credit_event = await create_event(
+            save_fixture,
+            organization=organization,
+            customer=customer,
+            source=EventSource.system,
+            name=SystemEvent.meter_credited,
+            timestamp=now - timedelta(minutes=30),
+            ingested_at=now - timedelta(minutes=30),
+            metadata={"meter_id": str(last_meter.id), "units": 10, "rollover": True},
+        )
+        await reducer_service.handle_system_event(session, credit_event)
+        usage_events = [
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=now - timedelta(minutes=25),
+                ingested_at=now - timedelta(minutes=25),
+                metadata={"seats": 15},
+            ),
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=cutoff - timedelta(seconds=30),
+                ingested_at=cutoff - timedelta(seconds=30),
+                metadata={"seats": 7},
+            ),
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=cutoff + timedelta(seconds=30),
+                ingested_at=cutoff + timedelta(seconds=30),
+                metadata={"seats": 20},
+            ),
+        ]
+        await reducer_service.rollup(session, redis, organization.id, usage_events)
+
+        rollover = await customer_meter_service.get_rollover_units(
+            session, customer, last_meter, cutoff=cutoff
+        )
+        overdraft = await customer_meter_service.get_overdraft_units(
+            session, customer, last_meter, cutoff=cutoff
+        )
+        assert rollover == Decimal(3)
+        assert overdraft == Decimal(0)
+
 
 @pytest.mark.anyio
 class TestUpdateCustomerOnReducerBilling:
-    async def test_reads_usage_from_the_reducer_without_comparing(
+    async def test_reads_usage_from_the_reducer(
         self,
-        mocker: MockerFixture,
         save_fixture: SaveFixture,
         session: AsyncSession,
         redis: Redis,
         late_usage: tuple[Customer, Meter],
     ) -> None:
         customer, meter = late_usage
-        organization = customer.organization
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
-        compare = mocker.patch.object(reducer_service, "log_customer_meter_comparison")
 
         await customer_meter_service.update_customer(session, redis, customer)
 
         customer_meter = await CustomerMeterRepository.from_session(
             session
         ).get_by_customer_and_meter(customer.id, meter.id)
-        assert customer_meter is not None
-        assert customer_meter.consumed_units == Decimal(3)
-        compare.assert_not_called()
-
-    async def test_direct_meter_update_reads_usage_from_the_reducer(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        late_usage: tuple[Customer, Meter],
-    ) -> None:
-        customer, meter = late_usage
-        organization = customer.organization
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
-
-        customer_meter, updated = await customer_meter_service.update_customer_meter(
-            session, redis, customer, meter, activate_meter=True
-        )
-
-        assert updated is True
         assert customer_meter is not None
         assert customer_meter.consumed_units == Decimal(3)
 
@@ -1926,8 +1992,6 @@ class TestUpdateCustomerOnReducerBilling:
     ) -> None:
         customer, meter = late_usage
         organization = customer.organization
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
         product = await create_product(
             save_fixture,
             organization=organization,
@@ -1955,8 +2019,6 @@ class TestUpdateCustomerOnReducerBilling:
     ) -> None:
         customer, meter = late_usage
         organization = customer.organization
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
         product = await create_product(
             save_fixture,
             organization=organization,
@@ -1992,6 +2054,85 @@ class TestUpdateCustomerOnReducerBilling:
             if call.args[0] == "subscription.update_meters"
         ] == [mocker.call("subscription.update_meters", subscription.id)]
 
+    async def test_reads_credits_from_credit_reducer(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        organization: Organization,
+        customer: Customer,
+        meter: Meter,
+    ) -> None:
+        await reducer_service.sync_meter(session, meter)
+        credit_event = await create_event(
+            save_fixture,
+            organization=organization,
+            customer=customer,
+            source=EventSource.system,
+            name=SystemEvent.meter_credited,
+            metadata={"meter_id": str(meter.id), "units": 75, "rollover": False},
+        )
+        await reducer_service.handle_system_event(session, credit_event)
+        get_credit_balance = mocker.patch.object(
+            customer_meter_service, "_get_credit_balance"
+        )
+
+        customer_meter, updated = await customer_meter_service.update_customer_meter(
+            session, redis, customer, meter, activate_meter=True
+        )
+
+        assert updated is True
+        assert customer_meter is not None
+        assert customer_meter.credited_units == 75
+        assert customer_meter.balance == Decimal(75)
+        get_credit_balance.assert_not_called()
+
+    async def test_update_customer_meter_preserves_negative_overdraft_and_decimals(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=PropertyAggregation(
+                func=AggregationFunction.sum, property="tokens"
+            ),
+        )
+        await reducer_service.sync_meter(session, meter)
+        overdraft_event = await create_event(
+            save_fixture,
+            organization=organization,
+            customer=customer,
+            source=EventSource.system,
+            name=SystemEvent.meter_credited,
+            metadata={
+                "meter_id": str(meter.id),
+                "units": -123.5,
+                "rollover": False,
+                "reason": "overdraft",
+            },
+        )
+        await reducer_service.handle_system_event(session, overdraft_event)
+        get_credit_balance = mocker.patch.object(
+            customer_meter_service, "_get_credit_balance"
+        )
+
+        customer_meter, updated = await customer_meter_service.update_customer_meter(
+            session, redis, customer, meter, activate_meter=True
+        )
+
+        assert updated is True
+        assert customer_meter is not None
+        assert customer_meter.credited_units == Decimal("-123.5")
+        assert customer_meter.balance == Decimal("-123.5")
+        get_credit_balance.assert_not_called()
+
 
 @pytest.fixture
 async def stale_customer_meter(
@@ -2012,7 +2153,7 @@ async def stale_customer_meter(
 @pytest.mark.anyio
 class TestGetReducerUnits:
     @pytest.mark.auth
-    async def test_reads_the_reducer_on_reducer_billing(
+    async def test_reads_the_reducer(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
@@ -2021,9 +2162,6 @@ class TestGetReducerUnits:
         user_organization: UserOrganization,
         stale_customer_meter: CustomerMeter,
     ) -> None:
-        organization = stale_customer_meter.customer.organization
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
         session.expunge_all()
 
         customer_meter = await customer_meter_service.get(
@@ -2037,23 +2175,6 @@ class TestGetReducerUnits:
         assert customer_meter not in session.dirty
 
     @pytest.mark.auth
-    async def test_reads_the_stored_units_without_reducer_billing(
-        self,
-        session: AsyncSession,
-        redis: Redis,
-        auth_subject: AuthSubject[User],
-        user_organization: UserOrganization,
-        stale_customer_meter: CustomerMeter,
-    ) -> None:
-        session.expunge_all()
-
-        results, _ = await customer_meter_service.list(
-            session, redis, auth_subject, pagination=PaginationParams(1, 10)
-        )
-
-        assert [result.consumed_units for result in results] == [Decimal(0)]
-
-    @pytest.mark.auth
     async def test_reads_the_stored_units_when_redis_fails(
         self,
         mocker: MockerFixture,
@@ -2064,9 +2185,6 @@ class TestGetReducerUnits:
         user_organization: UserOrganization,
         stale_customer_meter: CustomerMeter,
     ) -> None:
-        organization = stale_customer_meter.customer.organization
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
         session.expunge_all()
         mocker.patch(
             "polar.reducer.redis_store.get_many_bucket_totals", side_effect=RedisError
@@ -2089,9 +2207,6 @@ class TestCustomerStateReducerUnits:
         stale_customer_meter: CustomerMeter,
     ) -> None:
         customer = stale_customer_meter.customer
-        organization = customer.organization
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
 
         state = await customer_service.get_state(session, redis, customer)
         cached_state = await customer_service.get_state(session, redis, customer)
@@ -2099,7 +2214,7 @@ class TestCustomerStateReducerUnits:
         assert [meter.consumed_units for meter in state.active_meters] == [3]
         assert [meter.balance for meter in state.active_meters] == [-3]
         assert [meter.consumed_units for meter in cached_state.active_meters] == [3]
-        raw_state = await redis.get(f"polar:customer_state:v10:{customer.id}")
+        raw_state = await redis.get(f"polar:customer_state:v11:{customer.id}")
         assert raw_state is not None
         assert b'"consumed_units":0.0' in raw_state
 
@@ -2112,9 +2227,6 @@ class TestCustomerStateReducerUnits:
         stale_customer_meter: CustomerMeter,
     ) -> None:
         customer = stale_customer_meter.customer
-        organization = customer.organization
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
         await customer_service.get_state(session, redis, customer)
         mocker.patch(
             "polar.reducer.redis_store.get_many_bucket_totals", side_effect=RedisError
@@ -2124,32 +2236,186 @@ class TestCustomerStateReducerUnits:
 
         assert [meter.consumed_units for meter in state.active_meters] == [0]
 
-    async def test_caches_the_stored_units_without_reducer_billing(
+
+class TestCreditBalance:
+    @pytest.mark.parametrize(
+        ("non_rollover", "rollover", "overdraft", "consumed", "expected_unused"),
+        [
+            (
+                Decimal(100),
+                Decimal(50),
+                Decimal(0),
+                Decimal(0),
+                (Decimal(50), Decimal(100)),
+            ),
+            (
+                Decimal(100),
+                Decimal(50),
+                Decimal(0),
+                Decimal(-20),
+                (Decimal(50), Decimal(100)),
+            ),
+            (
+                Decimal(100),
+                Decimal(50),
+                Decimal(0),
+                Decimal(60),
+                (Decimal(50), Decimal(40)),
+            ),
+            (
+                Decimal(100),
+                Decimal(50),
+                Decimal(0),
+                Decimal(120),
+                (Decimal(30), Decimal(0)),
+            ),
+            (
+                Decimal(100),
+                Decimal(50),
+                Decimal(0),
+                Decimal(200),
+                (Decimal(0), Decimal(0)),
+            ),
+            (
+                Decimal(-10),
+                Decimal(50),
+                Decimal(0),
+                Decimal(10),
+                (Decimal(30), Decimal(0)),
+            ),
+            (
+                Decimal(0),
+                Decimal(100),
+                Decimal(-30),
+                Decimal(0),
+                (Decimal(70), Decimal(0)),
+            ),
+            (
+                Decimal(2000),
+                Decimal(0),
+                Decimal("-123.5"),
+                Decimal(0),
+                (Decimal(0), Decimal("1876.5")),
+            ),
+            (
+                Decimal(0),
+                Decimal(10),
+                Decimal(-30),
+                Decimal(0),
+                (Decimal(0), Decimal(0)),
+            ),
+        ],
+    )
+    def test_unused_after_draws_non_rollover_first(
         self,
-        session: AsyncSession,
-        redis: Redis,
-        stale_customer_meter: CustomerMeter,
+        non_rollover: Decimal,
+        rollover: Decimal,
+        overdraft: Decimal,
+        consumed: Decimal,
+        expected_unused: tuple[Decimal, Decimal],
     ) -> None:
-        customer = stale_customer_meter.customer
+        balance = CreditBalance(
+            non_rollover=non_rollover, rollover=rollover, overdraft=overdraft
+        )
+        assert balance.unused_after(consumed) == expected_unused
 
-        state = await customer_service.get_state(session, redis, customer)
-
-        assert [meter.consumed_units for meter in state.active_meters] == [0]
-        assert await redis.get(f"polar:customer_state:v10:{customer.id}") is not None
-
-    async def test_skips_a_state_cached_before_reducer_billing(
+    @pytest.mark.parametrize(
+        ("non_rollover", "rollover", "overdraft", "consumed", "expected_overdraft"),
+        [
+            (Decimal(100), Decimal(0), Decimal(0), Decimal("123.5"), Decimal("23.5")),
+            (Decimal(100), Decimal(0), Decimal(0), Decimal(50), Decimal(0)),
+            (Decimal(0), Decimal(0), Decimal("-123.5"), Decimal(0), Decimal("123.5")),
+            (Decimal(0), Decimal(0), Decimal("-123.5"), Decimal(10), Decimal("133.5")),
+            (Decimal(0), Decimal(10), Decimal(-30), Decimal(0), Decimal(20)),
+            (Decimal(0), Decimal(100), Decimal(-30), Decimal(80), Decimal(10)),
+            (Decimal(-20), Decimal(5), Decimal(0), Decimal(0), Decimal(0)),
+        ],
+    )
+    def test_overdraft_after(
         self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        stale_customer_meter: CustomerMeter,
+        non_rollover: Decimal,
+        rollover: Decimal,
+        overdraft: Decimal,
+        consumed: Decimal,
+        expected_overdraft: Decimal,
     ) -> None:
-        customer = stale_customer_meter.customer
-        await customer_service.get_state(session, redis, customer)
-        organization = customer.organization
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
+        balance = CreditBalance(
+            non_rollover=non_rollover, rollover=rollover, overdraft=overdraft
+        )
+        assert balance.overdraft_after(consumed) == expected_overdraft
 
-        state = await customer_service.get_state(session, redis, customer)
-
-        assert [meter.consumed_units for meter in state.active_meters] == [3]
+    @pytest.mark.parametrize(
+        (
+            "non_rollover",
+            "rollover",
+            "overdraft",
+            "expected_raw_total",
+            "expected_total",
+            "expected_non_rollover",
+            "expected_rollover",
+        ),
+        [
+            (
+                Decimal(40),
+                Decimal(60),
+                Decimal(0),
+                Decimal(100),
+                Decimal(100),
+                Decimal(40),
+                Decimal(60),
+            ),
+            (
+                Decimal(-20),
+                Decimal(50),
+                Decimal(0),
+                Decimal(30),
+                Decimal(30),
+                Decimal(0),
+                Decimal(30),
+            ),
+            (
+                Decimal(-20),
+                Decimal(5),
+                Decimal(0),
+                Decimal(-15),
+                Decimal(0),
+                Decimal(0),
+                Decimal(0),
+            ),
+            (
+                Decimal(0),
+                Decimal(0),
+                Decimal("-123.5"),
+                Decimal("-123.5"),
+                Decimal("-123.5"),
+                Decimal(0),
+                Decimal(0),
+            ),
+            (
+                Decimal(2000),
+                Decimal(0),
+                Decimal("-123.5"),
+                Decimal("1876.5"),
+                Decimal("1876.5"),
+                Decimal(2000),
+                Decimal(0),
+            ),
+        ],
+    )
+    def test_totals_and_available_for_debit(
+        self,
+        non_rollover: Decimal,
+        rollover: Decimal,
+        overdraft: Decimal,
+        expected_raw_total: Decimal,
+        expected_total: Decimal,
+        expected_non_rollover: Decimal,
+        expected_rollover: Decimal,
+    ) -> None:
+        balance = CreditBalance(
+            non_rollover=non_rollover, rollover=rollover, overdraft=overdraft
+        )
+        assert balance.raw_total == expected_raw_total
+        assert balance.total == expected_total
+        assert balance.available_for_debit(rollover=False) == expected_non_rollover
+        assert balance.available_for_debit(rollover=True) == expected_rollover

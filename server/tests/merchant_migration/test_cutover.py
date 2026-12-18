@@ -31,7 +31,10 @@ from polar.merchant_migration.canonical import (
     serialize,
 )
 from polar.merchant_migration.cutover import CutoverOutcome, SubscriptionCutover
-from polar.merchant_migration.importer import find_or_create_add_on_product
+from polar.merchant_migration.importer import (
+    _CUSTOMER_ALREADY_SUBSCRIBED,
+    find_or_create_add_on_product,
+)
 from polar.merchant_migration.repository import MerchantMigrationRecordRepository
 from polar.models import (
     Customer,
@@ -44,6 +47,7 @@ from polar.models import (
 )
 from polar.models.benefit import BenefitType
 from polar.models.discount import Discount, DiscountDuration, DiscountType
+from polar.models.merchant_migration import MerchantMigrationSourcePlatform
 from polar.models.merchant_migration_record import (
     MerchantMigrationCutoverStatus,
     MerchantMigrationRecordStatus,
@@ -61,6 +65,7 @@ from tests.fixtures.random_objects import (
     create_customer,
     create_discount,
     create_payment_method,
+    create_product,
     create_product_price_fixed,
     create_subscription,
     set_product_benefits,
@@ -542,6 +547,77 @@ class TestRun:
             price.product_price_id for price in subscription.subscription_product_prices
         ] == [archived.id]
 
+    async def test_price_from_an_older_store_currency_moves_in_that_currency(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        cutover: RunCutover,
+        pending_record: MerchantMigrationRecord,
+        organization: Organization,
+        product: Product,
+    ) -> None:
+        php_price = await create_product_price_fixed(
+            save_fixture,
+            product=product,
+            amount=30000,
+            currency="php",
+            is_archived=True,
+        )
+        product_record = await MerchantMigrationRecordRepository.from_session(
+            session
+        ).get_by_source(
+            organization_id=organization.id,
+            type=MerchantMigrationRecordType.product,
+            source_id="prod_1:month:1",
+        )
+        assert product_record is not None
+        product_record.canonical = serialize(
+            CanonicalProduct(
+                source_id="prod_1:month:1",
+                product_source_id="prod_1",
+                name="Product",
+                recurring_interval="month",
+                recurring_interval_count=1,
+                prices=[
+                    CanonicalPrice(
+                        source_id="price_new",
+                        currency="usd",
+                        amount=1000,
+                        pricing_scheme=CanonicalPricingScheme.fixed,
+                        is_default=True,
+                    ),
+                    CanonicalPrice(
+                        source_id="price_1",
+                        currency="usd",
+                        amount=30000,
+                        pricing_scheme=CanonicalPricingScheme.fixed,
+                        active=False,
+                    ),
+                    CanonicalPrice(
+                        source_id="price_1",
+                        currency="php",
+                        amount=30000,
+                        pricing_scheme=CanonicalPricingScheme.fixed,
+                        active=False,
+                    ),
+                ],
+            )
+        )
+        await save_fixture(product_record)
+        pending_record.canonical = serialize(canonical_subscription(currency="php"))
+        await save_fixture(pending_record)
+        copied_cards(mocker, build_stripe_payment_method(customer="cus_1"))
+
+        outcome = await cutover(_source(currency="php"))
+
+        assert outcome.status == MerchantMigrationCutoverStatus.moved
+        subscription = await _created(session, pending_record)
+        assert (subscription.currency, subscription.amount) == ("php", 30000)
+        assert [
+            price.product_price_id for price in subscription.subscription_product_prices
+        ] == [php_price.id]
+
     async def test_a_price_replaced_on_polar_keeps_the_subscriber_on_their_amount(
         self,
         mocker: MockerFixture,
@@ -579,7 +655,50 @@ class TestRun:
             price.product_price_id for price in subscription.subscription_product_prices
         ] == [replaced.id]
 
-    async def test_no_polar_price_at_the_subscriber_amount_stays_on_the_source(
+    async def test_a_price_the_row_took_after_its_import_is_added_archived(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        cutover: RunCutover,
+        pending_record: MerchantMigrationRecord,
+        organization: Organization,
+        product: Product,
+    ) -> None:
+        product_record = await MerchantMigrationRecordRepository.from_session(
+            session
+        ).get_by_source(
+            organization_id=organization.id,
+            type=MerchantMigrationRecordType.product,
+            source_id="prod_1:month:1",
+        )
+        assert product_record is not None
+        staged = deserialize(product_record.type, product_record.canonical)
+        assert isinstance(staged, CanonicalProduct)
+        staged.prices[0].amount = 700
+        product_record.canonical = serialize(staged)
+        await save_fixture(product_record)
+        copied_cards(mocker, build_stripe_payment_method(customer="cus_1"))
+
+        outcome = await cutover(_source())
+
+        assert outcome.status == MerchantMigrationCutoverStatus.moved
+        subscription = await _created(session, pending_record)
+        assert subscription.product_id == product.id
+        assert subscription.amount == 700
+        [price] = [
+            price.product_price for price in subscription.subscription_product_prices
+        ]
+        assert isinstance(price, ProductPriceFixed)
+        assert price.is_archived is True
+        await session.refresh(product, ["prices"])
+        assert [
+            price.price_amount
+            for price in product.prices
+            if isinstance(price, ProductPriceFixed)
+        ] == [1000]
+
+    async def test_a_price_polar_cannot_take_stays_on_the_source(
         self,
         mocker: MockerFixture,
         session: AsyncSession,
@@ -598,7 +717,7 @@ class TestRun:
         assert product_record is not None
         staged = deserialize(product_record.type, product_record.canonical)
         assert isinstance(staged, CanonicalProduct)
-        staged.prices[0].amount = 700
+        staged.prices[0].amount = None
         product_record.canonical = serialize(staged)
         await save_fixture(product_record)
         copied_cards(mocker, build_stripe_payment_method(customer="cus_1"))
@@ -608,6 +727,63 @@ class TestRun:
 
         assert outcome.status == MerchantMigrationCutoverStatus.skipped
         _assert_left_alone(adapter, pending_record)
+
+    async def test_older_currency_price_on_an_archived_sibling_moves_in_that_currency(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        cutover: RunCutover,
+        migration: MerchantMigration,
+        pending_record: MerchantMigrationRecord,
+        organization: Organization,
+    ) -> None:
+        sibling_product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=RecurringInterval.month,
+            is_archived=True,
+            prices=[(30000, "php")],
+        )
+        await save_fixture(
+            MerchantMigrationRecord(
+                merchant_migration=migration,
+                organization=organization,
+                type=MerchantMigrationRecordType.product,
+                status=MerchantMigrationRecordStatus.imported,
+                source_id="prod_1:month:1:archived",
+                target_id=sibling_product.id,
+                created_at=utc_now() + timedelta(hours=1),
+                canonical=serialize(
+                    CanonicalProduct(
+                        source_id="prod_1:month:1:archived",
+                        product_source_id="prod_1",
+                        name="Product",
+                        recurring_interval="month",
+                        recurring_interval_count=1,
+                        prices=[
+                            CanonicalPrice(
+                                source_id="price_1",
+                                currency="php",
+                                amount=30000,
+                                pricing_scheme=CanonicalPricingScheme.fixed,
+                                active=False,
+                            )
+                        ],
+                        archived=True,
+                    )
+                ),
+            )
+        )
+        pending_record.canonical = serialize(canonical_subscription(currency="php"))
+        await save_fixture(pending_record)
+        copied_cards(mocker, build_stripe_payment_method(customer="cus_1"))
+
+        outcome = await cutover(_source(currency="php"))
+
+        assert outcome.status == MerchantMigrationCutoverStatus.moved, outcome
+        subscription = await _created(session, pending_record)
+        assert subscription.product_id == sibling_product.id
 
     async def test_applies_imported_discount(
         self,
@@ -1471,6 +1647,33 @@ class TestRun:
         assert subscription.current_period_end == renewal
         assert subscription.current_period_start == renewal - known_length
 
+    async def test_rebuilds_a_period_the_source_starts_in_the_future(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        cutover: RunCutover,
+        pending_record: MerchantMigrationRecord,
+    ) -> None:
+        copied_cards(mocker, build_stripe_payment_method(customer="cus_1"))
+        renewal = utc_now() + timedelta(days=20)
+        staged = deserialize(pending_record.type, pending_record.canonical)
+        assert isinstance(staged, CanonicalSubscription)
+        assert staged.current_period_end is not None
+        assert staged.current_period_start is not None
+        known_length = staged.current_period_end - staged.current_period_start
+
+        outcome = await cutover(
+            _source(
+                current_period_start=renewal - timedelta(days=5),
+                current_period_end=renewal,
+            )
+        )
+
+        assert outcome.status == MerchantMigrationCutoverStatus.moved
+        subscription = await _created(session, pending_record)
+        assert subscription.current_period_end == renewal
+        assert subscription.current_period_start == renewal - known_length
+
     async def test_finishes_a_move_that_already_stopped_the_source(
         self,
         mocker: MockerFixture,
@@ -1789,6 +1992,228 @@ class TestAlreadyLiveOnPolar:
 
         assert outcome.status == MerchantMigrationCutoverStatus.moved
         assert adapter.stopped == []
+
+
+@pytest.mark.anyio
+class TestMultipleSubscriptionsToTheSameProduct:
+    """Extra per-seat or per-site licenses: one customer holding several
+    subscriptions to one product on the source."""
+
+    @pytest.fixture
+    async def allow_multiple(
+        self, save_fixture: SaveFixture, organization: Organization
+    ) -> None:
+        organization.subscription_settings = {
+            **organization.subscription_settings,
+            "allow_multiple_subscriptions": True,
+        }
+        await save_fixture(organization)
+
+    @pytest.fixture
+    async def moved_sibling(
+        self,
+        save_fixture: SaveFixture,
+        migration: MerchantMigration,
+        organization: Organization,
+        product: Product,
+        imported_customer: Customer,
+    ) -> Subscription:
+        subscription = await create_subscription(
+            save_fixture,
+            product=product,
+            customer=imported_customer,
+            status=SubscriptionStatus.active,
+        )
+        await stage_subscription_record(
+            save_fixture,
+            migration,
+            organization,
+            subscription,
+            source_id="sub_0",
+            cutover_status=MerchantMigrationCutoverStatus.moved,
+        )
+        return subscription
+
+    @pytest.mark.parametrize(
+        "platform",
+        [
+            MerchantMigrationSourcePlatform.stripe,
+            MerchantMigrationSourcePlatform.lemon_squeezy,
+        ],
+    )
+    async def test_moves_beside_a_sibling_imported_from_another_source_subscription(
+        self,
+        allow_multiple: None,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        cutover: RunCutover,
+        migration: MerchantMigration,
+        pending_record: MerchantMigrationRecord,
+        moved_sibling: Subscription,
+        platform: MerchantMigrationSourcePlatform,
+    ) -> None:
+        migration.source_platform = platform
+        await save_fixture(migration)
+        copied_cards(mocker, build_stripe_payment_method(customer="cus_1"))
+        adapter = _source()
+
+        outcome = await cutover(adapter)
+
+        assert outcome.status == MerchantMigrationCutoverStatus.moved
+        assert adapter.stopped == ["sub_1"]
+        subscription = await _created(session, pending_record)
+        assert subscription.id != moved_sibling.id
+        assert subscription.product_id == moved_sibling.product_id
+        assert subscription.customer_id == moved_sibling.customer_id
+
+    async def test_setting_off_keeps_the_extra_on_the_source(
+        self,
+        cutover: RunCutover,
+        pending_record: MerchantMigrationRecord,
+        moved_sibling: Subscription,
+    ) -> None:
+        adapter = _source()
+
+        outcome = await cutover(adapter)
+
+        assert outcome.status == MerchantMigrationCutoverStatus.skipped
+        assert "already has a live subscription" in (outcome.message or "")
+        assert "Allow multiple subscriptions" in (outcome.message or "")
+        _assert_left_alone(adapter, pending_record)
+
+    async def test_a_polar_signup_blocks_it_even_beside_moved_siblings(
+        self,
+        allow_multiple: None,
+        save_fixture: SaveFixture,
+        cutover: RunCutover,
+        pending_record: MerchantMigrationRecord,
+        product: Product,
+        imported_customer: Customer,
+        moved_sibling: Subscription,
+    ) -> None:
+        await create_subscription(
+            save_fixture,
+            product=product,
+            customer=imported_customer,
+            status=SubscriptionStatus.active,
+        )
+        adapter = _source()
+
+        outcome = await cutover(adapter)
+
+        assert outcome.status == MerchantMigrationCutoverStatus.skipped
+        assert outcome.message == _CUSTOMER_ALREADY_SUBSCRIBED.message
+        _assert_left_alone(adapter, pending_record)
+
+    async def test_never_imports_the_same_source_subscription_twice(
+        self,
+        allow_multiple: None,
+        save_fixture: SaveFixture,
+        cutover: RunCutover,
+        organization: Organization,
+        pending_record: MerchantMigrationRecord,
+        product: Product,
+        imported_customer: Customer,
+    ) -> None:
+        """An earlier migration already moved this very source subscription."""
+        earlier = await build_connected_migration(save_fixture, organization)
+        subscription = await create_subscription(
+            save_fixture,
+            product=product,
+            customer=imported_customer,
+            status=SubscriptionStatus.active,
+        )
+        await save_fixture(
+            MerchantMigrationRecord(
+                merchant_migration=earlier,
+                organization=organization,
+                type=MerchantMigrationRecordType.subscription,
+                status=MerchantMigrationRecordStatus.imported,
+                source_id="sub_1",
+                target_id=subscription.id,
+                cutover_status=MerchantMigrationCutoverStatus.moved,
+                canonical=serialize(canonical_subscription()),
+                deleted_at=utc_now(),
+            )
+        )
+        adapter = _source()
+
+        outcome = await cutover(adapter)
+
+        assert outcome.status == MerchantMigrationCutoverStatus.skipped
+        _assert_left_alone(adapter, pending_record)
+
+    async def test_moves_several_extras_in_one_switch_and_a_rerun_adds_none(
+        self,
+        allow_multiple: None,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        migration: MerchantMigration,
+        organization: Organization,
+        pending_record: MerchantMigrationRecord,
+        product: Product,
+    ) -> None:
+        extras = [pending_record]
+        for source_id in ("sub_2", "sub_3"):
+            extra = MerchantMigrationRecord(
+                merchant_migration=migration,
+                organization=organization,
+                type=MerchantMigrationRecordType.subscription,
+                status=MerchantMigrationRecordStatus.pending,
+                source_id=source_id,
+                canonical=serialize(canonical_subscription(source_id=source_id)),
+            )
+            await save_fixture(extra)
+            extras.append(extra)
+        copied_cards(mocker, build_stripe_payment_method(customer="cus_1"))
+
+        for record in extras:
+            adapter = _source(source_id=record.source_id)
+            outcome = await SubscriptionCutover(session, migration, adapter).run(record)
+            assert outcome.status == MerchantMigrationCutoverStatus.moved
+            assert adapter.stopped == [record.source_id]
+
+        for record in extras:
+            adapter = _source(source_id=record.source_id, **STOPPED_BY_US)
+            outcome = await SubscriptionCutover(session, migration, adapter).run(record)
+            assert outcome.status == MerchantMigrationCutoverStatus.moved
+            assert adapter.stopped == []
+
+        subscription_ids = await SubscriptionRepository.from_session(
+            session
+        ).get_ids_by_product(product.id)
+        assert sorted(subscription_ids) == sorted(
+            record.target_id for record in extras if record.target_id is not None
+        )
+
+    async def test_a_failed_attempt_leaves_nothing_to_block_its_retry(
+        self,
+        allow_multiple: None,
+        mocker: MockerFixture,
+        cutover: RunCutover,
+        pending_record: MerchantMigrationRecord,
+        moved_sibling: Subscription,
+    ) -> None:
+        copied_cards(mocker, build_stripe_payment_method(customer="cus_1"))
+        failing = _source()
+        mocker.patch.object(
+            failing,
+            "stop_source_subscription",
+            side_effect=stripe_lib.APIConnectionError("down"),
+        )
+
+        first = await cutover(failing)
+
+        assert first.status == MerchantMigrationCutoverStatus.failed
+        assert pending_record.target_id is None
+
+        adapter = _source()
+        retried = await cutover(adapter)
+
+        assert retried.status == MerchantMigrationCutoverStatus.moved
+        assert adapter.stopped == ["sub_1"]
 
 
 @pytest.mark.anyio
@@ -2251,7 +2676,20 @@ class TestSkips:
         outcome = await cutover(adapter)
 
         assert outcome.status == MerchantMigrationCutoverStatus.skipped
-        assert "plan changed on the source" in (outcome.message or "")
+        assert "bills this subscription in EUR" in (outcome.message or "")
+        _assert_left_alone(adapter, pending_record)
+
+    async def test_billed_currency_unknown(
+        self,
+        cutover: RunCutover,
+        pending_record: MerchantMigrationRecord,
+    ) -> None:
+        adapter = _source(currency=None)
+
+        outcome = await cutover(adapter)
+
+        assert outcome.status == MerchantMigrationCutoverStatus.skipped
+        assert "couldn't read which currency" in (outcome.message or "")
         _assert_left_alone(adapter, pending_record)
 
     async def test_source_subscription_gone(

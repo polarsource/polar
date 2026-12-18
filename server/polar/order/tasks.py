@@ -20,7 +20,6 @@ from polar.payment_method.repository import PaymentMethodRepository
 from polar.product.repository import ProductRepository
 from polar.subscription.repository import SubscriptionRepository
 from polar.transaction.service.balance import PaymentTransactionForChargeDoesNotExist
-from polar.wallet.repository import WalletTransactionRepository
 from polar.worker import (
     CronTrigger,
     SQLAlchemyMiddleware,
@@ -72,15 +71,6 @@ class PaymentDoesNotExist(OrderTaskError):
     def __init__(self, payment_id: uuid.UUID) -> None:
         self.payment_id = payment_id
         message = f"The payment with id {payment_id} does not exist."
-        super().__init__(message)
-
-
-class WalletTransactionDoesNotExist(OrderTaskError):
-    def __init__(self, wallet_transaction_id: uuid.UUID) -> None:
-        self.wallet_transaction_id = wallet_transaction_id
-        message = (
-            f"The wallet transaction with id {wallet_transaction_id} does not exist."
-        )
         super().__init__(message)
 
 
@@ -138,32 +128,6 @@ async def order_paid(
     await order_service.handle_payment(session, order, payment)
 
 
-@actor(actor_name="order.wallet_order", priority=TaskPriority.HIGH)
-async def wallet_order(
-    wallet_transaction_id: Annotated[uuid.UUID, LoggableField],
-    payment_id: Annotated[uuid.UUID | None, LoggableField] = None,
-) -> None:
-    session = SQLAlchemyMiddleware.get()
-    repository = WalletTransactionRepository.from_session(session)
-    wallet_transaction = await repository.get_by_id(
-        wallet_transaction_id,
-        options=repository.get_eager_options(),
-        for_update=True,
-    )
-    if wallet_transaction is None:
-        raise WalletTransactionDoesNotExist(wallet_transaction_id)
-    if wallet_transaction.order_id is not None:
-        return
-
-    payment = None
-    if payment_id is not None:
-        payment = await PaymentRepository.from_session(session).get_by_id(payment_id)
-        if payment is None:
-            raise PaymentDoesNotExist(payment_id)
-
-    await order_service.create_wallet_order(session, wallet_transaction, payment)
-
-
 @actor(
     actor_name="order.create_subscription_order",
     priority=TaskPriority.LOW,
@@ -207,11 +171,11 @@ async def create_subscription_order(
         ):
             return
 
-    # Only differs on cancel orders, for legacy's created_at filter: remove with legacy billing.
+    # Only differs on cancel orders: their usage still stops at the period end.
     reducer_cutoff = billing_cutoff
 
-    # The cancel order is the final settlement: also bill usage of the
-    # ended period that synced after the period end.
+    # The cancel order is the final settlement: also bill the static entries
+    # starting after the period end.
     if order_reason == OrderBillingReasonInternal.subscription_cancel:
         billing_cutoff = None
 
@@ -243,18 +207,18 @@ async def create_subscription_order(
 async def create_meter_cycle_order(
     subscription_id: Annotated[uuid.UUID, LoggableField],
     cutoff: Annotated[str, LoggableField],
-    price_ids: Annotated[list[uuid.UUID], LoggableField],
-    product_id: Annotated[uuid.UUID, LoggableField],
+    price_ids: Annotated[list[uuid.UUID] | None, LoggableField] = None,
+    product_id: Annotated[uuid.UUID | None, LoggableField] = None,
     period_start: Annotated[str | None, LoggableField] = None,
 ) -> None:
+    assert product_id is not None
     billing_cutoff = datetime.fromisoformat(cutoff)
     if _defer_until_grace_period_elapsed(
         billing_cutoff,
         "order.create_meter_cycle_order",
         subscription_id,
         cutoff,
-        price_ids,
-        product_id,
+        product_id=product_id,
         period_start=period_start,
     ):
         return
@@ -280,7 +244,6 @@ async def create_meter_cycle_order(
         session,
         subscription,
         cutoff=billing_cutoff,
-        price_ids=price_ids,
         product=product,
         period_start=(
             datetime.fromisoformat(period_start) if period_start is not None else None

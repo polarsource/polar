@@ -411,6 +411,7 @@
         },
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -668,6 +669,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -774,6 +776,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -859,6 +862,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -4009,6 +4013,16 @@
               }
             }
           },
+          "403": {
+            "description": "The organization can't renew subscriptions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentNotReady"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -4265,6 +4279,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PaymentError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The organization can't accept this payment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentNotReady"
                 }
               }
             }
@@ -5371,6 +5395,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -5454,8 +5479,10 @@
         "x-tool-description": "Create a customer.\n\nSet `external_id` to the customer's ID in your system to look it up by that ID.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
+        "x-polar-cli-api-version": "2027-01",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -5554,6 +5581,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -5678,8 +5706,10 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
+        "x-polar-cli-api-version": "2027-01",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -5778,6 +5808,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -5877,6 +5908,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -6000,8 +6032,10 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
+        "x-polar-cli-api-version": "2027-01",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -6099,6 +6133,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -6199,6 +6234,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -6298,6 +6334,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -6424,6 +6461,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -6555,6 +6593,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -6916,6 +6955,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -6939,7 +6979,9 @@
       "post": {
         "tags": [
           "checkouts",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Create Checkout Session",
         "description": "Create a checkout session.\n\n**Scopes**: `checkouts:write`",
@@ -6993,9 +7035,13 @@
             }
           }
         },
+        "x-tool-name": "checkouts_create",
+        "x-tool-title": "Create Checkout Session",
+        "x-tool-description": "Create a checkout session.",
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -7097,6 +7143,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -7113,7 +7160,9 @@
       "patch": {
         "tags": [
           "checkouts",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Update Checkout Session",
         "description": "Update a checkout session.\n\n**Scopes**: `checkouts:write`",
@@ -7201,9 +7250,13 @@
             }
           }
         },
+        "x-tool-name": "checkouts_update",
+        "x-tool-title": "Update Checkout Session",
+        "x-tool-description": "Update a checkout session.",
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -7923,6 +7976,32 @@
             "description": "Filter by customer name, email or external ID, or a subscription or customer ID."
           },
           {
+            "name": "catalog_migration_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid4"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid4"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CatalogMigrationID Filter",
+              "description": "Filter by the catalog migration that scheduled the subscription's product change, whether the change is pending or already applied."
+            },
+            "description": "Filter by the catalog migration that scheduled the subscription's product change, whether the change is pending or already applied."
+          },
+          {
             "name": "page",
             "in": "query",
             "required": false,
@@ -8014,6 +8093,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -8037,7 +8117,9 @@
       "post": {
         "tags": [
           "subscriptions",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Create Subscription",
         "description": "Create a subscription programmatically.\n\nSupports free products and paid products with a trial that does not require\nupfront payment setup. Paid subscriptions start with the product's configured\ntrial period. For other paid products, use the checkout flow.\n\nReference the customer by Polar ID or external ID. Reference the product by\nPolar ID, or by external ID together with an external customer ID.\n\nNo initial order will be created and no confirmation email will be sent.\n\n**Scopes**: `subscriptions:write`",
@@ -8120,10 +8202,18 @@
             }
           }
         },
+        "x-tool-name": "subscriptions_create",
+        "x-tool-title": "Create Subscription",
+        "x-tool-description": "Create a subscription programmatically.\n\nSupports free products and paid products with a trial that does not require\nupfront payment setup. Paid subscriptions start with the product's configured\ntrial period. For other paid products, use the checkout flow.\n\nReference the customer by Polar ID or external ID. Reference the product by\nPolar ID, or by external ID together with an external customer ID.\n\nNo initial order will be created and no confirmation email will be sent.",
+        "x-tool-annotations": [
+          "open_world"
+        ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
+        "x-polar-cli-api-version": "2027-01",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -8222,6 +8312,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -8400,6 +8491,7 @@
         "x-tool-description": "Update a subscription.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -8519,6 +8611,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -8923,6 +9016,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -9021,6 +9115,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -9031,6 +9126,131 @@
           {
             "lang": "typescript",
             "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.products.create(\n  {\n    \"external_id\": \"ext_1337\",\n    \"name\": \"string\",\n    \"prices\": [\n      {\n        \"amount_type\": \"fixed\",\n        \"price_amount\": 0\n      }\n    ],\n    \"trial_payment_setup_required\": true,\n    \"recurring_interval\": \"day\",\n    \"recurring_interval_count\": 1\n  },\n);\nconsole.log(response);\n"
+          }
+        ]
+      }
+    },
+    "/v1/products/external/{external_id}": {
+      "get": {
+        "tags": [
+          "products",
+          "public",
+          "mcp",
+          "cli"
+        ],
+        "summary": "Get Product by External ID",
+        "description": "Get a product by external ID.\n\n**Scopes**: `products:read` `products:write`",
+        "operationId": "products:get_external",
+        "security": [
+          {
+            "oidc": [
+              "products:read",
+              "products:write"
+            ]
+          },
+          {
+            "pat": [
+              "products:read",
+              "products:write"
+            ]
+          },
+          {
+            "oat": [
+              "products:read",
+              "products:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "external_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "External Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Product"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Product not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The external ID matches products in several accessible organizations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AmbiguousExternalProductID"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-tool-name": "products_get_external",
+        "x-tool-title": "Get Product by External ID",
+        "x-tool-description": "Get a product by external ID.",
+        "x-tool-annotations": [
+          "read_only",
+          "idempotent"
+        ],
+        "x-polar-allowed-subjects": [
+          "Agent",
+          "Organization",
+          "Platform",
+          "User"
+        ],
+        "x-polar-cli-preview": {
+          "fields": [
+            {
+              "key": "id",
+              "label": "ID"
+            },
+            {
+              "key": "name",
+              "label": "Name"
+            },
+            {
+              "key": "is_archived",
+              "label": "Archived"
+            }
+          ]
+        },
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.products.get_external(\n    'string',\n)\nprint(response)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.products.getExternal(\n  \"string\",\n);\nconsole.log(response);\n"
           }
         ]
       }
@@ -9121,6 +9341,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -9252,6 +9473,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -9360,6 +9582,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -9477,6 +9700,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -9687,6 +9911,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -9801,6 +10026,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -9936,6 +10162,7 @@
         "x-tool-description": "Update a license key.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-tool-annotations": [
@@ -10053,6 +10280,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -10171,6 +10399,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -10265,6 +10494,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -10359,6 +10589,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -10436,6 +10667,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -10901,6 +11133,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -10924,7 +11157,9 @@
       "post": {
         "tags": [
           "orders",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Create Order",
         "description": "Create a draft order for an off-session charge against a saved payment\nmethod. The order is created with `status=draft` and no invoice number;\ncall `POST /v1/orders/{id}/finalize` to attempt the charge.\n\nReference the customer by `customer_id` or `external_customer_id`, and the\nproduct by `product_id` or `external_product_id`.\n\nThe organization must have the `off_session_charges_enabled` feature flag.\n\n**Scopes**: `orders:write`",
@@ -11002,10 +11237,15 @@
             }
           }
         },
+        "x-tool-name": "orders_create",
+        "x-tool-title": "Create Order",
+        "x-tool-description": "Create a draft order for an off-session charge against a saved payment\nmethod. The order is created with `status=draft` and no invoice number;\ncall `POST /v1/orders/{id}/finalize` to attempt the charge.\n\nReference the customer by `customer_id` or `external_customer_id`, and the\nproduct by `product_id` or `external_product_id`.\n\nThe organization must have the `off_session_charges_enabled` feature flag.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
+        "x-polar-cli-api-version": "2027-01",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -11260,6 +11500,7 @@
         },
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -11357,6 +11598,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -11458,6 +11700,7 @@
         "x-tool-description": "Update an order.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -11476,7 +11719,9 @@
       "post": {
         "tags": [
           "orders",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Finalize Order",
         "description": "Finalize a draft order and synchronously attempt an off-session charge.\n\nOn success, the order transitions to `paid` and benefit grants fire\nbefore the response returns. On failure (decline, missing payment method,\nSCA challenge), the order stays in `draft` and a 4xx error is returned.\n\nIf the charge requires customer authentication (`PaymentActionRequired`),\nsend the customer to `https://polar.sh/<org-slug>/portal/orders/<order-id>/pay`\n(`https://sandbox.polar.sh/...` in the sandbox) to authenticate and pay it in\nthe customer portal.\n\nThe request fails with 412 if the order is not in `draft` status.\n\n**Scopes**: `orders:write`",
@@ -11600,8 +11845,16 @@
             }
           }
         },
+        "x-tool-name": "orders_finalize",
+        "x-tool-title": "Finalize Order",
+        "x-tool-description": "Finalize a draft order and synchronously attempt an off-session charge.\n\nOn success, the order transitions to `paid` and benefit grants fire\nbefore the response returns. On failure (decline, missing payment method,\nSCA challenge), the order stays in `draft` and a 4xx error is returned.\n\nIf the charge requires customer authentication (`PaymentActionRequired`),\nsend the customer to `https://polar.sh/<org-slug>/portal/orders/<order-id>/pay`\n(`https://sandbox.polar.sh/...` in the sandbox) to authenticate and pay it in\nthe customer portal.\n\nThe request fails with 412 if the order is not in `draft` status.",
+        "x-tool-annotations": [
+          "destructive",
+          "open_world"
+        ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -11703,6 +11956,7 @@
         "x-tool-description": "Trigger generation of an order's invoice.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-mint": {
@@ -11801,6 +12055,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-mint": {
@@ -11904,6 +12159,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -11967,6 +12223,30 @@
               "title": "Slug"
             },
             "description": "Filter by slug."
+          },
+          {
+            "name": "external_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "ExternalID Filter",
+              "description": "Filter by organization external ID."
+            },
+            "description": "Filter by organization external ID."
           },
           {
             "name": "page",
@@ -12051,6 +12331,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -12134,16 +12415,17 @@
         },
         "x-polar-allowed-subjects": [
           "Agent",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
           {
             "lang": "python",
-            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.organizations.create(\n    name='string',\n    slug='string',\n)\nprint(response)\n"
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.organizations.create(\n    name='string',\n)\nprint(response)\n"
           },
           {
             "lang": "typescript",
-            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.organizations.create(\n  {\n    \"name\": \"string\",\n    \"slug\": \"string\"\n  },\n);\nconsole.log(response);\n"
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.organizations.create(\n  {\n    \"name\": \"string\"\n  },\n);\nconsole.log(response);\n"
           }
         ]
       }
@@ -12237,6 +12519,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -12372,6 +12655,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -12382,6 +12666,240 @@
           {
             "lang": "typescript",
             "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.organizations.update(\n  \"1dbfc517-0bbf-4301-9ba8-555ca42b9737\",\n  {},\n);\nconsole.log(response);\n"
+          }
+        ]
+      }
+    },
+    "/v1/organizations/external/{external_id}": {
+      "get": {
+        "tags": [
+          "organizations",
+          "public"
+        ],
+        "summary": "Get Organization by External ID",
+        "description": "Get an organization by external ID.\n\n**Scopes**: `organizations:read` `organizations:write`",
+        "operationId": "organizations:get_external",
+        "security": [
+          {
+            "oidc": [
+              "organizations:read",
+              "organizations:write"
+            ]
+          },
+          {
+            "pat": [
+              "organizations:read",
+              "organizations:write"
+            ]
+          },
+          {
+            "oat": [
+              "organizations:read",
+              "organizations:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "external_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "External Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organization"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Organization not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Several accessible organizations share this external ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AmbiguousExternalOrganizationID"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-polar-allowed-subjects": [
+          "Agent",
+          "Organization",
+          "Platform",
+          "User"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.organizations.get_external(\n    'string',\n)\nprint(response)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.organizations.getExternal(\n  \"string\",\n);\nconsole.log(response);\n"
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "organizations",
+          "public"
+        ],
+        "summary": "Update Organization by External ID",
+        "description": "Update an organization by external ID.\n\n**Scopes**: `organizations:write`",
+        "operationId": "organizations:update_external",
+        "security": [
+          {
+            "oidc": [
+              "organizations:write"
+            ]
+          },
+          {
+            "pat": [
+              "organizations:write"
+            ]
+          },
+          {
+            "oat": [
+              "organizations:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "external_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "External Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrganizationUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Organization updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organization"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "You don't have the permission to update this organization, or dispute auto-accept isn't enabled for it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NotPermitted"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DisputeAutoAcceptNotEnabled"
+                    }
+                  ],
+                  "title": "Response 403 Organizations:Update External"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Organization not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Several accessible organizations share this external ID, or SSO cannot be enforced without an enabled connection and a verified domain.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SSOEnforcementRequiresConnection"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SSORequiresVerifiedDomain"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AmbiguousExternalOrganizationID"
+                    }
+                  ],
+                  "title": "Response 409 Organizations:Update External"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-polar-allowed-subjects": [
+          "Agent",
+          "Organization",
+          "Platform",
+          "User"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.organizations.update_external(\n    'string',\n)\nprint(response)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.organizations.updateExternal(\n  \"string\",\n  {},\n);\nconsole.log(response);\n"
           }
         ]
       }
@@ -12475,6 +12993,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -12579,6 +13098,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -12688,6 +13208,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -12957,6 +13478,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -13061,6 +13583,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -13090,7 +13613,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "anyOf": [
+                "oneOf": [
                   {
                     "$ref": "#/components/schemas/CustomerMeterCreditsIDCreate"
                   },
@@ -13179,6 +13702,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -13295,6 +13819,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -14182,6 +14707,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -14246,6 +14772,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -14427,6 +14954,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -14512,6 +15040,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -14614,6 +15143,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -14741,6 +15271,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -14830,6 +15361,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -15617,6 +16149,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -15702,6 +16235,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -15811,6 +16345,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -15928,6 +16463,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -16046,6 +16582,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -16878,6 +17415,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -17223,6 +17761,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -17319,6 +17858,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -17330,6 +17870,132 @@
           {
             "lang": "typescript",
             "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.benefits.create(\n  {\n    \"external_id\": \"ext_1337\",\n    \"type\": \"custom\",\n    \"description\": \"string\",\n    \"properties\": {}\n  },\n);\nconsole.log(response);\n"
+          }
+        ]
+      }
+    },
+    "/v1/benefits/external/{external_id}": {
+      "get": {
+        "tags": [
+          "benefits",
+          "public",
+          "mcp",
+          "cli"
+        ],
+        "summary": "Get Benefit by External ID",
+        "description": "Get a benefit by external ID.\n\n**Scopes**: `benefits:read` `benefits:write`",
+        "operationId": "benefits:get_external",
+        "security": [
+          {
+            "oidc": [
+              "benefits:read",
+              "benefits:write"
+            ]
+          },
+          {
+            "pat": [
+              "benefits:read",
+              "benefits:write"
+            ]
+          },
+          {
+            "oat": [
+              "benefits:read",
+              "benefits:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "external_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "External Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Benefit",
+                  "title": "Benefit"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Benefit not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The external ID matches benefits in several accessible organizations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AmbiguousExternalBenefitID"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-tool-name": "benefits_get_external",
+        "x-tool-title": "Get Benefit by External ID",
+        "x-tool-description": "Get a benefit by external ID.",
+        "x-tool-annotations": [
+          "read_only",
+          "idempotent"
+        ],
+        "x-polar-allowed-subjects": [
+          "Agent",
+          "Organization",
+          "Platform",
+          "User"
+        ],
+        "x-polar-cli-preview": {
+          "fields": [
+            {
+              "key": "id",
+              "label": "ID"
+            },
+            {
+              "key": "type",
+              "label": "Type"
+            },
+            {
+              "key": "description",
+              "label": "Description"
+            }
+          ]
+        },
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.benefits.get_external(\n    'string',\n)\nprint(response)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.benefits.getExternal(\n  \"string\",\n);\nconsole.log(response);\n"
           }
         ]
       }
@@ -17421,6 +18087,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -17568,6 +18235,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -17667,6 +18335,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -17793,6 +18462,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -17996,6 +18666,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -18313,6 +18984,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -18416,6 +19088,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -18434,7 +19107,9 @@
       "get": {
         "tags": [
           "disputes",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "List Disputes",
         "description": "List disputes.\n\n**Scopes**: `disputes:read` `disputes:write`",
@@ -18619,8 +19294,16 @@
             }
           }
         },
+        "x-tool-name": "disputes_list",
+        "x-tool-title": "List Disputes",
+        "x-tool-description": "List disputes.",
+        "x-tool-annotations": [
+          "read_only",
+          "idempotent"
+        ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -18645,7 +19328,9 @@
       "get": {
         "tags": [
           "disputes",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Get Dispute",
         "description": "Get a dispute by ID.\n\n**Scopes**: `disputes:read` `disputes:write`",
@@ -18716,8 +19401,16 @@
             }
           }
         },
+        "x-tool-name": "disputes_get",
+        "x-tool-title": "Get Dispute",
+        "x-tool-description": "Get a dispute by ID.",
+        "x-tool-annotations": [
+          "read_only",
+          "idempotent"
+        ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -18736,7 +19429,9 @@
       "post": {
         "tags": [
           "disputes",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Accept Dispute",
         "description": "Accept a dispute, conceding the chargeback.\n\nCloses the dispute with the processor (settling it as `lost`) and records\nthe merchant's decision on the dispute's support case.\n\n**Scopes**: `disputes:write`",
@@ -18814,8 +19509,15 @@
             }
           }
         },
+        "x-tool-name": "disputes_accept",
+        "x-tool-title": "Accept Dispute",
+        "x-tool-description": "Accept a dispute, conceding the chargeback.\n\nCloses the dispute with the processor (settling it as `lost`) and records\nthe merchant's decision on the dispute's support case.",
+        "x-tool-annotations": [
+          "destructive"
+        ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -19134,6 +19836,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -19237,6 +19940,7 @@
         "x-tool-description": "Create a refund.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-tool-annotations": [
@@ -19402,6 +20106,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -19488,6 +20193,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -19588,6 +20294,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -19713,6 +20420,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -19801,6 +20509,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -19897,6 +20606,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -20149,6 +20859,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -20249,6 +20960,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -20259,6 +20971,715 @@
           {
             "lang": "typescript",
             "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.webhooks.redeliverWebhookEvent(\n  \"00000000-0000-4000-8000-000000000000\",\n);\nconsole.log(response);\n"
+          }
+        ]
+      }
+    },
+    "/v1/platforms/webhooks/endpoints": {
+      "get": {
+        "tags": [
+          "platform_webhooks",
+          "public"
+        ],
+        "summary": "List Endpoints",
+        "description": "List webhook endpoints owned by the platform.\n\n**Scopes**: `platform:webhooks:read` `platform:webhooks:write`",
+        "operationId": "platform_webhooks:list_endpoints",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "Page number, defaults to 1.",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "Page number, defaults to 1."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "Size of a page, defaults to 10. Maximum is 100.",
+              "default": 10,
+              "title": "Limit"
+            },
+            "description": "Size of a page, defaults to 10. Maximum is 100."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListResource_PlatformWebhookEndpoint_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-polar-allowed-subjects": [
+          "Platform"
+        ],
+        "x-polar-pagination": {
+          "type": "page_limit",
+          "item_schema": {
+            "$ref": "#/components/schemas/PlatformWebhookEndpoint"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nfor item in polar.platform_webhooks.iter_list_endpoints(\n    page=1,\n    limit=10,\n):\n    print(item)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nfor await (const item of polar.platformWebhooks.iterListEndpoints(\n  {\n    \"page\": 1,\n    \"limit\": 10\n  },\n)) {\n  console.log(item);\n}\n"
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "platform_webhooks",
+          "public"
+        ],
+        "summary": "Create Endpoint",
+        "description": "Subscribe to events from all organizations managed by this platform.\n\nSave the signing secret. You can only retrieve it when creating the endpoint or rotating the secret.\n\n**Scopes**: `platform:webhooks:write`",
+        "operationId": "platform_webhooks:create_endpoint",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformWebhookEndpointCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformWebhookEndpointWithSecret"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-polar-allowed-subjects": [
+          "Platform"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.platform_webhooks.create_endpoint(\n    url='https://example.com/webhooks',\n    format='raw',\n    events=['checkout.created'],\n)\nprint(response)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.platformWebhooks.createEndpoint(\n  {\n    \"url\": \"https://example.com/webhooks\",\n    \"format\": \"raw\",\n    \"events\": [\n      \"checkout.created\"\n    ]\n  },\n);\nconsole.log(response);\n"
+          }
+        ]
+      }
+    },
+    "/v1/platforms/webhooks/endpoints/{id}": {
+      "get": {
+        "tags": [
+          "platform_webhooks",
+          "public"
+        ],
+        "summary": "Get Endpoint",
+        "description": "Get a platform webhook endpoint by ID.\n\n**Scopes**: `platform:webhooks:read` `platform:webhooks:write`",
+        "operationId": "platform_webhooks:get_endpoint",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid4",
+              "description": "The webhook endpoint ID.",
+              "title": "Id"
+            },
+            "description": "The webhook endpoint ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformWebhookEndpoint"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Webhook endpoint not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-polar-allowed-subjects": [
+          "Platform"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.platform_webhooks.get_endpoint(\n    '00000000-0000-4000-8000-000000000000',\n)\nprint(response)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.platformWebhooks.getEndpoint(\n  \"00000000-0000-4000-8000-000000000000\",\n);\nconsole.log(response);\n"
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "platform_webhooks",
+          "public"
+        ],
+        "summary": "Update Endpoint",
+        "description": "Update a platform webhook endpoint.\n\n**Scopes**: `platform:webhooks:write`",
+        "operationId": "platform_webhooks:update_endpoint",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid4",
+              "description": "The webhook endpoint ID.",
+              "title": "Id"
+            },
+            "description": "The webhook endpoint ID."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformWebhookEndpointUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformWebhookEndpoint"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Webhook endpoint not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-polar-allowed-subjects": [
+          "Platform"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.platform_webhooks.update_endpoint(\n    '00000000-0000-4000-8000-000000000000',\n    url='https://example.com/webhooks',\n)\nprint(response)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.platformWebhooks.updateEndpoint(\n  \"00000000-0000-4000-8000-000000000000\",\n  {\n    \"url\": \"https://example.com/webhooks\"\n  },\n);\nconsole.log(response);\n"
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "platform_webhooks",
+          "public"
+        ],
+        "summary": "Delete Endpoint",
+        "description": "Delete a platform webhook endpoint.\n\n**Scopes**: `platform:webhooks:write`",
+        "operationId": "platform_webhooks:delete_endpoint",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid4",
+              "description": "The webhook endpoint ID.",
+              "title": "Id"
+            },
+            "description": "The webhook endpoint ID."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Webhook endpoint not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-polar-allowed-subjects": [
+          "Platform"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\npolar.platform_webhooks.delete_endpoint(\n    '00000000-0000-4000-8000-000000000000',\n)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nawait polar.platformWebhooks.deleteEndpoint(\n  \"00000000-0000-4000-8000-000000000000\",\n);\n"
+          }
+        ]
+      }
+    },
+    "/v1/platforms/webhooks/endpoints/{id}/secret": {
+      "patch": {
+        "tags": [
+          "platform_webhooks",
+          "public"
+        ],
+        "summary": "Reset Endpoint Secret",
+        "description": "Rotate the signing secret for a platform webhook endpoint.\n\n**Scopes**: `platform:webhooks:write`",
+        "operationId": "platform_webhooks:reset_endpoint_secret",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid4",
+              "description": "The webhook endpoint ID.",
+              "title": "Id"
+            },
+            "description": "The webhook endpoint ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformWebhookEndpointWithSecret"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Webhook endpoint not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-polar-allowed-subjects": [
+          "Platform"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.platform_webhooks.reset_endpoint_secret(\n    '00000000-0000-4000-8000-000000000000',\n)\nprint(response)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.platformWebhooks.resetEndpointSecret(\n  \"00000000-0000-4000-8000-000000000000\",\n);\nconsole.log(response);\n"
+          }
+        ]
+      }
+    },
+    "/v1/platforms/webhooks/deliveries": {
+      "get": {
+        "tags": [
+          "platform_webhooks",
+          "public"
+        ],
+        "summary": "List Deliveries",
+        "description": "List delivery attempts to platform-owned endpoints.\n\n**Scopes**: `platform:webhooks:read` `platform:webhooks:write`",
+        "operationId": "platform_webhooks:list_deliveries",
+        "parameters": [
+          {
+            "name": "endpoint_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid4"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid4"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by webhook endpoint ID.",
+              "title": "Endpoint Id"
+            },
+            "description": "Filter by webhook endpoint ID."
+          },
+          {
+            "name": "start_timestamp",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter deliveries after this timestamp.",
+              "title": "Start Timestamp"
+            },
+            "description": "Filter deliveries after this timestamp."
+          },
+          {
+            "name": "end_timestamp",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter deliveries before this timestamp.",
+              "title": "End Timestamp"
+            },
+            "description": "Filter deliveries before this timestamp."
+          },
+          {
+            "name": "succeeded",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by delivery success status.",
+              "title": "Succeeded"
+            },
+            "description": "Filter by delivery success status."
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Query to filter webhook deliveries.",
+              "title": "Query"
+            },
+            "description": "Query to filter webhook deliveries."
+          },
+          {
+            "name": "http_code_class",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "2xx",
+                    "3xx",
+                    "4xx",
+                    "5xx"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by HTTP response code class (2xx, 3xx, 4xx, 5xx).",
+              "title": "Http Code Class"
+            },
+            "description": "Filter by HTTP response code class (2xx, 3xx, 4xx, 5xx)."
+          },
+          {
+            "name": "event_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/WebhookEventType"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WebhookEventType"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by webhook event type.",
+              "title": "Event Type"
+            },
+            "description": "Filter by webhook event type."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "Page number, defaults to 1.",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "Page number, defaults to 1."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "Size of a page, defaults to 10. Maximum is 100.",
+              "default": 10,
+              "title": "Limit"
+            },
+            "description": "Size of a page, defaults to 10. Maximum is 100."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListResource_WebhookDelivery_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-polar-allowed-subjects": [
+          "Platform"
+        ],
+        "x-polar-pagination": {
+          "type": "page_limit",
+          "item_schema": {
+            "$ref": "#/components/schemas/WebhookDelivery"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nfor item in polar.platform_webhooks.iter_list_deliveries(\n    page=1,\n    limit=10,\n):\n    print(item)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nfor await (const item of polar.platformWebhooks.iterListDeliveries(\n  {\n    \"page\": 1,\n    \"limit\": 10\n  },\n)) {\n  console.log(item);\n}\n"
+          }
+        ]
+      }
+    },
+    "/v1/platforms/webhooks/events/{id}/redeliver": {
+      "post": {
+        "tags": [
+          "platform_webhooks",
+          "public"
+        ],
+        "summary": "Redeliver Event",
+        "description": "Schedule a platform webhook event for redelivery.\n\n**Scopes**: `platform:webhooks:write`",
+        "operationId": "platform_webhooks:redeliver_event",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid4",
+              "description": "The webhook event ID.",
+              "title": "Id"
+            },
+            "description": "The webhook event ID."
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-polar-allowed-subjects": [
+          "Platform"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.platform_webhooks.redeliver_event(\n    '00000000-0000-4000-8000-000000000000',\n)\nprint(response)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.platformWebhooks.redeliverEvent(\n  \"00000000-0000-4000-8000-000000000000\",\n);\nconsole.log(response);\n"
           }
         ]
       }
@@ -20349,6 +21770,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -20480,6 +21902,34 @@
               "description": "Filter by customer external ID."
             },
             "description": "Filter by customer external ID."
+          },
+          {
+            "name": "benefit_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid4",
+                  "description": "The benefit ID."
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid4",
+                    "description": "The benefit ID."
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "BenefitID Filter",
+              "description": "Filter by benefit ID."
+            },
+            "description": "Filter by benefit ID."
           },
           {
             "name": "external_benefit_id",
@@ -20663,6 +22113,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -20794,6 +22245,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -20888,6 +22340,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -21079,6 +22532,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -21163,6 +22617,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-mint": {
@@ -21267,6 +22722,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -21385,6 +22841,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -21474,6 +22931,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -21495,7 +22953,7 @@
           "public"
         ],
         "summary": "Create Customer Session",
-        "description": "Create a customer session.\n\nFor organizations with `member_model_enabled`, this will automatically\ncreate a member session for the owner member of the customer.\n\n**Scopes**: `customer_sessions:write`",
+        "description": "Create a customer session.\n\nPass `member_id` or `external_member_id` to create a member session for a\nspecific member of a team customer. If you omit both, Polar creates a member\nsession for the customer's owner.\n\n**Scopes**: `customer_sessions:write`",
         "operationId": "customer-sessions:create",
         "requestBody": {
           "content": {
@@ -21522,6 +22980,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CustomerSession"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Hosted portal unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostedPortalUnavailable"
                 }
               }
             }
@@ -21566,6 +23034,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -21731,6 +23200,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -21810,6 +23280,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -21919,6 +23390,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -22028,6 +23500,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -22125,6 +23598,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -22219,6 +23693,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -22335,6 +23810,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -22429,6 +23905,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -22525,6 +24002,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -22797,6 +24275,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -22926,6 +24405,7 @@
         "x-tool-description": "Add a domain to an organization, pending verification.\n\nAdd a DNS TXT record with the returned `verification_record_name` and\n`verification_record_value`, then verify the domain.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -23049,6 +24529,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -23187,6 +24668,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -23442,6 +24924,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -23527,6 +25010,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -23629,6 +25113,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -23752,6 +25237,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -23841,6 +25327,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -24122,6 +25609,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -24224,6 +25712,7 @@
         "x-tool-description": "Update an event type's label.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -24395,6 +25884,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -24513,6 +26003,7 @@
         "x-tool-description": "Create a new member for a customer.\n\nOnly B2B customers with the member management feature enabled can add members.\nThe authenticated user or organization must have access to the customer's organization.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -24691,6 +26182,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -24818,6 +26310,7 @@
         "x-tool-description": "Create a new member for a customer identified by its external ID.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -24929,6 +26422,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -25068,6 +26562,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -25167,6 +26662,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -25288,6 +26784,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -25437,6 +26934,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -25546,6 +27044,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -28216,6 +29715,28 @@
         ],
         "title": "AlreadyCanceledSubscription"
       },
+      "AmbiguousExternalBenefitID": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "const": "AmbiguousExternalBenefitID",
+            "title": "Error",
+            "examples": [
+              "AmbiguousExternalBenefitID"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error",
+          "detail"
+        ],
+        "title": "AmbiguousExternalBenefitID"
+      },
       "AmbiguousExternalCustomerID": {
         "properties": {
           "error": {
@@ -28259,6 +29780,50 @@
           "detail"
         ],
         "title": "AmbiguousExternalMeterID"
+      },
+      "AmbiguousExternalOrganizationID": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "const": "AmbiguousExternalOrganizationID",
+            "title": "Error",
+            "examples": [
+              "AmbiguousExternalOrganizationID"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error",
+          "detail"
+        ],
+        "title": "AmbiguousExternalOrganizationID"
+      },
+      "AmbiguousExternalProductID": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "const": "AmbiguousExternalProductID",
+            "title": "Error",
+            "examples": [
+              "AmbiguousExternalProductID"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error",
+          "detail"
+        ],
+        "title": "AmbiguousExternalProductID"
       },
       "AttachedCustomField": {
         "properties": {
@@ -28317,17 +29882,36 @@
       },
       "AuthorizeOrganization": {
         "properties": {
+          "display_name": {
+            "type": "string",
+            "title": "Display Name",
+            "description": "Organization name for display, falling back to the slug and then the ID."
+          },
           "id": {
             "type": "string",
             "format": "uuid4",
             "title": "Id"
           },
           "slug": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Slug"
           },
           "name": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Name"
           },
           "avatar_url": {
@@ -28344,6 +29928,7 @@
         },
         "type": "object",
         "required": [
+          "display_name",
           "id",
           "slug",
           "name",
@@ -28402,6 +29987,7 @@
               "email": "Read your email address",
               "user:read": "Read your user account",
               "user:write": "Manage your user account",
+              "identity_tokens:write": "Issue short-lived CLI identity tokens",
               "organizations:read": "Read your organizations",
               "organizations:write": "Create or modify organizations",
               "custom_fields:read": "Read custom fields",
@@ -28526,6 +30112,7 @@
               "email": "Read your email address",
               "user:read": "Read your user account",
               "user:write": "Manage your user account",
+              "identity_tokens:write": "Issue short-lived CLI identity tokens",
               "organizations:read": "Read your organizations",
               "organizations:write": "Create or modify organizations",
               "custom_fields:read": "Read custom fields",
@@ -36603,6 +38190,11 @@
             "type": "boolean",
             "title": "Rollover"
           },
+          "prorate": {
+            "type": "boolean",
+            "title": "Prorate",
+            "default": false
+          },
           "meter_id": {
             "type": "string",
             "format": "uuid4",
@@ -36627,6 +38219,11 @@
           "rollover": {
             "type": "boolean",
             "title": "Rollover"
+          },
+          "prorate": {
+            "type": "boolean",
+            "title": "Prorate",
+            "default": false
           },
           "meter_id": {
             "type": "string",
@@ -36843,6 +38440,11 @@
           "rollover": {
             "type": "boolean",
             "title": "Rollover"
+          },
+          "prorate": {
+            "type": "boolean",
+            "title": "Prorate",
+            "default": false
           },
           "meter_id": {
             "type": "string",
@@ -37726,15 +39328,34 @@
             "title": "Id",
             "description": "The ID of the object."
           },
-          "name": {
+          "display_name": {
             "type": "string",
+            "title": "Display Name",
+            "description": "Organization name for display, falling back to the slug and then the ID."
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Name",
             "description": "Organization name shown in checkout, customer portal, emails etc."
           },
           "slug": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Slug",
-            "description": "Unique organization slug in checkout, customer portal and credit card statements."
+            "description": "Organization slug used in checkout, the customer portal and card statements."
           },
           "avatar_url": {
             "anyOf": [
@@ -37772,6 +39393,7 @@
           "created_at",
           "modified_at",
           "id",
+          "display_name",
           "name",
           "slug",
           "avatar_url",
@@ -39293,7 +40915,7 @@
           "shared_payment_token_id"
         ],
         "title": "CheckoutConfirmSharedPaymentToken",
-        "description": "Confirm a checkout session using a Stripe shared payment token granted by an agent.\n\nSubscriptions require a recurring token matching the product's interval and\ncurrency, which is then charged on every renewal. Not supported for trials\nor free checkouts."
+        "description": "Confirm a checkout session using a Stripe shared payment token granted by an agent.\n\nSubscriptions require a recurring token matching the product's interval and\ncurrency, which is then charged on every renewal. On a trial, the token is\nfirst charged when the trial ends. Not supported for free checkouts."
       },
       "CheckoutConfirmStripe": {
         "properties": {
@@ -40757,15 +42379,34 @@
             "title": "Id",
             "description": "The ID of the object."
           },
-          "name": {
+          "display_name": {
             "type": "string",
+            "title": "Display Name",
+            "description": "Organization name for display, falling back to the slug and then the ID."
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Name",
             "description": "Organization name shown in checkout, customer portal, emails etc."
           },
           "slug": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Slug",
-            "description": "Unique organization slug in checkout, customer portal and credit card statements."
+            "description": "Organization slug used in checkout, the customer portal and card statements."
           },
           "avatar_url": {
             "anyOf": [
@@ -40797,6 +42438,11 @@
             "title": "Allow Customer Updates",
             "description": "Whether customers can update their subscriptions from the customer portal."
           },
+          "has_hosted_portal": {
+            "type": "boolean",
+            "title": "Has Hosted Portal",
+            "description": "Whether this organization has a Polar-hosted customer portal."
+          },
           "payment_ready": {
             "type": "boolean",
             "title": "Payment Ready",
@@ -40819,11 +42465,13 @@
           "created_at",
           "modified_at",
           "id",
+          "display_name",
           "name",
           "slug",
           "avatar_url",
           "proration_behavior",
           "allow_customer_updates",
+          "has_hosted_portal",
           "payment_ready",
           "payment_unavailable_reason"
         ],
@@ -41279,7 +42927,7 @@
               }
             ],
             "title": "Customer Id",
-            "description": "ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer."
+            "description": "ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer. Can't be combined with `external_customer_id`."
           },
           "is_business_customer": {
             "type": "boolean",
@@ -41297,7 +42945,7 @@
               }
             ],
             "title": "External Customer Id",
-            "description": "ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set."
+            "description": "ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set. Can't be combined with `customer_id`."
           },
           "customer_name": {
             "anyOf": [
@@ -41785,7 +43433,7 @@
               }
             ],
             "title": "Customer Id",
-            "description": "ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer."
+            "description": "ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer. Can't be combined with `external_customer_id`."
           },
           "is_business_customer": {
             "type": "boolean",
@@ -41803,7 +43451,7 @@
               }
             ],
             "title": "External Customer Id",
-            "description": "ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set."
+            "description": "ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set. Can't be combined with `customer_id`."
           },
           "customer_name": {
             "anyOf": [
@@ -48747,6 +50395,18 @@
             ],
             "title": "Name"
           },
+          "billing_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billing Name"
+          },
           "billing_address": {
             "anyOf": [
               {
@@ -49032,6 +50692,7 @@
             }
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "units",
@@ -49091,6 +50752,7 @@
             ]
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "units",
@@ -49514,6 +51176,14 @@
             "type": "object",
             "title": "Payment Processor Metadata"
           },
+          "payment_method_types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Payment Method Types",
+            "description": "Payment method types to offer in the payment form."
+          },
           "refundable_amount": {
             "type": "integer",
             "title": "Refundable Amount",
@@ -49571,6 +51241,7 @@
           "is_payment_required",
           "is_payment_setup_required",
           "payment_processor_metadata",
+          "payment_method_types",
           "refundable_amount",
           "refundable_tax_amount"
         ],
@@ -49670,6 +51341,18 @@
           "confirmation_token_id": {
             "type": "string",
             "title": "Confirmation Token Id"
+          },
+          "return_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Url",
+            "description": "Where to send the customer back after authorizing the payment with their bank. Defaults to the order's payment confirmation page in the customer portal."
           }
         },
         "additionalProperties": false,
@@ -49726,6 +51409,18 @@
             "type": "string",
             "format": "uuid4",
             "title": "Payment Method Id"
+          },
+          "return_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Return Url",
+            "description": "Where to send the customer back after authorizing the payment with their bank. Defaults to the order's payment confirmation page in the customer portal."
           }
         },
         "additionalProperties": false,
@@ -50529,15 +52224,34 @@
             "title": "Id",
             "description": "The ID of the object."
           },
-          "name": {
+          "display_name": {
             "type": "string",
+            "title": "Display Name",
+            "description": "Organization name for display, falling back to the slug and then the ID."
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Name",
             "description": "Organization name shown in checkout, customer portal, emails etc."
           },
           "slug": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Slug",
-            "description": "Unique organization slug in checkout, customer portal and credit card statements."
+            "description": "Organization slug used in checkout, the customer portal and card statements."
           },
           "avatar_url": {
             "anyOf": [
@@ -50583,6 +52297,7 @@
           "created_at",
           "modified_at",
           "id",
+          "display_name",
           "name",
           "slug",
           "avatar_url",
@@ -51481,6 +53196,21 @@
             "title": "Organization Id",
             "description": "The ID of the organization owning the product."
           },
+          "external_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Id",
+            "description": "An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.",
+            "examples": [
+              "ext_1337"
+            ]
+          },
           "prices": {
             "items": {
               "oneOf": [
@@ -51528,6 +53258,7 @@
           "is_recurring",
           "is_archived",
           "organization_id",
+          "external_id",
           "prices",
           "benefits",
           "medias"
@@ -51609,7 +53340,7 @@
               }
             ],
             "title": "Customer Id",
-            "description": "The customer ID. When member_model_enabled is true, this is the billing customer (purchaser). When false, this is the seat member customer."
+            "description": "The billing customer ID (purchaser)."
           },
           "member_id": {
             "anyOf": [
@@ -51645,7 +53376,7 @@
               }
             ],
             "title": "Email",
-            "description": "Email of the seat member (set when member_model_enabled is true)"
+            "description": "Email of the seat member"
           },
           "customer_email": {
             "anyOf": [
@@ -51985,7 +53716,7 @@
               }
             ],
             "title": "Member Id",
-            "description": "ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers."
+            "description": "ID of the member to create a session for. When not provided, the owner member of the customer will be used for individual customers. Don't pass `member_id` with `external_member_id`."
           },
           "external_member_id": {
             "anyOf": [
@@ -51997,7 +53728,7 @@
               }
             ],
             "title": "External Member Id",
-            "description": "External ID of the member to create a session for. Alternative to `member_id`."
+            "description": "External ID of the member to create a session for. Alternative to `member_id`. Don't pass `external_member_id` with `member_id`. You can use this field with either `customer_id` or `external_customer_id`. The member must belong to that customer."
           },
           "return_url": {
             "anyOf": [
@@ -52020,7 +53751,7 @@
           "external_customer_id": {
             "type": "string",
             "title": "External Customer Id",
-            "description": "External ID of the customer to create a session for."
+            "description": "External ID of the customer to create a session for. Can't be combined with `customer_id`."
           }
         },
         "type": "object",
@@ -52043,7 +53774,7 @@
               }
             ],
             "title": "Member Id",
-            "description": "ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers."
+            "description": "ID of the member to create a session for. When not provided, the owner member of the customer will be used for individual customers. Don't pass `member_id` with `external_member_id`."
           },
           "external_member_id": {
             "anyOf": [
@@ -52055,7 +53786,7 @@
               }
             ],
             "title": "External Member Id",
-            "description": "External ID of the member to create a session for. Alternative to `member_id`."
+            "description": "External ID of the member to create a session for. Alternative to `member_id`. Don't pass `external_member_id` with `member_id`. You can use this field with either `customer_id` or `external_customer_id`. The member must belong to that customer."
           },
           "return_url": {
             "anyOf": [
@@ -52079,7 +53810,7 @@
             "type": "string",
             "format": "uuid4",
             "title": "Customer Id",
-            "description": "ID of the customer to create a session for."
+            "description": "ID of the customer to create a session for. Can't be combined with `external_customer_id`."
           }
         },
         "type": "object",
@@ -52187,6 +53918,31 @@
               "premium_support"
             ]
           },
+          "member_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid4"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member Id",
+            "description": "The ID of the member holding this grant, or `None` for a grant to the whole customer."
+          },
+          "external_member_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Member Id",
+            "description": "The external ID of the member holding this grant, if any. `None` for a grant to the whole customer."
+          },
           "benefit_type": {
             "$ref": "#/components/schemas/BenefitType",
             "description": "The type of the benefit concerned by this grant.",
@@ -52238,6 +53994,8 @@
           "granted_at",
           "benefit_id",
           "external_benefit_id",
+          "member_id",
+          "external_member_id",
           "benefit_type",
           "benefit_metadata",
           "properties"
@@ -54070,6 +55828,21 @@
             "title": "Organization Id",
             "description": "The ID of the organization owning the product."
           },
+          "external_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Id",
+            "description": "An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.",
+            "examples": [
+              "ext_1337"
+            ]
+          },
           "prices": {
             "items": {
               "oneOf": [
@@ -54120,6 +55893,7 @@
           "is_recurring",
           "is_archived",
           "organization_id",
+          "external_id",
           "prices",
           "benefits",
           "medias",
@@ -54567,6 +56341,18 @@
             ],
             "title": "Name"
           },
+          "billing_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billing Name"
+          },
           "billing_address": {
             "anyOf": [
               {
@@ -54725,6 +56511,18 @@
             ],
             "title": "Name"
           },
+          "billing_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billing Name"
+          },
           "billing_address": {
             "$ref": "#/components/schemas/AddressInput"
           },
@@ -54830,6 +56628,18 @@
               }
             ],
             "title": "Name"
+          },
+          "billing_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Billing Name"
           },
           "billing_address": {
             "$ref": "#/components/schemas/AddressInput"
@@ -58181,7 +59991,7 @@
             "type": "string",
             "format": "uuid4",
             "title": "Customer Id",
-            "description": "ID of the customer in your Polar organization associated with the event."
+            "description": "ID of the customer in your Polar organization associated with the event. Can't be combined with `external_customer_id` or `external_member_id`."
           },
           "member_id": {
             "anyOf": [
@@ -58194,7 +60004,7 @@
               }
             ],
             "title": "Member Id",
-            "description": "ID of the member within the customer's organization who performed the action. Used for member-level attribution in B2B."
+            "description": "ID of the member within the customer's organization who performed the action. Used for member-level attribution in B2B. Can't be combined with `external_customer_id` or `external_member_id`."
           }
         },
         "type": "object",
@@ -58269,7 +60079,7 @@
           "external_customer_id": {
             "type": "string",
             "title": "External Customer Id",
-            "description": "ID of the customer in your system associated with the event."
+            "description": "ID of the customer in your system associated with the event. Can't be combined with `customer_id` or `member_id`."
           },
           "external_member_id": {
             "anyOf": [
@@ -58281,7 +60091,7 @@
               }
             ],
             "title": "External Member Id",
-            "description": "ID of the member in your system within the customer's organization who performed the action. Used for member-level attribution in B2B."
+            "description": "ID of the member in your system within the customer's organization who performed the action. Used for member-level attribution in B2B. Can't be combined with `customer_id` or `member_id`."
           }
         },
         "type": "object",
@@ -59625,6 +61435,28 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HostedPortalUnavailable": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "const": "HostedPortalUnavailable",
+            "title": "Error",
+            "examples": [
+              "HostedPortalUnavailable"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error",
+          "detail"
+        ],
+        "title": "HostedPortalUnavailable"
       },
       "InactiveSubscription": {
         "properties": {
@@ -61899,6 +63731,26 @@
         ],
         "title": "ListResource[Payment]"
       },
+      "ListResource_PlatformWebhookEndpoint_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlatformWebhookEndpoint"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/Pagination"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "pagination"
+        ],
+        "title": "ListResource[PlatformWebhookEndpoint]"
+      },
       "ListResource_Product_": {
         "properties": {
           "items": {
@@ -62764,7 +64616,8 @@
             "enum": [
               "benefit",
               "manual",
-              "meter_version_change"
+              "meter_version_change",
+              "overdraft"
             ],
             "title": "Reason",
             "default": "benefit"
@@ -68926,15 +70779,34 @@
             "title": "Id",
             "description": "The ID of the object."
           },
-          "name": {
+          "display_name": {
             "type": "string",
+            "title": "Display Name",
+            "description": "Organization name for display, falling back to the slug and then the ID."
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Name",
             "description": "Organization name shown in checkout, customer portal, emails etc."
           },
           "slug": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Slug",
-            "description": "Unique organization slug in checkout, customer portal and credit card statements."
+            "description": "Organization slug used in checkout, the customer portal and card statements."
           },
           "avatar_url": {
             "anyOf": [
@@ -68989,14 +70861,6 @@
             ],
             "title": "Website",
             "description": "Official website of the organization."
-          },
-          "socials": {
-            "items": {
-              "$ref": "#/components/schemas/OrganizationSocialLink"
-            },
-            "type": "array",
-            "title": "Socials",
-            "description": "Links to social profiles."
           },
           "status": {
             "$ref": "#/components/schemas/OrganizationStatus",
@@ -69060,7 +70924,7 @@
             "description": "Organization feature settings"
           },
           "subscription_settings": {
-            "$ref": "#/components/schemas/OrganizationSubscriptionSettings",
+            "$ref": "#/components/schemas/OrganizationSubscriptionSettings-Output",
             "description": "Settings related to subscriptions management"
           },
           "customer_email_settings": {
@@ -69338,6 +71202,31 @@
             ],
             "description": "Two-letter country code (ISO 3166-1 alpha-2)."
           },
+          "platform_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid4"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Platform Id",
+            "description": "ID of the platform that manages the organization."
+          },
+          "external_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Id",
+            "description": "ID of the organization in its platform's system."
+          },
           "account_id": {
             "anyOf": [
               {
@@ -69374,6 +71263,7 @@
           "created_at",
           "modified_at",
           "id",
+          "display_name",
           "name",
           "slug",
           "avatar_url",
@@ -69381,7 +71271,6 @@
           "allow_customer_updates",
           "email",
           "website",
-          "socials",
           "status",
           "details_submitted_at",
           "onboarding_resubmission_requested_at",
@@ -69393,6 +71282,8 @@
           "customer_email_settings",
           "customer_portal_settings",
           "dispute_settings",
+          "platform_id",
+          "external_id",
           "account_id",
           "payout_account_id",
           "capabilities"
@@ -69696,10 +71587,38 @@
             "title": "Name"
           },
           "slug": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "minLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug",
+            "description": "Required, except for an organization created by a platform."
+          },
+          "external_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Id",
+            "description": "ID of the organization in the platform's system. Only a platform can set it."
+          },
+          "customer_invoice_prefix": {
             "type": "string",
-            "maxLength": 64,
             "minLength": 3,
-            "title": "Slug"
+            "pattern": "^[a-zA-Z0-9\\-]+[a-zA-Z0-9]$",
+            "title": "Customer Invoice Prefix",
+            "description": "Prefix of customer invoice numbers. Defaults to the slug, or to the start of the organization ID. Only a platform can set it."
           },
           "avatar_url": {
             "anyOf": [
@@ -69767,21 +71686,6 @@
             ],
             "title": "Website",
             "description": "Official website of the organization."
-          },
-          "socials": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/OrganizationSocialLink"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Socials",
-            "description": "Link to social profiles."
           },
           "details": {
             "anyOf": [
@@ -70065,7 +71969,7 @@
           "subscription_settings": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/OrganizationSubscriptionSettings"
+                "$ref": "#/components/schemas/OrganizationSubscriptionSettings-Input"
               },
               {
                 "type": "null"
@@ -70105,8 +72009,7 @@
         },
         "type": "object",
         "required": [
-          "name",
-          "slug"
+          "name"
         ],
         "title": "OrganizationCreate"
       },
@@ -70545,12 +72448,6 @@
             "description": "If this organization has issue funding enabled",
             "default": false
           },
-          "wallets_enabled": {
-            "type": "boolean",
-            "title": "Wallets Enabled",
-            "description": "If this organization has Wallets enabled",
-            "default": false
-          },
           "checkout_localization_enabled": {
             "type": "boolean",
             "title": "Checkout Localization Enabled",
@@ -70596,12 +72493,6 @@
             "description": "If this organization has preview access to new features enabled",
             "default": false
           },
-          "disputes_enabled": {
-            "type": "boolean",
-            "title": "Disputes Enabled",
-            "description": "If this organization has the disputes dashboard enabled",
-            "default": false
-          },
           "sso_enabled": {
             "type": "boolean",
             "title": "Sso Enabled",
@@ -70611,7 +72502,7 @@
           "dispute_auto_accept_enabled": {
             "type": "boolean",
             "title": "Dispute Auto Accept Enabled",
-            "description": "If this organization can set a threshold below which Polar concedes disputes on its behalf. Requires `disputes_enabled`.",
+            "description": "If this organization can set a threshold below which Polar concedes disputes on its behalf.",
             "default": false
           },
           "merchant_migration_enabled": {
@@ -70626,10 +72517,15 @@
             "description": "If this organization can manage its configuration from a declarative config document.",
             "default": false
           },
+          "catalog_versioning_enabled": {
+            "type": "boolean",
+            "title": "Catalog Versioning Enabled",
+            "description": "If changes to this organization's products, benefits and meters create new versions, published as catalogs. Config as code implies it.",
+            "default": false
+          },
           "reducer_billing_enabled": {
             "type": "boolean",
             "title": "Reducer Billing Enabled",
-            "description": "If this organization's metered usage is billed from the reducer instead of the legacy billing entries.",
             "default": false
           },
           "reducer_unique_meters_enabled": {
@@ -70748,44 +72644,6 @@
         ],
         "title": "OrganizationPaymentUnavailableReason"
       },
-      "OrganizationSocialLink": {
-        "properties": {
-          "platform": {
-            "$ref": "#/components/schemas/OrganizationSocialPlatforms",
-            "description": "The social platform of the URL"
-          },
-          "url": {
-            "type": "string",
-            "maxLength": 2083,
-            "minLength": 1,
-            "format": "uri",
-            "title": "Url",
-            "description": "The URL to the organization profile"
-          }
-        },
-        "type": "object",
-        "required": [
-          "platform",
-          "url"
-        ],
-        "title": "OrganizationSocialLink"
-      },
-      "OrganizationSocialPlatforms": {
-        "type": "string",
-        "enum": [
-          "x",
-          "github",
-          "facebook",
-          "instagram",
-          "youtube",
-          "tiktok",
-          "linkedin",
-          "threads",
-          "discord",
-          "other"
-        ],
-        "title": "OrganizationSocialPlatforms"
-      },
       "OrganizationSortProperty": {
         "type": "string",
         "enum": [
@@ -70816,7 +72674,7 @@
         ],
         "title": "OrganizationStatus"
       },
-      "OrganizationSubscriptionSettings": {
+      "OrganizationSubscriptionSettings-Input": {
         "properties": {
           "allow_multiple_subscriptions": {
             "type": "boolean",
@@ -70863,6 +72721,59 @@
           "allow_multiple_subscriptions",
           "proration_behavior",
           "benefit_revocation_grace_period",
+          "prevent_trial_abuse",
+          "allow_customer_updates"
+        ],
+        "title": "OrganizationSubscriptionSettings"
+      },
+      "OrganizationSubscriptionSettings-Output": {
+        "properties": {
+          "allow_multiple_subscriptions": {
+            "type": "boolean",
+            "title": "Allow Multiple Subscriptions"
+          },
+          "proration_behavior": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "invoice",
+                  "prorate",
+                  "next_period"
+                ],
+                "title": "PublicSubscriptionProrationBehavior"
+              },
+              {
+                "type": "string",
+                "const": "auto"
+              }
+            ],
+            "title": "Proration Behavior"
+          },
+          "benefit_revocation_grace_period": {
+            "type": "integer",
+            "title": "Benefit Revocation Grace Period"
+          },
+          "trial_ended_reactivation_period": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Trial Ended Reactivation Period"
+          },
+          "prevent_trial_abuse": {
+            "type": "boolean",
+            "title": "Prevent Trial Abuse"
+          },
+          "allow_customer_updates": {
+            "type": "boolean",
+            "title": "Allow Customer Updates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "allow_multiple_subscriptions",
+          "proration_behavior",
+          "benefit_revocation_grace_period",
+          "trial_ended_reactivation_period",
           "prevent_trial_abuse",
           "allow_customer_updates"
         ],
@@ -70916,14 +72827,6 @@
             ],
             "title": "Website",
             "description": "Official website of the organization."
-          },
-          "socials": {
-            "items": {
-              "$ref": "#/components/schemas/OrganizationSocialLink"
-            },
-            "type": "array",
-            "title": "Socials",
-            "description": "Links to social profiles."
           },
           "details": {
             "$ref": "#/components/schemas/OrganizationDetailsInput",
@@ -71191,7 +73094,7 @@
             "$ref": "#/components/schemas/OrganizationFeatureSettingsUpdate"
           },
           "subscription_settings": {
-            "$ref": "#/components/schemas/OrganizationSubscriptionSettings"
+            "$ref": "#/components/schemas/OrganizationSubscriptionSettings-Input"
           },
           "customer_email_settings": {
             "$ref": "#/components/schemas/OrganizationCustomerEmailSettings"
@@ -71852,6 +73755,19 @@
             "type": "boolean",
             "title": "Discount Unset",
             "description": "Whether the subscription's current discount will be removed."
+          },
+          "catalog_migration_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid4"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog Migration Id",
+            "description": "ID of the catalog migration that scheduled this update. `null` if the update wasn't scheduled by a catalog migration."
           }
         },
         "type": "object",
@@ -71864,10 +73780,310 @@
           "seats",
           "units",
           "discount_id",
-          "discount_unset"
+          "discount_unset",
+          "catalog_migration_id"
         ],
         "title": "PendingSubscriptionUpdate",
         "description": "Pending update to be applied to a subscription at the beginning of the next period."
+      },
+      "PlatformWebhookEndpoint": {
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "Creation timestamp of the object.",
+            "examples": [
+              "2026-01-01T00:00:00.000000Z"
+            ]
+          },
+          "modified_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "examples": [
+                  "2026-01-01T00:00:00.000000Z"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modified At",
+            "description": "Last modification timestamp of the object."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Id",
+            "description": "The ID of the object."
+          },
+          "platform_id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Platform Id",
+            "description": "The platform that owns the endpoint."
+          },
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "The URL where the webhook events will be sent.",
+            "examples": [
+              "https://example.com/webhooks"
+            ]
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "The name of the endpoint."
+          },
+          "api_version": {
+            "type": "string",
+            "title": "Api Version",
+            "description": "The API version used for event payloads."
+          },
+          "format": {
+            "type": "string",
+            "const": "raw",
+            "title": "Format"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/WebhookEventType"
+            },
+            "type": "array",
+            "title": "Events",
+            "description": "The events that will trigger the webhook."
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "Whether the endpoint receives events."
+          }
+        },
+        "type": "object",
+        "required": [
+          "created_at",
+          "modified_at",
+          "id",
+          "platform_id",
+          "url",
+          "name",
+          "api_version",
+          "format",
+          "events",
+          "enabled"
+        ],
+        "title": "PlatformWebhookEndpoint"
+      },
+      "PlatformWebhookEndpointCreate": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 2083,
+            "minLength": 1,
+            "format": "uri",
+            "title": "Url",
+            "description": "The URL where the webhook events will be sent.",
+            "examples": [
+              "https://example.com/webhooks"
+            ]
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "A name for the endpoint."
+          },
+          "format": {
+            "type": "string",
+            "const": "raw",
+            "title": "Format",
+            "default": "raw"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/WebhookEventType"
+            },
+            "type": "array",
+            "title": "Events",
+            "description": "The events that will trigger the webhook."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "url",
+          "events"
+        ],
+        "title": "PlatformWebhookEndpointCreate"
+      },
+      "PlatformWebhookEndpointUpdate": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 2083,
+            "minLength": 1,
+            "format": "uri",
+            "title": "Url",
+            "description": "The URL where the webhook events will be sent.",
+            "examples": [
+              "https://example.com/webhooks"
+            ]
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "Set to null to clear the name."
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/WebhookEventType"
+            },
+            "type": "array",
+            "title": "Events",
+            "description": "The events that will trigger the webhook."
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "Whether the endpoint receives events.",
+            "x-tool-destructive-when": {
+              "equals": false
+            }
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PlatformWebhookEndpointUpdate"
+      },
+      "PlatformWebhookEndpointWithSecret": {
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "Creation timestamp of the object.",
+            "examples": [
+              "2026-01-01T00:00:00.000000Z"
+            ]
+          },
+          "modified_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "examples": [
+                  "2026-01-01T00:00:00.000000Z"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modified At",
+            "description": "Last modification timestamp of the object."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Id",
+            "description": "The ID of the object."
+          },
+          "platform_id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Platform Id",
+            "description": "The platform that owns the endpoint."
+          },
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "The URL where the webhook events will be sent.",
+            "examples": [
+              "https://example.com/webhooks"
+            ]
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "The name of the endpoint."
+          },
+          "api_version": {
+            "type": "string",
+            "title": "Api Version",
+            "description": "The API version used for event payloads."
+          },
+          "format": {
+            "type": "string",
+            "const": "raw",
+            "title": "Format"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/WebhookEventType"
+            },
+            "type": "array",
+            "title": "Events",
+            "description": "The events that will trigger the webhook."
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "Whether the endpoint receives events."
+          },
+          "secret": {
+            "type": "string",
+            "title": "Secret",
+            "description": "The secret used to sign the webhook events.",
+            "examples": [
+              "whsec_ovyN6cPrTv56AApvzCaJno08SSmGJmgbWilb33N2JuK"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "created_at",
+          "modified_at",
+          "id",
+          "platform_id",
+          "url",
+          "name",
+          "api_version",
+          "format",
+          "events",
+          "enabled",
+          "secret"
+        ],
+        "title": "PlatformWebhookEndpointWithSecret"
       },
       "PortalAuthenticatedUser": {
         "properties": {
@@ -75267,6 +77483,7 @@
           "email",
           "user:read",
           "user:write",
+          "identity_tokens:write",
           "organizations:read",
           "organizations:write",
           "custom_fields:read",
@@ -75357,6 +77574,7 @@
           "events:write": "Create events",
           "files:read": "Read file uploads",
           "files:write": "Create or modify file uploads",
+          "identity_tokens:write": "Issue short-lived CLI identity tokens",
           "license_keys:read": "Read license keys",
           "license_keys:write": "Modify license keys",
           "member_sessions:write": "Create or modify member sessions",
@@ -75539,12 +77757,26 @@
             "description": "ID of the product"
           },
           "organization_name": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Organization Name",
             "description": "Name of the organization"
           },
           "organization_slug": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Organization Slug",
             "description": "Slug of the organization"
           },
@@ -76576,12 +78808,13 @@
             "type": "string",
             "format": "uuid4",
             "title": "Customer Id",
-            "description": "The ID of the customer to create the subscription for.",
+            "description": "The ID of the customer to create the subscription for. Can't be combined with `external_customer_id`.",
             "examples": [
               "992fae2a-2a17-4b7a-8d9e-e287cf90131b"
             ]
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "product_id",
@@ -76624,7 +78857,7 @@
             "type": "string",
             "minLength": 1,
             "title": "External Customer Id",
-            "description": "The ID of the customer in your system to create the subscription for. It must already exist in Polar.",
+            "description": "The ID of the customer in your system to create the subscription for. It must already exist in Polar. Can't be combined with `customer_id`.",
             "examples": [
               "usr_1337"
             ]
@@ -76718,9 +78951,10 @@
           "external_customer_id": {
             "type": "string",
             "title": "External Customer Id",
-            "description": "The ID of the customer in your system to create the subscription for. It must already exist in Polar."
+            "description": "The ID of the customer in your system to create the subscription for. It must already exist in Polar. Can't be combined with `customer_id`."
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "product_id",
@@ -78044,6 +80278,15 @@
           "paused_at"
         ],
         "title": "SubscriptionPausedMetadata"
+      },
+      "SubscriptionPendingUpdateScope": {
+        "type": "string",
+        "enum": [
+          "all",
+          "migration",
+          "changes"
+        ],
+        "title": "SubscriptionPendingUpdateScope"
       },
       "SubscriptionProductUpdatedEvent": {
         "properties": {
@@ -79703,6 +81946,11 @@
             "type": "null",
             "title": "Pending Update",
             "description": "Clear the pending subscription update. Set to null to remove scheduled changes."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/SubscriptionPendingUpdateScope",
+            "description": "Which part of the pending update to clear.\n\n* `all`: Clear the whole pending update.\n* `migration`: Clear only the product change a catalog migration scheduled. Seat, unit and discount changes stay scheduled.\n* `changes`: Clear the seat, unit and discount changes, and keep the product change a catalog migration scheduled.",
+            "default": "all"
           }
         },
         "additionalProperties": false,
@@ -81583,6 +83831,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -81596,6 +83862,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -81626,6 +83894,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -81639,6 +83925,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -81669,6 +83957,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -81682,6 +83988,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -81712,6 +84020,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -81725,6 +84051,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -81755,6 +84083,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -81768,6 +84114,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -81798,6 +84146,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -81811,6 +84177,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -81841,6 +84209,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -81853,6 +84239,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -81883,6 +84271,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -81895,6 +84301,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -81925,6 +84333,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -81937,6 +84363,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -81967,6 +84395,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -81979,6 +84425,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -82009,6 +84457,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -82021,6 +84487,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -82051,6 +84519,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -82063,6 +84549,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -82093,6 +84581,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -82105,6 +84611,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -82135,6 +84643,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -82147,6 +84673,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -82177,6 +84705,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -82189,6 +84735,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -82219,6 +84767,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -82231,6 +84797,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -82341,6 +84909,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -82354,6 +84940,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -82384,6 +84972,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -82397,6 +85003,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -82427,6 +85035,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -82440,6 +85066,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -82470,6 +85098,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -82482,6 +85128,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -82512,6 +85160,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -82524,6 +85190,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -82993,6 +85661,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83005,6 +85691,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83035,6 +85723,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83047,6 +85753,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83077,6 +85785,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83089,6 +85815,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83119,6 +85847,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83131,6 +85877,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83161,6 +85909,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83173,6 +85939,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83203,6 +85971,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83215,6 +86001,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83245,6 +86033,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83257,6 +86063,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83287,6 +86095,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83299,6 +86125,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83329,6 +86157,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83341,6 +86187,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83371,6 +86219,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83383,6 +86249,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83413,6 +86281,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83425,6 +86311,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83455,6 +86343,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83467,6 +86373,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83497,6 +86405,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83509,6 +86435,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83539,6 +86467,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83551,6 +86497,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83581,6 +86529,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83593,6 +86559,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83623,6 +86591,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83635,6 +86621,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83665,6 +86653,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83693,6 +86699,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data",
           "provider",
@@ -83725,6 +86733,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83737,6 +86763,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83767,6 +86795,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83779,6 +86825,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83809,6 +86857,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83821,6 +86887,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83851,6 +86919,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83863,6 +86949,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83893,6 +86981,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83905,6 +87011,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83935,6 +87043,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83947,6 +87073,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84156,9 +87284,7 @@
           }
         },
         "required": [
-          "token",
-          "client_id",
-          "client_secret"
+          "token"
         ],
         "title": "RevokeTokenRequest",
         "type": "object"

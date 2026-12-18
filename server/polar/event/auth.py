@@ -7,10 +7,12 @@ from polar.auth.models import (
     Agent,
     AuthSubject,
     User,
+    is_platform,
     is_single_organization_credential,
 )
 from polar.auth.scope import Scope
 from polar.exceptions import NotPermitted
+from polar.models import Platform
 from polar.models.organization import Organization
 
 # Not for unclaimed agents: events embed the customer they belong to.
@@ -19,34 +21,39 @@ _EventRead = Authenticator(
         Scope.events_read,
         Scope.events_write,
     },
-    allowed_subjects={User, Organization},
+    allowed_subjects={Platform, User, Organization},
 )
-EventRead = Annotated[AuthSubject[User | Organization], Depends(_EventRead)]
+EventRead = Annotated[AuthSubject[Platform | User | Organization], Depends(_EventRead)]
 
 _EventNamesRead = Authenticator(
     required_scopes={
         Scope.events_read,
         Scope.events_write,
     },
-    allowed_subjects={User, Organization, Agent},
+    allowed_subjects={Platform, User, Organization, Agent},
 )
 EventNamesRead = Annotated[
-    AuthSubject[User | Organization | Agent], Depends(_EventNamesRead)
+    AuthSubject[Platform | User | Organization | Agent], Depends(_EventNamesRead)
 ]
 
 _EventWrite = Authenticator(
     required_scopes={
         Scope.events_write,
     },
-    allowed_subjects={User, Organization, Agent},
+    allowed_subjects={Platform, User, Organization, Agent},
 )
-EventWrite = Annotated[AuthSubject[User | Organization | Agent], Depends(_EventWrite)]
+EventWrite = Annotated[
+    AuthSubject[Platform | User | Organization | Agent], Depends(_EventWrite)
+]
 
 
 async def _event_write_single_organization(
     auth_subject: EventWrite,
-) -> AuthSubject[User | Organization | Agent]:
-    if not is_single_organization_credential(auth_subject):
+) -> AuthSubject[Platform | User | Organization | Agent]:
+    if is_platform(auth_subject):
+        if auth_subject.scoped_organization_id is None:
+            raise NotPermitted("Ingesting events requires a single organization.")
+    elif not is_single_organization_credential(auth_subject):
         raise NotPermitted(
             "Ingesting events requires an organization access token, "
             "or an OAuth token scoped to a single organization."
@@ -55,6 +62,6 @@ async def _event_write_single_organization(
 
 
 EventWriteSingleOrganization = Annotated[
-    AuthSubject[User | Organization | Agent],
+    AuthSubject[Platform | User | Organization | Agent],
     Depends(_event_write_single_organization),
 ]

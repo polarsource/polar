@@ -48,9 +48,9 @@ def metric_card(
     }
 
     trend_icons = {
-        "up": "↗",
-        "down": "↘",
-        "neutral": "→",
+        "up": "trending-up",
+        "down": "trending-down",
+        "neutral": "minus",
     }
 
     trend_colors = {
@@ -79,8 +79,10 @@ def metric_card(
                     text(str(value))
 
                 if trend:
-                    with tag.span(classes=f"text-lg {trend_colors[trend]}"):
-                        text(trend_icons[trend])
+                    with tag.span(
+                        classes=f"text-lg icon-{trend_icons[trend]} {trend_colors[trend]}"
+                    ):
+                        pass
 
             # Optional subtitle
             if subtitle:

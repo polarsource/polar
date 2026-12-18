@@ -11,8 +11,8 @@ import asyncio
 import hashlib
 import mimetypes
 import tempfile
-from collections.abc import Collection, Sequence
-from dataclasses import dataclass
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import IO, cast
 from uuid import UUID
@@ -61,6 +61,7 @@ from polar.models import (
     File,
     LicenseKeyActivation,
     MerchantMigration,
+    MerchantMigrationRecord,
     Organization,
 )
 from polar.models.benefit import BenefitType
@@ -73,7 +74,10 @@ from polar.product.service import product as product_service
 from polar.redis import Redis
 from polar.worker import enqueue_job
 
-from .adapters.lemon_squeezy import LemonSqueezyAdapter
+from .adapters.lemon_squeezy import (
+    LemonSqueezyAdapter,
+    license_key_benefit_product_id,
+)
 from .canonical import (
     CanonicalBenefit,
     CanonicalBenefitFile,
@@ -133,6 +137,7 @@ async def list_proposals(
             organization_id, [benefit_external_id(source) for source in sources]
         )
     }
+    sources = _not_covered_by_created(sources, created)
     variant_ids = {
         variant_id for source in sources for variant_id in source.product_source_ids
     }
@@ -159,6 +164,34 @@ async def list_proposals(
         )
         for source in sources
     ]
+
+
+def _not_covered_by_created(
+    sources: Sequence[CanonicalBenefit], created: Mapping[str | None, Benefit]
+) -> list[CanonicalBenefit]:
+    """Leave out the variants a created benefit of the same kind already gives,
+    and a benefit left with none. The grouping changed after that one was
+    created, and offering both would put two license keys on the same
+    product."""
+    covered = {
+        (source.kind, variant_id)
+        for source in sources
+        if benefit_external_id(source) in created
+        for variant_id in source.product_source_ids
+    }
+    remaining: list[CanonicalBenefit] = []
+    for source in sources:
+        if benefit_external_id(source) in created:
+            remaining.append(source)
+            continue
+        variant_ids = [
+            variant_id
+            for variant_id in source.product_source_ids
+            if (source.kind, variant_id) not in covered
+        ]
+        if variant_ids:
+            remaining.append(replace(source, product_source_ids=variant_ids))
+    return remaining
 
 
 class MigrationBenefits:
@@ -196,43 +229,115 @@ class MigrationBenefits:
         """Create one selected benefit not created yet, with its files, and add
         it to its products. Selected benefits that already exist are added to
         any product still missing them, like one imported later. False once
-        every selected benefit exists."""
+        every selected benefit exists.
+
+        A file the source refuses to serve is left out and named on the
+        benefit's record, for the merchant to upload by hand. A benefit none of
+        whose files could be copied isn't created, nor tried again."""
+        repository = MerchantMigrationRecordRepository.from_session(self.session)
         for proposal in await self.proposals():
-            if proposal.source.source_id not in selected:
+            source = proposal.source
+            if source.source_id not in selected:
                 continue
-            benefit = proposal.created or await self._create(proposal.source)
-            for product_id in proposal.product_ids:
-                await self._attach(product_id, benefit)
-            await self._mark_created(proposal.source, benefit)
+            record = await repository.get_by_source(
+                organization_id=self.organization.id,
+                type=MerchantMigrationRecordType.benefit,
+                source_id=source.source_id,
+            )
+            assert record is not None
+            benefit = proposal.created
+            failed_files: list[str] = []
+            if benefit is None:
+                if record.status == MerchantMigrationRecordStatus.failed:
+                    continue
+                benefit, failed_files = await self._create(source)
+            if benefit is None:
+                await repository.update(
+                    record,
+                    update_dict={
+                        "status": MerchantMigrationRecordStatus.failed,
+                        "error": _files_not_copied(failed_files, created=False),
+                    },
+                )
+            else:
+                for product_id in proposal.product_ids:
+                    await self._attach(product_id, benefit)
+                await self._mark_created(record, benefit, failed_files)
             if proposal.created is None:
                 self._proposals = None
                 return True
         return False
 
     async def grant_purchases(
-        self, selected: Collection[str], first_page: int
+        self, selected: Collection[str] | None, first_page: int
     ) -> int | None:
         """Give one-time buyers the benefits of what they bought, keeping their
         license key, ``PURCHASE_PAGES_PER_RUN`` order pages from ``first_page``
         on. Returns the page to go on from, None once done. A rerun is safe:
-        an existing grant is skipped."""
+        an existing grant is skipped. ``selected`` None means every created
+        benefit."""
         benefits_by_variant: dict[str, list[Benefit]] = {}
+        # Every license key setting of a product, None where not granted, so
+        # a deleted variant is matched only when its product has one setting.
+        key_benefits_by_product: dict[str, list[Benefit | None]] = {}
         for proposal in await self.proposals():
-            if proposal.created is None or proposal.source.source_id not in selected:
+            granted = (
+                proposal.created
+                if selected is None or proposal.source.source_id in selected
+                else None
+            )
+            if proposal.source.kind == BenefitType.license_keys:
+                key_benefits_by_product.setdefault(
+                    license_key_benefit_product_id(proposal.source), []
+                ).append(granted)
+            if granted is None:
                 continue
             for variant_id in proposal.source.product_source_ids:
-                benefits_by_variant.setdefault(variant_id, []).append(proposal.created)
+                benefits_by_variant.setdefault(variant_id, []).append(granted)
         for page in range(first_page, first_page + PURCHASE_PAGES_PER_RUN):
             purchases, has_more = await self.adapter.list_purchases(page)
             for purchase in purchases:
-                benefits = benefits_by_variant.get(purchase.product_source_id)
+                benefits = benefits_by_variant.get(
+                    purchase.product_source_id
+                ) or await self._deleted_variant_benefits(
+                    purchase, key_benefits_by_product
+                )
                 if benefits:
                     await self._grant_purchase(purchase, benefits)
             if not has_more:
                 return None
         return page + 1
 
-    async def _create(self, source: CanonicalBenefit) -> Benefit:
+    async def _deleted_variant_benefits(
+        self,
+        purchase: CanonicalPurchase,
+        key_benefits_by_product: dict[str, list[Benefit | None]],
+    ) -> list[Benefit]:
+        """The product's license key benefit, for a purchase of a deleted
+        variant, whose own settings, files and links can't be read anymore."""
+        if purchase.license_key is None or purchase.source_product_id is None:
+            return []
+        benefits = key_benefits_by_product.get(purchase.source_product_id, [])
+        if not any(benefits) or await self.adapter.variant_exists(
+            purchase.product_source_id
+        ):
+            return []
+        if len(benefits) > 1:
+            log.warning(
+                "merchant_migration.deleted_variant_purchase_ambiguous",
+                organization_id=self.organization.id,
+                order_source_id=purchase.source_id,
+                variant_source_id=purchase.product_source_id,
+            )
+            return []
+        return [benefit for benefit in benefits if benefit is not None]
+
+    async def _create(
+        self, source: CanonicalBenefit
+    ) -> tuple[Benefit | None, list[str]]:
+        """The benefit, None when it has files and none could be copied, and
+        the names of the files left out."""
+        failed_files: list[str] = []
         create: (
             BenefitLicenseKeysCreate | BenefitDownloadablesCreate | BenefitCustomCreate
         )
@@ -271,7 +376,9 @@ class MigrationBenefits:
                 ),
             )
         else:
-            files = [await self._copy_file(file) for file in source.files]
+            files, failed_files = await self._copy_files(source)
+            if not files:
+                return None, failed_files
             create = BenefitDownloadablesCreate(
                 type=BenefitType.downloadables,
                 description=source.description,
@@ -280,20 +387,29 @@ class MigrationBenefits:
                     files=[file.id for file in files]
                 ),
             )
-        return await benefit_service.user_create(
+        benefit = await benefit_service.user_create(
             self.session, self.redis, create, self.auth_subject
         )
+        return benefit, failed_files
 
-    async def _mark_created(self, source: CanonicalBenefit, benefit: Benefit) -> None:
+    async def _mark_created(
+        self,
+        record: MerchantMigrationRecord,
+        benefit: Benefit,
+        failed_files: list[str],
+    ) -> None:
         """Also for a benefit that existed before precheck staged its row."""
         repository = MerchantMigrationRecordRepository.from_session(self.session)
-        record = await repository.get_by_source(
-            organization_id=self.organization.id,
-            type=MerchantMigrationRecordType.benefit,
-            source_id=source.source_id,
-        )
-        assert record is not None
-        if record.status == MerchantMigrationRecordStatus.pending:
+        if failed_files:
+            await repository.update(
+                record,
+                update_dict={
+                    "status": MerchantMigrationRecordStatus.failed,
+                    "target_id": benefit.id,
+                    "error": _files_not_copied(failed_files, created=True),
+                },
+            )
+        elif record.status == MerchantMigrationRecordStatus.pending:
             await repository.update(
                 record,
                 update_dict={
@@ -314,6 +430,28 @@ class MigrationBenefits:
             self.session, product, [*benefit_ids, benefit.id], self.auth_subject
         )
 
+    async def _copy_files(
+        self, source: CanonicalBenefit
+    ) -> tuple[list[File], list[str]]:
+        """The copied files, and the names of those the source refused to
+        serve. Any other failure is raised, so the run is retried."""
+        files: list[File] = []
+        failed: list[str] = []
+        for file in source.files:
+            try:
+                files.append(await self._copy_file(file))
+            except FileCopyFailed as error:
+                if not error.is_permanent:
+                    raise
+                log.warning(
+                    "merchant_migration.benefit_file_not_copied",
+                    organization_id=self.organization.id,
+                    file_source_id=file.source_id,
+                    status_code=error.status_code,
+                )
+                failed.append(file.name)
+        return files, failed
+
     async def _copy_file(self, source: CanonicalBenefitFile) -> File:
         """Stream the file through a temporary file, so a large download never
         sits in memory."""
@@ -324,7 +462,13 @@ class MigrationBenefits:
             f"{file_id}/{source.name}"
         )
         mime_type = mimetypes.guess_type(source.name)[0] or "application/octet-stream"
-        url = await self.adapter.file_download_url(source.source_id)
+        try:
+            url = await self.adapter.file_download_url(source.source_id)
+        except httpx2.HTTPStatusError as error:
+            # A refused API key stops the run rather than skipping every file.
+            if error.response.status_code in (401, 403):
+                raise
+            raise FileCopyFailed(error.response.status_code) from error
         with tempfile.TemporaryFile() as buffer:
             size, sha256 = await _download(url, buffer)
             buffer.seek(0)
@@ -518,7 +662,27 @@ async def keep_key_state(
 
 class FileCopyFailed(Exception):
     def __init__(self, status_code: int) -> None:
+        self.status_code = status_code
         super().__init__(f"Downloading a file failed with status {status_code}.")
+
+    @property
+    def is_permanent(self) -> bool:
+        """The source refuses the file, like an expired or deleted one: a
+        retry gets the same answer."""
+        return self.status_code < 500 and self.status_code != 429
+
+
+def _files_not_copied(names: Sequence[str], *, created: bool) -> str:
+    listed = ", ".join(names)
+    if created:
+        return (
+            f"Couldn't copy {listed} from Lemon Squeezy. "
+            "Upload the missing files to the benefit by hand."
+        )
+    return (
+        f"Couldn't copy {listed} from Lemon Squeezy, so the benefit wasn't "
+        "created. Create it by hand and upload the files."
+    )
 
 
 async def _download(url: str, buffer: IO[bytes]) -> tuple[int, "hashlib._Hash"]:

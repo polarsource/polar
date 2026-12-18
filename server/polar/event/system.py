@@ -115,7 +115,7 @@ class MeterCreditedMetadata(TypedDict):
     units: Annotated[float, IntegerUpTo(up_to=V2026_10)]
     rollover: bool
     reason: Annotated[
-        NotRequired[Literal["benefit", "manual", "meter_version_change"]],
+        NotRequired[Literal["benefit", "manual", "meter_version_change", "overdraft"]],
         Field(default="benefit"),
         Version(starting_from=V2027_01),
     ]

@@ -33,7 +33,6 @@ from polar_sdk.v2027_01.literals import (
     OrderBillingReason,
     OrderStatus,
     OrganizationPaymentUnavailableReason,
-    OrganizationSocialPlatforms,
     OrganizationStatus,
     PaymentProcessor,
     PaymentStatus,
@@ -114,6 +113,13 @@ class AlreadyCanceledSubscription:
 
 
 @dataclasses.dataclass(kw_only=True, slots=True)
+class AmbiguousExternalBenefitID:
+    error: typing.Literal["AmbiguousExternalBenefitID"]
+
+    detail: str
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
 class AmbiguousExternalCustomerID:
     error: typing.Literal["AmbiguousExternalCustomerID"]
 
@@ -123,6 +129,20 @@ class AmbiguousExternalCustomerID:
 @dataclasses.dataclass(kw_only=True, slots=True)
 class AmbiguousExternalMeterID:
     error: typing.Literal["AmbiguousExternalMeterID"]
+
+    detail: str
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
+class AmbiguousExternalOrganizationID:
+    error: typing.Literal["AmbiguousExternalOrganizationID"]
+
+    detail: str
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
+class AmbiguousExternalProductID:
+    error: typing.Literal["AmbiguousExternalProductID"]
 
     detail: str
 
@@ -145,11 +165,14 @@ class AttachedCustomField:
 
 @dataclasses.dataclass(kw_only=True, slots=True)
 class AuthorizeOrganization:
+    display_name: str
+    """Organization name for display, falling back to the slug and then the ID."""
+
     id: str
 
-    slug: str
+    slug: str | None
 
-    name: str
+    name: str | None
 
     avatar_url: str | None
 
@@ -175,6 +198,7 @@ class AuthorizeResponseOrganization:
             "email": "Read your email address",
             "user:read": "Read your user account",
             "user:write": "Manage your user account",
+            "identity_tokens:write": "Issue short-lived CLI identity tokens",
             "organizations:read": "Read your organizations",
             "organizations:write": "Create or modify organizations",
             "custom_fields:read": "Read custom fields",
@@ -260,6 +284,7 @@ class AuthorizeResponseUser:
             "email": "Read your email address",
             "user:read": "Read your user account",
             "user:write": "Manage your user account",
+            "identity_tokens:write": "Issue short-lived CLI identity tokens",
             "organizations:read": "Read your organizations",
             "organizations:write": "Create or modify organizations",
             "custom_fields:read": "Read custom fields",
@@ -2440,6 +2465,8 @@ class BenefitMeterCreditProperties:
 
     rollover: bool
 
+    prorate: bool = False
+
     meter_id: str
 
 
@@ -2527,6 +2554,8 @@ class BenefitMeterCreditSubscriberProperties:
     units: int
 
     rollover: bool
+
+    prorate: bool = False
 
     meter_id: str
 
@@ -2722,11 +2751,14 @@ class BenefitSubscriberOrganization:
     id: str
     """The ID of the object."""
 
-    name: str
+    display_name: str
+    """Organization name for display, falling back to the slug and then the ID."""
+
+    name: str | None
     """Organization name shown in checkout, customer portal, emails etc."""
 
-    slug: str
-    """Unique organization slug in checkout, customer portal and credit card statements."""
+    slug: str | None
+    """Organization slug used in checkout, the customer portal and card statements."""
 
     avatar_url: str | None
     """Avatar URL shown in checkout, customer portal, emails etc."""
@@ -3401,11 +3433,14 @@ class CheckoutOrganization:
     id: str
     """The ID of the object."""
 
-    name: str
+    display_name: str
+    """Organization name for display, falling back to the slug and then the ID."""
+
+    name: str | None
     """Organization name shown in checkout, customer portal, emails etc."""
 
-    slug: str
-    """Unique organization slug in checkout, customer portal and credit card statements."""
+    slug: str | None
+    """Organization slug used in checkout, the customer portal and card statements."""
 
     avatar_url: str | None
     """Avatar URL shown in checkout, customer portal, emails etc."""
@@ -3415,6 +3450,9 @@ class CheckoutOrganization:
 
     allow_customer_updates: bool
     """Whether customers can update their subscriptions from the customer portal."""
+
+    has_hosted_portal: bool
+    """Whether this organization has a Polar-hosted customer portal."""
 
     payment_ready: bool
     """Whether the organization can accept payments."""
@@ -4567,7 +4605,7 @@ class CustomerCustomerMeter:
     consumed_units: float
     """The number of consumed units."""
 
-    credited_units: int
+    credited_units: float
     """The number of credited units."""
 
     balance: float
@@ -4736,7 +4774,7 @@ class CustomerMeter:
     consumed_units: float
     """The number of consumed units."""
 
-    credited_units: int
+    credited_units: float
     """The number of credited units."""
 
     balance: float
@@ -5059,11 +5097,14 @@ class CustomerOrganization:
     id: str
     """The ID of the object."""
 
-    name: str
+    display_name: str
+    """Organization name for display, falling back to the slug and then the ID."""
+
+    name: str | None
     """Organization name shown in checkout, customer portal, emails etc."""
 
-    slug: str
-    """Unique organization slug in checkout, customer portal and credit card statements."""
+    slug: str | None
+    """Organization slug used in checkout, the customer portal and card statements."""
 
     avatar_url: str | None
     """Avatar URL shown in checkout, customer portal, emails etc."""
@@ -5311,6 +5352,9 @@ class CustomerProduct:
     organization_id: str
     """The ID of the organization owning the product."""
 
+    external_id: str | None
+    """An ID from your own system to reference this resource. It must be unique within the organization for this type of resource."""
+
     prices: list[ProductPrice]
     """List of available prices for this product."""
 
@@ -5428,6 +5472,12 @@ class CustomerStateBenefitGrant:
     external_benefit_id: str | None
     """The external ID of the benefit concerned by this grant, if any. It stays the same across benefit versions."""
 
+    member_id: str | None
+    """The ID of the member holding this grant, or `None` for a grant to the whole customer."""
+
+    external_member_id: str | None
+    """The external ID of the member holding this grant, if any. `None` for a grant to the whole customer."""
+
     benefit_type: BenefitType
     """The type of the benefit concerned by this grant."""
 
@@ -5534,7 +5584,7 @@ class CustomerStateMeter:
     consumed_units: float
     """The number of consumed units."""
 
-    credited_units: int
+    credited_units: float
     """The number of credited units."""
 
     balance: float
@@ -5629,7 +5679,7 @@ class CustomerStateSubscriptionMeter:
     consumed_units: float
     """The number of consumed units so far in this billing period."""
 
-    credited_units: int
+    credited_units: float
     """The number of credited units so far in this billing period."""
 
     amount: int
@@ -5827,7 +5877,7 @@ class CustomerSubscriptionMeter:
     consumed_units: float
     """The number of consumed units so far in this billing period."""
 
-    credited_units: int
+    credited_units: float
     """The number of credited units so far in this billing period."""
 
     amount: int
@@ -5900,6 +5950,9 @@ class CustomerSubscriptionProduct:
 
     organization_id: str
     """The ID of the organization owning the product."""
+
+    external_id: str | None
+    """An ID from your own system to reference this resource. It must be unique within the organization for this type of resource."""
 
     prices: list[ProductPrice]
     """List of prices for this product."""
@@ -6980,6 +7033,13 @@ class HTTPValidationError:
 
 
 @dataclasses.dataclass(kw_only=True, slots=True)
+class HostedPortalUnavailable:
+    error: typing.Literal["HostedPortalUnavailable"]
+
+    detail: str
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
 class InactiveSubscription:
     error: typing.Literal["InactiveSubscription"]
 
@@ -7561,6 +7621,13 @@ class ListResourcePaymentMethod:
 
 
 @dataclasses.dataclass(kw_only=True, slots=True)
+class ListResourcePlatformWebhookEndpoint:
+    items: list[PlatformWebhookEndpoint]
+
+    pagination: Pagination
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
 class ListResourceProduct:
     items: list[Product]
 
@@ -7751,11 +7818,13 @@ class MeterCreditEvent:
 class MeterCreditedMetadata:
     meter_id: str
 
-    units: int
+    units: float
 
     rollover: bool
 
-    reason: typing.Literal["benefit", "manual", "meter_version_change"] = "benefit"
+    reason: typing.Literal["benefit", "manual", "meter_version_change", "overdraft"] = (
+        "benefit"
+    )
 
     from_meter_id: str | None = None
 
@@ -8946,11 +9015,14 @@ class Organization:
     id: str
     """The ID of the object."""
 
-    name: str
+    display_name: str
+    """Organization name for display, falling back to the slug and then the ID."""
+
+    name: str | None
     """Organization name shown in checkout, customer portal, emails etc."""
 
-    slug: str
-    """Unique organization slug in checkout, customer portal and credit card statements."""
+    slug: str | None
+    """Organization slug used in checkout, the customer portal and card statements."""
 
     avatar_url: str | None
     """Avatar URL shown in checkout, customer portal, emails etc."""
@@ -8966,9 +9038,6 @@ class Organization:
 
     website: str | None
     """Official website of the organization."""
-
-    socials: list[OrganizationSocialLink]
-    """Links to social profiles."""
 
     status: OrganizationStatus
     """Current organization status"""
@@ -8991,7 +9060,7 @@ class Organization:
     feature_settings: OrganizationFeatureSettings | None
     """Organization feature settings"""
 
-    subscription_settings: OrganizationSubscriptionSettings
+    subscription_settings: OrganizationSubscriptionSettingsOutput
     """Settings related to subscriptions management"""
 
     customer_email_settings: OrganizationCustomerEmailSettings
@@ -9005,6 +9074,12 @@ class Organization:
 
     country: CountryAlpha2 | None = None
     """Two-letter country code (ISO 3166-1 alpha-2)."""
+
+    platform_id: str | None
+    """ID of the platform that manages the organization."""
+
+    external_id: str | None
+    """ID of the organization in its platform's system."""
 
     account_id: str | None
     """ID of the transactions account."""
@@ -9187,9 +9262,6 @@ class OrganizationFeatureSettings:
     issue_funding_enabled: bool = False
     """If this organization has issue funding enabled"""
 
-    wallets_enabled: bool = False
-    """If this organization has Wallets enabled"""
-
     checkout_localization_enabled: bool = False
     """If this organization has checkout localization enabled"""
 
@@ -9208,20 +9280,20 @@ class OrganizationFeatureSettings:
     preview_access_enabled: bool = False
     """If this organization has preview access to new features enabled"""
 
-    disputes_enabled: bool = False
-    """If this organization has the disputes dashboard enabled"""
-
     sso_enabled: bool = False
     """If this organization has single sign-on configuration enabled"""
 
     dispute_auto_accept_enabled: bool = False
-    """If this organization can set a threshold below which Polar concedes disputes on its behalf. Requires `disputes_enabled`."""
+    """If this organization can set a threshold below which Polar concedes disputes on its behalf."""
 
     merchant_migration_enabled: bool = False
     """If this organization can migrate its billing from another provider (e.g. Stripe) to Polar."""
 
     config_as_code_enabled: bool = False
     """If this organization can manage its configuration from a declarative config document."""
+
+    catalog_versioning_enabled: bool = False
+    """If changes to this organization's products, benefits and meters create new versions, published as catalogs. Config as code implies it."""
 
     reducer_billing_enabled: bool = False
     """If this organization's metered usage is billed from the reducer instead of the legacy billing entries."""
@@ -9238,23 +9310,14 @@ class OrganizationNotReadyForPayments:
 
 
 @dataclasses.dataclass(kw_only=True, slots=True)
-class OrganizationSocialLink:
-    platform: OrganizationSocialPlatforms
-    """The social platform of the URL"""
-
-    url: str
-    """The URL to the organization profile"""
-
-
-@dataclasses.dataclass(kw_only=True, slots=True)
-class OrganizationSubscriptionSettings:
+class OrganizationSubscriptionSettingsOutput:
     allow_multiple_subscriptions: bool
 
     proration_behavior: PublicSubscriptionProrationBehavior | typing.Literal["auto"]
 
     benefit_revocation_grace_period: int
 
-    trial_ended_reactivation_period: int | None = None
+    trial_ended_reactivation_period: int
 
     prevent_trial_abuse: bool
 
@@ -9439,6 +9502,76 @@ class PendingSubscriptionUpdate:
 
     discount_unset: bool
     """Whether the subscription's current discount will be removed."""
+
+    catalog_migration_id: str | None
+    """ID of the catalog migration that scheduled this update. `null` if the update wasn't scheduled by a catalog migration."""
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
+class PlatformWebhookEndpoint:
+    created_at: str
+    """Creation timestamp of the object."""
+
+    modified_at: str | None
+    """Last modification timestamp of the object."""
+
+    id: str
+    """The ID of the object."""
+
+    platform_id: str
+    """The platform that owns the endpoint."""
+
+    url: str
+    """The URL where the webhook events will be sent."""
+
+    name: str | None
+    """The name of the endpoint."""
+
+    api_version: str
+    """The API version used for event payloads."""
+
+    format: typing.Literal["raw"]
+
+    events: list[WebhookEventType]
+    """The events that will trigger the webhook."""
+
+    enabled: bool
+    """Whether the endpoint receives events."""
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
+class PlatformWebhookEndpointWithSecret:
+    created_at: str
+    """Creation timestamp of the object."""
+
+    modified_at: str | None
+    """Last modification timestamp of the object."""
+
+    id: str
+    """The ID of the object."""
+
+    platform_id: str
+    """The platform that owns the endpoint."""
+
+    url: str
+    """The URL where the webhook events will be sent."""
+
+    name: str | None
+    """The name of the endpoint."""
+
+    api_version: str
+    """The API version used for event payloads."""
+
+    format: typing.Literal["raw"]
+
+    events: list[WebhookEventType]
+    """The events that will trigger the webhook."""
+
+    enabled: bool
+    """Whether the endpoint receives events."""
+
+    secret: str
+    """The secret used to sign the webhook events."""
 
 
 @dataclasses.dataclass(kw_only=True, slots=True)
@@ -10082,10 +10215,10 @@ class SeatClaimInfo:
     product_id: str
     """ID of the product"""
 
-    organization_name: str
+    organization_name: str | None
     """Name of the organization"""
 
-    organization_slug: str
+    organization_slug: str | None
     """Slug of the organization"""
 
     customer_email: str
@@ -10558,7 +10691,7 @@ class SubscriptionMeter:
     consumed_units: float
     """The number of consumed units so far in this billing period."""
 
-    credited_units: int
+    credited_units: float
     """The number of credited units so far in this billing period."""
 
     amount: int

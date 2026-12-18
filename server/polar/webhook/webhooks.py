@@ -168,6 +168,14 @@ class BaseWebhookPayload(Schema):
     )
     type: WebhookEventType
     timestamp: datetime
+    organization_id: Annotated[UUID, Version(starting_from=V2027_01)] = Field(
+        description="The ID of the organization that triggered the event."
+    )
+    external_organization_id: Annotated[str | None, Version(starting_from=V2027_01)] = (
+        Field(
+            description="The external ID of the organization when the event occurred."
+        )
+    )
     api_version: APIVersion
     data: IDSchema
 
@@ -209,7 +217,7 @@ class BaseWebhookPayload(Schema):
         if isinstance(target, User):
             fields.append({"name": "User", "value": target.email})
         elif isinstance(target, Organization):
-            fields.append({"name": "Organization", "value": target.name})
+            fields.append({"name": "Organization", "value": target.display_name})
 
         payload: DiscordPayload = {
             "content": self.type,
@@ -234,7 +242,9 @@ class BaseWebhookPayload(Schema):
         if isinstance(target, User):
             fields.append({"type": "mrkdwn", "text": f"*User*\n{target.email}"})
         elif isinstance(target, Organization):
-            fields.append({"type": "mrkdwn", "text": f"*Organization*\n{target.name}"})
+            fields.append(
+                {"type": "mrkdwn", "text": f"*Organization*\n{target.display_name}"}
+            )
 
         payload: SlackPayload = get_branded_slack_payload(
             {
@@ -476,7 +486,7 @@ class WebhookOrderPayloadBase(BaseWebhookPayload):
                 get_branded_discord_embed(
                     {
                         "title": "New Order",
-                        "description": f"New order has been made to {target.name}.",
+                        "description": f"New order has been made to {target.display_name}.",
                         "fields": fields,
                     }
                 )
@@ -507,7 +517,7 @@ class WebhookOrderPayloadBase(BaseWebhookPayload):
                         "type": "section",
                         "text": {
                             "type": "mrkdwn",
-                            "text": f"New order has been made to {target.name}.",
+                            "text": f"New order has been made to {target.display_name}.",
                         },
                         "fields": fields,
                     }
@@ -598,7 +608,7 @@ class WebhookOrderRefundedPayload(BaseWebhookPayload):
                 get_branded_discord_embed(
                     {
                         "title": "Order Refunded",
-                        "description": f"Order refunded for {target.name}.",
+                        "description": f"Order refunded for {target.display_name}.",
                         "fields": fields,
                     }
                 )
@@ -632,7 +642,7 @@ class WebhookOrderRefundedPayload(BaseWebhookPayload):
                         "type": "section",
                         "text": {
                             "type": "mrkdwn",
-                            "text": f"Order refunded for {target.name}.",
+                            "text": f"Order refunded for {target.display_name}.",
                         },
                         "fields": fields,
                     }
@@ -672,7 +682,7 @@ class WebhookSubscriptionCreatedPayload(BaseWebhookPayload):
                 get_branded_discord_embed(
                     {
                         "title": "New Subscription",
-                        "description": f"New subscription has been made to {target.name}.",
+                        "description": f"New subscription has been made to {target.display_name}.",
                         "fields": fields,
                     }
                 )
@@ -700,7 +710,7 @@ class WebhookSubscriptionCreatedPayload(BaseWebhookPayload):
                         "type": "section",
                         "text": {
                             "type": "mrkdwn",
-                            "text": f"New subscription has been made to {target.name}.",
+                            "text": f"New subscription has been made to {target.display_name}.",
                         },
                         "fields": fields,
                     }
@@ -1528,7 +1538,7 @@ class WebhookRefundCreatedPayload(WebhookRefundBase):
                 get_branded_discord_embed(
                     {
                         "title": "Refund Created",
-                        "description": f"Refund has been created for {target.name}.",
+                        "description": f"Refund has been created for {target.display_name}.",
                         "fields": self._get_discord_fields(target),
                     }
                 )
@@ -1548,7 +1558,7 @@ class WebhookRefundCreatedPayload(WebhookRefundBase):
                         "type": "section",
                         "text": {
                             "type": "mrkdwn",
-                            "text": f"Refund has been created for {target.name}.",
+                            "text": f"Refund has been created for {target.display_name}.",
                         },
                         "fields": self._get_slack_fields(target),
                     }
@@ -1578,7 +1588,7 @@ class WebhookRefundUpdatedPayload(WebhookRefundBase):
                 get_branded_discord_embed(
                     {
                         "title": "Refund Updated",
-                        "description": f"Refund has been updated for {target.name}.",
+                        "description": f"Refund has been updated for {target.display_name}.",
                         "fields": self._get_discord_fields(target),
                     }
                 )
@@ -1598,7 +1608,7 @@ class WebhookRefundUpdatedPayload(WebhookRefundBase):
                         "type": "section",
                         "text": {
                             "type": "mrkdwn",
-                            "text": f"Refund has been updated for {target.name}.",
+                            "text": f"Refund has been updated for {target.display_name}.",
                         },
                         "fields": self._get_slack_fields(target),
                     }

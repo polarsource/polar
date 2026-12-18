@@ -1,11 +1,8 @@
 'use client'
 
 import { EventTimestamp } from '@/components/Events/EventTimestamp'
-import { formatDay, formatTimeOfDay } from '@/components/Events/timestampFormat'
 import {
   CondensedTable,
-  CondensedTableCell,
-  CondensedTableExpanderCell,
   CondensedTableHeader,
   useCondensedTable,
   type CondensedTableColumn,
@@ -17,37 +14,62 @@ import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
 import Link from 'next/link'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
+import {
+  MigrationSubscriptions,
+  STARTED_WIDTH,
+  STATUS_WIDTH,
+} from './MigrationSubscriptions'
 
 type Migration = schemas['CatalogMigration']
 
-const LABEL_COLUMN = { width: 172 }
+const LABEL_COLUMN = { width: STARTED_WIDTH }
 
 const plural = (count: number, one: string, many: string) =>
   `${count.toLocaleString()} ${count === 1 ? one : many}`
 
-const scope = ({ customer_ids }: Migration) =>
-  customer_ids === null
-    ? 'All customers'
-    : plural(customer_ids.length, 'customer', 'customers')
+const affects = (migration: Migration) => {
+  const subscriptions =
+    migration.switched_subscriptions_count +
+    migration.pending_subscriptions_count
+  const credits = migration.customers_count
+  return {
+    subscriptions: subscriptions
+      ? plural(subscriptions, 'subscription', 'subscriptions')
+      : null,
+    credits: credits
+      ? `Balances for ${plural(credits, 'customer', 'customers')}`
+      : null,
+  }
+}
 
-const minutesTaken = ({ created_at, completed_at }: Migration) =>
-  completed_at
-    ? Math.max(
-        1,
-        Math.round(
-          (new Date(completed_at).getTime() - new Date(created_at).getTime()) /
-            60_000,
-        ),
-      )
-    : null
+const Affects = ({ migration }: { migration: Migration }) => {
+  const { subscriptions, credits } = affects(migration)
+  if (!subscriptions && !credits) return <Text color="muted">Nothing</Text>
+  return (
+    <Box alignItems="center" columnGap="s" minWidth={0}>
+      {subscriptions ? (
+        <Box flexShrink={0}>
+          <Text tabularNums>{subscriptions}</Text>
+        </Box>
+      ) : null}
+      {credits ? (
+        <Text color="muted" tabularNums truncate>
+          {credits}
+        </Text>
+      ) : null}
+    </Box>
+  )
+}
 
 const Version = ({
   organization,
   catalogId,
+  customerIds,
 }: {
   organization: schemas['Organization']
   catalogId: string
+  customerIds: string[] | null
 }) => {
   const { data: labels } = useCatalogVersionLabels(organization)
   const catalog = labels?.get(catalogId)
@@ -67,87 +89,55 @@ const Version = ({
           <Text color="muted">Current</Text>
         </Box>
       ) : null}
+      {customerIds ? (
+        <Box flexShrink={0}>
+          <Text color="muted">
+            · {plural(customerIds.length, 'customer', 'customers')}
+          </Text>
+        </Box>
+      ) : null}
     </Box>
   )
 }
 
-const MigrationStatus = ({ migration }: { migration: Migration }) =>
-  migration.status === 'running' ? (
-    <StatusLabel
-      shape="half"
-      tone="blue"
-      label="Running"
-      description="Customers are being moved now."
-    />
-  ) : (
-    <StatusLabel
-      shape="check"
-      tone="green"
-      muted
-      label="Completed"
-      description="Every subscription and meter balance was handled."
-    />
-  )
+const progressShape = (switched: number, total: number) => {
+  const share = switched / total
+  return share < 1 / 3 ? 'empty' : share < 2 / 3 ? 'half' : 'most'
+}
 
-const DetailLine = ({
-  label,
-  children,
-}: {
-  label: string
-  children: ReactNode
-}) => (
-  <Box alignItems="baseline" gap="l" paddingHorizontal="m" paddingVertical="xs">
-    <CondensedTableExpanderCell />
-    <CondensedTableCell column={LABEL_COLUMN}>
-      <Text color="muted">{label}</Text>
-    </CondensedTableCell>
-    <CondensedTableCell>{children}</CondensedTableCell>
-  </Box>
-)
-
-// Worded like the review in polar config migrate, in the past tense.
-const Details = ({ migration }: { migration: Migration }) => {
-  const minutes = minutesTaken(migration)
+// Follows the subscription switches, not the job that scheduled them.
+const MigrationStatus = ({ migration }: { migration: Migration }) => {
+  if (migration.status === 'running') {
+    return (
+      <StatusLabel
+        shape="half"
+        tone="blue"
+        label="Scheduling"
+        description="Subscriptions are being scheduled to switch now."
+      />
+    )
+  }
+  const switched = migration.switched_subscriptions_count
+  const pending = migration.pending_subscriptions_count
+  if (pending === 0) {
+    return (
+      <StatusLabel
+        shape="check"
+        tone="green"
+        muted
+        label="Completed"
+        description="Every subscription it scheduled has switched."
+      />
+    )
+  }
+  const total = switched + pending
   return (
-    <Box flexDirection="column" paddingBottom="s">
-      {migration.subscriptions_count ? (
-        <DetailLine label="Next renewal">
-          <Text tabularNums>
-            {plural(
-              migration.subscriptions_count,
-              'subscription',
-              'subscriptions',
-            )}{' '}
-            {migration.subscriptions_count === 1 ? 'was' : 'were'} set to switch
-            on {migration.subscriptions_count === 1 ? 'its' : 'their'} next
-            cycle
-          </Text>
-        </DetailLine>
-      ) : null}
-      {migration.customers_count ? (
-        <DetailLine label="Immediately">
-          <Text tabularNums>
-            {plural(migration.customers_count, 'customer', 'customers')} with a
-            meter balance not tied to a subscription moved
-          </Text>
-        </DetailLine>
-      ) : null}
-      <DetailLine label="Finished">
-        {migration.completed_at && minutes !== null ? (
-          <Box alignItems="baseline" columnGap="s">
-            <Text tabularNums>
-              {formatDay(new Date(migration.completed_at))}
-            </Text>
-            <Text color="muted" tabularNums>
-              {formatTimeOfDay(new Date(migration.completed_at))} after{' '}
-              {plural(minutes, 'minute', 'minutes')}
-            </Text>
-          </Box>
-        ) : (
-          <Text color="muted">Still running</Text>
-        )}
-      </DetailLine>
-    </Box>
+    <StatusLabel
+      shape={progressShape(switched, total)}
+      tone="blue"
+      label={`${switched.toLocaleString()} of ${total.toLocaleString()} switched`}
+      description={`${plural(pending, 'subscription switches', 'subscriptions switch')} at their next renewal.`}
+    />
   )
 }
 
@@ -157,7 +147,7 @@ const columns = (
   {
     id: 'created_at',
     header: 'Started',
-    meta: { width: 172 },
+    meta: LABEL_COLUMN,
     cell: ({ row }) => (
       <EventTimestamp
         timestamp={row.original.created_at}
@@ -168,29 +158,26 @@ const columns = (
   },
   {
     id: 'version',
-    header: 'Moved to',
+    header: 'Version',
     meta: { grow: 2, minWidth: 120 },
     cell: ({ row }) => (
       <Version
         organization={organization}
         catalogId={row.original.catalog_id}
+        customerIds={row.original.customer_ids}
       />
     ),
   },
   {
-    id: 'customers',
-    header: 'Customers',
+    id: 'affects',
+    header: 'Affects',
     meta: { grow: 1, minWidth: 112 },
-    cell: ({ row }) => (
-      <Text color={row.original.customer_ids ? 'default' : 'muted'} truncate>
-        {scope(row.original)}
-      </Text>
-    ),
+    cell: ({ row }) => <Affects migration={row.original} />,
   },
   {
     id: 'status',
     header: 'Status',
-    meta: { width: 120 },
+    meta: { width: STATUS_WIDTH },
     cell: ({ row }) => <MigrationStatus migration={row.original} />,
   },
 ]
@@ -201,33 +188,41 @@ const CompactRow = ({
 }: {
   organization: schemas['Organization']
   migration: Migration
-}) => (
-  <>
-    <Box alignItems="center" justifyContent="between" gap="m">
-      <Version organization={organization} catalogId={migration.catalog_id} />
-      <Box flexShrink={0}>
-        <MigrationStatus migration={migration} />
+}) => {
+  const { subscriptions, credits } = affects(migration)
+  return (
+    <>
+      <Box alignItems="center" justifyContent="between" gap="m">
+        <Version
+          organization={organization}
+          catalogId={migration.catalog_id}
+          customerIds={migration.customer_ids}
+        />
+        <Box flexShrink={0}>
+          <MigrationStatus migration={migration} />
+        </Box>
       </Box>
-    </Box>
-    <Text variant="caption" color="muted" truncate>
-      {scope(migration)} ·{' '}
-      <FormattedDateTime datetime={migration.created_at} resolution="time" />
-    </Text>
-  </>
-)
+      <Text variant="caption" color="muted" truncate>
+        {[subscriptions, credits].filter(Boolean).join(' · ') || 'Nothing'} ·{' '}
+        <FormattedDateTime datetime={migration.created_at} resolution="time" />
+      </Text>
+    </>
+  )
+}
 
-// Each migration of the organization's customers, newest first. The newest
-// is open, so the page says what the last one did.
 export const MigrationsTable = ({
   organization,
   migrations,
+  linkedMigrationId,
 }: {
   organization: schemas['Organization']
   migrations: Migration[]
+  linkedMigrationId?: string
 }) => {
   const [toggled, setToggled] = useState<Record<string, boolean>>({})
   const isExpanded = (migration: Migration) =>
-    toggled[migration.id] ?? migration.id === migrations[0]?.id
+    toggled[migration.id] ??
+    migration.id === (linkedMigrationId ?? migrations[0]?.id)
   const table = useCondensedTable({
     columns: columns(organization),
     rows: migrations,
@@ -249,7 +244,12 @@ export const MigrationsTable = ({
               ...current,
               [migration.id]: !isExpanded(migration),
             })),
-          render: (migration) => <Details migration={migration} />,
+          render: (migration) => (
+            <MigrationSubscriptions
+              organization={organization}
+              migration={migration}
+            />
+          ),
         }}
       />
     </Box>

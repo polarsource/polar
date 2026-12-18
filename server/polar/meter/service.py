@@ -19,10 +19,9 @@ from sqlalchemy import (
     or_,
     select,
     text,
-    tuple_,
 )
 from sqlalchemy.exc import MultipleResultsFound
-from sqlalchemy.orm import aliased, joinedload, with_polymorphic
+from sqlalchemy.orm import joinedload, with_polymorphic
 from sqlalchemy.sql.elements import OrderByList
 
 from polar.auth.models import Agent, AuthSubject, Organization, User
@@ -32,7 +31,6 @@ from polar.authz.service import (
     assert_resource_permission,
     get_accessible_org_ids,
 )
-from polar.billing_entry.repository import BillingEntryRepository
 from polar.config import settings
 from polar.customer.repository import CustomerRepository
 from polar.declarative_config.guard import (
@@ -41,33 +39,41 @@ from polar.declarative_config.guard import (
 )
 from polar.event.repository import EventRepository
 from polar.event.tinybird_repository import TinybirdEventRepository
-from polar.exceptions import PolarError, PolarRequestValidationError, ValidationError
+from polar.exceptions import (
+    BadRequest,
+    PolarError,
+    PolarRequestValidationError,
+    ValidationError,
+)
 from polar.kit.concurrency import create_task_group
 from polar.kit.metadata import MetadataQuery, apply_metadata_clause, get_metadata_clause
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
 from polar.kit.time_queries import TimeInterval, get_timestamp_series_cte
-from polar.meter.aggregation import AggregationFunction
+from polar.meter.aggregation import (
+    AggregationFunction,
+    LastAggregation,
+    SQLAggregation,
+    SQLAggregationFunction,
+    get_sql_function,
+)
 from polar.models import (
     Benefit,
-    BillingEntry,
     Customer,
     Event,
     Meter,
-    MeterEvent,
+    Platform,
     Product,
     ProductPrice,
     ProductPriceMeteredTiers,
     ProductPriceMeteredUnit,
-    SubscriptionProductPrice,
 )
 from polar.models.catalog import CatalogStatus
 from polar.organization.repository import OrganizationRepository
 from polar.organization.resolver import get_payload_organization
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.reducer.service import reducer as reducer_service
-from polar.subscription.repository import SubscriptionProductPriceRepository
-from polar.worker import enqueue_job, make_bulk_job_delay_calculator
+from polar.worker import enqueue_job
 
 from .repository import MeterRepository
 from .schemas import (
@@ -79,9 +85,6 @@ from .schemas import (
     MeterUpdate,
 )
 from .sorting import MeterSortProperty
-
-# Maximum number of events processed by one billing task invocation.
-_BILLING_ENTRY_BATCH_SIZE = 500
 
 METER_LOCKED_FIELDS = ("filter", "aggregation")
 METER_LOCKED_FIELD_MESSAGE = (
@@ -110,7 +113,7 @@ class MeterService:
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         organization_id: Sequence[uuid.UUID] | None = None,
         external_id: Sequence[str] | None = None,
@@ -170,7 +173,7 @@ class MeterService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         id: uuid.UUID,
     ) -> Meter | None:
         repository = MeterRepository.from_session(session)
@@ -187,7 +190,7 @@ class MeterService:
     async def get_activity(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         id: Sequence[uuid.UUID],
     ) -> builtins.list[MeterActivity]:
         repository = MeterRepository.from_session(session)
@@ -214,7 +217,7 @@ class MeterService:
     async def get_external(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         external_id: str,
     ) -> Meter | None:
         repository = MeterRepository.from_session(session)
@@ -235,7 +238,7 @@ class MeterService:
         self,
         session: AsyncSession,
         meter_create: MeterCreate,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
     ) -> Meter:
         organization = await get_payload_organization(
             session, auth_subject, meter_create
@@ -280,7 +283,7 @@ class MeterService:
         """Create a meter. A draft's meter isn't current and matches no events
         until `activate` runs when the draft is published."""
         if (
-            not organization.supports_unique_meters
+            not organization.is_reducer_unique_meters_enabled
             and meter_create.aggregation.func == AggregationFunction.unique
         ):
             raise PolarRequestValidationError(
@@ -329,14 +332,13 @@ class MeterService:
         await reducer_service.sync_meter(session, meter)
 
         enqueue_job("reducer.invalidate_cache", meter.organization_id)
-        enqueue_job("meter.backfill_events", meter.id)
 
     async def update(
         self,
         session: AsyncSession,
         meter: Meter,
         meter_update: MeterUpdate,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         declarative_config: bool = False,
     ) -> Meter:
@@ -505,7 +507,9 @@ class MeterService:
             include_blocked=True,
             include_deleted=True,
         )
-        return organization is not None and organization.supports_unique_meters
+        return (
+            organization is not None and organization.is_reducer_unique_meters_enabled
+        )
 
     async def _assert_aggregation_supported(
         self, session: AsyncSession, meter: Meter
@@ -559,8 +563,14 @@ class MeterService:
         customer_id: Sequence[uuid.UUID] | None = None,
         external_customer_id: Sequence[str] | None = None,
         metadata: MetadataQuery | None = None,
-        customer_aggregation_function: AggregationFunction | None = None,
+        customer_aggregation_function: SQLAggregationFunction | None = None,
     ) -> MeterQuantities:
+        aggregation = meter.aggregation
+        if isinstance(aggregation, LastAggregation):
+            raise BadRequest(
+                "Meters with last aggregation require API version 2027-01 or later."
+            )
+
         await session.execute(text(f"SET LOCAL TIME ZONE '{timezone.key}'"))
         timestamp_series = get_timestamp_series_cte(
             start_timestamp, end_timestamp, interval
@@ -608,27 +618,20 @@ class MeterService:
         # - Summable aggregations (count, sum): sum of daily values = correct total
         # - Max/Min: max/min of daily values = correct total
         # - Avg/Unique: cannot be computed from daily aggregates, need direct query
-        use_optimized_total = (
-            meter.aggregation.is_summable()
-            or meter.aggregation.func
-            in (
-                AggregationFunction.max,
-                AggregationFunction.min,
-            )
-        )
-
-        if use_optimized_total:
-            if meter.aggregation.is_summable():
-                total_agg_func = AggregationFunction.sum.get_sql_function
-            else:
-                total_agg_func = meter.aggregation.func.get_sql_function
+        total_agg_func: SQLAggregationFunction | None
+        if aggregation.is_summable():
+            total_agg_func = AggregationFunction.sum
+        elif aggregation.func in (AggregationFunction.max, AggregationFunction.min):
+            total_agg_func = aggregation.func
+        else:
+            total_agg_func = None
 
         if customer_aggregation_function is not None:
             daily_metrics = cte(
                 select(
                     day_column.label("day"),
                     Event.resolved_customer_id.label("customer"),
-                    meter.aggregation.get_sql_column(Event).label("quantity"),
+                    aggregation.get_sql_column(Event).label("quantity"),
                 )
                 .where(and_(*event_clauses))
                 .group_by(day_column, Event.resolved_customer_id)
@@ -636,15 +639,15 @@ class MeterService:
             daily_aggregated = cte(
                 select(
                     daily_metrics.c.day.label("day"),
-                    customer_aggregation_function.get_sql_function(
-                        daily_metrics.c.quantity
+                    get_sql_function(
+                        customer_aggregation_function, daily_metrics.c.quantity
                     ).label("quantity"),
                 ).group_by(daily_metrics.c.day)
             )
 
-            if use_optimized_total:
+            if total_agg_func is not None:
                 total_column = func.coalesce(
-                    total_agg_func(daily_aggregated.c.quantity).over(
+                    get_sql_function(total_agg_func, daily_aggregated.c.quantity).over(
                         order_by=timestamp_column
                     ),
                     0,
@@ -653,7 +656,7 @@ class MeterService:
                 # For avg/unique: compute total directly over all events via subquery
                 # This is slower but necessary for correctness
                 total_subquery = (
-                    select(meter.aggregation.get_sql_column(Event))
+                    select(aggregation.get_sql_column(Event))
                     .where(
                         and_(
                             *event_clauses,
@@ -684,15 +687,15 @@ class MeterService:
             daily_metrics = cte(
                 select(
                     day_column.label("day"),
-                    meter.aggregation.get_sql_column(Event).label("quantity"),
+                    aggregation.get_sql_column(Event).label("quantity"),
                 )
                 .where(and_(*event_clauses))
                 .group_by(day_column)
             )
 
-            if use_optimized_total:
+            if total_agg_func is not None:
                 total_column = func.coalesce(
-                    total_agg_func(daily_metrics.c.quantity).over(
+                    get_sql_function(total_agg_func, daily_metrics.c.quantity).over(
                         order_by=timestamp_column
                     ),
                     0,
@@ -701,7 +704,7 @@ class MeterService:
                 # For avg/unique: compute total directly over all events via subquery
                 # This is slower but necessary for correctness
                 total_subquery = (
-                    select(meter.aggregation.get_sql_column(Event))
+                    select(aggregation.get_sql_column(Event))
                     .where(
                         and_(
                             *event_clauses,
@@ -741,149 +744,15 @@ class MeterService:
 
         return MeterQuantities(quantities=quantities, total=total)
 
-    async def enqueue_billing(self, session: AsyncSession) -> None:
-        repository = MeterRepository.from_session(session)
-
-        last_billed_event = aliased(Event)
-        has_events = (
-            select(MeterEvent.event_id).where(MeterEvent.meter_id == Meter.id).exists()
-        )
-        has_events_after_last_billed = (
-            select(MeterEvent.event_id)
-            .where(
-                MeterEvent.meter_id == Meter.id,
-                tuple_(MeterEvent.ingested_at, MeterEvent.event_id)
-                > tuple_(last_billed_event.ingested_at, last_billed_event.id),
-            )
-            .exists()
-        )
-        has_unbilled_events = or_(
-            and_(last_billed_event.id.is_(None), has_events),
-            has_events_after_last_billed,
-        )
-        base_statement = (
-            repository.get_active_statement()
-            .outerjoin(
-                last_billed_event, last_billed_event.id == Meter.last_billed_event_id
-            )
-            .where(has_unbilled_events)
-        )
-        count_result = await session.execute(
-            base_statement.with_only_columns(func.count())
-        )
-
-        total_count = count_result.scalar_one()
-        calculate_delay = make_bulk_job_delay_calculator(
-            total_count, max_spread_ms=180_000, allow_spill=False
-        )
-
-        statement = base_statement.order_by(Meter.created_at.asc())
-
-        index = 0
-        async for meter in repository.stream(statement):
-            enqueue_job("meter.billing_entries", meter.id, delay=calculate_delay(index))
-            index += 1
-
-    async def _create_subscription_holder_billing_entry(
-        self,
-        session: AsyncSession,
-        event: Event,
-        customer: "Customer",
-        subscription_product_price: SubscriptionProductPrice,
-    ) -> BillingEntry:
-        billing_entry_repository = BillingEntryRepository.from_session(session)
-        return await billing_entry_repository.create(
-            BillingEntry.from_metered_event(customer, subscription_product_price, event)
-        )
-
-    async def create_billing_entries(
-        self, session: AsyncSession, meter: Meter
-    ) -> Sequence[BillingEntry]:
-        event_repository = EventRepository.from_session(session)
-        last_billed_event = meter.last_billed_event
-        page = await event_repository.get_meter_billing_page(
-            meter.id,
-            after_ingested_at=(
-                last_billed_event.ingested_at if last_billed_event is not None else None
-            ),
-            after_event_id=(
-                last_billed_event.id if last_billed_event is not None else None
-            ),
-            limit=_BILLING_ENTRY_BATCH_SIZE,
-        )
-
-        subscription_product_price_repository = (
-            SubscriptionProductPriceRepository.from_session(session)
-        )
-
-        entries: list[BillingEntry] = []
-        updated_subscriptions: set[uuid.UUID] = set()
-        if page:
-            customer_ids = {customer.id for _, customer in page if customer is not None}
-            customer_price_map = (
-                await subscription_product_price_repository.get_by_customers_and_meter(
-                    list(customer_ids), meter.id
-                )
-            )
-
-            for event, customer in page:
-                if customer is None:
-                    continue
-
-                try:
-                    customer_price = customer_price_map[customer.id]
-                except KeyError:
-                    concurrent_customer_prices = await subscription_product_price_repository.get_by_customers_and_meter(
-                        [customer.id], meter.id
-                    )
-                    customer_price = concurrent_customer_prices[customer.id]
-                    customer_price_map[customer.id] = customer_price
-
-                if customer_price is None:
-                    continue
-
-                subscription = customer_price.subscription_product_price.subscription
-                if (
-                    subscription.trial_start is not None
-                    and subscription.trial_end is not None
-                    and subscription.trial_start
-                    <= event.timestamp
-                    < subscription.trial_end
-                ):
-                    continue
-
-                entry = await self._create_subscription_holder_billing_entry(
-                    session,
-                    event,
-                    subscription.customer,
-                    customer_price.subscription_product_price,
-                )
-                entries.append(entry)
-                if entry.subscription is not None:
-                    updated_subscriptions.add(entry.subscription.id)
-
-            meter.last_billed_event = page[-1][0]
-            session.add(meter)
-
-        for subscription_id in updated_subscriptions:
-            enqueue_job("subscription.update_meters", subscription_id)
-
-        if len(page) == _BILLING_ENTRY_BATCH_SIZE:
-            enqueue_job("meter.billing_entries", meter.id)
-
-        return entries
-
     async def get_quantity(
         self,
         session: AsyncSession,
-        meter: Meter,
+        aggregation: SQLAggregation,
         events_statement: Select[Event],
     ) -> float:
         statement = (
-            events_statement.where(meter.aggregation.get_sql_clause(Event))
-            .with_only_columns(
-                func.coalesce(meter.aggregation.get_sql_column(Event), 0)
-            )
+            events_statement.where(aggregation.get_sql_clause(Event))
+            .with_only_columns(func.coalesce(aggregation.get_sql_column(Event), 0))
             .order_by(None)
         )
         return float(await session.scalar(statement) or 0)

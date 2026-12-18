@@ -409,3 +409,41 @@ describe('LLMStrategy with OpenRouter through an OpenAI client', () => {
     )
   })
 })
+
+describe('LLMStrategy with Router through an OpenAI client', () => {
+  const costs = { ...tenTokens[0], _cost: { amount: 0.42, currency: 'usd' } }
+
+  it('should ingest the cost of a response', async () => {
+    const { client, execute } = track(() =>
+      json(response({ ...responsesUsage, cost: 0.0042 })),
+    )
+
+    await client.responses.create({ model, input: 'Hello' })
+
+    expect(execute).toHaveBeenCalledExactlyOnceWith(costs, {
+      customer_id: customerId,
+    })
+  })
+
+  it('should ingest the cost of a streamed response', async () => {
+    const { client, execute } = track(() =>
+      events([
+        {
+          type: 'response.completed',
+          response: response({ ...responsesUsage, cost: 0.0042 }),
+        },
+      ]),
+    )
+
+    const stream = await client.responses.create({
+      model,
+      input: 'Hello',
+      stream: true,
+    })
+    await stream.toReadableStream().pipeTo(new WritableStream())
+
+    expect(execute).toHaveBeenCalledExactlyOnceWith(costs, {
+      customer_id: customerId,
+    })
+  })
+})

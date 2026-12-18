@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from 'vitest'
 import { Effect, Layer } from 'effect'
 import type { ActiveOrganization, PolarEnvironment } from '@/schemas/Auth'
 import { Auth } from '@/services/auth'
-import { Organizations, layer } from '@/services/organizations'
+import { Organizations } from '@/services/organizations'
 import { Polar } from '@/services/polar'
 import { CLIConfig } from '@/services/config'
 import { HiddenNames } from '@/utils/usage'
@@ -31,7 +31,11 @@ const second = {
 }
 let auth: ReturnType<typeof fakeAuth>
 let config: ReturnType<typeof fakeConfig>
-let pages: Partial<Record<PolarEnvironment, ActiveOrganization[][]>>
+type OrganizationResponse = Omit<ActiveOrganization, 'name'> & {
+  name: string | null
+  display_name?: string
+}
+let pages: Partial<Record<PolarEnvironment, OrganizationResponse[][]>>
 let requests: Array<{
   page?: number
   id?: string
@@ -73,7 +77,7 @@ const service = () =>
   Effect.runPromise(
     Effect.service(Organizations).pipe(
       Effect.provide(
-        layer.pipe(
+        Organizations.layer.pipe(
           Layer.provide(
             Layer.mergeAll(
               Layer.succeed(Auth, auth.auth),
@@ -93,6 +97,15 @@ beforeEach(() => {
   requests = []
   denied = false
   polar.state.requests.length = 0
+})
+
+test('uses the ID as the label when an organization has no name or slug', async () => {
+  pages = {
+    sandbox: [[{ ...first, name: null, slug: null, display_name: first.id }]],
+  }
+  const organizations = await service()
+  const items = await Effect.runPromise(organizations.list('sandbox'))
+  expect(items).toEqual([{ ...first, name: first.id, slug: null }])
 })
 
 test('selection stores the organization with its environment', async () => {

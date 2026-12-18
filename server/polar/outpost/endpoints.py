@@ -11,7 +11,7 @@ from polar.redis import Redis, get_redis
 from polar.routing import APIRouter
 
 from . import stream
-from .auth import OutpostWrite
+from .auth import OutpostWriteOrganization
 from .schemas import (
     BenefitGrantsRequest,
     Changes,
@@ -29,7 +29,7 @@ router = APIRouter(prefix="/outpost", tags=["outpost", APITag.private])
 
 @router.get("/changes", response_model=Changes)
 async def changes(
-    auth_subject: OutpostWrite,
+    organization: OutpostWriteOrganization,
     cursor: Annotated[stream.Cursor | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=1000)] = 500,
     redis: Redis = Depends(get_redis),
@@ -40,7 +40,7 @@ async def changes(
 
     When no cursor is provided, returns the cursor to start pulling from."""
     return await outpost_service.get_changes(
-        session, redis, auth_subject.subject, cursor, limit
+        session, redis, organization, cursor, limit
     )
 
 
@@ -56,35 +56,35 @@ ReducerNotFound = {
     responses={403: {"model": NotPermitted.schema()}},
 )
 async def configuration(
-    auth_subject: OutpostWrite,
+    organization: OutpostWriteOrganization,
     session: AsyncSession = Depends(get_db_session),
 ) -> Configuration:
     """The reducers Outpost runs."""
-    return await outpost_service.get_configuration(session, auth_subject.subject)
+    return await outpost_service.get_configuration(session, organization)
 
 
 @router.post("/meter-usage", response_model=list[Snapshot])
 async def meter_usage(
     payload: MeterUsageRequest,
-    auth_subject: OutpostWrite,
+    organization: OutpostWriteOrganization,
     session: AsyncSession = Depends(get_db_session),
 ) -> list[Snapshot]:
     """The snapshot of every identity of each requested customer. An identity whose
     reducer Polar does not know has none."""
     return await outpost_service.get_requested_meter_usage(
-        session, auth_subject.subject, payload.identities
+        session, organization, payload.identities
     )
 
 
 @router.post("/benefit-grants", response_model=list[GrantsSnapshot])
 async def benefit_grants(
     payload: BenefitGrantsRequest,
-    auth_subject: OutpostWrite,
+    organization: OutpostWriteOrganization,
     session: AsyncSession = Depends(get_db_session),
 ) -> list[GrantsSnapshot]:
     """The benefits granted to each requested customer, under every identity."""
     return await outpost_service.get_requested_benefit_grants(
-        session, auth_subject.subject, payload.identities
+        session, organization, payload.identities
     )
 
 
@@ -95,23 +95,23 @@ async def benefit_grants(
 )
 async def confirm(
     payload: ConfirmRequest,
-    auth_subject: OutpostWrite,
+    organization: OutpostWriteOrganization,
     sessionmaker: AsyncSessionMaker = Depends(get_db_sessionmaker),
 ) -> Confirmation:
     """The pending ids Polar counts, with the snapshot that counts them."""
     # Its own session in REPEATABLE READ (see comment in service.py)
     # so that the ids and the totals come from one snapshot.
     async with sessionmaker() as session:
-        return await outpost_service.confirm(session, auth_subject.subject, payload)
+        return await outpost_service.confirm(session, organization, payload)
 
 
 @router.post("/telemetry", include_in_schema=False)
 async def telemetry(
-    auth_subject: OutpostWrite,
+    organization: OutpostWriteOrganization,
     body: Annotated[bytes, Body(media_type="application/x-protobuf")],
 ) -> Response:
     forwarded = await anyio.to_thread.run_sync(
-        outpost_service.relay_telemetry, auth_subject.subject, body
+        outpost_service.relay_telemetry, organization, body
     )
     return Response(
         content=forwarded.content,
@@ -122,11 +122,11 @@ async def telemetry(
 
 @router.post("/telemetry/metrics", include_in_schema=False)
 async def telemetry_metrics(
-    auth_subject: OutpostWrite,
+    organization: OutpostWriteOrganization,
     body: Annotated[bytes, Body(media_type="application/x-protobuf")],
 ) -> Response:
     forwarded = await anyio.to_thread.run_sync(
-        outpost_service.relay_metrics, auth_subject.subject, body
+        outpost_service.relay_metrics, organization, body
     )
     return Response(
         content=forwarded.content,

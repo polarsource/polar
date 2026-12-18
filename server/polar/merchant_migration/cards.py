@@ -21,6 +21,7 @@ from polar.postgres import AsyncSession
 
 from .canonical import CanonicalPaymentMethod
 from .errors import MerchantMigrationError
+from .repository import MerchantMigrationRecordRepository
 
 CARD_TYPE = "card"
 PAYMENT_METHOD_MAPPING_HEADERS = (
@@ -56,7 +57,13 @@ class PaymentMethodMapping:
     destination_payment_method_id: str
 
 
-def parse_payment_method_mapping_csv(contents: bytes) -> list[PaymentMethodMapping]:
+@dataclass(frozen=True)
+class PaymentMethodMappingFile:
+    customer_ids: frozenset[str]
+    mappings: list[PaymentMethodMapping]
+
+
+def parse_payment_method_mapping_csv(contents: bytes) -> PaymentMethodMappingFile:
     try:
         decoded = contents.decode("utf-8-sig")
     except UnicodeDecodeError as e:
@@ -72,6 +79,7 @@ def parse_payment_method_mapping_csv(contents: bytes) -> list[PaymentMethodMappi
             + "."
         )
 
+    customer_ids: set[str] = set()
     by_source: dict[str, PaymentMethodMapping] = {}
     by_destination: dict[str, PaymentMethodMapping] = {}
     for line_number, row in enumerate(reader, start=2):
@@ -91,6 +99,7 @@ def parse_payment_method_mapping_csv(contents: bytes) -> list[PaymentMethodMappi
             raise PaymentMethodMappingCSVError(
                 f"Line {line_number} changes the Stripe customer ID."
             )
+        customer_ids.add(values["customer_id_old"])
         # Stripe lists every copied customer, including those with no card, and
         # a row missing either side has no card we can map.
         if not values["source_id_old"] or not values["source_id_new"]:
@@ -115,7 +124,9 @@ def parse_payment_method_mapping_csv(contents: bytes) -> list[PaymentMethodMappi
         by_source[mapping.source_payment_method_id] = mapping
         by_destination[mapping.destination_payment_method_id] = mapping
 
-    return list(by_source.values())
+    return PaymentMethodMappingFile(
+        customer_ids=frozenset(customer_ids), mappings=list(by_source.values())
+    )
 
 
 async def link_payment_method(
@@ -129,18 +140,36 @@ async def link_payment_method(
     ``source_method`` is what the source subscription was charging; its copy
     wins. Idempotent, so it can run again as more cards arrive.
     """
-    if customer.stripe_customer_id is None:
-        return None
+    stripe_customer_id = customer.stripe_customer_id
+    if stripe_customer_id is None:
+        # No mapping bound it, like a customer of a Lemon Squeezy store copied
+        # by an earlier migration. Bound below only if its cards are there: a
+        # customer added after that copy has none.
+        copied_ids = await MerchantMigrationRecordRepository.from_session(
+            session
+        ).get_staged_copied_stripe_customer_ids(customer.organization_id, customer.id)
+        if len(copied_ids) != 1:
+            return None
+        [stripe_customer_id] = copied_ids
     try:
         stripe_payment_methods = [
             stripe_payment_method
             async for stripe_payment_method in stripe_service.list_payment_methods(
-                customer.stripe_customer_id
+                stripe_customer_id
             )
         ]
     except stripe_lib.InvalidRequestError:
         # No such customer on our account: the copy hasn't reached them.
         return None
+    if customer.stripe_customer_id is None:
+        if not any(
+            stripe_payment_method.type == CARD_TYPE
+            for stripe_payment_method in stripe_payment_methods
+        ):
+            return None
+        await CustomerRepository.from_session(session).update(
+            customer, update_dict={"stripe_customer_id": stripe_customer_id}
+        )
 
     # Only cards: like Link, a copied bank debit isn't charged on Polar, and
     # the customer enters their billing details again.
@@ -207,13 +236,37 @@ def _preferred(
             if _is_copy_of(payment_method, source_method)
         ]
         if len(copies) > 1:
-            raise AmbiguousCopiedCard(customer.id, len(copies))
+            return _pick_duplicate_copy(copies, customer)
         if copies:
             return copies[0]
-    for payment_method in payment_methods:
-        if payment_method.id == customer.default_payment_method_id:
-            return payment_method
-    return payment_methods[0]
+    return _customer_default(payment_methods, customer) or payment_methods[0]
+
+
+def _pick_duplicate_copy(
+    copies: Sequence[PaymentMethod], customer: Customer
+) -> PaymentMethod:
+    """A card copied more than once lands as several methods with one fingerprint
+    on our account. Any of them charges the same card, so pick a stable one:
+    the customer's default, else the lowest Stripe id."""
+    fingerprints = {payment_method.fingerprint for payment_method in copies}
+    if len(fingerprints) != 1 or None in fingerprints:
+        raise AmbiguousCopiedCard(customer.id, len(copies))
+    return _customer_default(copies, customer) or min(
+        copies, key=lambda payment_method: payment_method.processor_id
+    )
+
+
+def _customer_default(
+    payment_methods: Sequence[PaymentMethod], customer: Customer
+) -> PaymentMethod | None:
+    return next(
+        (
+            payment_method
+            for payment_method in payment_methods
+            if payment_method.id == customer.default_payment_method_id
+        ),
+        None,
+    )
 
 
 def _is_copy_of(

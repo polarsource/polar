@@ -3,6 +3,7 @@
 import { useCheckoutConfirmedRedirect } from '@/hooks/checkout'
 import { useCheckoutClientSSE } from '@/hooks/sse'
 import { getServerURL } from '@/utils/api'
+import { getSSRHeaders } from '@/utils/client'
 import { hasProductCheckout } from '@polar-sh/checkout/guards'
 import { createClient, unwrap, type schemas } from '@polar-sh/client'
 import {
@@ -126,7 +127,10 @@ export const CheckoutConfirmation = ({
 }: CheckoutConfirmationProps) => {
   const t = useTranslations(locale)
   const router = useRouter()
-  const client = useMemo(() => createClient(getServerURL()), [])
+  const client = useMemo(
+    () => createClient(getServerURL(), undefined, getSSRHeaders()),
+    [],
+  )
   const [checkout, setCheckout] = useState(_checkout)
   const { status, organization } = checkout
   const requiresPayingAppAction =
@@ -194,7 +198,7 @@ export const CheckoutConfirmation = ({
           <Avatar
             className="h-16 w-16"
             avatar_url={organization.avatar_url}
-            name={organization.name}
+            name={organization.display_name}
           />
           <div className="flex flex-col items-center gap-y-4">
             <h1 className="text-2xl font-medium">

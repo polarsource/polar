@@ -25,6 +25,7 @@ from polar.auth.models import (
     is_customer,
     is_member,
     is_organization,
+    is_platform,
     is_user,
 )
 from polar.auth.permission import OrganizationPermission
@@ -52,6 +53,7 @@ from polar.models import (
     OrderItem,
     Organization,
     Payment,
+    Platform,
     Product,
     ProductPrice,
     Refund,
@@ -281,6 +283,21 @@ class OrderRepository(
             statement = statement.where(Order.status == status)
         return await self.get_all(statement)
 
+    async def get_earlier_undisputed_paid(
+        self, order: Order, *, limit: int
+    ) -> tuple[list[Order], int]:
+        statement = (
+            self.get_base_statement()
+            .where(
+                Order.customer_id == order.customer_id,
+                Order.status.in_(OrderStatus.paid_statuses()),
+                Order.created_at < order.created_at,
+                ~select(Dispute.id).where(Dispute.order_id == Order.id).exists(),
+            )
+            .order_by(Order.created_at.desc())
+        )
+        return await self.paginate(statement, limit=limit, page=1)
+
     async def count_dunning_by_subscription(self, subscription_id: UUID) -> int:
         statement = self.get_base_statement().where(
             Order.subscription_id == subscription_id,
@@ -313,7 +330,7 @@ class OrderRepository(
 
     async def get_readable_by_id(
         self,
-        auth_subject: AuthSubject[User | Organization | Customer | Member],
+        auth_subject: AuthSubject[Platform | User | Organization | Customer | Member],
         id: UUID,
         *,
         options: Options = (),
@@ -327,7 +344,7 @@ class OrderRepository(
 
     async def get_earliest_readable_by_checkout_id(
         self,
-        auth_subject: AuthSubject[User | Organization | Customer | Member],
+        auth_subject: AuthSubject[Platform | User | Organization | Customer | Member],
         checkout_id: UUID,
         *,
         options: Options = (),
@@ -541,11 +558,12 @@ class OrderRepository(
         return self.get_base_statement().where(Order.organization_id.in_(org_ids))
 
     def get_readable_statement(
-        self, auth_subject: AuthSubject[User | Organization | Customer | Member]
+        self,
+        auth_subject: AuthSubject[Platform | User | Organization | Customer | Member],
     ) -> Select[Order]:
         statement = self.get_base_statement()
 
-        if is_user(auth_subject):
+        if is_platform(auth_subject) or is_user(auth_subject):
             statement = statement.where(
                 Order.organization_id.in_(
                     select_accessible_org_ids(

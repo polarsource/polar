@@ -1,12 +1,9 @@
-import json
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from logfire.testing import CaptureLogfire
 from pytest_mock import MockerFixture
-from sqlalchemy import Select
 
 from polar.billing_entry.service import ReducerUsageAlreadyBilled
 from polar.billing_entry.service import billing_entry as billing_entry_service
@@ -18,7 +15,6 @@ from polar.event.system import SystemEvent
 from polar.kit.utils import utc_now
 from polar.meter.aggregation import (
     AggregationFunction,
-    CountAggregation,
     PropertyAggregation,
 )
 from polar.meter.filter import Filter, FilterConjunction
@@ -40,7 +36,6 @@ from polar.models.billing_entry import BillingEntryDirection, BillingEntryType
 from polar.models.billing_interval import UsagePolicy
 from polar.models.event import EventSource
 from polar.models.reducer import ReducerKind
-from polar.models.subscription_product_price import SubscriptionProductPrice
 from polar.postgres import AsyncSession
 from polar.product.guard import (
     StaticPrice,
@@ -53,7 +48,6 @@ from polar.product.tiers import Tiers, TierType
 from polar.redis import Redis
 from polar.reducer.repository import ReducerRepository
 from polar.reducer.service import reducer as reducer_service
-from polar.reducer.types import UsageWindow
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     create_active_subscription,
@@ -127,24 +121,6 @@ async def create_graduated_metered_product(
 
 
 @pytest.fixture
-async def product_metered_tiers(
-    save_fixture: SaveFixture, meter: Meter, organization: Organization
-) -> Product:
-    return await create_graduated_metered_product(
-        save_fixture, organization=organization, meter=meter
-    )
-
-
-@pytest.fixture
-async def metered_tiers_subscription(
-    save_fixture: SaveFixture, customer: Customer, product_metered_tiers: Product
-) -> Subscription:
-    return await create_active_subscription(
-        save_fixture, customer=customer, product=product_metered_tiers
-    )
-
-
-@pytest.fixture
 async def metered_subscription(
     save_fixture: SaveFixture, customer: Customer, product_metered_unit: Product
 ) -> Subscription:
@@ -208,83 +184,6 @@ async def create_metered_event_billing_entry(
         await save_fixture(order)
         billing_entry.order_item = order_item
 
-    await save_fixture(billing_entry)
-    return billing_entry
-
-
-async def create_credit_billing_entry(
-    save_fixture: SaveFixture,
-    *,
-    customer: Customer,
-    price: ProductPrice,
-    subscription: Subscription,
-    units: int,
-    meter: Meter,
-    pending: bool = True,
-    order: Order | None = None,
-) -> BillingEntry:
-    event = await create_event(
-        save_fixture,
-        organization=customer.organization,
-        source=EventSource.system,
-        name=SystemEvent.meter_credited,
-        customer=customer,
-        metadata={"meter_id": str(meter.id), "units": units},
-    )
-    billing_entry = BillingEntry(
-        start_timestamp=event.timestamp,
-        end_timestamp=event.timestamp,
-        type=BillingEntryType.metered,
-        direction=BillingEntryDirection.debit,
-        customer=customer,
-        product_price=price,
-        subscription=subscription,
-        event=event,
-    )
-    if not pending:
-        assert order is not None, "Order must be provided if not pending"
-        order_item = OrderItem(
-            label="",
-            amount=100,
-            net_amount=100,
-            tax_amount=0,
-            product_price=price,
-        )
-        order.items.append(order_item)
-        await save_fixture(order)
-        billing_entry.order_item = order_item
-
-    await save_fixture(billing_entry)
-    return billing_entry
-
-
-async def create_system_billing_entry(
-    save_fixture: SaveFixture,
-    *,
-    customer: Customer,
-    price: ProductPrice,
-    subscription: Subscription,
-    meter: Meter,
-    name: SystemEvent,
-) -> BillingEntry:
-    event = await create_event(
-        save_fixture,
-        organization=customer.organization,
-        source=EventSource.system,
-        name=name,
-        customer=customer,
-        metadata={"meter_id": str(meter.id)},
-    )
-    billing_entry = BillingEntry(
-        start_timestamp=event.timestamp,
-        end_timestamp=event.timestamp,
-        type=BillingEntryType.metered,
-        direction=BillingEntryDirection.debit,
-        customer=customer,
-        product_price=price,
-        subscription=subscription,
-        event=event,
-    )
     await save_fixture(billing_entry)
     return billing_entry
 
@@ -401,415 +300,6 @@ async def create_seat_change_billing_entry(
 
 @pytest.mark.anyio
 class TestCreateOrderItemsFromPending:
-    async def test_one_metered_price(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        customer: Customer,
-        meter: Meter,
-        product_metered_unit: Product,
-        metered_subscription: Subscription,
-        order: Order,
-    ) -> None:
-        price = product_metered_unit.prices[0]
-        assert is_metered_price(price)
-        entries = [
-            await create_metered_event_billing_entry(
-                save_fixture,
-                customer=customer,
-                price=price,
-                subscription=metered_subscription,
-                tokens=10,
-                pending=False,
-                order=order,
-            ),
-            await create_metered_event_billing_entry(
-                save_fixture,
-                customer=customer,
-                price=price,
-                subscription=metered_subscription,
-                tokens=20,
-            ),
-            await create_metered_event_billing_entry(
-                save_fixture,
-                customer=customer,
-                price=price,
-                subscription=metered_subscription,
-                tokens=30,
-            ),
-        ]
-        deleted_entry = await create_metered_event_billing_entry(
-            save_fixture,
-            customer=customer,
-            price=price,
-            subscription=metered_subscription,
-            tokens=40,
-        )
-        deleted_entry.deleted_at = utc_now()
-        await save_fixture(deleted_entry)
-
-        async with billing_entry_service.create_order_items_from_pending(
-            session, metered_subscription
-        ) as order_items:
-            assert len(order_items) == 1
-
-            order_item = order_items[0]
-            assert meter.name in order_item.label
-            assert order_item.amount == 50_00
-            assert order_item.start_timestamp == entries[1].start_timestamp
-            assert order_item.end_timestamp == entries[2].end_timestamp
-
-            order = await create_order(
-                save_fixture,
-                customer=customer,
-                order_items=list(order_items),
-            )
-
-        for entry in entries[1:]:
-            await session.refresh(entry)
-            assert entry.order_item_id == order_item.id
-
-        await session.refresh(deleted_entry)
-        assert deleted_entry.order_item_id is None
-
-    async def test_one_tiered_metered_price(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        customer: Customer,
-        meter: Meter,
-        product_metered_tiers: Product,
-        metered_tiers_subscription: Subscription,
-    ) -> None:
-        price = product_metered_tiers.prices[0]
-        for tokens in (20, 30):
-            await create_metered_event_billing_entry(
-                save_fixture,
-                customer=customer,
-                price=price,
-                subscription=metered_tiers_subscription,
-                tokens=tokens,
-            )
-
-        async with billing_entry_service.create_order_items_from_pending(
-            session, metered_tiers_subscription
-        ) as order_items:
-            assert len(order_items) == 1
-            # Graduated: 20 units at 100, then 30 at 50.
-            assert order_items[0].amount == 20 * 100 + 30 * 50
-
-            await create_order(
-                save_fixture, customer=customer, order_items=list(order_items)
-            )
-
-    async def test_tiered_metered_price_stops_at_its_cap(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        customer: Customer,
-        meter: Meter,
-        organization: Organization,
-    ) -> None:
-        product = await create_graduated_metered_product(
-            save_fixture, organization=organization, meter=meter, cap_amount=25_00
-        )
-        subscription = await create_active_subscription(
-            save_fixture, customer=customer, product=product
-        )
-        await create_metered_event_billing_entry(
-            save_fixture,
-            customer=customer,
-            price=product.prices[0],
-            subscription=subscription,
-            tokens=100,
-        )
-
-        async with billing_entry_service.create_order_items_from_pending(
-            session, subscription
-        ) as order_items:
-            assert len(order_items) == 1
-            # Uncapped this is 20 * 100 + 80 * 50 = 6_000.
-            assert order_items[0].amount == 25_00
-            assert "Capped at $25.00" in order_items[0].label
-
-            await create_order(
-                save_fixture, customer=customer, order_items=list(order_items)
-            )
-
-    async def test_credits_come_off_before_the_tiers_apply(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        customer: Customer,
-        meter: Meter,
-        product_metered_tiers: Product,
-        metered_tiers_subscription: Subscription,
-    ) -> None:
-        price = product_metered_tiers.prices[0]
-        await create_metered_event_billing_entry(
-            save_fixture,
-            customer=customer,
-            price=price,
-            subscription=metered_tiers_subscription,
-            tokens=50,
-        )
-        await create_credit_billing_entry(
-            save_fixture,
-            customer=customer,
-            price=price,
-            subscription=metered_tiers_subscription,
-            meter=meter,
-            units=20,
-        )
-
-        async with billing_entry_service.create_order_items_from_pending(
-            session, metered_tiers_subscription
-        ) as order_items:
-            assert len(order_items) == 1
-            # 30 billable units re-enter at the first tier: 20 * 100 + 10 * 50.
-            # Billing the 50 consumed units would give 3_500.
-            assert order_items[0].amount == 20 * 100 + 10 * 50
-
-            await create_order(
-                save_fixture, customer=customer, order_items=list(order_items)
-            )
-
-    async def test_metered_entries_respect_cutoff(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        customer: Customer,
-        meter: Meter,
-        product_metered_unit: Product,
-        metered_subscription: Subscription,
-    ) -> None:
-        price = product_metered_unit.prices[0]
-        assert is_metered_price(price)
-        cutoff = datetime(2025, 7, 1, tzinfo=UTC)
-        current_entry = await create_metered_event_billing_entry(
-            save_fixture,
-            customer=customer,
-            price=price,
-            subscription=metered_subscription,
-            tokens=20,
-        )
-        current_entry.start_timestamp = cutoff - timedelta(seconds=1)
-        current_entry.end_timestamp = cutoff - timedelta(seconds=1)
-        current_entry.created_at = cutoff - timedelta(seconds=1)
-        await save_fixture(current_entry)
-        future_entry = await create_metered_event_billing_entry(
-            save_fixture,
-            customer=customer,
-            price=price,
-            subscription=metered_subscription,
-            tokens=100,
-        )
-        future_entry.start_timestamp = cutoff
-        future_entry.end_timestamp = cutoff
-        future_entry.created_at = cutoff - timedelta(seconds=1)
-        await save_fixture(future_entry)
-
-        async with billing_entry_service.create_order_items_from_pending(
-            session, metered_subscription, cutoff=cutoff
-        ) as order_items:
-            assert len(order_items) == 1
-            order_item = order_items[0]
-            assert order_item.amount == 20_00
-            await create_order(
-                save_fixture,
-                customer=customer,
-                order_items=list(order_items),
-            )
-
-        await session.refresh(current_entry)
-        await session.refresh(future_entry)
-        assert current_entry.order_item_id == order_item.id
-        assert future_entry.order_item_id is None
-
-    async def test_metered_entries_use_cutoff_for_amount_and_linking(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        customer: Customer,
-        meter: Meter,
-        product_metered_unit: Product,
-        metered_subscription: Subscription,
-    ) -> None:
-        price = product_metered_unit.prices[0]
-        assert is_metered_price(price)
-
-        included_entry = await create_metered_event_billing_entry(
-            save_fixture,
-            customer=customer,
-            price=price,
-            subscription=metered_subscription,
-            tokens=20,
-        )
-        cutoff = included_entry.created_at + timedelta(seconds=1)
-        included_entry.start_timestamp = cutoff - timedelta(seconds=1)
-        included_entry.end_timestamp = cutoff - timedelta(seconds=1)
-        await save_fixture(included_entry)
-        future_entry = await create_metered_event_billing_entry(
-            save_fixture,
-            customer=customer,
-            price=price,
-            subscription=metered_subscription,
-            tokens=100,
-        )
-        future_entry.start_timestamp = cutoff - timedelta(seconds=1)
-        future_entry.end_timestamp = cutoff - timedelta(seconds=1)
-        future_entry.created_at = cutoff + timedelta(seconds=1)
-        await save_fixture(future_entry)
-
-        async with billing_entry_service.create_order_items_from_pending(
-            session, metered_subscription, cutoff=cutoff
-        ) as order_items:
-            assert len(order_items) == 1
-            order_item = order_items[0]
-            assert order_item.amount == 20_00
-
-            late_entry = await create_metered_event_billing_entry(
-                save_fixture,
-                customer=customer,
-                price=price,
-                subscription=metered_subscription,
-                tokens=200,
-            )
-            late_entry.start_timestamp = cutoff - timedelta(seconds=1)
-            late_entry.end_timestamp = cutoff - timedelta(seconds=1)
-            late_entry.created_at = cutoff + timedelta(seconds=2)
-            await save_fixture(late_entry)
-            await create_order(
-                save_fixture,
-                customer=customer,
-                order_items=list(order_items),
-            )
-
-        await session.refresh(included_entry)
-        await session.refresh(future_entry)
-        await session.refresh(late_entry)
-        assert included_entry.order_item_id == order_item.id
-        assert future_entry.order_item_id is None
-        assert late_entry.order_item_id is None
-
-    async def test_several_metered_prices(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        mocker: MockerFixture,
-        monkeypatch: pytest.MonkeyPatch,
-        customer: Customer,
-        meter: Meter,
-        product_metered_unit: Product,
-        metered_subscription: Subscription,
-        order: Order,
-    ) -> None:
-        """
-        Test that billing entries from multiple active prices are all billed.
-        Both prices must be in subscription_product_prices to be billed.
-        """
-        old_price = await create_product_price_metered_unit(
-            save_fixture,
-            product=product_metered_unit,
-            meter=meter,
-            unit_amount=Decimal(250),
-        )
-        current_price = product_metered_unit.prices[0]
-        assert is_metered_price(current_price)
-
-        # Add old_price to the subscription's active prices
-        # (simulating a subscription that has both prices active)
-        metered_subscription.subscription_product_prices.append(
-            SubscriptionProductPrice.from_price(old_price)
-        )
-        await save_fixture(metered_subscription)
-
-        entries = [
-            await create_metered_event_billing_entry(
-                save_fixture,
-                customer=customer,
-                price=old_price,
-                subscription=metered_subscription,
-                tokens=10,
-            ),
-            await create_metered_event_billing_entry(
-                save_fixture,
-                customer=customer,
-                price=old_price,
-                subscription=metered_subscription,
-                tokens=20,
-            ),
-            await create_metered_event_billing_entry(
-                save_fixture,
-                customer=customer,
-                price=current_price,
-                subscription=metered_subscription,
-                tokens=30,
-            ),
-            await create_metered_event_billing_entry(
-                save_fixture,
-                customer=customer,
-                price=current_price,
-                subscription=metered_subscription,
-                tokens=40,
-            ),
-        ]
-
-        monkeypatch.setattr(
-            "polar.billing_entry.repository._LINK_PENDING_BATCH_SIZE",
-            1,
-        )
-        execute_spy = mocker.spy(session, "execute")
-
-        async with billing_entry_service.create_order_items_from_pending(
-            session, metered_subscription
-        ) as order_items:
-            assert len(order_items) == 2
-
-            order_item_old_price = next(
-                item for item in order_items if item.product_price == old_price
-            )
-            assert meter.name in order_item_old_price.label
-            assert order_item_old_price.amount == 75_00
-
-            order_item_current_price = next(
-                item for item in order_items if item.product_price == current_price
-            )
-            assert meter.name in order_item_current_price.label
-            assert order_item_current_price.amount == 70_00
-
-            order = await create_order(
-                save_fixture,
-                customer=customer,
-                order_items=list(order_items),
-            )
-
-        for entry in entries[:2]:
-            await session.refresh(entry)
-            assert entry.order_item_id == order_item_old_price.id
-
-        for entry in entries[2:]:
-            await session.refresh(entry)
-            assert entry.order_item_id == order_item_current_price.id
-
-        billing_entry_updates = [
-            call.args[0]
-            for call in execute_spy.call_args_list
-            if isinstance(call.args[0], Select)
-            and f"UPDATE {BillingEntry.__tablename__}" in str(call.args[0])
-        ]
-        assert len(billing_entry_updates) > len(order_items)
-        # The batch LIMIT and the last-id subquery LIMIT.
-        assert all(
-            str(statement).count("LIMIT") == 2 for statement in billing_entry_updates
-        )
-        keyset_statements = [
-            statement
-            for statement in billing_entry_updates
-            if f"{BillingEntry.__tablename__}.id > " in str(statement)
-        ]
-        assert len(keyset_statements) >= len(order_items)
-
     @pytest.mark.parametrize(
         ("entry_type", "new_seats", "expected_transition"),
         [
@@ -875,144 +365,6 @@ class TestCreateOrderItemsFromPending:
 
         await session.refresh(entry)
         assert entry.order_item_id == order_item.id
-
-    async def test_credit_events(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        customer: Customer,
-        meter: Meter,
-        product_metered_unit: Product,
-        metered_subscription: Subscription,
-        order: Order,
-    ) -> None:
-        price = product_metered_unit.prices[0]
-        assert is_metered_price(price)
-        entries = [
-            await create_metered_event_billing_entry(
-                save_fixture,
-                customer=customer,
-                price=price,
-                subscription=metered_subscription,
-                tokens=10,
-                pending=False,
-                order=order,
-            ),
-            await create_metered_event_billing_entry(
-                save_fixture,
-                customer=customer,
-                price=price,
-                subscription=metered_subscription,
-                tokens=20,
-            ),
-            await create_metered_event_billing_entry(
-                save_fixture,
-                customer=customer,
-                price=price,
-                subscription=metered_subscription,
-                tokens=30,
-            ),
-            await create_credit_billing_entry(
-                save_fixture,
-                customer=customer,
-                price=price,
-                subscription=metered_subscription,
-                meter=meter,
-                units=10,
-            ),
-        ]
-
-        async with billing_entry_service.create_order_items_from_pending(
-            session, metered_subscription
-        ) as order_items:
-            assert len(order_items) == 1
-
-            order_item = order_items[0]
-            assert meter.name in order_item.label
-            assert order_item.amount == 40_00
-
-            order = await create_order(
-                save_fixture, customer=customer, order_items=list(order_items)
-            )
-
-        for entry in entries[1:]:
-            await session.refresh(entry)
-            assert entry.order_item_id == order_item.id
-
-    async def test_count_meter_excludes_system_entries(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        customer: Customer,
-        organization: Organization,
-    ) -> None:
-        count_meter = await create_meter(
-            save_fixture,
-            filter=Filter(conjunction=FilterConjunction.and_, clauses=[]),
-            aggregation=CountAggregation(),
-            organization=organization,
-        )
-        product = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            prices=[(count_meter, Decimal(100), None, "usd")],
-        )
-        subscription = await create_active_subscription(
-            save_fixture, customer=customer, product=product
-        )
-        price = product.prices[0]
-        assert is_metered_price(price)
-
-        # Three consumption events -> a count meter bills three units.
-        for _ in range(3):
-            await create_metered_event_billing_entry(
-                save_fixture,
-                customer=customer,
-                price=price,
-                subscription=subscription,
-                tokens=1,
-            )
-        # System events must not inflate the consumption count, though credited units
-        # are still subtracted separately.
-        await create_credit_billing_entry(
-            save_fixture,
-            customer=customer,
-            price=price,
-            subscription=subscription,
-            meter=count_meter,
-            units=1,
-        )
-        await create_system_billing_entry(
-            save_fixture,
-            customer=customer,
-            price=price,
-            subscription=subscription,
-            meter=count_meter,
-            name=SystemEvent.meter_reset,
-        )
-        await create_system_billing_entry(
-            save_fixture,
-            customer=customer,
-            price=price,
-            subscription=subscription,
-            meter=count_meter,
-            name=SystemEvent.subscription_created,
-        )
-
-        async with billing_entry_service.create_order_items_from_pending(
-            session, subscription
-        ) as order_items:
-            assert len(order_items) == 1
-
-            order_item = order_items[0]
-            assert count_meter.name in order_item.label
-            # 3 consumed units - 1 credited unit = 2 billable units
-            assert order_item.amount == 2_00
-
-            await create_order(
-                save_fixture, customer=customer, order_items=list(order_items)
-            )
 
     async def test_static_price(
         self,
@@ -1173,28 +525,11 @@ class TestCreateOrderItemsFromPending:
         async with billing_entry_service.create_order_items_from_pending(
             session, subscription
         ) as order_items:
-            assert len(order_items) == 2
-
-            static_items = [
-                item
-                for item in order_items
-                if item.product_price is not None and is_fixed_price(item.product_price)
-            ]
-            metered_items = [
-                item
-                for item in order_items
-                if item.product_price is not None
-                and is_metered_price(item.product_price)
-            ]
-            assert len(static_items) == 1
-            assert len(metered_items) == 1
-
-            static_item = static_items[0]
+            [static_item] = order_items
+            assert static_item.product_price == static_price
             assert static_item.amount == static_price.price_amount
             assert static_item.proration is False
             assert product.name in static_item.label
-
-            assert meter.name in metered_items[0].label
 
             await create_order(
                 save_fixture,
@@ -1205,480 +540,11 @@ class TestCreateOrderItemsFromPending:
         await session.refresh(static_entry)
         assert static_entry.order_item_id == static_item.id
 
-    async def test_max_aggregation_across_product_prices(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        customer: Customer,
-        organization: Organization,
-    ) -> None:
-        """
-        Test that MAX aggregation computes correctly across multiple product prices
-        for the same meter. The MAX should be computed across ALL events, not per-price.
-        """
-        # Create a meter with MAX aggregation
-        meter_max = await create_meter(
-            save_fixture,
-            filter=Filter(conjunction=FilterConjunction.and_, clauses=[]),
-            aggregation=PropertyAggregation(
-                func=AggregationFunction.max, property="servers"
-            ),
-            organization=organization,
-        )
-
-        # Create initial product with metered price
-        product_a = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            prices=[(meter_max, Decimal(10_00), None, "usd")],  # $10 per server
-        )
-        price_a = product_a.prices[0]
-
-        subscription = await create_active_subscription(
-            save_fixture, customer=customer, product=product_a
-        )
-
-        # Create events on price A: max is 3 servers
-        entries = [
-            await create_metered_event_billing_entry(
-                save_fixture,
-                customer=customer,
-                price=price_a,
-                subscription=subscription,
-                tokens=1,
-                metadata_key="servers",
-            ),
-            await create_metered_event_billing_entry(
-                save_fixture,
-                customer=customer,
-                price=price_a,
-                subscription=subscription,
-                tokens=3,  # MAX here
-                metadata_key="servers",
-            ),
-            await create_metered_event_billing_entry(
-                save_fixture,
-                customer=customer,
-                price=price_a,
-                subscription=subscription,
-                tokens=2,
-                metadata_key="servers",
-            ),
-        ]
-        deleted_entry = await create_metered_event_billing_entry(
-            save_fixture,
-            customer=customer,
-            price=price_a,
-            subscription=subscription,
-            tokens=100,
-            metadata_key="servers",
-        )
-        deleted_entry.deleted_at = utc_now()
-        await save_fixture(deleted_entry)
-
-        # Simulate product change: create new price for same meter but different product
-        product_b = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            prices=[(meter_max, Decimal(15_00), None, "usd")],  # $15 per server
-        )
-        price_b = product_b.prices[0]
-
-        subscription.subscription_product_prices = [
-            SubscriptionProductPrice.from_price(price_b)
-        ]
-        await save_fixture(subscription)
-
-        # Create events on price B: values are lower but shouldn't matter for MAX
-        entries.extend(
-            [
-                await create_metered_event_billing_entry(
-                    save_fixture,
-                    customer=customer,
-                    price=price_b,
-                    subscription=subscription,
-                    tokens=1,
-                    metadata_key="servers",
-                ),
-                await create_metered_event_billing_entry(
-                    save_fixture,
-                    customer=customer,
-                    price=price_b,
-                    subscription=subscription,
-                    tokens=2,
-                    metadata_key="servers",
-                ),
-            ]
-        )
-        cutoff = entries[0].created_at + timedelta(seconds=1)
-        for entry in entries:
-            entry.start_timestamp = cutoff - timedelta(seconds=1)
-            entry.end_timestamp = cutoff - timedelta(seconds=1)
-            entry.created_at = cutoff - timedelta(seconds=1)
-        await session.flush()
-        future_entry = await create_metered_event_billing_entry(
-            save_fixture,
-            customer=customer,
-            price=price_b,
-            subscription=subscription,
-            tokens=100,
-            metadata_key="servers",
-        )
-        future_entry.start_timestamp = cutoff - timedelta(seconds=1)
-        future_entry.end_timestamp = cutoff - timedelta(seconds=1)
-        future_entry.created_at = cutoff + timedelta(seconds=1)
-        await save_fixture(future_entry)
-
-        # When computing order items, MAX should be 3 (not 3 + 2 = 5)
-        async with billing_entry_service.create_order_items_from_pending(
-            session,
-            subscription,
-            cutoff=cutoff,
-        ) as order_items:
-            # Should create ONE line item (grouped by meter, not by price)
-            assert len(order_items) == 1
-
-            order_item = order_items[0]
-            assert meter_max.name in order_item.label
-            # MAX of all events is 3, billed at the most recent price ($15)
-            assert order_item.amount == 45_00
-            assert order_item.product_price == price_b  # Uses most recent price
-
-            order = await create_order(
-                save_fixture,
-                customer=customer,
-                order_items=list(order_items),
-            )
-
-        # All billing entries should be linked to this single order item
-        for entry in entries:
-            await session.refresh(entry)
-            assert entry.order_item_id == order_item.id
-        await session.refresh(future_entry)
-        assert future_entry.order_item_id is None
-        await session.refresh(deleted_entry)
-        assert deleted_entry.order_item_id is None
-
-    async def test_inactive_price_kept_after_product_switch(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        customer: Customer,
-        meter: Meter,
-        organization: Organization,
-    ) -> None:
-        # Create initial product with metered price
-        product_old = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            prices=[(meter, Decimal(100), None, "usd")],
-        )
-        old_price = product_old.prices[0]
-        assert is_metered_price(old_price)
-
-        # Create subscription on old product
-        subscription = await create_active_subscription(
-            save_fixture, customer=customer, product=product_old
-        )
-
-        # Create billing entries on old price (usage during first period)
-        old_entries = [
-            await create_metered_event_billing_entry(
-                save_fixture,
-                customer=customer,
-                price=old_price,
-                subscription=subscription,
-                tokens=100,
-            ),
-            await create_metered_event_billing_entry(
-                save_fixture,
-                customer=customer,
-                price=old_price,
-                subscription=subscription,
-                tokens=200,
-            ),
-        ]
-
-        # Customer switches to a new product with a different price
-        product_new = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            prices=[(meter, Decimal(50), None, "usd")],  # Different rate
-        )
-        new_price = product_new.prices[0]
-        assert is_metered_price(new_price)
-
-        # Update subscription to use only the new price
-        # (simulating what happens when customer switches products)
-        subscription.subscription_product_prices = [
-            SubscriptionProductPrice.from_price(new_price)
-        ]
-        await save_fixture(subscription)
-
-        # Create new billing entries on new price (usage after switch)
-        new_entries = [
-            await create_metered_event_billing_entry(
-                save_fixture,
-                customer=customer,
-                price=new_price,
-                subscription=subscription,
-                tokens=50,
-            ),
-        ]
-
-        # When computing order items, old price entries should be KEPT and billed
-        async with billing_entry_service.create_order_items_from_pending(
-            session, subscription
-        ) as order_items:
-            # Should create two line items: one for the old price, one for the new price
-            assert len(order_items) == 2
-
-            # Sort by price creation date to ensure consistent order for assertions
-            order_items = sorted(
-                order_items,
-                key=lambda item: (
-                    0 if not item.product_price else item.product_price.created_at
-                ),
-            )
-
-            old_price_order_item = order_items[0]
-            assert old_price_order_item.product_price == old_price
-            # 100 + 200 tokens at $1.00 each
-            assert old_price_order_item.amount == 300_00
-
-            new_price_order_item = order_items[1]
-            assert new_price_order_item.product_price == new_price
-            # 50 tokens at $0.50 each
-            assert new_price_order_item.amount == 25_00
-
-            await create_order(
-                save_fixture,
-                customer=customer,
-                order_items=list(order_items),
-            )
-
-        # Old entries should be linked to the old price order item
-        for entry in old_entries:
-            await session.refresh(entry)
-            assert entry.order_item_id == old_price_order_item.id
-
-        # New entries should be linked to the order item
-        for entry in new_entries:
-            await session.refresh(entry)
-            assert entry.order_item_id == new_price_order_item.id
-
-        # Trying to create order items again should not include already linked entries
-        async with billing_entry_service.create_order_items_from_pending(
-            session, subscription
-        ) as order_items:
-            # No new order items should be created since all entries are linked
-            assert len(order_items) == 0
-
-    async def test_price_snapshot_bills_switched_away_price(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        customer: Customer,
-        meter: Meter,
-        organization: Organization,
-    ) -> None:
-        product_old = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            prices=[(meter, Decimal(100), None, "usd")],
-        )
-        old_price = product_old.prices[0]
-        subscription = await create_active_subscription(
-            save_fixture, customer=customer, product=product_old
-        )
-        old_entries = [
-            await create_metered_event_billing_entry(
-                save_fixture,
-                customer=customer,
-                price=old_price,
-                subscription=subscription,
-                tokens=tokens,
-            )
-            for tokens in (100, 200)
-        ]
-        product_new = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            prices=[(meter, Decimal(50), None, "usd")],
-        )
-        subscription.subscription_product_prices = [
-            SubscriptionProductPrice.from_price(product_new.prices[0])
-        ]
-        await save_fixture(subscription)
-
-        async with billing_entry_service.create_metered_order_items_from_pending(
-            session, subscription, price_ids=[old_price.id]
-        ) as order_items:
-            assert len(order_items) == 1
-            order_item = order_items[0]
-            assert order_item.product_price == old_price
-            assert order_item.amount == 300_00
-
-            await create_order(
-                save_fixture, customer=customer, order_items=list(order_items)
-            )
-
-        for entry in old_entries:
-            await session.refresh(entry)
-            assert entry.order_item_id == order_item.id
-
-    @pytest.mark.parametrize(
-        ("include_metered", "billed"), [(True, True), (False, False)]
-    )
-    async def test_bills_reducer_buckets_with_metered_usage(
-        self,
-        include_metered: bool,
-        billed: bool,
-        mocker: MockerFixture,
-        session: AsyncSession,
-        save_fixture: SaveFixture,
-        customer: Customer,
-        meter: Meter,
-        product_metered_unit: Product,
-        metered_subscription: Subscription,
-    ) -> None:
-        bill = mocker.patch(
-            "polar.billing_entry.service.billing_interval_service.bill_usage",
-            return_value={meter.id: (Decimal(10), Decimal(0))},
-        )
-        await create_metered_event_billing_entry(
-            save_fixture,
-            customer=customer,
-            price=product_metered_unit.prices[0],
-            subscription=metered_subscription,
-            tokens=10,
-        )
-        cutoff = utc_now()
-        reducer_cutoff = metered_subscription.current_period_start
-
-        async with billing_entry_service.create_order_items_from_pending(
-            session,
-            metered_subscription,
-            include_metered=include_metered,
-            cutoff=cutoff,
-            reducer_cutoff=reducer_cutoff,
-        ) as order_items:
-            order = await create_order(
-                save_fixture, customer=customer, order_items=list(order_items)
-            )
-
-        if billed:
-            bill.assert_called_once_with(
-                session,
-                metered_subscription,
-                {meter.id},
-                order_id=order.id,
-                cutoff=reducer_cutoff,
-            )
-        else:
-            bill.assert_not_called()
-
-    async def test_compares_net_usage_with_the_reducer(
-        self,
-        capfire: CaptureLogfire,
-        mocker: MockerFixture,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        customer: Customer,
-        meter: Meter,
-        organization: Organization,
-    ) -> None:
-        mocker.patch(
-            "polar.billing_entry.service.billing_interval_service.bill_usage",
-            return_value={meter.id: (Decimal(15), Decimal(16))},
-        )
-        product_old = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            prices=[(meter, Decimal(100), None, "usd")],
-        )
-        subscription = await create_active_subscription(
-            save_fixture, customer=customer, product=product_old
-        )
-        product_new = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            prices=[(meter, Decimal(50), None, "usd")],
-        )
-        # Legacy nets each price on its own: max(0, 10 - 8) + max(0, 5 - 8) = 2.
-        for price, tokens in ((product_old.prices[0], 10), (product_new.prices[0], 5)):
-            await create_metered_event_billing_entry(
-                save_fixture,
-                customer=customer,
-                price=price,
-                subscription=subscription,
-                tokens=tokens,
-            )
-            await create_credit_billing_entry(
-                save_fixture,
-                customer=customer,
-                price=price,
-                subscription=subscription,
-                meter=meter,
-                units=8,
-            )
-        subscription.subscription_product_prices = [
-            SubscriptionProductPrice.from_price(product_new.prices[0])
-        ]
-        await save_fixture(subscription)
-        mocker.patch(
-            "polar.billing_entry.comparison.billing_interval_service.get_usage_windows",
-            return_value=(
-                UsageWindow(
-                    interval_id=uuid.uuid4(),
-                    source_subscription_id=subscription.id,
-                    meter_id=meter.id,
-                    start=datetime(2020, 1, 1, tzinfo=UTC),
-                    end=utc_now() + timedelta(days=1),
-                ),
-            ),
-        )
-
-        async with billing_entry_service.create_order_items_from_pending(
-            session, subscription
-        ) as order_items:
-            assert len(order_items) == 2
-            await create_order(
-                save_fixture, customer=customer, order_items=list(order_items)
-            )
-
-        [span] = [
-            span
-            for span in capfire.exporter.exported_spans
-            if span.name == "Bill and compare reducer usage"
-            and span.attributes is not None
-            and span.attributes.get("logfire.span_type") == "span"
-        ]
-        assert span.attributes is not None
-        assert json.loads(str(span.attributes["quantities"])) == {
-            str(meter.id): {
-                "legacy": {"usage": "15.0", "credits": "16", "net": "2.0"},
-                "reducer": {"usage": "15", "credits": "16", "net": "0"},
-                "adjustments": {"unpooled_net": {"net": "2.0"}},
-                "explained": {"usage": "15", "credits": "16", "net": "2.0"},
-            }
-        }
-        assert span.attributes["raw_match"] is False
-        assert span.attributes["match"] is True
-
 
 REDUCER_CUTOFF = datetime(2026, 10, 7, 12, tzinfo=UTC)
 
 
-async def enable_reducer_billing(
+async def create_reducer_usage(
     save_fixture: SaveFixture,
     session: AsyncSession,
     subscription: Subscription,
@@ -1687,11 +553,8 @@ async def enable_reducer_billing(
     *,
     tokens: int | Decimal,
 ) -> ReducerBucket:
-    """Puts the organization on reducer billing, with `tokens` of usage the
-    subscription owns in a bucket before REDUCER_CUTOFF."""
+    """`tokens` of usage the subscription owns, in a bucket before REDUCER_CUTOFF."""
     organization = subscription.customer.organization
-    organization.feature_settings = {"reducer_billing_enabled": True}
-    await save_fixture(organization)
     reducer = await reducer_service.sync_meter(session, meter)
     start = REDUCER_CUTOFF - timedelta(hours=1)
     await save_fixture(
@@ -1789,7 +652,7 @@ class TestCreateOrderItemsFromReducers:
         metered_subscription: Subscription,
     ) -> None:
         price = product_metered_unit.prices[0]
-        bucket = await enable_reducer_billing(
+        bucket = await create_reducer_usage(
             save_fixture, session, metered_subscription, price, meter, tokens=20
         )
         pending_metered_entry = await create_metered_event_billing_entry(
@@ -1840,7 +703,7 @@ class TestCreateOrderItemsFromReducers:
         metered_subscription: Subscription,
     ) -> None:
         price = product_metered_unit.prices[0]
-        await enable_reducer_billing(
+        await create_reducer_usage(
             save_fixture, session, metered_subscription, price, meter, tokens=20
         )
         period_start = REDUCER_CUTOFF - timedelta(hours=1)
@@ -1901,7 +764,7 @@ class TestCreateOrderItemsFromReducers:
         metered_subscription: Subscription,
     ) -> None:
         price = product_metered_unit.prices[0]
-        await enable_reducer_billing(
+        await create_reducer_usage(
             save_fixture, session, metered_subscription, price, meter, tokens=20
         )
         period_start = REDUCER_CUTOFF - timedelta(hours=1)
@@ -1946,7 +809,7 @@ class TestCreateOrderItemsFromReducers:
         metered_subscription: Subscription,
     ) -> None:
         price = product_metered_unit.prices[0]
-        await enable_reducer_billing(
+        await create_reducer_usage(
             save_fixture, session, metered_subscription, price, meter, tokens=20
         )
         period_start = REDUCER_CUTOFF - timedelta(hours=1)
@@ -2004,7 +867,7 @@ class TestCreateOrderItemsFromReducers:
         metered_subscription: Subscription,
     ) -> None:
         price = product_metered_unit.prices[0]
-        bucket = await enable_reducer_billing(
+        bucket = await create_reducer_usage(
             save_fixture, session, metered_subscription, price, meter, tokens=20
         )
         credit_reducer = await ReducerRepository.from_session(
@@ -2068,7 +931,7 @@ class TestCreateOrderItemsFromReducers:
                 }
             ),
         )
-        await enable_reducer_billing(
+        await create_reducer_usage(
             save_fixture, session, metered_subscription, price, meter, tokens=19
         )
         period_start = REDUCER_CUTOFF - timedelta(hours=1)
@@ -2104,7 +967,7 @@ class TestCreateOrderItemsFromReducers:
         metered_subscription: Subscription,
     ) -> None:
         price = product_metered_unit.prices[0]
-        await enable_reducer_billing(
+        await create_reducer_usage(
             save_fixture, session, metered_subscription, price, meter, tokens=0
         )
         period_start = REDUCER_CUTOFF - timedelta(hours=1)
@@ -2154,7 +1017,7 @@ class TestCreateOrderItemsFromReducers:
         metered_subscription: Subscription,
     ) -> None:
         price = product_metered_unit.prices[0]
-        await enable_reducer_billing(
+        await create_reducer_usage(
             save_fixture, session, metered_subscription, price, meter, tokens=20
         )
         period_start = REDUCER_CUTOFF - timedelta(hours=1)
@@ -2202,7 +1065,7 @@ class TestCreateOrderItemsFromReducers:
         metered_subscription: Subscription,
     ) -> None:
         old_price = product_metered_unit.prices[0]
-        first_bucket = await enable_reducer_billing(
+        first_bucket = await create_reducer_usage(
             save_fixture,
             session,
             metered_subscription,
@@ -2275,7 +1138,7 @@ class TestCreateOrderItemsFromReducers:
         metered_subscription: Subscription,
     ) -> None:
         price = product_metered_unit.prices[0]
-        await enable_reducer_billing(
+        await create_reducer_usage(
             save_fixture, session, metered_subscription, price, meter, tokens=20
         )
         metered_subscription.subscription_product_prices = []
@@ -2291,6 +1154,63 @@ class TestCreateOrderItemsFromReducers:
                 save_fixture, customer=customer, order_items=list(order_items)
             )
 
+    @pytest.mark.parametrize(
+        ("tokens", "credits", "cap_amount", "expected_amount"),
+        [
+            pytest.param(50, 0, None, 20 * 100 + 30 * 50, id="graduated"),
+            pytest.param(100, 0, 25_00, 25_00, id="capped"),
+            pytest.param(50, 20, None, 20 * 100 + 10 * 50, id="credits-first"),
+        ],
+    )
+    async def test_bills_a_tiered_price(
+        self,
+        tokens: int,
+        credits: int,
+        cap_amount: int | None,
+        expected_amount: int,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        customer: Customer,
+        meter: Meter,
+        organization: Organization,
+    ) -> None:
+        product = await create_graduated_metered_product(
+            save_fixture, organization=organization, meter=meter, cap_amount=cap_amount
+        )
+        price = product.prices[0]
+        subscription = await create_active_subscription(
+            save_fixture, customer=customer, product=product
+        )
+        bucket = await create_reducer_usage(
+            save_fixture, session, subscription, price, meter, tokens=tokens
+        )
+        credit_reducer = await ReducerRepository.from_session(
+            session
+        ).get_by_meter_and_kind(meter.id, ReducerKind.credit)
+        await save_fixture(
+            ReducerBucket(
+                organization=organization,
+                reducer=credit_reducer,
+                customer=customer,
+                bucket_start=bucket.bucket_start,
+                bucket_end=bucket.bucket_end,
+                count=1,
+                sum=Decimal(credits),
+                min=Decimal(credits),
+                max=Decimal(credits),
+            )
+        )
+
+        async with billing_entry_service.create_order_items_from_pending(
+            session, subscription, reducer_cutoff=REDUCER_CUTOFF
+        ) as order_items:
+            assert [(item.product_price, item.amount) for item in order_items] == [
+                (price, expected_amount)
+            ]
+            await create_order(
+                save_fixture, customer=customer, order_items=list(order_items)
+            )
+
     async def test_metered_settles_every_meter_with_intervals(
         self,
         save_fixture: SaveFixture,
@@ -2301,7 +1221,7 @@ class TestCreateOrderItemsFromReducers:
         metered_subscription: Subscription,
     ) -> None:
         price = product_metered_unit.prices[0]
-        bucket = await enable_reducer_billing(
+        bucket = await create_reducer_usage(
             save_fixture, session, metered_subscription, price, meter, tokens=20
         )
         other_meter = await create_meter(
@@ -2314,7 +1234,7 @@ class TestCreateOrderItemsFromReducers:
         other_price = await create_product_price_metered_unit(
             save_fixture, product=product_metered_unit, meter=other_meter
         )
-        other_bucket = await enable_reducer_billing(
+        other_bucket = await create_reducer_usage(
             save_fixture,
             session,
             metered_subscription,
@@ -2324,7 +1244,7 @@ class TestCreateOrderItemsFromReducers:
         )
 
         async with billing_entry_service.create_metered_order_items_from_pending(
-            session, metered_subscription, cutoff=REDUCER_CUTOFF, price_ids=[price.id]
+            session, metered_subscription, cutoff=REDUCER_CUTOFF
         ) as order_items:
             assert {(item.product_price, item.amount) for item in order_items} == {
                 (price, 20_00),
@@ -2348,7 +1268,7 @@ class TestCreateOrderItemsFromReducers:
         product_metered_unit: Product,
         metered_subscription: Subscription,
     ) -> None:
-        bucket = await enable_reducer_billing(
+        bucket = await create_reducer_usage(
             save_fixture,
             session,
             metered_subscription,
@@ -2381,7 +1301,7 @@ class TestCreateOrderItemsFromReducers:
         other_price = await create_product_price_metered_unit(
             save_fixture, product=product_metered_unit, meter=other_meter
         )
-        await enable_reducer_billing(
+        await create_reducer_usage(
             save_fixture,
             session,
             metered_subscription,
@@ -2413,7 +1333,7 @@ class TestCreateOrderItemsFromReducers:
         metered_subscription: Subscription,
     ) -> None:
         price = product_metered_unit.prices[0]
-        bucket = await enable_reducer_billing(
+        bucket = await create_reducer_usage(
             save_fixture, session, metered_subscription, price, meter, tokens=20
         )
         credit_reducer = await ReducerRepository.from_session(
@@ -2463,7 +1383,7 @@ class TestCreateOrderItemsFromReducers:
                 usage_policy=UsagePolicy.charge,
             )
         )
-        await enable_reducer_billing(
+        await create_reducer_usage(
             save_fixture, session, sibling, messages_price, messages_meter, tokens=3
         )
 
@@ -2492,7 +1412,7 @@ class TestCreateOrderItemsFromReducers:
         product_metered_unit: Product,
         metered_subscription: Subscription,
     ) -> None:
-        await enable_reducer_billing(
+        await create_reducer_usage(
             save_fixture,
             session,
             metered_subscription,
@@ -2527,7 +1447,7 @@ class TestCreateOrderItemsFromReducers:
         price = await create_product_price_metered_unit(
             save_fixture, product=product_metered_unit, meter=peak_meter
         )
-        await enable_reducer_billing(
+        await create_reducer_usage(
             save_fixture, session, metered_subscription, price, peak_meter, tokens=20
         )
 
@@ -2535,7 +1455,6 @@ class TestCreateOrderItemsFromReducers:
             session,
             metered_subscription,
             cutoff=REDUCER_CUTOFF,
-            price_ids=[price.id],
             period_start=REDUCER_CUTOFF - timedelta(minutes=10),
         ) as order_items:
             assert [(item.product_price, item.amount) for item in order_items] == [
@@ -2575,7 +1494,7 @@ class TestCreateOrderItemsFromReducers:
             meter=seats_meter,
             unit_amount=Decimal(15_00),
         )
-        seats_bucket = await enable_reducer_billing(
+        seats_bucket = await create_reducer_usage(
             save_fixture,
             session,
             metered_subscription,
@@ -2682,7 +1601,7 @@ class TestCreateOrderItemsFromReducers:
             )
             for _ in range(2)
         ]
-        first_bucket = await enable_reducer_billing(
+        first_bucket = await create_reducer_usage(
             save_fixture,
             session,
             metered_subscription,
@@ -2755,9 +1674,6 @@ class TestCreateOrderItemsFromReducers:
         product_metered_unit: Product,
         metered_subscription: Subscription,
     ) -> None:
-        organization = customer.organization
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
         price_id = product_metered_unit.prices[0].id
         mocker.patch(
             "polar.billing_entry.service.billing_interval_service.get_meter_ids",

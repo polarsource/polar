@@ -5,7 +5,7 @@ from polar.auth.models import AuthSubject, Organization, User
 from polar.authz.service import get_accessible_org_ids
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
-from polar.models import Customer, Order, Wallet, WalletTransaction
+from polar.models import Customer, Order, Platform, Wallet, WalletTransaction
 from polar.models.wallet import WalletType
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.tax.calculation import TaxBreakdownItem
@@ -18,7 +18,7 @@ class WalletService:
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: Sequence[uuid.UUID] | None = None,
         type: Sequence[WalletType] | None = None,
@@ -54,7 +54,7 @@ class WalletService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         id: uuid.UUID,
     ) -> Wallet | None:
         repository = WalletRepository.from_session(session)

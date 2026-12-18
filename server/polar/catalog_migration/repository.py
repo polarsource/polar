@@ -1,6 +1,7 @@
 from uuid import UUID
 
 from sqlalchemy import Select, select
+from sqlalchemy.orm import undefer
 
 from polar.kit.repository import (
     RepositoryBase,
@@ -24,6 +25,10 @@ class CatalogMigrationRepository(
             self.get_base_statement()
             .where(CatalogMigration.organization_id.in_(organization_ids))
             .order_by(CatalogMigration.created_at.desc())
+            .options(
+                undefer(CatalogMigration.switched_subscriptions_count),
+                undefer(CatalogMigration.pending_subscriptions_count),
+            )
         )
 
     async def get_readable_by_id(

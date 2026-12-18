@@ -278,7 +278,6 @@ const generalRoutesList = (org?: schemas['Organization']): Route[] => [
         title: 'Disputes',
         link: `/dashboard/${org?.slug}/sales/disputes`,
         icon: <GavelOutlined fontSize="inherit" />,
-        if: !!org?.feature_settings?.disputes_enabled,
       },
     ],
   },

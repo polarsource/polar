@@ -1,7 +1,7 @@
 import contextlib
 import json
 import uuid
-from collections.abc import AsyncGenerator, Sequence
+from collections.abc import AsyncGenerator, Collection, Sequence
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from types import TracebackType
@@ -24,17 +24,18 @@ from polar.auth.permission import OrganizationPermission
 from polar.authz.service import assert_resource_permission
 from polar.authz.types import AccessibleOrganizationID
 from polar.benefit.grant.repository import BenefitGrantRepository
+from polar.benefit.grant.scope import plan_change_args
 from polar.benefit.strategies.meter_credit.properties import (
     BenefitMeterCreditProperties,
 )
 from polar.billing_entry.repository import BillingEntryRepository
-from polar.billing_entry.service import MeteredLineItem
 from polar.billing_entry.service import billing_entry as billing_entry_service
 from polar.billing_interval.service import billing_interval as billing_interval_service
 from polar.checkout.eventstream import CheckoutEvent, publish_checkout_event
 from polar.checkout.guard import has_product_checkout
 from polar.customer.repository import CustomerRepository
 from polar.customer.service import customer as customer_service
+from polar.customer_meter.repository import CustomerMeterRepository
 from polar.customer_meter.service import customer_meter as customer_meter_service
 from polar.customer_seat.service import seat_service
 from polar.discount.repository import DiscountRedemptionRepository, DiscountRepository
@@ -49,6 +50,7 @@ from polar.email.sender import enqueue_email_template
 from polar.enums import (
     PaymentMode,
     ProrationBehaviorSetting,
+    SubscriptionPendingUpdateScope,
     SubscriptionProrationBehavior,
     TaxBehavior,
 )
@@ -100,6 +102,7 @@ from polar.models import (
     OrderItem,
     Organization,
     PaymentMethod,
+    Platform,
     Product,
     ProductBenefit,
     ProductPrice,
@@ -117,6 +120,9 @@ from polar.models.product_price import (
     ProductPriceUnit,
 )
 from polar.models.subscription import CustomerCancellationReason, SubscriptionStatus
+from polar.models.subscription_update import (
+    SubscriptionUpdate as SubscriptionUpdateModel,
+)
 from polar.models.webhook_endpoint import WebhookEventType
 from polar.notifications.notification import (
     MaintainerNewPaidSubscriptionNotificationPayload,
@@ -637,7 +643,7 @@ class SubscriptionService:
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: Sequence[uuid.UUID] | None = None,
         product_id: Sequence[uuid.UUID] | None = None,
@@ -655,6 +661,7 @@ class SubscriptionService:
         started_after: datetime | None = None,
         started_before: datetime | None = None,
         query: str | None = None,
+        catalog_migration_id: Sequence[uuid.UUID] | None = None,
         metadata: MetadataQuery | None = None,
         pagination: PaginationParams,
         sorting: Sequence[Sorting[SubscriptionSortProperty]] = (
@@ -736,6 +743,19 @@ class SubscriptionService:
                     CustomerRepository.from_session(session).get_search_clause(query)
                 )
 
+        if catalog_migration_id is not None:
+            statement = statement.where(
+                select(SubscriptionUpdateModel.id)
+                .where(
+                    SubscriptionUpdateModel.subscription_id == Subscription.id,
+                    SubscriptionUpdateModel.catalog_migration_id.in_(
+                        catalog_migration_id
+                    ),
+                    SubscriptionUpdateModel.deleted_at.is_(None),
+                )
+                .exists()
+            )
+
         if metadata is not None:
             statement = apply_metadata_clause(Subscription, statement, metadata)
 
@@ -763,7 +783,7 @@ class SubscriptionService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         id: uuid.UUID,
         *,
         for_update: bool = False,
@@ -784,7 +804,7 @@ class SubscriptionService:
         self,
         session: AsyncSession,
         subscription_create: SubscriptionCreate | SubscriptionCreateExternal,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         created_at: datetime | None = None,
         allow_trial: bool = True,
@@ -931,7 +951,7 @@ class SubscriptionService:
         ):
             raise TrialAlreadyRedeemed()
 
-        if is_trial and not product.organization.allow_multiple_subscriptions:
+        if not product.organization.allow_multiple_subscriptions:
             repository = SubscriptionRepository.from_session(session)
             if await repository.list_billable_by_customer(customer.id):
                 raise AlreadyActiveSubscription()
@@ -1409,6 +1429,7 @@ class SubscriptionService:
         previous_status = subscription.status
         previous_canceled = subscription.canceled
         replaced_meters: dict[uuid.UUID, tuple[Meter, Meter]] = {}
+        product_changed = False
 
         # Subscription is due to cancel, revoke it
         if revoke:
@@ -1468,6 +1489,7 @@ class SubscriptionService:
                 else:
                     await subscription_update_repository.update(pending_update)
                     if pending_update.product_id is not None:
+                        product_changed = True
                         await session.flush()
                         replaced_meters = await self._get_replaced_meters(
                             session, subscription, previous_meters
@@ -1521,6 +1543,7 @@ class SubscriptionService:
             reset_at=reset_at,
             include_meter_credits=not revoke,
             exclude_meter_ids=set(replaced_meters),
+            carry_overdraft=True,
         )
         # After the live meters are reset, so the moved credits start their window.
         for meter, successor in replaced_meters.values():
@@ -1546,6 +1569,18 @@ class SubscriptionService:
                 meter,
                 reset_at=reset_at,
                 to_meter=successor,
+                subscription=subscription,
+            )
+        # The customer's other credits, such as one-time packs, move with the
+        # subscription: a catalog migration leaves them in place until now.
+        if product_changed:
+            await self.move_retired_meter_credits(
+                session,
+                subscription.organization,
+                subscription.customer,
+                reset_at=reset_at,
+                reset_meter_ids=reset_meter_ids,
+                exclude_meter_ids=set(replaced_meters),
                 subscription=subscription,
             )
 
@@ -1580,17 +1615,43 @@ class SubscriptionService:
 
         return subscription
 
-    def should_expire_trial(self, subscription: Subscription) -> bool:
+    async def should_expire_trial(
+        self, session: AsyncReadSession, subscription: Subscription
+    ) -> bool:
         if not subscription.trialing or subscription.cancel_at_period_end:
-            return False
-        # A change the merchant scheduled for the trial end is applied as is.
-        if subscription.pending_update is not None:
             return False
         if not subscription.has_future_charges:
             return False
-        return not self._has_payment_method(
-            subscription
-        ) or not self._has_complete_billing_address(subscription)
+        if self._has_payment_method(subscription) and (
+            self._has_complete_billing_address(subscription)
+        ):
+            return False
+        # A change the merchant scheduled for the trial end is applied as is,
+        # unless it only moves the subscription to another version of its product.
+        return subscription.pending_update is None or (
+            await self._only_switches_product_version(session, subscription)
+        )
+
+    async def _only_switches_product_version(
+        self, session: AsyncReadSession, subscription: Subscription
+    ) -> bool:
+        pending_update = subscription.pending_update
+        if (
+            pending_update is None
+            or pending_update.product_id is None
+            or pending_update.seats is not None
+            or pending_update.units is not None
+            or pending_update.discount_id is not None
+            or pending_update.discount_unset
+        ):
+            return False
+        external_id = subscription.product.external_id
+        if external_id is None:
+            return False
+        product_repository = ProductRepository.from_session(session)
+        return external_id == await product_repository.get_external_id(
+            pending_update.product_id
+        )
 
     async def expire_trial(
         self,
@@ -1786,6 +1847,7 @@ class SubscriptionService:
         reset_at: datetime | None = None,
         include_meter_credits: bool = True,
         exclude_meter_ids: set[uuid.UUID] | None = None,
+        carry_overdraft: bool = False,
     ) -> set[uuid.UUID]:
         """
         Resets the meters the subscription bills or credits to start fresh,
@@ -1798,7 +1860,8 @@ class SubscriptionService:
         too, whether or not the renewal payment succeeds: its credits were for
         the period that just ended. A meter is left to the live subscription
         that owns it: the earliest that bills it, or the earliest that credits
-        it when none bills it.
+        it when none bills it. A renewal passes `carry_overdraft`, so a meter
+        no price bills starts the next window in debt.
         """
         meters: dict[tuple[uuid.UUID, uuid.UUID], tuple[Customer, Meter]] = {
             (subscription.customer_id, price.meter_id): (
@@ -1841,9 +1904,80 @@ class SubscriptionService:
                 customer,
                 meter,
                 reset_at=reset_at,
+                carry_overdraft=carry_overdraft and key not in billed_meters,
             )
             reset_meter_ids.add(meter.id)
         return reset_meter_ids
+
+    async def move_retired_meter_credits(
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        customer: Customer,
+        *,
+        reset_at: datetime,
+        reset_meter_ids: set[uuid.UUID],
+        exclude_meter_ids: Collection[uuid.UUID] = (),
+        subscription: Subscription | None = None,
+        catalog_migration: CatalogMigration | None = None,
+    ) -> bool:
+        """
+        Move the customer's leftover credits from old meter versions to the
+        live ones. This covers credits outside a subscription, like one-time
+        packs, so all unused credits move, not only rollover ones.
+
+        `reset_meter_ids`: live meters already reset. Updated in place.
+        Returns True if any credits moved.
+        """
+        customer_meter_repository = CustomerMeterRepository.from_session(session)
+        subscription_repository = SubscriptionRepository.from_session(session)
+        moved = False
+        for (
+            meter,
+            live_meter,
+        ) in await customer_meter_repository.get_retired_meters_with_live_versions(
+            customer.id
+        ):
+            if meter.id in exclude_meter_ids:
+                continue
+            (
+                rollover_units,
+                non_rollover_units,
+            ) = await customer_meter_service.get_unused_units(
+                session, customer, meter, cutoff=reset_at
+            )
+            if rollover_units + non_rollover_units <= 0:
+                continue
+            # The live meter already counted past usage. Reset it first so the
+            # moved credits aren't spent on it, unless a subscription resets it.
+            if (
+                live_meter.id not in reset_meter_ids
+                and not await subscription_repository.is_meter_used_by_customer(
+                    customer.id, live_meter.id
+                )
+            ):
+                reset_meter_ids.add(live_meter.id)
+                await self.reset_customer_meter(
+                    session,
+                    organization,
+                    customer,
+                    live_meter,
+                    reset_at=reset_at,
+                    include_non_rollover=True,
+                )
+            await self.reset_customer_meter(
+                session,
+                organization,
+                customer,
+                meter,
+                reset_at=reset_at,
+                to_meter=live_meter,
+                include_non_rollover=True,
+                subscription=subscription,
+                catalog_migration=catalog_migration,
+            )
+            moved = True
+        return moved
 
     async def reset_customer_meter(
         self,
@@ -1857,6 +1991,7 @@ class SubscriptionService:
         include_non_rollover: bool = False,
         subscription: Subscription | None = None,
         catalog_migration: CatalogMigration | None = None,
+        carry_overdraft: bool = False,
     ) -> None:
         """
         Reset the customer's meter, crediting back its unused rollover units.
@@ -1864,7 +1999,8 @@ class SubscriptionService:
         With `to_meter`, the unused units are credited there instead: a meter
         version the customer no longer uses hands them to its live version. With
         `include_non_rollover`, unused non-rollover units are carried too, for a
-        meter no renewal would reset.
+        meter no renewal would reset. With `carry_overdraft`, usage beyond the
+        credits is debited from the next window, for a meter no price bills.
 
         A move is auditable: the reset names `to_meter_id`, and each credit is a
         child of the reset with reason `meter_version_change`, `from_meter_id`
@@ -1875,6 +2011,13 @@ class SubscriptionService:
             non_rollover_units,
         ) = await customer_meter_service.get_unused_units(
             session, customer, meter, cutoff=reset_at
+        )
+        overdraft_units = (
+            await customer_meter_service.get_overdraft_units(
+                session, customer, meter, cutoff=reset_at
+            )
+            if carry_overdraft and rollover_units + non_rollover_units == 0
+            else Decimal(0)
         )
         reset_metadata: MeterResetMetadata = {"meter_id": str(meter.id)}
         if to_meter is not None:
@@ -1921,25 +2064,41 @@ class SubscriptionService:
                 event.root_id = reset_event.root_id
             await event_service.create_event(session, event)
 
+        if overdraft_units > 0:
+            overdraft_metadata: MeterCreditedMetadata = {
+                "meter_id": str(meter.id),
+                "units": -float(overdraft_units),
+                "rollover": False,
+                "reason": "overdraft",
+            }
+            await event_service.create_event(
+                session,
+                build_system_event(
+                    SystemEvent.meter_credited,
+                    customer=customer,
+                    organization=organization,
+                    metadata=overdraft_metadata,
+                    timestamp=reset_at,
+                ),
+            )
+
     def _enqueue_meter_cycle_order(
         self, subscription: Subscription, cutoff: datetime
     ) -> None:
         """
         Enqueue a meter-cycle order for usage before ``cutoff``.
-        Snapshots the current product and prices so a product switch in
+        Snapshots the current product so a product switch in
         the meantime still bills the old product's usage.
         """
         enqueue_job(
             "order.create_meter_cycle_order",
             subscription.id,
             cutoff.isoformat(),
-            [spp.product_price_id for spp in subscription.subscription_product_prices],
-            subscription.product_id,
+            product_id=subscription.product_id,
             period_start=(
-                subscription.current_meter_period_start.isoformat()
-                if subscription.current_meter_period_start is not None
-                else None
-            ),
+                subscription.current_meter_period_start
+                or subscription.current_period_start
+            ).isoformat(),
         )
 
     def check_meter_cycle_lag(self, subscription: Subscription) -> None:
@@ -2041,7 +2200,9 @@ class SubscriptionService:
         # Settlement stops at the boundary, so it excludes the reset and re-grant below.
         self._enqueue_meter_cycle_order(subscription, boundary)
 
-        await self.reset_meters(session, subscription, reset_at=boundary)
+        await self.reset_meters(
+            session, subscription, reset_at=boundary, carry_overdraft=True
+        )
         enqueue_job(
             "benefit.enqueue_benefit_grant_cycles", subscription_id=subscription.id
         )
@@ -2223,6 +2384,7 @@ class SubscriptionService:
                 customer_reason=update.customer_cancellation_reason,
                 customer_comment=update.customer_cancellation_comment,
                 immediately=True,
+                bill_usage=True,
             )
 
         if isinstance(update, SubscriptionPause):
@@ -2239,7 +2401,9 @@ class SubscriptionService:
             subscription = await self.resume(session, ctx, subscription)
 
         if isinstance(update, SubscriptionUpdateClear):
-            subscription = await self.clear_pending_update(session, ctx, subscription)
+            subscription = await self.clear_pending_update(
+                session, ctx, subscription, scope=update.scope
+            )
 
         return subscription
 
@@ -2482,6 +2646,7 @@ class SubscriptionService:
         discount: uuid.UUID | Literal["unset"] | None = None,
         trial_end: datetime | Literal["now"] | None = None,
         allowed_visibilities: frozenset[Visibility] = frozenset(Visibility),
+        catalog_migration: CatalogMigration | None = None,
     ) -> Subscription:
         previous_product = subscription.product
         previous_prices = [*subscription.prices]
@@ -2558,6 +2723,8 @@ class SubscriptionService:
                 product=product,
                 discount=resolved_discount,
             )
+            if catalog_migration is not None:
+                subscription_update.catalog_migration_id = catalog_migration.id
             if proration_behavior == SubscriptionProrationBehavior.next_period:
                 subscription.pending_update = (
                     await subscription_update_repository.upsert(subscription_update)
@@ -2574,20 +2741,11 @@ class SubscriptionService:
                         entry.event = event
                         session.add(entry)
 
-                # Settle the old product's overage before the switch: its metered
-                # prices and meters disappear once apply_update() runs.
-                if (
-                    not was_trialing
-                    and subscription.current_meter_period_end is not None
-                ):
-                    self._enqueue_meter_cycle_order(
-                        subscription, subscription_update.applies_at
-                    )
-
                 effective_proration_behavior = (
                     subscription_update.get_effective_proration_behavior()
                 )
                 ctx.set_previous_product(previous_product)
+                await subscription_update_repository.create(subscription_update)
                 subscription = subscription_update.apply_update()
                 if was_trialing:
                     if ends_trial:
@@ -2635,21 +2793,24 @@ class SubscriptionService:
                             subscription,
                             customer_id=subscription.customer_id,
                             immediate_claim=True,
+                            plan_change_id=subscription_update.id,
                         )
 
-                await self.enqueue_benefits_grants(session, subscription)
+                await self.enqueue_benefits_grants(
+                    session, subscription, plan_change_id=subscription_update.id
+                )
 
                 # Seat-based subscriptions short-circuit enqueue_benefits_grants
                 # while active, so existing claimed seats won't pick up the new
                 # product's benefits without an explicit re-sync.
                 if product.has_seat_based_price and subscription.active:
                     await seat_service.update_subscription_benefits_grants(
-                        session, subscription
+                        session, subscription, plan_change_id=subscription_update.id
                     )
 
                 # Send product change email notification
                 await self.send_subscription_updated_email(
-                    session, subscription, product, proration_behavior
+                    session, subscription, proration_behavior
                 )
 
             if resolved_discount is not None:
@@ -2670,9 +2831,30 @@ class SubscriptionService:
         session: AsyncSession,
         ctx: SubscriptionUpdateContext,
         subscription: Subscription,
+        *,
+        scope: SubscriptionPendingUpdateScope = SubscriptionPendingUpdateScope.all,
     ) -> Subscription:
-        """Clear the pending update for a subscription."""
-        if subscription.pending_update is None:
+        """Clear the pending update for a subscription, or the part `scope` names."""
+        pending_update = subscription.pending_update
+        is_migration = (
+            pending_update is not None
+            and pending_update.catalog_migration_id is not None
+        )
+        has_other_changes = pending_update is not None and (
+            pending_update.seats is not None
+            or pending_update.units is not None
+            or pending_update.discount_id is not None
+            or pending_update.discount_unset
+        )
+        if (
+            pending_update is None
+            or (scope == SubscriptionPendingUpdateScope.migration and not is_migration)
+            or (
+                scope == SubscriptionPendingUpdateScope.changes
+                and is_migration
+                and not has_other_changes
+            )
+        ):
             raise PolarRequestValidationError(
                 [
                     {
@@ -2687,13 +2869,40 @@ class SubscriptionService:
         subscription_update_repository = SubscriptionUpdateRepository.from_session(
             session
         )
-        await subscription_update_repository.soft_delete_unapplied_by_subscription_id(
-            subscription.id
-        )
-        repository = SubscriptionRepository.from_session(session)
-        subscription = await repository.update(
-            subscription, update_dict={"pending_update": None}
-        )
+        # With both parts scheduled, a scope naming one of them leaves the other.
+        has_both_parts = is_migration and has_other_changes
+        if has_both_parts and scope == SubscriptionPendingUpdateScope.migration:
+            await subscription_update_repository.update(
+                pending_update,
+                update_dict={
+                    "product": None,
+                    "catalog_migration_id": None,
+                    "new_cycle_start": None,
+                    "new_cycle_end": None,
+                },
+                flush=True,
+            )
+        elif has_both_parts and scope == SubscriptionPendingUpdateScope.changes:
+            await subscription_update_repository.update(
+                pending_update,
+                update_dict={
+                    "seats": None,
+                    "units": None,
+                    "discount": None,
+                    "discount_unset": False,
+                },
+                flush=True,
+            )
+        else:
+            await (
+                subscription_update_repository.soft_delete_unapplied_by_subscription_id(
+                    subscription.id
+                )
+            )
+            repository = SubscriptionRepository.from_session(session)
+            subscription = await repository.update(
+                subscription, update_dict={"pending_update": None}
+            )
 
         await event_service.create_event(
             session,
@@ -3310,6 +3519,7 @@ class SubscriptionService:
         *,
         customer_reason: CustomerCancellationReason | None = None,
         customer_comment: str | None = None,
+        bill_usage: bool = False,
     ) -> Subscription:
         return await self._perform_cancellation(
             session,
@@ -3318,6 +3528,7 @@ class SubscriptionService:
             customer_reason=customer_reason,
             customer_comment=customer_comment,
             immediately=True,
+            bill_usage=bill_usage,
         )
 
     async def cancel(
@@ -3592,7 +3803,16 @@ class SubscriptionService:
         customer_comment: str | None = None,
         immediately: bool = False,
         revoke_benefits: bool = True,
+        bill_usage: bool = False,
     ) -> Subscription:
+        """Cancel the subscription at period end, or end it now if ``immediately``.
+
+        ``bill_usage`` bills the usage accrued so far when ending an active
+        subscription now. Only a merchant's revoke sets it: system revokes, such
+        as a lost dispute, the end of dunning, a deleted customer or a shut-down
+        organization, must not charge the customer again. Neither must a
+        past-due revoke, which voids the failed order on the same card.
+        """
         if not subscription.can_cancel(immediately):
             raise AlreadyCanceledSubscription(subscription)
 
@@ -3609,9 +3829,7 @@ class SubscriptionService:
             subscription.customer_cancellation_comment = customer_comment
 
         if immediately:
-            # Settle the final meter period before ending, so usage up to now isn't
-            # lost when the subscription closes.
-            if subscription.current_meter_period_end is not None:
+            if bill_usage and subscription.status == SubscriptionStatus.active:
                 self._enqueue_meter_cycle_order(subscription, now)
             # Trial usage is never billed: drop it when an ended trial is closed.
             if subscription.status == SubscriptionStatus.trial_ended:
@@ -3672,10 +3890,7 @@ class SubscriptionService:
         for subscription_meter in subscription.meters:
             subscription_meter.reset()
 
-        if subscription.organization.is_reducer_billing_enabled:
-            await self._update_meters_from_reducers(session, redis, subscription)
-        else:
-            await self._update_meters_from_billing_entries(session, subscription)
+        await self._update_meters_from_reducers(session, redis, subscription)
 
         session.add(subscription)
         await self._after_subscription_updated(
@@ -4194,25 +4409,6 @@ class SubscriptionService:
         )
         return None if candidate_trial_end <= utc_now() else candidate_trial_end
 
-    async def _update_meters_from_billing_entries(
-        self, session: AsyncSession, subscription: Subscription
-    ) -> None:
-        async for (
-            line_item,
-            _,
-        ) in billing_entry_service.compute_pending_subscription_line_items(
-            session, subscription
-        ):
-            if not isinstance(line_item, MeteredLineItem):
-                continue
-            subscription_meter_line = subscription.get_meter(line_item.price.meter)
-            if subscription_meter_line is not None:
-                subscription_meter_line.consumed_units += Decimal(
-                    line_item.consumed_units
-                )
-                subscription_meter_line.credited_units += line_item.credited_units
-                subscription_meter_line.amount += line_item.amount
-
     async def _update_meters_from_reducers(
         self, session: AsyncSession, redis: Redis, subscription: Subscription
     ) -> None:
@@ -4247,7 +4443,7 @@ class SubscriptionService:
             line_item,
             _,
         ) in billing_entry_service.compute_pending_subscription_line_items(
-            session, subscription, include_metered=False
+            session, subscription
         ):
             if not line_item.proration:
                 continue
@@ -4725,8 +4921,8 @@ class SubscriptionService:
                     subscriber_name=subscription.customer.display_name,
                     subscriber_email=subscription.customer.email,
                     product_name=product.name,
-                    organization_name=organization.name,
-                    organization_slug=organization.slug,
+                    organization_name=organization.display_name,
+                    organization_slug=organization.dashboard_slug,
                     subscription_id=str(subscription.id),
                     trial_end=subscription.trial_end,
                 ),
@@ -4751,8 +4947,8 @@ class SubscriptionService:
                     subscriber_name=subscription.customer.display_name,
                     subscriber_email=subscription.customer.email,
                     product_name=product.name,
-                    organization_name=organization.name,
-                    organization_slug=organization.slug,
+                    organization_name=organization.display_name,
+                    organization_slug=organization.dashboard_slug,
                     subscription_id=str(subscription.id),
                     cancellation_reason=subscription.customer_cancellation_reason,
                     cancellation_comment=subscription.customer_cancellation_comment,
@@ -4783,8 +4979,8 @@ class SubscriptionService:
                     tier_price_amount=subscription.amount,
                     tier_price_recurring_interval=subscription.recurring_interval,
                     tier_price_recurring_interval_count=subscription.recurring_interval_count,
-                    tier_organization_name=organization.name,
-                    tier_organization_slug=organization.slug,
+                    tier_organization_name=organization.display_name,
+                    tier_organization_slug=organization.dashboard_slug,
                     subscription_id=str(subscription.id),
                     currency=subscription.currency,
                 ),
@@ -4908,6 +5104,7 @@ class SubscriptionService:
         subscription: Subscription,
         *,
         delay: int | None = None,
+        plan_change_id: uuid.UUID | None = None,
     ) -> None:
         product_repository = ProductRepository.from_session(session)
         product = await product_repository.get_by_id(subscription.product_id)
@@ -4953,6 +5150,7 @@ class SubscriptionService:
             product_id=product.id,
             subscription_id=subscription.id,
             delay=delay,
+            **plan_change_args(plan_change_id),
         )
 
     async def update_product_benefits_grants(
@@ -5058,7 +5256,6 @@ class SubscriptionService:
         self,
         session: AsyncSession,
         subscription: Subscription,
-        new_product: Product,
         proration_behavior: SubscriptionProrationBehavior,
     ) -> None:
         # Don't send email if invoicing immediately
@@ -5066,12 +5263,10 @@ class SubscriptionService:
         if proration_behavior == SubscriptionProrationBehavior.invoice:
             return
 
-        subject = f"Your subscription has changed to {new_product.name}"
-
         return await self._send_customer_email(
             session,
             subscription,
-            subject_template=subject,
+            subject_template="Your subscription has changed to {product.name}",
             template_name="subscription_updated",
             extra_context={
                 "order": None,

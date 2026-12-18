@@ -4,11 +4,7 @@ import { Argument, Command, Flag } from 'effect/cli'
 import { type Emit, streaming } from '@/utils/command'
 import { org } from '@/utils/flags'
 import { withTerminalTitle } from '@/utils/terminal-title'
-import {
-  type ListenEvent,
-  ListenError,
-  startListening,
-} from '@/services/listen'
+import { ListenError, ListenEvent, startListening } from '@/services/listen'
 import { Organizations } from '@/services/organizations'
 import * as ui from '@/utils/ui'
 import { redactUrl } from '@/utils/url'
@@ -23,6 +19,13 @@ const decodeFailure = (key: string | undefined) =>
     'Received an event the CLI could not decode',
     `Event key: ${key ?? 'unknown'}. Run ${ui.command('polar update')} in case the format changed.`,
   )
+
+const targetDown = (host: string) =>
+  [
+    ui.blank,
+    ui.warning(`Nothing is running on ${host} yet`),
+    ui.step('Start your server, events that arrive before then will fail'),
+  ].join('\n')
 
 const banner = (organizationName: string, secret: string, forwardUrl: string) =>
   [
@@ -46,36 +49,34 @@ export const renderEvent = (
   forwardUrl: string,
 ) => {
   const shownUrl = redactUrl(forwardUrl)
-  return (event: ListenEvent) => {
-    switch (event._tag) {
-      case 'Connected':
-        return emit.out(banner(organizationName, event.secret, shownUrl), {
-          ...event,
-          organization: organizationName,
-          forwardUrl: shownUrl,
-        })
-      case 'Undecodable':
-        return emit.err(decodeFailure(event.key), event)
-      case 'Forwarded':
-        return emit.out(
-          eventLine(
-            event.eventType,
-            ui.statusCode(event.status, event.statusText),
-            event.durationMs,
-          ),
-          event,
-        )
-      case 'ForwardFailed':
-        return emit.err(
-          eventLine(
-            event.eventType,
-            ui.red(`failed  ${event.reason}`),
-            event.durationMs,
-          ),
-          event,
-        )
-    }
-  }
+  return ListenEvent.$match({
+    Connected: (event) =>
+      emit.out(banner(organizationName, event.secret, shownUrl), {
+        ...event,
+        organization: organizationName,
+        forwardUrl: shownUrl,
+      }),
+    TargetDown: (event) => emit.err(targetDown(event.host), event),
+    Undecodable: (event) => emit.err(decodeFailure(event.key), event),
+    Forwarded: (event) =>
+      emit.out(
+        eventLine(
+          event.eventType,
+          ui.statusCode(event.status, event.statusText),
+          event.durationMs,
+        ),
+        event,
+      ),
+    ForwardFailed: (event) =>
+      emit.err(
+        eventLine(
+          event.eventType,
+          ui.red(`failed  ${event.reason}`),
+          event.durationMs,
+        ),
+        event,
+      ),
+  })
 }
 
 const withScheme = (value: string) => {
@@ -162,24 +163,16 @@ const listenCommand = (emit: Emit, url: string, org: string | undefined) =>
       })
     }
     const organization = yield* (yield* Organizations).resolve(org)
+    const onEvent = renderEvent(emit, organization.name, target.href)
     if (status === 'refused') {
-      yield* emit.err(
-        [
-          ui.blank,
-          ui.warning(`Nothing is running on ${target.host} yet`),
-          ui.step(
-            'Start your server, events that arrive before then will fail',
-          ),
-        ].join('\n'),
-        { _tag: 'TargetDown', host: target.host },
-      )
+      yield* onEvent(ListenEvent.TargetDown({ host: target.host }))
     }
     return yield* withTerminalTitle(
       `polar webhook listen · ${organization.name}`,
       startListening({
         organization,
         forwardUrl: target.href,
-        onEvent: renderEvent(emit, organization.name, target.href),
+        onEvent,
       }),
     )
   })

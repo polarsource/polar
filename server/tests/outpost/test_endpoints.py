@@ -17,11 +17,16 @@ from opentelemetry.proto.common.v1.common_pb2 import AnyValue
 from pytest_mock import MockerFixture
 from sqlalchemy import event as sqlalchemy_event
 
+from polar.auth.models import AuthSubject, Platform
 from polar.auth.scope import Scope
 from polar.enums import SubscriptionRecurringInterval
 from polar.event.system import SystemEvent
 from polar.kit.utils import utc_now
-from polar.meter.aggregation import UniqueAggregation, hash_unique_value
+from polar.meter.aggregation import (
+    LastAggregation,
+    UniqueAggregation,
+    hash_unique_value,
+)
 from polar.models import (
     Customer,
     Meter,
@@ -276,7 +281,6 @@ class TestChanges:
         organization: Organization,
     ) -> None:
         organization.feature_settings = {
-            "reducer_billing_enabled": True,
             "reducer_unique_meters_enabled": True,
         }
         await save_fixture(organization)
@@ -403,7 +407,6 @@ class TestChanges:
         organization: Organization,
     ) -> None:
         organization.feature_settings = {
-            "reducer_billing_enabled": True,
             "reducer_unique_meters_enabled": True,
         }
         await save_fixture(organization)
@@ -705,7 +708,8 @@ class TestChanges:
             (str(customer.id), customer.external_id),
         }
         assert all(
-            (change["count"], change["sum"]) == (1, 10.0)
+            (change["count"], change["sum"], change["min"], change["max"])
+            == (0, 10.0, None, None)
             for change in changes["changes"]
         )
 
@@ -852,17 +856,29 @@ class TestChanges:
         assert (await _get_changes(client, changes["cursor"]))["grants"] == []
 
 
-@pytest.fixture
-async def reducer_billing(
-    save_fixture: SaveFixture, organization: Organization
-) -> Organization:
-    organization.feature_settings = {"reducer_billing_enabled": True}
-    await save_fixture(organization)
-    return organization
-
-
 @pytest.mark.anyio
 class TestRequests:
+    @pytest.mark.auth(AuthSubjectFixture(subject="platform"))
+    async def test_platform_configuration(
+        self,
+        client: httpx2.AsyncClient,
+        auth_subject: AuthSubject[Platform],
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        endpoint = "/v1/outpost/configuration"
+        assert (await client.get(endpoint)).status_code == 403
+        auth_subject.organization_ids = frozenset(
+            {organization.id, organization_second.id}
+        )
+        assert (await client.get(endpoint)).status_code == 403
+        auth_subject.organization_ids = frozenset({organization_second.id})
+        assert (await client.get(endpoint)).status_code == 403
+        auth_subject.organization_ids = frozenset({organization.id})
+        response = await client.get(endpoint)
+        assert response.status_code == 200
+        assert response.json()["organization_id"] == str(organization.id)
+
     @pytest.mark.auth(
         AuthSubjectFixture(subject="anonymous"),
         AuthSubjectFixture(subject="user"),
@@ -874,12 +890,46 @@ class TestRequests:
 
         assert response.status_code == 401
 
+    @pytest.mark.auth(
+        AuthSubjectFixture(
+            subject="organization",
+            scopes={Scope.customer_meters_read, Scope.benefits_read},
+        ),
+        AuthSubjectFixture(
+            subject="organization",
+            scopes={Scope.events_write, Scope.benefits_read},
+        ),
+        AuthSubjectFixture(
+            subject="organization",
+            scopes={Scope.events_write, Scope.customer_meters_read},
+        ),
+    )
+    async def test_insufficient_scope(self, client: httpx2.AsyncClient) -> None:
+        response = await client.get("/v1/outpost/configuration")
+
+        assert response.status_code == 403
+        assert response.json()["error"] == "insufficient_scope"
+
+    @pytest.mark.auth(
+        AuthSubjectFixture(
+            subject="organization",
+            scopes={
+                Scope.events_write,
+                Scope.customer_meters_read,
+                Scope.benefits_read,
+            },
+        )
+    )
+    async def test_scopes(self, client: httpx2.AsyncClient) -> None:
+        response = await client.get("/v1/outpost/configuration")
+
+        assert response.status_code == 200
+
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_configuration(
         self,
         save_fixture: SaveFixture,
         client: httpx2.AsyncClient,
-        reducer_billing: Organization,
         organization: Organization,
         meter: Meter,
     ) -> None:
@@ -911,7 +961,6 @@ class TestRequests:
         self,
         save_fixture: SaveFixture,
         client: httpx2.AsyncClient,
-        reducer_billing: Organization,
         organization: Organization,
     ) -> None:
         versions = [
@@ -946,6 +995,48 @@ class TestRequests:
         }
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_configuration_benefits(
+        self,
+        save_fixture: SaveFixture,
+        client: httpx2.AsyncClient,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        older, current = [
+            await create_benefit(
+                save_fixture,
+                organization=organization,
+                external_id="reduced_fees",
+                is_current=is_current,
+            )
+            for is_current in (False, True)
+        ]
+        older.user_metadata = {"fees_percent": 5}
+        current.user_metadata = {"fees_percent": 3}
+        await save_fixture(older)
+        await save_fixture(current)
+        deleted = await create_benefit(save_fixture, organization=organization)
+        deleted.set_deleted_at()
+        await save_fixture(deleted)
+        await create_benefit(save_fixture, organization=organization_second)
+
+        response = await client.get("/v1/outpost/configuration")
+
+        assert response.status_code == 200
+        assert response.json()["benefits"] == [
+            {
+                "id": str(older.id),
+                "external_id": "reduced_fees",
+                "metadata": {"fees_percent": 5},
+            },
+            {
+                "id": str(current.id),
+                "external_id": "reduced_fees",
+                "metadata": {"fees_percent": 3},
+            },
+        ]
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_configuration_includes_unique_when_enabled(
         self,
         save_fixture: SaveFixture,
@@ -954,7 +1045,6 @@ class TestRequests:
         meter: Meter,
     ) -> None:
         organization.feature_settings = {
-            "reducer_billing_enabled": True,
             "reducer_unique_meters_enabled": True,
         }
         await save_fixture(organization)
@@ -982,25 +1072,35 @@ class TestRequests:
         }
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
-    async def test_configuration_legacy_metering(
+    async def test_configuration_excludes_last_reducers(
         self,
         save_fixture: SaveFixture,
         client: httpx2.AsyncClient,
         organization: Organization,
         meter: Meter,
     ) -> None:
-        await create_reducer(save_fixture, organization=organization, meters=[meter])
+        reducer = await create_reducer(
+            save_fixture, organization=organization, meters=[meter]
+        )
+        seats = await create_meter(
+            save_fixture,
+            organization=organization,
+            id=uuid.uuid4(),
+            name="Seats",
+            aggregation=LastAggregation(property="seats"),
+        )
+        await create_reducer(save_fixture, organization=organization, meters=[seats])
 
         response = await client.get("/v1/outpost/configuration")
 
-        assert response.status_code == 403
+        assert response.status_code == 200
+        assert {r["id"] for r in response.json()["reducers"]} == {str(reducer.id)}
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_configuration_every_kind(
         self,
         save_fixture: SaveFixture,
         client: httpx2.AsyncClient,
-        reducer_billing: Organization,
         organization: Organization,
         meter: Meter,
     ) -> None:
@@ -1209,7 +1309,12 @@ class TestRequests:
         for payload in payloads:
             assert payload["reducer_id"] == str(reducer.id)
             assert payload["cold_until"] == payload["version"]
-            assert (payload["count"], payload["sum"]) == (2, 15.0)
+            assert (
+                payload["count"],
+                payload["sum"],
+                payload["min"],
+                payload["max"],
+            ) == (0, 15.0, None, None)
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_meter_usage_unknown_customer(
@@ -1780,7 +1885,6 @@ class TestRequests:
         organization: Organization,
     ) -> None:
         organization.feature_settings = {
-            "reducer_billing_enabled": True,
             "reducer_unique_meters_enabled": True,
         }
         await save_fixture(organization)
@@ -1866,7 +1970,6 @@ class TestRequests:
         organization: Organization,
     ) -> None:
         organization.feature_settings = {
-            "reducer_billing_enabled": True,
             "reducer_unique_meters_enabled": True,
         }
         await save_fixture(organization)

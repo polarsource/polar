@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime, timedelta
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -731,3 +732,77 @@ class TestInsertStagedBatch:
                     }
                 ]
             )
+
+
+@pytest.mark.anyio
+class TestGetMeterCreditTotalsByPool:
+    async def test_sums_by_pool_within_window(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+    ) -> None:
+        customer = await create_customer(save_fixture, organization=organization)
+        meter = await create_meter(save_fixture, organization=organization)
+        other_meter = await create_meter(
+            save_fixture, id=uuid.uuid4(), organization=organization
+        )
+        now = utc_now()
+        since = now - timedelta(hours=1)
+        cutoff = now + timedelta(hours=1)
+
+        events = [
+            # Before since — excluded
+            (
+                since - timedelta(minutes=1),
+                {"meter_id": str(meter.id), "units": 999, "rollover": False},
+            ),
+            # At cutoff — excluded
+            (
+                cutoff,
+                {"meter_id": str(meter.id), "units": 888, "rollover": True},
+            ),
+            # Other meter — excluded
+            (
+                now,
+                {"meter_id": str(other_meter.id), "units": 777, "rollover": False},
+            ),
+            # Included pools
+            (
+                since,
+                {
+                    "meter_id": str(meter.id),
+                    "units": -12.5,
+                    "rollover": False,
+                    "reason": "overdraft",
+                },
+            ),
+            (
+                now - timedelta(minutes=10),
+                {"meter_id": str(meter.id), "units": 100, "rollover": False},
+            ),
+            (
+                now - timedelta(minutes=5),
+                {"meter_id": str(meter.id), "units": -30, "rollover": False},
+            ),
+            (
+                now,
+                {"meter_id": str(meter.id), "units": 50.25, "rollover": True},
+            ),
+        ]
+        for timestamp, metadata in events:
+            await _create_event(
+                save_fixture,
+                organization=organization,
+                ingested_at=timestamp,
+                timestamp=timestamp,
+                source=EventSource.system,
+                name=SystemEvent.meter_credited,
+                customer_id=customer.id,
+                user_metadata=metadata,
+            )
+
+        repository = EventRepository.from_session(session)
+        assert await repository.get_meter_credit_totals_by_pool(
+            customer, meter.id, since=since, cutoff=cutoff
+        ) == (Decimal(70), Decimal("50.25"), Decimal("-12.5"))

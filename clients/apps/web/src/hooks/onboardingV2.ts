@@ -12,6 +12,7 @@ export interface UseOnboardingV2TrackingReturn {
     properties?: Record<string, string | number | boolean | null | undefined>,
   ) => void
   trackCompleted: (organizationId: string) => void
+  trackSlugPreviewOpened: (hasSlug: boolean) => void
 }
 
 export const useOnboardingV2Tracking = (): UseOnboardingV2TrackingReturn => {
@@ -55,5 +56,21 @@ export const useOnboardingV2Tracking = (): UseOnboardingV2TrackingReturn => {
     [posthog],
   )
 
-  return { trackStepViewed, trackStepCompleted, trackCompleted }
+  const trackSlugPreviewOpened = useCallback(
+    (hasSlug: boolean) => {
+      posthog.capture('dashboard:onboarding:slug_preview:open', {
+        step: 'business',
+        mode: 'production',
+        has_slug: hasSlug,
+      })
+    },
+    [posthog],
+  )
+
+  return {
+    trackStepViewed,
+    trackStepCompleted,
+    trackCompleted,
+    trackSlugPreviewOpened,
+  }
 }

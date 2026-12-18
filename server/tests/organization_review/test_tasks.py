@@ -161,6 +161,7 @@ class TestRunReviewAgentSubmission:
         assert updated.violated_sections == []
         assert updated.timed_out is False
         assert updated.organization_details_snapshot["name"] == organization.name
+        assert "socials" not in updated.organization_details_snapshot
 
     async def test_reset_while_agent_is_running_discards_stale_result(
         self,

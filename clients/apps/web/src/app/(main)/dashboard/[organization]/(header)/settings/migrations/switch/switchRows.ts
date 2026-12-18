@@ -19,15 +19,3 @@ export function isSwitchable(row: SwitchRow): boolean {
 export function needsAttention(row: SwitchRow): boolean {
   return row.cutover_status === 'skipped' || row.cutover_status === 'failed'
 }
-
-const INTERVAL_ABBREVIATION: Record<string, string> = {
-  day: '/day',
-  week: '/wk',
-  month: '/mo',
-  year: '/yr',
-}
-
-export function intervalAbbreviation(interval: string | null): string | null {
-  if (!interval) return null
-  return INTERVAL_ABBREVIATION[interval] ?? null
-}

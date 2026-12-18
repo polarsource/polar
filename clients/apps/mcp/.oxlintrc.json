@@ -1,0 +1,16 @@
+{
+  "$schema": "../../node_modules/oxlint/configuration_schema.json",
+  "ignorePatterns": ["node_modules/**", "dist/**", "src/generated/**"],
+  "extends": [
+    "../../packages/oxlint-config/oxlint-base.json",
+    "./node_modules/@effect/tsgo/oxlint-presets/recommended.json",
+    "../../packages/oxlint-config/oxlint-effect.json"
+  ],
+  "categories": {
+    "correctness": "warn"
+  },
+  "rules": {
+    "effecttsgo/unstable-api-usage": "off",
+    "anti-slop-effect/no-service-constructor-imports": "off"
+  }
+}

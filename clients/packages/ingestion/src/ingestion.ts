@@ -106,6 +106,49 @@ const toEventMetadata = (
   return _llm ? { ...eventMetadata, _llm } : eventMetadata
 }
 
+const MAX_COST_CENTS = 100_000
+
+const toCostDecimals = (amount: number) => {
+  const rounded = Number(amount.toFixed(12))
+
+  return rounded === amount ? amount : rounded
+}
+
+const significantDecimals = (amount: string) =>
+  (amount.split('.')[1] ?? '').replace(/0+$/, '').length
+
+// Polar rejects an event whose cost has more than 12 decimals, is 100,000
+// cents or more, or isn't in usd, so a cost it would reject is left out
+const acceptedCost = ({
+  amount,
+  currency,
+}: models.CostMetadataInput): models.CostMetadataInput | undefined => {
+  if (currency.toLowerCase() !== 'usd') {
+    return undefined
+  }
+
+  const decimal =
+    typeof amount === 'string' && /^\s*[+-]?(\d+\.?\d*|\.\d+)\s*$/.test(amount)
+  const value = typeof amount === 'number' || decimal ? Number(amount) : NaN
+  const accepted =
+    decimal && significantDecimals(amount.trim()) <= 12
+      ? amount
+      : toCostDecimals(value)
+
+  return Math.abs(Number(accepted)) < MAX_COST_CENTS
+    ? { amount: accepted, currency: 'usd' }
+    : undefined
+}
+
+const withCost = (
+  { _cost: _replaced, ...metadata }: Record<string, IngestionMetadataValue>,
+  cost: models.CostMetadataInput,
+) => {
+  const accepted = acceptedCost(cost)
+
+  return accepted ? { ...metadata, _cost: accepted } : metadata
+}
+
 type EventTracker = { track(event: EventInput): Promise<void> }
 
 export class PolarIngestion<TContext extends IngestionContext> {
@@ -135,14 +178,19 @@ export class PolarIngestion<TContext extends IngestionContext> {
   ) {
     return this.pipe(async (ctx, customer) => {
       // A strategy can report the cost itself, a cost resolver overrides it
-      const cost = this.costResolver ? this.costResolver(ctx) : ctx._cost
+      const resolved = this.costResolver?.(ctx)
+      const metadata = metadataResolver ? metadataResolver(ctx) : ctx
+      const reported = !this.costResolver && ctx._cost
 
       const tracked = {
         name: meter,
-        metadata: toEventMetadata({
-          ...(metadataResolver ? metadataResolver(ctx) : ctx),
-          ...(cost ? { _cost: cost } : {}),
-        }),
+        metadata: toEventMetadata(
+          resolved
+            ? withCost(metadata, resolved)
+            : reported
+              ? { ...metadata, _cost: reported }
+              : metadata,
+        ),
       }
 
       if ('track' in customer) {

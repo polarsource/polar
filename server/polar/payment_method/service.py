@@ -95,12 +95,9 @@ class PaymentMethodService:
         else:
             source = intent
 
-        details = source.get("payment_method_details") if source is not None else None
-        generated = (
-            (details.get(payment_method.type) or {}).get("generated_sepa_debit")
-            if details is not None
-            else None
-        )
+        details = getattr(source, "payment_method_details", None)
+        type_details = getattr(details, payment_method.type, None)
+        generated = getattr(type_details, "generated_sepa_debit", None)
         if generated is None:
             raise NoGeneratedSEPAPaymentMethod(intent.id)
         return await stripe_service.get_payment_method(get_expandable_id(generated))
@@ -118,7 +115,7 @@ class PaymentMethodService:
             customer,
             processor_id=stripe_payment_method.id,
             type=stripe_payment_method.type,
-            method_metadata=stripe_payment_method[stripe_payment_method.type],
+            method_metadata=stripe_payment_method[stripe_payment_method.type].to_dict(),
             flush=flush,
         )
 
@@ -183,8 +180,10 @@ class PaymentMethodService:
         intent: stripe_lib.Charge | stripe_lib.SetupIntent,
         customer: Customer,
     ) -> PaymentMethod:
-        shared_payment_token_id = (intent.get("metadata") or {}).get(
-            STRIPE_METADATA_SHARED_PAYMENT_TOKEN
+        shared_payment_token_id = getattr(
+            getattr(intent, "metadata", None),
+            STRIPE_METADATA_SHARED_PAYMENT_TOKEN,
+            None,
         )
         if shared_payment_token_id is not None:
             return await self.upsert_from_shared_payment_token(
@@ -233,8 +232,10 @@ class PaymentMethodService:
         # Payments made with a shared payment token come back with a single-use
         # PaymentMethod Stripe derived from the token, which can't be charged on
         # renewal: the token itself is saved.
-        shared_payment_token_id = (payment_intent.get("metadata") or {}).get(
-            STRIPE_METADATA_SHARED_PAYMENT_TOKEN
+        shared_payment_token_id = getattr(
+            getattr(payment_intent, "metadata", None),
+            STRIPE_METADATA_SHARED_PAYMENT_TOKEN,
+            None,
         )
         if shared_payment_token_id is not None:
             return await self.upsert_from_shared_payment_token(

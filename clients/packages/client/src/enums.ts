@@ -6,6 +6,7 @@ export {
   checkoutStatusValues,
   countAggregationFuncValues,
   customFieldTypeValues,
+  federationPolicyScopeValues,
   meterUnitValues,
   orderExportColumnValues,
   orderStatusValues,

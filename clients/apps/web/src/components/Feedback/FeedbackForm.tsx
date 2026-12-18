@@ -18,6 +18,7 @@ import type { ValidationStatus } from '@/app/(main)/feedback/question/validation
 
 import {
   ACCOUNT_REVIEW_REPLY,
+  MAX_MESSAGE_LENGTH,
   REJECTION_OFF_TOPIC_TEXT,
   REJECTION_PRE_APPROVAL_TEXT,
 } from './constants'
@@ -29,8 +30,6 @@ type ValidationOutcome =
 interface FormSchema {
   message: string
 }
-
-const MAX_MESSAGE_LENGTH = 5000
 
 export const FeedbackForm = ({
   organization,

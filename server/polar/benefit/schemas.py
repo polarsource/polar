@@ -306,6 +306,9 @@ class BenefitGrantListParams(QuerySchema):
         title="ExternalCustomerID Filter",
         description="Filter by customer external ID.",
     )
+    benefit_id: Annotated[
+        MultipleQueryFilter[BenefitID] | None, Version(starting_from=V2027_01)
+    ] = Field(None, title="BenefitID Filter", description="Filter by benefit ID.")
     external_benefit_id: Annotated[
         MultipleQueryFilter[Annotated[str, CatalogReference("benefits")]] | None,
         Version(starting_from=V2027_01),

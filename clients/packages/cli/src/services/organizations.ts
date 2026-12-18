@@ -25,14 +25,8 @@ export class Organizations extends Context.Service<
       environment?: PolarEnvironment,
     ) => Effect.Effect<ActiveOrganization, AuthError>
   }
->()('Organizations') {}
-
-const isUuid = (value: string) =>
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
-
-export const layer = Layer.effect(
-  Organizations,
-  Effect.gen(function* () {
+>()('Organizations') {
+  static readonly make = Effect.gen(function* () {
     const polar = yield* Polar
     const auth = yield* Auth
     const config = yield* CLIConfig
@@ -46,12 +40,9 @@ export const layer = Layer.effect(
             environment,
           )
           organizations.push(
-            ...response.items.map(({ id, name, slug }) => ({
-              id,
-              name,
-              slug,
-              environment,
-            })),
+            ...response.items.map((organization) =>
+              activeOrganization(organization, environment),
+            ),
           )
           if (page >= response.pagination.max_page) break
           page++
@@ -70,12 +61,7 @@ export const layer = Layer.effect(
         polar.use((client) => client.organizations.get(id), environment, {
           organizationId: id,
         }),
-        (organization) => ({
-          id: organization.id,
-          name: organization.name,
-          slug: organization.slug,
-          environment,
-        }),
+        (organization) => activeOrganization(organization, environment),
       )
     const getBySlug = (slug: string, environment: PolarEnvironment) =>
       Effect.gen(function* () {
@@ -89,12 +75,7 @@ export const layer = Layer.effect(
             message: `No organization with the slug ${slug} in ${environment}.`,
           })
         }
-        return {
-          id: organization.id,
-          name: organization.name,
-          slug: organization.slug,
-          environment,
-        }
+        return activeOrganization(organization, environment)
       })
     const find = (reference: string, environment?: PolarEnvironment) =>
       Effect.gen(function* () {
@@ -136,7 +117,7 @@ export const layer = Layer.effect(
         if (yield* auth.override) return undefined
         return yield* config.getActiveOrganization
       }),
-      select: (selection) =>
+      select: (selection: OrganizationSelection) =>
         Effect.gen(function* () {
           if (yield* auth.override)
             return yield* new AuthError({
@@ -145,7 +126,7 @@ export const layer = Layer.effect(
           yield* auth.resolve(selection.environment)
           yield* config.setActiveOrganization(selection)
         }),
-      resolve: (id, environment) =>
+      resolve: (id?: string, environment?: PolarEnvironment) =>
         Effect.gen(function* () {
           if (id !== undefined) {
             if (id.trim() === '') {
@@ -181,5 +162,26 @@ export const layer = Layer.effect(
           )
         }).pipe(Effect.tap(({ name }) => hideName(name))),
     })
-  }),
-)
+  })
+
+  static readonly layer = Layer.effect(this, this.make)
+}
+
+const activeOrganization = (
+  organization: { id: string; slug: string | null } & (
+    | { display_name: string }
+    | { name: string }
+  ),
+  environment: PolarEnvironment,
+): ActiveOrganization => ({
+  id: organization.id,
+  name:
+    'display_name' in organization
+      ? organization.display_name
+      : organization.name,
+  slug: organization.slug,
+  environment,
+})
+
+const isUuid = (value: string) =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)

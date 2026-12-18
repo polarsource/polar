@@ -8,6 +8,7 @@ from pytest_mock import MockerFixture
 from sqlalchemy import update
 
 from polar.auth.models import AuthSubject
+from polar.backoffice.notes.repository import BackofficeNoteRepository
 from polar.config import settings
 from polar.declarative_config.guard import DeclarativeConfigManaged
 from polar.dispute.dispute_case import dispute_case as dispute_case_service
@@ -18,7 +19,7 @@ from polar.enums import (
     SubscriptionRecurringInterval,
     TaxBehaviorOption,
 )
-from polar.exceptions import PolarRequestValidationError
+from polar.exceptions import PolarError, PolarRequestValidationError
 from polar.integrations.stripe.account_risk import (
     MerchantRiskSignal,
     UnknownAccountRiskEvaluation,
@@ -33,6 +34,7 @@ from polar.models import (
     OrganizationDomain,
     OrganizationRiskSignal,
     PayoutAccount,
+    Platform,
     Product,
     User,
     UserOrganization,
@@ -73,8 +75,6 @@ from polar.organization.schemas import (
     OrganizationReviewState,
     OrganizationReviewSubCheck,
     OrganizationReviewSubCheckKey,
-    OrganizationSocialLink,
-    OrganizationSocialPlatforms,
     OrganizationUpdate,
 )
 from polar.organization.service import (
@@ -117,6 +117,14 @@ from tests.fixtures.random_objects import (
     create_webhook_endpoint,
     set_product_benefits,
 )
+
+
+async def _notes(session: AsyncSession, organization: Organization) -> str:
+    await session.flush()
+    notes = await BackofficeNoteRepository.from_session(session).list_by_organization(
+        organization.id
+    )
+    return "\n".join(note.body for note in notes)
 
 
 @pytest.mark.anyio
@@ -167,6 +175,8 @@ class TestCreate:
         session: AsyncSession,
         organization: Organization,
     ) -> None:
+        assert organization.name is not None
+        assert organization.slug is not None
         with pytest.raises(PolarRequestValidationError):
             await organization_service.create(
                 session,
@@ -193,6 +203,8 @@ class TestCreate:
             OrganizationRepository, "slug_exists", new=AsyncMock(return_value=False)
         )
 
+        assert organization.name is not None
+        assert organization.slug is not None
         with pytest.raises(PolarRequestValidationError) as exc_info:
             await organization_service.create(
                 session,
@@ -516,12 +528,6 @@ class TestUpdateReviewSubmission:
             OrganizationUpdate(
                 website=cast(HttpUrl, "https://example.com"),
                 email="support@example.com",
-                socials=[
-                    OrganizationSocialLink(
-                        platform=cast(OrganizationSocialPlatforms, "x"),
-                        url=cast(HttpUrl, "https://x.com/polar"),
-                    )
-                ],
                 details=OrganizationDetails(
                     product_description="Subscription SaaS for software teams and agencies.",
                     selling_categories=["Software / SaaS"],
@@ -593,7 +599,6 @@ class TestUpdateReviewSubmission:
         error_locations = {tuple(error["loc"]) for error in exc_info.value.errors()}
         assert ("body", "website") in error_locations
         assert ("body", "email") in error_locations
-        assert ("body", "socials") not in error_locations
         assert ("body", "details", "product_description") in error_locations
 
     @pytest.mark.auth
@@ -611,12 +616,6 @@ class TestUpdateReviewSubmission:
             OrganizationUpdate(
                 website=cast(HttpUrl, "https://example.com"),
                 email="support@example.com",
-                socials=[
-                    OrganizationSocialLink(
-                        platform=cast(OrganizationSocialPlatforms, "x"),
-                        url=cast(HttpUrl, "https://x.com/polar"),
-                    )
-                ],
             ),
         )
 
@@ -1009,6 +1008,160 @@ class TestUpdateEmail:
         assert (
             await organization_email_service.get_current(session, organization) is None
         )
+
+
+@pytest.mark.anyio
+class TestUpdateSlug:
+    async def test_without_orders_releases_the_old_slug(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        user: User,
+    ) -> None:
+        organization.slug = "old-slug"
+        await save_fixture(organization)
+
+        await organization_service.update_slug(
+            session, organization, "new-slug", user=user
+        )
+
+        assert organization.slug == "new-slug"
+        assert organization.customer_invoice_prefix == "NEW-SLUG"
+        [entry] = organization.slug_history
+        assert entry["slug"] == "old-slug"
+        assert entry["user_id"] == str(user.id)
+        assert "released_at" in entry
+        repository = OrganizationRepository.from_session(session)
+        assert await repository.slug_exists("old-slug") is False
+
+    async def test_with_a_zero_amount_order_reserves_the_old_slug(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        customer: Customer,
+        user: User,
+    ) -> None:
+        organization.slug = "old-slug"
+        await save_fixture(organization)
+        await create_order(save_fixture, customer=customer, subtotal_amount=0)
+
+        await organization_service.update_slug(
+            session, organization, "new-slug", user=user
+        )
+
+        assert organization.slug == "new-slug"
+        assert organization.customer_invoice_prefix == "NEW-SLUG"
+        [entry] = organization.slug_history
+        assert "released_at" not in entry
+        repository = OrganizationRepository.from_session(session)
+        assert await repository.slug_exists("old-slug") is True
+
+    async def test_with_orders_allows_one_change(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        customer: Customer,
+        user: User,
+    ) -> None:
+        await create_order(save_fixture, customer=customer)
+        await organization_service.update_slug(
+            session, organization, "new-slug", user=user
+        )
+
+        with pytest.raises(PolarError) as e:
+            await organization_service.update_slug(
+                session, organization, "newer-slug", user=user
+            )
+
+        assert e.value.status_code == 403
+        assert organization.slug == "new-slug"
+
+    async def test_backoffice_changes_again(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        customer: Customer,
+        user: User,
+        backoffice_user: BackofficeUser,
+    ) -> None:
+        await create_order(save_fixture, customer=customer)
+        await organization_service.update_slug(
+            session, organization, "new-slug", user=user
+        )
+
+        await organization_service.update_slug(
+            session, organization, "newer-slug", user=backoffice_user
+        )
+
+        assert organization.slug == "newer-slug"
+        assert organization.slug_history[-1]["backoffice_user_id"] == str(
+            backoffice_user.id
+        )
+
+    async def test_rejects_a_slug_another_organization_reserves(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        organization_second: Organization,
+        user: User,
+    ) -> None:
+        organization_second.slug_history = [
+            {"slug": "reserved-slug", "changed_at": utc_now().isoformat()}
+        ]
+        await save_fixture(organization_second)
+
+        with pytest.raises(PolarRequestValidationError):
+            await organization_service.update_slug(
+                session, organization, "reserved-slug", user=user
+            )
+
+    async def test_backoffice_takes_back_a_slug_the_organization_reserves(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        customer: Customer,
+        user: User,
+        backoffice_user: BackofficeUser,
+    ) -> None:
+        organization.slug = "old-slug"
+        await save_fixture(organization)
+        await create_order(save_fixture, customer=customer)
+        await organization_service.update_slug(
+            session, organization, "new-slug", user=user
+        )
+
+        await organization_service.update_slug(
+            session, organization, "old-slug", user=backoffice_user
+        )
+
+        assert organization.slug == "old-slug"
+
+    async def test_ignores_a_reservation_on_another_platform(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        organization_second: Organization,
+        user: User,
+    ) -> None:
+        organization_second.slug_history = [
+            {"slug": "reserved-slug", "changed_at": utc_now().isoformat()}
+        ]
+        await save_fixture(organization_second)
+        organization.platform = Platform(name="Partner")
+        await save_fixture(organization)
+
+        await organization_service.update_slug(
+            session, organization, "reserved-slug", user=user
+        )
+
+        assert organization.slug == "reserved-slug"
 
 
 @pytest.mark.anyio
@@ -1834,12 +1987,9 @@ class TestResetOnboardingForReview:
         assert result.snooze_type is None
         assert result.onboarding_resubmission_requested_at is not None
         assert review.deleted_at is not None
-        assert result.internal_notes is not None
-        assert (
-            f"reset from {status.get_display_name()} to Created"
-            in result.internal_notes
-        )
-        assert "admin@example.com" in result.internal_notes
+        notes = await _notes(session, result)
+        assert f"reset from {status.get_display_name()} to Created" in notes
+        assert "admin@example.com" in notes
         enqueue_job_mock.assert_called_once_with(
             "payout.cancel_held_payouts",
             account_id=organization.account_id,
@@ -2665,7 +2815,6 @@ class TestGetAIReview:
                 "name": organization.name,
                 "website": organization.website,
                 "details": organization.details,
-                "socials": organization.socials,
             },
             model_used="test-model",
         )
@@ -2685,7 +2834,6 @@ async def _setup_passing_org(
     user: User,
 ) -> Product:
     organization.website = "https://example.com"
-    organization.socials = [{"platform": "x", "url": "https://x.com/polar"}]
     organization.details = {
         "product_description": "Subscription SaaS for software teams and agencies."
     }
@@ -2989,20 +3137,6 @@ class TestGetReviewState:
         assert (
             OrganizationReviewCheckReason.IDENTITY_DOMAIN_MISMATCH not in step.reasons
         )
-
-    async def test_socials_present_passes(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        organization: Organization,
-    ) -> None:
-        organization.socials = [{"platform": "x", "url": "https://x.com/polar"}]
-        await save_fixture(organization)
-
-        state = await organization_service.get_review_state(session, organization)
-        step = _step(state, OrganizationReviewCheckKey.IDENTITY_SOCIAL_LINKS)
-
-        assert step.status == OrganizationReviewCheckStatus.PASSED
 
     @pytest.mark.parametrize(
         ("identity_status", "expected_status", "expected_reason"),
@@ -3656,23 +3790,6 @@ class TestGetReviewState:
             for step in state.preliminary_steps
         )
 
-    async def test_missing_socials_does_not_block_submission(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        organization: Organization,
-        user: User,
-    ) -> None:
-        await _setup_passing_org(save_fixture, organization, user)
-        organization.socials = []
-        await save_fixture(organization)
-
-        state = await organization_service.get_review_state(session, organization)
-
-        socials_step = _step(state, OrganizationReviewCheckKey.IDENTITY_SOCIAL_LINKS)
-        assert socials_step.status == OrganizationReviewCheckStatus.PENDING
-        assert state.can_submit is True
-
     async def test_unfulfillable_checkout_link_blocks_submission(
         self,
         save_fixture: SaveFixture,
@@ -4013,9 +4130,9 @@ class TestApproveAppeal:
         result = await organization_service.approve_appeal(session, organization)
 
         assert organization.status == OrganizationStatus.CREATED
-        assert organization.internal_notes is not None
-        assert "Appeal approved" in organization.internal_notes
-        assert "pending Stripe Identity" in organization.internal_notes
+        notes = await _notes(session, organization)
+        assert "Appeal approved" in notes
+        assert "pending Stripe Identity" in notes
         assert result.appeal_decision == OrganizationReview.AppealDecision.APPROVED
         assert result.appeal_reviewed_at is not None
 
@@ -4783,6 +4900,7 @@ class TestSoftDeleteOrganization:
         repository = OrganizationRepository.from_session(session)
         # Original slug is now free — slug_exists (which still inspects
         # soft-deleted rows defensively) reports it as available.
+        assert original_slug is not None
         assert await repository.slug_exists(original_slug) is False
 
     async def test_appends_to_existing_slug_history(
@@ -4842,6 +4960,8 @@ class TestSoftDeleteOrganization:
         )
 
         assert result.slug != original_slug
+        assert original_slug is not None
+        assert result.slug is not None
         assert original_slug not in result.slug
         assert result.slug_history == []
 
@@ -5085,8 +5205,8 @@ class TestSetOrganizationOffboarding:
         )
 
         assert result.status == OrganizationStatus.OFFBOARDING
-        assert result.internal_notes is not None
-        assert "Requested by merchant" in result.internal_notes
+        notes = await _notes(session, result)
+        assert "Requested by merchant" in notes
 
     async def test_enqueues_cancel_pending_payouts(
         self,
@@ -5122,8 +5242,8 @@ class TestSetOrganizationOffboarded:
 
         assert result.status == OrganizationStatus.OFFBOARDED
         assert result.status_updated_at is not None
-        assert result.internal_notes is not None
-        assert "Manually offboarded" in result.internal_notes
+        notes = await _notes(session, result)
+        assert "Manually offboarded" in notes
         enqueue_job_mock.assert_called_once_with(
             "organization.offboarded", organization_id=organization.id
         )
@@ -5247,9 +5367,9 @@ class TestSnoozeOrganization:
             reason="Merchant not responding",
         )
 
-        assert result.internal_notes is not None
-        assert "Merchant not responding" in result.internal_notes
-        assert "snoozed (#1)" in result.internal_notes
+        notes = await _notes(session, result)
+        assert "Merchant not responding" in notes
+        assert "snoozed (#1)" in notes
 
     async def test_appends_to_existing_notes(
         self,
@@ -5264,9 +5384,9 @@ class TestSnoozeOrganization:
             session, organization, days=7, snooze_type=SnoozeType.NEXT_SALE
         )
 
-        assert result.internal_notes is not None
-        assert "Previous note" in result.internal_notes
-        assert "snoozed (#1)" in result.internal_notes
+        notes = await _notes(session, result)
+        assert result.internal_notes == "Previous note"
+        assert "snoozed (#1)" in notes
 
 
 @pytest.mark.anyio
@@ -6017,10 +6137,10 @@ class TestStatusTransitions:
         )
 
         assert result.status == OrganizationStatus.CREATED
-        assert result.internal_notes is not None
-        assert expected_note_fragment in result.internal_notes
-        assert "Merchant provided additional docs" in result.internal_notes
-        assert "pending Stripe Identity" in result.internal_notes
+        notes = await _notes(session, result)
+        assert expected_note_fragment in notes
+        assert "Merchant provided additional docs" in notes
+        assert "pending Stripe Identity" in notes
 
     async def test_internal_note_overrides_default_note_and_omits_reason(
         self,
@@ -6041,11 +6161,11 @@ class TestStatusTransitions:
             staff_user=backoffice_user,
         )
 
-        assert result.internal_notes is not None
-        assert "Appeal approved — see support case." in result.internal_notes
+        notes = await _notes(session, result)
+        assert "Appeal approved — see support case." in notes
         # The default reactivation wording and the reason are both dropped.
-        assert "reactivated from denied" not in result.internal_notes
-        assert "Lives on the support case" not in result.internal_notes
+        assert "reactivated from denied" not in notes
+        assert "Lives on the support case" not in notes
 
     @pytest.mark.parametrize(
         "current",
@@ -6299,12 +6419,9 @@ class TestSetCapability:
             admin_email="ops@polar.sh",
         )
 
-        assert organization.internal_notes is not None
-        assert (
-            "Capability 'payouts' disabled by ops@polar.sh"
-            in organization.internal_notes
-        )
-        assert "Reason: Manual ops hold" in organization.internal_notes
+        notes = await _notes(session, organization)
+        assert "Capability 'payouts' disabled by ops@polar.sh" in notes
+        assert "Reason: Manual ops hold" in notes
 
     async def test_noop_when_unchanged(
         self,
@@ -6324,7 +6441,7 @@ class TestSetCapability:
         )
 
         assert organization.capabilities == initial
-        assert organization.internal_notes is None
+        assert await _notes(session, organization) == ""
 
     async def test_status_transition_resets_override(
         self,

@@ -6,10 +6,11 @@ from tagflow import document, tag
 
 from polar.backoffice.organizations_v2.views.sections.support_case_section import (
     _EVIDENCE_FIELD_LABELS,
+    EVIDENCE_FILE_CATEGORIES,
     SupportCaseSection,
 )
-from polar.dispute.evidence import DisputeEvidenceField
-from polar.models import Dispute, File, Organization
+from polar.dispute.evidence import _FILE_FIELDS, DisputeEvidenceField
+from polar.models import Dispute, File, Order, Organization
 from polar.models.support_case import (
     DisputeSupportCase,
     SupportCaseAttachment,
@@ -37,9 +38,10 @@ def _section(
 
 
 def _render_merchant_response(section: SupportCaseSection, reason: str) -> str:
+    dispute = Dispute(reason=reason, order=Order())
     with document() as doc:
         with tag.div():
-            section._render_merchant_response(MagicMock(), Dispute(reason=reason))
+            section._render_merchant_response(MagicMock(), dispute)
     return doc.to_html()
 
 
@@ -67,9 +69,9 @@ class TestRenderMerchantResponse:
         assert "Why the subscription was still active" in html
         assert "Still active." in html
         assert html.count("policy.pdf") == 1
+        assert f'name="category:{attachment.id}"' in html
         assert "They never canceled." in html
         assert html.count("Missing") == 1
-        assert "Field files: 2.0 MB of 4.5 MB" in html
 
     def test_platform_fields_are_summarized(self) -> None:
         section = _section({}, [_merchant_message("Not fraud.")])
@@ -96,5 +98,22 @@ class TestRenderMerchantResponse:
 
         assert "They never canceled." not in doc.to_html()
 
+    def test_links_in_messages_are_clickable(self) -> None:
+        message = SupportCaseMessage(
+            id=uuid4(),
+            author_kind=SupportCaseMessageAuthorKind.platform,
+            body="See https://app.plain.com/thread/th_1.",
+        )
+        section = _section({"uncategorized_text": "x"}, [message])
+
+        with document() as doc:
+            with tag.div():
+                section._render_content(MagicMock(), message, False, True)
+
+        assert 'href="https://app.plain.com/thread/th_1"' in doc.to_html()
+
     def test_every_evidence_field_has_a_label(self) -> None:
         assert set(_EVIDENCE_FIELD_LABELS) == set(DisputeEvidenceField)
+
+    def test_every_file_field_has_a_category(self) -> None:
+        assert set(EVIDENCE_FILE_CATEGORIES) == _FILE_FIELDS

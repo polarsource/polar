@@ -1,4 +1,4 @@
-import { Effect, Schema, SchemaGetter } from 'effect'
+import { Effect, Predicate, Schema, SchemaGetter } from 'effect'
 import { HttpClient, HttpClientResponse } from 'effect/http'
 import type { ChildProcessSpawner } from 'effect/process'
 import {
@@ -134,7 +134,7 @@ const RELEASE = /^\d+\.\d+\.\d+$/
 
 export const latestVersion = (spec: PluginClient) => {
   const { manifest } = spec
-  if (manifest === undefined) return Effect.succeed(undefined)
+  if (manifest === undefined) return Effect.undefined
   return Effect.gen(function* () {
     const client = (yield* HttpClient.HttpClient).pipe(
       HttpClient.filterStatusOk,
@@ -146,7 +146,7 @@ export const latestVersion = (spec: PluginClient) => {
   }).pipe(
     Effect.timeoutOrElse({
       duration: FETCH_TIMEOUT,
-      orElse: () => Effect.succeed(undefined),
+      orElse: () => Effect.undefined,
     }),
     Effect.orElseSucceed(() => undefined),
   )
@@ -165,7 +165,7 @@ export const detectPlugin = (
   spec: PluginClient,
   exec: Exec,
   executable: string | null,
-  latest: Effect.Effect<string | undefined> = Effect.succeed(undefined),
+  latest: Effect.Effect<string | undefined> = Effect.undefined,
 ): Effect.Effect<
   ClientStatus,
   never,
@@ -212,7 +212,7 @@ const signedOut = (
   error: AgentSetupError | ExecTimeoutError,
 ) =>
   spec.login &&
-  error._tag === 'AgentSetupError' &&
+  Predicate.isTagged(error, 'AgentSetupError') &&
   SIGNED_OUT.test(error.hint ?? '')
     ? new AgentSetupError({
         message: `${spec.name} is not signed in`,

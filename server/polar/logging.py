@@ -153,7 +153,12 @@ class Logging[RendererType]:
 class Development(Logging[structlog.dev.ConsoleRenderer]):
     @classmethod
     def get_renderer(cls) -> structlog.dev.ConsoleRenderer:
-        return structlog.dev.ConsoleRenderer(colors=True)
+        # Local variables in a traceback include the whole app and request scope. Printing
+        # them takes about a minute and blocks the single dev worker.
+        return structlog.dev.ConsoleRenderer(
+            colors=True,
+            exception_formatter=structlog.dev.RichTracebackFormatter(show_locals=False),
+        )
 
     @classmethod
     def add_file_handler(cls, log_file: Path) -> None:

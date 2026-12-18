@@ -1,5 +1,6 @@
 'use client'
 
+import { requireOrganizationSlug } from '@/utils/organizationIdentity'
 import { Timeline } from '@/components/Timeline/Timeline'
 import { useHasPermission } from '@/hooks/permissions'
 import { schemas } from '@polar-sh/client'
@@ -46,7 +47,7 @@ export const CustomerTimeline = ({
       <div className="-mx-3 flex max-h-96 flex-col overflow-y-auto px-3">
         <Timeline
           organizationId={organization.id}
-          organizationSlug={organization.slug}
+          organizationSlug={requireOrganizationSlug(organization.slug)}
           customerId={customer.id}
           source={source === 'system' ? 'system' : undefined}
           limit={20}

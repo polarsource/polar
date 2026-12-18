@@ -83,7 +83,14 @@ const FormItem = ({
 
   return (
     <FormItemContext.Provider value={{ id }}>
-      <div ref={ref} className={cn('space-y-2', className)} {...props} />
+      <div
+        ref={ref}
+        className={cn(
+          'space-y-2 [&>:has(+select[aria-hidden=true]:last-child)]:mb-0',
+          className,
+        )}
+        {...props}
+      />
     </FormItemContext.Provider>
   )
 }

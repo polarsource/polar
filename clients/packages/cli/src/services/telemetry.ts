@@ -250,38 +250,8 @@ export class Sender extends Context.Service<
 export class Telemetry extends Context.Service<
   Telemetry,
   { record: (outcome: CommandOutcome) => Effect.Effect<void> }
->()('polar/Telemetry') {}
-
-const stateFile = join(homedir(), '.polar', 'telemetry.json')
-
-const installId = (fs: FileSystem.FileSystem) =>
-  Effect.gen(function* () {
-    const stored = yield* fs.readFileString(stateFile).pipe(
-      Effect.flatMap((raw) =>
-        Effect.try(() => JSON.parse(raw) as { installId?: unknown }),
-      ),
-      Effect.orElseSucceed(() => ({}) as { installId?: unknown }),
-    )
-    const existing = field(stored, 'installId')
-    if (typeof existing === 'string') return existing
-    const id = randomUUID()
-    yield* fs
-      .makeDirectory(dirname(stateFile), { recursive: true })
-      .pipe(
-        Effect.andThen(
-          fs.writeFileString(
-            stateFile,
-            `${JSON.stringify({ installId: id }, null, 2)}\n`,
-          ),
-        ),
-        Effect.ignore,
-      )
-    return id
-  })
-
-export const layer = Layer.effect(
-  Telemetry,
-  Effect.gen(function* () {
+>()('polar/Telemetry') {
+  static readonly make = Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const sender = yield* Sender
     const env = yield* Environment
@@ -296,7 +266,7 @@ export const layer = Layer.effect(
         !!env[ENDPOINT_VARIABLE] ||
         enabled(env[FORCE_VARIABLE]))
     return Telemetry.of({
-      record: (result) =>
+      record: (result: CommandOutcome) =>
         Effect.gen(function* () {
           if (!active) return
           const id = yield* installId(fs)
@@ -329,10 +299,39 @@ export const layer = Layer.effect(
               $process_person_profile: false,
             },
           })
-        }).pipe(Effect.ignoreCause),
+        }).pipe((effect) => Effect.ignoreCause(effect)),
     })
-  }),
-)
+  })
+
+  static readonly layer = Layer.effect(this, this.make)
+}
+
+const stateFile = join(homedir(), '.polar', 'telemetry.json')
+
+const installId = (fs: FileSystem.FileSystem) =>
+  Effect.gen(function* () {
+    const stored = yield* fs.readFileString(stateFile).pipe(
+      Effect.flatMap((raw) =>
+        Effect.try(() => JSON.parse(raw) as { installId?: unknown }),
+      ),
+      Effect.orElseSucceed(() => ({}) as { installId?: unknown }),
+    )
+    const existing = field(stored, 'installId')
+    if (typeof existing === 'string') return existing
+    const id = randomUUID()
+    yield* fs
+      .makeDirectory(dirname(stateFile), { recursive: true })
+      .pipe(
+        Effect.andThen(
+          fs.writeFileString(
+            stateFile,
+            `${JSON.stringify({ installId: id }, null, 2)}\n`,
+          ),
+        ),
+        Effect.ignore,
+      )
+    return id
+  })
 
 export const send = (event: TelemetryEvent) =>
   Effect.gen(function* () {

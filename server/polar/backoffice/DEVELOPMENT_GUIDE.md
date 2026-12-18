@@ -467,7 +467,6 @@ Auto-generates forms from Pydantic models.
 class MyForm(BaseForm):
     name: str
     email: Annotated[str, Field(title="Email Address")]
-    amount: Annotated[int, CurrencyField(), CurrencyValidator]
 
 
 # Usage
@@ -508,7 +507,6 @@ with modal("Dialog Title", open=True):
 - `InputField()` - Text, email, password, etc.
 - `SelectField(options)` - Dropdown selections
 - `CheckboxField()` - Boolean checkboxes
-- `CurrencyField()` - Currency inputs (handles cents ↔ dollars conversion)
 
 ### Custom Field Types
 
@@ -529,7 +527,6 @@ class MyForm(forms.BaseForm):
             ]
         ),
     ]
-    amount: Annotated[int, forms.CurrencyField(), CurrencyValidator]
 ```
 
 ### Validation Error Handling

@@ -131,7 +131,7 @@ def build_stripe_refund(
             "currency": currency,
             "amount": amount,
             "reason": reason,
-            "destination_details": "{}",
+            "destination_details": {"type": "card", "card": {"type": "refund"}},
             "balance_transaction": balance_transaction,
             "receipt_number": None,
             "payment_intent": payment_intent,

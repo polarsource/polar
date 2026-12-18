@@ -173,7 +173,8 @@ const run = async (
                 )
               : Effect.succeed({ live: null, draft: drafted?.catalog ?? null }),
           publish: () => Effect.die('unused'),
-          previewMigration: () => Effect.die('unused'),
+          reviewMigration: () => Effect.die('unused'),
+          outdated: () => Effect.die('unused'),
           migrate: () => Effect.die('unused'),
           migrations: () => Effect.die('unused'),
         }),
@@ -191,7 +192,7 @@ const run = async (
   return {
     output: stripAnsi(cli.output()),
     terminal: stripAnsi(cli.terminal()),
-    failed: exit._tag === 'Failure',
+    failed: Exit.isFailure(exit),
     applied: applied.mock.calls.length,
     names: [...planned.mock.calls, ...applied.mock.calls].map(
       ([, , options]) => options?.name,

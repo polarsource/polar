@@ -49,6 +49,7 @@ from tests.fixtures.random_objects import (
     create_benefit,
     create_benefit_grant,
     create_discount,
+    create_product,
     create_subscription,
     create_trialing_subscription,
 )
@@ -425,15 +426,16 @@ class TestSubscriptionCycle:
         previous_period_end = subscription.current_period_end
         session.expunge_all()
 
-        with time_machine.travel(previous_period_end, tick=False):
+        revoked_at = previous_period_end + timedelta(seconds=1)
+        with time_machine.travel(revoked_at, tick=False):
             await subscription_cycle(subscription.id)
 
         updated_subscription = await session.get(Subscription, subscription.id)
         assert updated_subscription is not None
         assert updated_subscription.status == SubscriptionStatus.canceled
-        assert updated_subscription.ended_at == previous_period_end
-        assert updated_subscription.ends_at == previous_period_end
-        assert updated_subscription.canceled_at == previous_period_end
+        assert updated_subscription.ended_at == revoked_at
+        assert updated_subscription.ends_at == revoked_at
+        assert updated_subscription.canceled_at == revoked_at
         assert updated_subscription.current_period_end == previous_period_end
         assert updated_subscription.scheduler_locked_at is None
         webhook_events = [call.args[2] for call in webhook_send_mock.call_args_list]
@@ -453,7 +455,7 @@ class TestSubscriptionCycle:
         event_repository = EventRepository.from_session(session)
         meter_reset = await event_repository.get_latest_meter_reset(customer, meter.id)
         assert meter_reset is not None
-        assert meter_reset.timestamp == previous_period_end
+        assert meter_reset.timestamp == revoked_at
 
     async def test_trial_end_with_pending_update_converts(
         self,
@@ -494,6 +496,74 @@ class TestSubscriptionCycle:
             cutoff=previous_period_end.isoformat(),
             period_start=ANY,
         )
+
+    @pytest.mark.parametrize("with_discount", [False, True])
+    async def test_trial_end_with_pending_version_switch(
+        self,
+        with_discount: bool,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        enqueue_job_mock = mocker.patch("polar.subscription.service.enqueue_job")
+        previous_version = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            external_id="pro",
+            is_current=False,
+        )
+        current_version = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            external_id="pro",
+        )
+        subscription = await create_trialing_subscription(
+            save_fixture,
+            product=previous_version,
+            customer=customer,
+            scheduler_locked_at=utc_now(),
+        )
+        previous_period_end = subscription.current_period_end
+        subscription_update, _ = generate_subscription_update(
+            subscription,
+            SubscriptionProrationBehavior.next_period,
+            product=current_version,
+            discount=(
+                await create_discount(
+                    save_fixture,
+                    organization=organization,
+                    type=DiscountType.percentage,
+                    duration=DiscountDuration.once,
+                    basis_points=2500,
+                )
+                if with_discount
+                else None
+            ),
+        )
+        await save_fixture(subscription_update)
+        session.expunge_all()
+
+        with time_machine.travel(previous_period_end, tick=False):
+            await subscription_cycle(subscription.id)
+
+        updated_subscription = await session.get(Subscription, subscription.id)
+        assert updated_subscription is not None
+        order_enqueued = any(
+            call.args[0] == "order.create_subscription_order"
+            for call in enqueue_job_mock.call_args_list
+        )
+        if with_discount:
+            assert updated_subscription.status == SubscriptionStatus.active
+            assert updated_subscription.product_id == current_version.id
+            assert order_enqueued
+        else:
+            assert updated_subscription.status == SubscriptionStatus.trial_ended
+            assert updated_subscription.product_id == previous_version.id
+            assert not order_enqueued
 
     @pytest.mark.parametrize(
         "billing_address",

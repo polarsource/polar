@@ -1600,6 +1600,58 @@ class TestEnqueueBenefitsGrants:
             current.id
         ]
 
+    async def test_slack_grant_keeps_its_channel_on_new_version(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        product: Product,
+        subscription: Subscription,
+        customer: Customer,
+        member_owner: Member,
+    ) -> None:
+        enqueue_job = mocker.patch("polar.benefit.grant.service.enqueue_job")
+        previous = await create_benefit(
+            save_fixture,
+            type=BenefitType.slack_shared_channel,
+            organization=organization,
+            external_id="slack",
+            is_current=False,
+        )
+        current = await create_benefit(
+            save_fixture,
+            type=BenefitType.slack_shared_channel,
+            organization=organization,
+            external_id="slack",
+        )
+        channel = {
+            "invited_email": "admin@example.com",
+            "channel_id": "C123",
+            "channel_name": "acme-support",
+            "invite_id": "I123",
+        }
+        grant = await create_benefit_grant(
+            save_fixture,
+            customer,
+            previous,
+            granted=True,
+            properties=channel,
+            member=member_owner,
+            subscription=subscription,
+        )
+        product = await set_product_benefits(
+            save_fixture, product=product, benefits=[current]
+        )
+
+        await benefit_grant_service.enqueue_benefits_grants(
+            session, "grant", customer, product, subscription=subscription
+        )
+
+        assert grant.benefit_id == current.id
+        assert dict(grant.properties) == channel
+        enqueue_job.assert_called_once_with("benefit.update", benefit_grant_id=grant.id)
+
     async def test_subscription_upgrade_revokes_before_grants(
         self,
         mocker: MockerFixture,
@@ -1645,8 +1697,14 @@ class TestEnqueueBenefitsGrants:
             save_fixture, product=product, benefits=new_benefits
         )
 
+        plan_change_id = uuid4()
         await benefit_grant_service.enqueue_benefits_grants(
-            session, "grant", customer, product, subscription=subscription
+            session,
+            "grant",
+            customer,
+            product,
+            subscription=subscription,
+            plan_change_id=plan_change_id,
         )
 
         revoke_actor.message.assert_called_once_with(
@@ -1654,11 +1712,13 @@ class TestEnqueueBenefitsGrants:
             benefit_id=old_benefit.id,
             member_id=None,
             subscription_id=subscription.id,
+            plan_change_id=plan_change_id,
         )
         group_mock.assert_called_once_with([revoke_actor.message.return_value])
 
         enqueue_grants_actor.message.assert_called_once()
         callback_kwargs = enqueue_grants_actor.message.call_args[1]
+        assert callback_kwargs["plan_change_id"] == plan_change_id
         assert callback_kwargs["customer_id"] == customer.id
         assert set(callback_kwargs["grant_benefit_ids"]) == {b.id for b in new_benefits}
         assert callback_kwargs["member_id"] is None
@@ -2928,7 +2988,12 @@ class TestRevokeBenefitWithMember:
         assert target.is_revoked
         assert other.is_granted
         benefit_strategy_mock.revoke.assert_awaited_once_with(
-            benefit_organization, customer, {}, attempt=1, member=member_owner
+            benefit_organization,
+            customer,
+            {},
+            attempt=1,
+            member=member_owner,
+            subscription_id=subscription.id,
         )
 
 

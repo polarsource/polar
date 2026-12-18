@@ -132,9 +132,18 @@ class EmitterBase(abc.ABC):
             "meter_selectors": api.query_selectors(
                 "customer_meters:list", ("meter_id", "external_meter_id")
             ),
-            # The fallback without Outpost filters grants by external benefit ID.
-            "benefit_checks": bool(
-                api.query_selectors("benefit-grants:list", ("external_benefit_id",))
+            # The fallback without Outpost filters grants by benefit ID or external ID.
+            "benefit_checks": len(
+                api.query_selectors(
+                    "benefit-grants:list", ("benefit_id", "external_benefit_id")
+                )
+            )
+            == 2,
+            # Outpost applies a customer's state webhook once it lists each grant's member.
+            "state_webhooks": any(
+                model.name == "CustomerStateBenefitGrant"
+                and any(field.name == "member_id" for field in model.fields)
+                for model in api.output_models
             ),
             "version": self.get_version_string(api),
             "webhook_event_types": self._get_webhook_event_types(api),

@@ -1,6 +1,7 @@
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
+from enum import StrEnum
 from typing import Literal, assert_never
 
 import stripe as stripe_lib
@@ -26,7 +27,7 @@ from polar.kit.math import polar_round
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
 from polar.kit.utils import utc_now
-from polar.models import Dispute, Order, Payment
+from polar.models import Dispute, Order, Payment, Platform
 from polar.models.dispute import DisputeAlertProcessor, DisputeStatus
 from polar.models.support_case import DisputeSupportCase
 from polar.models.webhook_endpoint import WebhookEventType
@@ -49,6 +50,7 @@ from polar.transaction.service.transaction import (
     transaction as transaction_service,
 )
 from polar.webhook.service import webhook as webhook_service
+from polar.worker import enqueue_job
 
 from .repository import DisputeRepository
 from .sorting import DisputeSortProperty
@@ -57,6 +59,15 @@ from .stripe import get_dispute_balance_transaction, is_rapid_resolution_dispute
 # Long enough for a late ChargebackStop alert, an RDR resolution or the
 # merchant's own reply to take the dispute out of scope.
 DISPUTE_AUTO_ACCEPT_DELAY = timedelta(hours=24)
+
+
+class DisputeResponseReminder(StrEnum):
+    week_after_opening = "week_after_opening"
+    before_deadline = "before_deadline"
+
+
+DISPUTE_RESPONSE_REMINDER_LEAD = timedelta(days=3)
+DISPUTE_RESPONSE_REMINDER_MIN_GAP = timedelta(days=1)
 
 
 class DisputeError(PolarError):
@@ -90,7 +101,7 @@ class DisputeService:
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: Sequence[uuid.UUID] | None = None,
         order_id: Sequence[uuid.UUID] | None = None,
@@ -126,7 +137,7 @@ class DisputeService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         id: uuid.UUID,
     ) -> Dispute | None:
         repository = DisputeRepository.from_session(session)
@@ -295,11 +306,13 @@ class DisputeService:
         # Capture what Stripe expects in response, and the submission state it
         # reports back (kept current by every `charge.dispute.updated` event).
         # Stripe omits null optional fields from the payload, and the SDK raises
-        # AttributeError on a missing key — so read those via `.get()`.
+        # AttributeError on a missing key — so read those via `getattr()`.
         evidence_details = stripe_dispute.evidence_details
-        due_by = evidence_details.get("due_by")
+        due_by = getattr(evidence_details, "due_by", None)
         dispute.reason = stripe_dispute.reason
-        dispute.network_reason_code = stripe_dispute.get("network_reason_code")
+        dispute.network_reason_code = getattr(
+            stripe_dispute, "network_reason_code", None
+        )
         dispute.evidence_due_by = (
             datetime.fromtimestamp(due_by, tz=UTC) if due_by else None
         )
@@ -317,7 +330,7 @@ class DisputeService:
         # ⚠️ If the dispute is handled via Verifi RDR network, Stripe will see
         # it as a "lost" dispute, even if we issued a refund through ChargebackStop.
         # Detect this case, keep the dispute as "prevented", and create a refund.
-        elif new_status in DisputeStatus.closed_statuses() and (
+        elif new_status in {DisputeStatus.lost, DisputeStatus.prevented} and (
             dispute.status == DisputeStatus.prevented
             or is_rapid_resolution_dispute(stripe_dispute)
         ):
@@ -346,6 +359,15 @@ class DisputeService:
 
         dispute = await repository.update(dispute)
         await self._sync_support_case(session, dispute, previous_status=previous_status)
+        if dispute.status != previous_status:
+            if dispute.status == DisputeStatus.needs_response:
+                enqueue_job("dispute.notify_opened", dispute.id)
+            elif dispute.status in {
+                DisputeStatus.under_review,
+                DisputeStatus.won,
+                DisputeStatus.lost,
+            }:
+                enqueue_job("dispute.notify_status_changed", dispute.id, dispute.status)
         if created:
             await self._send_webhook(session, dispute, WebhookEventType.dispute_created)
         elif dispute.status != previous_status:

@@ -22,6 +22,7 @@ from adaptix.provider import CannotProvide, Mediator
 from {{ module_name }} import _httpx_compat
 from {{ module_name }}._errors import PolarError
 from {{ module_name }}.actor import validate_actor
+from {{ module_name }}.auth import WorkloadIdentity, SyncExchange, AsyncExchange
 from {{ module_name }}.logging import get_logger
 from {{ module_name }}.metering.errors import (
     DropReason,
@@ -29,6 +30,7 @@ from {{ module_name }}.metering.errors import (
     UnknownMeterError,
     validate_timeout,
 )
+from {{ module_name }}.benefit import GrantedBenefit
 from {{ module_name }}.metering.events import EventCustomerInput, EventExternalCustomerInput, EventInput, ingest_events
 from {{ module_name }}.metering.meter import CustomerMeter, CustomerMeterList
 from {{ module_name }}.metering.queue import EventQueue, OnAck, OnRejected
@@ -177,14 +179,27 @@ def resolve_base_url(
         ) from e
 
 
+def resolve_organization(
+    organization_id: str | None, organization_external_id: str | None
+) -> str | None:
+    if organization_external_id is None:
+        return organization_id
+    if organization_id is not None:
+        raise ValueError("Provide at most one of organization_id or organization_external_id")
+    if organization_external_id == "":
+        raise ValueError("organization_external_id cannot be empty")
+    return f"external/{organization_external_id}"
+
+
 def _default_headers(
-    version: str, access_token: str, organization_id: str | None
+    version: str, access_token: str | WorkloadIdentity[typing.Any], organization_id: str | None
 ) -> dict[str, str]:
     headers = {
         "Polar-Version": version,
-        "Authorization": f"Bearer {access_token}",
         "User-Agent": "polar-sdk-python/{{ version }}",
     }
+    if isinstance(access_token, str):
+        headers["Authorization"] = f"Bearer {access_token}"
     if organization_id is not None:
         headers["Polar-Organization"] = organization_id
     return headers
@@ -233,7 +248,7 @@ class SyncClientBase(BuildRequestMixin):
         self,
         base_url: str,
         version: str,
-        access_token: str,
+        access_token: str | WorkloadIdentity[str],
         timeout: RequestTimeout | None = 5.0,
         organization_id: str | None = None,
     ) -> None:
@@ -242,6 +257,8 @@ class SyncClientBase(BuildRequestMixin):
             timeout=_httpx_compat.to_httpx2_timeout(timeout),
             headers=_default_headers(version, access_token, organization_id),
         )
+        if isinstance(access_token, WorkloadIdentity):
+            self._client.auth = SyncExchange(access_token, self._client)
 
     def __enter__(self) -> typing.Self:
         self._client.__enter__()
@@ -267,7 +284,7 @@ class AsyncClientBase(BuildRequestMixin):
         self,
         base_url: str,
         version: str,
-        access_token: str,
+        access_token: str | WorkloadIdentity[str | collections.abc.Awaitable[str]],
         timeout: RequestTimeout | None = 5.0,
         organization_id: str | None = None,
     ) -> None:
@@ -276,6 +293,8 @@ class AsyncClientBase(BuildRequestMixin):
             timeout=_httpx_compat.to_httpx2_timeout(timeout),
             headers=_default_headers(version, access_token, organization_id),
         )
+        if isinstance(access_token, WorkloadIdentity):
+            self._client.auth = AsyncExchange(access_token, self._client)
 
     async def __aenter__(self) -> typing.Self:
         await self._client.__aenter__()
@@ -304,7 +323,7 @@ class PolarSyncBase:
     def __init__(
         self,
         base_url: str,
-        access_token: str,
+        access_token: str | WorkloadIdentity[str],
         timeout: RequestTimeout | None,
         organization_id: str | None,
     ) -> None:
@@ -343,7 +362,7 @@ class PolarAsyncBase:
     def __init__(
         self,
         base_url: str,
-        access_token: str,
+        access_token: str | WorkloadIdentity[str | collections.abc.Awaitable[str]],
         timeout: RequestTimeout | None,
         organization_id: str | None,
         *,
@@ -468,7 +487,17 @@ class PolarAsyncBase:
         result: CustomerMeterList = parse_response_json(response, CustomerMeterList)
         return result.items[0] if result.items else None
 
-    async def _check(
+    async def _apply(self, event: typing.Any) -> None:
+        if self.outpost is None:
+            return
+        from {{ module_name }}.outpost.errors import PolarOutpostError
+
+        try:
+            await self.outpost._apply(event)
+        except PolarOutpostError:
+            pass
+
+    async def _benefit(
         self,
         *,
         customer_id: str | None = None,
@@ -477,7 +506,7 @@ class PolarAsyncBase:
         external_member_id: str | None = None,
         benefit_id: str | None = None,
         external_benefit_id: str | None = None,
-    ) -> bool:
+    ) -> GrantedBenefit | None:
         validate_actor(customer_id, member_id, external_customer_id, external_member_id)
         if (benefit_id is None) == (external_benefit_id is None):
             raise ValueError("Provide exactly one benefit_id or external_benefit_id")
@@ -485,7 +514,7 @@ class PolarAsyncBase:
             from {{ module_name }}.outpost.errors import PolarOutpostError
 
             try:
-                return await self.outpost.check(
+                return await self.outpost.benefit(
                     customer_id=customer_id,
                     external_customer_id=external_customer_id,
                     member_id=member_id,
@@ -495,9 +524,8 @@ class PolarAsyncBase:
                 )
             except PolarOutpostError:
                 pass
-        # The API filters grants by customer and external benefit ID only: the benefit ID
-        # and the member are matched here, so that a grant to the customer counts for each
-        # member.
+        # The API filters grants by customer and benefit: the member is matched here, so
+        # that a grant to the customer counts for each member.
         page = 1
         while True:
             request = self._client.build_request(
@@ -506,6 +534,7 @@ class PolarAsyncBase:
                 query_params={
                     "customer_id": customer_id,
                     "external_customer_id": external_customer_id,
+                    "benefit_id": benefit_id,
                     "external_benefit_id": external_benefit_id,
                     "is_granted": "true",
                     "limit": _GRANTS_PAGE_SIZE,
@@ -516,10 +545,6 @@ class PolarAsyncBase:
             result = parse_response_json(response)
             for grant in result["items"]:
                 if grant["manually_revoked_at"] is None and (
-                    grant["benefit_id"] == benefit_id
-                    if benefit_id is not None
-                    else grant["benefit"].get("external_id") == external_benefit_id
-                ) and (
                     grant["member_id"] is None
                     or (
                         grant["member_id"] == member_id
@@ -529,9 +554,14 @@ class PolarAsyncBase:
                         else True
                     )
                 ):
-                    return True
+                    benefit = grant["benefit"]
+                    return GrantedBenefit(
+                        id=benefit["id"],
+                        external_id=benefit["external_id"],
+                        metadata=benefit["metadata"],
+                    )
             if page >= result["pagination"]["max_page"]:
-                return False
+                return None
             page += 1
 
     def _require_event_queue(self) -> EventQueue:

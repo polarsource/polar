@@ -32,9 +32,9 @@ export function SubscriptionUpdated({
             'The invoice for this change is attached.'
           : 'Any difference in price will be reflected on your next billing cycle.'}
       </Intro>
-      {previous_billing_provider && organization.name && (
+      {previous_billing_provider && (
         <BillingMigrationNotice
-          organizationName={organization.name}
+          organizationName={organization.display_name}
           previousBillingProvider={previous_billing_provider}
         />
       )}

@@ -11,6 +11,7 @@ from polar.models import (
     OAuth2Client,
     OAuth2Token,
     Organization,
+    Platform,
     User,
     UserOrganization,
 )
@@ -238,6 +239,32 @@ class TestGetByAccessToken:
 
         result = await oauth2_token_service.get_by_access_token(
             session, "polar_at_u_123"
+        )
+
+        assert result is None
+
+    async def test_deleted_platform(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        oauth2_client: OAuth2Client,
+        platform: Platform,
+    ) -> None:
+        await create_oauth2_token(
+            save_fixture,
+            client=oauth2_client,
+            access_token="polar_at_p_123",
+            refresh_token=None,
+            scopes=["openid"],
+            platform=platform,
+            issued_at=int(time.time()),
+            expires_in=3600,
+        )
+        platform.set_deleted_at()
+        await save_fixture(platform)
+
+        result = await oauth2_token_service.get_by_access_token(
+            session, "polar_at_p_123"
         )
 
         assert result is None

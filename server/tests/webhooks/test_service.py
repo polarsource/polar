@@ -266,6 +266,7 @@ class TestOnEventSuccess:
         webhook_endpoint_organization: WebhookEndpoint,
     ) -> None:
         event = WebhookEvent(
+            organization_id=webhook_endpoint_organization.organization_id,
             webhook_endpoint=webhook_endpoint_organization,
             succeeded=False,
             type=WebhookEventType.checkout_updated,
@@ -291,6 +292,7 @@ class TestOnEventSuccess:
         checkout = await create_checkout(save_fixture, products=[product])
         timestamp = utc_now()
         event = WebhookEvent(
+            organization_id=webhook_endpoint_organization.organization_id,
             created_at=timestamp,
             webhook_endpoint=webhook_endpoint_organization,
             succeeded=True,
@@ -300,6 +302,8 @@ class TestOnEventSuccess:
             payload=WebhookCheckoutUpdatedPayload.model_validate(
                 {
                     "type": "checkout.updated",
+                    "organization_id": webhook_endpoint_organization.organization_id,
+                    "external_organization_id": None,
                     "timestamp": timestamp,
                     "api_version": CURRENT_API_VERSION,
                     "data": checkout,
@@ -326,6 +330,7 @@ class TestCountEarlierPendingEvents:
         webhook_endpoint_organization: WebhookEndpoint,
     ) -> None:
         event = WebhookEvent(
+            organization_id=webhook_endpoint_organization.organization_id,
             webhook_endpoint=webhook_endpoint_organization,
             succeeded=False,
             type=WebhookEventType.checkout_updated,
@@ -343,6 +348,7 @@ class TestCountEarlierPendingEvents:
         webhook_endpoint_organization: WebhookEndpoint,
     ) -> None:
         delivered_event = WebhookEvent(
+            organization_id=webhook_endpoint_organization.organization_id,
             webhook_endpoint=webhook_endpoint_organization,
             succeeded=True,
             last_http_code=200,
@@ -362,6 +368,7 @@ class TestCountEarlierPendingEvents:
         )
 
         event = WebhookEvent(
+            organization_id=webhook_endpoint_organization.organization_id,
             webhook_endpoint=webhook_endpoint_organization,
             succeeded=False,
             type=WebhookEventType.checkout_updated,
@@ -379,6 +386,7 @@ class TestCountEarlierPendingEvents:
         webhook_endpoint_organization: WebhookEndpoint,
     ) -> None:
         delivered_event = WebhookEvent(
+            organization_id=webhook_endpoint_organization.organization_id,
             webhook_endpoint=webhook_endpoint_organization,
             succeeded=False,
             last_http_code=None,
@@ -398,6 +406,7 @@ class TestCountEarlierPendingEvents:
         )
 
         event = WebhookEvent(
+            organization_id=webhook_endpoint_organization.organization_id,
             webhook_endpoint=webhook_endpoint_organization,
             succeeded=False,
             type=WebhookEventType.checkout_updated,
@@ -415,6 +424,7 @@ class TestCountEarlierPendingEvents:
         webhook_endpoint_organization: WebhookEndpoint,
     ) -> None:
         previous_event = WebhookEvent(
+            organization_id=webhook_endpoint_organization.organization_id,
             webhook_endpoint=webhook_endpoint_organization,
             succeeded=False,
             last_http_code=None,
@@ -425,6 +435,7 @@ class TestCountEarlierPendingEvents:
         await save_fixture(previous_event)
 
         event = WebhookEvent(
+            organization_id=webhook_endpoint_organization.organization_id,
             webhook_endpoint=webhook_endpoint_organization,
             succeeded=False,
             type=WebhookEventType.checkout_updated,
@@ -442,6 +453,7 @@ class TestCountEarlierPendingEvents:
         webhook_endpoint_organization: WebhookEndpoint,
     ) -> None:
         previous_event = WebhookEvent(
+            organization_id=webhook_endpoint_organization.organization_id,
             created_at=utc_now().replace(year=2000),
             webhook_endpoint=webhook_endpoint_organization,
             succeeded=False,
@@ -453,6 +465,7 @@ class TestCountEarlierPendingEvents:
         await save_fixture(previous_event)
 
         event = WebhookEvent(
+            organization_id=webhook_endpoint_organization.organization_id,
             webhook_endpoint=webhook_endpoint_organization,
             succeeded=False,
             type=WebhookEventType.checkout_updated,

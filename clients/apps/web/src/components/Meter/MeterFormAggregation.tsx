@@ -1,7 +1,7 @@
 'use client'
 
 import { useDashboardOrganization } from '@/hooks/dashboardOrganization'
-import { enums, schemas } from '@polar-sh/client'
+import { schemas } from '@polar-sh/client'
 import {
   Select,
   SelectContent,
@@ -20,10 +20,7 @@ import {
 } from '@polar-sh/ui/components/ui/form'
 import { useFormContext, useWatch } from 'react-hook-form'
 
-type AggregationFunction =
-  | (typeof enums.countAggregationFuncValues)[number]
-  | (typeof enums.propertyAggregationFuncValues)[number]
-  | (typeof enums.uniqueAggregationFuncValues)[number]
+type AggregationFunction = schemas['MeterCreate']['aggregation']['func']
 
 const AGGREGATION_LABELS: Record<AggregationFunction, string> = {
   count: 'Count',
@@ -32,6 +29,7 @@ const AGGREGATION_LABELS: Record<AggregationFunction, string> = {
   min: 'Minimum',
   max: 'Maximum',
   unique: 'Unique',
+  last: 'Last',
 }
 
 const ALL_AGGREGATION_FUNCTIONS: AggregationFunction[] = [
@@ -41,13 +39,14 @@ const ALL_AGGREGATION_FUNCTIONS: AggregationFunction[] = [
   'min',
   'max',
   'unique',
+  'last',
 ]
 
 const MeterFormAggregation = () => {
-  const { control } = useFormContext<schemas['MeterCreate']>()
+  const { control, getValues, setValue } =
+    useFormContext<schemas['MeterCreate']>()
   const organization = useDashboardOrganization()
   const supportsUniqueMeters =
-    !organization.feature_settings?.reducer_billing_enabled ||
     !!organization.feature_settings?.reducer_unique_meters_enabled
   const aggregationFunctions = supportsUniqueMeters
     ? ALL_AGGREGATION_FUNCTIONS
@@ -68,7 +67,19 @@ const MeterFormAggregation = () => {
               How filtered events are reduced to a single value.
             </FormDescription>
             <FormControl>
-              <Select value={field.value} onValueChange={field.onChange}>
+              <Select
+                value={field.value}
+                onValueChange={(value: AggregationFunction) => {
+                  const property = getValues('aggregation.property')
+                  setValue(
+                    'aggregation',
+                    value === 'count'
+                      ? { func: value }
+                      : { func: value, property: property ?? '' },
+                    { shouldDirty: true },
+                  )
+                }}
+              >
                 <SelectTrigger>
                   <SelectValue placeholder="Select a function" />
                 </SelectTrigger>

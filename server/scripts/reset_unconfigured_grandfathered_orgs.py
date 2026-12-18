@@ -189,7 +189,7 @@ async def _show_targets(session: AsyncSession, *, sample_limit: int) -> int:
     for row in sample_result.all():
         table.add_row(
             str(row.id),
-            row.slug,
+            row.slug or "—",
             row.name or "",
             row.status,
             str(row.created_at.date()),

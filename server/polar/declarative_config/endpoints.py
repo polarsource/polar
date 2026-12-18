@@ -3,7 +3,7 @@ from typing import Annotated, Any
 from fastapi import Depends, Query, Response, status
 from pydantic import UUID4
 
-from polar.catalog.service import CatalogNotFound, CatalogReducerBillingRequired
+from polar.catalog.service import CatalogNotFound
 from polar.exceptions import NotPermitted, ResourceNotFound, Unauthorized
 from polar.kit.versioning import APIVersion
 from polar.openapi import APITag, destructive
@@ -33,7 +33,6 @@ from .service import (
     ConfigAsCodeNotEnabled,
     ConfigBenefitConflict,
     ConfigCatalogPublished,
-    ConfigCustomFieldConflict,
     ConfigInvalid,
     ConfigMeterConflict,
     ConfigMultipleSubscriptionsNotSupported,
@@ -148,13 +147,11 @@ async def file_schema(response: Response, version: str | None = None) -> dict[st
                 "The organization has benefits or products config can't manage yet, "
                 "allows multiple subscriptions, "
                 "a section has more resources than a config holds, "
-                "it isn't on the new usage billing yet, "
                 "or another request gave a resource the same external ID."
             ),
             "model": ConfigUnsupportedResources.schema()
             | ConfigMultipleSubscriptionsNotSupported.schema()
             | ConfigTooManyResources.schema()
-            | CatalogReducerBillingRequired.schema()
             | ConfigMeterConflict.schema()
             | ConfigBenefitConflict.schema()
             | ConfigProductConflict.schema(),
@@ -177,9 +174,6 @@ async def init(
     Enabling also requires `benefits:read` and `products:read`, to check that
     config can manage every benefit and product. Organizations that allow
     multiple subscriptions per customer can't enable it.
-
-    The organization has to be on the new usage billing, which settles
-    customers moved between catalog versions. Support switches it.
 
     The products and benefits that have an `external_id` are published as the
     first catalog, unless one is already live. Disabling reverts to it.
@@ -241,15 +235,8 @@ async def disable(
             "model": NotPermitted.schema() | ConfigAsCodeNotEnabled.schema(),
         },
         409: {
-            "description": (
-                "The config has blocking issues, "
-                "or another request created the same resource concurrently."
-            ),
-            "model": ConfigInvalid.schema()
-            | ConfigMeterConflict.schema()
-            | ConfigBenefitConflict.schema()
-            | ConfigProductConflict.schema()
-            | ConfigCustomFieldConflict.schema(),
+            "description": "The config has blocking issues.",
+            "model": ConfigInvalid.schema(),
         },
     },
 )
@@ -279,9 +266,7 @@ async def draft(
 
     Each section requires the write scope for its resource.
     """
-    return await declarative_config_service.apply(
-        session, redis, auth_subject, config, publish=False
-    )
+    return await declarative_config_service.apply(session, redis, auth_subject, config)
 
 
 @router.post(

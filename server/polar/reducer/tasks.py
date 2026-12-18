@@ -10,11 +10,13 @@ from polar.customer.repository import CustomerRepository
 from polar.exceptions import PolarTaskError
 from polar.models import Customer
 from polar.observability.task_logging import LoggableField
+from polar.subscription.repository import SubscriptionRepository
 from polar.worker import (
     RedisMiddleware,
     SQLAlchemyMiddleware,
     TaskPriority,
     actor,
+    enqueue_job,
     get_message_timestamp,
 )
 
@@ -54,6 +56,11 @@ async def seal(
     await reducer_service.seal(
         session, customer, meter_id, at=seal_at, boundaries=boundaries
     )
+    # Pending usage only counts the slot `seal_at` falls in once the seal split it
+    for subscription_id in await SubscriptionRepository.from_session(
+        session
+    ).get_metered_ids_by_customer(customer.id):
+        enqueue_job("subscription.update_meters", subscription_id)
 
 
 @actor(actor_name="reducer.resend_billed_versions", priority=TaskPriority.MEDIUM)

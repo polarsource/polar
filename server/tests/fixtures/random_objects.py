@@ -52,7 +52,6 @@ from polar.models import (
     IssueReward,
     Member,
     Meter,
-    MeterEvent,
     MeterReducer,
     OAuth2Client,
     Order,
@@ -298,14 +297,15 @@ async def agent(save_fixture: SaveFixture, organization: Organization) -> Agent:
 async def create_federation_policy(
     save_fixture: SaveFixture,
     *,
-    organization: Organization,
+    organization: Organization | None = None,
     issuer: str = "https://token.actions.githubusercontent.com",
     audience: str = "polar",
     subject: str = "repo:acme/app:ref:refs/heads/main",
     scope: str = "products:read orders:read",
     **kwargs: Any,
 ) -> FederationPolicy:
-    oauth2_client = OAuth2Client(client_id=rstr("polar_ci_"))
+    id = FederationPolicy.generate_id()
+    oauth2_client = OAuth2Client(client_id=f"polar_ci_fpi_{id}")
     oauth2_client.set_client_metadata(
         {
             "client_name": "Test Federation Policy",
@@ -317,6 +317,7 @@ async def create_federation_policy(
         }
     )
     federation_policy = FederationPolicy(
+        id=id,
         issuer=issuer,
         audience=audience,
         subject=subject,
@@ -330,24 +331,12 @@ async def create_federation_policy(
 
 
 @pytest.fixture
-async def reducer_billing_enabled(
-    save_fixture: SaveFixture, organization: Organization
-) -> None:
-    organization.feature_settings = {
-        **organization.feature_settings,
-        "reducer_billing_enabled": True,
-    }
-    await save_fixture(organization)
-
-
-@pytest.fixture
 async def config_as_code_enabled(
     save_fixture: SaveFixture, organization: Organization
 ) -> None:
     organization.feature_settings = {
         **organization.feature_settings,
         "config_as_code_enabled": True,
-        "reducer_billing_enabled": True,
     }
     await save_fixture(organization)
 
@@ -2295,7 +2284,6 @@ async def create_event(
     root_id: uuid.UUID | None = None,
     metadata: dict[str, str | int | bool | float | Any] | None = None,
     event_type: EventType | None = None,
-    meter: Meter | None = None,
 ) -> Event:
     event_id = uuid.uuid4()
     if root_id is None:
@@ -2316,18 +2304,6 @@ async def create_event(
         event_type_id=event_type.id if event_type else None,
     )
     await save_fixture(event)
-    if meter is not None:
-        await save_fixture(
-            MeterEvent(
-                meter_id=meter.id,
-                event_id=event.id,
-                customer_id=event.customer_id,
-                external_customer_id=event.external_customer_id,
-                organization_id=event.organization_id,
-                ingested_at=event.ingested_at,
-                timestamp=event.timestamp,
-            )
-        )
     return event
 
 

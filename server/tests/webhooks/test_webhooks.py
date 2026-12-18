@@ -13,6 +13,7 @@ from dramatiq import Retry
 from pydantic import Field
 from pydantic.json_schema import JsonSchemaMode
 from pytest_mock import MockerFixture
+from sqlalchemy import func, select
 from standardwebhooks.webhooks import Webhook as StandardWebhook
 
 from polar.config import settings
@@ -116,6 +117,8 @@ def test_versioned_raw_payload() -> None:
         data: VersionedProduct
 
     current_payload = VersionedWebhookPayload(
+        organization_id=uuid4(),
+        external_organization_id=None,
         type=WebhookEventType.product_created,
         timestamp=utc_now(),
         api_version=CURRENT_VERSION,
@@ -127,6 +130,8 @@ def test_versioned_raw_payload() -> None:
     assert "next_field" not in current_payload_data["data"]
 
     next_payload = VersionedWebhookPayload(
+        organization_id=uuid4(),
+        external_organization_id=None,
         type=WebhookEventType.product_created,
         timestamp=utc_now(),
         api_version=NEXT_VERSION,
@@ -141,8 +146,10 @@ def test_versioned_raw_payload() -> None:
 @pytest.mark.parametrize(
     ("api_version", "included"), [(V2026_10, False), (V2027_01, True)]
 )
-def test_raw_payload_event_id(api_version: APIVersion, included: bool) -> None:
+def test_raw_payload_identifiers(api_version: APIVersion, included: bool) -> None:
     payload = BaseWebhookPayload(
+        organization_id=uuid4(),
+        external_organization_id=None,
         type=WebhookEventType.product_created,
         timestamp=utc_now(),
         api_version=api_version,
@@ -151,9 +158,13 @@ def test_raw_payload_event_id(api_version: APIVersion, included: bool) -> None:
 
     payload_data = json.loads(payload.get_raw_payload())
 
+    assert ("organization_id" in payload_data) is included
+    assert ("external_organization_id" in payload_data) is included
     assert ("event_id" in payload_data) is included
     if included:
         assert payload_data["event_id"] == str(payload.event_id)
+        assert payload_data["organization_id"] == str(payload.organization_id)
+        assert payload_data["external_organization_id"] is None
 
 
 class TestUsesStandardWebhookSignature:
@@ -334,10 +345,47 @@ async def test_webhook_send(
 
     event = events[0]
     assert event.webhook_endpoint == endpoint
+    assert event.organization_id == organization.id
 
     enqueue_job_mock.assert_called_once_with(
         "webhook_event.send", webhook_event_id=event.id
     )
+
+
+@pytest.mark.anyio
+async def test_webhook_send_stamps_events_in_order_on_the_database_clock(
+    mocker: MockerFixture,
+    session: AsyncSession,
+    save_fixture: SaveFixture,
+    enqueue_job_mock: MagicMock,
+    organization: Organization,
+    subscription: Subscription,
+) -> None:
+    mocker.patch(
+        "polar.webhook.service.utc_now", return_value=utc_now() + timedelta(days=1)
+    )
+    endpoint = WebhookEndpoint(
+        url="https://example.com/hook",
+        format=WebhookFormat.raw,
+        organization_id=organization.id,
+        **await webhook_endpoint_secret("mysecret"),
+        events=[
+            WebhookEventType.subscription_created,
+            WebhookEventType.subscription_active,
+        ],
+    )
+    await save_fixture(endpoint)
+
+    [created] = await webhook_service.send(
+        session, organization, WebhookEventType.subscription_created, subscription
+    )
+    [active] = await webhook_service.send(
+        session, organization, WebhookEventType.subscription_active, subscription
+    )
+    database_now = (await session.execute(select(func.clock_timestamp()))).scalar_one()
+
+    assert created.created_at < active.created_at <= database_now
+    assert await webhook_service.count_earlier_pending_events(session, active) == 1
 
 
 @pytest.mark.anyio
@@ -469,6 +517,7 @@ async def test_webhook_delivery_success(
     await save_fixture(endpoint)
 
     event = WebhookEvent(
+        organization_id=endpoint.organization_id,
         webhook_endpoint_id=endpoint.id,
         type=WebhookEventType.customer_created,
         api_version=CURRENT_API_VERSION,
@@ -507,6 +556,7 @@ async def test_webhook_delivery_500(
     await save_fixture(endpoint)
 
     event = WebhookEvent(
+        organization_id=endpoint.organization_id,
         webhook_endpoint_id=endpoint.id,
         type=WebhookEventType.customer_created,
         api_version=CURRENT_API_VERSION,
@@ -564,6 +614,7 @@ async def test_webhook_delivery_http_error(
     await save_fixture(endpoint)
 
     event = WebhookEvent(
+        organization_id=endpoint.organization_id,
         webhook_endpoint_id=endpoint.id,
         type=WebhookEventType.customer_created,
         api_version=CURRENT_API_VERSION,
@@ -617,6 +668,7 @@ async def test_webhook_standard_webhooks_compatible(
     await save_fixture(endpoint)
 
     event = WebhookEvent(
+        organization_id=endpoint.organization_id,
         webhook_endpoint_id=endpoint.id,
         type=WebhookEventType.customer_created,
         api_version=CURRENT_API_VERSION,
@@ -654,6 +706,7 @@ async def test_webhook_legacy_signature_when_secret_generated_before_cutoff(
     await save_fixture(endpoint)
 
     event = WebhookEvent(
+        organization_id=endpoint.organization_id,
         webhook_endpoint_id=endpoint.id,
         type=WebhookEventType.customer_created,
         api_version=CURRENT_API_VERSION,
@@ -691,6 +744,7 @@ async def test_webhook_spec_signature_when_secret_generated_at_cutoff(
     await save_fixture(endpoint)
 
     event = WebhookEvent(
+        organization_id=endpoint.organization_id,
         webhook_endpoint_id=endpoint.id,
         type=WebhookEventType.customer_created,
         api_version=CURRENT_API_VERSION,
@@ -712,6 +766,8 @@ class TestSlackSubscriptionPayload:
     ) -> None:
         now = utc_now()
         payload = WebhookSubscriptionCanceledPayload(
+            organization_id=organization.id,
+            external_organization_id=organization.external_id,
             type=WebhookEventType.subscription_canceled,
             timestamp=now,
             api_version=CURRENT_API_VERSION,
@@ -736,6 +792,8 @@ class TestSlackSubscriptionPayload:
         new_product_id = uuid4()
         applies_at = now + timedelta(days=10)
         payload = WebhookSubscriptionUpdatedPayload(
+            organization_id=organization.id,
+            external_organization_id=organization.external_id,
             type=WebhookEventType.subscription_updated,
             timestamp=now,
             api_version=CURRENT_API_VERSION,
@@ -752,6 +810,7 @@ class TestSlackSubscriptionPayload:
                     units=None,
                     discount_id=None,
                     discount_unset=False,
+                    catalog_migration_id=None,
                 ),
             ),
         )
@@ -770,6 +829,8 @@ class TestSlackSubscriptionPayload:
     ) -> None:
         now = utc_now()
         payload = WebhookSubscriptionUpdatedPayload(
+            organization_id=organization.id,
+            external_organization_id=organization.external_id,
             type=WebhookEventType.subscription_updated,
             timestamp=now,
             api_version=CURRENT_API_VERSION,
@@ -786,6 +847,7 @@ class TestSlackSubscriptionPayload:
                     units=None,
                     discount_id=None,
                     discount_unset=False,
+                    catalog_migration_id=None,
                 ),
             ),
         )
@@ -797,6 +859,8 @@ class TestSlackSubscriptionPayload:
         self, organization: Organization, subscription: Subscription
     ) -> None:
         payload = WebhookSubscriptionUpdatedPayload(
+            organization_id=organization.id,
+            external_organization_id=organization.external_id,
             type=WebhookEventType.subscription_updated,
             timestamp=utc_now(),
             api_version=CURRENT_API_VERSION,
@@ -820,6 +884,8 @@ class TestDiscordSubscriptionPayload:
     ) -> None:
         now = utc_now()
         payload = WebhookSubscriptionCanceledPayload(
+            organization_id=organization.id,
+            external_organization_id=organization.external_id,
             type=WebhookEventType.subscription_canceled,
             timestamp=now,
             api_version=CURRENT_API_VERSION,
@@ -845,6 +911,8 @@ class TestDiscordSubscriptionPayload:
         now = utc_now()
         new_product_id = uuid4()
         payload = WebhookSubscriptionUpdatedPayload(
+            organization_id=organization.id,
+            external_organization_id=organization.external_id,
             type=WebhookEventType.subscription_updated,
             timestamp=now,
             api_version=CURRENT_API_VERSION,
@@ -861,6 +929,7 @@ class TestDiscordSubscriptionPayload:
                     units=None,
                     discount_id=None,
                     discount_unset=False,
+                    catalog_migration_id=None,
                 ),
             ),
         )
@@ -879,6 +948,8 @@ class TestDiscordSubscriptionPayload:
     ) -> None:
         now = utc_now()
         payload = WebhookSubscriptionUpdatedPayload(
+            organization_id=organization.id,
+            external_organization_id=organization.external_id,
             type=WebhookEventType.subscription_updated,
             timestamp=now,
             api_version=CURRENT_API_VERSION,
@@ -895,6 +966,7 @@ class TestDiscordSubscriptionPayload:
                     units=None,
                     discount_id=None,
                     discount_unset=False,
+                    catalog_migration_id=None,
                 ),
             ),
         )
@@ -906,6 +978,8 @@ class TestDiscordSubscriptionPayload:
         self, organization: Organization, subscription: Subscription
     ) -> None:
         payload = WebhookSubscriptionUpdatedPayload(
+            organization_id=organization.id,
+            external_organization_id=organization.external_id,
             type=WebhookEventType.subscription_updated,
             timestamp=utc_now(),
             api_version=CURRENT_API_VERSION,

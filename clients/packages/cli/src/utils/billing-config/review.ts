@@ -4,6 +4,7 @@ import type {
   CatalogPlan,
   ConfigIssue,
   LoadedConfig,
+  MigrationPreview,
   PlanDraft,
   PlanResult,
 } from '@/schemas/BillingConfig'
@@ -185,3 +186,22 @@ export const conflictNext = (file: string) =>
   next(indented(conflictActions(file)))
 
 export const nextOpen = () => sectionOpen('Next')
+
+const outdated = (toMigrate: MigrationPreview) => {
+  if (toMigrate.subscriptions_count > 0) {
+    return `${plural(toMigrate.subscriptions_count, 'subscription')} on older versions`
+  }
+  if (toMigrate.customers_count > 0) {
+    return `credits of ${plural(toMigrate.customers_count, 'customer')}`
+  }
+  return null
+}
+
+export const migrateHint = (toMigrate: MigrationPreview | null) => {
+  const what = toMigrate && outdated(toMigrate)
+  return what
+    ? next(
+        `${ui.INDENT}Run ${ui.command('polar config migrate')} to move ${what}.`,
+      )
+    : []
+}

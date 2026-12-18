@@ -262,6 +262,14 @@ class TaxCalculationService:
             record_processor,
         )
 
+    async def reinstate(self, processor: TaxProcessor, refund_id: str) -> bool:
+        if refund_id.startswith(_BACKFILL_REFERENCE_PREFIX):
+            log.warning(
+                "Backfilled tax refund requires reconciliation", refund_id=refund_id
+            )
+            return False
+        return await _get_tax_service(processor).reinstate(refund_id)
+
     async def revert(
         self,
         processor: TaxProcessor,

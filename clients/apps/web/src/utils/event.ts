@@ -1,14 +1,15 @@
+import { requireOrganizationSlug } from '@/utils/organizationIdentity'
 export const buildEventDashboardPath = (
-  organizationSlug: string,
+  organizationSlug: string | null,
   eventId: string,
 ): string =>
-  `/dashboard/${organizationSlug}/analytics/events?${new URLSearchParams({ event: eventId })}`
+  `/dashboard/${requireOrganizationSlug(organizationSlug)}/analytics/events?${new URLSearchParams({ event: eventId })}`
 
 export const buildCustomerEventsPath = (
-  organizationSlug: string,
+  organizationSlug: string | null,
   customerId: string,
 ): string =>
-  `/dashboard/${organizationSlug}/analytics/events?${new URLSearchParams({ customerIds: customerId, range: 'allTime' })}`
+  `/dashboard/${requireOrganizationSlug(organizationSlug)}/analytics/events?${new URLSearchParams({ customerIds: customerId, range: 'allTime' })}`
 
 const COST_EVENTS_FILTER = {
   conjunction: 'or',

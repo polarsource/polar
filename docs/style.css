@@ -1,5 +1,223 @@
-.dark\:bg-background-dark:is(.dark *) {
-  background-color: #070708;
+@font-face {
+  font-family: 'PP Neue Montreal';
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  src: url('https://polar.sh/fonts/PPNeueMontreal-VariableUpright.woff2')
+    format('woff2');
+}
+
+:root {
+  --font-inter: 'PP Neue Montreal', 'Inter', sans-serif;
+
+  --diagram-canvas: #fff;
+  --diagram-node: oklch(0.967 0.003 264.542);
+  --diagram-border: oklch(0.928 0.006 264.531);
+  --diagram-edge: oklch(0.707 0.022 261.325);
+  --diagram-text: #000;
+  --diagram-label: oklch(0.551 0.027 264.364);
+}
+
+/*
+ * Orbit's dark palette, mirrored from
+ * clients/packages/orbit/src/tokens/{value,semantics}.stylex.ts.
+ * The gray ramp and background are Mintlify variables, which take RGB channels.
+ */
+html.dark {
+  --background-dark: 9 9 9;
+  --gray-50: 255 255 255;
+  --gray-100: 255 255 255;
+  --gray-200: 255 255 255;
+  --gray-300: 201 201 201;
+  --gray-400: 133 133 133;
+  --gray-500: 117 117 117;
+  --gray-600: 117 117 117;
+  --gray-700: 41 41 41;
+  --gray-800: 33 33 33;
+  --gray-900: 24 24 24;
+  --gray-950: 17 17 17;
+
+  --orbit-background-secondary: hsl(0, 0%, 6.5%);
+  --orbit-background-card: hsl(0, 0%, 9.5%);
+  --orbit-background-accent: oklch(0.257 0.09 281.288);
+  --orbit-background-warning: oklch(0.279 0.077 45.635);
+  --orbit-background-success: oklch(0.262 0.051 172.552);
+  --orbit-background-danger: oklch(0.258 0.092 26.042);
+  --orbit-border-primary: hsl(0, 0%, 13%);
+  --orbit-border-secondary: hsl(0, 0%, 9.5%);
+  --orbit-text-body: hsl(0, 0%, 68%);
+  --orbit-fill-accent: oklch(0.585 0.233 277.117);
+  --orbit-text-accent: oklch(0.785 0.115 274.713);
+  --orbit-text-warning: oklch(0.769 0.188 70.08);
+  --orbit-text-success: oklch(0.696 0.17 162.48);
+  --orbit-text-danger: oklch(0.637 0.237 25.331);
+
+  --diagram-canvas: rgb(var(--background-dark));
+  --diagram-node: var(--orbit-background-card);
+  --diagram-border: var(--orbit-border-primary);
+  --diagram-edge: rgb(var(--gray-500));
+  --diagram-text: #fff;
+  --diagram-label: var(--orbit-text-body);
+}
+
+body {
+  font-weight: 450;
+  letter-spacing: 0.015em;
+}
+
+.font-normal {
+  font-weight: 450;
+}
+
+#page-title,
+.mdx-content :is(h1, h2, h3, h4) {
+  font-weight: 550;
+  letter-spacing: 0;
+}
+
+.mdx-content a {
+  font-weight: inherit;
+}
+
+:is(code, pre, kbd) {
+  letter-spacing: normal;
+}
+
+pre {
+  font-weight: 400;
+}
+
+html.dark .mdx-content,
+html.dark [data-component-part='card-content'] {
+  color: var(--orbit-text-body);
+}
+
+html.dark :is(.card, .code-block, .code-group) {
+  background-color: var(--orbit-background-secondary);
+  border-color: var(--orbit-border-secondary);
+}
+
+html.dark .code-group .code-block {
+  background-color: transparent;
+}
+
+html.dark .code-block-background {
+  --shiki-dark-bg: rgb(var(--background-dark)) !important;
+}
+
+html.dark :is(#search-bar-entry, #assistant-entry) {
+  background-color: var(--orbit-background-secondary);
+}
+
+html.dark .callout {
+  --callout-background: var(--orbit-background-secondary);
+  --callout-accent: #fff;
+  background-color: var(--callout-background);
+  border-color: transparent;
+}
+
+html.dark .callout[data-callout-type='note'] {
+  --callout-background: var(--orbit-background-accent);
+  --callout-accent: var(--orbit-text-accent);
+}
+
+html.dark .callout:is([data-callout-type='tip'], [data-callout-type='check']) {
+  --callout-background: var(--orbit-background-success);
+  --callout-accent: var(--orbit-text-success);
+}
+
+html.dark .callout[data-callout-type='warning'] {
+  --callout-background: var(--orbit-background-warning);
+  --callout-accent: var(--orbit-text-warning);
+}
+
+html.dark .callout[data-callout-type='danger'] {
+  --callout-background: var(--orbit-background-danger);
+  --callout-accent: var(--orbit-text-danger);
+}
+
+html.dark .callout [data-component-part='callout-icon'] :is(svg, i) {
+  color: var(--callout-accent);
+}
+
+html.dark .callout [data-component-part='callout-content'] {
+  color: rgb(var(--gray-300));
+}
+
+html.dark [class*='dark:bg-blue-400/'] {
+  background-color: var(--orbit-background-accent);
+  color: var(--orbit-text-accent);
+}
+
+html.dark [class*='dark:bg-green-400/'] {
+  background-color: var(--orbit-background-success);
+  color: var(--orbit-text-success);
+}
+
+html.dark :is([class*='dark:bg-orange-400/'], [class*='dark:bg-yellow-400/']) {
+  background-color: var(--orbit-background-warning);
+  color: var(--orbit-text-warning);
+}
+
+html.dark [class*='dark:bg-red-400/20'] {
+  background-color: var(--orbit-background-danger);
+  color: var(--orbit-text-danger);
+}
+
+html.dark .method-nav-pill [class*='bg-[#3064E3]'] {
+  background-color: var(--orbit-fill-accent);
+}
+
+html.dark .tryit-button {
+  background-color: #fff;
+  color: #000;
+}
+
+html.dark .tryit-button svg {
+  background-color: #000;
+}
+
+/* Mermaid scopes its theme by element id, so overriding it needs !important. */
+.mermaid .node :is(rect, circle, ellipse, polygon, path) {
+  fill: var(--diagram-node) !important;
+  stroke: var(--diagram-border) !important;
+}
+
+/* Edges end at the node's outline, so inset the visible shape to leave a gap. */
+.mermaid .node rect {
+  clip-path: inset(6px round 10px);
+}
+
+.mermaid .node :is(circle, ellipse, polygon, path) {
+  transform-box: fill-box;
+  transform-origin: center;
+  scale: 0.88;
+}
+
+.mermaid .nodeLabel {
+  color: var(--diagram-text) !important;
+}
+
+.mermaid .flowchart-link {
+  stroke: var(--diagram-edge) !important;
+}
+
+.mermaid .marker {
+  fill: var(--diagram-edge) !important;
+  stroke: var(--diagram-edge) !important;
+}
+
+.mermaid .labelBkg {
+  display: block !important;
+  background-color: transparent !important;
+}
+
+.mermaid .edgeLabel,
+.mermaid .edgeLabel p {
+  background-color: var(--diagram-canvas) !important;
+  color: var(--diagram-label) !important;
+  font-size: 14px;
+  line-height: 24px;
 }
 
 .chat-assistant-floating-input::before,

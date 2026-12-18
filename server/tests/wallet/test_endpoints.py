@@ -13,7 +13,9 @@ from tests.fixtures.random_objects import create_wallet
 
 @pytest.fixture
 async def wallets(save_fixture: SaveFixture, customer: Customer) -> list[Wallet]:
-    return [await create_wallet(save_fixture, type=WalletType.usage, customer=customer)]
+    return [
+        await create_wallet(save_fixture, type=WalletType.billing, customer=customer)
+    ]
 
 
 @pytest.mark.anyio

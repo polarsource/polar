@@ -411,6 +411,7 @@
         },
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -668,6 +669,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -774,6 +776,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -849,6 +852,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -5145,6 +5149,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -5228,8 +5233,10 @@
         "x-tool-description": "Create a customer.\n\nSet `external_id` to the customer's ID in your system to look it up by that ID.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
+        "x-polar-cli-api-version": "2027-01",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -5328,6 +5335,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -5452,8 +5460,10 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
+        "x-polar-cli-api-version": "2027-01",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -5552,6 +5562,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -5651,6 +5662,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -5774,8 +5786,10 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
+        "x-polar-cli-api-version": "2027-01",
         "x-codeSamples": [
           {
             "lang": "python",
@@ -5873,6 +5887,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -5973,6 +5988,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -6072,6 +6088,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -6198,6 +6215,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -6329,6 +6347,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -6622,6 +6641,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -6645,7 +6665,9 @@
       "post": {
         "tags": [
           "checkouts",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Create Checkout Session",
         "description": "Create a checkout session.\n\n**Scopes**: `checkouts:write`",
@@ -6699,9 +6721,13 @@
             }
           }
         },
+        "x-tool-name": "checkouts_create",
+        "x-tool-title": "Create Checkout Session",
+        "x-tool-description": "Create a checkout session.",
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -6803,6 +6829,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -6819,7 +6846,9 @@
       "patch": {
         "tags": [
           "checkouts",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Update Checkout Session",
         "description": "Update a checkout session.\n\n**Scopes**: `checkouts:write`",
@@ -6907,9 +6936,13 @@
             }
           }
         },
+        "x-tool-name": "checkouts_update",
+        "x-tool-title": "Update Checkout Session",
+        "x-tool-description": "Update a checkout session.",
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -7672,6 +7705,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -7695,7 +7729,9 @@
       "post": {
         "tags": [
           "subscriptions",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Create Subscription",
         "description": "Create a subscription programmatically.\n\nThis endpoint only allows to create subscription on free products.\nFor paid products, use the checkout flow.\n\nNo initial order will be created and no confirmation email will be sent.\n\n**Scopes**: `subscriptions:write`",
@@ -7757,8 +7793,15 @@
             }
           }
         },
+        "x-tool-name": "subscriptions_create",
+        "x-tool-title": "Create Subscription",
+        "x-tool-description": "Create a subscription programmatically.\n\nThis endpoint only allows to create subscription on free products.\nFor paid products, use the checkout flow.\n\nNo initial order will be created and no confirmation email will be sent.",
+        "x-tool-annotations": [
+          "open_world"
+        ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -7859,6 +7902,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -8037,6 +8081,7 @@
         "x-tool-description": "Update a subscription.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -8156,6 +8201,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -8460,6 +8506,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -8548,6 +8595,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -8648,6 +8696,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -8779,6 +8828,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -8887,6 +8937,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -9004,6 +9055,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -9214,6 +9266,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -9328,6 +9381,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -9453,6 +9507,7 @@
         "x-tool-description": "Update a license key.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-tool-annotations": [
@@ -9570,6 +9625,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -9688,6 +9744,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -9782,6 +9839,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -9876,6 +9934,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -9953,6 +10012,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -10370,6 +10430,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -10393,7 +10454,9 @@
       "post": {
         "tags": [
           "orders",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Create Order",
         "description": "Create a draft order for an off-session charge against a saved payment\nmethod. The order is created with `status=draft` and no invoice number;\ncall `POST /v1/orders/{id}/finalize` to attempt the charge.\n\nThe organization must have the `off_session_charges_enabled` feature flag.\n\n**Scopes**: `orders:write`",
@@ -10447,8 +10510,12 @@
             }
           }
         },
+        "x-tool-name": "orders_create",
+        "x-tool-title": "Create Order",
+        "x-tool-description": "Create a draft order for an off-session charge against a saved payment\nmethod. The order is created with `status=draft` and no invoice number;\ncall `POST /v1/orders/{id}/finalize` to attempt the charge.\n\nThe organization must have the `off_session_charges_enabled` feature flag.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -10675,6 +10742,7 @@
         },
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -10772,6 +10840,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -10873,6 +10942,7 @@
         "x-tool-description": "Update an order.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -10891,7 +10961,9 @@
       "post": {
         "tags": [
           "orders",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Finalize Order",
         "description": "Finalize a draft order and synchronously attempt an off-session charge.\n\nOn success, the order transitions to `paid` and benefit grants fire\nbefore the response returns. On failure (decline, missing payment method,\nSCA challenge), the order stays in `draft` and a 4xx error is returned.\n\nIf the charge requires customer authentication (`PaymentActionRequired`),\nsend the customer to `https://polar.sh/<org-slug>/portal/orders/<order-id>/pay`\n(`https://sandbox.polar.sh/...` in the sandbox) to authenticate and pay it in\nthe customer portal.\n\nThe request fails with 412 if the order is not in `draft` status.\n\n**Scopes**: `orders:write`",
@@ -11015,8 +11087,16 @@
             }
           }
         },
+        "x-tool-name": "orders_finalize",
+        "x-tool-title": "Finalize Order",
+        "x-tool-description": "Finalize a draft order and synchronously attempt an off-session charge.\n\nOn success, the order transitions to `paid` and benefit grants fire\nbefore the response returns. On failure (decline, missing payment method,\nSCA challenge), the order stays in `draft` and a 4xx error is returned.\n\nIf the charge requires customer authentication (`PaymentActionRequired`),\nsend the customer to `https://polar.sh/<org-slug>/portal/orders/<order-id>/pay`\n(`https://sandbox.polar.sh/...` in the sandbox) to authenticate and pay it in\nthe customer portal.\n\nThe request fails with 412 if the order is not in `draft` status.",
+        "x-tool-annotations": [
+          "destructive",
+          "open_world"
+        ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -11118,6 +11198,7 @@
         "x-tool-description": "Trigger generation of an order's invoice.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-mint": {
@@ -11216,6 +11297,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-mint": {
@@ -11319,6 +11401,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -11466,6 +11549,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -11652,6 +11736,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -11779,6 +11864,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -12018,6 +12104,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -12122,6 +12209,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -12979,6 +13067,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -13043,6 +13132,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -13224,6 +13314,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -13309,6 +13400,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -13411,6 +13503,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -13538,6 +13631,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -13627,6 +13721,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -14340,6 +14435,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -14425,6 +14521,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -14527,6 +14624,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -14645,6 +14743,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -15477,6 +15576,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -15748,6 +15848,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -15834,6 +15935,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -15935,6 +16037,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -16082,6 +16185,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -16181,6 +16285,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -16307,6 +16412,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -16510,6 +16616,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -16827,6 +16934,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -16930,6 +17038,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -16948,7 +17057,9 @@
       "get": {
         "tags": [
           "disputes",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "List Disputes",
         "description": "List disputes.\n\n**Scopes**: `disputes:read` `disputes:write`",
@@ -17133,8 +17244,16 @@
             }
           }
         },
+        "x-tool-name": "disputes_list",
+        "x-tool-title": "List Disputes",
+        "x-tool-description": "List disputes.",
+        "x-tool-annotations": [
+          "read_only",
+          "idempotent"
+        ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -17159,7 +17278,9 @@
       "get": {
         "tags": [
           "disputes",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Get Dispute",
         "description": "Get a dispute by ID.\n\n**Scopes**: `disputes:read` `disputes:write`",
@@ -17230,8 +17351,16 @@
             }
           }
         },
+        "x-tool-name": "disputes_get",
+        "x-tool-title": "Get Dispute",
+        "x-tool-description": "Get a dispute by ID.",
+        "x-tool-annotations": [
+          "read_only",
+          "idempotent"
+        ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -17250,7 +17379,9 @@
       "post": {
         "tags": [
           "disputes",
-          "public"
+          "public",
+          "mcp",
+          "cli"
         ],
         "summary": "Accept Dispute",
         "description": "Accept a dispute, conceding the chargeback.\n\nCloses the dispute with the processor (settling it as `lost`) and records\nthe merchant's decision on the dispute's support case.\n\n**Scopes**: `disputes:write`",
@@ -17328,8 +17459,15 @@
             }
           }
         },
+        "x-tool-name": "disputes_accept",
+        "x-tool-title": "Accept Dispute",
+        "x-tool-description": "Accept a dispute, conceding the chargeback.\n\nCloses the dispute with the processor (settling it as `lost`) and records\nthe merchant's decision on the dispute's support case.",
+        "x-tool-annotations": [
+          "destructive"
+        ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -17648,6 +17786,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -17751,6 +17890,7 @@
         "x-tool-description": "Create a refund.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-tool-annotations": [
@@ -17892,6 +18032,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -17978,6 +18119,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -18078,6 +18220,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -18203,6 +18346,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -18291,6 +18435,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -18387,6 +18532,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -18639,6 +18785,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -18739,6 +18886,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -18973,6 +19121,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-api-version": "2027-01",
@@ -19171,6 +19320,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -19255,6 +19405,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-mint": {
@@ -19359,6 +19510,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -19477,6 +19629,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -19566,6 +19719,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -19587,7 +19741,7 @@
           "public"
         ],
         "summary": "Create Customer Session",
-        "description": "Create a customer session.\n\nFor organizations with `member_model_enabled`, this will automatically\ncreate a member session for the owner member of the customer.\n\n**Scopes**: `customer_sessions:write`",
+        "description": "Create a customer session.\n\nThis automatically creates a member session for the owner member\nof the customer.\n\n**Scopes**: `customer_sessions:write`",
         "operationId": "customer-sessions:create",
         "requestBody": {
           "content": {
@@ -19658,6 +19812,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -19823,6 +19978,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -19902,6 +20058,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -20011,6 +20168,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -20120,6 +20278,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -20217,6 +20376,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -20311,6 +20471,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -20427,6 +20588,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -20521,6 +20683,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -20617,6 +20780,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -20956,6 +21120,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -21041,6 +21206,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -21143,6 +21309,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -21266,6 +21433,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -21355,6 +21523,7 @@
         "x-polar-allowed-subjects": [
           "Agent",
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -21636,6 +21805,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -21738,6 +21908,7 @@
         "x-tool-description": "Update an event type's label.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -21909,6 +22080,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -22027,6 +22199,7 @@
         "x-tool-description": "Create a new member for a customer.\n\nOnly B2B customers with the member management feature enabled can add members.\nThe authenticated user or organization must have access to the customer's organization.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -22205,6 +22378,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-pagination": {
@@ -22332,6 +22506,7 @@
         "x-tool-description": "Create a new member for a customer identified by its external ID.",
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -22443,6 +22618,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -22582,6 +22758,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -22681,6 +22858,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -22802,6 +22980,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-polar-cli-preview": {
@@ -22951,6 +23130,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -23060,6 +23240,7 @@
         ],
         "x-polar-allowed-subjects": [
           "Organization",
+          "Platform",
           "User"
         ],
         "x-codeSamples": [
@@ -25872,6 +26053,7 @@
               "email": "Read your email address",
               "user:read": "Read your user account",
               "user:write": "Manage your user account",
+              "identity_tokens:write": "Issue short-lived CLI identity tokens",
               "organizations:read": "Read your organizations",
               "organizations:write": "Create or modify organizations",
               "custom_fields:read": "Read custom fields",
@@ -25996,6 +26178,7 @@
               "email": "Read your email address",
               "user:read": "Read your user account",
               "user:write": "Manage your user account",
+              "identity_tokens:write": "Issue short-lived CLI identity tokens",
               "organizations:read": "Read your organizations",
               "organizations:write": "Create or modify organizations",
               "custom_fields:read": "Read custom fields",
@@ -47883,7 +48066,7 @@
               }
             ],
             "title": "Customer Id",
-            "description": "The customer ID. When member_model_enabled is true, this is the billing customer (purchaser). When false, this is the seat member customer."
+            "description": "The billing customer ID (purchaser)."
           },
           "member_id": {
             "anyOf": [
@@ -47919,7 +48102,7 @@
               }
             ],
             "title": "Email",
-            "description": "Email of the seat member (set when member_model_enabled is true)"
+            "description": "Email of the seat member"
           },
           "customer_email": {
             "anyOf": [
@@ -48259,7 +48442,7 @@
               }
             ],
             "title": "Member Id",
-            "description": "ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers."
+            "description": "ID of the member to create a session for. When not provided, the owner member of the customer will be used for individual customers."
           },
           "external_member_id": {
             "anyOf": [
@@ -48317,7 +48500,7 @@
               }
             ],
             "title": "Member Id",
-            "description": "ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers."
+            "description": "ID of the member to create a session for. When not provided, the owner member of the customer will be used for individual customers."
           },
           "external_member_id": {
             "anyOf": [
@@ -64933,7 +65116,8 @@
             },
             "type": "array",
             "title": "Socials",
-            "description": "Links to social profiles."
+            "description": "Links to social profiles.",
+            "deprecated": true
           },
           "status": {
             "$ref": "#/components/schemas/OrganizationStatus",
@@ -65727,7 +65911,8 @@
               }
             ],
             "title": "Socials",
-            "description": "Link to social profiles."
+            "description": "Link to social profiles.",
+            "deprecated": true
           },
           "details": {
             "anyOf": [
@@ -66694,7 +66879,8 @@
               }
             ],
             "title": "Socials",
-            "description": "Links to social profiles."
+            "description": "Links to social profiles.",
+            "deprecated": true
           },
           "details": {
             "anyOf": [
@@ -71123,6 +71309,7 @@
           "email",
           "user:read",
           "user:write",
+          "identity_tokens:write",
           "organizations:read",
           "organizations:write",
           "custom_fields:read",
@@ -71213,6 +71400,7 @@
           "events:write": "Create events",
           "files:read": "Read file uploads",
           "files:write": "Create or modify file uploads",
+          "identity_tokens:write": "Issue short-lived CLI identity tokens",
           "license_keys:read": "Read license keys",
           "license_keys:write": "Modify license keys",
           "member_sessions:write": "Create or modify member sessions",
@@ -79507,18 +79695,30 @@
             "title": "Token Type Hint"
           },
           "client_id": {
-            "title": "Client Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
           },
           "client_secret": {
-            "title": "Client Secret",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Secret"
           }
         },
         "required": [
-          "token",
-          "client_id",
-          "client_secret"
+          "token"
         ],
         "title": "RevokeTokenRequest",
         "type": "object"

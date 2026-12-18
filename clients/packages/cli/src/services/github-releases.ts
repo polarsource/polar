@@ -1,4 +1,4 @@
-import { Data, Effect, Schema } from 'effect'
+import { Data, Effect, Predicate, Schema } from 'effect'
 import { HttpClient, HttpClientResponse } from 'effect/http'
 
 const REPOSITORY = 'polarsource/polar'
@@ -62,7 +62,7 @@ export const getLatestRelease = Effect.gen(function* () {
   return latest
 }).pipe(
   Effect.mapError((cause) =>
-    cause._tag === 'GitHubReleaseError'
+    Predicate.isTagged(cause, 'GitHubReleaseError')
       ? cause
       : new GitHubReleaseError({ message: cause.message }),
   ),

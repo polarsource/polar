@@ -163,33 +163,17 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  basic-ftp@>=5 <6.2.4: ^6.2.4
-  fast-xml-parser@>=5 <5.12.0: ^5.12.0
-  smol-toml@<1.9.0: ^1.9.0
-  katex@<0.18.2: ^0.18.2
-  axios@>=1 <1.20.0: ^1.20.0
-  fflate@>=0.8 <0.8.3: ^0.8.3
-  fflate@>=0.7 <0.7.5: ^0.7.5
-  image-size@>=2 <2.0.3: ^2.0.3
-  re2js@>=2 <2.8.7: ^2.8.7
-  zod@>=4 <4.6.6: ^4.6.6
-  adm-zip@<0.6.1: '>=0.6.1'
   js-yaml@>=4.0.0 <4.3.2: '>=4.3.2 <5'
-  qs@>=2.2.5 <6.16.0: '>=6.16.0'
-  qs@>=6.11.1 <=6.15.1: '>=6.15.2'
-  qs@>=6.14.2 <=6.15.3: '>=6.16.0'
+  semver@>=7 <7.8.6: ^7.8.6
   sharp@<0.35.5: 0.35.5
-  undici@>=7.0.0 <7.28.0: '>=7.28.0'
-  undici@>=7.0.0 <7.29.0: '>=7.29.0'
-  undici@>=7.23.0 <7.28.0: '>=7.28.0'
 
 importers:
 
   .:
     dependencies:
       mintlify:
-        specifier: ^4.3.98
-        version: 4.3.98(@types/node@24.19.2)
+        specifier: ^4.3.154
+        version: 4.3.154(@types/node@24.19.2)
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -520,13 +504,13 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@mintlify/cli@4.1.97':
-    resolution: {integrity: sha512-f4Mos8kvFyALFN14g2QbN+ocjQG0emKUmVOO0IMe29rjv47anXXDMgY+N4oYbSUgURrBo28kAqTpe1p8EEtm4Q==}
+  '@mintlify/cli@4.1.153':
+    resolution: {integrity: sha512-T9lHhmUtKu9YWBToZO1Zn1uMHYMQryumeuJQjZYg5V8WjGp7kbsRdYvuPC3LbRcFu9vGdg77wPK8dG+tyfksaA==}
     engines: {node: '>=18.0.0'}
     hasBin: true
 
-  '@mintlify/package-builder@0.0.204':
-    resolution: {integrity: sha512-dV9e2XkQUVLG0Z0KNVGC/SZAKyfcRgBA3n9ydhEuHW2J1KIqshtyMxhQt7YAcxTgZoRGp5iNX3PapAPPlfL/qg==}
+  '@mintlify/package-builder@0.0.245':
+    resolution: {integrity: sha512-QdZk1hHM2SEKSzjlvcnuUvONxc0vp4ooS5pyfQ7QlDEBCUzCX8/2fA90Y7kJE7Q+LCpHNBdDCPh9KJYGVM0WEw==}
     engines: {node: '>=18.0.0'}
     hasBin: true
 
@@ -727,13 +711,13 @@ packages:
   minimist@1.2.8:
     resolution: {integrity: sha512-2yyAR8qBkN3YuheJanUpWC5U3bb5osDywNB8RzDVlDwDHbocAJveqqj1u8+SVD7jkWT4yvsHCpWqqWqAxb0zCA==}
 
-  mint@4.3.97:
-    resolution: {integrity: sha512-nX3hJC30GTG2Qa2F6FyOx6PGjsEWAhkiCnBM6Hiv+5/GmEdxpTO66GMootxoC7BTSjN33arltek0UtMQLQcpJg==}
+  mint@4.3.153:
+    resolution: {integrity: sha512-zQNgPeeKcUEitZF3YKB+K3zBxr/kj+JQHFS39lCcWbI7m3oUxEEScgb7WQgxzn+KMd5LoZ216STXtuM1r9L3vA==}
     engines: {node: '>=18.0.0'}
     hasBin: true
 
-  mintlify@4.3.98:
-    resolution: {integrity: sha512-9+MmiuBd45L9Pnbg03YK9N1B6dbIFWvxoSQLTJatYOgLiuSxE2dkI0f4P+BFKEH6Z1UBQGtnhJZXQHPN8cN+ww==}
+  mintlify@4.3.154:
+    resolution: {integrity: sha512-Hgs9owDfSjBPglkyZ70OLQpLvikBp++gCpForOe9KYEJFbGKtFYbKkcKwv2W4GnxlE/zXTBu+qM9hi7BMAcq7w==}
     engines: {node: '>=18.0.0'}
     hasBin: true
 
@@ -792,13 +776,8 @@ packages:
   scheduler@0.28.0:
     resolution: {integrity: sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw==}
 
-  semver@7.7.4:
-    resolution: {integrity: sha512-vFKC2IEtQnVhpT78h1Yp8wzwrf8CM+MzKMHGJZfBtzhZNycRFnXsHk6E5TxIkkMsgNS7mdX3AGB7x2QM2di4lA==}
-    engines: {node: '>=10'}
-    hasBin: true
-
-  semver@7.8.5:
-    resolution: {integrity: sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==}
+  semver@7.8.6:
+    resolution: {integrity: sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==}
     engines: {node: '>=10'}
     hasBin: true
 
@@ -1041,23 +1020,23 @@ snapshots:
   '@img/sharp-win32-x64@0.35.5':
     optional: true
 
-  '@mintlify/cli@4.1.97(@types/node@24.19.2)':
+  '@mintlify/cli@4.1.153(@types/node@24.19.2)':
     dependencies:
       sharp: 0.35.5(@types/node@24.19.2)
     optionalDependencies:
-      '@mintlify/package-builder': 0.0.204
+      '@mintlify/package-builder': 0.0.245
       '@parcel/watcher': 2.5.1
       fsevents: 2.3.3
       keytar: 7.9.0
     transitivePeerDependencies:
       - '@types/node'
 
-  '@mintlify/package-builder@0.0.204':
+  '@mintlify/package-builder@0.0.245':
     dependencies:
       entities: 7.0.1
       esbuild: 0.25.12
       js-yaml: 4.3.2
-      semver: 7.7.4
+      semver: 7.8.6
     optional: true
 
   '@parcel/watcher-android-arm64@2.5.1':
@@ -1264,15 +1243,15 @@ snapshots:
   minimist@1.2.8:
     optional: true
 
-  mint@4.3.97(@types/node@24.19.2):
+  mint@4.3.153(@types/node@24.19.2):
     dependencies:
-      '@mintlify/cli': 4.1.97(@types/node@24.19.2)
+      '@mintlify/cli': 4.1.153(@types/node@24.19.2)
     transitivePeerDependencies:
       - '@types/node'
 
-  mintlify@4.3.98(@types/node@24.19.2):
+  mintlify@4.3.154(@types/node@24.19.2):
     dependencies:
-      mint: 4.3.97(@types/node@24.19.2)
+      mint: 4.3.153(@types/node@24.19.2)
     transitivePeerDependencies:
       - '@types/node'
 
@@ -1284,7 +1263,7 @@ snapshots:
 
   node-abi@3.96.0:
     dependencies:
-      semver: 7.8.5
+      semver: 7.8.6
     optional: true
 
   node-addon-api@4.3.0:
@@ -1350,16 +1329,13 @@ snapshots:
 
   scheduler@0.28.0: {}
 
-  semver@7.7.4:
-    optional: true
-
-  semver@7.8.5: {}
+  semver@7.8.6: {}
 
   sharp@0.35.5(@types/node@24.19.2):
     dependencies:
       '@img/colour': 1.1.0
       detect-libc: 2.1.2
-      semver: 7.8.5
+      semver: 7.8.6
     optionalDependencies:
       '@img/sharp-darwin-arm64': 0.35.5
       '@img/sharp-darwin-x64': 0.35.5

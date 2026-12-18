@@ -15,6 +15,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
 
+import type { GrantedBenefit } from "../benefit";
 import type { OutpostFactory } from "../metering/client";
 import type { EventInput } from "../metering/event";
 import type { CustomerMeter, MeterSelector } from "../metering/meter";
@@ -39,7 +40,7 @@ import {
   isRedisConnectionError,
   redisUnavailable,
 } from "./errors";
-import { customerKey, parseEvent } from "./event";
+import { customerKey, parseEvent, parseTimestamp } from "./event";
 import {
   matchEvent,
   withMatchers,
@@ -125,7 +126,7 @@ interface Confirmed {
   // Read with the ids: it counts exactly those.
   snapshot: Snapshot;
 }
-interface GrantedBenefit {
+interface SnapshotBenefit {
   id: string;
   external_id: string | null;
   // Both null for a grant to the customer, which counts for each of its members.
@@ -137,8 +138,54 @@ interface GrantsSnapshot {
   external_customer_id: string | null;
   customer_exists: boolean;
   version: number;
-  benefits: GrantedBenefit[];
+  benefits: SnapshotBenefit[];
 }
+// The fields of `customer.state_changed` Outpost applies, in API version 2027-01 or later.
+interface CustomerStateChanged {
+  timestamp: string;
+  data: {
+    id: string;
+    external_id: string | null;
+    deleted_at: string | null;
+    granted_benefits: {
+      benefit_id: string;
+      external_benefit_id: string | null;
+      member_id?: string | null;
+      external_member_id?: string | null;
+    }[];
+    active_meters: { meter_id: string; credited_units: number }[];
+  };
+}
+
+/** The grants snapshots of a customer's state webhook: one for each of its IDs. */
+export const grantsSnapshots = (event: CustomerStateChanged): GrantsSnapshot[] => {
+  const { id, external_id, deleted_at, granted_benefits } = event.data;
+  const benefits = granted_benefits.map(({ member_id, external_member_id, ...grant }) => {
+    if (member_id === undefined || external_member_id === undefined)
+      throw new TypeError(
+        "customer.state_changed lists each grant's member from API version 2027-01",
+      );
+    return {
+      id: grant.benefit_id,
+      external_id: grant.external_benefit_id,
+      member_id,
+      external_member_id,
+    };
+  });
+  // The webhook's timestamp, on Polar's database clock like a pulled snapshot's version.
+  const version = parseTimestamp(event.timestamp);
+  const identities: Pick<GrantsSnapshot, "customer_id" | "external_customer_id">[] = [
+    { customer_id: id, external_customer_id: null },
+  ];
+  if (external_id !== null)
+    identities.push({ customer_id: null, external_customer_id: external_id });
+  return identities.map((identity) => ({
+    ...identity,
+    customer_exists: deleted_at === null,
+    version,
+    benefits,
+  }));
+};
 interface Changes {
   changes: Snapshot[];
   grants?: GrantsSnapshot[];
@@ -172,7 +219,7 @@ interface OutpostRedis extends Redis {
     metricsKey: string,
     ...args: (string | number | Buffer)[]
   ): Promise<number>;
-  outpostConfirm(numberOfKeys: number, ...args: (string | number)[]): Promise<number>;
+  outpostConfirm(numberOfKeys: number, ...args: (string | number)[]): Promise<number[]>;
   outpostApplySnapshot(key: string, ...args: (string | number)[]): Promise<string[]>;
   outpostCommitPull(key: string, lockKey: string, ...args: (string | number)[]): Promise<number>;
   outpostApplyGrants(
@@ -186,7 +233,7 @@ interface OutpostPipeline extends ChainableCommander {
   outpostWriteBucket(
     key: string,
     pendingKey: string,
-    rejectedKey: string,
+    settledKey: string,
     ...args: (string | number)[]
   ): this;
   outpostConfirm(numberOfKeys: number, ...args: (string | number)[]): this;
@@ -205,11 +252,11 @@ const confirmArguments = (
   mode: "" | "ack" | "reject",
   settlements: Settlement[],
 ): [number, ...(string | number)[]] => [
-  settlements.length * (mode === "reject" ? 3 : 2),
+  settlements.length * (mode === "" ? 2 : 3),
   ...settlements.flatMap(({ identity, bucketStart }) => [
     `${prefix}:state:${identity}`,
     `${prefix}:pending:${identity}:${bucketStart}`,
-    ...(mode === "reject" ? [`${prefix}:rejected:${identity}:${bucketStart}`] : []),
+    ...(mode === "" ? [] : [`${prefix}:settled:${identity}:${bucketStart}`]),
   ]),
   mode,
   ...settlements.flatMap(({ bucketStart, ids }) => [bucketStart, ids.length, ...ids]),
@@ -351,7 +398,10 @@ const customerArguments = (customer: string): Customer => {
 };
 
 export interface OutpostOptions {
-  client: Pick<ClientBase, "buildRequest" | "sendRequest" | "parseResponse">;
+  client: Pick<
+    ClientBase,
+    "buildRequest" | "sendRequest" | "parseResponse" | "workloadIdentityResource"
+  >;
   /** How long a read of a cold customer waits for its first snapshot, in milliseconds. */
   snapshotTimeout?: number;
   /**
@@ -376,6 +426,8 @@ export class Outpost {
   private redisKeys?: Gauge;
   private reducers: Reducer[] = [];
   private matchers: ReducerMatchers = [];
+  // Every version of the organization's benefits, by ID.
+  private benefits = new Map<string, GrantedBenefit>();
   private readonly requesting = new Map<string, Promise<void>>();
   private telemetry?: typeof import("./telemetry");
   private readonly telemetryBuffer: TelemetryBuffer = { spans: [], metrics: [] };
@@ -531,6 +583,7 @@ export class Outpost {
     this.requesting.clear();
     this.reducers = [];
     this.matchers = [];
+    this.benefits.clear();
   }
 
   async [Symbol.asyncDispose](): Promise<void> {
@@ -563,7 +616,7 @@ export class Outpost {
         pipeline.outpostWriteBucket(
           `${this.prefix}:state:${identity}`,
           `${this.prefix}:pending:${identity}:${bucketStart}`,
-          `${this.prefix}:rejected:${identity}:${bucketStart}`,
+          `${this.prefix}:settled:${identity}:${bucketStart}`,
           bucketStart,
           match.value ?? "",
           event.external_id!,
@@ -649,10 +702,10 @@ export class Outpost {
   }
 
   /**
-   * Whether the customer holds the benefit. With a member, a grant to that member or to the
-   * customer counts.
+   * The benefit the customer holds, with its metadata, or null. With a member, a grant to that
+   * member or to the customer counts.
    */
-  async check(
+  async benefit(
     input: Customer &
       (
         | { member_id?: string | null; external_member_id?: never }
@@ -662,8 +715,8 @@ export class Outpost {
         | { benefit_id: string; external_benefit_id?: never }
         | { benefit_id?: never; external_benefit_id: string }
       ),
-  ): Promise<boolean> {
-    return this.measureRead("check", async (read) => {
+  ): Promise<GrantedBenefit | null> {
+    return this.measureRead("benefit", async (read) => {
       const customer = customerKey(input);
       this.requireRunning();
       await this.refresh();
@@ -679,8 +732,53 @@ export class Outpost {
             : [base];
       const held = await this.readGrants(customer, fields);
       read.outcome = held === "missing" ? "unknown_customer" : "ready";
-      return held === true;
+      if (held === null || held === "missing") return null;
+      // A benefit created since the configuration was read: its metadata comes with the next one.
+      return (
+        this.benefits.get(held) ?? {
+          id: held,
+          external_id: input.external_benefit_id ?? null,
+          metadata: {},
+        }
+      );
     });
+  }
+
+  /**
+   * Applies a webhook event Polar sent, already checked with `validateEvent`. A
+   * `customer.state_changed` replaces the grants and credits of a customer Outpost holds, so
+   * `benefit()` and `meter()` answer them before the next pull. Any other event is ignored.
+   *
+   * @internal
+   */
+  async apply(event: { type: string }): Promise<void> {
+    if (event.type !== "customer.state_changed") return;
+    const stateChanged = event as unknown as CustomerStateChanged;
+    const snapshots = grantsSnapshots(stateChanged);
+    this.requireRunning();
+    const credits = stateChanged.data.active_meters.flatMap(({ meter_id, credited_units }) => {
+      const reducer = this.findReducer("credit", meter_id);
+      return reducer ? [{ reducer_id: reducer.id, sum: credited_units }] : [];
+    });
+    // Polar counts every credit, so their sum alone replaces the credit reducer's state.
+    const creditSnapshots = snapshots.flatMap(
+      ({ customer_id, external_customer_id, customer_exists, version }) =>
+        credits.map((credit) => ({
+          ...credit,
+          customer_id,
+          external_customer_id,
+          customer_exists,
+          version,
+          cold_until: version,
+          count: 0,
+          min: null,
+          max: null,
+        })),
+    );
+    await Promise.all([
+      ...snapshots.map((snapshot) => this.receiveGrants(snapshot, true, null)),
+      ...creditSnapshots.map((snapshot) => this.receiveSnapshot(snapshot, true, null)),
+    ]);
   }
 
   /** Wait for in-flight snapshot and customer fetch work. */
@@ -692,8 +790,13 @@ export class Outpost {
 
   async onAck(events: EventInput[]): Promise<void> {
     const groups = this.settlements(events);
-    if (groups.length)
-      await this.requireRedis().outpostConfirm(...confirmArguments(this.prefix, "ack", groups));
+    if (!groups.length) return;
+    const waiting = await this.requireRedis().outpostConfirm(
+      ...confirmArguments(this.prefix, "ack", groups),
+    );
+    // Polar holds these events, but no snapshot counts them yet: ask for one now rather than at
+    // the customer's next change, which may never come.
+    for (const position of waiting) void this.fetch(groups[position - 1].identity);
   }
 
   async onRejected(events: EventInput[], reason: DropReason): Promise<void> {
@@ -762,13 +865,18 @@ export class Outpost {
     return `${this.prefix}:cold:lock`;
   }
 
-  // The instances of a token share its configuration in Redis, where a new instance reads it
-  // instead of asking Polar. The key hashes the token: Redis never sees it.
+  // Share configuration across instances using the same token or WIF resource.
   private get configurationKey(): string {
     const [url, { headers }] = this.options.client.buildRequest("GET", "/v1/outpost/configuration");
     const sent = new Headers(headers);
     const identity = createHash("sha256")
-      .update(JSON.stringify([url, sent.get("authorization"), sent.get("polar-organization")]))
+      .update(
+        JSON.stringify([
+          url,
+          this.options.client.workloadIdentityResource ?? sent.get("authorization"),
+          sent.get("polar-organization"),
+        ]),
+      )
       .digest("hex");
     return `${KEY_VERSION}:configuration:${identity}`;
   }
@@ -816,10 +924,12 @@ export class Outpost {
     const key = from === "redis" ? `${this.prefix}:configuration` : this.configurationKey;
     const stored = from === "polar" ? null : await redis.get(key).catch(unavailable);
     if (!stored && from === "redis") return false;
-    const configuration: { organization_id: string; reducers: Reducer[] } = stored
-      ? JSON.parse(stored)
-      : await this.request("GET", "/v1/outpost/configuration");
-    const { organization_id, reducers } = configuration;
+    const configuration: {
+      organization_id: string;
+      reducers: Reducer[];
+      benefits?: GrantedBenefit[];
+    } = stored ? JSON.parse(stored) : await this.request("GET", "/v1/outpost/configuration");
+    const { organization_id, reducers, benefits = [] } = configuration;
     if (!stored) {
       const json = JSON.stringify(configuration);
       await redis.set(this.configurationKey, json).catch(unavailable);
@@ -830,6 +940,7 @@ export class Outpost {
     this.prefix = `${KEY_VERSION}:${organization_id}`;
     this.reducers = reducers.filter(isReducible);
     this.matchers = withMatchers(this.reducers);
+    this.benefits = new Map(benefits.map((benefit) => [benefit.id, benefit]));
     this.isConfigured = true;
     return true;
   }
@@ -863,7 +974,8 @@ export class Outpost {
     if (!this.connected) return reads;
     // A state confirmed before the last reset serves the read while Polar confirms it again.
     reducers.forEach((reducer, index) => {
-      if (!isReady(reads[index]) || this.isStale(reads[index])) void this.fetch(customer, reducer);
+      if (!isReady(reads[index]) || this.isStale(reads[index]))
+        void this.fetch(`${customer}:${reducer.id}`);
     });
     for (;;) {
       if (reads.every(isReady) || Date.now() >= deadline) return reads;
@@ -914,8 +1026,8 @@ export class Outpost {
   }
 
   // Reads the customer's grants like its states: asked for once, then read again each time the
-  // fleet ends a fetch.
-  private async readGrants(customer: string, fields: string[]): Promise<boolean | "missing"> {
+  // fleet ends a fetch. The granted benefit's ID, null when none is held.
+  private async readGrants(customer: string, fields: string[]): Promise<string | null | "missing"> {
     const deadline = Date.now() + (this.options.snapshotTimeout ?? SNAPSHOT_TIMEOUT);
     const identity = `${customer}:grants`;
     const keys = [`${this.prefix}:grants:${customer}`, this.missingKey(identity), this.pullKey];
@@ -936,9 +1048,9 @@ export class Outpost {
         (!ready || (reset === null ? null : Number(reset)) !== this.resets)
       ) {
         asked = true;
-        void this.fetch(customer, "grants");
+        void this.fetch(`${customer}:grants`);
       }
-      if (ready) return held === 1;
+      if (ready) return held as string | null;
       if (!this.connected || Date.now() >= deadline)
         throw new NotReadyError("Customer snapshot is not ready");
       let count = fetched;
@@ -951,7 +1063,7 @@ export class Outpost {
   }
 
   private async measureRead<T>(
-    operation: "meter" | "actor" | "check",
+    operation: "meter" | "actor" | "benefit",
     run: (read: { outcome: string }) => Promise<T>,
   ): Promise<T> {
     const started = performance.now();
@@ -973,8 +1085,7 @@ export class Outpost {
 
   // Queues the identity once. The instance holding the cold lock asks Polar for the fleet's cold
   // customers together and applies their states and grants.
-  private fetch(customer: string, of: Reducer | "grants"): Promise<void> {
-    const identity = `${customer}:${of === "grants" ? of : of.id}`;
+  private fetch(identity: string): Promise<void> {
     let fetching = this.requesting.get(identity);
     if (!fetching) {
       fetching = new Promise<void>((done) => this.queued.push({ identity, done })).finally(() =>
@@ -1329,21 +1440,23 @@ export class Outpost {
     if (!snapshot.customer_exists) {
       if (pulled && !(await this.requireRedis().exists(key))) return false;
       await this.backOff(missingKey, { forget: 2 * MAX_PULL_RETRY_DELAY });
+      await this.requireRedis().del(key);
       return false;
     }
     if (!Number.isSafeInteger(snapshot.version))
       throw new TypeError("Snapshot timestamps must be safe integer microseconds");
-    const fields = new Set<string>();
+    // Each field holds the benefit it grants.
+    const fields = new Map<string, string>();
     for (const benefit of snapshot.benefits) {
       const bases = [`id:${benefit.id}`];
       if (benefit.external_id !== null) bases.push(`external:${benefit.external_id}`);
       for (const base of bases) {
-        fields.add(base);
+        fields.set(base, benefit.id);
         if (benefit.member_id === null && benefit.external_member_id === null)
-          fields.add(`${base}:`);
-        if (benefit.member_id !== null) fields.add(`${base}:m:${benefit.member_id}`);
+          fields.set(`${base}:`, benefit.id);
+        if (benefit.member_id !== null) fields.set(`${base}:m:${benefit.member_id}`, benefit.id);
         if (benefit.external_member_id !== null)
-          fields.add(`${base}:x:${benefit.external_member_id}`);
+          fields.set(`${base}:x:${benefit.external_member_id}`, benefit.id);
       }
     }
     const applied = await this.requireRedis()
@@ -1353,7 +1466,7 @@ export class Outpost {
         pulled ? "1" : "",
         snapshot.version,
         resets ?? "",
-        ...fields,
+        ...[...fields].flat(),
       )
       .catch((error: unknown) => {
         throw redisUnavailable(error);

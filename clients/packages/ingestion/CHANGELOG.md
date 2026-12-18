@@ -1,5 +1,44 @@
 # @polar-sh/ingestion
 
+## 1.3.0
+
+### Minor Changes
+
+- e1ac7e5: Add Effect AI metering via `@polar-sh/ingestion/effect` (requires `effect` 4.2 or later).
+  
+  Provide `PolarMetering.layer()` next to your model layer to meter `LanguageModel` calls (`generateText`, `generateObject`, `streamText` and `Chat`) across any `@effect/ai-*` provider, with the same event shape as the LLM Strategy. A call is only sent when it has both a customer and an event name. Tag effects or streams with `PolarMetering.withCustomer()`, set or override the event per call with `PolarMetering.withEvent()` (leaving `eventName` off the layer makes metering opt-in), or skip a call with `PolarMetering.unmetered`.
+  
+  ```typescript
+  import { OpenAiLanguageModel } from '@effect/ai-openai'
+  import { PolarMetering } from '@polar-sh/ingestion/effect'
+  import { createPolar } from '@polar-sh/sdk/2026-10'
+  import { Layer } from 'effect'
+  import { LanguageModel } from 'effect/ai'
+  
+  const polar = createPolar({ accessToken: process.env.POLAR_ACCESS_TOKEN! })
+  
+  const AppLive = Layer.mergeAll(
+    OpenAiLanguageModel.model('gpt-5'),
+    PolarMetering.layer({ polar, eventName: 'ai_usage' }),
+  )
+  
+  const chat = LanguageModel.generateText({ prompt: 'Hello' }).pipe(
+    PolarMetering.withEvent('ai_chat'), // optional: overrides the layer's eventName
+    PolarMetering.withCustomer({ external_customer_id: 'user_123' }),
+  )
+  ```
+
+## 1.2.0
+
+### Minor Changes
+
+- 5e5cbc0: The LLM strategy now adds the cost [Router](https://docs.router.com/) reports to the event as `_cost`, so you don't need `cost()`. This works with an OpenAI client or an `@ai-sdk/openai` model (AI SDK 6 and later) pointed at Router's Responses API. Router reports the provider's list price even when you use your own provider key. `cost()` still takes precedence if you set it.
+- 45251af: The LLM strategy now adds the cost a TanStack AI adapter reports, like `@tanstack/ai-openrouter`, to the event as `_cost`, so you don't need `cost()`. This matches what it already does for AI SDK models on the Vercel AI Gateway or OpenRouter. With your own provider key (BYOK), the cost includes what the provider charged, and the event has no cost when the adapter doesn't report it. `cost()` still takes precedence if you set it.
+
+### Patch Changes
+
+- edaea35: A `cost()` result Polar would reject no longer drops the usage event: it's rounded to 12 decimals with currency `usd`, or left out.
+
 ## 1.1.0
 
 ### Minor Changes

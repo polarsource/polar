@@ -102,6 +102,56 @@ STEP_CUTOVER = "cutover"
 STEP_MOVE_SUBSCRIPTIONS = "move_subscriptions"
 STRIPE_MIGRATION_REQUEST_ID_INPUT = "stripe_migration_request_id"
 STRIPE_MIGRATION_REQUEST_ID_PATTERN = re.compile(r"^migreq_[A-Za-z0-9_]+$")
+MIGRATION_REQUEST_ID_SEARCH_PATTERN = re.compile(r"migreq_[A-Za-z0-9]+")
+# Stripe gives a copy request one ID on each account, minted together. The
+# leading characters encode when it was created, so both IDs carry the same
+# time, give or take a tick, even though the account part and the tail differ.
+_MIGRATION_REQUEST_ID_TIME_SLICE = slice(len("migreq_"), len("migreq_") + 6)
+_MIGRATION_REQUEST_ID_TIME_TOLERANCE = 2
+_BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+
+def _migration_request_time(request_id: str) -> int | None:
+    encoded = request_id[_MIGRATION_REQUEST_ID_TIME_SLICE]
+    if (
+        not request_id.startswith("migreq_")
+        or len(encoded) < 6
+        or any(char not in _BASE62 for char in encoded)
+    ):
+        return None
+    value = 0
+    for char in encoded:
+        value = value * len(_BASE62) + _BASE62.index(char)
+    return value
+
+
+def matches_migration_request_id(
+    steps: Sequence["PanTransferStep"], request_id: str
+) -> bool:
+    """Whether the merchant's copy request is the one ``request_id`` names, on
+    either Stripe account."""
+    created = _migration_request_time(request_id)
+    if created is None:
+        return False
+    for step in steps:
+        stored = step.inputs.get(STRIPE_MIGRATION_REQUEST_ID_INPUT)
+        if stored is None:
+            continue
+        stored_created = _migration_request_time(stored)
+        if (
+            stored_created is not None
+            and abs(stored_created - created) <= _MIGRATION_REQUEST_ID_TIME_TOLERANCE
+        ):
+            return True
+    return False
+
+
+def stored_migration_request_id(steps: Sequence["PanTransferStep"]) -> str | None:
+    for step in steps:
+        request_id = step.inputs.get(STRIPE_MIGRATION_REQUEST_ID_INPUT)
+        if request_id is not None:
+            return request_id
+    return None
 
 
 def stripe_mapping_applied(
@@ -422,6 +472,45 @@ def skip_to(
         step.note = note
         _settle(step, PanStepActor.system)
     return advance(method, steps)
+
+
+def reaches_stripe_copy(steps: Sequence[PanTransferStep]) -> bool:
+    """Whether the Stripe copy is the current step or still ahead of it, so its
+    mapping can land now."""
+    step = current(steps)
+    keys = [candidate.key for candidate in steps]
+    return (
+        step is not None
+        and STEP_STRIPE_COPY in keys
+        and keys.index(step.key) <= keys.index(STEP_STRIPE_COPY)
+    )
+
+
+def catch_up_to_stripe_copy(
+    method: PanTransferMethod,
+    steps: list[PanTransferStep],
+    *,
+    request_id: str | None,
+    note: str,
+) -> list[PanTransferStep]:
+    """Settle the steps before the Stripe copy once its mapping has arrived: the
+    copy ran, whatever the checklist still waits on. The copy's request ID
+    comes from the mapping's filename when the merchant never entered it."""
+    if request_id is not None and stored_migration_request_id(steps) is None:
+        templates = _TEMPLATES_BY_KEY[method]
+        for step in steps:
+            if step.key == STEP_STRIPE_COPY:
+                break
+            template = templates.get(step.key)
+            if (
+                template is not None
+                and STRIPE_MIGRATION_REQUEST_ID_INPUT in template.required_inputs
+            ):
+                step.inputs = {
+                    **step.inputs,
+                    STRIPE_MIGRATION_REQUEST_ID_INPUT: request_id,
+                }
+    return skip_to(method, steps, STEP_STRIPE_COPY, note=note)
 
 
 def current(steps: Sequence[PanTransferStep]) -> PanTransferStep | None:

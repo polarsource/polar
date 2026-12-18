@@ -1,4 +1,5 @@
 import { getServerURL } from '@/utils/api'
+import { getSSRHeaders } from '@/utils/client'
 import { Metadata } from 'next'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
@@ -21,6 +22,7 @@ const getAuthorizeResponse = async (
     credentials: 'include',
     redirect: 'manual',
     headers: {
+      ...getSSRHeaders(),
       Cookie: cookieStore.toString(),
     },
   })

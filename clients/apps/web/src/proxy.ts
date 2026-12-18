@@ -33,6 +33,7 @@ const SANDBOX_ALLOWED_PATHS: (string | RegExp)[] = [
   '/checkout',
   '/embed',
   '/verify-email',
+  '/invitations',
   '/api',
   '/feedback',
   '/to',

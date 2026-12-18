@@ -24,8 +24,11 @@ dependencies = [
 
 [project.optional-dependencies]
 asgi = ["asgiref>=3.8.1"]
+aws = ["boto3>=1.43.38"]
 fastapi = ["asgiref>=3.8.1", "fastapi>=0.95.1"]
+gcp = ["google-auth[requests]>=2.38.0"]
 outpost = ["redis[hiredis]>=5.0.4", "opentelemetry-sdk>=1.30.0", "opentelemetry-exporter-otlp-proto-common>=1.30.0"]
+vercel = ["vercel-oidc>=0.12.0"]
 
 [project.urls]
 homepage = "https://polar.sh"

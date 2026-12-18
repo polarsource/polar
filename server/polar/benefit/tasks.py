@@ -23,7 +23,13 @@ from polar.worker import (
     get_retries,
 )
 
-from .grant.scope import resolve_member, resolve_scope, resolve_selector, scope_to_args
+from .grant.scope import (
+    plan_change_args,
+    resolve_member,
+    resolve_scope,
+    resolve_selector,
+    scope_to_args,
+)
 from .grant.service import benefit_grant as benefit_grant_service
 from .strategies import BenefitRetriableError
 
@@ -77,6 +83,7 @@ async def enqueue_benefits_grants(
     customer_id: Annotated[uuid.UUID, LoggableField],
     product_id: Annotated[uuid.UUID, LoggableField],
     member_id: Annotated[uuid.UUID | None, LoggableField] = None,
+    plan_change_id: Annotated[uuid.UUID | None, LoggableField] = None,
     **scope: Unpack[BenefitGrantScopeArgs],
 ) -> None:
     session = SQLAlchemyMiddleware.get()
@@ -87,7 +94,12 @@ async def enqueue_benefits_grants(
 
     # Allow deleted customers to be processed for revocation tasks
     if customer.is_deleted and task == "grant":
-        raise CustomerDoesNotExist(customer_id)
+        log.info(
+            "Customer is deleted, skipping benefits grant",
+            customer_id=customer_id,
+            product_id=product_id,
+        )
+        return
 
     product_repository = ProductRepository.from_session(session)
     product = await product_repository.get_by_id(product_id)
@@ -97,7 +109,13 @@ async def enqueue_benefits_grants(
     resolved_scope = await resolve_scope(session, scope)
 
     await benefit_grant_service.enqueue_benefits_grants(
-        session, task, customer, product, member_id=member_id, **resolved_scope
+        session,
+        task,
+        customer,
+        product,
+        member_id=member_id,
+        plan_change_id=plan_change_id,
+        **resolved_scope,
     )
 
 
@@ -109,6 +127,7 @@ async def benefit_enqueue_grants(
     customer_id: Annotated[uuid.UUID, LoggableField],
     grant_benefit_ids: Annotated[list[uuid.UUID], LoggableField],
     member_id: Annotated[uuid.UUID | None, LoggableField] = None,
+    plan_change_id: Annotated[uuid.UUID | None, LoggableField] = None,
     **scope: Unpack[BenefitGrantScopeArgs],
 ) -> None:
     for benefit_id in grant_benefit_ids:
@@ -117,6 +136,7 @@ async def benefit_enqueue_grants(
             customer_id=customer_id,
             benefit_id=benefit_id,
             member_id=member_id,
+            **plan_change_args(plan_change_id),
             **scope,
         )
 
@@ -129,6 +149,7 @@ async def benefit_grant(
     customer_id: Annotated[uuid.UUID, LoggableField],
     benefit_id: Annotated[uuid.UUID, LoggableField],
     member_id: Annotated[uuid.UUID | None, LoggableField] = None,
+    plan_change_id: Annotated[uuid.UUID | None, LoggableField] = None,
     **scope: Unpack[BenefitGrantSelectorArgs],
 ) -> None:
     session = SQLAlchemyMiddleware.get()
@@ -173,6 +194,7 @@ async def benefit_grant(
             benefit,
             member=member,
             attempt=get_retries(),
+            plan_change_id=plan_change_id,
             **selector,
         )
     except BenefitRetriableError as e:
@@ -194,6 +216,7 @@ async def benefit_revoke(
     customer_id: Annotated[uuid.UUID, LoggableField],
     benefit_id: Annotated[uuid.UUID, LoggableField],
     member_id: Annotated[uuid.UUID | None, LoggableField] = None,
+    plan_change_id: Annotated[uuid.UUID | None, LoggableField] = None,
     **scope: Unpack[BenefitGrantSelectorArgs],
 ) -> None:
     session = SQLAlchemyMiddleware.get()
@@ -250,6 +273,7 @@ async def benefit_revoke(
             benefit,
             member=member,
             attempt=get_retries(),
+            plan_change_id=plan_change_id,
             **selector,
         )
     except BenefitRetriableError as e:

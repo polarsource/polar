@@ -6,9 +6,13 @@ export async function refreshUser() {
   refresh()
 }
 
-export async function refreshOrganization(slug: string) {
+export async function refreshOrganization(slug: string | null) {
   refresh()
-  revalidateTag(`organizations:${slug}`, { expire: 0 })
+  await revalidateOrganization(slug)
+}
+
+export async function revalidateOrganization(slug: string | null) {
+  if (slug) revalidateTag(`organizations:${slug}`, { expire: 0 })
 }
 
 export default async function revalidate(

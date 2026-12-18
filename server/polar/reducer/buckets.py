@@ -1,0 +1,535 @@
+from collections import defaultdict
+from collections.abc import Iterable, Sequence
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from typing import Any
+from uuid import UUID
+
+import logfire
+import structlog
+
+from polar.kit.utils import utc_now
+from polar.logging import Logger
+from polar.models import Customer, Event, Reducer, ReducerBucket
+from polar.models.reducer import ReducerKind
+from polar.outpost.stream import enqueue as enqueue_outpost_event
+from polar.postgres import AsyncReadSession, AsyncSession
+
+from . import redis_store
+from .bucket_repository import BucketUpdate, ReducerBucketRepository
+from .helpers import finalize_quantity, get_reducer_identities
+from .strategies import get_strategy
+from .types import BucketId, Contributions, UsageSummary
+
+log: Logger = structlog.get_logger()
+
+REDUCER_BUCKET_SIZE = timedelta(minutes=5)
+
+
+def get_reducer_bucket_start(timestamp: datetime) -> datetime:
+    size = int(REDUCER_BUCKET_SIZE.total_seconds())
+    epoch = int(timestamp.timestamp())
+    return datetime.fromtimestamp(epoch - epoch % size, tz=UTC)
+
+
+def enqueue_bucket_outpost_event(
+    reducer: Reducer,
+    customer_id: UUID | None,
+    external_customer_id: str | None,
+) -> None:
+    enqueue_outpost_event(
+        reducer.organization_id,
+        {
+            "type": "reducer_bucket",
+            "reducer_id": reducer.id,
+            "customer_id": customer_id,
+            "external_customer_id": external_customer_id,
+        },
+    )
+
+
+def get_bucket_key(bucket_id: BucketId) -> str:
+    reducer, bucket_start, customer_id, external_customer_id = bucket_id
+    return redis_store.get_reducer_bucket_key(
+        reducer.id, bucket_start, customer_id, external_customer_id
+    )
+
+
+def get_slot_intervals(
+    buckets: Iterable[ReducerBucket], bucket_start: datetime
+) -> list[tuple[datetime, datetime]]:
+    return sorted({(bucket.bucket_start, bucket.bucket_end) for bucket in buckets}) or [
+        (bucket_start, bucket_start + REDUCER_BUCKET_SIZE)
+    ]
+
+
+def merge_summaries(summaries: Sequence[UsageSummary]) -> UsageSummary:
+    return UsageSummary.merge(summaries)
+
+
+def reduce_events_to_bucket_contributions(
+    reducers: Sequence[Reducer], events: Sequence[Event]
+) -> Contributions:
+    """The timestamped values each event adds to the buckets of the reducers it
+    matches."""
+    prepared = [
+        (
+            reducer,
+            reducer.filter,
+            reducer.aggregation,
+            get_strategy(reducer.aggregation),
+        )
+        for reducer in reducers
+    ]
+    if not prepared:
+        return {}
+    contributions: Contributions = defaultdict(list)
+    for event in events:
+        timestamp = event.timestamp
+        bucket_start = get_reducer_bucket_start(timestamp)
+        for reducer, filter, aggregation, strategy in prepared:
+            if not filter.matches(event):
+                continue
+            value = strategy.extract(aggregation, event)
+            if value is None:
+                continue
+            bucket_id = (
+                reducer,
+                bucket_start,
+                event.customer_id,
+                event.external_customer_id,
+            )
+            contributions[bucket_id].append((timestamp, value))
+    return contributions
+
+
+async def lock_buckets(
+    repository: ReducerBucketRepository,
+    bucket_ids: Iterable[BucketId],
+) -> None:
+    """Locks the buckets in one global order, so transactions locking several
+    can't deadlock each other."""
+    await repository.lock_buckets(sorted(bucket_ids, key=get_bucket_key))
+
+
+async def get_intervals(
+    repository: ReducerBucketRepository,
+    reducer: Reducer,
+    bucket_start: datetime,
+    customer_id: UUID | None,
+    external_customer_id: str | None,
+) -> list[tuple[datetime, datetime]]:
+    """The [start, end) intervals the slot's rows divide it into, or the whole
+    slot if it has none."""
+    buckets = await repository.get_all_starting_within(
+        reducer,
+        bucket_start,
+        bucket_start + REDUCER_BUCKET_SIZE,
+        customer_id,
+        external_customer_id,
+    )
+    return get_slot_intervals(buckets, bucket_start)
+
+
+async def get_interval_containing(
+    repository: ReducerBucketRepository,
+    reducer: Reducer,
+    customer_id: UUID | None,
+    external_customer_id: str | None,
+    at: datetime,
+) -> tuple[datetime, datetime]:
+    intervals = await get_intervals(
+        repository,
+        reducer,
+        get_reducer_bucket_start(at),
+        customer_id,
+        external_customer_id,
+    )
+    return next((start, end) for start, end in intervals if start <= at < end)
+
+
+async def split_interval(
+    repository: ReducerBucketRepository,
+    reducer: Reducer,
+    customer_id: UUID | None,
+    external_customer_id: str | None,
+    interval: tuple[datetime, datetime],
+    *,
+    split_at: datetime,
+) -> bool:
+    """Makes `split_at` a bucket boundary, so a seal can include the usage on
+    one side of it only: `interval`, which contains it, becomes
+    [interval_start, split_at) and [split_at, interval_end), created empty
+    if the bucket doesn't exist yet."""
+    interval_start, interval_end = interval
+    bucket = await repository.get_latest_for_update(
+        reducer, interval_start, customer_id, external_customer_id
+    )
+    # An earlier seal went past `split_at`. Sealed rows can't change.
+    if bucket is not None and bucket.sealed_at is not None:
+        log.warning(
+            "Skipping split of a sealed reducer bucket",
+            reducer_id=reducer.id,
+            bucket_start=interval_start.isoformat(),
+            split_at=split_at.isoformat(),
+        )
+        return False
+    # Same, but late events arrived after that seal and opened a new generation.
+    # Splitting it would leave its generations covering different intervals.
+    if bucket is not None and bucket.generation > 1:
+        log.warning(
+            "Skipping split of a reducer bucket with a sealed generation",
+            reducer_id=reducer.id,
+            bucket_start=interval_start.isoformat(),
+            split_at=split_at.isoformat(),
+            generation=bucket.generation,
+        )
+        return False
+
+    strategy = get_strategy(reducer.aggregation)
+    before = strategy.new_bucket_columns(
+        await repository.aggregate_events(
+            reducer, interval_start, split_at, customer_id, external_customer_id
+        )
+    )
+    after = strategy.new_bucket_columns(
+        await repository.aggregate_events(
+            reducer, split_at, interval_end, customer_id, external_customer_id
+        )
+    )
+    if bucket is None:
+        await repository.create(
+            ReducerBucket(
+                organization_id=reducer.organization_id,
+                reducer=reducer,
+                customer_id=customer_id,
+                external_customer_id=external_customer_id,
+                bucket_start=interval_start,
+                bucket_end=split_at,
+                **before,
+            ),
+            flush=True,
+        )
+    else:
+        await repository.update(bucket, update_dict={"bucket_end": split_at, **before})
+    await repository.create(
+        ReducerBucket(
+            organization_id=reducer.organization_id,
+            reducer=reducer,
+            customer_id=customer_id,
+            external_customer_id=external_customer_id,
+            bucket_start=split_at,
+            bucket_end=interval_end,
+            **after,
+            synced_at=None if bucket is None else bucket.synced_at,
+        ),
+        flush=True,
+    )
+    return True
+
+
+async def split_at_boundaries(
+    repository: ReducerBucketRepository,
+    reducer: Reducer,
+    customer: Customer,
+    identity: tuple[UUID | None, str | None],
+    boundaries: Sequence[datetime],
+) -> bool:
+    """Makes each boundary a bucket boundary of the customer identity, and
+    returns whether they all are: one inside a sealed bucket can't be."""
+    customer_id, external_customer_id = identity
+    all_split = True
+    for at in boundaries:
+        with logfire.span(
+            "Split reducer buckets",
+            organization_id=str(customer.organization_id),
+            reducer_id=str(reducer.id),
+            customer_id=str(customer.id),
+            bucket_customer_id=customer_id is not None,
+            bucket_external_customer_id=external_customer_id is not None,
+            at=at,
+        ) as span:
+            start, end = await get_interval_containing(
+                repository, reducer, customer_id, external_customer_id, at
+            )
+            split = False
+            if start != at:
+                split = await split_interval(
+                    repository,
+                    reducer,
+                    customer_id,
+                    external_customer_id,
+                    (start, end),
+                    split_at=at,
+                )
+                all_split = all_split and split
+            span.set_attribute("interval", [start.isoformat(), end.isoformat()])
+            span.set_attribute("split", split)
+    return all_split
+
+
+async def add_to_closed_buckets(
+    session: AsyncSession,
+    contributions: Contributions,
+) -> None:
+    """Adds the contributions in a fixed number of statements, whatever the
+    number of buckets."""
+    repository = ReducerBucketRepository.from_session(session)
+    # Locks are all taken before writing any row, and rows are written in
+    # chronological order like seal locks them, so a seal can't deadlock with us.
+    bucket_ids = sorted(contributions, key=get_bucket_key)
+    await lock_buckets(repository, bucket_ids)
+    buckets_by_slot: dict[
+        tuple[UUID, datetime, UUID | None, str | None], list[ReducerBucket]
+    ] = defaultdict(list)
+    for bucket in await repository.get_all_starting_within_for_update(
+        [
+            (
+                reducer,
+                bucket_start,
+                bucket_start + REDUCER_BUCKET_SIZE,
+                customer_id,
+                external_customer_id,
+            )
+            for reducer, bucket_start, customer_id, external_customer_id in bucket_ids
+        ]
+    ):
+        buckets_by_slot[
+            (
+                bucket.reducer_id,
+                get_reducer_bucket_start(bucket.bucket_start),
+                bucket.customer_id,
+                bucket.external_customer_id,
+            )
+        ].append(bucket)
+
+    updated_buckets: list[BucketUpdate] = []
+    new_buckets: list[dict[str, Any]] = []
+    for bucket_id in bucket_ids:
+        reducer, bucket_start, customer_id, external_customer_id = bucket_id
+        strategy = get_strategy(reducer.aggregation)
+        slot_buckets = buckets_by_slot[
+            (reducer.id, bucket_start, customer_id, external_customer_id)
+        ]
+        for start, end in get_slot_intervals(slot_buckets, bucket_start):
+            entries = [
+                (timestamp, value)
+                for timestamp, value in contributions[bucket_id]
+                if start <= timestamp < end
+            ]
+            if not entries:
+                continue
+            delta = strategy.reduce_entries(entries)
+            latest = max(
+                (bucket for bucket in slot_buckets if bucket.bucket_start == start),
+                key=lambda bucket: bucket.generation,
+                default=None,
+            )
+            if latest is not None and latest.sealed_at is None:
+                updated_buckets.append(
+                    BucketUpdate.from_merge(
+                        latest, strategy.merge_into_bucket(latest, delta)
+                    )
+                )
+            else:
+                new_buckets.append(
+                    {
+                        "organization_id": reducer.organization_id,
+                        "reducer_id": reducer.id,
+                        "customer_id": customer_id,
+                        "external_customer_id": external_customer_id,
+                        "bucket_start": start,
+                        "bucket_end": end,
+                        "generation": 1 if latest is None else latest.generation + 1,
+                        **strategy.new_bucket_columns(delta),
+                    }
+                )
+        enqueue_bucket_outpost_event(reducer, customer_id, external_customer_id)
+    await repository.update_all(updated_buckets)
+    await repository.insert_all(new_buckets)
+
+
+async def seal_buckets(
+    session: AsyncSession,
+    reducers: Sequence[Reducer],
+    customer: Customer,
+    *,
+    until: datetime,
+    since: datetime | None = None,
+    boundaries: Sequence[datetime] = (),
+) -> None:
+    """Seals the customer's unsealed buckets until `until`, from `since` if
+    given. `until`, `since` and, for usage reducers, `boundaries` all become
+    bucket boundaries."""
+    repository = ReducerBucketRepository.from_session(session)
+    identities_by_reducer = {
+        reducer.id: get_reducer_identities(reducer.kind, customer)
+        for reducer in reducers
+    }
+    edges = {until} if since is None else {since, until}
+    split_at = {
+        reducer.id: sorted(
+            {*edges, *boundaries} if reducer.kind == ReducerKind.usage else edges
+        )
+        for reducer in reducers
+    }
+    await lock_buckets(
+        repository,
+        [
+            (
+                reducer,
+                get_reducer_bucket_start(at),
+                customer_id,
+                external_customer_id,
+            )
+            for reducer in reducers
+            for at in split_at[reducer.id]
+            for customer_id, external_customer_id in identities_by_reducer[reducer.id]
+        ],
+    )
+
+    for reducer in sorted(reducers, key=lambda reducer: str(reducer.id)):
+        identities = identities_by_reducer[reducer.id]
+        for customer_id, external_customer_id in identities:
+            await split_at_boundaries(
+                repository,
+                reducer,
+                customer,
+                (customer_id, external_customer_id),
+                split_at[reducer.id],
+            )
+        with logfire.span(
+            "Seal reducer buckets",
+            organization_id=str(customer.organization_id),
+            reducer_id=str(reducer.id),
+            customer_id=str(customer.id),
+            until=until,
+        ) as span:
+            # A bucket created by a late event only counts the late events until
+            # sync recomputes it. Recompute the ones sync never reached before
+            # sealing them.
+            if reducer.kind == ReducerKind.usage and (
+                buckets := await repository.get_unsynced_for_seal(
+                    reducer, identities, since=since, until=until
+                )
+            ):
+                summaries = await repository.aggregate_unsynced_for_seal(
+                    reducer, identities, since=since, until=until
+                )
+                strategy = get_strategy(reducer.aggregation)
+                for bucket in buckets:
+                    if (summary := summaries.get(bucket.id)) is not None:
+                        await repository.update(
+                            bucket,
+                            update_dict={
+                                **strategy.new_bucket_columns(summary),
+                                "synced_at": utc_now(),
+                            },
+                        )
+            sealed = await repository.mark_as_sealed(
+                reducer,
+                identities,
+                since=since,
+                until=until,
+                sealed_at=utc_now(),
+            )
+            span.set_attribute("sealed_buckets", sealed)
+        if sealed:
+            for customer_id, external_customer_id in identities:
+                enqueue_bucket_outpost_event(reducer, customer_id, external_customer_id)
+
+
+async def get_unbilled(
+    session: AsyncReadSession,
+    reducers: Sequence[Reducer],
+    customer: Customer,
+    *,
+    since: datetime | None,
+    until: datetime,
+) -> tuple[dict[UUID, Decimal], list[UUID]]:
+    """The customer's sealed, unbilled quantity within [since, until), per
+    reducer, and the ids of its buckets."""
+    repository = ReducerBucketRepository.from_session(session)
+    quantities: dict[UUID, Decimal] = {}
+    bucket_ids: list[UUID] = []
+    for reducer in sorted(reducers, key=lambda reducer: str(reducer.id)):
+        identities = get_reducer_identities(reducer.kind, customer)
+        with logfire.span(
+            "Bill reducer buckets",
+            organization_id=str(customer.organization_id),
+            reducer_id=str(reducer.id),
+            customer_id=str(customer.id),
+            since=since,
+            until=until,
+        ) as span:
+            unbilled_ids, summary = await repository.get_unbilled_totals(
+                reducer, identities, since=since, until=until
+            )
+            quantity = finalize_quantity(summary, reducer.aggregation.func)
+            span.set_attribute("billed_buckets", len(unbilled_ids))
+            span.set_attribute("quantity", str(quantity))
+        quantities[reducer.id] = quantity
+        bucket_ids.extend(unbilled_ids)
+    return quantities, bucket_ids
+
+
+async def sync_bucket_intervals(
+    repository: ReducerBucketRepository,
+    reducer: Reducer,
+    bucket_start: datetime,
+    customer_id: UUID | None,
+    external_customer_id: str | None,
+) -> bool:
+    """Whether a bucket was synced for the first time or its statistics changed."""
+    changed = False
+    strategy = get_strategy(reducer.aggregation)
+    for start, end in await get_intervals(
+        repository, reducer, bucket_start, customer_id, external_customer_id
+    ):
+        previous = await repository.get_latest_for_update(
+            reducer, start, customer_id, external_customer_id
+        )
+        summary = await repository.aggregate_events(
+            reducer, start, end, customer_id, external_customer_id
+        )
+        if summary.count == 0:
+            continue
+        if len(summary.unique_hashes) >= redis_store.UNIQUE_BUCKET_MAX_HOT_HASHES:
+            log.warning(
+                "High-cardinality unique reducer bucket",
+                organization_id=str(reducer.organization_id),
+                reducer_id=str(reducer.id),
+                unique_hash_count=len(summary.unique_hashes),
+            )
+        statistics = strategy.new_bucket_columns(summary)
+        # Sealed buckets were billed: events since go to a new generation.
+        if previous is not None and previous.sealed_at is None:
+            changed = (
+                changed
+                or previous.synced_at is None
+                or UsageSummary.from_bucket(previous) != summary
+            )
+            await repository.update(
+                previous,
+                update_dict={
+                    **statistics,
+                    "synced_at": utc_now(),
+                },
+            )
+            continue
+        changed = True
+        await repository.create(
+            ReducerBucket(
+                organization_id=reducer.organization_id,
+                reducer=reducer,
+                customer_id=customer_id,
+                external_customer_id=external_customer_id,
+                bucket_start=start,
+                bucket_end=end,
+                **statistics,
+                generation=1 if previous is None else previous.generation + 1,
+                synced_at=utc_now(),
+            ),
+            flush=True,
+        )
+    return changed

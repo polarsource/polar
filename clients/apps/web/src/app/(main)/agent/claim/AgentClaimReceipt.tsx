@@ -22,7 +22,7 @@ const AgentClaimReceipt = ({
         <Text variant="caption" color="muted">
           Your organization
         </Text>
-        <Text>{organization.name}</Text>
+        <Text>{organization.display_name}</Text>
       </Box>
       {products.length > 0 && (
         <Box flexDirection="column" rowGap="xs">

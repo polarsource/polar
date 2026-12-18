@@ -27,6 +27,7 @@ from polar.models import (
     MerchantMigration,
     MerchantMigrationRecord,
     Organization,
+    Platform,
     Product,
     ProductBenefit,
     ProductPrice,
@@ -59,6 +60,7 @@ from .canonical import (
     CanonicalCustomer,
     CanonicalDiscount,
     CanonicalDiscountType,
+    CanonicalPrice,
     CanonicalProduct,
     CanonicalSubscription,
     PriceKey,
@@ -74,6 +76,7 @@ from .precheck import (
     Reason,
     archived_price_keys,
     imports_archived,
+    is_importable_price,
     plan_customer_imports,
     plan_discount_imports,
     plan_product_imports,
@@ -181,11 +184,17 @@ def _polar_product_ids(
     ]
 
 
-def find_imported_price(
+async def find_or_add_imported_price(
+    session: AsyncSession,
     product: Product,
     canonical_product: CanonicalProduct,
     subscription: CanonicalSubscription,
 ) -> ProductPriceFixed | None:
+    """The Polar price at the subscriber's own amount, so moving never changes
+    what they pay. A price the product's row took after its import, like one the
+    source added or a copy in an older store currency, isn't on the Polar
+    product yet: it's added as an archived price, which only bills the
+    subscribers moved onto it."""
     key = subscription_price_key(subscription)
     if key is None:
         return None
@@ -199,8 +208,33 @@ def find_imported_price(
     )
     if canonical_price is None:
         return None
+    price = _price_at_amount(product, canonical_price)
+    if price is not None:
+        return price
+    if canonical_price.amount is None or not is_importable_price(
+        canonical_product, canonical_price
+    ):
+        return None
+    await MerchantMigrationRecordRepository.from_session(
+        session
+    ).lock_imported_product_prices(product.id)
+    await session.refresh(product, ["all_prices"])
+    price = _price_at_amount(product, canonical_price)
+    if price is None:
+        price = ProductPriceFixed(
+            price_currency=canonical_price.currency.lower(),
+            price_amount=canonical_price.amount,
+            is_archived=True,
+        )
+        product.all_prices.append(price)
+        await session.flush()
+    return price
+
+
+def _price_at_amount(
+    product: Product, canonical_price: CanonicalPrice
+) -> ProductPriceFixed | None:
     currency = canonical_price.currency.lower()
-    # Only the subscriber's own amount, so moving never changes what they pay.
     return next(
         (
             price
@@ -394,7 +428,7 @@ class CatalogImporter:
         session: AsyncSession,
         migration: MerchantMigration,
         organization: Organization,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         record_ids: set[UUID] | None = None,
         exclude_record_ids: set[UUID] | None = None,
@@ -1009,21 +1043,20 @@ class CatalogImporter:
         )
         if existing is not None:
             # The PAN-copied card lands under the source `cus_…` id, and renewals
-            # charge it through the customer's Stripe id, so the customer has to
-            # move onto the source id. Only while nothing depends on its own.
-            rebind = (
+            # charge it through the customer's Stripe id, so the customer moves
+            # onto the source id once the copy lands. Only while nothing depends
+            # on its own.
+            if (
                 stripe_customer_id is not None
+                and existing.stripe_customer_id is not None
                 and existing.stripe_customer_id != stripe_customer_id
-            )
-            if rebind:
+            ):
                 identity = await self.customer_repository.get_bound_stripe_identity(
                     existing.id
                 )
                 if identity.stripe_customer_id is not None:
                     return ImportedCustomer(skip=stripe_id_conflict_reason(identity))
             updates: dict[str, object] = {}
-            if rebind:
-                updates["stripe_customer_id"] = stripe_customer_id
             address = self._billing_address(customer, country_fallback)
             if address is not None:
                 if existing.billing_address is None:
@@ -1041,7 +1074,6 @@ class CatalogImporter:
             email=customer.email,
             name=customer.name,
             billing_address=self._billing_address(customer, country_fallback),
-            stripe_customer_id=stripe_customer_id,
             tax_id=customer.tax_id,
         )
         return ImportedCustomer(customer=polar_customer)

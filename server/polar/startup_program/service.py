@@ -304,16 +304,15 @@ class StartupProgramService:
         if not recipients:
             return
 
-        billing_url = (
-            f"{settings.FRONTEND_BASE_URL.rstrip('/')}"
-            f"/dashboard/{organization.slug}/settings/billing/change-plan"
+        billing_url = settings.generate_frontend_url(
+            organization.dashboard_path("/settings/billing/change-plan")
         )
 
         for recipient in recipients:
             email = PolarSelfStartupProgramWelcomeEmail(
                 props=PolarSelfStartupProgramWelcomeProps(
                     email=recipient,
-                    organization_name=organization.name,
+                    organization_name=organization.display_name,
                     billing_url=billing_url,
                 ),
             )
@@ -324,7 +323,7 @@ class StartupProgramService:
             )
 
     def _discount_name(self, organization: Organization) -> str:
-        return f"Startup Program: {organization.name}"
+        return f"Startup Program: {organization.display_name}"
 
 
 startup_program = StartupProgramService()

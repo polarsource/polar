@@ -11,6 +11,7 @@ from polar.kit.schemas import (
     TimestampedSchema,
 )
 from polar.kit.versioning import QuerySchema
+from polar.models.catalog_migration import OutdatedSubscriptionOutcome
 from polar.organization.schemas import OrganizationID
 
 
@@ -26,6 +27,14 @@ class CatalogOutdatedParams(QuerySchema):
         description=(
             "The organization to check. Required unless you use an organization token."
         ),
+    )
+
+
+class CatalogOutdatedSubscriptionsParams(CatalogOutdatedParams):
+    outcome: MultipleQueryFilter[OutdatedSubscriptionOutcome] | None = Field(
+        None,
+        title="Outcome Filter",
+        description="Filter by what a migration started now would do with them.",
     )
 
 
@@ -85,8 +94,9 @@ class CatalogOutdatedCounts(Schema):
     customers_count: int = Field(
         description=(
             "Customers whose unused credits would move right away: credits on a "
-            "meter version that has a live version, and that none of their "
-            "subscriptions uses. Counted from each meter's balance, which can "
+            "meter version that has a live version. A customer whose "
+            "subscription moves to the live version keeps them until its "
+            "renewal switches it. Counted from each meter's balance, which can "
             "trail the latest events by a few seconds."
         )
     )
@@ -140,6 +150,18 @@ class CatalogMigration(IDSchema, TimestampedSchema):
         description=(
             "Subscriptions scheduled to switch to the live product version at "
             "their next renewal so far."
+        )
+    )
+    switched_subscriptions_count: int = Field(
+        description=(
+            "Subscriptions it scheduled that already switched to the live "
+            "product version."
+        )
+    )
+    pending_subscriptions_count: int = Field(
+        description=(
+            "Subscriptions it scheduled that switch at their next renewal. "
+            "Subscriptions set to cancel are not counted: they won't switch."
         )
     )
     customers_count: int = Field(

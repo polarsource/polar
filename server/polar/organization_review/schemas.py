@@ -238,8 +238,8 @@ class SupportEmailChange(Schema):
 
 class OrganizationData(Schema):
     id: str | None = None
-    name: str
-    slug: str
+    name: str | None
+    slug: str | None
     website: str | None = None
     email: str | None = None
     email_verified: bool = False
@@ -253,7 +253,6 @@ class OrganizationData(Schema):
     pricing_models: list[str] = Field(default_factory=list)
     switching_from: str | None = None
     previous_annual_revenue: int | None = None
-    socials: list[dict[str, str]] = Field(default_factory=list)
     created_at: datetime | None = None
     details_submitted_at: datetime | None = None
     is_blocked: bool = False
@@ -331,7 +330,7 @@ class PaymentMetrics(Schema):
 
 
 class PriorOrganization(Schema):
-    slug: str
+    slug: str | None
     status: str
     review_verdict: str | None = None
     appeal_decision: str | None = None

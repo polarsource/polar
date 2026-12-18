@@ -26,6 +26,7 @@ from polar.email.schemas import (
 from polar.enums import (
     PaymentMode,
     PaymentProcessor,
+    SubscriptionPendingUpdateScope,
     SubscriptionProrationBehavior,
     SubscriptionRecurringInterval,
     TaxBehavior,
@@ -46,8 +47,9 @@ from polar.meter.aggregation import AggregationFunction, PropertyAggregation
 from polar.meter.filter import Filter, FilterConjunction
 from polar.models import (
     Benefit,
-    BillingEntry,
     BillingInterval,
+    Catalog,
+    CatalogMigration,
     Customer,
     Discount,
     Event,
@@ -56,7 +58,6 @@ from polar.models import (
     Organization,
     PaymentMethod,
     Product,
-    ProductPrice,
     ReducerBucket,
     Subscription,
     SubscriptionProductPrice,
@@ -66,6 +67,7 @@ from polar.models import (
 from polar.models.benefit import BenefitType
 from polar.models.billing_entry import BillingEntryDirection, BillingEntryType
 from polar.models.billing_interval import UsagePolicy
+from polar.models.catalog import CatalogStatus
 from polar.models.checkout import CheckoutStatus
 from polar.models.customer import CustomerType
 from polar.models.customer_seat import SeatStatus
@@ -100,6 +102,7 @@ from polar.subscription.repository import SubscriptionUpdateRepository
 from polar.subscription.schemas import (
     SubscriptionCreateCustomer,
     SubscriptionCreateExternalCustomer,
+    SubscriptionRevoke,
     SubscriptionUpdateBase,
     SubscriptionUpdateBillingPeriod,
     SubscriptionUpdateSeats,
@@ -562,6 +565,59 @@ class TestCreate:
                 session, subscription_create, auth_subject
             )
             assert subscription.status == SubscriptionStatus.trialing
+
+    @pytest.mark.auth
+    @pytest.mark.parametrize(
+        ("existing_status", "allow_multiple_subscriptions"),
+        [
+            (SubscriptionStatus.active, False),
+            (SubscriptionStatus.canceled, False),
+            (SubscriptionStatus.active, True),
+        ],
+    )
+    async def test_free_subscription_uniqueness(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        product: Product,
+        product_recurring_free_price: Product,
+        customer: Customer,
+        user_organization: UserOrganization,
+        subscription_hooks: Hooks,
+        enqueue_benefits_grants_mock: MagicMock,
+        existing_status: SubscriptionStatus,
+        allow_multiple_subscriptions: bool,
+    ) -> None:
+        organization.subscription_settings = {
+            **organization.subscription_settings,
+            "allow_multiple_subscriptions": allow_multiple_subscriptions,
+        }
+        await save_fixture(organization)
+        await create_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=existing_status,
+        )
+        subscription_create = SubscriptionCreateCustomer(
+            product_id=product_recurring_free_price.id, customer_id=customer.id
+        )
+
+        if not allow_multiple_subscriptions and SubscriptionStatus.is_billable(
+            existing_status
+        ):
+            with pytest.raises(AlreadyActiveSubscription):
+                await subscription_service.create(
+                    session, subscription_create, auth_subject
+                )
+            enqueue_benefits_grants_mock.assert_not_called()
+        else:
+            subscription = await subscription_service.create(
+                session, subscription_create, auth_subject
+            )
+            assert subscription.status == SubscriptionStatus.active
 
     @pytest.mark.auth
     async def test_product_no_price_in_default_currency(
@@ -1920,6 +1976,7 @@ class TestCycle:
             reset_at=utc_now(),
             include_meter_credits=not cancel_at_period_end,
             exclude_meter_ids=set(),
+            carry_overdraft=True,
         )
 
     @time_machine.travel("2024-01-15T12:00:00Z", tick=False)
@@ -1954,6 +2011,7 @@ class TestCycle:
             reset_at=cycle_at,
             include_meter_credits=True,
             exclude_meter_ids=set(),
+            carry_overdraft=True,
         )
 
     async def test_not_billable(
@@ -3290,7 +3348,7 @@ class TestCycleMeters:
         await subscription_service.cycle_meters(session, subscription)
 
         reset_mock.assert_awaited_once_with(
-            session, subscription, reset_at=meter_period_end
+            session, subscription, reset_at=meter_period_end, carry_overdraft=True
         )
 
     async def test_clears_expired_discount_before_settling(
@@ -3787,6 +3845,177 @@ class TestRevoke:
         meter_reset = await event_repository.get_latest_meter_reset(customer, meter.id)
         assert meter_reset is not None
         assert meter_reset.timestamp == frozen_time
+
+    async def test_settles_usage_without_meter_interval(
+        self,
+        frozen_time: datetime,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        enqueue_job_mock: MagicMock,
+        product_recurring_metered: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product_recurring_metered, customer=customer
+        )
+        assert subscription.meter_interval is None
+
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            await subscription_service.revoke(
+                session, ctx, subscription, bill_usage=True
+            )
+
+        enqueue_job_mock.assert_any_call(
+            "order.create_meter_cycle_order",
+            subscription.id,
+            frozen_time.isoformat(),
+            product_id=product_recurring_metered.id,
+            period_start=subscription.current_period_start.isoformat(),
+        )
+
+    async def test_settles_meter_period_with_meter_interval(
+        self,
+        frozen_time: datetime,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        enqueue_job_mock: MagicMock,
+        product_recurring_metered: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product_recurring_metered, customer=customer
+        )
+        meter_period_start = frozen_time - timedelta(days=3)
+        subscription.meter_interval = SubscriptionRecurringInterval.week
+        subscription.meter_interval_count = 1
+        subscription.current_meter_period_start = meter_period_start
+        subscription.current_meter_period_end = meter_period_start + timedelta(days=7)
+        await save_fixture(subscription)
+
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            await subscription_service.revoke(
+                session, ctx, subscription, bill_usage=True
+            )
+
+        enqueue_job_mock.assert_any_call(
+            "order.create_meter_cycle_order",
+            subscription.id,
+            frozen_time.isoformat(),
+            product_id=product_recurring_metered.id,
+            period_start=meter_period_start.isoformat(),
+        )
+
+    async def test_trialing_does_not_settle_usage(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        enqueue_job_mock: MagicMock,
+        product_recurring_metered: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_trialing_subscription(
+            save_fixture, product=product_recurring_metered, customer=customer
+        )
+
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            await subscription_service.revoke(
+                session, ctx, subscription, bill_usage=True
+            )
+
+        assert not any(
+            call.args and call.args[0] == "order.create_meter_cycle_order"
+            for call in enqueue_job_mock.call_args_list
+        )
+
+    async def test_merchant_revoke_settles_usage(
+        self,
+        frozen_time: datetime,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        enqueue_job_mock: MagicMock,
+        product_recurring_metered: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product_recurring_metered, customer=customer
+        )
+
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            await subscription_service.update(
+                session, ctx, subscription, update=SubscriptionRevoke(revoke=True)
+            )
+
+        enqueue_job_mock.assert_any_call(
+            "order.create_meter_cycle_order",
+            subscription.id,
+            frozen_time.isoformat(),
+            product_id=product_recurring_metered.id,
+            period_start=subscription.current_period_start.isoformat(),
+        )
+
+    async def test_past_due_does_not_settle_usage(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        enqueue_job_mock: MagicMock,
+        product_recurring_metered: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_subscription(
+            save_fixture,
+            product=product_recurring_metered,
+            customer=customer,
+            status=SubscriptionStatus.past_due,
+        )
+
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            await subscription_service.revoke(
+                session, ctx, subscription, bill_usage=True
+            )
+
+        assert not any(
+            call.args and call.args[0] == "order.create_meter_cycle_order"
+            for call in enqueue_job_mock.call_args_list
+        )
+
+    async def test_does_not_settle_usage_by_default(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        enqueue_job_mock: MagicMock,
+        product_recurring_metered: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product_recurring_metered, customer=customer
+        )
+        subscription.meter_interval = SubscriptionRecurringInterval.week
+        subscription.meter_interval_count = 1
+        subscription.current_meter_period_start = subscription.current_period_start
+        subscription.current_meter_period_end = (
+            subscription.current_period_start + timedelta(days=7)
+        )
+        await save_fixture(subscription)
+
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            await subscription_service.revoke(session, ctx, subscription)
+
+        assert not any(
+            call.args and call.args[0] == "order.create_meter_cycle_order"
+            for call in enqueue_job_mock.call_args_list
+        )
 
 
 @pytest.mark.anyio
@@ -5054,35 +5283,6 @@ class TestActivateImported:
         }
 
 
-async def create_event_billing_entry(
-    save_fixture: SaveFixture,
-    *,
-    customer: Customer,
-    product: Product,
-    price: ProductPrice,
-    subscription: Subscription,
-    tokens: int,
-) -> BillingEntry:
-    event = await create_event(
-        save_fixture,
-        organization=customer.organization,
-        customer=customer,
-        metadata={"tokens": tokens},
-    )
-    billing_entry = BillingEntry(
-        start_timestamp=event.timestamp,
-        end_timestamp=event.timestamp,
-        type=BillingEntryType.metered,
-        direction=BillingEntryDirection.debit,
-        customer=customer,
-        product_price=price,
-        subscription=subscription,
-        event=event,
-    )
-    await save_fixture(billing_entry)
-    return billing_entry
-
-
 type UpdateMetersFixture = tuple[Meter, Product, MeteredPrice, Subscription]
 
 
@@ -5230,6 +5430,101 @@ class TestResetMeters:
         assert len(reset_events) == 1
         assert reset_events[0].timestamp == reset_at
         assert reset_events[0].user_metadata == {"meter_id": str(meter.id)}
+
+    async def test_carries_the_overdraft_of_a_credited_meter(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+        organization: Organization,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+        meter = await create_meter(save_fixture, organization=organization)
+        benefit = await create_benefit(
+            save_fixture,
+            organization=organization,
+            type=BenefitType.meter_credit,
+            properties={"meter_id": str(meter.id), "units": 100, "rollover": False},
+        )
+        await create_benefit_grant(
+            save_fixture, customer, benefit, granted=True, subscription=subscription
+        )
+        mocker.patch(
+            "polar.subscription.service.customer_meter_service.get_overdraft_units",
+            return_value=Decimal("123.5"),
+        )
+        reset_at = utc_now()
+
+        await subscription_service.reset_meters(
+            session, subscription, reset_at=reset_at, carry_overdraft=True
+        )
+
+        credited_events = await get_all_by_name(session, SystemEvent.meter_credited)
+        assert len(credited_events) == 1
+        assert credited_events[0].timestamp == reset_at
+        assert credited_events[0].user_metadata == {
+            "meter_id": str(meter.id),
+            "units": -123.5,
+            "rollover": False,
+            "reason": "overdraft",
+        }
+
+    async def test_leaves_the_overdraft_of_a_billed_meter(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product_recurring_metered: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product_recurring_metered, customer=customer
+        )
+        mocker.patch(
+            "polar.subscription.service.customer_meter_service.get_overdraft_units",
+            return_value=Decimal("123.5"),
+        )
+
+        await subscription_service.reset_meters(
+            session, subscription, carry_overdraft=True
+        )
+
+        assert await get_all_by_name(session, SystemEvent.meter_credited) == []
+
+    async def test_leaves_the_overdraft_outside_a_renewal(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+        organization: Organization,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+        meter = await create_meter(save_fixture, organization=organization)
+        benefit = await create_benefit(
+            save_fixture,
+            organization=organization,
+            type=BenefitType.meter_credit,
+            properties={"meter_id": str(meter.id), "units": 100, "rollover": False},
+        )
+        await create_benefit_grant(
+            save_fixture, customer, benefit, granted=True, subscription=subscription
+        )
+        mocker.patch(
+            "polar.subscription.service.customer_meter_service.get_overdraft_units",
+            return_value=Decimal("123.5"),
+        )
+
+        await subscription_service.reset_meters(session, subscription)
+
+        assert await get_all_by_name(session, SystemEvent.meter_credited) == []
 
     async def test_resets_shared_meter_once(
         self,
@@ -5384,7 +5679,7 @@ class TestUpdateMeters:
         assert updated_subscription_meter.credited_units == 0
         assert updated_subscription_meter.amount == 0
 
-    async def test_reducer_billing_reads_pending_reducer_usage(
+    async def test_reads_pending_reducer_usage(
         self,
         session: AsyncSession,
         redis: Redis,
@@ -5394,8 +5689,6 @@ class TestUpdateMeters:
         update_meters_fixtures: UpdateMetersFixture,
     ) -> None:
         meter, product, price, subscription = update_meters_fixtures
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
         reducer = await reducer_service.sync_meter(session, meter)
         now = utc_now()
         await save_fixture(
@@ -5447,57 +5740,6 @@ class TestUpdateMeters:
         assert subscription_meter.consumed_units == 25
         assert subscription_meter.credited_units == 0
         assert subscription_meter.amount == 2500
-
-    async def test_basic(
-        self,
-        mocker: MockerFixture,
-        session: AsyncSession,
-        redis: Redis,
-        save_fixture: SaveFixture,
-        customer: Customer,
-        update_meters_fixtures: UpdateMetersFixture,
-    ) -> None:
-        meter, product, price, subscription = update_meters_fixtures
-        subscription_meter = subscription.meters[0]
-        entries = [
-            await create_event_billing_entry(
-                save_fixture,
-                customer=customer,
-                product=product,
-                price=price,
-                subscription=subscription,
-                tokens=10,
-            ),
-            await create_event_billing_entry(
-                save_fixture,
-                customer=customer,
-                product=product,
-                price=price,
-                subscription=subscription,
-                tokens=20,
-            ),
-            await create_event_billing_entry(
-                save_fixture,
-                customer=customer,
-                product=product,
-                price=price,
-                subscription=subscription,
-                tokens=30,
-            ),
-        ]
-
-        updated_subscription = await subscription_service.update_meters(
-            session, redis, subscription
-        )
-
-        assert len(updated_subscription.meters) == 1
-        updated_subscription_meter = updated_subscription.meters[0]
-
-        assert subscription_meter.id == updated_subscription_meter.id
-        assert updated_subscription_meter.meter == meter
-        assert updated_subscription_meter.consumed_units == 60
-        assert updated_subscription_meter.credited_units == 0
-        assert updated_subscription_meter.amount == 6000
 
 
 @pytest.mark.anyio
@@ -5871,6 +6113,57 @@ class TestList:
             )
             assert count == 1
             assert results[0].id == expected.id
+
+    @pytest.mark.auth
+    async def test_catalog_migration_filter(
+        self,
+        auth_subject: AuthSubject[User],
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        user_organization: UserOrganization,
+        organization: Organization,
+        product: Product,
+        product_second: Product,
+        customer: Customer,
+    ) -> None:
+        catalog = Catalog(
+            organization=organization,
+            version_hash="a" * 64,
+            status=CatalogStatus.live,
+            published_at=utc_now(),
+        )
+        await save_fixture(catalog)
+        migration = CatalogMigration(organization=organization, catalog=catalog)
+        await save_fixture(migration)
+
+        async def schedule(*, deleted: bool) -> Subscription:
+            subscription = await create_active_subscription(
+                save_fixture, product=product, customer=customer
+            )
+            update, _ = generate_subscription_update(
+                subscription,
+                SubscriptionProrationBehavior.next_period,
+                product=product_second,
+            )
+            update.catalog_migration_id = migration.id
+            update.deleted_at = utc_now() if deleted else None
+            await save_fixture(update)
+            return subscription
+
+        scheduled = await schedule(deleted=False)
+        await schedule(deleted=True)
+
+        session.expunge_all()
+
+        results, count = await subscription_service.list(
+            session,
+            auth_subject,
+            catalog_migration_id=[migration.id],
+            pagination=PaginationParams(1, 10),
+        )
+
+        assert count == 1
+        assert results[0].id == scheduled.id
 
     @pytest.mark.auth
     async def test_metadata_filter(
@@ -6724,6 +7017,37 @@ class TestUpdate:
 
 @pytest.mark.anyio
 class TestUpdateProduct:
+    async def test_email_subject_preserves_product_name(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        customer: Customer,
+        product: Product,
+        product_second: Product,
+        enqueue_email_mock: MagicMock,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+        product_second.name = "Pro {{Beta}}"
+        await save_fixture(product_second)
+
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            await subscription_service.update_product(
+                session,
+                ctx,
+                subscription,
+                product_id=product_second.id,
+                proration_behavior=SubscriptionProrationBehavior.prorate,
+            )
+
+        enqueue_email_mock.assert_called_once()
+        assert enqueue_email_mock.call_args.kwargs["subject"] == (
+            "Your subscription has changed to Pro {{Beta}}"
+        )
+
     @pytest.mark.parametrize(
         ("proration_behavior", "expects_previous_product"),
         [
@@ -6771,6 +7095,61 @@ class TestUpdateProduct:
             assert updated_call.kwargs == {"previous_product_name": product.name}
         else:
             assert updated_call.kwargs == {}
+
+    async def test_catalog_migration(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        customer: Customer,
+        organization: Organization,
+        product: Product,
+        product_second: Product,
+    ) -> None:
+        catalog = Catalog(
+            organization=organization,
+            version_hash="b" * 64,
+            status=CatalogStatus.live,
+            published_at=utc_now(),
+        )
+        await save_fixture(catalog)
+        migration = CatalogMigration(organization=organization, catalog=catalog)
+        await save_fixture(migration)
+        subscription = await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+        new_product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+        )
+
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            await subscription_service.update_product(
+                session,
+                ctx,
+                subscription,
+                product_id=new_product.id,
+                proration_behavior=SubscriptionProrationBehavior.next_period,
+                catalog_migration=migration,
+            )
+        assert subscription.pending_update is not None
+        assert subscription.pending_update.catalog_migration_id == migration.id
+
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            await subscription_service.update_product(
+                session,
+                ctx,
+                subscription,
+                product_id=product_second.id,
+                proration_behavior=SubscriptionProrationBehavior.next_period,
+            )
+        assert subscription.pending_update is not None
+        assert subscription.pending_update.product == product_second
+        assert subscription.pending_update.catalog_migration_id is None
 
     async def test_not_current_product(
         self,
@@ -6851,40 +7230,33 @@ class TestUpdateProduct:
         assert updated.current_meter_period_end == datetime(2026, 7, 1, tzinfo=UTC)
         subscription_service.check_meter_cycle_lag(updated)
 
-    async def test_settles_old_product_at_applies_at(
+    @pytest.mark.parametrize(
+        "proration_behavior",
+        [
+            SubscriptionProrationBehavior.invoice,
+            SubscriptionProrationBehavior.prorate,
+        ],
+    )
+    async def test_immediate_change_records_applied_update(
         self,
+        proration_behavior: SubscriptionProrationBehavior,
         session: AsyncSession,
         save_fixture: SaveFixture,
         customer: Customer,
         organization: Organization,
+        product: Product,
         mocker: MockerFixture,
     ) -> None:
-        product = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.year,
-            meter_interval=SubscriptionRecurringInterval.month,
+        subscription = await create_active_subscription(
+            save_fixture, product=product, customer=customer
         )
         new_product = await create_product(
             save_fixture,
             organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.year,
-            meter_interval=SubscriptionRecurringInterval.month,
+            recurring_interval=SubscriptionRecurringInterval.month,
         )
-        subscription = await create_active_subscription(
-            save_fixture, product=product, customer=customer
-        )
-        subscription.meter_interval = SubscriptionRecurringInterval.month
-        subscription.meter_interval_count = 1
-        subscription.initialize_meter_period(
-            subscription.current_period_start, containing=utc_now()
-        )
-        await save_fixture(subscription)
-
-        applies_at = utc_now() - timedelta(seconds=1)
-        mocker.patch("polar.subscription.update.utc_now", return_value=applies_at)
-        settle_mock = mocker.patch.object(
-            subscription_service, "_enqueue_meter_cycle_order"
+        enqueue_benefits_grants_mock = mocker.patch.object(
+            subscription_service, "enqueue_benefits_grants"
         )
 
         async with SubscriptionUpdateContext(
@@ -6895,10 +7267,15 @@ class TestUpdateProduct:
                 ctx,
                 subscription,
                 product_id=new_product.id,
-                proration_behavior=SubscriptionProrationBehavior.prorate,
+                proration_behavior=proration_behavior,
             )
 
-        settle_mock.assert_called_once_with(subscription, applies_at)
+        plan_change = await SubscriptionUpdateRepository.from_session(
+            session
+        ).get_by_id(enqueue_benefits_grants_mock.call_args.kwargs["plan_change_id"])
+        assert plan_change is not None
+        assert plan_change.applied_at is not None
+        assert plan_change.product_id == new_product.id
 
     async def test_trial_to_equal_trial_succeeds(
         self,
@@ -7532,6 +7909,11 @@ class TestUpdateProduct:
         call_kwargs = benefit_grant_calls[0].kwargs
         assert call_kwargs["task"] == "grant"
         assert call_kwargs["customer_id"] == seat_holder.id
+        plan_change = await SubscriptionUpdateRepository.from_session(
+            session
+        ).get_by_id(call_kwargs["plan_change_id"])
+        assert plan_change is not None
+        assert plan_change.product_id == new_seat_product.id
         assert call_kwargs["product_id"] == new_seat_product.id
         assert call_kwargs["subscription_id"] == subscription.id
 
@@ -9434,7 +9816,10 @@ class TestSendTrialConversionReminderEmail:
         subscription.amount = 0
         await save_fixture(subscription)
 
-        assert subscription_service.should_expire_trial(subscription) is True
+        assert (
+            await subscription_service.should_expire_trial(session, subscription)
+            is True
+        )
 
         await subscription_service.send_trial_conversion_reminder_email(
             session, subscription
@@ -12868,6 +13253,55 @@ class TestClearPendingUpdate:
 
         # Then: Pending update is cleared
         assert updated_subscription.pending_update is None
+
+    @pytest.mark.parametrize(
+        ("scope", "keeps_migration"),
+        [
+            (SubscriptionPendingUpdateScope.migration, False),
+            (SubscriptionPendingUpdateScope.changes, True),
+        ],
+    )
+    async def test_clear_scope_keeps_the_other_part(
+        self,
+        scope: SubscriptionPendingUpdateScope,
+        keeps_migration: bool,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        subscription: Subscription,
+        product_second: Product,
+    ) -> None:
+        catalog = Catalog(
+            organization=organization,
+            version_hash="a" * 64,
+            status=CatalogStatus.live,
+            published_at=utc_now(),
+        )
+        await save_fixture(catalog)
+        catalog_migration = CatalogMigration(organization=organization, catalog=catalog)
+        await save_fixture(catalog_migration)
+        pending_update, _ = generate_subscription_update(
+            subscription,
+            SubscriptionProrationBehavior.next_period,
+            product=product_second,
+        )
+        pending_update.seats = 10
+        pending_update.catalog_migration_id = catalog_migration.id
+        await save_fixture(pending_update)
+        subscription.pending_update = pending_update
+        await save_fixture(subscription)
+
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            await subscription_service.clear_pending_update(
+                session, ctx, subscription, scope=scope
+            )
+
+        assert pending_update.deleted_at is None
+        assert (pending_update.catalog_migration_id is not None) is keeps_migration
+        assert (pending_update.product_id is not None) is keeps_migration
+        assert (pending_update.seats is None) is keeps_migration
 
 
 @pytest.mark.anyio

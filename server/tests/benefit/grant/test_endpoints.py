@@ -172,6 +172,32 @@ class TestListBenefitGrants:
 
     @pytest.mark.auth
     @pytest.mark.api_version(V2027_01)
+    async def test_filter_by_benefit_id(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+        customer: Customer,
+    ) -> None:
+        benefit = await create_benefit(save_fixture, organization=organization)
+        other_benefit = await create_benefit(save_fixture, organization=organization)
+        grant = await create_benefit_grant(
+            save_fixture, customer, benefit, granted=True
+        )
+        await create_benefit_grant(save_fixture, customer, other_benefit, granted=True)
+
+        response = await client.get(
+            "/v1/benefit-grants/", params={"benefit_id": str(benefit.id)}
+        )
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["pagination"]["total_count"] == 1
+        assert json["items"][0]["id"] == str(grant.id)
+
+    @pytest.mark.auth
+    @pytest.mark.api_version(V2027_01)
     async def test_filter_by_external_member_id(
         self,
         client: AsyncClient,

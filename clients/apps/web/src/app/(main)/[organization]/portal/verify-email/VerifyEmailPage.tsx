@@ -58,7 +58,7 @@ const VerifyEmailPage = ({
       <Box flexDirection="column" rowGap="xl">
         <PortalAuthHeader
           title="Verify new email"
-          description={`You're updating your email address for ${organization.name}. Once confirmed, you'll use this new email to access your purchases.`}
+          description={`You're updating your email address for ${organization.display_name}. Once confirmed, you'll use this new email to access your purchases.`}
         />
 
         {verify.error && (

@@ -49,13 +49,13 @@ class SettingsSection:
                             with tag.div(classes="text-sm text-base-content/60 mb-1"):
                                 text("Name")
                             with tag.div(classes="font-semibold"):
-                                text(self.org.name)
+                                text(self.org.display_name)
 
                         with tag.div():
                             with tag.div(classes="text-sm text-base-content/60 mb-1"):
                                 text("Slug")
                             with tag.div(classes="font-mono text-sm"):
-                                text(self.org.slug)
+                                text(self.org.slug or "—")
 
                     with tag.div():
                         with tag.div(classes="text-sm text-base-content/60 mb-1"):
@@ -129,26 +129,22 @@ class SettingsSection:
                         with tag.div(classes="text-xs text-base-content/60 ml-auto"):
                             text("Enabled" if require_3ds else "Disabled")
 
-            # Dispute settings card, for organizations working disputes
-            if self.org.feature_settings.get("disputes_enabled", False):
-                with card(bordered=True):
-                    with tag.div(classes="flex items-center justify-between mb-4"):
-                        with tag.h2(classes="text-lg font-bold"):
-                            text("Dispute Settings")
+            with card(bordered=True):
+                with tag.div(classes="flex items-center justify-between mb-4"):
+                    with tag.h2(classes="text-lg font-bold"):
+                        text("Dispute Settings")
 
-                    threshold = self.org.dispute_auto_accept_below_amount
-                    with tag.div():
-                        with tag.div(classes="text-sm text-base-content/60 mb-1"):
-                            text("Auto-accept below")
-                        with tag.div(classes="text-sm"):
-                            if threshold is None:
-                                text("Off")
-                            elif not self.org.is_dispute_auto_accept_enabled:
-                                text(
-                                    f"{formatters.currency(threshold, 'usd')} (flag off)"
-                                )
-                            else:
-                                text(formatters.currency(threshold, "usd"))
+                threshold = self.org.dispute_auto_accept_below_amount
+                with tag.div():
+                    with tag.div(classes="text-sm text-base-content/60 mb-1"):
+                        text("Auto-accept below")
+                    with tag.div(classes="text-sm"):
+                        if threshold is None:
+                            text("Off")
+                        elif not self.org.is_dispute_auto_accept_enabled:
+                            text(f"{formatters.currency(threshold, 'usd')} (flag off)")
+                        else:
+                            text(formatters.currency(threshold, "usd"))
 
             with card(bordered=True):
                 with tag.div(classes="flex items-center justify-between mb-4"):
@@ -384,52 +380,6 @@ class SettingsSection:
                         ):
                             text("No details provided")
 
-            # Social media links card
-            with card(bordered=True):
-                with tag.div(classes="flex items-center justify-between mb-4"):
-                    with tag.h2(classes="text-lg font-bold"):
-                        text("Social Media Links")
-                    with button(
-                        variant="secondary",
-                        size="sm",
-                        ghost=True,
-                        hx_get=str(
-                            request.url_for(
-                                "organizations:edit_socials",
-                                organization_id=self.org.id,
-                            )
-                        ),
-                        hx_target="#modal",
-                    ):
-                        text("Edit")
-
-                socials = self.org.socials or []
-                if socials:
-                    with tag.div(classes="space-y-3"):
-                        for social in socials:
-                            platform = social.get("platform", "").title()
-                            url = social.get("url", "")
-                            if platform and url:
-                                with tag.div(
-                                    classes="flex items-center justify-between py-1.5"
-                                ):
-                                    with tag.span(
-                                        classes="text-sm font-medium capitalize"
-                                    ):
-                                        text(platform)
-                                    with tag.a(
-                                        href=url,
-                                        target="_blank",
-                                        rel="noopener noreferrer",
-                                        classes="text-sm link link-primary truncate max-w-xs",
-                                    ):
-                                        text(url)
-                else:
-                    with tag.div(
-                        classes="text-sm text-base-content/60 text-center py-4"
-                    ):
-                        text("No social media links configured")
-
             # Capabilities card
             with card(bordered=True):
                 with tag.div(classes="flex items-center justify-between mb-4"):
@@ -484,7 +434,7 @@ class SettingsSection:
                                     text(description)
 
                             with button(
-                                variant="secondary",
+                                variant="warning" if enabled else "secondary",
                                 size="sm",
                                 ghost=True,
                                 hx_get=modal_url,

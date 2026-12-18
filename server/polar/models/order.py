@@ -22,6 +22,7 @@ from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
 
+from polar.checkout.payment_methods import get_payment_method_types
 from polar.config import settings
 from polar.custom_field.data import CustomFieldDataMixin
 from polar.enums import TaxBehavior, TaxProcessor
@@ -373,6 +374,16 @@ class Order(
         )
 
     @property
+    def payment_method_types(self) -> list[str]:
+        # Recovered methods are charged off-session later, so only reusable ones fit
+        return get_payment_method_types(
+            mode="subscription" if self.is_payment_required else "setup",
+            country=self.billing_address.country if self.billing_address else None,
+            currency=self.currency,
+            amount=self.due_amount,
+        )
+
+    @property
     def is_payable_by_customer(self) -> bool:
         if self.status not in (OrderStatus.draft, OrderStatus.pending):
             return False
@@ -474,6 +485,13 @@ class Order(
         ):
             return self.organization.statement_descriptor(" TRIAL OVER")
         return self.organization.statement_descriptor()
+
+    @property
+    def statement_descriptor(self) -> str:
+        return (
+            f"{settings.STRIPE_STATEMENT_DESCRIPTOR}* "
+            f"{self.statement_descriptor_suffix}"
+        )
 
     @property
     def description(self) -> str:

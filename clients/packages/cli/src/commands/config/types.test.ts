@@ -33,9 +33,9 @@ const run = async (
 ) => {
   const cli = runCli(types, args)
   const fs = await Effect.runPromise(
-    Effect.gen(function* () {
-      return yield* FileSystem.FileSystem
-    }).pipe(Effect.provide(BunServices.layer)),
+    Effect.service(FileSystem.FileSystem).pipe(
+      Effect.provide(BunServices.layer),
+    ),
   )
   const exit = await Effect.runPromiseExit(
     cli.effect.pipe(
@@ -59,7 +59,8 @@ const run = async (
           prune: () => Effect.die('unused'),
           catalogs: () => Effect.die('unused'),
           publish: () => Effect.die('unused'),
-          previewMigration: () => Effect.die('unused'),
+          reviewMigration: () => Effect.die('unused'),
+          outdated: () => Effect.die('unused'),
           migrate: () => Effect.die('unused'),
           migrations: () => Effect.die('unused'),
           generate: write(fs),

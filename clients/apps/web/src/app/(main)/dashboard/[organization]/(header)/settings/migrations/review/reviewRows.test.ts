@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  discountedPriceLabel,
   isImported,
   isSelectable,
   needsAttention,
   reasonLinks,
+  rowAmount,
   type ReviewRow,
 } from './reviewRows'
 
@@ -173,5 +175,43 @@ describe('reasonLinks', () => {
       { label: 'View Polar customer', href: customerHref },
       { label: 'Contact support', href: 'mailto:support@polar.sh' },
     ])
+  })
+})
+
+describe('discounted amounts', () => {
+  const discounted = row({
+    amount: 299,
+    currency: 'usd',
+    recurring_interval: 'month',
+    discounted_amount: 149,
+    discount_duration: 'forever',
+  })
+
+  it('shows the renewal price after the coupon next to the list price', () => {
+    expect(rowAmount(discounted)).toEqual({
+      money: '$2.99',
+      discounted: '$1.49',
+      interval: '/mo',
+    })
+  })
+
+  it('leaves rows without a discount on the list price', () => {
+    expect(
+      rowAmount(row({ amount: 299, currency: 'usd', discounted_amount: null }))
+        ?.discounted,
+    ).toBeNull()
+  })
+
+  it('labels how long the discount lasts', () => {
+    expect(discountedPriceLabel(discounted)).toBe('$1.49/mo, forever')
+    expect(
+      discountedPriceLabel(
+        row({
+          ...discounted,
+          discount_duration: 'repeating',
+          discount_duration_in_months: 3,
+        }),
+      ),
+    ).toBe('$1.49/mo, for 3 months from when it was applied')
   })
 })

@@ -21,7 +21,6 @@ from polar.v2027_01.literals import (
     LicenseKeyStatus,
     MemberRole,
     MeterUnit,
-    OrganizationSocialPlatforms,
     PaymentProcessor,
     Permission,
     PresentmentCurrency,
@@ -562,6 +561,8 @@ class BenefitMeterCreditCreateProperties(typing.TypedDict):
 
     rollover: bool
 
+    prorate: typing.NotRequired[bool]
+
     meter_id: str
 
 
@@ -668,8 +669,8 @@ class CheckoutConfirmSharedPaymentToken(typing.TypedDict):
     """Confirm a checkout session using a Stripe shared payment token granted by an agent.
 
     Subscriptions require a recurring token matching the product's interval and
-    currency, which is then charged on every renewal. Not supported for trials
-    or free checkouts."""
+    currency, which is then charged on every renewal. On a trial, the token is
+    first charged when the trial ends. Not supported for free checkouts."""
 
     custom_field_data: typing.NotRequired[dict[str, str | int | bool | None]]
     """Key-value object storing custom field values."""
@@ -930,13 +931,13 @@ You can store up to **50 key-value pairs**."""
     """Whether to enable the trial period for the checkout session. If `false`, the trial period will be disabled, even if the selected product has a trial configured."""
 
     customer_id: typing.NotRequired[str | None]
-    """ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer."""
+    """ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer. Can't be combined with `external_customer_id`."""
 
     is_business_customer: typing.NotRequired[bool]
     """Whether the customer is a business or an individual. If `true`, the customer will be required to fill their full billing address and billing name."""
 
     external_customer_id: typing.NotRequired[str | None]
-    """ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set."""
+    """ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set. Can't be combined with `customer_id`."""
 
     customer_name: typing.NotRequired[str | None]
 
@@ -1075,13 +1076,13 @@ You can store up to **50 key-value pairs**."""
     """Whether to enable the trial period for the checkout session. If `false`, the trial period will be disabled, even if the selected product has a trial configured."""
 
     customer_id: typing.NotRequired[str | None]
-    """ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer."""
+    """ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer. Can't be combined with `external_customer_id`."""
 
     is_business_customer: typing.NotRequired[bool]
     """Whether the customer is a business or an individual. If `true`, the customer will be required to fill their full billing address and billing name."""
 
     external_customer_id: typing.NotRequired[str | None]
-    """ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set."""
+    """ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set. Can't be combined with `customer_id`."""
 
     customer_name: typing.NotRequired[str | None]
 
@@ -1730,6 +1731,8 @@ You can store up to **50 key-value pairs**."""
 
     name: typing.NotRequired[str | None]
 
+    billing_name: typing.NotRequired[str | None]
+
     billing_address: typing.NotRequired[AddressInput | None]
 
     tax_id: typing.NotRequired[str | None]
@@ -1977,32 +1980,32 @@ class CustomerSessionCustomerExternalIDCreate(typing.TypedDict):
     """Schema for creating a customer session using an external customer ID."""
 
     member_id: typing.NotRequired[str | None]
-    """ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers."""
+    """ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers. Can't be combined with `external_member_id`."""
 
     external_member_id: typing.NotRequired[str | None]
-    """External ID of the member to create a session for. Alternative to `member_id`."""
+    """External ID of the member to create a session for. Alternative to `member_id`. Can't be combined with it. Works with either `customer_id` or `external_customer_id`: the member must belong to that customer."""
 
     return_url: typing.NotRequired[str | None]
     """When set, a back button will be shown in the customer portal to return to this URL."""
 
     external_customer_id: str
-    """External ID of the customer to create a session for."""
+    """External ID of the customer to create a session for. Can't be combined with `customer_id`."""
 
 
 class CustomerSessionCustomerIDCreate(typing.TypedDict):
     """Schema for creating a customer session using a customer ID."""
 
     member_id: typing.NotRequired[str | None]
-    """ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers."""
+    """ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers. Can't be combined with `external_member_id`."""
 
     external_member_id: typing.NotRequired[str | None]
-    """External ID of the member to create a session for. Alternative to `member_id`."""
+    """External ID of the member to create a session for. Alternative to `member_id`. Can't be combined with it. Works with either `customer_id` or `external_customer_id`: the member must belong to that customer."""
 
     return_url: typing.NotRequired[str | None]
     """When set, a back button will be shown in the customer portal to return to this URL."""
 
     customer_id: str
-    """ID of the customer to create a session for."""
+    """ID of the customer to create a session for. Can't be combined with `external_customer_id`."""
 
 
 class CustomerSubscriptionCancel(typing.TypedDict):
@@ -2082,6 +2085,8 @@ You can store up to **50 key-value pairs**."""
 
     name: typing.NotRequired[str | None]
 
+    billing_name: typing.NotRequired[str | None]
+
     billing_address: typing.NotRequired[AddressInput | None]
 
     tax_id: typing.NotRequired[str | None]
@@ -2119,6 +2124,8 @@ You can store up to **50 key-value pairs**."""
 
     name: typing.NotRequired[str | None]
 
+    billing_name: typing.NotRequired[str | None]
+
     billing_address: typing.NotRequired[AddressInput]
 
     tax_id: typing.NotRequired[str | None]
@@ -2150,6 +2157,8 @@ You can store up to **50 key-value pairs**."""
     """The email address of the customer. This must be unique within the organization."""
 
     name: typing.NotRequired[str | None]
+
+    billing_name: typing.NotRequired[str | None]
 
     billing_address: typing.NotRequired[AddressInput]
 
@@ -2380,10 +2389,10 @@ The value must be either:
 You can store up to **50 key-value pairs**."""
 
     customer_id: str
-    """ID of the customer in your Polar organization associated with the event."""
+    """ID of the customer in your Polar organization associated with the event. Can't be combined with `external_customer_id` or `external_member_id`."""
 
     member_id: typing.NotRequired[str | None]
-    """ID of the member within the customer's organization who performed the action. Used for member-level attribution in B2B."""
+    """ID of the member within the customer's organization who performed the action. Used for member-level attribution in B2B. Can't be combined with `external_customer_id` or `external_member_id`."""
 
 
 class EventCreateExternalCustomer(typing.TypedDict):
@@ -2416,10 +2425,10 @@ The value must be either:
 You can store up to **50 key-value pairs**."""
 
     external_customer_id: str
-    """ID of the customer in your system associated with the event."""
+    """ID of the customer in your system associated with the event. Can't be combined with `customer_id` or `member_id`."""
 
     external_member_id: typing.NotRequired[str | None]
-    """ID of the member in your system within the customer's organization who performed the action. Used for member-level attribution in B2B."""
+    """ID of the member in your system within the customer's organization who performed the action. Used for member-level attribution in B2B. Can't be combined with `customer_id` or `member_id`."""
 
 
 class EventMetadataInput(
@@ -3036,7 +3045,14 @@ class OrganizationCompanyLegalEntitySchema(typing.TypedDict):
 class OrganizationCreate(typing.TypedDict):
     name: str
 
-    slug: str
+    slug: typing.NotRequired[str | None]
+    """Required, except for an organization created by a platform."""
+
+    external_id: typing.NotRequired[str | None]
+    """ID of the organization in the platform's system. Only a platform can set it."""
+
+    customer_invoice_prefix: typing.NotRequired[str]
+    """Prefix of customer invoice numbers. Defaults to the slug, or to the start of the organization ID. Only a platform can set it."""
 
     avatar_url: typing.NotRequired[str | None]
 
@@ -3061,9 +3077,6 @@ class OrganizationCreate(typing.TypedDict):
     website: typing.NotRequired[str | None]
     """Official website of the organization."""
 
-    socials: typing.NotRequired[list[OrganizationSocialLink] | None]
-    """Link to social profiles."""
-
     details: typing.NotRequired[OrganizationDetailsInput | None]
     """Additional, private, business details Polar needs about active organizations for compliance (KYC)."""
 
@@ -3072,7 +3085,9 @@ class OrganizationCreate(typing.TypedDict):
 
     feature_settings: typing.NotRequired[OrganizationFeatureSettingsUpdate | None]
 
-    subscription_settings: typing.NotRequired[OrganizationSubscriptionSettings | None]
+    subscription_settings: typing.NotRequired[
+        OrganizationSubscriptionSettingsInput | None
+    ]
 
     customer_email_settings: typing.NotRequired[
         OrganizationCustomerEmailSettings | None
@@ -3178,15 +3193,7 @@ class OrganizationIndividualLegalEntitySchema(typing.TypedDict):
     type: typing.Literal["individual"]
 
 
-class OrganizationSocialLink(typing.TypedDict):
-    platform: OrganizationSocialPlatforms
-    """The social platform of the URL"""
-
-    url: str
-    """The URL to the organization profile"""
-
-
-class OrganizationSubscriptionSettings(typing.TypedDict):
+class OrganizationSubscriptionSettingsInput(typing.TypedDict):
     allow_multiple_subscriptions: bool
 
     proration_behavior: PublicSubscriptionProrationBehavior | typing.Literal["auto"]
@@ -3211,9 +3218,6 @@ class OrganizationUpdate(typing.TypedDict):
     website: typing.NotRequired[str | None]
     """Official website of the organization."""
 
-    socials: typing.NotRequired[list[OrganizationSocialLink]]
-    """Links to social profiles."""
-
     details: typing.NotRequired[OrganizationDetailsInput]
     """Additional, private, business details Polar needs about active organizations for compliance (KYC)."""
 
@@ -3222,7 +3226,7 @@ class OrganizationUpdate(typing.TypedDict):
 
     feature_settings: typing.NotRequired[OrganizationFeatureSettingsUpdate]
 
-    subscription_settings: typing.NotRequired[OrganizationSubscriptionSettings]
+    subscription_settings: typing.NotRequired[OrganizationSubscriptionSettingsInput]
 
     customer_email_settings: typing.NotRequired[OrganizationCustomerEmailSettings]
 
@@ -3238,6 +3242,33 @@ class OrganizationUpdate(typing.TypedDict):
 
     sso_enforced: typing.NotRequired[bool]
     """Whether members must access this organization through its SSO connection. Turning this on requires an active SSO session for this organization and at least one enabled SSO connection."""
+
+
+class PlatformWebhookEndpointCreate(typing.TypedDict):
+    url: str
+    """The URL where the webhook events will be sent."""
+
+    name: typing.NotRequired[str | None]
+    """A name for the endpoint."""
+
+    format: typing.NotRequired[typing.Literal["raw"]]
+
+    events: list[WebhookEventType]
+    """The events that will trigger the webhook."""
+
+
+class PlatformWebhookEndpointUpdate(typing.TypedDict):
+    url: typing.NotRequired[str]
+    """The URL where the webhook events will be sent."""
+
+    name: typing.NotRequired[str | None]
+    """Set to null to clear the name."""
+
+    events: typing.NotRequired[list[WebhookEventType]]
+    """The events that will trigger the webhook."""
+
+    enabled: typing.NotRequired[bool]
+    """Whether the endpoint receives events."""
 
 
 class ProductBenefitsUpdate(typing.TypedDict):
@@ -4159,7 +4190,7 @@ You can store up to **50 key-value pairs**."""
     """The currency of the subscription. The product must have a free price in this currency or have a trial with no upfront payment setup required. If not set, the organization's default currency is used."""
 
     customer_id: str
-    """The ID of the customer to create the subscription for."""
+    """The ID of the customer to create the subscription for. Can't be combined with `external_customer_id`."""
 
 
 class SubscriptionCreateExternal(typing.TypedDict):
@@ -4179,7 +4210,7 @@ The value must be either:
 You can store up to **50 key-value pairs**."""
 
     external_customer_id: str
-    """The ID of the customer in your system to create the subscription for. It must already exist in Polar."""
+    """The ID of the customer in your system to create the subscription for. It must already exist in Polar. Can't be combined with `customer_id`."""
 
     external_product_id: str
     """The ID of the recurring product in your system to subscribe to. Resolves to the current version of the product. Must be a free product or have a trial with no upfront payment setup required. Otherwise, the customer should go through a checkout flow."""
@@ -4214,7 +4245,7 @@ You can store up to **50 key-value pairs**."""
     """The currency of the subscription. The product must have a free price in this currency or have a trial with no upfront payment setup required. If not set, the organization's default currency is used."""
 
     external_customer_id: str
-    """The ID of the customer in your system to create the subscription for. It must already exist in Polar."""
+    """The ID of the customer in your system to create the subscription for. It must already exist in Polar. Can't be combined with `customer_id`."""
 
 
 class SubscriptionPause(typing.TypedDict):

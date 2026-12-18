@@ -7,7 +7,7 @@ export type PolarEnvironment = typeof PolarEnvironment.Type
 export const ActiveOrganization = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
-  slug: Schema.String,
+  slug: Schema.NullOr(Schema.String),
   environment: PolarEnvironment,
 })
 export type ActiveOrganization = typeof ActiveOrganization.Type
@@ -32,6 +32,7 @@ export type Session = typeof Session.Type
 export class AuthError extends Data.TaggedError('AuthError')<{
   message: string
   statusCode?: number | undefined
+  cause?: unknown
 }> {}
 
 export const loginCommand = (environment: PolarEnvironment) =>

@@ -17,7 +17,14 @@ from sqlalchemy import (
 from sqlalchemy.orm import contains_eager
 from sqlalchemy.sql.elements import OrderByList
 
-from polar.auth.models import Agent, AuthSubject, is_agent, is_organization, is_user
+from polar.auth.models import (
+    Agent,
+    AuthSubject,
+    is_agent,
+    is_organization,
+    is_platform,
+    is_user,
+)
 from polar.auth.permission import OrganizationPermission
 from polar.authz.repository import select_accessible_org_ids
 from polar.authz.service import (
@@ -30,7 +37,7 @@ from polar.exceptions import PolarError, PolarRequestValidationError
 from polar.kit.pagination import PaginationParams, paginate
 from polar.kit.services import ResourceServiceReader
 from polar.kit.sorting import Sorting
-from polar.models import CustomField, Organization, User
+from polar.models import CustomField, Organization, Platform, User
 from polar.models.catalog import CatalogStatus
 from polar.models.custom_field import CustomFieldType
 from polar.organization.resolver import get_payload_organization
@@ -55,7 +62,7 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         organization_id: Sequence[uuid.UUID] | None = None,
         query: str | None = None,
@@ -108,7 +115,7 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
     async def get_by_id(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         id: uuid.UUID,
     ) -> CustomField | None:
         statement = self._get_readable_custom_field_statement(auth_subject).where(
@@ -121,7 +128,7 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
         self,
         session: AsyncSession,
         custom_field_create: CustomFieldCreate,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
     ) -> CustomField:
         organization = await get_payload_organization(
             session, auth_subject, custom_field_create
@@ -165,7 +172,7 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
         session: AsyncSession,
         custom_field: CustomField,
         custom_field_update: CustomFieldUpdate,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
     ) -> CustomField:
         await assert_resource_permission(
             session,
@@ -248,7 +255,7 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
         self,
         session: AsyncSession,
         custom_field: CustomField,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
     ) -> CustomField:
         await assert_resource_permission(
             session,
@@ -283,7 +290,7 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
         return result.scalar_one_or_none()
 
     def _get_readable_custom_field_statement(
-        self, auth_subject: AuthSubject[User | Organization | Agent]
+        self, auth_subject: AuthSubject[Platform | User | Organization | Agent]
     ) -> Select[CustomField]:
         statement = (
             select(CustomField)
@@ -292,7 +299,7 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
             .options(contains_eager(CustomField.organization))
         )
 
-        if is_user(auth_subject) or is_agent(auth_subject):
+        if is_platform(auth_subject) or is_user(auth_subject) or is_agent(auth_subject):
             statement = statement.where(
                 CustomField.organization_id.in_(
                     select_accessible_org_ids(

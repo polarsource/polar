@@ -11,26 +11,42 @@ const cardPayment = (wallet?: string | null): schemas['Payment'] =>
 
 describe('PaymentMethod', () => {
   it('shows the card alone when no wallet was used', () => {
-    render(<PaymentMethod payment={cardPayment(null)} />)
+    const { container } = render(<PaymentMethod payment={cardPayment(null)} />)
 
-    expect(screen.getByText('•••• 4242')).toBeTruthy()
+    expect(container.textContent).toContain('4242')
     expect(screen.queryByRole('img')).toBeNull()
   })
 
   it.each([
     ['apple_pay', 'Apple Pay'],
     ['google_pay', 'Google Pay'],
-  ])('shows the %s logo next to the card', (wallet, label) => {
-    render(<PaymentMethod payment={cardPayment(wallet)} />)
+    ['samsung_pay', 'Samsung Pay'],
+    ['link', 'Link'],
+  ])('shows the %s logo on the card', (wallet, label) => {
+    const { container } = render(
+      <PaymentMethod payment={cardPayment(wallet)} />,
+    )
 
     expect(screen.getByRole('img', { name: label })).toBeTruthy()
-    expect(screen.getByText('•••• 4242')).toBeTruthy()
+    expect(container.textContent).toContain('4242')
   })
 
   it('names a wallet that has no logo', () => {
-    render(<PaymentMethod payment={cardPayment('samsung_pay')} />)
+    const { container } = render(
+      <PaymentMethod payment={cardPayment('masterpass')} />,
+    )
 
     expect(screen.queryByRole('img')).toBeNull()
-    expect(screen.getByText('Samsung Pay')).toBeTruthy()
+    expect(container.textContent).toContain('Masterpass')
+  })
+
+  it('shows a logo for a non-card payment method', () => {
+    render(
+      <PaymentMethod
+        payment={{ method: 'ideal', method_metadata: {} } as schemas['Payment']}
+      />,
+    )
+
+    expect(screen.getByRole('img', { name: 'iDEAL | Wero' })).toBeTruthy()
   })
 })

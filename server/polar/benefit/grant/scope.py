@@ -1,3 +1,4 @@
+from typing import TypedDict
 from uuid import UUID
 
 import structlog
@@ -24,6 +25,14 @@ from polar.subscription.repository import SubscriptionRepository
 from .repository import BenefitGrantRepository
 
 log: Logger = structlog.get_logger()
+
+
+class PlanChangeArgs(TypedDict, total=False):
+    plan_change_id: UUID
+
+
+def plan_change_args(plan_change_id: UUID | None) -> PlanChangeArgs:
+    return {"plan_change_id": plan_change_id} if plan_change_id is not None else {}
 
 
 class BenefitGrantScopeError(PolarError): ...

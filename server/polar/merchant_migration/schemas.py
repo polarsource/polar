@@ -26,6 +26,7 @@ from polar.organization.schemas import OrganizationID
 
 from .canonical import (
     CanonicalBenefitType,
+    CanonicalDiscountDuration,
     CanonicalPaymentMethodType,
     PaymentMethodAssessment,
 )
@@ -234,6 +235,26 @@ class MerchantMigrationRecordItem(Schema):
             "None when there is no coupon, or the coupon has no Polar-valid code."
         ),
     )
+    discount_duration: CanonicalDiscountDuration | None = Field(
+        description=(
+            "How long the kept coupon discounts: `once`, `forever` or `repeating`. "
+            "None when there is no coupon."
+        ),
+    )
+    discount_duration_in_months: int | None = Field(
+        description=(
+            "For a `repeating` coupon, how many months it discounts from when it "
+            "was applied. None otherwise."
+        ),
+    )
+    discounted_amount: int | None = Field(
+        description=(
+            "What the next renewal costs once Polar applies the kept coupon, in "
+            "the smallest unit of `currency`, before tax. None when there is no "
+            "coupon, it won't discount that renewal, or the discounted amount "
+            "can't be worked out from the price alone."
+        ),
+    )
     status: PrecheckRecordStatus = Field(
         description="Whether this record will be imported or stays on the source."
     )
@@ -274,8 +295,9 @@ class MerchantMigrationRecordItem(Schema):
     )
     renews_at: datetime | None = Field(
         description=(
-            "When the subscription next renews on the source, as staged at import. "
-            "Null for non-subscription rows or when the source reported none."
+            "When the subscription is expected to next renew on the source, "
+            "estimated from the import. None for non-subscription rows or when the "
+            "source reported none."
         ),
     )
     card_status: MerchantMigrationCardStatus | None = Field(

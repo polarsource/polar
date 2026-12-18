@@ -87,7 +87,7 @@ llmIngestion.client(actor)
 
 Wrap any LLM model from the `@ai-sdk/*` library, a TanStack AI text adapter, or an OpenAI or Anthropic client, to ingest the tokens used by every model call.
 
-Works with AI SDK 5, 6 and 7, TanStack AI 1.x, the OpenAI SDK 7.x, and the Anthropic SDK 0.130 and later.
+Works with AI SDK 5, 6 and 7, TanStack AI 1.x, the OpenAI SDK 7.x, and the Anthropic SDK 0.130 and later. For Effect AI, see [Effect AI](#effect-ai).
 
 ```
 pnpm add @polar-sh/ingestion @polar-sh/sdk ai @ai-sdk/openai
@@ -140,6 +140,31 @@ The cost is what the gateway charged for the call, including the tools it ran fo
 
 The gateway charges nothing for a call made with your own provider key, so those events have no cost unless you set `cost()`.
 
+#### Router
+
+[Router](https://docs.router.com/) reports what each call to its Responses API cost, so you don't need `cost()`. Point an OpenAI client or an `@ai-sdk/openai` model at it, and the strategy adds the cost to the event.
+
+```typescript
+import { createOpenAI } from '@ai-sdk/openai'
+import { Ingestion } from '@polar-sh/ingestion'
+import { LLMStrategy } from '@polar-sh/ingestion/strategies/LLM'
+import { polar } from './polar'
+
+const router = createOpenAI({
+  name: 'router',
+  baseURL: 'https://api.router.com/v1',
+  apiKey: process.env.ROUTER_API_KEY,
+})
+
+const llmIngestion = Ingestion(polar)
+  .strategy(new LLMStrategy(router('gpt-5-mini')))
+  .ingest('ai_usage')
+```
+
+With an OpenAI client, pass `new OpenAI({ baseURL: 'https://api.router.com/v1', apiKey: process.env.ROUTER_API_KEY })` and call `responses.create()`. With an AI SDK model, the cost needs AI SDK 6 or later.
+
+The cost is the provider's list price, including prompt caching, even when the call used your own provider key. Router doesn't report a cost for Chat Completions or Anthropic Messages, so set `cost()` if you call those.
+
 #### TanStack AI
 
 Pass a TanStack AI text adapter instead of a model. `client()` returns the adapter, ready for `chat()`. Every model call in a tool loop, and structured output, is ingested as its own event.
@@ -172,6 +197,8 @@ export async function POST(req: Request) {
   return Response.json({ text })
 }
 ```
+
+With an adapter that reports what each call cost, like `openRouterText()` from `@tanstack/ai-openrouter`, you don't need `cost()`. The strategy adds the reported cost to the event, as it does for the Vercel AI Gateway. With your own provider key (BYOK), the event has a cost only when OpenRouter also reports what the provider charged. `cost()` still takes precedence if you set it.
 
 #### OpenAI SDK
 
@@ -296,6 +323,74 @@ export async function POST(req: Request) {
 }
 ```
 
+#### Effect AI
+
+Meter Effect AI `LanguageModel` calls (`generateText`, `generateObject`, `streamText` and `Chat`) across any `@effect/ai-*` provider by providing `PolarMetering.layer()` next to your model layer instead of wrapping the model. It reads usage through Effect AI's `Telemetry.CurrentSpanTransformer` and sends the same event shape as the LLM Strategy. Requires `effect` 4.2 or later.
+
+```
+pnpm add @polar-sh/ingestion @polar-sh/sdk effect @effect/ai-openai
+```
+
+```typescript
+import { OpenAiClient, OpenAiLanguageModel } from '@effect/ai-openai'
+import { PolarMetering } from '@polar-sh/ingestion/effect'
+import { Config, Effect, Layer } from 'effect'
+import { LanguageModel } from 'effect/ai'
+import { FetchHttpClient } from 'effect/http'
+import { polar } from './polar'
+
+const OpenAi = OpenAiClient.layerConfig({
+  apiKey: Config.Redacted('OPENAI_API_KEY'),
+}).pipe(Layer.provide(FetchHttpClient.layer))
+
+const AppLive = Layer.mergeAll(
+  OpenAiLanguageModel.model('gpt-5'),
+  PolarMetering.layer({
+    polar,
+    eventName: 'ai_usage',
+    // Optional: what the call cost you, in cents
+    cost: (ctx) => ({ amount: ctx._llm.totalTokens * 0.0005, currency: 'usd' }),
+  }),
+).pipe(Layer.provide(OpenAi))
+
+const program = LanguageModel.generateText({ prompt: 'Hello' }).pipe(
+  // Every model call inside this effect is ingested for this customer
+  PolarMetering.withCustomer({ external_customer_id: 'user_123' }),
+)
+
+await Effect.runPromise(program.pipe(Effect.provide(AppLive)))
+```
+
+A call is only ingested when it has both a customer and an event name. Otherwise it's skipped silently. Set the customer once at the request boundary with `withCustomer()`, override the event for specific calls with `withEvent()`, or exclude a call with `unmetered` (even inside a customer or event scope):
+
+```typescript
+const summarize = LanguageModel.generateText({ prompt: 'Summarize' }).pipe(
+  PolarMetering.withEvent('ai_summary'),
+)
+
+const chat = LanguageModel.generateText({ prompt }).pipe(
+  PolarMetering.withEvent('ai_chat', {
+    metadata: () => ({ feature: 'chat' }),
+  }),
+)
+
+const moderate = LanguageModel.generateText({ prompt }).pipe(
+  PolarMetering.unmetered,
+)
+
+const handler = Effect.all([summarize, chat, moderate]).pipe(
+  PolarMetering.withCustomer({ external_customer_id: 'user_123' }),
+)
+```
+
+`withCustomer()`, `withEvent()` and `unmetered` all take an `Effect` or a `Stream`, and an inner `withCustomer()` or `withEvent()` overrides an outer one. Leave `eventName` off `PolarMetering.layer({ polar })` to make metering opt-in so only calls inside `withEvent()` are ingested. `cost` and `metadata` (on the layer or `withEvent()`) work like `cost()` and the second argument of `ingest()`. Passing `cost` or `metadata` to `withEvent()` replaces the layer's instead of merging, while anything omitted falls back to the layer.
+
+With `streamText`, wrap the `Stream` itself rather than the effect that runs it. Streams only report usage at the end, so a stream that's interrupted or read only partly (`Stream.take`, client disconnect) isn't ingested. Neither is a `generateText` call that fails after the response arrives, such as when a tool handler fails. The provider still bills those tokens.
+
+`model` is the model that served the response (the fallback model when Anthropic falls back) and `vendor` is the provider name from Effect AI. Because `@effect/ai-openai-compat` reports `openai` for every host, pass `vendor` on the layer to override it. Anthropic's 1-hour cache writes and thinking tokens are included automatically, and `@effect/ai-openrouter` picks up the cost OpenRouter reports.
+
+The layer calls `polar.flush()` when its scope closes. With a `ManagedRuntime` that outlives each request (as in a serverless function), run `PolarMetering.flush` after each request, such as `after(() => runtime.runPromise(PolarMetering.flush))`. Unlike `polar.flush()`, it waits for the request's events to be queued first. See [`examples/llm/effect.ts`](./examples/llm/effect.ts). If your app already has a `Telemetry.CurrentSpanTransformer`, provide it to `PolarMetering.layer()` with `Layer.provide` so yours runs first and then Polar's. Providing another transformer anywhere else replaces Polar's and nothing is ingested.
+
 #### Ingestion Payload
 
 ```json
@@ -321,7 +416,7 @@ export async function POST(req: Request) {
 }
 ```
 
-`_cost` is only sent when you set `cost()` or the Vercel AI Gateway reports a cost.
+`_cost` is only sent when you set `cost()` or the Vercel AI Gateway, OpenRouter, Router or a TanStack AI adapter reports a cost.
 
 ### S3 Strategy
 

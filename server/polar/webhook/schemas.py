@@ -10,6 +10,7 @@ from pydantic import (
     AnyUrl,
     AwareDatetime,
     BeforeValidator,
+    ConfigDict,
     Field,
     GetCoreSchemaHandler,
     GetJsonSchemaHandler,
@@ -248,6 +249,53 @@ class DeprecatedWebhookEndpointUpdateWithSecret(WebhookEndpointUpdate):
     ] = Field(
         default=MISSING,
         deprecated="The secret should is now generated on the backend.",
+    )
+
+
+PlatformEndpointURL = Annotated[
+    EndpointURL, Field(examples=["https://example.com/webhooks"])
+]
+
+
+class PlatformWebhookEndpoint(IDSchema, TimestampedSchema):
+    platform_id: UUID4 = Field(description="The platform that owns the endpoint.")
+    url: str = Field(
+        description=ENDPOINT_URL_DESCRIPTION, examples=["https://example.com/webhooks"]
+    )
+    name: str | None = Field(description="The name of the endpoint.")
+    api_version: APIVersion = Field(
+        description="The API version used for event payloads."
+    )
+    format: Literal[WebhookFormat.raw]
+    events: EndpointEvents
+    enabled: bool = Field(description="Whether the endpoint receives events.")
+
+
+class PlatformWebhookEndpointWithSecret(PlatformWebhookEndpoint):
+    secret: EndpointSecret
+
+
+class PlatformWebhookEndpointCreate(Schema):
+    model_config = ConfigDict(extra="forbid")
+
+    url: PlatformEndpointURL
+    name: str | None = Field(None, description="A name for the endpoint.")
+    format: Literal[WebhookFormat.raw] = WebhookFormat.raw
+    events: EndpointEvents
+
+
+class PlatformWebhookEndpointUpdate(Schema):
+    model_config = ConfigDict(extra="forbid")
+
+    url: Omissible[PlatformEndpointURL] = MISSING
+    name: Omissible[str | None] = Field(
+        default=MISSING, description="Set to null to clear the name."
+    )
+    events: Omissible[EndpointEvents] = MISSING
+    enabled: Omissible[bool] = Field(
+        default=MISSING,
+        description="Whether the endpoint receives events.",
+        json_schema_extra=destructive_when_equals(False),
     )
 
 

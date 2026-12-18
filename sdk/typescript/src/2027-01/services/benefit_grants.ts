@@ -35,6 +35,7 @@ export const listBenefitGrants = <R extends References = NoConfig>(client: Clien
       organization_id?: string | string[] | null;
       customer_id?: string | string[] | null;
       external_customer_id?: string | string[] | null;
+      benefit_id?: string | string[] | null;
       external_benefit_id?:
         | CatalogReference<R, "benefits">
         | CatalogReference<R, "benefits">[]
@@ -53,6 +54,7 @@ export const listBenefitGrants = <R extends References = NoConfig>(client: Clien
       organization_id: query?.organization_id,
       customer_id: query?.customer_id,
       external_customer_id: query?.external_customer_id,
+      benefit_id: query?.benefit_id,
       external_benefit_id: query?.external_benefit_id,
       member_id: query?.member_id,
       external_member_id: query?.external_member_id,
@@ -93,6 +95,7 @@ export const iterListBenefitGrants = <R extends References = NoConfig>(client: C
       organization_id?: string | string[] | null;
       customer_id?: string | string[] | null;
       external_customer_id?: string | string[] | null;
+      benefit_id?: string | string[] | null;
       external_benefit_id?:
         | CatalogReference<R, "benefits">
         | CatalogReference<R, "benefits">[]

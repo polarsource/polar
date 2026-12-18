@@ -1,9 +1,10 @@
 from typing import Annotated
 
-from pydantic import UUID4, AliasChoices, AliasPath, ConfigDict, Field
+from pydantic import UUID4, AfterValidator, AliasChoices, AliasPath, ConfigDict, Field
 from pydantic.json_schema import SkipJsonSchema
 
 from polar.enums import PaymentProcessor
+from polar.kit.http import get_safe_return_url
 from polar.kit.schemas import MultipleQueryFilter, Schema, SetSchemaReference
 from polar.kit.versioning import QuerySchema, Version
 from polar.models.order import OrderStatus
@@ -72,6 +73,11 @@ class CustomerOrder(OrderBase):
     payment_processor_metadata: Annotated[
         dict[str, str], Version(starting_from=V2027_01)
     ]
+    payment_method_types: Annotated[
+        list[str],
+        Version(starting_from=V2027_01),
+        Field(description="Payment method types to offer in the payment form."),
+    ]
 
 
 class CustomerOrderInvoice(Schema):
@@ -96,10 +102,23 @@ class CustomerOrderUpdate(OrderUpdateBase):
     """Schema to update an order."""
 
 
+ReturnURL = Annotated[
+    Annotated[str, AfterValidator(get_safe_return_url)] | None,
+    Field(
+        description=(
+            "Where to send the customer back after authorizing the payment "
+            "with their bank. Defaults to the order's payment confirmation "
+            "page in the customer portal."
+        )
+    ),
+]
+
+
 class CustomerOrderPayPaymentMethod(CustomerOrderUpdate):
     model_config = ConfigDict(extra="forbid")
 
     payment_method_id: UUID4
+    return_url: ReturnURL = None
 
 
 class CustomerOrderPayConfirmationToken(CustomerOrderUpdate):
@@ -107,6 +126,7 @@ class CustomerOrderPayConfirmationToken(CustomerOrderUpdate):
 
     payment_processor: PaymentProcessor
     confirmation_token_id: str
+    return_url: ReturnURL = None
 
 
 class CustomerOrderPaySharedPaymentToken(CustomerOrderUpdate):

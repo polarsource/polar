@@ -1,10 +1,13 @@
+import { isDashboardOrganization } from '@/utils/organizationIdentity'
 import { useAuth } from '@/hooks/auth'
 import { useParams } from 'next/navigation'
 
 export const useOptionalDashboardOrganization = () => {
   const params = useParams<{ organization?: string }>()
   const { userOrganizations } = useAuth()
-  return userOrganizations.find((org) => org.slug === params?.organization)
+  return userOrganizations
+    .filter(isDashboardOrganization)
+    .find((org) => org.slug === params?.organization)
 }
 
 export const useDashboardOrganization = () => {

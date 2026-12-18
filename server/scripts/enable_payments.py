@@ -31,7 +31,9 @@ def enable_payments(slug: str) -> None:
         async with sessionmaker() as session:
             async with JobQueueManager.open(broker, redis, session) as manager:
                 org_result = await session.execute(
-                    select(Organization).where(Organization.slug == slug)
+                    select(Organization).where(
+                        Organization.platform_id.is_(None), Organization.slug == slug
+                    )
                 )
                 organization = org_result.scalar_one_or_none()
                 if organization is None:
@@ -90,7 +92,9 @@ def enable_payments(slug: str) -> None:
 
                 await manager.flush_to_database(broker, session)
                 await session.commit()
-                typer.echo(f"Payments enabled for '{organization.name}' ({slug}).")
+                typer.echo(
+                    f"Payments enabled for '{organization.display_name}' ({slug})."
+                )
 
     asyncio.run(run())
 

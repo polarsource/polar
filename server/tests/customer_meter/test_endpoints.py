@@ -8,22 +8,18 @@ from pytest_mock import MockerFixture
 from sqlalchemy.exc import DBAPIError
 
 from polar.customer_meter.repository import CustomerMeterRepository
-from polar.enums import SubscriptionRecurringInterval
 from polar.event.system import SystemEvent
 from polar.kit.utils import utc_now
 from polar.models import (
-    BillingEntry,
     Customer,
     CustomerMeter,
     Event,
     Meter,
-    OrderItem,
     Organization,
     ReducerBucket,
     User,
     UserOrganization,
 )
-from polar.models.billing_entry import BillingEntryDirection, BillingEntryType
 from polar.models.event import EventSource
 from polar.models.reducer import ReducerKind
 from polar.postgres import AsyncSession
@@ -36,12 +32,8 @@ from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     METER_TEST_EVENT,
-    create_active_subscription,
     create_event,
     create_meter,
-    create_order,
-    create_product,
-    create_product_price_metered_unit,
 )
 
 
@@ -351,6 +343,45 @@ class TestCreditCustomerMeter:
 
     @pytest.mark.api_version(V2027_01)
     @pytest.mark.auth
+    @pytest.mark.parametrize(
+        "fields",
+        [
+            {"customer_id", "external_customer_id", "meter_id"},
+            {"customer_id", "meter_id", "external_meter_id"},
+        ],
+    )
+    async def test_polar_and_external_ids(
+        self,
+        fields: set[str],
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        customer: Customer,
+        meter: Meter,
+    ) -> None:
+        body = {
+            "customer_id": str(customer.id),
+            "external_customer_id": "usr_1337",
+            "meter_id": str(meter.id),
+            "external_meter_id": "tool_call",
+        }
+
+        response = await client.post(
+            "/v1/customer-meters/credits",
+            json={
+                "units": 100,
+                **{key: value for key, value in body.items() if key in fields},
+            },
+        )
+
+        assert response.status_code == 422
+        assert {
+            error["loc"][-1]
+            for error in response.json()["detail"]
+            if error["type"] == "extra_forbidden"
+        } == fields - {"external_customer_id", "external_meter_id"}
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
     async def test_valid_external_ids(
         self,
         save_fixture: SaveFixture,
@@ -466,12 +497,14 @@ class TestReverseCustomerMeterCredit:
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
+        redis: Redis,
         client: AsyncClient,
         user_organization: UserOrganization,
         organization: Organization,
         customer: Customer,
         meter: Meter,
     ) -> None:
+        await reducer_service.sync_meter(session, meter)
         # Backdated so the stored balance isn't refreshed by the usage below.
         four_hours_ago = utc_now() - timedelta(hours=4)
         credit = await create_event(
@@ -489,6 +522,7 @@ class TestReverseCustomerMeterCredit:
                 "reason": "manual",
             },
         )
+        await reducer_service.handle_system_event(session, credit)
         await save_fixture(
             CustomerMeter(
                 customer=customer,
@@ -500,7 +534,7 @@ class TestReverseCustomerMeterCredit:
             )
         )
         credit_id = credit.id
-        for parent_id in (credit_id, None, None):
+        events = [
             await create_event(
                 save_fixture,
                 organization=organization,
@@ -509,6 +543,9 @@ class TestReverseCustomerMeterCredit:
                 timestamp=four_hours_ago + timedelta(minutes=1),
                 ingested_at=four_hours_ago + timedelta(minutes=1),
             )
+            for parent_id in (credit_id, None, None)
+        ]
+        await reducer_service.rollup(session, redis, organization.id, events)
 
         response = await client.post(f"/v1/customer-meters/credits/{credit_id}/reverse")
 
@@ -563,12 +600,15 @@ class TestReverseCustomerMeterCredit:
     async def test_used_credit_with_unused_rollover_credit(
         self,
         save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
         client: AsyncClient,
         user_organization: UserOrganization,
         organization: Organization,
         customer: Customer,
         meter: Meter,
     ) -> None:
+        await reducer_service.sync_meter(session, meter)
         credits = []
         for rollover in (False, True):
             credit = await client.post(
@@ -581,10 +621,13 @@ class TestReverseCustomerMeterCredit:
                 },
             )
             credits.append(credit.json()["id"])
-        for _ in range(5):
+        events = [
             await create_event(
                 save_fixture, organization=organization, customer=customer
             )
+            for _ in range(5)
+        ]
+        await reducer_service.rollup(session, redis, organization.id, events)
         non_rollover_url, rollover_url = (
             f"/v1/customer-meters/credits/{credit_id}/reverse" for credit_id in credits
         )
@@ -602,12 +645,15 @@ class TestReverseCustomerMeterCredit:
     async def test_unused_units_with_decimals(
         self,
         save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
         client: AsyncClient,
         user_organization: UserOrganization,
         organization: Organization,
         customer: Customer,
         meter: Meter,
     ) -> None:
+        await reducer_service.sync_meter(session, meter)
         credit = await client.post(
             "/v1/customer-meters/credits",
             json={
@@ -617,7 +663,7 @@ class TestReverseCustomerMeterCredit:
                 "rollover": True,
             },
         )
-        await create_event(
+        benefit_credit = await create_event(
             save_fixture,
             organization=organization,
             customer=customer,
@@ -630,10 +676,14 @@ class TestReverseCustomerMeterCredit:
                 "reason": "benefit",
             },
         )
-        for _ in range(4):
+        await reducer_service.handle_system_event(session, benefit_credit)
+        events = [
             await create_event(
                 save_fixture, organization=organization, customer=customer
             )
+            for _ in range(4)
+        ]
+        await reducer_service.rollup(session, redis, organization.id, events)
 
         response = await client.post(
             f"/v1/customer-meters/credits/{credit.json()['id']}/reverse"
@@ -678,71 +728,6 @@ class TestReverseCustomerMeterCredit:
 
     @pytest.mark.api_version(V2027_01)
     @pytest.mark.auth
-    async def test_already_invoiced(
-        self,
-        save_fixture: SaveFixture,
-        client: AsyncClient,
-        user_organization: UserOrganization,
-        organization: Organization,
-        customer: Customer,
-        meter: Meter,
-    ) -> None:
-        product = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            prices=[],
-        )
-        price = await create_product_price_metered_unit(
-            save_fixture, product=product, meter=meter
-        )
-        product.prices.append(price)
-        product.all_prices.append(price)
-        subscription = await create_active_subscription(
-            save_fixture, customer=customer, product=product
-        )
-        credit = await create_event(
-            save_fixture,
-            organization=organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={
-                "meter_id": str(meter.id),
-                "units": 5,
-                "rollover": False,
-                "reason": "manual",
-            },
-        )
-        order_item = OrderItem(
-            label="", amount=0, net_amount=0, tax_amount=0, product_price=price
-        )
-        await create_order(
-            save_fixture,
-            customer=customer,
-            subscription=subscription,
-            order_items=[order_item],
-        )
-        await save_fixture(
-            BillingEntry(
-                start_timestamp=credit.timestamp,
-                end_timestamp=credit.timestamp,
-                type=BillingEntryType.metered,
-                direction=BillingEntryDirection.debit,
-                customer=customer,
-                product_price=price,
-                subscription=subscription,
-                event=credit,
-                order_item=order_item,
-            )
-        )
-
-        response = await client.post(f"/v1/customer-meters/credits/{credit.id}/reverse")
-
-        assert response.status_code == 409
-
-    @pytest.mark.api_version(V2027_01)
-    @pytest.mark.auth
     async def test_previous_period(
         self,
         save_fixture: SaveFixture,
@@ -778,7 +763,7 @@ class TestReverseCustomerMeterCredit:
 
     @pytest.mark.api_version(V2027_01)
     @pytest.mark.auth
-    async def test_already_invoiced_on_reducer_billing(
+    async def test_already_invoiced_from_the_reducer(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
@@ -788,8 +773,6 @@ class TestReverseCustomerMeterCredit:
         customer: Customer,
         meter: Meter,
     ) -> None:
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
         await reducer_service.sync_meter(session, meter)
         credit_reducer = await ReducerRepository.from_session(
             session
@@ -834,7 +817,7 @@ class TestReverseCustomerMeterCredit:
 
     @pytest.mark.api_version(V2027_01)
     @pytest.mark.auth
-    async def test_counts_reducer_usage_on_reducer_billing(
+    async def test_counts_reducer_usage(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
@@ -845,8 +828,6 @@ class TestReverseCustomerMeterCredit:
         customer: Customer,
         meter: Meter,
     ) -> None:
-        organization.feature_settings = {"reducer_billing_enabled": True}
-        await save_fixture(organization)
         await reducer_service.sync_meter(session, meter)
 
         credit = await client.post(

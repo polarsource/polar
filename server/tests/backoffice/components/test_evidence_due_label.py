@@ -2,11 +2,12 @@
 only show while a response is still owed — resolved disputes keep a stale
 ``past_due`` flag stamped by the processor."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from tagflow import document, tag
 
 from polar.backoffice.components import evidence_due_label
+from polar.kit.utils import utc_now
 from polar.models.dispute import DisputeStatus
 
 DEADLINE = datetime(2026, 7, 20, 8, 29, tzinfo=UTC)
@@ -39,10 +40,15 @@ class TestEvidenceDueLabel:
             assert "Past due" not in html
             assert "Jul 20, 2026 08:29 UTC" in html
 
-    def test_upcoming_deadline_has_no_marker(self) -> None:
-        html = _render(DEADLINE, False, DisputeStatus.needs_response)
+    def test_upcoming_deadline_shows_the_time_left(self) -> None:
+        deadline = utc_now() + timedelta(days=10, hours=1)
+        html = _render(deadline, False, DisputeStatus.needs_response)
         assert "Past due" not in html
-        assert "Jul 20, 2026 08:29 UTC" in html
+        assert "10 days left" in html
+
+    def test_passed_deadline_is_past_due_before_the_processor_flags_it(self) -> None:
+        html = _render(DEADLINE, False, DisputeStatus.needs_response)
+        assert "Past due" in html
 
     def test_no_deadline_renders_dash(self) -> None:
         assert "—" in _render(None, False, None)

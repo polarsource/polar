@@ -16,7 +16,7 @@ from pydantic import (
     ValidationInfo,
     field_validator,
 )
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, select, union
 from sqlalchemy.orm import contains_eager, joinedload
 from tagflow import classes, document, tag, text
 
@@ -179,10 +179,22 @@ async def list(
             ts_query_simple = func.websearch_to_tsquery("simple", query)
             ilike_term = f"%{query}%"
             statement = statement.where(
-                or_(
-                    Customer.search_vector.op("@@")(ts_query_simple),
-                    Customer.external_id.ilike(ilike_term),
-                    organization_ilike(ilike_term),
+                Customer.id.in_(
+                    union(
+                        select(Customer.id).where(
+                            Customer.search_vector.op("@@")(ts_query_simple)
+                        ),
+                        select(Customer.id).where(
+                            Customer.external_id.ilike(ilike_term)
+                        ),
+                        select(Customer.id).where(
+                            Customer.organization_id.in_(
+                                select(Organization.id).where(
+                                    organization_ilike(ilike_term)
+                                )
+                            )
+                        ),
+                    )
                 )
             )
 
@@ -282,8 +294,8 @@ async def get(
     with layout(
         request,
         [
-            (customer.display_name, str(request.url)),
             ("Customers", str(request.url_for("customers:list"))),
+            (customer.display_name, str(request.url)),
         ],
         "customers:get",
     ):
@@ -840,10 +852,11 @@ async def generate_portal_link_modal(
             status_code=500, detail="Customer organization not properly loaded"
         )
 
+    hosted_portal_url = customer.organization.hosted_portal_url
     token, _ = await customer_session_service.create_customer_session(session, customer)
 
     query_string = urlencode({"customer_session_token": token})
-    portal_url = f"{customer.organization.hosted_portal_url}?{query_string}"
+    portal_url = f"{hosted_portal_url}?{query_string}"
 
     return _render_portal_link_modal(
         title="Customer Portal Link Generated",
@@ -881,10 +894,11 @@ async def generate_member_portal_link_modal(
     if member is None:
         raise HTTPException(status_code=404)
 
+    hosted_portal_url = customer.organization.hosted_portal_url
     token, _ = await member_session_service.create_member_session(session, member)
 
     query_string = urlencode({"member_session_token": token, "email": member.email})
-    portal_url = f"{customer.organization.hosted_portal_url}?{query_string}"
+    portal_url = f"{hosted_portal_url}?{query_string}"
 
     return _render_portal_link_modal(
         title="Member Portal Link Generated",
@@ -991,7 +1005,7 @@ async def revoke_benefits(
                 with tag.form(method="dialog"):
                     with button(
                         type="button",
-                        variant="primary",
+                        variant="error",
                         hx_post=str(
                             request.url_for("customers:revoke_benefits", id=customer.id)
                         ),

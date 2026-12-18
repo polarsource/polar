@@ -79,7 +79,7 @@ def _show_plan(targets: list[tuple[UUID, Organization | None]]) -> bool:
             is_valid = False
             table.add_row(
                 str(organization.id),
-                organization.slug,
+                organization.slug or "—",
                 organization.status.get_display_name(),
                 "[red]Ineligible status",
             )
@@ -87,7 +87,7 @@ def _show_plan(targets: list[tuple[UUID, Organization | None]]) -> bool:
 
         table.add_row(
             str(organization.id),
-            organization.slug,
+            organization.slug or "—",
             organization.status.get_display_name(),
             "[green]Reset to Created",
         )

@@ -43,6 +43,7 @@ polar customers create [flags]
 | `--metadata` | `string` | Key-value object allowing you to store additional information. JSON: &#123;"&lt;key&gt;": string \| integer \| number \| boolean&#125; |
 | `--external-id` | `string` | The ID of the customer in your system. This must be unique within the organization. Once set, it can't be updated. |
 | `--name` | `string` | name |
+| `--billing-name` | `string` | billing_name |
 | `--billing-address` | `string` | billing_address JSON: &#123;"country": "AD" \| "AE" \| "AF" \| "AG" \| "AI" \| ..., ...&#125; |
 | `--tax-id` | `string` | tax_id |
 | `--locale` | `string` | locale |
@@ -277,6 +278,7 @@ polar customers update [flags] <id>
 | `--metadata` | `string` | Key-value object allowing you to store additional information. JSON: &#123;"&lt;key&gt;": string \| integer \| number \| boolean&#125; |
 | `--email` | `string` | The email address of the customer. This must be unique within the organization. |
 | `--name` | `string` | name |
+| `--billing-name` | `string` | billing_name |
 | `--billing-address` | `string` | billing_address JSON: &#123;"country": "AD" \| "AE" \| "AF" \| "AG" \| "AI" \| ..., ...&#125; |
 | `--tax-id` | `string` | tax_id |
 | `--locale` | `string` | locale |
@@ -308,6 +310,7 @@ polar customers update_external [flags] <external_id>
 | `--metadata` | `string` | Key-value object allowing you to store additional information. JSON: &#123;"&lt;key&gt;": string \| integer \| number \| boolean&#125; |
 | `--email` | `string` | The email address of the customer. This must be unique within the organization. |
 | `--name` | `string` | name |
+| `--billing-name` | `string` | billing_name |
 | `--billing-address` | `string` | billing_address JSON: &#123;"country": "AD" \| "AE" \| "AF" \| "AG" \| "AI" \| ..., ...&#125; |
 | `--tax-id` | `string` | tax_id |
 | `--locale` | `string` | locale |

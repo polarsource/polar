@@ -1,7 +1,7 @@
 import { homedir } from 'node:os'
 import { Context, Effect, Fiber, FileSystem, Layer, Option } from 'effect'
 import { HttpClient } from 'effect/http'
-import type { ChildProcessSpawner } from 'effect/process'
+import { ChildProcessSpawner } from 'effect/process'
 import type {
   AgentSetupError,
   Client,
@@ -53,23 +53,25 @@ export class AgentSetup extends Context.Service<
       scope: SkillScope,
     ) => Effect.Effect<SkillsStatus, AgentSetupError>
   }
->()('AgentSetup') {}
-
-const plugins: Partial<Record<Client, PluginClient>> = {
-  'claude-code': claude,
-  codex,
-}
-
-const PATIENCE = '15 seconds'
-
-export const layer = Layer.effect(
-  AgentSetup,
-  Effect.gen(function* () {
-    const services = yield* Effect.context<
-      | FileSystem.FileSystem
-      | HttpClient.HttpClient
-      | ChildProcessSpawner.ChildProcessSpawner
-    >()
+>()('AgentSetup') {
+  static readonly make = Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const http = yield* HttpClient.HttpClient
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+    const withServices = <A, E>(
+      effect: Effect.Effect<
+        A,
+        E,
+        | FileSystem.FileSystem
+        | HttpClient.HttpClient
+        | ChildProcessSpawner.ChildProcessSpawner
+      >,
+    ) =>
+      effect.pipe(
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.provideService(HttpClient.HttpClient, http),
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      )
     const env = yield* Environment
     const paths = { home: homedir(), cwd: process.cwd() }
     const cursorSkills = cursorSkillsDirectory(paths.home)
@@ -80,13 +82,13 @@ export const layer = Layer.effect(
         const skills = yield* toolkit
         const state = yield* checkSkills(directory, skills)
         return { directory, state, skills: skills.map(({ name }) => name) }
-      }).pipe(Effect.provideContext(services))
+      }).pipe(withServices)
 
     const installSkillsAt = (directory: string) =>
       toolkit.pipe(
         Effect.flatMap((skills) => writeSkills(directory, skills)),
         Effect.andThen(skillsAt(directory)),
-        Effect.provideContext(services),
+        withServices,
       )
 
     const scope = yield* Effect.scope
@@ -98,8 +100,8 @@ export const layer = Layer.effect(
           plugin,
           exec,
           Bun.which(plugin.binary),
-          latestVersion(plugin).pipe(Effect.provideContext(services)),
-        ).pipe(Effect.provideContext(services), Effect.forkIn(scope))
+          latestVersion(plugin).pipe(withServices),
+        ).pipe(withServices, Effect.forkIn(scope))
         const status = yield* Fiber.join(fiber).pipe(
           Effect.timeoutOption(PATIENCE),
         )
@@ -124,30 +126,33 @@ export const layer = Layer.effect(
           Effect.map(({ state }) => state === 'current'),
           Effect.orElseSucceed(() => false),
         ),
-      ).pipe(Effect.provideContext(services))
+      ).pipe(withServices)
     }
 
     return AgentSetup.of({
       callingAgent: detectCallingAgent(env),
       detect: (clients) =>
-        Effect.forEach(clients, detectClient, { concurrency: 'unbounded' }),
+        Effect.forEach(clients, detectClient, {
+          concurrency: 'unbounded',
+        }),
       settle: (status) => {
         const fiber = slow.get(status.client)
         return fiber ? Fiber.join(fiber) : Effect.succeed(status)
       },
-      setUp: (status) => {
-        const plugin = plugins[status.client]
-        if (plugin) {
-          return installPlugin(plugin, exec, status.installed).pipe(
-            Effect.provideContext(services),
+      setUp: (status: ClientStatus) =>
+        Effect.gen(function* () {
+          const plugin = plugins[status.client]
+          if (plugin) {
+            return yield* installPlugin(plugin, exec, status.installed).pipe(
+              withServices,
+            )
+          }
+          return yield* configureCursorMcp(paths.home).pipe(
+            Effect.andThen(installSkillsAt(cursorSkills)),
+            withServices,
+            Effect.as(undefined),
           )
-        }
-        return configureCursorMcp(paths.home).pipe(
-          Effect.andThen(installSkillsAt(cursorSkills)),
-          Effect.provideContext(services),
-          Effect.as(undefined),
-        )
-      },
+        }),
       skills: (scope) =>
         skillsAt(skillsDirectory(scope, paths)).pipe(
           Effect.map((status) => ({ scope, ...status })),
@@ -157,5 +162,14 @@ export const layer = Layer.effect(
           Effect.map((status) => ({ scope, ...status })),
         ),
     })
-  }),
-)
+  })
+
+  static readonly layer = Layer.effect(this, this.make)
+}
+
+const plugins: Partial<Record<Client, PluginClient>> = {
+  'claude-code': claude,
+  codex,
+}
+
+const PATIENCE = '15 seconds'

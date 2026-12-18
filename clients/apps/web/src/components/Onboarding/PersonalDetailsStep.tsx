@@ -28,6 +28,7 @@ import { useMonthDigitTypeahead } from '@/hooks/useMonthDigitTypeahead'
 import { formatCountry } from '@/utils/formatters'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
+import { useMountTime } from '@polar-sh/ui/hooks/useMountTime'
 import { useForm, useWatch } from 'react-hook-form'
 import { setValidationErrors } from '@/utils/api/errors'
 import { useOnboardingData } from './OnboardingContext'
@@ -161,7 +162,7 @@ export function PersonalDetailsStep({ geoCountry }: { geoCountry?: string }) {
     return formatCountry(country)
   }, [country])
 
-  const currentYear = new Date().getFullYear()
+  const currentYear = useMountTime().getFullYear()
   const years = Array.from({ length: 100 }, (_, i) =>
     String(currentYear - 18 - i),
   )

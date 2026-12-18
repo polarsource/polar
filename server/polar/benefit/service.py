@@ -3,6 +3,7 @@ from collections.abc import Sequence
 
 from pydantic import MISSING, BaseModel
 from sqlalchemy import case, delete
+from sqlalchemy.exc import MultipleResultsFound
 
 from polar.auth.models import Agent, AuthSubject
 from polar.auth.permission import OrganizationPermission
@@ -16,17 +17,18 @@ from polar.declarative_config.guard import (
     DeclarativeConfigManaged,
     assert_catalog_editable,
 )
-from polar.exceptions import NotPermitted, PolarRequestValidationError
+from polar.exceptions import NotPermitted, PolarError, PolarRequestValidationError
 from polar.kit.db.postgres import AsyncReadSession, AsyncSession
 from polar.kit.metadata import MetadataQuery, apply_metadata_clause
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
 from polar.kit.visibility import Visibility
-from polar.models import Benefit, Organization, ProductBenefit, User
+from polar.models import Benefit, Organization, Platform, ProductBenefit, User
 from polar.models.benefit import BenefitType
 from polar.models.catalog import CatalogStatus
 from polar.models.webhook_endpoint import WebhookEventType
 from polar.organization.resolver import get_payload_organization
+from polar.outpost.stream import enqueue as enqueue_outpost_event
 from polar.redis import Redis
 from polar.webhook.service import webhook as webhook_service
 from polar.worker import enqueue_job
@@ -38,11 +40,22 @@ from .schemas import BenefitCreate, BenefitUpdate
 from .sorting import BenefitSortProperty
 
 
+class AmbiguousExternalBenefitID(PolarError):
+    def __init__(self, external_id: str) -> None:
+        self.external_id = external_id
+        super().__init__(
+            "Several benefits across your organizations share this external ID. "
+            "Use an organization-scoped token, the Polar benefit ID, "
+            "or a unique external ID to disambiguate.",
+            409,
+        )
+
+
 class BenefitService:
     async def list(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         type: Sequence[BenefitType] | None = None,
         organization_id: Sequence[uuid.UUID] | None = None,
@@ -122,7 +135,7 @@ class BenefitService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         id: uuid.UUID,
     ) -> Benefit | None:
         repository = BenefitRepository.from_session(session)
@@ -136,12 +149,32 @@ class BenefitService:
         )
         return await repository.get_one_or_none(statement)
 
+    async def get_external(
+        self,
+        session: AsyncReadSession,
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
+        external_id: str,
+    ) -> Benefit | None:
+        repository = BenefitRepository.from_session(session)
+        org_ids = await get_accessible_org_ids(
+            session, auth_subject, permission=OrganizationPermission.products_read
+        )
+        statement = (
+            repository.get_statement_by_org_ids(org_ids)
+            .where(Benefit.external_id == external_id, Benefit.is_current)
+            .options(*repository.get_eager_options())
+        )
+        try:
+            return await repository.get_one_or_none(statement)
+        except MultipleResultsFound as e:
+            raise AmbiguousExternalBenefitID(external_id) from e
+
     async def user_create(
         self,
         session: AsyncSession,
         redis: Redis,
         create_schema: BenefitCreate,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         notify: bool = True,
         declarative_config: bool = False,
@@ -251,6 +284,7 @@ class BenefitService:
         )
         session.add(benefit)
         await session.flush()
+        enqueue_outpost_event(organization.id, {"type": "configuration"})
 
         if notify:
             await webhook_service.send(
@@ -265,7 +299,7 @@ class BenefitService:
         redis: Redis,
         benefit: Benefit,
         benefit_update: BenefitUpdate,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         declarative_config: bool = False,
     ) -> Benefit:
@@ -352,6 +386,11 @@ class BenefitService:
                 and "archived" not in properties_update.model_fields_set
             ):
                 properties["archived"] = benefit.properties.get("archived", {})
+            if (
+                benefit.type == BenefitType.meter_credit
+                and "prorate" not in properties_update.model_fields_set
+            ):
+                properties["prorate"] = benefit.properties.get("prorate", False)
             update_dict["properties"] = await benefit_strategy.validate_properties(
                 auth_subject, benefit.organization, properties
             )
@@ -365,6 +404,7 @@ class BenefitService:
         await benefit_grant_service.enqueue_benefit_grant_updates(
             session, redis, benefit, previous_properties
         )
+        enqueue_outpost_event(benefit.organization_id, {"type": "configuration"})
 
         await webhook_service.send(
             session, benefit.organization, WebhookEventType.benefit_updated, benefit
@@ -376,7 +416,7 @@ class BenefitService:
         self,
         session: AsyncSession,
         benefit: Benefit,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
     ) -> Benefit:
         await assert_resource_permission(
             session, auth_subject, benefit, OrganizationPermission.products_manage
@@ -394,6 +434,7 @@ class BenefitService:
         await session.execute(statement)
 
         enqueue_job("benefit.delete", benefit_id=benefit.id)
+        enqueue_outpost_event(benefit.organization_id, {"type": "configuration"})
 
         await webhook_service.send(
             session, benefit.organization, WebhookEventType.benefit_updated, benefit

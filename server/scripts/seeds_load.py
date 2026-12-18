@@ -18,7 +18,7 @@ from sqlalchemy.orm import joinedload, selectinload
 
 import polar.tasks  # noqa: F401
 from polar.auth.models import AuthSubject
-from polar.auth.scope import Scope
+from polar.auth.scope import ENABLED_SCOPES, Scope
 from polar.benefit.schemas import BenefitCreate
 from polar.benefit.strategies.custom.schemas import BenefitCustomCreate
 from polar.benefit.strategies.downloadables.schemas import BenefitDownloadablesCreate
@@ -43,7 +43,6 @@ from polar.enums import (
     TaxBehaviorOption,
 )
 from polar.event.repository import EventRepository
-from polar.event.service import event as event_service
 from polar.event.system import SystemEvent as SystemEventEnum
 from polar.event_type.repository import EventTypeRepository
 from polar.integrations.tinybird.client import client as tinybird_client
@@ -313,7 +312,7 @@ async def create_fake_payout_account(
     payout_account = PayoutAccount(
         type=PayoutAccountType.stripe,
         admin=admin,
-        stripe_id=f"acct_seed_{organization.slug}",
+        stripe_id=f"acct_seed_{organization.slug or organization.id}",
         country=country,
         currency=currency,
         is_details_submitted=True,
@@ -1159,7 +1158,9 @@ async def _subscribe_seeded_orgs_to_polar_self(
     """
     polar_self_org = (
         await session.execute(
-            select(Organization).where(Organization.slug == POLAR_ORG_SLUG)
+            select(Organization).where(
+                Organization.platform_id.is_(None), Organization.slug == POLAR_ORG_SLUG
+            )
         )
     ).scalar_one_or_none()
     if polar_self_org is None:
@@ -1171,6 +1172,7 @@ async def _subscribe_seeded_orgs_to_polar_self(
                 select(Organization)
                 .where(
                     Organization.id != polar_self_org.id,
+                    Organization.platform_id.is_(None),
                     Organization.deleted_at.is_(None),
                     Organization.status != OrganizationStatus.BLOCKED,
                 )
@@ -1207,7 +1209,7 @@ async def _subscribe_seeded_orgs_to_polar_self(
             session,
             polar_self_org,
             email=None,
-            name=organization.name,
+            name=organization.display_name,
             customer_type=CustomerType.team,
             external_id=str(organization.id),
             owner_email=owner.email,
@@ -1238,6 +1240,7 @@ async def create_support_cases_seed(session: AsyncSession) -> None:
         .join(SupportCaseMessage, SupportCaseMessage.case_id == SupportCase.id)
         .where(
             SupportCase.type == SupportCaseType.review_appeal,
+            Organization.platform_id.is_(None),
             Organization.slug == "widget-industries",
             SupportCaseMessage.body == SEEDED_APPEAL_MESSAGE,
         )
@@ -1246,7 +1249,10 @@ async def create_support_cases_seed(session: AsyncSession) -> None:
     appeal_org = None
     if appeal_case_exists is None:
         appeal_org = await session.scalar(
-            select(Organization).where(Organization.slug == "widget-industries")
+            select(Organization).where(
+                Organization.platform_id.is_(None),
+                Organization.slug == "widget-industries",
+            )
         )
     appeal_user = None
     if appeal_org is not None:
@@ -1329,6 +1335,7 @@ async def create_support_cases_seed(session: AsyncSession) -> None:
         .join(SupportCaseMessage, SupportCaseMessage.case_id == SupportCase.id)
         .where(
             SupportCase.type == SupportCaseType.dispute,
+            Organization.platform_id.is_(None),
             Organization.slug.in_(EXPECTED_ORGANIZATION_SLUGS),
             SupportCaseMessage.body == SEEDED_DISPUTE_MESSAGE,
         )
@@ -1343,6 +1350,7 @@ async def create_support_cases_seed(session: AsyncSession) -> None:
                     .join(Product, Product.organization_id == Customer.organization_id)
                     .join(Organization, Organization.id == Customer.organization_id)
                     .where(
+                        Organization.platform_id.is_(None),
                         Organization.slug == "acme-corp",
                         Customer.deleted_at.is_(None),
                         Product.deleted_at.is_(None),
@@ -2338,14 +2346,19 @@ async def _get_seeded_organizations(
         (
             await session.execute(
                 select(Organization).where(
-                    Organization.slug.in_(EXPECTED_ORGANIZATION_SLUGS)
+                    Organization.platform_id.is_(None),
+                    Organization.slug.in_(EXPECTED_ORGANIZATION_SLUGS),
                 )
             )
         )
         .scalars()
         .all()
     )
-    return {organization.slug: organization for organization in organizations}
+    return {
+        organization.slug: organization
+        for organization in organizations
+        if organization.slug is not None
+    }
 
 
 async def _simple_seed_is_complete(session: AsyncSession) -> bool:
@@ -2410,7 +2423,7 @@ def _namespace_simple_complement_events(
             id_mapping[previous_id] = event_id
         event["id"] = event_id
         event["external_id"] = (
-            f"{SIMPLE_COMPLEMENT_EVENT_PREFIX}{organization.slug}:{customer.id}:{index}"
+            f"{SIMPLE_COMPLEMENT_EVENT_PREFIX}{organization.slug or organization.id}:{customer.id}:{index}"
         )
 
     for event in events:
@@ -2463,7 +2476,9 @@ async def _simple_complement_seed_is_complete(session: AsyncSession) -> bool:
         return False
 
     acme = await session.scalar(
-        select(Organization).where(Organization.slug == "acme-corp")
+        select(Organization).where(
+            Organization.platform_id.is_(None), Organization.slug == "acme-corp"
+        )
     )
     if acme is None:
         return False
@@ -2527,7 +2542,9 @@ async def _create_simple_complement_event_history(
     event_repository = EventRepository.from_session(session)
     event_count = 0
     seed_rng = random.Random(SEED_RANDOM_SEED)
-    for organization in sorted(organizations, key=lambda item: item.slug):
+    for organization in sorted(
+        organizations, key=lambda item: item.slug or str(item.id)
+    ):
         pending_events: list[dict[str, Any]] = []
         organization_products = products_by_organization.get(organization.id, [])
         organization_customers = sorted(
@@ -2587,7 +2604,6 @@ async def _create_simple_complement_event_history(
         inserted = await event_repository.get_all(
             select(EventModel).where(EventModel.id.in_(event_ids))
         )
-        await event_service._create_meter_events(session, inserted)
         ancestors_by_event = await event_repository.get_ancestors_batch(event_ids)
         await _flush_tinybird_events(inserted, ancestors_by_event)
         event_count += len(event_ids)
@@ -2793,7 +2809,7 @@ async def ensure_cli_oauth2_client(session: AsyncSession) -> None:
             "token_endpoint_auth_method": "none",
             "grant_types": ["authorization_code", "refresh_token"],
             "response_types": ["code"],
-            "scope": " ".join(scope.value for scope in Scope),
+            "scope": " ".join(scope.value for scope in ENABLED_SCOPES),
         }
     )
     session.add(oauth2_client)
@@ -3108,7 +3124,10 @@ def polar_self_env(
         async with sessionmaker() as session:
             org = (
                 await session.execute(
-                    select(Organization).where(Organization.slug == POLAR_ORG_SLUG)
+                    select(Organization).where(
+                        Organization.platform_id.is_(None),
+                        Organization.slug == POLAR_ORG_SLUG,
+                    )
                 )
             ).scalar_one_or_none()
             if org is None:
@@ -3273,6 +3292,7 @@ def customer_portal_session(
                     select(Subscription)
                     .join(Organization, Subscription.organization_id == Organization.id)
                     .where(
+                        Organization.platform_id.is_(None),
                         Organization.slug == org_slug,
                         Subscription.status == SubscriptionStatus.active,
                     )
@@ -3290,7 +3310,11 @@ def customer_portal_session(
                                 Subscription,
                                 Subscription.organization_id == Organization.id,
                             )
-                            .where(Subscription.status == SubscriptionStatus.active)
+                            .where(
+                                Organization.platform_id.is_(None),
+                                Organization.slug.is_not(None),
+                                Subscription.status == SubscriptionStatus.active,
+                            )
                             .distinct()
                             .order_by(Organization.slug)
                         )
@@ -3300,7 +3324,9 @@ def customer_portal_session(
                 )
                 print(f"No active subscription in '{org_slug}'.")
                 if available:
-                    print(f"Try --org {' or --org '.join(available)}.")
+                    print(
+                        f"Try --org {' or --org '.join(slug for slug in available if slug is not None)}."
+                    )
                 else:
                     print("No organization has one. Run `dev seed` first.")
                 raise typer.Exit(1)

@@ -11,7 +11,10 @@ from fastapi.security.utils import get_authorization_scheme_param
 from starlette.types import ASGIApp, Receive, Send
 from starlette.types import Scope as ASGIScope
 
-from polar.authz.service import get_accessible_organization
+from polar.authz.service import (
+    get_accessible_organization,
+    get_platform_organization_id,
+)
 from polar.config import settings
 from polar.customer_session.service import (
     CUSTOMER_SESSION_TOKEN_PREFIX,
@@ -31,6 +34,7 @@ from polar.models import (
     Organization,
     OrganizationAccessToken,
     PersonalAccessToken,
+    Platform,
     User,
     UserSession,
 )
@@ -153,7 +157,7 @@ async def get_member_session(session: AsyncSession, value: str) -> MemberSession
 async def get_auth_subject(
     connection: HTTPConnection, session: AsyncSession
 ) -> AuthSubject[Subject]:
-    subject: User | Organization | Agent
+    subject: Platform | User | Organization | Agent
     credential: (
         UserSession | OAuth2Token | PersonalAccessToken | OrganizationAccessToken
     )
@@ -227,6 +231,16 @@ async def get_auth_subject(
         )
 
     organization_id = get_requested_organization_id(connection)
+    if isinstance(organization_id, str):
+        if not isinstance(subject, Platform):
+            raise InvalidRequestedOrganization(
+                "Only a platform credential can address an organization by external ID."
+            )
+        organization_id = await get_platform_organization_id(
+            session, subject.id, organization_id
+        )
+        if organization_id is None:
+            raise RequestedOrganizationNotAccessible()
     if (
         organization_id is not None
         and isinstance(subject, Organization)
@@ -241,7 +255,7 @@ async def get_auth_subject(
     ):
         raise RequestedOrganizationNotAccessible()
 
-    if organization_id is not None and isinstance(subject, User):
+    if organization_id is not None and isinstance(subject, (Platform, User)):
         credential_auth_subject = AuthSubject(
             subject, scopes, credential, organization_ids
         )
@@ -257,16 +271,26 @@ async def get_auth_subject(
     return AuthSubject(subject, scopes, credential, organization_ids)
 
 
-def get_requested_organization_id(connection: HTTPConnection) -> UUID | None:
+EXTERNAL_ID_PREFIX = "external/"
+
+
+def get_requested_organization_id(connection: HTTPConnection) -> UUID | str | None:
+    """The organization ID, or the external ID after an ``external/`` prefix."""
     value = connection.headers.get(ORGANIZATION_HEADER)
     if value is None:
         return None
-    try:
-        return UUID(value)
-    except ValueError as e:
-        raise InvalidRequestedOrganization(
-            f"The {ORGANIZATION_HEADER} header must be an organization ID."
-        ) from e
+    if value.startswith(EXTERNAL_ID_PREFIX):
+        if external_id := value.removeprefix(EXTERNAL_ID_PREFIX):
+            return external_id
+    else:
+        try:
+            return UUID(value)
+        except ValueError:
+            pass
+    raise InvalidRequestedOrganization(
+        f"The {ORGANIZATION_HEADER} header must be an organization ID "
+        f"or {EXTERNAL_ID_PREFIX}{{external_id}}."
+    )
 
 
 class AuthSubjectMiddleware:
@@ -314,6 +338,10 @@ class AuthSubjectMiddleware:
             return await response(scope, receive, send)
 
         scope["state"]["auth_subject"] = auth_subject
+
+        root_span = scope.get("logfire.span")
+        if root_span is not None and isinstance(auth_subject.session, OAuth2Token):
+            root_span.set_attribute("oauth2_client_id", auth_subject.session.client_id)
 
         with logfire.set_baggage(**auth_subject.log_context):
             log.info("Authenticated subject", **auth_subject.log_context)

@@ -496,13 +496,27 @@ export const useResumeSubscription = (id: string) =>
 
 export const useClearPendingSubscriptionUpdate = (id: string) =>
   useMutation({
-    mutationFn: () => {
-      return api.PATCH('/v1/subscriptions/{id}', {
+    mutationFn: async ({
+      scope,
+    }: {
+      scope: schemas['SubscriptionPendingUpdateScope']
+    }) => {
+      const result = await api.PATCH('/v1/subscriptions/{id}', {
         params: { path: { id } },
         body: {
           pending_update: null,
-        } as schemas['SubscriptionUpdateClear'],
+          scope,
+        },
       })
+      if (result.error) {
+        throw new Error(
+          extractApiErrorMessage(
+            result.error,
+            'Failed to cancel the scheduled change',
+          ),
+        )
+      }
+      return result
     },
     onSuccess: (result) => {
       const { data, error } = result

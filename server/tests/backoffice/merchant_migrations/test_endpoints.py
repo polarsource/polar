@@ -1,16 +1,19 @@
 import re
+import uuid
 from collections.abc import AsyncGenerator
 from datetime import timedelta
 
 import httpx2
 import pytest
+import stripe as stripe_lib
 from pytest_mock import MockerFixture
 
 from polar.backoffice.app import app as backoffice_app
 from polar.backoffice.dependencies import get_admin
 from polar.kit.utils import utc_now
-from polar.merchant_migration import pan_transfer
+from polar.merchant_migration import card_mapping_import, pan_transfer
 from polar.merchant_migration.canonical import (
+    CanonicalBenefit,
     CanonicalCollectionMethod,
     CanonicalCustomer,
     CanonicalPrice,
@@ -19,6 +22,10 @@ from polar.merchant_migration.canonical import (
     CanonicalSubscription,
     CanonicalSubscriptionStatus,
 )
+from polar.merchant_migration.card_mapping_import import (
+    CardMappingImportFile,
+    CardMappingImportStatus,
+)
 from polar.merchant_migration.pan_transfer import (
     PanStepActor,
     PanStepOwner,
@@ -26,7 +33,11 @@ from polar.merchant_migration.pan_transfer import (
     PanTransferMethod,
     PanTransferStep,
 )
-from polar.merchant_migration.repository import MerchantMigrationRecordRepository
+from polar.merchant_migration.repository import (
+    MerchantMigrationRecordRepository,
+    MerchantMigrationRepository,
+)
+from polar.merchant_migration.tasks import merchant_migration_import_card_mapping
 from polar.models import MerchantMigration, Organization
 from polar.models.backoffice_user_session import BackofficeUserSession
 from polar.models.merchant_migration import (
@@ -37,7 +48,11 @@ from polar.models.merchant_migration_record import MerchantMigrationRecordStatus
 from polar.postgres import AsyncSession, get_db_read_session, get_db_session
 from polar.redis import Redis, get_redis
 from tests.fixtures.database import SaveFixture
-from tests.merchant_migration._helpers import pan_step_required_inputs
+from tests.merchant_migration._helpers import (
+    MAPPING_CSV_HEADER,
+    imported_customer,
+    pan_step_required_inputs,
+)
 
 
 @pytest.fixture
@@ -67,10 +82,15 @@ async def _create_migration(
     *,
     step: MerchantMigrationStep = MerchantMigrationStep.source_setup,
     steps: list[PanTransferStep] | None = None,
+    source_platform: MerchantMigrationSourcePlatform = (
+        MerchantMigrationSourcePlatform.stripe
+    ),
+    source_credentials: dict[str, str] | None = None,
 ) -> MerchantMigration:
     migration = MerchantMigration(
         organization=organization,
-        source_platform=MerchantMigrationSourcePlatform.stripe,
+        source_platform=source_platform,
+        source_credentials=source_credentials or {},
         step=step,
         pan_transfer_steps=steps or [],
     )
@@ -137,7 +157,7 @@ class TestList:
         response = await backoffice_client.get("/merchant-migrations/")
 
         assert response.status_code == 200
-        assert organization.name in response.text
+        assert organization.display_name in response.text
 
     async def test_needs_ops_view_hides_a_migration_waiting_on_the_merchant(
         self,
@@ -159,6 +179,32 @@ class TestList:
         assert response.status_code == 200
         assert "No migrations in this view." in response.text
 
+    async def test_overdue_merchant_step_is_active_not_needs_ops(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        steps = _advance_to("start_copy")
+        steps[1].started_at = utc_now() - timedelta(days=10)
+        await _create_migration(
+            save_fixture,
+            organization,
+            step=MerchantMigrationStep.copy_cards,
+            steps=steps,
+        )
+
+        needs_ops = await backoffice_client.get(
+            "/merchant-migrations/", params={"view": "needs_ops"}
+        )
+        active = await backoffice_client.get(
+            "/merchant-migrations/", params={"view": "active"}
+        )
+
+        assert "No migrations in this view." in needs_ops.text
+        assert organization.display_name in active.text
+        assert "10d overdue" in active.text
+
     async def test_needs_ops_view_shows_an_ops_owned_step(
         self,
         backoffice_client: httpx2.AsyncClient,
@@ -177,7 +223,7 @@ class TestList:
         )
 
         assert response.status_code == 200
-        assert organization.name in response.text
+        assert organization.display_name in response.text
         assert "Ops action" in response.text
 
     async def test_completed_view_excludes_running_migrations(
@@ -210,7 +256,7 @@ class TestList:
         )
 
         assert response.status_code == 200
-        assert organization.name in response.text
+        assert organization.display_name in response.text
         assert "Step 6 of 6" in response.text
         assert "Done" in response.text
         assert "No migrations in this view." not in response.text
@@ -249,6 +295,108 @@ class TestList:
 
         assert response.status_code == 200
         assert "No migrations in this view." in response.text
+
+    async def test_search_matches_the_organization_slug(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        await _create_migration(save_fixture, organization)
+        await _create_migration(save_fixture, organization_second)
+        assert organization.slug is not None
+
+        response = await backoffice_client.get(
+            "/merchant-migrations/", params={"q": organization.slug.upper()}
+        )
+
+        assert response.status_code == 200
+        assert organization.display_name in response.text
+        assert organization_second.display_name not in response.text
+
+    async def test_filters_by_step(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        await _create_migration(save_fixture, organization)
+        await _create_migration(
+            save_fixture, organization_second, step=MerchantMigrationStep.pre_check
+        )
+
+        response = await backoffice_client.get(
+            "/merchant-migrations/", params={"step": "pre_check", "source": ""}
+        )
+
+        assert response.status_code == 200
+        assert organization_second.display_name in response.text
+        assert organization.display_name not in response.text
+
+    async def test_filters_by_attention(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        await _create_migration(save_fixture, organization)
+        await _create_migration(
+            save_fixture,
+            organization_second,
+            step=MerchantMigrationStep.copy_cards,
+            steps=_advance_to("authorize_copy"),
+        )
+
+        response = await backoffice_client.get(
+            "/merchant-migrations/", params={"attention": "ops_action"}
+        )
+
+        assert response.status_code == 200
+        assert organization_second.display_name in response.text
+        assert organization.display_name not in response.text
+
+    async def test_tabs_keep_the_filters(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        await _create_migration(save_fixture, organization)
+
+        response = await backoffice_client.get(
+            "/merchant-migrations/", params={"source": "stripe"}
+        )
+
+        assert "source=stripe&amp;view=completed" in response.text
+
+    @pytest.mark.parametrize(
+        ("sorting", "first_is_organization"),
+        [("organization", True), ("-organization", False)],
+    )
+    async def test_sorts_by_organization(
+        self,
+        sorting: str,
+        first_is_organization: bool,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        organization.name = "Aardvark"
+        organization_second.name = "Zebra"
+        await _create_migration(save_fixture, organization)
+        await _create_migration(save_fixture, organization_second)
+
+        response = await backoffice_client.get(
+            "/merchant-migrations/", params={"sorting": sorting}
+        )
+
+        assert response.status_code == 200
+        aardvark_first = response.text.index("Aardvark") < response.text.index("Zebra")
+        assert aardvark_first is first_is_organization
 
 
 async def _stage_monthly_subscription(
@@ -412,8 +560,24 @@ class TestDetail:
         assert response.status_code == 200
         assert "hasn't started the card transfer yet" in response.text
 
+    @pytest.mark.parametrize(
+        "canonical",
+        [
+            CanonicalCustomer(
+                source_id="cus_1", email="a@example.com", name="A", country="US"
+            ),
+            # Kept out of the import tally, but a file it left out is listed.
+            CanonicalBenefit(
+                source_id="1:downloadables:10",
+                kind="downloadables",
+                description="Sample pack",
+                product_source_ids=[],
+            ),
+        ],
+    )
     async def test_lists_failed_records_with_their_error(
         self,
+        canonical: CanonicalCustomer | CanonicalBenefit,
         session: AsyncSession,
         backoffice_client: httpx2.AsyncClient,
         save_fixture: SaveFixture,
@@ -421,13 +585,7 @@ class TestDetail:
     ) -> None:
         migration = await _create_migration(save_fixture, organization)
         record_repository = MerchantMigrationRecordRepository.from_session(session)
-        record = await record_repository.upsert(
-            migration,
-            organization,
-            CanonicalCustomer(
-                source_id="cus_1", email="a@example.com", name="A", country="US"
-            ),
-        )
+        record = await record_repository.upsert(migration, organization, canonical)
         await record_repository.update(
             record,
             update_dict={
@@ -442,7 +600,7 @@ class TestDetail:
         assert response.status_code == 200
         assert "Failed records" in response.text
         assert "Stripe said no" in response.text
-        assert "cus_1" in response.text
+        assert canonical.source_id in response.text
 
     async def test_links_the_organization_slug_to_the_organization_page(
         self,
@@ -510,6 +668,53 @@ class TestClose:
 
         enqueue_job.assert_called_once_with(
             "merchant_migration.close", merchant_migration_id=migration.id
+        )
+
+
+@pytest.mark.anyio
+class TestPastPurchases:
+    async def test_offers_it_on_a_lemon_squeezy_migration_with_its_key(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        stripe = await _create_migration(save_fixture, organization)
+        response = await backoffice_client.get(f"/merchant-migrations/{stripe.id}")
+        assert "Grant past purchases again" not in response.text
+
+        migration = await _create_migration(
+            save_fixture,
+            organization,
+            source_platform=MerchantMigrationSourcePlatform.lemon_squeezy,
+            source_credentials={"api_key_encrypted": "key", "store_id": "1"},
+        )
+        response = await backoffice_client.get(f"/merchant-migrations/{migration.id}")
+        assert "Grant past purchases again" in response.text
+
+    async def test_queues_the_grants(
+        self,
+        mocker: MockerFixture,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        enqueue_job = mocker.patch("polar.merchant_migration.service.enqueue_job")
+        migration = await _create_migration(
+            save_fixture,
+            organization,
+            source_platform=MerchantMigrationSourcePlatform.lemon_squeezy,
+            source_credentials={"api_key_encrypted": "key", "store_id": "1"},
+        )
+
+        await _post_action(
+            backoffice_client, f"/merchant-migrations/{migration.id}/past-purchases"
+        )
+
+        enqueue_job.assert_called_once_with(
+            "merchant_migration.grant_past_purchases",
+            merchant_migration_id=migration.id,
+            page=1,
         )
 
 
@@ -632,6 +837,10 @@ class TestCompleteStep:
             step=MerchantMigrationStep.copy_cards,
             steps=_advance_to("stripe_copy"),
         )
+        for source_id in ("cus_1", "cus_2"):
+            await imported_customer(
+                save_fixture, migration, organization, source_id=source_id
+            )
         get_payment_method = mocker.patch(
             "polar.merchant_migration.cards.stripe_service.get_payment_method"
         )
@@ -661,6 +870,47 @@ class TestCompleteStep:
         )
         assert step.status == PanStepStatus.completed
 
+    async def test_stripe_copy_refuses_another_merchants_mapping(
+        self,
+        session: AsyncSession,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await _create_migration(
+            save_fixture,
+            organization,
+            step=MerchantMigrationStep.copy_cards,
+            steps=_advance_to("stripe_copy"),
+        )
+        await imported_customer(
+            save_fixture, migration, organization, source_id="cus_1"
+        )
+
+        response = await backoffice_client.post(
+            f"/merchant-migrations/{migration.id}/steps/stripe_copy/complete",
+            files={
+                "payment_method_mapping": (
+                    "mapping.csv",
+                    (
+                        b"customer_id_old,source_id_old,customer_id_new,source_id_new\n"
+                        b"cus_other,pm_old,cus_other,pm_new\n"
+                    ),
+                    "text/csv",
+                )
+            },
+            headers={"HX-Request": "true"},
+        )
+
+        assert response.status_code == 200
+        assert "HX-Redirect" not in response.headers
+        assert "belong to this organization" in response.text
+        await _reload(session, migration)
+        step = next(
+            step for step in migration.pan_transfer_steps if step.key == "stripe_copy"
+        )
+        assert step.status != PanStepStatus.completed
+
     async def test_unknown_step_is_not_found(
         self,
         backoffice_client: httpx2.AsyncClient,
@@ -679,6 +929,418 @@ class TestCompleteStep:
         )
 
         assert response.status_code == 404
+
+
+def _mapping_files(
+    *files: tuple[str, bytes],
+) -> list[tuple[str, tuple[str, bytes, str]]]:
+    return [
+        ("payment_method_mappings", (name, MAPPING_CSV_HEADER + rows, "text/csv"))
+        for name, rows in files
+    ]
+
+
+async def _import_in_background(
+    mocker: MockerFixture,
+    backoffice_client: httpx2.AsyncClient,
+    *files: tuple[str, bytes],
+) -> httpx2.Response:
+    enqueue_job = mocker.patch("polar.merchant_migration.service.enqueue_job")
+    applied = await backoffice_client.post(
+        "/merchant-migrations/card-mappings",
+        data={"apply": "1"},
+        files=_mapping_files(*files),
+        headers={"HX-Request": "true"},
+    )
+    assert applied.status_code == 200
+    jobs = list(enqueue_job.call_args_list)
+    if not jobs:
+        return applied
+    for job in jobs:
+        assert job.args == ("merchant_migration.import_card_mapping",)
+        await merchant_migration_import_card_mapping(**job.kwargs)
+    import_id = jobs[0].kwargs["import_id"]
+    progress = await backoffice_client.get(
+        f"/merchant-migrations/card-mappings/imports/{import_id}",
+        headers={"HX-Request": "true"},
+    )
+    assert progress.status_code == 200
+    return progress
+
+
+@pytest.mark.anyio
+class TestUploadCardMappings:
+    async def test_previews_each_file_with_its_migration(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await _create_migration(
+            save_fixture,
+            organization,
+            step=MerchantMigrationStep.copy_cards,
+            steps=_advance_to("stripe_copy"),
+        )
+        await imported_customer(
+            save_fixture, migration, organization, source_id="cus_1"
+        )
+
+        response = await backoffice_client.post(
+            "/merchant-migrations/card-mappings",
+            files=_mapping_files(
+                ("ours.csv", b"cus_1,pm_old,cus_1,pm_new\n"),
+                ("unknown.csv", b"cus_other,pm_old,cus_other,pm_new\n"),
+                ("broken.csv", b"cus_1,pm_old,cus_2,pm_new\n"),
+            ),
+            headers={"HX-Request": "true"},
+        )
+
+        assert response.status_code == 200
+        assert f'value="{migration.id}" selected' in response.text
+        assert "Matched" in response.text
+        assert "No migration waiting on its Stripe copy" in response.text
+        assert "changes the Stripe customer ID" in response.text
+
+    async def test_imports_the_matched_files(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        migrations = []
+        for org, customer_id in (
+            (organization, "cus_1"),
+            (organization_second, "cus_2"),
+        ):
+            migration = await _create_migration(
+                save_fixture,
+                org,
+                step=MerchantMigrationStep.copy_cards,
+                steps=_advance_to("stripe_copy"),
+            )
+            await imported_customer(save_fixture, migration, org, source_id=customer_id)
+            migrations.append(migration)
+
+        migration_ids = [migration.id for migration in migrations]
+        session.expunge_all()
+
+        response = await _import_in_background(
+            mocker,
+            backoffice_client,
+            ("first.csv", b"cus_1,,cus_1,\n"),
+            ("second.csv", b"cus_2,,cus_2,\n"),
+        )
+
+        assert response.status_code == 200
+        assert response.text.count("Imported for") == 2
+        assert "All 2 files are done." in response.text
+        assert "every 2s" not in response.text
+        repository = MerchantMigrationRepository.from_session(session)
+        for migration_id in migration_ids:
+            reloaded = await repository.get_by_id(migration_id)
+            assert reloaded is not None
+            step = next(
+                step
+                for step in reloaded.pan_transfer_steps
+                if step.key == "stripe_copy"
+            )
+            assert step.status == PanStepStatus.completed
+
+    async def test_queues_the_import_and_polls_its_progress(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await _create_migration(
+            save_fixture,
+            organization,
+            step=MerchantMigrationStep.copy_cards,
+            steps=_advance_to("stripe_copy"),
+        )
+        await imported_customer(
+            save_fixture, migration, organization, source_id="cus_1"
+        )
+        enqueue_job = mocker.patch("polar.merchant_migration.service.enqueue_job")
+
+        response = await backoffice_client.post(
+            "/merchant-migrations/card-mappings",
+            data={"apply": "1"},
+            files=_mapping_files(("mapping.csv", b"cus_1,,cus_1,\n")),
+            headers={"HX-Request": "true"},
+        )
+
+        assert response.status_code == 200
+        enqueue_job.assert_called_once()
+        import_id = enqueue_job.call_args.kwargs["import_id"]
+        assert f"/card-mappings/imports/{import_id}" in response.text
+        assert "every 2s" in response.text
+        assert "Waiting to import." in response.text
+        await _reload(session, migration)
+        current = pan_transfer.current(migration.pan_transfer_steps)
+        assert current is not None
+        assert current.key == "stripe_copy"
+
+    async def test_reports_a_chosen_migration_that_no_longer_matches(
+        self,
+        mocker: MockerFixture,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await _create_migration(
+            save_fixture,
+            organization,
+            step=MerchantMigrationStep.copy_cards,
+            steps=_advance_to("stripe_copy"),
+        )
+        await imported_customer(
+            save_fixture, migration, organization, source_id="cus_1"
+        )
+        enqueue_job = mocker.patch("polar.merchant_migration.service.enqueue_job")
+
+        response = await backoffice_client.post(
+            "/merchant-migrations/card-mappings",
+            data={"apply": "1", "migration_0": str(uuid.uuid4())},
+            files=_mapping_files(("mapping.csv", b"cus_1,,cus_1,\n")),
+            headers={"HX-Request": "true"},
+        )
+
+        assert response.status_code == 200
+        assert "the chosen migration no longer matches: mapping.csv" in response.text
+        enqueue_job.assert_not_called()
+
+    async def test_shows_cards_skipped_for_customers_left_out_as_a_note(
+        self, backoffice_client: httpx2.AsyncClient, redis: Redis
+    ) -> None:
+        file = CardMappingImportFile("mapping.csv", uuid.uuid4(), "Acme")
+        import_id = await card_mapping_import.create(redis, [(file, b"")])
+        await card_mapping_import.save_file(
+            redis,
+            import_id,
+            0,
+            file.with_status(
+                CardMappingImportStatus.imported, not_migrated_customers=106
+            ),
+        )
+
+        response = await backoffice_client.get(
+            f"/merchant-migrations/card-mappings/imports/{import_id}",
+            headers={"HX-Request": "true"},
+        )
+
+        assert response.status_code == 200
+        assert '<div class="text-success">Imported for Acme.</div>' in response.text
+        assert "106 cards skipped" in response.text
+        assert "text-warning" not in response.text
+
+    async def test_expired_progress(
+        self, backoffice_client: httpx2.AsyncClient
+    ) -> None:
+        response = await backoffice_client.get(
+            f"/merchant-migrations/card-mappings/imports/{uuid.uuid4()}",
+            headers={"HX-Request": "true"},
+        )
+
+        assert response.status_code == 200
+        assert "progress has expired" in response.text
+        assert "every 2s" not in response.text
+
+    async def test_a_stripe_error_fails_only_its_file(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        migrations = []
+        for org, customer_id in (
+            (organization, "cus_1"),
+            (organization_second, "cus_2"),
+        ):
+            migration = await _create_migration(
+                save_fixture,
+                org,
+                step=MerchantMigrationStep.copy_cards,
+                steps=_advance_to("stripe_copy"),
+            )
+            await imported_customer(save_fixture, migration, org, source_id=customer_id)
+            migrations.append(migration)
+        mocker.patch(
+            "polar.merchant_migration.cards.stripe_service.get_payment_method",
+            side_effect=stripe_lib.APIConnectionError("Stripe is down"),
+        )
+
+        response = await _import_in_background(
+            mocker,
+            backoffice_client,
+            ("failing.csv", b"cus_1,pm_old,cus_1,pm_new\n"),
+            ("fine.csv", b"cus_2,,cus_2,\n"),
+        )
+
+        assert response.status_code == 200
+        assert "Stripe is down" in response.text
+        assert response.text.count("Imported for") == 1
+
+    async def test_proposes_the_duplicate_file_with_cards(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await _create_migration(
+            save_fixture,
+            organization,
+            step=MerchantMigrationStep.copy_cards,
+            steps=_advance_to("stripe_copy"),
+        )
+        await imported_customer(
+            save_fixture, migration, organization, source_id="cus_1"
+        )
+
+        response = await backoffice_client.post(
+            "/merchant-migrations/card-mappings",
+            files=_mapping_files(
+                ("empty.csv", b"cus_1,,cus_1,\n"),
+                ("filled.csv", b"cus_1,pm_old,cus_1,pm_new\n"),
+            ),
+            headers={"HX-Request": "true"},
+        )
+
+        empty, filled = response.text.split('title="filled.csv"')
+        assert f'value="{migration.id}" selected' not in empty
+        assert f'value="{migration.id}" selected' in filled
+
+    async def test_leaves_an_ambiguous_file_for_the_operator(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migrations = []
+        for _ in range(2):
+            migration = await _create_migration(
+                save_fixture,
+                organization,
+                step=MerchantMigrationStep.copy_cards,
+                steps=_advance_to("stripe_copy"),
+            )
+            migrations.append(migration)
+        await imported_customer(
+            save_fixture, migrations[0], organization, source_id="cus_1"
+        )
+
+        preview = await backoffice_client.post(
+            "/merchant-migrations/card-mappings",
+            files=_mapping_files(("mapping.csv", b"cus_1,,cus_1,\n")),
+            headers={"HX-Request": "true"},
+        )
+        applied = await _import_in_background(
+            mocker, backoffice_client, ("mapping.csv", b"cus_1,,cus_1,\n")
+        )
+
+        assert "Several migrations match" in preview.text
+        assert '<option value="" selected' in preview.text
+        assert "Not imported, no migration chosen: mapping.csv" in applied.text
+        for migration in migrations:
+            await _reload(session, migration)
+            step = next(
+                step
+                for step in migration.pan_transfer_steps
+                if step.key == "stripe_copy"
+            )
+            assert step.status != PanStepStatus.completed
+
+    async def test_imports_a_file_for_a_migration_still_before_its_copy(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await _create_migration(
+            save_fixture,
+            organization,
+            step=MerchantMigrationStep.copy_cards,
+            steps=_advance_to("start_copy"),
+        )
+        await imported_customer(
+            save_fixture, migration, organization, source_id="cus_1"
+        )
+        migration_id = migration.id
+        session.expunge_all()
+
+        response = await _import_in_background(
+            mocker,
+            backoffice_client,
+            ("payment_methods_migreq_1UiRJmDG1jUQrXw.csv", b"cus_1,,cus_1,\n"),
+        )
+
+        assert response.status_code == 200
+        assert "Imported for" in response.text
+        reloaded = await MerchantMigrationRepository.from_session(session).get_by_id(
+            migration_id
+        )
+        assert reloaded is not None
+        steps = {step.key: step for step in reloaded.pan_transfer_steps}
+        assert steps["start_copy"].status == PanStepStatus.completed
+        assert steps["start_copy"].inputs == {
+            "stripe_migration_request_id": "migreq_1UiRJmDG1jUQrXw"
+        }
+        assert steps["authorize_copy"].status == PanStepStatus.completed
+        assert steps["stripe_copy"].status == PanStepStatus.completed
+        current = pan_transfer.current(reloaded.pan_transfer_steps)
+        assert current is not None
+        assert current.key == "verify_cards"
+
+    async def test_proposes_the_migration_whose_request_id_does_not_conflict(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        other_copy = _advance_to("stripe_copy")
+        for step in other_copy:
+            if step.key == "start_copy":
+                step.inputs = {"stripe_migration_request_id": "migreq_1AAAAAAAAAAAAA"}
+        conflicting = await _create_migration(
+            save_fixture,
+            organization,
+            step=MerchantMigrationStep.copy_cards,
+            steps=other_copy,
+        )
+        waiting = await _create_migration(
+            save_fixture,
+            organization,
+            step=MerchantMigrationStep.copy_cards,
+            steps=_advance_to("start_copy"),
+        )
+        await imported_customer(
+            save_fixture, conflicting, organization, source_id="cus_1"
+        )
+
+        response = await backoffice_client.post(
+            "/merchant-migrations/card-mappings",
+            files=_mapping_files(
+                ("payment_methods_migreq_1UiRJmDG1jUQrXw.csv", b"cus_1,,cus_1,\n")
+            ),
+            headers={"HX-Request": "true"},
+        )
+
+        assert f'value="{waiting.id}" selected' in response.text
+        assert f'value="{conflicting.id}" selected' not in response.text
+        assert "a different request ID is saved" in response.text
 
 
 @pytest.mark.anyio

@@ -116,7 +116,10 @@ class TeamSection:
                                                 "tabindex": "0",
                                             },
                                         ):
-                                            text("⋮")
+                                            with tag.span(
+                                                classes="icon-ellipsis-vertical"
+                                            ):
+                                                pass
                                         with tag.ul(
                                             classes="dropdown-content menu shadow bg-base-100 rounded-box w-52 z-10",
                                             tabindex="0",

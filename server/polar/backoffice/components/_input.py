@@ -26,7 +26,7 @@ def search(
         >>> with search(name="query", placeholder="Search users..."):
         ...     pass
     """
-    with tag.label(classes="input"):
+    with tag.label(classes="input w-full max-w-md"):
         with tag.div(classes="icon-search opacity-50"):
             pass
         with tag.input(
@@ -72,6 +72,10 @@ def select(
         >>> with select(options, value="active", name="status", placeholder="Choose status"):
         ...     pass
     """
+    kwargs.setdefault(
+        "_",
+        "on change if my.form and my.form.matches('[method=get i]:not([hx-get], [hx-post], [hx-put], [hx-patch], [hx-delete])') call my.form.requestSubmit()",
+    )
     with tag.select(classes="select", **kwargs):
         if classes is not None:
             _classes(classes)

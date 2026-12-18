@@ -23,6 +23,7 @@ def _new_order_notif() -> PartialNotification:
         payload=MaintainerNewProductSaleNotificationPayload(
             product_name="Test product",
             product_price_amount=1000,
+            organization_name=None,
         ),
     )
 

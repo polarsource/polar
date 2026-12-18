@@ -145,6 +145,8 @@ class PythonEmitter(EmitterBase):
             ),
             ("src", "polar", "_errors.py"),
             ("src", "polar", "base.py"),
+            ("src", "polar", "auth", "__init__.py"),
+            ("src", "polar", "auth", "providers.py"),
             ("src", "polar", "actor.py"),
             ("src", "polar", "_httpx_compat.py"),
             ("src", "polar", "_redis.py"),
@@ -156,6 +158,7 @@ class PythonEmitter(EmitterBase):
             ("src", "polar", "integrations", "fastapi", "__init__.py"),
             ("src", "polar", "metering", "__init__.py"),
             ("src", "polar", "metering", "events.py"),
+            ("src", "polar", "benefit.py"),
             ("src", "polar", "metering", "meter.py"),
             ("src", "polar", "metering", "errors.py"),
             ("src", "polar", "metering", "queue", "__init__.py"),
@@ -170,6 +173,7 @@ class PythonEmitter(EmitterBase):
             ("src", "polar", "outpost", "telemetry.py"),
             ("tests", "__init__.py"),
             ("tests", "test_base.py"),
+            ("tests", "test_auth.py"),
             ("tests", "integrations", "asgi", "test_middleware.py"),
             ("tests", "integrations", "fastapi", "test_dependency.py"),
             ("tests", "integrations", "fastapi", "test_event_delivery.py"),
@@ -198,7 +202,8 @@ class PythonEmitter(EmitterBase):
             ("tests", "benchmarks", "test_confirm.py"),
             ("tests", "benchmarks", "test_seal_confirmed.py"),
             ("tests", "benchmarks", "test_unique.py"),
-            ("tests", "benchmarks", "test_check.py"),
+            ("tests", "benchmarks", "test_benefit.py"),
+            ("tests", "benchmarks", "test_webhook.py"),
             (".python-version",),
             ("justfile",),
             ("LICENSE",),
@@ -228,6 +233,10 @@ class PythonEmitter(EmitterBase):
             self.copy_file(
                 FIXTURES_DIRECTORY / "unique_hashes.json",
                 root_directory / "tests" / "outpost" / "unique_hashes.json",
+            )
+            self.copy_file(
+                FIXTURES_DIRECTORY / "state_webhooks.json",
+                root_directory / "tests" / "outpost" / "state_webhooks.json",
             )
             benchmarks_dir = root_directory / "tests" / "benchmarks"
             self.copy_file(

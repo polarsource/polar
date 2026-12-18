@@ -16,7 +16,7 @@ from polar.exceptions import PolarError, ResourceNotFound
 from polar.kit.db.postgres import AsyncSession
 from polar.kit.http import SSRFBlockedError, SSRFSafeTransport
 from polar.kit.utils import generate_uuid, utc_now
-from polar.models import Organization, User, WebhookEndpoint
+from polar.models import Organization, Platform, User, WebhookEndpoint
 from polar.models.webhook_endpoint import WebhookEventType, WebhookFormat
 from polar.organization.resolver import get_payload_organization
 from polar.webhook.repository import WebhookEndpointRepository
@@ -46,7 +46,7 @@ class MCPEventService:
     async def subscribe(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         subscribe: MCPEventSubscribe,
     ) -> WebhookEndpoint:
         event = _get_event_type(subscribe.name)
@@ -67,7 +67,7 @@ class MCPEventService:
             and endpoint.expires_at > now
         )
         if not is_live:
-            await _verify_callback(url, subscribe.secret, endpoint_id, now)
+            await verify_callback(url, subscribe.secret, endpoint_id, now)
 
         update_dict = {
             "secret_encrypted": await WebhookEndpoint.encrypt_secret(
@@ -93,7 +93,7 @@ class MCPEventService:
     async def unsubscribe(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         unsubscribe: MCPEventUnsubscribe,
     ) -> None:
         event = _get_event_type(unsubscribe.name)
@@ -116,7 +116,7 @@ def _get_event_type(name: str) -> WebhookEventType:
 
 async def _get_organization(
     session: AsyncSession,
-    auth_subject: AuthSubject[User | Organization],
+    auth_subject: AuthSubject[Platform | User | Organization],
     arguments: MCPEventArguments,
 ) -> Organization:
     organization = await get_payload_organization(session, auth_subject, arguments)
@@ -129,8 +129,8 @@ async def _get_organization(
     return organization
 
 
-async def _verify_callback(
-    url: str, secret: str, subscription_id: UUID, now: datetime
+async def verify_callback(
+    url: str, secret: str, subscription_id: UUID | None, now: datetime
 ) -> None:
     if settings.ENV == Environment.development:
         return
@@ -145,8 +145,9 @@ async def _verify_callback(
         "webhook-signature": sign_webhook(
             secret, message_id, now, payload, secret_generated_at=now
         ),
-        "X-MCP-Subscription-Id": str(subscription_id),
     }
+    if subscription_id is not None:
+        headers["X-MCP-Subscription-Id"] = str(subscription_id)
 
     try:
         async with httpx2.AsyncClient(

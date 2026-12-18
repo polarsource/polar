@@ -285,7 +285,7 @@ async def simulate_webhook(
         "id": event_id,
         "object": "event",
         "type": event_type,
-        "data": {"object": data},
+        "data": {"object": data.to_dict(for_json=True)},
     }
 
     await external_event_service.enqueue(

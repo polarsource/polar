@@ -952,6 +952,11 @@ export interface components {
       /** Rollover */
       rollover: boolean
       /**
+       * Prorate
+       * @default false
+       */
+      prorate: boolean
+      /**
        * Meter Id
        * Format: uuid4
        */
@@ -1201,6 +1206,85 @@ export interface components {
       /** Domain */
       domain: string
     }
+    /** DisputeOpenedEmail */
+    DisputeOpenedEmail: {
+      /**
+       * Template
+       * @default dispute_opened
+       * @constant
+       */
+      template: 'dispute_opened'
+      props: components['schemas']['DisputeOpenedProps']
+    }
+    /** DisputeOpenedProps */
+    DisputeOpenedProps: {
+      /** Email */
+      email: string
+      /** Organization Name */
+      organization_name: string
+      /** Amount */
+      amount: string
+      /** Respond By */
+      respond_by: string | null
+      /** Auto Accept At */
+      auto_accept_at: string | null
+      /** Url */
+      url: string
+    }
+    /** DisputeResponseReminderEmail */
+    DisputeResponseReminderEmail: {
+      /**
+       * Template
+       * @default dispute_response_reminder
+       * @constant
+       */
+      template: 'dispute_response_reminder'
+      props: components['schemas']['DisputeResponseReminderProps']
+    }
+    /** DisputeResponseReminderProps */
+    DisputeResponseReminderProps: {
+      /** Email */
+      email: string
+      /** Organization Name */
+      organization_name: string
+      /** Amount */
+      amount: string
+      /** Respond By */
+      respond_by: string
+      /** Url */
+      url: string
+    }
+    /** DisputeStatusChangedEmail */
+    DisputeStatusChangedEmail: {
+      /**
+       * Template
+       * @default dispute_status_changed
+       * @constant
+       */
+      template: 'dispute_status_changed'
+      props: components['schemas']['DisputeStatusChangedProps']
+    }
+    /** DisputeStatusChangedProps */
+    DisputeStatusChangedProps: {
+      /** Email */
+      email: string
+      /** Organization Name */
+      organization_name: string
+      /** Amount */
+      amount: string
+      /**
+       * Update
+       * @enum {string}
+       */
+      update:
+        | 'under_review'
+        | 'won'
+        | 'lost'
+        | 'accepted'
+        | 'accepted_automatically'
+      /** Url */
+      url: string
+    }
     /** DomainVerificationLostEmail */
     DomainVerificationLostEmail: {
       /**
@@ -1269,7 +1353,7 @@ export interface components {
     /** MaintainerAccountCreditsGrantedNotificationPayload */
     MaintainerAccountCreditsGrantedNotificationPayload: {
       /** Organization Name */
-      organization_name: string
+      organization_name: string | null
       /** Amount */
       amount: number
       /**
@@ -1285,7 +1369,7 @@ export interface components {
       /** File Name */
       file_name: string
       /** Organization Name */
-      organization_name: string
+      organization_name: string | null
       /**
        * Organization Slug
        * @default null
@@ -1320,7 +1404,7 @@ export interface components {
        */
       tier_price_recurring_interval_count: number
       /** Tier Organization Name */
-      tier_organization_name: string
+      tier_organization_name: string | null
       /**
        * Tier Organization Slug
        * @default null
@@ -1352,11 +1436,8 @@ export interface components {
        * @default
        */
       customer_name: string
-      /**
-       * Organization Name
-       * @default
-       */
-      organization_name: string
+      /** Organization Name */
+      organization_name: string | null
       /**
        * Customer Email
        * @default null
@@ -1422,7 +1503,7 @@ export interface components {
       /** Product Name */
       product_name: string
       /** Organization Name */
-      organization_name: string
+      organization_name: string | null
       /** Organization Slug */
       organization_slug: string | null
       /** Subscription Id */
@@ -1439,7 +1520,7 @@ export interface components {
       /** Product Name */
       product_name: string
       /** Organization Name */
-      organization_name: string
+      organization_name: string | null
       /** Organization Slug */
       organization_slug: string | null
       /** Subscription Id */
@@ -1937,15 +2018,17 @@ export interface components {
        */
       id: string
       /**
+       * Display Name
+       * @description Organization name for display, falling back to the slug and then the ID.
+       */
+      display_name: string
+      /**
        * Name
        * @description Organization name shown in checkout, customer portal, emails etc.
        */
-      name: string
-      /**
-       * Slug
-       * @description Unique organization slug in checkout, customer portal and credit card statements.
-       */
-      slug: string
+      name: string | null
+      /** Slug */
+      slug: string | null
       /**
        * Avatar Url
        * @description Avatar URL shown in checkout, customer portal, emails etc.
@@ -1975,6 +2058,7 @@ export interface components {
       website: string | null
       /**
        * Socials
+       * @deprecated
        * @description Links to social profiles.
        */
       socials: components['schemas']['OrganizationSocialLink'][]
@@ -2277,6 +2361,16 @@ export interface components {
           )
         | null
       /**
+       * Platform Id
+       * @description ID of the platform that manages the organization.
+       */
+      platform_id: string | null
+      /**
+       * External Id
+       * @description ID of the organization in its platform's system.
+       */
+      external_id: string | null
+      /**
        * Account Id
        * @description ID of the transactions account.
        */
@@ -2485,7 +2579,6 @@ export interface components {
       sso_enabled: boolean
       /**
        * Dispute Auto Accept Enabled
-       * @description If this organization can set a threshold below which Polar concedes disputes on its behalf. Requires `disputes_enabled`.
        * @default false
        */
       dispute_auto_accept_enabled: boolean
@@ -2508,8 +2601,13 @@ export interface components {
        */
       config_as_code_enabled: boolean
       /**
+       * Catalog Versioning Enabled
+       * @description If changes to this organization's products, benefits and meters create new versions, published as catalogs. Config as code implies it.
+       * @default false
+       */
+      catalog_versioning_enabled: boolean
+      /**
        * Reducer Billing Enabled
-       * @description If this organization's metered usage is billed from the reducer instead of the legacy billing entries.
        * @default false
        */
       reducer_billing_enabled: boolean
@@ -2538,6 +2636,7 @@ export interface components {
       organization_name: string
       /** Inviter Email */
       inviter_email: string
+      role: components['schemas']['OrganizationRole']
       /** Invite Url */
       invite_url: string
     }
@@ -2560,6 +2659,11 @@ export interface components {
       /** Account Url */
       account_url: string
     }
+    /**
+     * OrganizationRole
+     * @enum {string}
+     */
+    OrganizationRole: 'owner' | 'admin' | 'finance' | 'member'
     /** OrganizationSocialLink */
     OrganizationSocialLink: {
       /** @description The social platform of the URL */
@@ -2608,7 +2712,7 @@ export interface components {
       /** Benefit Revocation Grace Period */
       benefit_revocation_grace_period: number
       /** Trial Ended Reactivation Period */
-      trial_ended_reactivation_period?: number
+      trial_ended_reactivation_period: number
       /** Prevent Trial Abuse */
       prevent_trial_abuse: boolean
       /** Allow Customer Updates */

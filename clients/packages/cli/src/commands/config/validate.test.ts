@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
-import { Effect } from 'effect'
+import { Effect, Exit } from 'effect'
 import { FetchHttpClient } from 'effect/http'
 import { validate } from '@/commands/config/validate'
 import {
@@ -121,7 +121,8 @@ const run = async (
               ? Effect.fail(new BillingConfigError({ message: 'Forbidden' }))
               : Effect.succeed(catalogs),
           publish: () => Effect.die('unused'),
-          previewMigration: () => Effect.die('unused'),
+          reviewMigration: () => Effect.die('unused'),
+          outdated: () => Effect.die('unused'),
           migrate: () => Effect.die('unused'),
           migrations: () => Effect.die('unused'),
         }),
@@ -140,7 +141,7 @@ const run = async (
   )
   return {
     output: stripAnsi(cli.output()),
-    failed: exit._tag === 'Failure',
+    failed: Exit.isFailure(exit),
     planned: planned.mock.calls.map(([, , options]) => options?.catalogId),
   }
 }

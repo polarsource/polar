@@ -546,6 +546,15 @@ def _is_union_schema(schema: op.Schema) -> bool:
     return has_composition and not has_own_properties and schema.enum is None
 
 
+def _is_named_primitive(schema: op.Schema | None) -> typing.TypeGuard[op.Schema]:
+    return (
+        schema is not None
+        and schema.type in ("string", "integer", "number", "boolean")
+        and schema.enum is None
+        and schema.const is None
+    )
+
+
 def _convert_typeref(
     schema_or_ref: op.Schema | op.Reference,
     component_schemas: dict[str, op.Schema],
@@ -557,11 +566,20 @@ def _convert_typeref(
     """Convert an OpenAPI schema or $ref to the IR TypeRef type."""
     if isinstance(schema_or_ref, op.Reference):
         original_name = schema_or_ref.ref.split("/")[-1]
+        target = component_schemas.get(original_name)
+        if _is_named_primitive(target):
+            return _convert_typeref(
+                target,
+                component_schemas,
+                inline_schemas,
+                referenced_names,
+                *context_sets,
+                normalize_model_name=normalize_model_name,
+            )
         name = normalize_model_name(original_name)
         referenced_names.add(name)
         for cs in context_sets:
             cs.add(name)
-        target = component_schemas.get(original_name)
         if target is not None and target.enum is not None:
             return EnumRef(kind="enum", name=name)
         if target is not None and _is_union_schema(target):

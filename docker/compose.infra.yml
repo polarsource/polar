@@ -1,6 +1,6 @@
 services:
   redis:
-    image: redis:alpine
+    image: redis:alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     command: ["redis-server", "--databases", "101"]
     ports:
       - "127.0.0.1:${POLAR_REDIS_PORT:-6379}:6379"

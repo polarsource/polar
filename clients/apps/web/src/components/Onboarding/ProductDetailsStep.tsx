@@ -212,9 +212,10 @@ export function ProductDetailsStep() {
       return false
     }
 
+    const slug = organization.slug ?? data.orgSlug
     updateData({
       organizationId: organization.id,
-      orgSlug: organization.slug,
+      orgSlug: slug,
     })
 
     trackStepCompleted('product', {
@@ -222,8 +223,8 @@ export function ProductDetailsStep() {
       ...(verdict && { aup_verdict: verdict }),
     })
     await showApiResponse(201, 'Created')
-    setCreated({ id: organization.id, slug: organization.slug })
-    router.prefetch(`/dashboard/${organization.slug}`)
+    setCreated({ id: organization.id, slug })
+    router.prefetch(`/dashboard/${slug}`)
     setLaunch('created')
     return true
   }

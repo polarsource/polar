@@ -1,5 +1,23 @@
 # @polar-sh/hono
 
+## 3.0.3
+
+### Patch Changes
+
+- 89fe7be: Update `@polar-sh/sdk` to version 1.9.0.
+- Updated dependencies [23ff6db]
+- Updated dependencies [7a839c5]
+- Updated dependencies [89fe7be]
+  - @polar-sh/checkout@0.6.2
+  - @polar-sh/adapter-utils@1.2.1
+
+## 3.0.2
+
+### Patch Changes
+
+- Updated dependencies [98f954f]
+  - @polar-sh/adapter-utils@1.2.0
+
 ## 3.0.1
 
 ### Patch Changes

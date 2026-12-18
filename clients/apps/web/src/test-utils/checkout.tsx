@@ -41,6 +41,7 @@ export const createWebCheckout = (
     organization: {
       ...base.organization,
       name: 'Polar Penguin',
+      display_name: 'Polar Penguin',
       slug: 'polar-penguin',
     },
     ...overrides,
@@ -100,6 +101,7 @@ export interface ApiRequest {
   path: string
   body: unknown
   authorization: string | null
+  apiVersion: string | null
 }
 
 type UpdateResponder = (
@@ -250,6 +252,7 @@ export const serveCheckout = (
       path: new URL(request.url).pathname,
       body,
       authorization: request.headers.get('authorization'),
+      apiVersion: request.headers.get('polar-version'),
     })
     return body
   }

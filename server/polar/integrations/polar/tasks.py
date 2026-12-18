@@ -46,7 +46,7 @@ from .service import polar_self
 async def create_customer(
     external_id: Annotated[str, LoggableField],
     name: str,
-    slug: str,
+    slug: str | None,
     owner_external_id: Annotated[str, LoggableField],
     owner_email: str,
     owner_name: str,

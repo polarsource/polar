@@ -13,7 +13,7 @@ from polar.kit.csv import IterableCSVWriter
 from polar.kit.db.postgres import AsyncReadSession
 from polar.kit.schemas import MultipleQueryFilter
 from polar.kit.versioning import QuerySchema, Version
-from polar.models import Order, Product
+from polar.models import Order, Platform, Product
 from polar.models.order import OrderBillingReasonInternal, OrderStatus
 from polar.organization.schemas import OrganizationID
 from polar.product.schemas import ProductID
@@ -123,7 +123,7 @@ def get_filename(
 
 async def generate_csv(
     session: AsyncReadSession,
-    auth_subject: AuthSubject[User | Organization],
+    auth_subject: AuthSubject[Platform | User | Organization],
     *,
     organization_id: Sequence[OrganizationID] | None,
     product_id: Sequence[ProductID] | None,

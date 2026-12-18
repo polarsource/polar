@@ -8,10 +8,19 @@ from polar_sdk.v2027_01.outputs import (
     AlreadyCanceledSubscription as AlreadyCanceledSubscriptionModel,
 )
 from polar_sdk.v2027_01.outputs import (
+    AmbiguousExternalBenefitID as AmbiguousExternalBenefitIDModel,
+)
+from polar_sdk.v2027_01.outputs import (
     AmbiguousExternalCustomerID as AmbiguousExternalCustomerIDModel,
 )
 from polar_sdk.v2027_01.outputs import (
     AmbiguousExternalMeterID as AmbiguousExternalMeterIDModel,
+)
+from polar_sdk.v2027_01.outputs import (
+    AmbiguousExternalOrganizationID as AmbiguousExternalOrganizationIDModel,
+)
+from polar_sdk.v2027_01.outputs import (
+    AmbiguousExternalProductID as AmbiguousExternalProductIDModel,
 )
 from polar_sdk.v2027_01.outputs import (
     BadRequest as BadRequestModel,
@@ -48,6 +57,9 @@ from polar_sdk.v2027_01.outputs import (
 )
 from polar_sdk.v2027_01.outputs import (
     ExpiredCheckoutError as ExpiredCheckoutErrorModel,
+)
+from polar_sdk.v2027_01.outputs import (
+    HostedPortalUnavailable as HostedPortalUnavailableModel,
 )
 from polar_sdk.v2027_01.outputs import (
     HTTPValidationError as HTTPValidationErrorModel,
@@ -524,6 +536,15 @@ class CustomerPortalMembersUpdateMember404Error(PolarClientError):
         super().__init__(status_code, error)
 
 
+class PaymentNotReady(PolarClientError):
+    error_type = PaymentNotReadyModel
+    error: PaymentNotReadyModel
+
+    def __init__(self, status_code: int, error: PaymentNotReadyModel) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
 class PaymentError(PolarClientError):
     error_type = PaymentErrorModel
     error: PaymentErrorModel
@@ -773,6 +794,17 @@ class SubscriptionsUpdate409Error(PolarClientError):
         super().__init__(status_code, error)
 
 
+class AmbiguousExternalProductID(PolarClientError):
+    error_type = AmbiguousExternalProductIDModel
+    error: AmbiguousExternalProductIDModel
+
+    def __init__(
+        self, status_code: int, error: AmbiguousExternalProductIDModel
+    ) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
 class ProductNotDeletable(PolarClientError):
     error_type = ProductNotDeletableModel
     error: ProductNotDeletableModel
@@ -863,6 +895,53 @@ class OrganizationsUpdate409Error(PolarClientError):
         super().__init__(status_code, error)
 
 
+class AmbiguousExternalOrganizationID(PolarClientError):
+    error_type = AmbiguousExternalOrganizationIDModel
+    error: AmbiguousExternalOrganizationIDModel
+
+    def __init__(
+        self, status_code: int, error: AmbiguousExternalOrganizationIDModel
+    ) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
+class OrganizationsUpdateExternal403Error(PolarClientError):
+    error_type = NotPermittedModel | DisputeAutoAcceptNotEnabledModel
+    error: NotPermittedModel | DisputeAutoAcceptNotEnabledModel
+
+    def __init__(
+        self,
+        status_code: int,
+        error: NotPermittedModel | DisputeAutoAcceptNotEnabledModel,
+    ) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
+class OrganizationsUpdateExternal409Error(PolarClientError):
+    error_type = (
+        SSOEnforcementRequiresConnectionModel
+        | SSORequiresVerifiedDomainModel
+        | AmbiguousExternalOrganizationIDModel
+    )
+    error: (
+        SSOEnforcementRequiresConnectionModel
+        | SSORequiresVerifiedDomainModel
+        | AmbiguousExternalOrganizationIDModel
+    )
+
+    def __init__(
+        self,
+        status_code: int,
+        error: SSOEnforcementRequiresConnectionModel
+        | SSORequiresVerifiedDomainModel
+        | AmbiguousExternalOrganizationIDModel,
+    ) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
 class CustomerMetersCredits409Error(PolarClientError):
     error_type = (
         CustomerMeterCreditExternalIDConflictModel | AmbiguousExternalCustomerIDModel
@@ -895,6 +974,17 @@ class AmbiguousExternalMeterID(PolarClientError):
     error: AmbiguousExternalMeterIDModel
 
     def __init__(self, status_code: int, error: AmbiguousExternalMeterIDModel) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
+class AmbiguousExternalBenefitID(PolarClientError):
+    error_type = AmbiguousExternalBenefitIDModel
+    error: AmbiguousExternalBenefitIDModel
+
+    def __init__(
+        self, status_code: int, error: AmbiguousExternalBenefitIDModel
+    ) -> None:
         self.error = error
         super().__init__(status_code, error)
 
@@ -933,6 +1023,15 @@ class BenefitGrantAlreadyExists(PolarClientError):
     error: BenefitGrantAlreadyExistsModel
 
     def __init__(self, status_code: int, error: BenefitGrantAlreadyExistsModel) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
+class HostedPortalUnavailable(PolarClientError):
+    error_type = HostedPortalUnavailableModel
+    error: HostedPortalUnavailableModel
+
+    def __init__(self, status_code: int, error: HostedPortalUnavailableModel) -> None:
         self.error = error
         super().__init__(status_code, error)
 

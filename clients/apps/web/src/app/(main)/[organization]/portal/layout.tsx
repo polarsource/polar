@@ -2,7 +2,13 @@ import { Metadata } from 'next'
 
 import { Toaster } from '@/components/Toast/Toaster'
 import { getServerSideAPI } from '@/utils/client/serverside'
-import { getOrganizationOrNotFound } from '@/utils/customerPortal'
+import {
+  getOrganizationOrNotFound,
+  getPortalPathForCurrentSlug,
+} from '@/utils/customerPortal'
+import { POLAR_REQUEST_PATH_HEADER } from '@/utils/login'
+import { headers } from 'next/headers'
+import { permanentRedirect } from 'next/navigation'
 import { CustomerPortalLayoutWrapper } from './CustomerPortalLayoutWrapper'
 
 export const metadata: Metadata = {
@@ -27,6 +33,17 @@ export default async function Layout(props: {
     api,
     params.organization,
   )
+
+  // Old slug the organization still reserves
+  if (organization.slug && organization.slug !== params.organization) {
+    permanentRedirect(
+      getPortalPathForCurrentSlug(
+        (await headers()).get(POLAR_REQUEST_PATH_HEADER),
+        params.organization,
+        organization.slug,
+      ),
+    )
+  }
 
   return (
     <div className="flex min-h-screen grow flex-col">

@@ -10,7 +10,7 @@ as `2026-10`, and apply to API requests, responses, webhook payloads, and SDK ty
 
 <Update label="2027-01">
 
-**This will become the Current version on January 1, 2027.**
+**This will become the Current version on January 11, 2027.**
 
 ### Changes to make before upgrading
 
@@ -20,17 +20,19 @@ as `2026-10`, and apply to API requests, responses, webhook payloads, and SDK ty
 - **Checkout creation.** Send Polar product IDs in a `products` array when creating a Checkout Session or Checkout Link, even for one product. The single-value `product_id` and `product_price_id` create formats have been removed. Checkout Session updates and confirmations no longer accept `product_price_id`, and responses no longer include it.
 - **Embed hosts.** Migrate from the organization's `embed_hosts` field to `/v1/organizations/{id}/embed-hosts`. Use `GET` to list hosts, `POST` to add hosts, and `DELETE` to remove one host. Adding hosts preserves existing entries.
 - **Product updates.** `recurring_interval` and `recurring_interval_count` have been removed from product update requests. Set the billing interval when creating a recurring product.
+- **Polar and external IDs.** Reference each customer, member, or meter by its Polar ID or its external ID, not both. Creating a Checkout Session, subscription, customer session, or meter credit returns a validation error when a request sets both, for example `customer_id` and `external_customer_id`. Earlier versions silently used one of them. Ingested events can't mix the two either: send `customer_id` with `member_id`, or `external_customer_id` with `external_member_id`. One invalid event rejects the whole request.
 
 ### Orders, subscriptions, and checkout
 
 - Use `auto` proration to prorate upgrades and schedule downgrades for the next billing period. Pending subscription updates expose `discount_id` and `discount_unset` so you can tell whether a discount will be applied or removed. Subscription responses now type `started_at` as a non-null timestamp.
 - Use `PATCH /v1/customer-portal/orders/{id}/pay` to submit payment. HTTP 202 returns the order for asynchronous settlement. Use `is_payment_required` and `is_payment_setup_required` to tell whether the customer owes money or needs to save a payment method for future charges. If the payment requires customer authentication, use the returned `payment_processor_metadata` to complete it. A failed payment returns HTTP 402.
+- Set `billing_name` when creating or updating a customer, alongside `billing_address` and `tax_id`. Invoices show it instead of the customer's name. Send `null` on update to fall back to the name.
 
 ### External IDs and list filters
 
 - Products, benefits, and meters accept `external_id` on create and update and can be filtered by it. Fetch a meter directly with `GET /v1/meters/external/{external_id}`. Customer state includes `external_product_id` on active subscriptions, `external_benefit_id` on granted benefits, and `external_meter_id` on meters.
 - Create a Checkout Session with `external_products`, or switch an existing checkout or subscription to an `external_product_id`. When creating a subscription, you can pair `external_product_id` with `external_customer_id`. For organizations with access to off-session charges, draft orders accept either a Polar ID or an external ID independently for the customer and product.
-- Filter checkouts, subscriptions, orders, order exports, and metrics by `external_product_id`. Filter products by `meter_id`, customer meters by `external_meter_id`, and benefit grants by `external_benefit_id`, `member_id`, or `external_member_id`.
+- Filter checkouts, subscriptions, orders, order exports, and metrics by `external_product_id`. Filter products by `meter_id`, customer meters by `external_meter_id`, and benefit grants by `benefit_id`, `external_benefit_id`, `member_id`, or `external_member_id`.
 - Search orders and subscriptions with `query` using a customer name, email, or external ID. Order search also accepts an invoice number. Filter Checkout Sessions by `created_after` and `created_before`, and Customer Portal orders by `status`.
 
 ### Benefits, metering, and webhooks
@@ -60,6 +62,7 @@ Removed the following obsolete fields, including fields that were already hidden
 - Checkout links: `product_id`, `product_price_id`, `product`, and `product_price`. Use `products` instead.
 - Checkouts: `customer_external_id` (use `external_customer_id`), `customer_billing_address_fields` (use `billing_address_fields`), and `subtotal_amount` (use `net_amount`).
 - Organizations: `bio`, `company`, `blog`, `location`, `twitter_username`, `pledge_minimum_amount`, `pledge_badge_show_amount`, `default_upfront_split_to_contributors`, and `notification_settings`.
+- Organization social links: removed `socials` from organization responses and from create and update requests. Polar no longer collects social links, so every API version now ignores `socials` in requests. Earlier versions still return previously saved links.
 - Organizations embedded in other resources: `email`, `website`, `socials`, `status`, `details_submitted_at`, `feature_settings`, `subscription_settings`, and `customer_email_settings`.
 - Custom and Slack shared channel benefits: `is_tax_applicable`.
 - Discord benefit properties: `guild_token`. Use `guild_id` instead.

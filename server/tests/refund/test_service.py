@@ -1009,6 +1009,67 @@ class TestUpdatedWebhooks(StripeRefund):
 
 
 @pytest.mark.anyio
+class TestRevert:
+    @pytest.mark.parametrize(
+        ("processor", "tax_refund_id", "reinstated"),
+        [
+            (TaxProcessor.numeral, "ref_123", True),
+            (TaxProcessor.stripe, "tax_123", False),
+            (TaxProcessor.numeral, "backfill_123", False),
+        ],
+    )
+    async def test_cancel_succeeded_refund_once(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+        refund_transaction_service_mock: MagicMock,
+        mocker: MockerFixture,
+        processor: TaxProcessor,
+        tax_refund_id: str,
+        reinstated: bool,
+    ) -> None:
+        order, payment, _ = await create_order_and_payment(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subtotal_amount=80,
+            tax_amount=20,
+            tax_processor=processor,
+        )
+        order.update_refunds(80, 20)
+        refund = await create_refund(
+            save_fixture, order, payment, amount=80, tax_amount=20
+        )
+        refund.tax_transaction_processor_id = tax_refund_id
+        await session.flush()
+        refund_id = refund.id
+        session.expunge_all()
+        mocker.patch(
+            "polar.refund.service.tax_calculation_service", new=tax_calculation
+        )
+        reinstate = mocker.patch(
+            "polar.tax.calculation.numeral_tax_service.reinstate", return_value=True
+        )
+
+        updated = await refund_service.revert(session, refund_id)
+        await refund_service.revert(session, refund_id)
+
+        assert updated.status == RefundStatus.canceled
+        assert updated.order is not None
+        assert updated.order.status == OrderStatus.paid
+        assert updated.order.refunded_amount == updated.order.refunded_tax_amount == 0
+        refund_transaction_service_mock.revert.assert_awaited_once()
+        if reinstated:
+            reinstate.assert_awaited_once_with(tax_refund_id)
+            assert updated.tax_transaction_processor_id is None
+        else:
+            reinstate.assert_not_awaited()
+            assert updated.tax_transaction_processor_id == tax_refund_id
+
+
+@pytest.mark.anyio
 class TestTaxReversals:
     @pytest.mark.parametrize("processor", [TaxProcessor.stripe, TaxProcessor.numeral])
     async def test_tax_only_then_remaining_refund(

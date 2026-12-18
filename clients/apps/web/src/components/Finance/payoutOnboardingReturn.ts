@@ -1,3 +1,4 @@
+import { requireOrganizationSlug } from '@/utils/organizationIdentity'
 export const PAYOUT_ONBOARDING_RETURN_PARAM = 'payout_onboarding'
 export const PAYOUT_ONBOARDING_ACCOUNT_PARAM = 'payout_account_id'
 
@@ -7,7 +8,7 @@ export const PAYOUT_ONBOARDING_ACCOUNT_PARAM = 'payout_account_id'
  * which is not always the organization's active one.
  */
 export const payoutOnboardingReturnPath = (
-  organizationSlug: string,
+  organizationSlug: string | null,
   payoutAccountId?: string,
 ): string => {
   const params = new URLSearchParams({
@@ -16,5 +17,5 @@ export const payoutOnboardingReturnPath = (
   if (payoutAccountId) {
     params.set(PAYOUT_ONBOARDING_ACCOUNT_PARAM, payoutAccountId)
   }
-  return `/dashboard/${organizationSlug}/finance/account?${params.toString()}`
+  return `/dashboard/${requireOrganizationSlug(organizationSlug)}/finance/account?${params.toString()}`
 }

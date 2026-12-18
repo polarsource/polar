@@ -34,6 +34,7 @@ import {
 import { CurrencySelector } from '../CurrencySelector'
 import { useOnboardingData } from './OnboardingContext'
 import { OnboardingShell } from './OnboardingShell'
+import { SlugPreview } from './SlugPreview'
 
 interface FormSchema {
   organizationType: 'individual' | 'company'
@@ -370,9 +371,10 @@ export function BusinessDetailsStep() {
                 },
                 validate: async (v) => {
                   if (containsBlockedWord(v)) return 'This slug is not allowed.'
+                  const body = { slug: v, name: form.getValues('name') }
                   const { data: result, error } = await api.POST(
                     '/v1/organizations/check-slug',
-                    { body: { slug: v } },
+                    { body },
                   )
                   if (error || !result) {
                     return 'Could not validate slug. Please try again.'
@@ -385,7 +387,10 @@ export function BusinessDetailsStep() {
               }}
               render={({ field }) => (
                 <FormItem className="w-full">
-                  <FormLabel>Organization Slug</FormLabel>
+                  <Box alignItems="baseline" columnGap="s">
+                    <FormLabel>Organization Slug</FormLabel>
+                    <SlugPreview />
+                  </Box>
                   <FormControl>
                     <Input
                       {...field}

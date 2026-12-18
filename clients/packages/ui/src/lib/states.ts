@@ -157,3 +157,6 @@ export const usesStateLabel = (country?: string | null): boolean =>
 
 export const getStateLabel = (country?: string | null): string =>
   usesStateLabel(country) ? 'State' : 'Province'
+
+export const formatState = (country: string, state: string): string =>
+  FIXED_STATE_OPTIONS[country]?.[state] ?? state.replace(`${country}-`, '')

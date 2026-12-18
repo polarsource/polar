@@ -125,7 +125,7 @@ describe('LLMStrategy', () => {
             },
             _cost: {
               amount: 200,
-              currency: 'USD',
+              currency: 'usd',
             },
           },
         },
@@ -279,6 +279,70 @@ describe('LLMStrategy', () => {
 
       expect(ingestedMetadata()._cost).toEqual({ amount: 3, currency: 'usd' })
     })
+
+    it.each([
+      ['0.0000000000004', 4e-11],
+      ['5.2558895609018', 525.58895609018],
+    ])(
+      'should keep 12 decimals of cents of a gateway cost of %s',
+      async (cost, amount) => {
+        const llm = Ingestion()
+          .strategy(new LLMStrategy(gatewayClient({ cost })))
+          .ingest('prompt-tokens')
+
+        await llm.client({ customer_id: customerId }).doGenerate({ prompt: [] })
+
+        expect(ingestedMetadata()._cost).toEqual({ amount, currency: 'usd' })
+      },
+    )
+
+    it.each([
+      [{ amount: 9 * 0.0005, currency: 'usd' }, { amount: 0.0045 }],
+      [{ amount: 3, currency: 'USD' }, { amount: 3 }],
+      [
+        { amount: '1.123456789012', currency: 'usd' },
+        { amount: '1.123456789012' },
+      ],
+      [
+        { amount: '0.1000000000000000', currency: 'usd' },
+        { amount: '0.1000000000000000' },
+      ],
+    ])(
+      'should send the cost handler result %o as Polar accepts it',
+      async (cost, accepted) => {
+        const llm = Ingestion()
+          .strategy(new LLMStrategy(gatewayClient({ cost: '0.02' })))
+          .cost(() => cost)
+          .ingest('prompt-tokens')
+
+        await llm.client({ customer_id: customerId }).doGenerate({ prompt: [] })
+
+        expect(ingestedMetadata()._cost).toEqual({
+          ...accepted,
+          currency: 'usd',
+        })
+      },
+    )
+
+    it.each([
+      { amount: 1, currency: 'eur' },
+      { amount: 100_000, currency: 'usd' },
+      { amount: Number.NaN, currency: 'usd' },
+      { amount: 'abc', currency: 'usd' },
+    ])(
+      'should send the event without a cost Polar rejects, %o',
+      async (cost) => {
+        const llm = Ingestion()
+          .strategy(new LLMStrategy(gatewayClient({ cost: '0.02' })))
+          .cost(() => cost)
+          .ingest('prompt-tokens')
+
+        await llm.client({ customer_id: customerId }).doGenerate({ prompt: [] })
+
+        expect(ingestedMetadata()).not.toHaveProperty('_cost')
+        expect(ingestedMetadata()._llm).toMatchObject({ total_tokens: 2 })
+      },
+    )
   })
 
   it('should return the model result and log when ingest fails', async () => {

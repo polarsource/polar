@@ -1,5 +1,17 @@
 # @polar-sh/cli
 
+## 3.8.1
+
+### Patch Changes
+
+- 89fe7be: Update `@polar-sh/sdk` to version 1.9.0.
+
+## 3.8.0
+
+### Minor Changes
+
+- fae110b: Add `polar docs search <query>` and `polar docs read <page|url>` to search the Polar docs and read a page as markdown from the CLI.
+
 ## 3.7.0
 
 ### Minor Changes

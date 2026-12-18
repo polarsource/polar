@@ -19,6 +19,7 @@ interface QuestionFlowProps {
   onEscalate: (message: string, type: schemas['FeedbackType']) => void
   onCancel: () => void
   isEscalating: boolean
+  escalationFailed: boolean
 }
 
 const isPendingToolState = (state: unknown): boolean =>
@@ -89,6 +90,7 @@ export const QuestionFlow = ({
   onEscalate,
   onCancel,
   isEscalating,
+  escalationFailed,
 }: QuestionFlowProps) => {
   const hasSentRef = useRef(false)
   const scrollerRef = useRef<HTMLDivElement>(null)
@@ -214,6 +216,7 @@ export const QuestionFlow = ({
           onSubmit={handleEscalateSubmit}
           onCancel={onCancel}
           isSubmitting={isEscalating}
+          hasError={escalationFailed}
         />
       ) : (
         <Box flexDirection="column" rowGap="s">

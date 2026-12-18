@@ -149,7 +149,7 @@ class PayoutAccount(TimestampedSchema, IDSchema):
 
 class PayoutAccountOrganization(Schema):
     id: UUID
-    slug: str
+    slug: str | None
 
 
 class PayoutAccountWithOrganizations(PayoutAccount):

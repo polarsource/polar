@@ -1,5 +1,6 @@
 from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime, timedelta
+from decimal import Decimal
 from itertools import batched
 from typing import Any
 from uuid import UUID
@@ -10,6 +11,7 @@ from sqlalchemy import (
     ColumnElement,
     ColumnExpressionArgument,
     NotNullable,
+    Numeric,
     Select,
     String,
     Uuid,
@@ -25,7 +27,6 @@ from sqlalchemy import (
     or_,
     select,
     text,
-    tuple_,
     union_all,
     update,
 )
@@ -46,7 +47,6 @@ from polar.models import (
     Customer,
     Event,
     Meter,
-    MeterEvent,
     MeterReducer,
     StagedEvent,
 )
@@ -532,7 +532,10 @@ class EventRepository(RepositoryBase[Event], RepositoryIDMixin[Event, UUID]):
         )
 
     async def get_latest_meter_reset_timestamps_by_customer_meter(
-        self, customer_meters: Sequence[tuple[Customer, UUID]]
+        self,
+        customer_meters: Sequence[tuple[Customer, UUID]],
+        *,
+        cutoff: datetime | None = None,
     ) -> dict[tuple[UUID, str], datetime]:
         """The timestamp of each customer's latest reset of each meter, by customer
         id and meter id."""
@@ -568,6 +571,8 @@ class EventRepository(RepositoryBase[Event], RepositoryIDMixin[Event, UUID]):
             )
             .group_by(Event.customer_id, meter_id)
         )
+        if cutoff is not None:
+            statement = statement.where(Event.timestamp < cutoff)
         result = await self.session.execute(statement)
         return {
             (customer_id, reset_meter_id): timestamp
@@ -640,6 +645,53 @@ class EventRepository(RepositoryBase[Event], RepositoryIDMixin[Event, UUID]):
             statement = statement.where(Event.timestamp >= since)
         return (await self.session.scalars(statement)).all()
 
+    async def get_meter_credit_totals_by_pool(
+        self,
+        customer: Customer,
+        meter_id: UUID,
+        *,
+        since: datetime | None = None,
+        cutoff: datetime | None = None,
+    ) -> tuple[Decimal, Decimal, Decimal]:
+        """Sum of `(non_rollover, rollover, overdraft)` `meter.credited` units
+        for the customer and meter in `[since, cutoff)`."""
+        rollover_expr = func.coalesce(
+            Event.user_metadata["rollover"].as_boolean(), False
+        )
+        overdraft_expr = func.coalesce(
+            Event.user_metadata["reason"].as_string() == "overdraft", False
+        )
+        units_expr = func.cast(Event.user_metadata["units"], Numeric)
+        statement = (
+            select(
+                rollover_expr.label("rollover"),
+                overdraft_expr.label("overdraft"),
+                func.coalesce(func.sum(units_expr), 0).label("total"),
+            )
+            .where(
+                Event.organization_id == customer.organization_id,
+                Event.customer_id == customer.id,
+                Event.is_meter_credit,
+                Event.user_metadata["meter_id"].as_string() == str(meter_id),
+            )
+            .group_by(rollover_expr, overdraft_expr)
+        )
+        if since is not None:
+            statement = statement.where(Event.timestamp >= since)
+        if cutoff is not None:
+            statement = statement.where(Event.timestamp < cutoff)
+        non_rollover = Decimal(0)
+        rollover = Decimal(0)
+        overdraft = Decimal(0)
+        for is_rollover, is_overdraft, total in await self.session.execute(statement):
+            if is_overdraft:
+                overdraft += Decimal(total)
+            elif is_rollover:
+                rollover += Decimal(total)
+            else:
+                non_rollover += Decimal(total)
+        return non_rollover, rollover, overdraft
+
     async def has_meter_reset_ingested_after(
         self, customer: Customer, meter_id: UUID, ingested_after: datetime
     ) -> bool:
@@ -710,39 +762,6 @@ class EventRepository(RepositoryBase[Event], RepositoryIDMixin[Event, UUID]):
             self.get_meter_clause(meter),
         )
 
-    def get_staged_meter_statement(
-        self,
-        customer: Customer,
-        meter: Meter,
-        meter_reset_event: Event | None = None,
-        cutoff: datetime | None = None,
-    ) -> Select[StagedEvent]:
-        statement = select(StagedEvent).where(
-            StagedEvent.organization_id == meter.organization_id,
-            StagedEvent.source == EventSource.user,
-            self.get_meter_clause(meter, StagedEvent),
-        )
-        if customer.external_id is not None:
-            statement = statement.where(
-                or_(
-                    StagedEvent.customer_id == customer.id,
-                    StagedEvent.external_customer_id == customer.external_id,
-                )
-            )
-        else:
-            statement = statement.where(StagedEvent.customer_id == customer.id)
-
-        if meter_reset_event is not None:
-            statement = statement.where(
-                StagedEvent.ingested_at
-                >= min(meter_reset_event.timestamp, meter_reset_event.ingested_at)
-            )
-
-        if cutoff is not None:
-            statement = statement.where(StagedEvent.timestamp < cutoff)
-
-        return statement
-
     async def get_meters_matching_customers(
         self,
         event_ids: Sequence[UUID],
@@ -795,198 +814,6 @@ class EventRepository(RepositoryBase[Event], RepositoryIDMixin[Event, UUID]):
                             matched_external_ids.add(external_customer_id)
         return matches
 
-    async def get_meter_billing_page(
-        self,
-        meter_id: UUID,
-        *,
-        after_ingested_at: datetime | None,
-        after_event_id: UUID | None,
-        limit: int,
-    ) -> Sequence[tuple[Event, Customer | None]]:
-        page_statement = (
-            select(
-                MeterEvent.event_id,
-                MeterEvent.customer_id,
-                MeterEvent.external_customer_id,
-                MeterEvent.organization_id,
-                MeterEvent.ingested_at,
-            )
-            .where(MeterEvent.meter_id == meter_id)
-            .order_by(MeterEvent.ingested_at.asc(), MeterEvent.event_id.asc())
-            .limit(limit)
-        )
-        if after_ingested_at is not None:
-            assert after_event_id is not None
-            page_statement = page_statement.where(
-                tuple_(MeterEvent.ingested_at, MeterEvent.event_id)
-                > (after_ingested_at, after_event_id)
-            )
-
-        event_page = page_statement.cte("meter_billing_event_page")
-        resolved_customers = (
-            select(
-                event_page.c.event_id,
-                event_page.c.ingested_at,
-                event_page.c.customer_id.label("resolved_customer_id"),
-            )
-            .where(event_page.c.customer_id.is_not(None))
-            .union_all(
-                select(
-                    event_page.c.event_id,
-                    event_page.c.ingested_at,
-                    Customer.id.label("resolved_customer_id"),
-                )
-                .join(
-                    Customer,
-                    and_(
-                        Customer.external_id == event_page.c.external_customer_id,
-                        Customer.organization_id == event_page.c.organization_id,
-                    ),
-                )
-                .where(event_page.c.customer_id.is_(None))
-            )
-            .cte("meter_billing_resolved_customers")
-        )
-        statement = (
-            select(Event, Customer)
-            .join(event_page, event_page.c.event_id == Event.id)
-            .outerjoin(
-                resolved_customers,
-                resolved_customers.c.event_id == event_page.c.event_id,
-            )
-            .outerjoin(
-                Customer, Customer.id == resolved_customers.c.resolved_customer_id
-            )
-            .order_by(
-                event_page.c.ingested_at.asc(),
-                event_page.c.event_id.asc(),
-            )
-        )
-        result = await self.session.execute(statement)
-        return [(event, customer) for event, customer in result.all()]
-
-    def _pending_entries_clauses(
-        self,
-        subscription: UUID,
-        price: UUID,
-        *,
-        cutoff: datetime,
-    ) -> tuple[ColumnExpressionArgument[bool], ...]:
-        return (
-            BillingEntry.subscription_id == subscription,
-            BillingEntry.deleted_at.is_(None),
-            BillingEntry.order_item_id.is_(None),
-            BillingEntry.product_price_id == price,
-            BillingEntry.start_timestamp < cutoff,
-            BillingEntry.created_at <= cutoff,
-        )
-
-    def get_by_pending_entries_statement(
-        self,
-        subscription: UUID,
-        price: UUID,
-        *,
-        cutoff: datetime,
-    ) -> Select[Event]:
-        statement = (
-            self.get_base_statement()
-            .join(BillingEntry, Event.id == BillingEntry.event_id)
-            .where(*self._pending_entries_clauses(subscription, price, cutoff=cutoff))
-            .order_by(Event.ingested_at.asc())
-        )
-        return statement
-
-    async def count_pending_entries(
-        self,
-        subscription: UUID,
-        price: UUID,
-        *,
-        cutoff: datetime,
-    ) -> int:
-        """
-        Count the pending billing entries for a price without joining `events`.
-
-        There is exactly one billing entry per event, so for a `count` meter this is
-        the consumed quantity. Counting the entries directly avoids fanning the scan
-        out into a per-event primary-key lookup on `events`, which times out for
-        high-volume subscriptions. System events (meter.credited, meter.reset) also
-        produce entries and must be excluded via `count_pending_system_entries`.
-        """
-        statement = (
-            select(func.count())
-            .select_from(BillingEntry)
-            .where(*self._pending_entries_clauses(subscription, price, cutoff=cutoff))
-        )
-        return await self.session.scalar(statement) or 0
-
-    async def count_pending_system_entries(
-        self,
-        subscription: UUID,
-        price: UUID,
-        *,
-        organization_id: UUID,
-        customer_id: UUID,
-        cutoff: datetime,
-    ) -> int:
-        """
-        Count the pending billing entries backed by a system event. These are the
-        complement of the consumption events a `count` meter bills;
-        `count_pending_entries` minus this yields the `source='user'` count without
-        scanning every entry.
-
-        Matching on all known system event names keeps this on the
-        ix_events_org_source_name_customer_id_ingested_at index, pinning customer_id
-        instead of scanning every system event in the org.
-        """
-        statement = (
-            select(func.count())
-            .select_from(BillingEntry)
-            .join(Event, Event.id == BillingEntry.event_id)
-            .where(
-                *self._pending_entries_clauses(subscription, price, cutoff=cutoff),
-                Event.organization_id == organization_id,
-                Event.customer_id == customer_id,
-                Event.source == EventSource.system,
-                Event.name.in_(tuple(SystemEvent)),
-            )
-        )
-        return await self.session.scalar(statement) or 0
-
-    def get_by_pending_entries_for_meter_statement(
-        self,
-        subscription: UUID,
-        meter: UUID,
-        *,
-        cutoff: datetime,
-    ) -> Select[Event]:
-        """
-        Get events for pending billing entries grouped by meter.
-        Used for non-summable aggregations where we need to compute across all events
-        in the period, regardless of which price was active when the event occurred.
-        """
-        price = with_polymorphic(
-            ProductPrice, [ProductPriceMeteredUnit, ProductPriceMeteredTiers]
-        )
-        statement = (
-            self.get_base_statement()
-            .join(BillingEntry, Event.id == BillingEntry.event_id)
-            .join(
-                price,
-                BillingEntry.product_price_id == price.id,
-            )
-            .where(
-                price.is_metered,
-                BillingEntry.subscription_id == subscription,
-                BillingEntry.deleted_at.is_(None),
-                BillingEntry.order_item_id.is_(None),
-                price.ProductPriceMeteredUnit.meter_id == meter,
-                BillingEntry.start_timestamp < cutoff,
-                BillingEntry.created_at <= cutoff,
-            )
-            .order_by(Event.ingested_at.asc())
-        )
-        return statement
-
     def get_by_pending_meter_entries_statement(
         self, subscription: UUID, meter: UUID
     ) -> Select[Event]:
@@ -1006,59 +833,6 @@ class EventRepository(RepositoryBase[Event], RepositoryIDMixin[Event, UUID]):
                 Event.source == EventSource.user,
             )
         )
-
-    def get_by_order_item_entries_statement(
-        self, order_item_ids: Sequence[UUID]
-    ) -> Select[Event]:
-        return (
-            self.get_base_statement()
-            .join(BillingEntry, Event.id == BillingEntry.event_id)
-            .where(
-                BillingEntry.order_item_id.in_(order_item_ids),
-                Event.source == EventSource.user,
-            )
-        )
-
-    async def get_order_item_entries_identities(
-        self, order_item_ids: Sequence[UUID]
-    ) -> Sequence[tuple[UUID | None, str | None]]:
-        statement = (
-            self.get_by_order_item_entries_statement(order_item_ids)
-            .with_only_columns(Event.customer_id, Event.external_customer_id)
-            .distinct()
-        )
-        result = await self.session.execute(statement)
-        return [(row[0], row[1]) for row in result]
-
-    async def get_pending_meter_credits(
-        self,
-        subscription: UUID,
-        meter: UUID,
-        *,
-        since: datetime | None,
-        until: datetime,
-    ) -> Sequence[Event]:
-        price = with_polymorphic(
-            ProductPrice, [ProductPriceMeteredUnit, ProductPriceMeteredTiers]
-        )
-        statement = (
-            self.get_base_statement()
-            .join(BillingEntry, Event.id == BillingEntry.event_id)
-            .join(price, BillingEntry.product_price_id == price.id)
-            .where(
-                price.is_metered,
-                BillingEntry.subscription_id == subscription,
-                BillingEntry.deleted_at.is_(None),
-                BillingEntry.order_item_id.is_(None),
-                price.ProductPriceMeteredUnit.meter_id == meter,
-                BillingEntry.start_timestamp < until,
-                Event.source == EventSource.system,
-                Event.name == SystemEvent.meter_credited,
-            )
-        )
-        if since is not None:
-            statement = statement.where(BillingEntry.start_timestamp >= since)
-        return await self.get_all(statement)
 
     def get_eager_options(self) -> Options:
         return (joinedload(Event.customer), joinedload(Event.event_types))

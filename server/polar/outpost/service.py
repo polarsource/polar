@@ -34,6 +34,7 @@ from polar.reducer.helpers import get_customer_identities
 from polar.reducer.repository import ReducerRepository
 from polar.reducer.service import get_reducer_bucket_start
 from polar.reducer.service import reducer as reducer_service
+from polar.reducer.types import EMPTY_SUMMARY, UsageSummary
 
 from . import stream
 from .schemas import (
@@ -581,10 +582,10 @@ class OutpostService:
             if reducer.kind != ReducerKind.credit
             for identity, customer in customers.items()
         }
-        unique_reducer_ids = {
-            reducer.id
+        aggregations = {
+            reducer.id: reducer.aggregation
             for reducer in requested
-            if isinstance(reducer.aggregation, UniqueAggregation)
+            if reducer.kind != ReducerKind.credit
         }
         cold_usage = await reducer_service.get_cold_usage(
             session,
@@ -596,7 +597,7 @@ class OutpostService:
                 for identity, customer in usage_customers.items()
                 if customer is not None
             },
-            unique_reducer_ids=unique_reducer_ids,
+            aggregations=aggregations,
         )
         # Only the meters whose versions share an external ID can differ in billing.
         billed_versions = await MeterRepository.from_session(
@@ -624,17 +625,16 @@ class OutpostService:
                     # Outpost only reads the sum of credits, and the state webhook
                     # only sends the sum. Sending the same here lets Outpost skip
                     # the Redis write when the sum has not changed.
-                    cold_until, count, minimum, maximum = version, 0, None, None
-                    total = (
-                        credits[(reducer.id, customer.id)][1]
+                    cold_until = version
+                    summary = (
+                        UsageSummary(total=credits[(reducer.id, customer.id)].total)
                         if customer is not None
-                        else 0
+                        else EMPTY_SUMMARY
                     )
                 else:
-                    cold_until, (count, total, minimum, maximum, hashes) = cold_usage[
-                        (reducer.id, identity)
-                    ]
-                    if hashes is not None:
+                    cold_until, summary = cold_usage[(reducer.id, identity)]
+                    if isinstance(reducer.aggregation, UniqueAggregation):
+                        hashes = sorted(summary.unique_hashes)
                         if len(hashes) >= UNIQUE_SNAPSHOT_WARN_HASHES:
                             log.warning(
                                 "High-cardinality unique outpost snapshot",
@@ -657,10 +657,10 @@ class OutpostService:
                         ),
                         version=version,
                         cold_until=cold_until,
-                        count=count,
-                        sum=total,
-                        min=minimum,
-                        max=maximum,
+                        count=summary.count,
+                        sum=float(summary.total),
+                        min=None if summary.minimum is None else float(summary.minimum),
+                        max=None if summary.maximum is None else float(summary.maximum),
                         unique_hashes=unique_hashes,
                     )
                 )

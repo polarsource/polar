@@ -54,7 +54,7 @@ class TestHandleSystemEvent:
         totals = await credit_reducer_service.get_totals(
             session, organization.id, [(credit.id, customer.id)]
         )
-        assert totals[(credit.id, customer.id)][1] == Decimal(25)
+        assert totals[(credit.id, customer.id)].total == Decimal(25)
 
         reset_at = START + REDUCER_BUCKET_SIZE
         reset_event = build_system_event(
@@ -69,6 +69,6 @@ class TestHandleSystemEvent:
         totals = await credit_reducer_service.get_totals(
             session, organization.id, [(credit.id, customer.id)]
         )
-        assert totals[(credit.id, customer.id)][1] == Decimal(0)
+        assert totals[(credit.id, customer.id)].total == Decimal(0)
         enqueue_seal.assert_called_once_with(customer.id, meter.id, at=reset_at)
         enqueue_usage_change.assert_called_once_with(session, customer, meter.id)

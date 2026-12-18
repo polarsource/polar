@@ -10,6 +10,7 @@ from .authorization_code import (
 from .claim import ClaimGrant
 from .jwt_bearer import JWTBearerGrant
 from .refresh_token import RefreshTokenGrant
+from .shared_payment_token import SharedPaymentTokenProofGrant
 from .token_exchange import TokenExchangeGrant
 from .web import WebGrant
 
@@ -31,6 +32,10 @@ def register_grants(server: "AuthorizationServer") -> None:
     server.register_grant(WebGrant)
     server.register_grant(JWTBearerGrant)
     server.register_grant(ClaimGrant)
+    # Must come before TokenExchangeGrant. Both answer the token exchange grant
+    # type and the first match wins: this one takes `subject_token_type` JWT,
+    # TokenExchangeGrant takes every other request.
+    server.register_grant(SharedPaymentTokenProofGrant)
     server.register_grant(TokenExchangeGrant)
 
 

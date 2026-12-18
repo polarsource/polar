@@ -391,6 +391,16 @@ class StripeService:
         )
         return cast(dict[str, Any], json.loads(response.body))
 
+    def get_shared_payment_granted_token_sync(self, id: str) -> dict[str, Any]:
+        """Sync twin of `get_shared_payment_granted_token`, for the OAuth2
+        grants: they run in a thread, outside the event loop."""
+        response = stripe_risk_client.raw_request(
+            "get",
+            f"/v1/shared_payment/granted_tokens/{id}",
+            stripe_version=SHARED_PAYMENT_TOKENS_API_VERSION,
+        )
+        return cast(dict[str, Any], json.loads(response.body))
+
     async def get_payment_intent(self, id: str) -> stripe_lib.PaymentIntent:
         return await stripe_lib.PaymentIntent.retrieve_async(id)
 

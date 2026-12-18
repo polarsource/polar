@@ -380,7 +380,7 @@ class TestTokenExchangeGrant:
         [
             {"subject_token": ""},
             {"resource": ""},
-            {"subject_token_type": "urn:ietf:params:oauth:token-type:jwt"},
+            {"subject_token_type": "urn:ietf:params:oauth:token-type:saml2"},
             {"requested_token_type": "urn:ietf:params:oauth:token-type:refresh_token"},
         ],
     )

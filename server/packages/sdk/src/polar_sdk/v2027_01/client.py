@@ -64,6 +64,10 @@ from polar_sdk.v2027_01.services.organizations import (
     OrganizationsSync,
 )
 from polar_sdk.v2027_01.services.payments import PaymentsAsync, PaymentsSync
+from polar_sdk.v2027_01.services.platform_webhooks import (
+    PlatformWebhooksAsync,
+    PlatformWebhooksSync,
+)
 from polar_sdk.v2027_01.services.products import ProductsAsync, ProductsSync
 from polar_sdk.v2027_01.services.refunds import RefundsAsync, RefundsSync
 from polar_sdk.v2027_01.services.subscriptions import (
@@ -141,6 +145,7 @@ class Polar(PolarSyncBase):
         self.disputes = DisputesSync(self._client)
         self.refunds = RefundsSync(self._client)
         self.webhooks = WebhooksSync(self._client)
+        self.platform_webhooks = PlatformWebhooksSync(self._client)
         self.benefit_grants = BenefitGrantsSync(self._client)
         self.checkout_links = CheckoutLinksSync(self._client)
         self.customer_sessions = CustomerSessionsSync(self._client)
@@ -259,6 +264,7 @@ class PolarAsync(PolarAsyncBase):
         self.disputes = DisputesAsync(self._client)
         self.refunds = RefundsAsync(self._client)
         self.webhooks = WebhooksAsync(self._client)
+        self.platform_webhooks = PlatformWebhooksAsync(self._client)
         self.benefit_grants = BenefitGrantsAsync(self._client)
         self.checkout_links = CheckoutLinksAsync(self._client)
         self.customer_sessions = CustomerSessionsAsync(self._client)

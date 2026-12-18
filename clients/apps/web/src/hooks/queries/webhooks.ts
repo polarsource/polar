@@ -81,6 +81,7 @@ export const useWebhookEndpoint = (id?: string) =>
 
 export const useCreateWebhookEndpoint = () =>
   useMutation({
+    gcTime: 0,
     mutationFn: (body: schemas['WebhookEndpointCreate']) =>
       api.POST('/v1/webhooks/endpoints', {
         body,
@@ -126,6 +127,7 @@ export const useEditWebhookEndpoint = () =>
 
 export const useResetSecretWebhookEndpoint = () =>
   useMutation({
+    gcTime: 0,
     mutationFn: (variables: { id: string }) =>
       api.PATCH('/v1/webhooks/endpoints/{id}/secret', {
         params: {

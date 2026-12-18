@@ -4538,6 +4538,136 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/platforms/webhooks/endpoints': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List Endpoints
+     * @description List webhook endpoints owned by the platform.
+     *
+     *     **Scopes**: `platform:webhooks:read` `platform:webhooks:write`
+     */
+    get: operations['platform_webhooks:list_endpoints']
+    put?: never
+    /**
+     * Create Endpoint
+     * @description Subscribe to events from all organizations managed by this platform.
+     *
+     *     Save the signing secret. You can only retrieve it when creating the endpoint or rotating the secret.
+     *
+     *     **Scopes**: `platform:webhooks:write`
+     */
+    post: operations['platform_webhooks:create_endpoint']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/platforms/webhooks/endpoints/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Endpoint
+     * @description Get a platform webhook endpoint by ID.
+     *
+     *     **Scopes**: `platform:webhooks:read` `platform:webhooks:write`
+     */
+    get: operations['platform_webhooks:get_endpoint']
+    put?: never
+    post?: never
+    /**
+     * Delete Endpoint
+     * @description Delete a platform webhook endpoint.
+     *
+     *     **Scopes**: `platform:webhooks:write`
+     */
+    delete: operations['platform_webhooks:delete_endpoint']
+    options?: never
+    head?: never
+    /**
+     * Update Endpoint
+     * @description Update a platform webhook endpoint.
+     *
+     *     **Scopes**: `platform:webhooks:write`
+     */
+    patch: operations['platform_webhooks:update_endpoint']
+    trace?: never
+  }
+  '/v1/platforms/webhooks/endpoints/{id}/secret': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /**
+     * Reset Endpoint Secret
+     * @description Rotate the signing secret for a platform webhook endpoint.
+     *
+     *     **Scopes**: `platform:webhooks:write`
+     */
+    patch: operations['platform_webhooks:reset_endpoint_secret']
+    trace?: never
+  }
+  '/v1/platforms/webhooks/deliveries': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List Deliveries
+     * @description List delivery attempts to platform-owned endpoints.
+     *
+     *     **Scopes**: `platform:webhooks:read` `platform:webhooks:write`
+     */
+    get: operations['platform_webhooks:list_deliveries']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/platforms/webhooks/events/{id}/redeliver': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Redeliver Event
+     * @description Schedule a platform webhook event for redelivery.
+     *
+     *     **Scopes**: `platform:webhooks:write`
+     */
+    post: operations['platform_webhooks:redeliver_event']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/mcp/events/': {
     parameters: {
       query?: never
@@ -29411,6 +29541,12 @@ export interface components {
       items: components['schemas']['PersonalAccessToken'][]
       pagination: components['schemas']['Pagination']
     }
+    /** ListResource[PlatformWebhookEndpoint] */
+    ListResource_PlatformWebhookEndpoint_: {
+      /** Items */
+      items: components['schemas']['PlatformWebhookEndpoint'][]
+      pagination: components['schemas']['Pagination']
+    }
     /** ListResource[Product] */
     ListResource_Product_: {
       /** Items */
@@ -37983,6 +38119,179 @@ export interface components {
       | 'dispute'
       | 'fee_credit'
       | 'platform'
+    /** PlatformWebhookEndpoint */
+    PlatformWebhookEndpoint: {
+      /**
+       * Created At
+       * Format: date-time
+       * @description Creation timestamp of the object.
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      created_at: string
+      /**
+       * Modified At
+       * @description Last modification timestamp of the object.
+       */
+      modified_at: string | null
+      /**
+       * Id
+       * Format: uuid4
+       * @description The ID of the object.
+       */
+      id: string
+      /**
+       * Platform Id
+       * Format: uuid4
+       * @description The platform that owns the endpoint.
+       */
+      platform_id: string
+      /**
+       * Url
+       * @description The URL where the webhook events will be sent.
+       * @example https://example.com/webhooks
+       */
+      url: string
+      /**
+       * Name
+       * @description The name of the endpoint.
+       */
+      name: string | null
+      /**
+       * Api Version
+       * @description The API version used for event payloads.
+       */
+      api_version: string
+      /**
+       * Format
+       * @constant
+       */
+      format: 'raw'
+      /**
+       * Events
+       * @description The events that will trigger the webhook.
+       */
+      events: components['schemas']['WebhookEventType'][]
+      /**
+       * Enabled
+       * @description Whether the endpoint receives events.
+       */
+      enabled: boolean
+    }
+    /** PlatformWebhookEndpointCreate */
+    PlatformWebhookEndpointCreate: {
+      /**
+       * Url
+       * Format: uri
+       * @description The URL where the webhook events will be sent.
+       * @example https://example.com/webhooks
+       */
+      url: string
+      /**
+       * Name
+       * @description A name for the endpoint.
+       */
+      name?: string | null
+      /**
+       * Format
+       * @default raw
+       * @constant
+       */
+      format: 'raw'
+      /**
+       * Events
+       * @description The events that will trigger the webhook.
+       */
+      events: components['schemas']['WebhookEventType'][]
+    }
+    /** PlatformWebhookEndpointUpdate */
+    PlatformWebhookEndpointUpdate: {
+      /**
+       * Url
+       * Format: uri
+       * @description The URL where the webhook events will be sent.
+       * @example https://example.com/webhooks
+       */
+      url?: string
+      /**
+       * Name
+       * @description Set to null to clear the name.
+       */
+      name?: string | null
+      /**
+       * Events
+       * @description The events that will trigger the webhook.
+       */
+      events?: components['schemas']['WebhookEventType'][]
+      /**
+       * Enabled
+       * @description Whether the endpoint receives events.
+       */
+      enabled?: boolean
+    }
+    /** PlatformWebhookEndpointWithSecret */
+    PlatformWebhookEndpointWithSecret: {
+      /**
+       * Created At
+       * Format: date-time
+       * @description Creation timestamp of the object.
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      created_at: string
+      /**
+       * Modified At
+       * @description Last modification timestamp of the object.
+       */
+      modified_at: string | null
+      /**
+       * Id
+       * Format: uuid4
+       * @description The ID of the object.
+       */
+      id: string
+      /**
+       * Platform Id
+       * Format: uuid4
+       * @description The platform that owns the endpoint.
+       */
+      platform_id: string
+      /**
+       * Url
+       * @description The URL where the webhook events will be sent.
+       * @example https://example.com/webhooks
+       */
+      url: string
+      /**
+       * Name
+       * @description The name of the endpoint.
+       */
+      name: string | null
+      /**
+       * Api Version
+       * @description The API version used for event payloads.
+       */
+      api_version: string
+      /**
+       * Format
+       * @constant
+       */
+      format: 'raw'
+      /**
+       * Events
+       * @description The events that will trigger the webhook.
+       */
+      events: components['schemas']['WebhookEventType'][]
+      /**
+       * Enabled
+       * @description Whether the endpoint receives events.
+       */
+      enabled: boolean
+      /**
+       * Secret
+       * @description The secret used to sign the webhook events.
+       * @example whsec_ovyN6cPrTv56AApvzCaJno08SSmGJmgbWilb33N2JuK
+       */
+      secret: string
+    }
     /**
      * PledgeState
      * @enum {string}
@@ -45849,6 +46158,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       /** Benefit */
@@ -45879,6 +46199,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       /** BenefitGrantWebhook */
@@ -45910,6 +46241,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       /** BenefitGrantWebhook */
@@ -45940,6 +46282,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       /** BenefitGrantWebhook */
@@ -45970,6 +46323,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       /** BenefitGrantWebhook */
@@ -46000,6 +46364,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       /** Benefit */
@@ -46030,6 +46405,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Checkout']
@@ -46062,6 +46448,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Checkout']
@@ -46091,6 +46488,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Checkout']
@@ -46125,6 +46533,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Customer']
@@ -46154,6 +46573,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Customer']
@@ -46184,6 +46614,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['CustomerSeat']
@@ -46213,6 +46654,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['CustomerSeat']
@@ -46242,6 +46694,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['CustomerSeat']
@@ -46277,6 +46740,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['CustomerState']
@@ -46310,6 +46784,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Customer']
@@ -46380,6 +46865,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       /** Discount */
@@ -46410,6 +46906,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       /** Discount */
@@ -46440,6 +46947,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       /** Discount */
@@ -46470,6 +46988,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Dispute']
@@ -46499,6 +47028,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Dispute']
@@ -46805,6 +47345,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Member']
@@ -46837,6 +47388,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Member']
@@ -46869,6 +47431,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Member']
@@ -46908,6 +47481,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Order']
@@ -46939,6 +47523,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Order']
@@ -46968,6 +47563,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Order']
@@ -47002,6 +47608,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Order']
@@ -47031,6 +47648,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Organization']
@@ -47060,6 +47688,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Product']
@@ -47089,6 +47728,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Product']
@@ -47118,6 +47768,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Refund']
@@ -47147,6 +47808,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Refund']
@@ -47177,6 +47849,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -47207,6 +47890,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -47238,6 +47932,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -47275,6 +47980,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -47308,6 +48024,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -47354,6 +48081,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -47386,6 +48124,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -47417,6 +48166,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -47449,6 +48209,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -47482,6 +48253,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -47515,6 +48297,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID of the organization when the event occurred.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -62896,6 +63689,331 @@ export interface operations {
       }
     }
   }
+  'platform_webhooks:list_endpoints': {
+    parameters: {
+      query?: {
+        /** @description Page number, defaults to 1. */
+        page?: number
+        /** @description Size of a page, defaults to 10. Maximum is 100. */
+        limit?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ListResource_PlatformWebhookEndpoint_']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'platform_webhooks:create_endpoint': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PlatformWebhookEndpointCreate']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PlatformWebhookEndpointWithSecret']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'platform_webhooks:get_endpoint': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description The webhook endpoint ID. */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PlatformWebhookEndpoint']
+        }
+      }
+      /** @description Webhook endpoint not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'platform_webhooks:delete_endpoint': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description The webhook endpoint ID. */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Webhook endpoint not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'platform_webhooks:update_endpoint': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description The webhook endpoint ID. */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PlatformWebhookEndpointUpdate']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PlatformWebhookEndpoint']
+        }
+      }
+      /** @description Webhook endpoint not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'platform_webhooks:reset_endpoint_secret': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description The webhook endpoint ID. */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PlatformWebhookEndpointWithSecret']
+        }
+      }
+      /** @description Webhook endpoint not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'platform_webhooks:list_deliveries': {
+    parameters: {
+      query?: {
+        /** @description Filter by webhook endpoint ID. */
+        endpoint_id?: string | string[] | null
+        /** @description Filter deliveries after this timestamp. */
+        start_timestamp?: string | null
+        /** @description Filter deliveries before this timestamp. */
+        end_timestamp?: string | null
+        /** @description Filter by delivery success status. */
+        succeeded?: boolean | null
+        /** @description Query to filter webhook deliveries. */
+        query?: string | null
+        /** @description Filter by HTTP response code class (2xx, 3xx, 4xx, 5xx). */
+        http_code_class?: ('2xx' | '3xx' | '4xx' | '5xx') | null
+        /** @description Filter by webhook event type. */
+        event_type?:
+          | components['schemas']['WebhookEventType']
+          | components['schemas']['WebhookEventType'][]
+          | null
+        /** @description Page number, defaults to 1. */
+        page?: number
+        /** @description Size of a page, defaults to 10. Maximum is 100. */
+        limit?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ListResource_WebhookDelivery_']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'platform_webhooks:redeliver_event': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description The webhook event ID. */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   'mcp_events:list_mcp_events': {
     parameters: {
       query?: never
@@ -77547,6 +78665,9 @@ export const pathsV1MetersIdQuantitiesGetParametersQueryTimezoneValues: Readonly
 ]
 export const pathsV1WebhooksDeliveriesGetParametersQueryHttp_code_classAnyOf0Values: ReadonlyArray<
   FlattenedDeepRequired<paths>['/v1/webhooks/deliveries']['get']['parameters']['query']['http_code_class']
+> = ['2xx', '3xx', '4xx', '5xx']
+export const pathsV1PlatformsWebhooksDeliveriesGetParametersQueryHttp_code_classAnyOf0Values: ReadonlyArray<
+  FlattenedDeepRequired<paths>['/v1/platforms/webhooks/deliveries']['get']['parameters']['query']['http_code_class']
 > = ['2xx', '3xx', '4xx', '5xx']
 export const pathsV1TransactionsExportGetParametersQueryTimezoneValues: ReadonlyArray<
   FlattenedDeepRequired<paths>['/v1/transactions/export']['get']['parameters']['query']['timezone']

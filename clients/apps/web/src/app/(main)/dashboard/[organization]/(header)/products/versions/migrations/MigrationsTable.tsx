@@ -38,7 +38,7 @@ const affects = (migration: Migration) => {
       ? plural(subscriptions, 'subscription', 'subscriptions')
       : null,
     credits: credits
-      ? `${plural(credits, "customer's", "customers'")} credits`
+      ? `Balances for ${plural(credits, 'customer', 'customers')}`
       : null,
   }
 }
@@ -203,7 +203,7 @@ const CompactRow = ({
         </Box>
       </Box>
       <Text variant="caption" color="muted" truncate>
-        {[subscriptions, credits].filter(Boolean).join(', ') || 'Nothing'} ·{' '}
+        {[subscriptions, credits].filter(Boolean).join(' · ') || 'Nothing'} ·{' '}
         <FormattedDateTime datetime={migration.created_at} resolution="time" />
       </Text>
     </>

@@ -10,7 +10,8 @@ from polar.models import Customer, Meter, Organization, ReducerBucket, StagedEve
 from polar.models.event import EventSource
 from polar.models.reducer import ReducerKind
 from polar.postgres import AsyncSession
-from polar.reducer.bucket_repository import ReducerBucketRepository
+from polar.reducer import buckets as reducer_buckets
+from polar.reducer.bucket_repository import BucketUpdate, ReducerBucketRepository
 from polar.reducer.repository import ReducerRepository
 from polar.reducer.service import REDUCER_BUCKET_SIZE
 from polar.reducer.service import reducer as reducer_service
@@ -160,7 +161,7 @@ class TestAggregateEvents:
 
 
 @pytest.mark.anyio
-class TestAddUniqueContributions:
+class TestAddToClosedBuckets:
     async def test_merges_and_deduplicates_hashes(
         self,
         session: AsyncSession,
@@ -192,17 +193,25 @@ class TestAddUniqueContributions:
             hashes=sorted([h1, h2]),
         )
         await save_fixture(bucket)
-        repository = ReducerBucketRepository.from_session(session)
+        bucket_id = (reducer, BUCKET_START, customer.id, None)
 
-        await repository.add_unique_contributions([(bucket.id, 2, sorted([h2, h3]))])
-        await session.refresh(bucket)
-        assert bucket.count == 4
-        assert bucket.hashes == sorted([h1, h2, h3])
+        await reducer_buckets.add_to_closed_buckets(
+            session, {bucket_id: [(BUCKET_START, h2), (BUCKET_START, h3)]}
+        )
+        [updated] = await ReducerBucketRepository.from_session(
+            session
+        ).get_all_starting_within(reducer, BUCKET_START, BUCKET_END, customer.id, None)
+        assert updated.count == 4
+        assert updated.hashes == sorted([h1, h2, h3])
 
-        await repository.add_unique_contributions([(bucket.id, 1, [h1])])
-        await session.refresh(bucket)
-        assert bucket.count == 5
-        assert bucket.hashes == sorted([h1, h2, h3])
+        await reducer_buckets.add_to_closed_buckets(
+            session, {bucket_id: [(BUCKET_START, h1)]}
+        )
+        [updated] = await ReducerBucketRepository.from_session(
+            session
+        ).get_all_starting_within(reducer, BUCKET_START, BUCKET_END, customer.id, None)
+        assert updated.count == 5
+        assert updated.hashes == sorted([h1, h2, h3])
 
 
 @pytest.mark.anyio
@@ -575,3 +584,118 @@ class TestMarkIdsAsBilled:
         )
 
         assert billed == 0
+
+
+@pytest.mark.anyio
+class TestUpdateAll:
+    async def test_updates_all_null_and_mixed_columns_in_batch(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        meter: Meter,
+    ) -> None:
+        await reducer_service.sync_meter(session, meter)
+        reducer = await ReducerRepository.from_session(session).get_by_meter_and_kind(
+            meter.id, ReducerKind.usage
+        )
+        assert reducer is not None
+        existing_hash = hash_unique_value("a")
+        new_hash = hash_unique_value("b")
+        assert existing_hash is not None
+        assert new_hash is not None
+        count_bucket = ReducerBucket(
+            organization=organization,
+            reducer=reducer,
+            customer_id=customer.id,
+            bucket_start=BUCKET_START,
+            bucket_end=BUCKET_END,
+            count=1,
+            sum=Decimal(0),
+        )
+        preserved_bucket = ReducerBucket(
+            organization=organization,
+            reducer=reducer,
+            customer_id=customer.id,
+            bucket_start=BUCKET_END,
+            bucket_end=BUCKET_END + REDUCER_BUCKET_SIZE,
+            count=2,
+            sum=Decimal(10),
+            min=Decimal(3),
+            max=Decimal(7),
+            hashes=[existing_hash],
+            last={"v": 1},
+            last_at=BUCKET_START,
+        )
+        updated_bucket = ReducerBucket(
+            organization=organization,
+            reducer=reducer,
+            customer_id=customer.id,
+            bucket_start=BUCKET_END + REDUCER_BUCKET_SIZE,
+            bucket_end=BUCKET_END + 2 * REDUCER_BUCKET_SIZE,
+            count=1,
+            sum=Decimal(5),
+            min=Decimal(5),
+            max=Decimal(5),
+            hashes=[existing_hash],
+            last=1,
+            last_at=BUCKET_START,
+        )
+        await save_fixture(count_bucket)
+        await save_fixture(preserved_bucket)
+        await save_fixture(updated_bucket)
+
+        repo = ReducerBucketRepository.from_session(session)
+        # All-NULL nullable columns in one batch (verifies explicit casts).
+        await repo.update_all([BucketUpdate.from_merge(count_bucket, {"count": 4})])
+        assert count_bucket.count == 4
+        assert count_bucket not in session.dirty
+
+        # Mixed update: one preserves hashes/last, one updates both.
+        later = BUCKET_START + timedelta(seconds=30)
+        await repo.update_all(
+            [
+                BucketUpdate.from_merge(
+                    preserved_bucket,
+                    {"count": 5, "sum": Decimal(18), "max": Decimal(9)},
+                ),
+                BucketUpdate.from_merge(
+                    updated_bucket,
+                    {
+                        "count": 3,
+                        "hashes": sorted([existing_hash, new_hash]),
+                        "last": 42,
+                        "last_at": later,
+                    },
+                ),
+            ]
+        )
+        assert preserved_bucket not in session.dirty
+        assert updated_bucket not in session.dirty
+
+        count_id = count_bucket.id
+        preserved_id = preserved_bucket.id
+        updated_id = updated_bucket.id
+        session.expire_all()
+        reloaded_count = await session.get(ReducerBucket, count_id)
+        reloaded_preserved = await session.get(ReducerBucket, preserved_id)
+        reloaded_updated = await session.get(ReducerBucket, updated_id)
+        assert reloaded_count is not None
+        assert reloaded_preserved is not None
+        assert reloaded_updated is not None
+        assert reloaded_count.count == 4
+        assert reloaded_count.min is None
+        assert reloaded_count.hashes is None
+        assert reloaded_count.last is None
+        assert reloaded_preserved.count == 5
+        assert reloaded_preserved.sum == Decimal(18)
+        assert reloaded_preserved.min == Decimal(3)
+        assert reloaded_preserved.max == Decimal(9)
+        assert reloaded_preserved.hashes == [existing_hash]
+        assert reloaded_preserved.last == {"v": 1}
+        assert reloaded_preserved.last_at == BUCKET_START
+        assert reloaded_updated.count == 3
+        assert reloaded_updated.hashes == sorted([existing_hash, new_hash])
+        assert reloaded_updated.last == 42
+        assert reloaded_updated.last_at == later

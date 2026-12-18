@@ -7601,6 +7601,13 @@ class ListResourcePaymentMethod:
 
 
 @dataclasses.dataclass(kw_only=True, slots=True)
+class ListResourcePlatformWebhookEndpoint:
+    items: list[PlatformWebhookEndpoint]
+
+    pagination: Pagination
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
 class ListResourceProduct:
     items: list[Product]
 
@@ -9478,6 +9485,73 @@ class PendingSubscriptionUpdate:
 
     catalog_migration_id: str | None
     """ID of the catalog migration that scheduled this update. `null` if the update wasn't scheduled by a catalog migration."""
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
+class PlatformWebhookEndpoint:
+    created_at: str
+    """Creation timestamp of the object."""
+
+    modified_at: str | None
+    """Last modification timestamp of the object."""
+
+    id: str
+    """The ID of the object."""
+
+    platform_id: str
+    """The platform that owns the endpoint."""
+
+    url: str
+    """The URL where the webhook events will be sent."""
+
+    name: str | None
+    """The name of the endpoint."""
+
+    api_version: str
+    """The API version used for event payloads."""
+
+    format: typing.Literal["raw"]
+
+    events: list[WebhookEventType]
+    """The events that will trigger the webhook."""
+
+    enabled: bool
+    """Whether the endpoint receives events."""
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
+class PlatformWebhookEndpointWithSecret:
+    created_at: str
+    """Creation timestamp of the object."""
+
+    modified_at: str | None
+    """Last modification timestamp of the object."""
+
+    id: str
+    """The ID of the object."""
+
+    platform_id: str
+    """The platform that owns the endpoint."""
+
+    url: str
+    """The URL where the webhook events will be sent."""
+
+    name: str | None
+    """The name of the endpoint."""
+
+    api_version: str
+    """The API version used for event payloads."""
+
+    format: typing.Literal["raw"]
+
+    events: list[WebhookEventType]
+    """The events that will trigger the webhook."""
+
+    enabled: bool
+    """Whether the endpoint receives events."""
+
+    secret: str
+    """The secret used to sign the webhook events."""
 
 
 @dataclasses.dataclass(kw_only=True, slots=True)

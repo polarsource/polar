@@ -6,15 +6,15 @@ from pydantic import Field, StringConstraints
 from pydantic_core import ErrorDetails
 from tagflow import tag, text
 
-from polar.auth.scope import WORKLOAD_SCOPES
+from polar.auth.scope import PLATFORM_WORKLOAD_SCOPES
 from polar.backoffice import forms
 from polar.backoffice.components import button
 from polar.config import settings
 from polar.federation_policy.schemas import (
     Claim,
-    FederationPolicyCreate,
     Issuer,
-    Scopes,
+    PlatformFederationPolicyCreate,
+    PlatformScopes,
 )
 
 
@@ -115,7 +115,7 @@ class ScopesField(forms.FormField):
                 with tag.div(classes="text-error"):
                     text(error["msg"])
             with tag.div(classes="grid grid-cols-1 md:grid-cols-2 gap-2 mt-2"):
-                for scope in sorted(WORKLOAD_SCOPES):
+                for scope in sorted(PLATFORM_WORKLOAD_SCOPES):
                     with tag.label(classes="flex items-center gap-2"):
                         with tag.input(
                             type="checkbox",
@@ -129,10 +129,10 @@ class ScopesField(forms.FormField):
         yield
 
 
-class FederationPolicyForm(forms.BaseForm, FederationPolicyCreate):
+class FederationPolicyForm(forms.BaseForm, PlatformFederationPolicyCreate):
     issuer: Issuer = Field(title="Issuer (iss)")
     audience: Claim = Field(title="Audience (aud)")
     subject: Claim = Field(title="Subject (sub)")
-    scopes: Annotated[Scopes, ScopesField()] = Field(
+    scopes: Annotated[PlatformScopes, ScopesField()] = Field(
         title="Scopes (select at least one)"
     )

@@ -34,6 +34,7 @@ import { createOrdersService } from "./services/orders";
 import { createOrganizationDomainsService } from "./services/organization_domains";
 import { createOrganizationsService } from "./services/organizations";
 import { createPaymentsService } from "./services/payments";
+import { createPlatformWebhooksService } from "./services/platform_webhooks";
 import { createProductsService } from "./services/products";
 import { createRefundsService } from "./services/refunds";
 import { createSubscriptionsService } from "./services/subscriptions";
@@ -115,6 +116,7 @@ export function createPolar<Config extends HasCatalogReferences | undefined = un
     disputes: createDisputesService(client),
     refunds: createRefundsService(client),
     webhooks: createWebhooksService(client),
+    platformWebhooks: createPlatformWebhooksService(client),
     benefitGrants: createBenefitGrantsService<CatalogReferencesOf<Config>>(client),
     checkoutLinks: createCheckoutLinksService(client),
     customerSessions: createCustomerSessionsService(client),

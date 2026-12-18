@@ -20975,6 +20975,715 @@
         ]
       }
     },
+    "/v1/platforms/webhooks/endpoints": {
+      "get": {
+        "tags": [
+          "platform_webhooks",
+          "public"
+        ],
+        "summary": "List Endpoints",
+        "description": "List webhook endpoints owned by the platform.\n\n**Scopes**: `platform:webhooks:read` `platform:webhooks:write`",
+        "operationId": "platform_webhooks:list_endpoints",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "Page number, defaults to 1.",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "Page number, defaults to 1."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "Size of a page, defaults to 10. Maximum is 100.",
+              "default": 10,
+              "title": "Limit"
+            },
+            "description": "Size of a page, defaults to 10. Maximum is 100."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListResource_PlatformWebhookEndpoint_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-polar-allowed-subjects": [
+          "Platform"
+        ],
+        "x-polar-pagination": {
+          "type": "page_limit",
+          "item_schema": {
+            "$ref": "#/components/schemas/PlatformWebhookEndpoint"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nfor item in polar.platform_webhooks.iter_list_endpoints(\n    page=1,\n    limit=10,\n):\n    print(item)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nfor await (const item of polar.platformWebhooks.iterListEndpoints(\n  {\n    \"page\": 1,\n    \"limit\": 10\n  },\n)) {\n  console.log(item);\n}\n"
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "platform_webhooks",
+          "public"
+        ],
+        "summary": "Create Endpoint",
+        "description": "Subscribe to events from all organizations managed by this platform.\n\nSave the signing secret. You can only retrieve it when creating the endpoint or rotating the secret.\n\n**Scopes**: `platform:webhooks:write`",
+        "operationId": "platform_webhooks:create_endpoint",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformWebhookEndpointCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformWebhookEndpointWithSecret"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-polar-allowed-subjects": [
+          "Platform"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.platform_webhooks.create_endpoint(\n    url='https://example.com/webhooks',\n    format='raw',\n    events=['checkout.created'],\n)\nprint(response)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.platformWebhooks.createEndpoint(\n  {\n    \"url\": \"https://example.com/webhooks\",\n    \"format\": \"raw\",\n    \"events\": [\n      \"checkout.created\"\n    ]\n  },\n);\nconsole.log(response);\n"
+          }
+        ]
+      }
+    },
+    "/v1/platforms/webhooks/endpoints/{id}": {
+      "get": {
+        "tags": [
+          "platform_webhooks",
+          "public"
+        ],
+        "summary": "Get Endpoint",
+        "description": "Get a platform webhook endpoint by ID.\n\n**Scopes**: `platform:webhooks:read` `platform:webhooks:write`",
+        "operationId": "platform_webhooks:get_endpoint",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid4",
+              "description": "The webhook endpoint ID.",
+              "title": "Id"
+            },
+            "description": "The webhook endpoint ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformWebhookEndpoint"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Webhook endpoint not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-polar-allowed-subjects": [
+          "Platform"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.platform_webhooks.get_endpoint(\n    '00000000-0000-4000-8000-000000000000',\n)\nprint(response)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.platformWebhooks.getEndpoint(\n  \"00000000-0000-4000-8000-000000000000\",\n);\nconsole.log(response);\n"
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "platform_webhooks",
+          "public"
+        ],
+        "summary": "Update Endpoint",
+        "description": "Update a platform webhook endpoint.\n\n**Scopes**: `platform:webhooks:write`",
+        "operationId": "platform_webhooks:update_endpoint",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid4",
+              "description": "The webhook endpoint ID.",
+              "title": "Id"
+            },
+            "description": "The webhook endpoint ID."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformWebhookEndpointUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformWebhookEndpoint"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Webhook endpoint not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-polar-allowed-subjects": [
+          "Platform"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.platform_webhooks.update_endpoint(\n    '00000000-0000-4000-8000-000000000000',\n    url='https://example.com/webhooks',\n)\nprint(response)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.platformWebhooks.updateEndpoint(\n  \"00000000-0000-4000-8000-000000000000\",\n  {\n    \"url\": \"https://example.com/webhooks\"\n  },\n);\nconsole.log(response);\n"
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "platform_webhooks",
+          "public"
+        ],
+        "summary": "Delete Endpoint",
+        "description": "Delete a platform webhook endpoint.\n\n**Scopes**: `platform:webhooks:write`",
+        "operationId": "platform_webhooks:delete_endpoint",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid4",
+              "description": "The webhook endpoint ID.",
+              "title": "Id"
+            },
+            "description": "The webhook endpoint ID."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Webhook endpoint not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-polar-allowed-subjects": [
+          "Platform"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\npolar.platform_webhooks.delete_endpoint(\n    '00000000-0000-4000-8000-000000000000',\n)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nawait polar.platformWebhooks.deleteEndpoint(\n  \"00000000-0000-4000-8000-000000000000\",\n);\n"
+          }
+        ]
+      }
+    },
+    "/v1/platforms/webhooks/endpoints/{id}/secret": {
+      "patch": {
+        "tags": [
+          "platform_webhooks",
+          "public"
+        ],
+        "summary": "Reset Endpoint Secret",
+        "description": "Rotate the signing secret for a platform webhook endpoint.\n\n**Scopes**: `platform:webhooks:write`",
+        "operationId": "platform_webhooks:reset_endpoint_secret",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid4",
+              "description": "The webhook endpoint ID.",
+              "title": "Id"
+            },
+            "description": "The webhook endpoint ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformWebhookEndpointWithSecret"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Webhook endpoint not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-polar-allowed-subjects": [
+          "Platform"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.platform_webhooks.reset_endpoint_secret(\n    '00000000-0000-4000-8000-000000000000',\n)\nprint(response)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.platformWebhooks.resetEndpointSecret(\n  \"00000000-0000-4000-8000-000000000000\",\n);\nconsole.log(response);\n"
+          }
+        ]
+      }
+    },
+    "/v1/platforms/webhooks/deliveries": {
+      "get": {
+        "tags": [
+          "platform_webhooks",
+          "public"
+        ],
+        "summary": "List Deliveries",
+        "description": "List delivery attempts to platform-owned endpoints.\n\n**Scopes**: `platform:webhooks:read` `platform:webhooks:write`",
+        "operationId": "platform_webhooks:list_deliveries",
+        "parameters": [
+          {
+            "name": "endpoint_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid4"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid4"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by webhook endpoint ID.",
+              "title": "Endpoint Id"
+            },
+            "description": "Filter by webhook endpoint ID."
+          },
+          {
+            "name": "start_timestamp",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter deliveries after this timestamp.",
+              "title": "Start Timestamp"
+            },
+            "description": "Filter deliveries after this timestamp."
+          },
+          {
+            "name": "end_timestamp",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter deliveries before this timestamp.",
+              "title": "End Timestamp"
+            },
+            "description": "Filter deliveries before this timestamp."
+          },
+          {
+            "name": "succeeded",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by delivery success status.",
+              "title": "Succeeded"
+            },
+            "description": "Filter by delivery success status."
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Query to filter webhook deliveries.",
+              "title": "Query"
+            },
+            "description": "Query to filter webhook deliveries."
+          },
+          {
+            "name": "http_code_class",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "2xx",
+                    "3xx",
+                    "4xx",
+                    "5xx"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by HTTP response code class (2xx, 3xx, 4xx, 5xx).",
+              "title": "Http Code Class"
+            },
+            "description": "Filter by HTTP response code class (2xx, 3xx, 4xx, 5xx)."
+          },
+          {
+            "name": "event_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/WebhookEventType"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WebhookEventType"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by webhook event type.",
+              "title": "Event Type"
+            },
+            "description": "Filter by webhook event type."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "Page number, defaults to 1.",
+              "default": 1,
+              "title": "Page"
+            },
+            "description": "Page number, defaults to 1."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "description": "Size of a page, defaults to 10. Maximum is 100.",
+              "default": 10,
+              "title": "Limit"
+            },
+            "description": "Size of a page, defaults to 10. Maximum is 100."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListResource_WebhookDelivery_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-polar-allowed-subjects": [
+          "Platform"
+        ],
+        "x-polar-pagination": {
+          "type": "page_limit",
+          "item_schema": {
+            "$ref": "#/components/schemas/WebhookDelivery"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nfor item in polar.platform_webhooks.iter_list_deliveries(\n    page=1,\n    limit=10,\n):\n    print(item)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nfor await (const item of polar.platformWebhooks.iterListDeliveries(\n  {\n    \"page\": 1,\n    \"limit\": 10\n  },\n)) {\n  console.log(item);\n}\n"
+          }
+        ]
+      }
+    },
+    "/v1/platforms/webhooks/events/{id}/redeliver": {
+      "post": {
+        "tags": [
+          "platform_webhooks",
+          "public"
+        ],
+        "summary": "Redeliver Event",
+        "description": "Schedule a platform webhook event for redelivery.\n\n**Scopes**: `platform:webhooks:write`",
+        "operationId": "platform_webhooks:redeliver_event",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid4",
+              "description": "The webhook event ID.",
+              "title": "Id"
+            },
+            "description": "The webhook event ID."
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-polar-allowed-subjects": [
+          "Platform"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.platform_webhooks.redeliver_event(\n    '00000000-0000-4000-8000-000000000000',\n)\nprint(response)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.platformWebhooks.redeliverEvent(\n  \"00000000-0000-4000-8000-000000000000\",\n);\nconsole.log(response);\n"
+          }
+        ]
+      }
+    },
     "/v1/benefit-grants/": {
       "post": {
         "tags": [
@@ -62989,6 +63698,26 @@
         ],
         "title": "ListResource[Payment]"
       },
+      "ListResource_PlatformWebhookEndpoint_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlatformWebhookEndpoint"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/Pagination"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "pagination"
+        ],
+        "title": "ListResource[PlatformWebhookEndpoint]"
+      },
       "ListResource_Product_": {
         "properties": {
           "items": {
@@ -73025,6 +73754,305 @@
         "title": "PendingSubscriptionUpdate",
         "description": "Pending update to be applied to a subscription at the beginning of the next period."
       },
+      "PlatformWebhookEndpoint": {
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "Creation timestamp of the object.",
+            "examples": [
+              "2026-01-01T00:00:00.000000Z"
+            ]
+          },
+          "modified_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "examples": [
+                  "2026-01-01T00:00:00.000000Z"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modified At",
+            "description": "Last modification timestamp of the object."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Id",
+            "description": "The ID of the object."
+          },
+          "platform_id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Platform Id",
+            "description": "The platform that owns the endpoint."
+          },
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "The URL where the webhook events will be sent.",
+            "examples": [
+              "https://example.com/webhooks"
+            ]
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "The name of the endpoint."
+          },
+          "api_version": {
+            "type": "string",
+            "title": "Api Version",
+            "description": "The API version used for event payloads."
+          },
+          "format": {
+            "type": "string",
+            "const": "raw",
+            "title": "Format"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/WebhookEventType"
+            },
+            "type": "array",
+            "title": "Events",
+            "description": "The events that will trigger the webhook."
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "Whether the endpoint receives events."
+          }
+        },
+        "type": "object",
+        "required": [
+          "created_at",
+          "modified_at",
+          "id",
+          "platform_id",
+          "url",
+          "name",
+          "api_version",
+          "format",
+          "events",
+          "enabled"
+        ],
+        "title": "PlatformWebhookEndpoint"
+      },
+      "PlatformWebhookEndpointCreate": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 2083,
+            "minLength": 1,
+            "format": "uri",
+            "title": "Url",
+            "description": "The URL where the webhook events will be sent.",
+            "examples": [
+              "https://example.com/webhooks"
+            ]
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "A name for the endpoint."
+          },
+          "format": {
+            "type": "string",
+            "const": "raw",
+            "title": "Format",
+            "default": "raw"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/WebhookEventType"
+            },
+            "type": "array",
+            "title": "Events",
+            "description": "The events that will trigger the webhook."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "url",
+          "events"
+        ],
+        "title": "PlatformWebhookEndpointCreate"
+      },
+      "PlatformWebhookEndpointUpdate": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 2083,
+            "minLength": 1,
+            "format": "uri",
+            "title": "Url",
+            "description": "The URL where the webhook events will be sent.",
+            "examples": [
+              "https://example.com/webhooks"
+            ]
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "Set to null to clear the name."
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/WebhookEventType"
+            },
+            "type": "array",
+            "title": "Events",
+            "description": "The events that will trigger the webhook."
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "Whether the endpoint receives events.",
+            "x-tool-destructive-when": {
+              "equals": false
+            }
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PlatformWebhookEndpointUpdate"
+      },
+      "PlatformWebhookEndpointWithSecret": {
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "Creation timestamp of the object.",
+            "examples": [
+              "2026-01-01T00:00:00.000000Z"
+            ]
+          },
+          "modified_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "examples": [
+                  "2026-01-01T00:00:00.000000Z"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modified At",
+            "description": "Last modification timestamp of the object."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Id",
+            "description": "The ID of the object."
+          },
+          "platform_id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Platform Id",
+            "description": "The platform that owns the endpoint."
+          },
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "The URL where the webhook events will be sent.",
+            "examples": [
+              "https://example.com/webhooks"
+            ]
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "The name of the endpoint."
+          },
+          "api_version": {
+            "type": "string",
+            "title": "Api Version",
+            "description": "The API version used for event payloads."
+          },
+          "format": {
+            "type": "string",
+            "const": "raw",
+            "title": "Format"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/WebhookEventType"
+            },
+            "type": "array",
+            "title": "Events",
+            "description": "The events that will trigger the webhook."
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "Whether the endpoint receives events."
+          },
+          "secret": {
+            "type": "string",
+            "title": "Secret",
+            "description": "The secret used to sign the webhook events.",
+            "examples": [
+              "whsec_ovyN6cPrTv56AApvzCaJno08SSmGJmgbWilb33N2JuK"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "created_at",
+          "modified_at",
+          "id",
+          "platform_id",
+          "url",
+          "name",
+          "api_version",
+          "format",
+          "events",
+          "enabled",
+          "secret"
+        ],
+        "title": "PlatformWebhookEndpointWithSecret"
+      },
       "PortalAuthenticatedUser": {
         "properties": {
           "type": {
@@ -82757,6 +83785,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -82770,6 +83816,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -82800,6 +83848,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -82813,6 +83879,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -82843,6 +83911,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -82856,6 +83942,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -82886,6 +83974,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -82899,6 +84005,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -82929,6 +84037,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -82942,6 +84068,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -82972,6 +84100,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -82985,6 +84131,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83015,6 +84163,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83027,6 +84193,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83057,6 +84225,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83069,6 +84255,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83099,6 +84287,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83111,6 +84317,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83141,6 +84349,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83153,6 +84379,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83183,6 +84411,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83195,6 +84441,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83225,6 +84473,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83237,6 +84503,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83267,6 +84535,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83279,6 +84565,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83309,6 +84597,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83321,6 +84627,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83351,6 +84659,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83363,6 +84689,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83393,6 +84721,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83405,6 +84751,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83515,6 +84863,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83528,6 +84894,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83558,6 +84926,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83571,6 +84957,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83601,6 +84989,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83614,6 +85020,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83644,6 +85052,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83656,6 +85082,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -83686,6 +85114,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -83698,6 +85144,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84167,6 +85615,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84179,6 +85645,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84209,6 +85677,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84221,6 +85707,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84251,6 +85739,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84263,6 +85769,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84293,6 +85801,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84305,6 +85831,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84335,6 +85863,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84347,6 +85893,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84377,6 +85925,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84389,6 +85955,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84419,6 +85987,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84431,6 +86017,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84461,6 +86049,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84473,6 +86079,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84503,6 +86111,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84515,6 +86141,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84545,6 +86173,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84557,6 +86203,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84587,6 +86235,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84599,6 +86265,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84629,6 +86297,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84641,6 +86327,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84671,6 +86359,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84683,6 +86389,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84713,6 +86421,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84725,6 +86451,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84755,6 +86483,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84767,6 +86513,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84797,6 +86545,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84809,6 +86575,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84839,6 +86607,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84867,6 +86653,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data",
           "provider",
@@ -84899,6 +86687,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84911,6 +86717,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84941,6 +86749,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84953,6 +86779,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -84983,6 +86811,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -84995,6 +86841,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -85025,6 +86873,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -85037,6 +86903,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -85067,6 +86935,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -85079,6 +86965,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],
@@ -85109,6 +86997,24 @@
               "2026-01-01T00:00:00.000000Z"
             ]
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Organization Id",
+            "description": "The ID of the organization that triggered the event."
+          },
+          "external_organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Organization Id",
+            "description": "The external ID of the organization when the event occurred."
+          },
           "api_version": {
             "type": "string",
             "title": "Api Version"
@@ -85121,6 +87027,8 @@
         "required": [
           "type",
           "timestamp",
+          "organization_id",
+          "external_organization_id",
           "api_version",
           "data"
         ],

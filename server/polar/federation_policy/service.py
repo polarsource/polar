@@ -17,7 +17,12 @@ from polar.oauth2.repository import OAuth2TokenRepository
 from polar.postgres import AsyncReadSession, AsyncSession
 
 from .repository import FederationPolicyRepository
-from .schemas import FederationPolicyCreate, FederationPolicyUpdate
+from .schemas import (
+    FederationPolicyCreate,
+    FederationPolicyUpdate,
+    PlatformFederationPolicyCreate,
+    PlatformFederationPolicyUpdate,
+)
 
 
 class FederationPolicyAlreadyExists(PolarError):
@@ -53,7 +58,7 @@ class FederationPolicyService:
         session: AsyncSession,
         caller_scopes: set[Scope],
         owner: Organization | Platform,
-        create_schema: FederationPolicyCreate,
+        create_schema: FederationPolicyCreate | PlatformFederationPolicyCreate,
     ) -> FederationPolicy:
         validate_scopes_within_caller(caller_scopes, create_schema.scopes)
         scope = " ".join(sorted(set(create_schema.scopes)))
@@ -95,7 +100,7 @@ class FederationPolicyService:
         session: AsyncSession,
         caller_scopes: set[Scope],
         federation_policy: FederationPolicy,
-        update_schema: FederationPolicyUpdate,
+        update_schema: FederationPolicyUpdate | PlatformFederationPolicyUpdate,
     ) -> FederationPolicy:
         update_dict = update_schema.model_dump(exclude={"scopes"})
         oauth2_client = federation_policy.oauth2_client

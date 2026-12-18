@@ -207,6 +207,8 @@ WORKLOAD_SCOPES = {Scope(s) for s in SCOPES_SUPPORTED} - {
     Scope.user_write,
 }
 
+PLATFORM_WORKLOAD_SCOPES = WORKLOAD_SCOPES | PLATFORM_WEBHOOK_SCOPES
+
 # Publishing catalogs is granted to a token deliberately, so it's left out of
 # OAuth clients' default scope and of claimed agents' tokens, which carry that
 # default (ADR-0014).

@@ -16,6 +16,7 @@ from authlib.oauth2.rfc6749.errors import (
 from authlib.oauth2.rfc6749.grants import BaseGrant, TokenEndpointMixin
 from authlib.oauth2.rfc6749.hooks import hooked
 
+from polar.auth.scope import PLATFORM_WEBHOOK_SCOPES
 from polar.config import settings
 from polar.federation_policy.repository import (
     get_matching_external_organization_policies,
@@ -137,7 +138,7 @@ class TokenExchangeGrant(BaseGrant, TokenEndpointMixin):
         if not lock_unused_subject_token(self.server.session, self.nonce):
             raise InvalidRequestError("The subject token has already been used.")
 
-        self.scope = self._get_scope(policy)
+        self.scope = self._get_scope(policy, sub[0])
         self.request.client = policy.oauth2_client
         self.request.user = sub
 
@@ -289,10 +290,17 @@ class TokenExchangeGrant(BaseGrant, TokenEndpointMixin):
         ) as e:
             raise InvalidRequestError("The subject token could not be verified.") from e
 
-    def _get_scope(self, policy: FederationPolicy) -> str:
+    def _get_scope(self, policy: FederationPolicy, sub_type: SubType) -> str:
+        allowed = policy.scope.split()
+        if sub_type != SubType.platform:
+            allowed = [
+                scope for scope in allowed if scope not in PLATFORM_WEBHOOK_SCOPES
+            ]
+        if not allowed:
+            raise InvalidScopeError()
         requested: str | None = self.request.payload.scope
         if not requested:
-            return policy.scope
-        if not set(requested.split()) <= set(policy.scope.split()):
+            return " ".join(allowed)
+        if not set(requested.split()) <= set(allowed):
             raise InvalidScopeError()
         return requested

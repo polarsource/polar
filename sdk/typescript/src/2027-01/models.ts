@@ -16801,6 +16801,20 @@ export interface ListResourcePaymentMethod {
 }
 
 /**
+ * ListResourcePlatformWebhookEndpoint
+ */
+export interface ListResourcePlatformWebhookEndpoint {
+  /**
+   * items
+   */
+  items: PlatformWebhookEndpoint[];
+  /**
+   * pagination
+   */
+  pagination: Pagination;
+}
+
+/**
  * ListResourceProduct
  */
 export interface ListResourceProduct {
@@ -20678,6 +20692,146 @@ export interface PendingSubscriptionUpdate {
    * ID of the catalog migration that scheduled this update. `null` if the update wasn't scheduled by a catalog migration.
    */
   catalog_migration_id: string | null;
+}
+
+/**
+ * PlatformWebhookEndpoint
+ */
+export interface PlatformWebhookEndpoint {
+  /**
+   * Creation timestamp of the object.
+   */
+  created_at: string;
+  /**
+   * Last modification timestamp of the object.
+   */
+  modified_at: string | null;
+  /**
+   * The ID of the object.
+   */
+  id: string;
+  /**
+   * The platform that owns the endpoint.
+   */
+  platform_id: string;
+  /**
+   * The URL where the webhook events will be sent.
+   */
+  url: string;
+  /**
+   * The name of the endpoint.
+   */
+  name: string | null;
+  /**
+   * The API version used for event payloads.
+   */
+  api_version: string;
+  /**
+   * format
+   */
+  format: "raw";
+  /**
+   * The events that will trigger the webhook.
+   */
+  events: WebhookEventType[];
+  /**
+   * Whether the endpoint receives events.
+   */
+  enabled: boolean;
+}
+
+/**
+ * PlatformWebhookEndpointCreate
+ */
+export interface PlatformWebhookEndpointCreate {
+  /**
+   * The URL where the webhook events will be sent.
+   */
+  url: string;
+  /**
+   * A name for the endpoint.
+   */
+  name?: string | null;
+  /**
+   * format
+   */
+  format?: "raw";
+  /**
+   * The events that will trigger the webhook.
+   */
+  events: WebhookEventType[];
+}
+
+/**
+ * PlatformWebhookEndpointUpdate
+ */
+export interface PlatformWebhookEndpointUpdate {
+  /**
+   * The URL where the webhook events will be sent.
+   */
+  url?: string;
+  /**
+   * Set to null to clear the name.
+   */
+  name?: string | null;
+  /**
+   * The events that will trigger the webhook.
+   */
+  events?: WebhookEventType[];
+  /**
+   * Whether the endpoint receives events.
+   */
+  enabled?: boolean;
+}
+
+/**
+ * PlatformWebhookEndpointWithSecret
+ */
+export interface PlatformWebhookEndpointWithSecret {
+  /**
+   * Creation timestamp of the object.
+   */
+  created_at: string;
+  /**
+   * Last modification timestamp of the object.
+   */
+  modified_at: string | null;
+  /**
+   * The ID of the object.
+   */
+  id: string;
+  /**
+   * The platform that owns the endpoint.
+   */
+  platform_id: string;
+  /**
+   * The URL where the webhook events will be sent.
+   */
+  url: string;
+  /**
+   * The name of the endpoint.
+   */
+  name: string | null;
+  /**
+   * The API version used for event payloads.
+   */
+  api_version: string;
+  /**
+   * format
+   */
+  format: "raw";
+  /**
+   * The events that will trigger the webhook.
+   */
+  events: WebhookEventType[];
+  /**
+   * Whether the endpoint receives events.
+   */
+  enabled: boolean;
+  /**
+   * The secret used to sign the webhook events.
+   */
+  secret: string;
 }
 
 /**

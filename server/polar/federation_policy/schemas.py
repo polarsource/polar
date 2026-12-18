@@ -3,7 +3,7 @@ from typing import Annotated
 
 from pydantic import MISSING, UUID4, AfterValidator, Field, StringConstraints
 
-from polar.auth.scope import WORKLOAD_SCOPES, Scope
+from polar.auth.scope import PLATFORM_WORKLOAD_SCOPES, WORKLOAD_SCOPES, Scope
 from polar.config import settings
 from polar.kit.schemas import IDSchema, Schema, TimestampedSchema
 from polar.kit.versioning import Omissible
@@ -34,6 +34,12 @@ FederationPolicyScope = StrEnum(  # type: ignore
 )
 Scopes = Annotated[list[FederationPolicyScope], Field(min_length=1)]  # pyright: ignore
 
+PlatformFederationPolicyScope = StrEnum(  # type: ignore
+    "PlatformFederationPolicyScope",
+    {scope.name: scope.value for scope in sorted(PLATFORM_WORKLOAD_SCOPES)},
+)
+PlatformScopes = Annotated[list[PlatformFederationPolicyScope], Field(min_length=1)]  # pyright: ignore
+
 ISSUER_DESCRIPTION = "Issuer of the trusted ID tokens: their `iss` claim."
 AUDIENCE_DESCRIPTION = "Audience the ID tokens must be issued for: their `aud` claim."
 SUBJECT_DESCRIPTION = (
@@ -52,20 +58,36 @@ class FederationPolicy(IDSchema, TimestampedSchema):
     scopes: list[Scope] = Field(description=SCOPES_DESCRIPTION)
 
 
-class FederationPolicyCreate(Schema):
+class _FederationPolicyCreate(Schema):
     issuer: Issuer = Field(description=ISSUER_DESCRIPTION)
     audience: Claim = Field(
         default_factory=lambda: settings.BASE_URL,
         description=f"{AUDIENCE_DESCRIPTION} Defaults to the Polar API base URL.",
     )
     subject: Claim = Field(description=SUBJECT_DESCRIPTION)
+
+
+class FederationPolicyCreate(_FederationPolicyCreate):
     scopes: Scopes = Field(description=SCOPES_DESCRIPTION)
 
 
-class FederationPolicyUpdate(Schema):
+class PlatformFederationPolicyCreate(_FederationPolicyCreate):
+    scopes: PlatformScopes = Field(description=SCOPES_DESCRIPTION)
+
+
+class _FederationPolicyUpdate(Schema):
     issuer: Omissible[Issuer] = Field(default=MISSING, description=ISSUER_DESCRIPTION)
     audience: Omissible[Claim] = Field(
         default=MISSING, description=AUDIENCE_DESCRIPTION
     )
     subject: Omissible[Claim] = Field(default=MISSING, description=SUBJECT_DESCRIPTION)
+
+
+class FederationPolicyUpdate(_FederationPolicyUpdate):
     scopes: Omissible[Scopes] = Field(default=MISSING, description=SCOPES_DESCRIPTION)
+
+
+class PlatformFederationPolicyUpdate(_FederationPolicyUpdate):
+    scopes: Omissible[PlatformScopes] = Field(
+        default=MISSING, description=SCOPES_DESCRIPTION
+    )

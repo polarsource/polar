@@ -20,6 +20,8 @@ const PRIMITIVES: Panel[] = [
   {
     name: 'Margins',
     body: 'What you keep, for every customer, plan and model.',
+    render: '/assets/landing/renders/margins.webp',
+    position: '50% 38%',
     href: '/features/cost-insights',
   },
   {
@@ -33,12 +35,16 @@ const PRIMITIVES: Panel[] = [
   {
     name: 'Simulations',
     body: 'A new price, tried on real usage before it ships.',
+    render: '/assets/landing/renders/simulations.webp',
+    position: '50% 38%',
     href: '/field-guide',
     soon: true,
   },
   {
     name: 'Guardrails',
     body: 'A floor for every margin, held while agents run.',
+    render: '/assets/landing/renders/guardrails.webp',
+    position: '50% 68%',
     href: '/field-guide#early-access',
     soon: true,
   },

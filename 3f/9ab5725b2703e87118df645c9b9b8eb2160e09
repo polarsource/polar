@@ -1,0 +1,20 @@
+clients/apps/web/src/components/Meter/MeterFormAggregation.tsx
+  s_71af6dc325a11b::t_19d49b5ed1a1db 23,32,42
+  s_71af6dc325a11b::t_5d98f0a740b7d9 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3f9ab5725b2703e87118df645c9b9b8eb2160e09",
+  "prompts": {},
+  "sessions": {
+    "s_71af6dc325a11b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e88263ca-038e-43a9-a664-87563d9f7c67",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

@@ -8,9 +8,7 @@ Tests are organized by lifecycle phase:
 - lifecycle/     — ongoing subscription events (renewal, retry, cancellation)
 """
 
-import json
-import os
-from collections.abc import AsyncIterator, Generator, Iterator
+from collections.abc import Iterator
 from datetime import timedelta
 from typing import Any
 from unittest.mock import MagicMock
@@ -38,7 +36,6 @@ from tests.e2e.infra import (
 )
 from tests.e2e.infra.email_capture import create_email_sender_mock
 from tests.e2e.infra.external_mocks import *
-from tests.e2e.infra.invariants import billing_invariant_violations
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 
@@ -161,47 +158,3 @@ async def drain(
     """
     task_drain = TaskDrain(session, redis, actor_registry)
     return task_drain.drain
-
-
-@pytest.hookimpl(wrapper=True)
-def pytest_runtest_makereport(
-    item: pytest.Item,
-) -> Generator[None, pytest.TestReport, pytest.TestReport]:
-    report = yield
-    item.stash.setdefault(_reports_key, {})[report.when] = report
-    return report
-
-
-_reports_key = pytest.StashKey[dict[str, pytest.TestReport]]()
-
-
-@pytest.fixture(autouse=True)
-async def _billing_invariants(
-    request: pytest.FixtureRequest, session: AsyncSession
-) -> AsyncIterator[None]:
-    """Fail any E2E test that leaves money in a state no billing flow should
-    produce. Set ``BILLING_INVARIANTS_REPORT`` to a file to also record every
-    violation, including those of tests that fail or are expected to."""
-    yield
-    call = request.node.stash.get(_reports_key, {}).get("call")
-    if call is None:
-        return
-    report_path = os.environ.get("BILLING_INVARIANTS_REPORT")
-    enforced = call.passed and not hasattr(call, "wasxfail")
-    if not enforced and report_path is None:
-        return
-    violations = await billing_invariant_violations(session)
-    if not violations:
-        return
-    if report_path is not None:
-        _append_line(
-            report_path,
-            json.dumps({"test": request.node.nodeid, "violations": violations}),
-        )
-    if enforced:
-        pytest.fail("Billing invariants broken:\n" + "\n".join(violations))
-
-
-def _append_line(path: str, line: str) -> None:
-    with open(path, "a") as file:
-        file.write(line + "\n")

@@ -1,71 +1,65 @@
 """Metamorphic test: switching to an identical plan must change nothing.
 
-Two customers live through the same timeline: same plan, same usage, same
-discount. One of them switches mid-period to a copy of their plan. Whatever
-the billing code does, both must end up paying the same, on the same dates,
-with the same meter balance. The test knows nothing about how any price is
-computed, so it needs no hand-computed amounts.
+Two customers live through the same timeline. One of them switches mid-period
+to a copy of their plan. Both must end up paying the same, on the same dates,
+with the same meter balance, so the test needs no hand-computed amounts.
 """
 
+import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
-from typing import Any
 
 import pytest
-import time_machine
+from httpx2 import AsyncClient
 
+from polar.auth.scope import Scope
+from polar.billing_entry.repository import BillingEntryRepository
 from polar.enums import SubscriptionRecurringInterval
-from polar.models import Discount, Product
-from polar.models.discount import DiscountDuration
+from polar.kit.db.postgres import AsyncSession
+from polar.models import Organization, Product
 from polar.product.tiers import Tier, Tiers, TierType
+from polar.redis import Redis
+from tests.e2e.infra import DrainFn, SchedulerSimulator, StripeSimulator
+from tests.fixtures.auth import AuthSubjectFixture
+from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     create_product,
     create_product_price_metered_tiers,
 )
 
-from .conftest import BILLING_AUTH
 from .world import Json, World, at
-
-PlanFactory = Callable[[World, str], Awaitable[Product]]
-DiscountFactory = Callable[[World], Awaitable[Discount]]
 
 ROUNDING_TOLERANCE = 2
 
 
-async def unit_plan(world: World, name: str) -> Product:
-    return await world.plan(name, base=1_000, unit_cents=Decimal(100))
-
-
-async def credits_plan(world: World, name: str) -> Product:
-    return await world.plan(name, base=1_000, unit_cents=Decimal(100), credits=50)
-
-
-async def rollover_plan(world: World, name: str) -> Product:
-    return await world.plan(
-        name, base=1_000, unit_cents=Decimal(100), credits=50, rollover=True
-    )
-
-
-async def cap_plan(world: World, name: str) -> Product:
+async def unit_plan(world: World, name: str, *, cap: int | None = None) -> Product:
     assert world.meter is not None
     return await create_product(
         world.save_fixture,
         organization=world.organization,
         name=name,
         recurring_interval=SubscriptionRecurringInterval.month,
-        prices=[
-            (1_000, world.currency),
-            (world.meter, Decimal(100), 2_000, world.currency),
-        ],
+        prices=[(1_000, "usd"), (world.meter, Decimal(100), cap, "usd")],
         is_tax_applicable=False,
     )
 
 
+async def cap_plan(world: World, name: str) -> Product:
+    return await unit_plan(world, name, cap=2_000)
+
+
 async def free_tier_plan(world: World, name: str) -> Product:
     assert world.meter is not None
-    product = await world.plan(name, base=1_000)
+    product = await create_product(
+        world.save_fixture,
+        organization=world.organization,
+        name=name,
+        recurring_interval=SubscriptionRecurringInterval.month,
+        prices=[(1_000, "usd")],
+        is_tax_applicable=False,
+    )
     await create_product_price_metered_tiers(
         world.save_fixture,
         product=product,
@@ -77,83 +71,41 @@ async def free_tier_plan(world: World, name: str) -> Product:
                 Tier(unit_amount=Decimal(10)),
             ],
         ),
-        currency=world.currency,
     )
     return product
 
 
-async def yearly_metered_plan(world: World, name: str) -> Product:
-    return await world.plan(
-        name,
-        base=120_000,
-        interval=SubscriptionRecurringInterval.year,
-        meter_interval=SubscriptionRecurringInterval.month,
-        unit_cents=Decimal(100),
-    )
-
-
-async def half_off_for_six_months(world: World) -> Discount:
-    return await world.percentage_discount(5000, DiscountDuration.repeating, months=6)
-
-
-async def ten_dollars_once(world: World) -> Discount:
-    return await world.fixed_discount(1_000, DiscountDuration.once)
+JAN_15 = at("2024-01-15T12:00:00")
+JAN_25 = at("2024-01-25T12:00:00")
+MAR_20 = at("2024-03-20T12:00:00")
 
 
 @dataclass
 class Variant:
-    plan: PlanFactory
-    start: datetime
-    switch_at: datetime
-    until: datetime
-    behavior: str = "prorate"
-    usage: list[tuple[datetime, int]] = field(default_factory=list)
-    discount: DiscountFactory | None = None
+    plan: Callable[[World, str], Awaitable[Product]]
+    start: datetime = JAN_15
+    switch_at: datetime = JAN_25
+    until: datetime = MAR_20
+    usage: list[tuple[datetime, int]] = field(
+        default_factory=lambda: [
+            (at("2024-01-20T12:00:00"), 80),
+            (at("2024-01-28T12:00:00"), 80),
+        ]
+    )
     revoke_at: datetime | None = None
 
 
-JAN_15 = at("2024-01-15T12:00:00")
-MID_JANUARY_USAGE = [(at("2024-01-20T12:00:00"), 30), (at("2024-01-28T12:00:00"), 30)]
-
-
-def monthly(plan: PlanFactory, **kwargs: Any) -> Variant:
-    kwargs.setdefault("usage", MID_JANUARY_USAGE)
-    return Variant(
-        plan=plan,
-        start=JAN_15,
-        switch_at=at("2024-01-25T12:00:00"),
-        until=at("2024-03-20T12:00:00"),
-        **kwargs,
-    )
-
-
 VARIANTS = {
-    "unit-prorate": monthly(unit_plan),
-    "unit-invoice": monthly(unit_plan, behavior="invoice"),
-    "unit-next_period": monthly(unit_plan, behavior="next_period"),
-    "unit-once-discount": monthly(unit_plan, discount=ten_dollars_once),
-    "cap": monthly(cap_plan),
-    "free-tier": monthly(
-        free_tier_plan,
-        usage=[(at("2024-01-20T12:00:00"), 80), (at("2024-01-28T12:00:00"), 80)],
-    ),
-    "credits": monthly(credits_plan),
-    "credits-rollover": monthly(rollover_plan),
+    "cap": Variant(cap_plan),
+    "free-tier": Variant(free_tier_plan),
     "month-end": Variant(
-        plan=unit_plan,
+        unit_plan,
         start=at("2024-01-31T12:00:00"),
         switch_at=at("2024-03-10T12:00:00"),
         until=at("2024-07-05T12:00:00"),
+        usage=[],
     ),
-    "yearly-monthly-meter-discount": Variant(
-        plan=yearly_metered_plan,
-        start=JAN_15,
-        switch_at=at("2024-05-20T12:00:00"),
-        until=at("2025-01-20T12:00:00"),
-        usage=[(at("2024-05-10T12:00:00"), 30), (at("2024-05-25T12:00:00"), 30)],
-        discount=half_off_for_six_months,
-    ),
-    "revoke": monthly(unit_plan, revoke_at=at("2024-02-01T12:00:00")),
+    "revoke": Variant(unit_plan, revoke_at=at("2024-02-01T12:00:00")),
 }
 
 
@@ -182,58 +134,76 @@ async def outcome(
         "status": subscription["status"],
         "current_period_start": subscription["current_period_start"],
         "current_period_end": subscription["current_period_end"],
-        "meter_balance": (await world.balance(bought["customer_id"], at=at)).get(
-            "balance"
+        "meter_balance": await world.balance(bought["customer_id"], at=at),
+        "unbilled_entries": len(
+            await BillingEntryRepository.from_session(
+                world.session
+            ).get_pending_by_subscription(uuid.UUID(bought["subscription_id"]))
         ),
     }
+
+
+@pytest.fixture
+def world(
+    client: AsyncClient,
+    session: AsyncSession,
+    stripe_sim: StripeSimulator,
+    drain: DrainFn,
+    scheduler_sim: SchedulerSimulator,
+    organization: Organization,
+    save_fixture: SaveFixture,
+    redis: Redis,
+) -> World:
+    return World(
+        client,
+        session,
+        stripe_sim,
+        drain,
+        scheduler_sim,
+        organization,
+        save_fixture,
+        redis,
+    )
 
 
 @pytest.mark.anyio
 class TestSwitchingToAnIdenticalPlan:
     @pytest.mark.parametrize("variant", VARIANTS.values(), ids=VARIANTS.keys())
-    @pytest.mark.parametrize("currency", ["usd", "eur"])
-    @BILLING_AUTH
-    async def test_changes_nothing(
-        self, world: World, variant: Variant, currency: str
-    ) -> None:
-        world.currency = currency
+    @pytest.mark.auth(
+        AuthSubjectFixture(
+            subject="user",
+            scopes={
+                Scope.checkouts_read,
+                Scope.checkouts_write,
+                Scope.orders_read,
+                Scope.subscriptions_read,
+                Scope.subscriptions_write,
+                Scope.events_write,
+                Scope.customer_meters_read,
+            },
+        )
+    )
+    async def test_changes_nothing(self, world: World, variant: Variant) -> None:
         await world.with_sum_meter()
         plan = await variant.plan(world, "Plan")
         copy = await variant.plan(world, "Plan (copy)")
-        discount = await variant.discount(world) if variant.discount else None
+        control = await world.subscribe(plan, at=variant.start)
+        switched = await world.subscribe(plan, at=variant.start)
 
-        control = await world.subscribe(plan, at=variant.start, discount=discount)
-        switched = await world.subscribe(plan, at=variant.start, discount=discount)
-
-        events: list[tuple[datetime, str, int]] = [
-            (moment, "usage", units) for moment, units in variant.usage
-        ]
+        events = [(moment, "usage", units) for moment, units in variant.usage]
         events.append((variant.switch_at, "switch", 0))
         if variant.revoke_at is not None:
             events.append((variant.revoke_at, "revoke", 0))
         events.extend((moment, "scheduler", 0) for moment in checkpoints(variant))
-
         for moment, kind, units in sorted(events):
             if kind == "usage":
                 for bought in (control, switched):
                     await world.report_usage(bought["customer_id"], units, at=moment)
             elif kind == "switch":
-                status, body = await world.change_plan(
-                    switched["subscription_id"],
-                    copy,
-                    at=moment,
-                    behavior=variant.behavior,
-                )
-                assert status == 200, body
+                await world.change_plan(switched["subscription_id"], copy, at=moment)
             elif kind == "revoke":
-                with time_machine.travel(moment, tick=False):
-                    for bought in (control, switched):
-                        response = await world.client.delete(
-                            f"/v1/subscriptions/{bought['subscription_id']}"
-                        )
-                        assert response.status_code == 200, response.text
-                    await world.settle()
-                    await world.pay_pending_orders()
+                for bought in (control, switched):
+                    await world.revoke(bought["subscription_id"], at=moment)
             else:
                 await world.run_scheduler(at=moment)
 

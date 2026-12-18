@@ -37,7 +37,7 @@ Include these details so Polar can reproduce the result.
 1. **Summary.** Describe the vulnerability in one or two sentences.
 2. **Attacker prerequisites.** Which accounts, roles, permissions, and settings did you need? Did anyone else have to take an action?
 3. **Expected behavior.** What should Polar have prevented?
-4. **Steps to reproduce.** Say whether you tested in the sandbox or production. Give the shortest sequence that shows the issue. Include relevant versions and a minimal test case if available.
+4. **Steps to reproduce.** Give the shortest sequence that shows the issue. Include relevant versions and a minimal test case if available.
 5. **Observed result.** Show what you could read, change, or obtain. Redact secrets and personal data from requests, responses, and screenshots.
 6. **Business impact and limitations.** Who could be affected? Explain any timing constraints or controls that limit the impact.
 

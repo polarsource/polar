@@ -1,60 +1,185 @@
 import { Effect, Option } from 'effect'
-import { Command } from 'effect/cli'
+import { Command, Flag } from 'effect/cli'
 import type { ActiveOrganization } from '@/schemas/Auth'
-import { type Migration, MigrationsOutput } from '@/schemas/BillingConfig'
+import {
+  type CatalogVersion,
+  type Migration,
+  type MigrationPreview,
+  MigrationsOutput,
+} from '@/schemas/BillingConfig'
 import { BillingConfig } from '@/services/billing-config/service'
 import { Organizations } from '@/services/organizations'
 import { plural } from '@/utils/billing-config/problems'
-import { target } from '@/utils/billing-config/review'
+import { migrateHint } from '@/utils/billing-config/review'
 import { output } from '@/utils/command'
 import { org } from '@/utils/flags'
-import { heading } from '@/utils/sections'
+import { section } from '@/utils/sections'
 import * as ui from '@/utils/ui'
 
-// sv-SE formats local time as YYYY-MM-DD HH:MM:SS
+const limit = Flag.Int('limit').pipe(
+  Flag.withDescription('How many of the latest migrations to list'),
+  Flag.withDefault(10),
+  Flag.filter(
+    (value) => value >= 1,
+    () => 'Expected a number of 1 or more',
+  ),
+)
+
+interface Cell {
+  readonly text: string
+  readonly style: (text: string) => string
+}
+
+const cell = (text: string, style: Cell['style'] = String): Cell => ({
+  text,
+  style,
+})
+
+const table = (rows: ReadonlyArray<ReadonlyArray<Cell>>) => {
+  const widths = rows[0]!.map((_, index) =>
+    Math.max(...rows.map((row) => Bun.stringWidth(row[index]!.text))),
+  )
+  return rows
+    .map(
+      (row) =>
+        ui.INDENT +
+        row
+          .map(({ text, style }, index) =>
+            style(
+              index === row.length - 1 ? text : ui.pad(text, widths[index]!),
+            ),
+          )
+          .join('  '),
+    )
+    .join('\n')
+}
+
+// sv-SE formats local dates as YYYY-MM-DD
 const started = (migration: Migration) =>
-  new Date(migration.created_at).toLocaleString('sv-SE').slice(0, 16)
+  cell(new Date(migration.created_at).toLocaleDateString('sv-SE'))
 
-const counted = ({ subscriptions_count, customers_count }: Migration) => {
-  const subscriptions = plural(subscriptions_count, 'subscription')
-  const credits = `credits of ${plural(customers_count, 'customer')}`
-  if (customers_count === 0) return subscriptions
-  if (subscriptions_count === 0) return credits
-  return `${subscriptions}, ${credits}`
+const STALLED_AFTER_MS = 10 * 60 * 1000
+const VERSION_WIDTH = 24
+
+const stalled = (migration: Migration) =>
+  migration.status === 'running' &&
+  Date.now() - Date.parse(migration.modified_at ?? migration.created_at) >
+    STALLED_AFTER_MS
+
+// Follows the subscription switches, not the job that scheduled them
+const glyph = (migration: Migration) => {
+  if (stalled(migration)) return cell('▲', ui.yellow)
+  if (migration.status === 'running') return cell('●', ui.yellow)
+  if (migration.pending_subscriptions_count > 0) return cell('◐', ui.dim)
+  return cell('✔', ui.green)
 }
 
-const moved = (migration: Migration) => {
-  const count = counted(migration)
-  const only = migration.customer_ids
-    ? ` (${plural(migration.customer_ids.length, 'customer')} only)`
-    : ''
-  return migration.status === 'completed'
-    ? `${ui.green('done   ')}  ${count}${only}`
-    : `${ui.yellow('running')}  ${count} so far${only}`
-}
-
-const render = (
-  organization: ActiveOrganization,
-  migrations: ReadonlyArray<Migration>,
+const version = (
+  migration: Migration,
+  catalogs: ReadonlyArray<CatalogVersion>,
 ) =>
-  migrations.length === 0
-    ? [
-        ui.blank,
-        ui.step(`No migrations for ${target(organization)} yet`),
-        ui.blank,
-      ]
-    : [
-        ui.blank,
-        heading('Migrations'),
-        ui.keyValue(
-          migrations.map((migration) => [started(migration), moved(migration)]),
-        ),
-        ui.blank,
-      ]
+  cell(
+    ui.truncate(
+      catalogs.find(({ id }) => id === migration.catalog_id)?.name ??
+        'Untitled',
+      VERSION_WIDTH,
+    ),
+  )
 
-export const migrations = Command.make('migrations', { org }).pipe(
+const progress = (migration: Migration) => {
+  if (stalled(migration)) {
+    return cell(`${migration.subscriptions_count} so far, stalled`, ui.yellow)
+  }
+  if (migration.status === 'running') {
+    return cell(`${migration.subscriptions_count} so far`)
+  }
+  const total =
+    migration.switched_subscriptions_count +
+    migration.pending_subscriptions_count
+  if (total > 0) {
+    return cell(
+      `${migration.switched_subscriptions_count} of ${total} switched`,
+    )
+  }
+  return migration.customers_count > 0
+    ? cell('No subscriptions', ui.dim)
+    : cell('Nothing moved', ui.dim)
+}
+
+const notes = (migration: Migration) =>
+  cell(
+    [
+      ...(migration.customers_count > 0
+        ? [`credits of ${plural(migration.customers_count, 'customer')}`]
+        : []),
+      ...(migration.customer_ids
+        ? [`${plural(migration.customer_ids.length, 'customer')} only`]
+        : []),
+    ].join(', '),
+    ui.dim,
+  )
+
+const outdatedValue = (outdated: MigrationPreview | null) => {
+  if (outdated === null) return null
+  const parts = [
+    ...(outdated.subscriptions_count > 0
+      ? [plural(outdated.subscriptions_count, 'subscription')]
+      : []),
+    ...(outdated.customers_count > 0
+      ? [`credits of ${plural(outdated.customers_count, 'customer')}`]
+      : []),
+  ]
+  return parts.length > 0 ? parts.join(', ') : null
+}
+
+const render = ({
+  organization,
+  migrations,
+  outdated,
+  catalogs,
+}: {
+  readonly organization: ActiveOrganization
+  readonly migrations: ReadonlyArray<Migration>
+  readonly outdated: MigrationPreview | null
+  readonly catalogs: ReadonlyArray<CatalogVersion>
+}) => {
+  const stillOutdated = outdatedValue(outdated)
+  return [
+    ...section(
+      'Summary',
+      ui.keyValue([
+        ['Organization', organization.name],
+        ['Environment', organization.environment],
+        ...(stillOutdated
+          ? [['On older versions', stillOutdated] as const]
+          : []),
+      ]),
+    ),
+    ...section(
+      'Migrations',
+      migrations.length === 0
+        ? ui.step('No migrations yet')
+        : table([
+            ['', 'Started', 'Version', 'Progress', 'Notes'].map((title) =>
+              cell(title, ui.dim),
+            ),
+            ...migrations.map((migration) => [
+              glyph(migration),
+              started(migration),
+              version(migration, catalogs),
+              progress(migration),
+              notes(migration),
+            ]),
+          ]),
+    ),
+    ...migrateHint(outdated),
+    ui.blank,
+  ]
+}
+
+export const migrations = Command.make('migrations', { org, limit }).pipe(
   Command.withDescription(
-    'List the latest migrations, with how much each has moved so far and whether it is still running',
+    'List the latest migrations and how far each has got. A migration schedules each subscription to switch to the live version at its next renewal, so progress counts the subscriptions that have switched so far. The summary shows what is still on older versions',
   ),
   Command.withExamples([
     {
@@ -64,16 +189,22 @@ export const migrations = Command.make('migrations', { org }).pipe(
   ]),
   output({
     result: MigrationsOutput,
-    run: ({ org }: { readonly org: Option.Option<string> }) =>
+    run: ({
+      org,
+      limit,
+    }: {
+      readonly org: Option.Option<string>
+      readonly limit: number
+    }) =>
       Effect.gen(function* () {
         const organization = yield* (yield* Organizations).resolve(
           Option.getOrUndefined(org),
         )
         return {
           organization,
-          migrations: yield* (yield* BillingConfig).migrations(organization),
+          ...(yield* (yield* BillingConfig).migrations(organization, limit)),
         }
       }),
-    render: (result) => render(result.organization, result.migrations),
+    render,
   }),
 )

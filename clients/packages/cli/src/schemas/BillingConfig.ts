@@ -93,13 +93,14 @@ export const ApplyResponse = Schema.Struct({
   settings: Schema.optional(Schema.NullOr(SettingsResult)),
 })
 
+export const CatalogVersion = Schema.Struct({
+  ...Catalog.fields,
+  status: Schema.Literals(['draft', 'live', 'archived']),
+})
+export type CatalogVersion = typeof CatalogVersion.Type
+
 export const CatalogList = Schema.Struct({
-  items: Schema.Array(
-    Schema.Struct({
-      ...Catalog.fields,
-      status: Schema.Literals(['draft', 'live', 'archived']),
-    }),
-  ),
+  items: Schema.Array(CatalogVersion),
 })
 
 export const AppliedEntry = Schema.Struct({
@@ -244,11 +245,15 @@ export type MigrationPreview = typeof MigrationPreview.Type
 
 export const Migration = Schema.Struct({
   id: Schema.String,
+  catalog_id: Schema.String,
   status: Schema.Literals(['running', 'completed']),
   subscriptions_count: Schema.Finite,
+  switched_subscriptions_count: Schema.Finite,
+  pending_subscriptions_count: Schema.Finite,
   customers_count: Schema.Finite,
   customer_ids: Schema.NullOr(Schema.Array(Schema.String)),
   created_at: Schema.String,
+  modified_at: Schema.NullOr(Schema.String),
 })
 export type Migration = typeof Migration.Type
 
@@ -260,9 +265,16 @@ export const MigrateOutput = Schema.Struct({
   migration: Schema.NullOr(Migration),
 })
 
+export const Migrations = Schema.Struct({
+  migrations: Schema.Array(Migration),
+  outdated: Schema.NullOr(MigrationPreview),
+  catalogs: Schema.Array(CatalogVersion),
+})
+export type Migrations = typeof Migrations.Type
+
 export const MigrationsOutput = Schema.Struct({
   organization: ActiveOrganization,
-  migrations: Schema.Array(Migration),
+  ...Migrations.fields,
 })
 
 export const PublishOutput = Schema.Struct({

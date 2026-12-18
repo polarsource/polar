@@ -58659,13 +58659,15 @@ export interface operations {
           'application/json': components['schemas']['OrganizationPlan'][]
         }
       }
-      /** @description Organization not found. */
+      /** @description Not Found */
       404: {
         headers: {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['ResourceNotFound']
+          'application/json':
+            | components['schemas']['ResourceNotFound']
+            | components['schemas']['PolarSelfNotConfigured']
         }
       }
       /** @description Validation Error */

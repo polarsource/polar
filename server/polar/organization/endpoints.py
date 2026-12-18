@@ -1153,7 +1153,9 @@ async def validate_website(
     "/{id}/plans",
     response_model=Sequence[OrganizationPlan],
     summary="List Available Plans",
-    responses={404: OrganizationNotFound},
+    responses={
+        404: {"model": ResourceNotFound.schema() | PolarSelfNotConfigured.schema()},
+    },
     tags=[APITag.private],
 )
 async def list_plans(

@@ -242,6 +242,10 @@ async def callback(
         raise PolarAuthRedirectionError(OIDC_ERROR_MESSAGE)
 
     claims = await factor.get_id_token_claims(oauth_account.id_token)
+    email = claims.get("email")
+    if not isinstance(email, str) or not email:
+        raise PolarAuthRedirectionError("The identity provider did not assert an email")
+
     email_verified = claims.get("email_verified")
     if email_verified is not True:
         if email_verified is False:
@@ -254,12 +258,12 @@ async def callback(
             raise PolarAuthRedirectionError(
                 "The email address could not be verified"
             ) from e
-        if profile.get("email_verified") is not True:
+        if (
+            profile.get("sub") != claims["sub"]
+            or profile.get("email") != email
+            or profile.get("email_verified") is not True
+        ):
             raise PolarAuthRedirectionError("The email address could not be verified")
-
-    email = claims.get("email")
-    if email is None:
-        raise PolarAuthRedirectionError("The identity provider did not assert an email")
 
     domain = validate_email_syntax(email).domain
     domain_repository = OrganizationDomainRepository.from_session(session)

@@ -2598,11 +2598,20 @@ class OrderService:
                 intent = await stripe_service.cancel_setup_intent(intent_id)
             else:
                 intent = await stripe_service.cancel_payment_intent(intent_id)
-        except stripe_lib.InvalidRequestError:
-            if is_setup_intent:
-                intent = await stripe_service.get_setup_intent(intent_id)
-            else:
-                intent = await stripe_service.get_payment_intent(intent_id)
+        except stripe_lib.StripeError:
+            try:
+                if is_setup_intent:
+                    intent = await stripe_service.get_setup_intent(intent_id)
+                else:
+                    intent = await stripe_service.get_payment_intent(intent_id)
+            except stripe_lib.StripeError:
+                log.warning(
+                    "Could not check abandoned on-session intent",
+                    order_id=order.id,
+                    intent_id=intent_id,
+                    exc_info=True,
+                )
+                return
 
         if intent.status != "canceled":
             return

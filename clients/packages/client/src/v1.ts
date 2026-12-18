@@ -23922,7 +23922,7 @@ export interface components {
       status: components['schemas']['SeatStatus']
       /**
        * Customer Id
-       * @description The customer ID. When member_model_enabled is true, this is the billing customer (purchaser). When false, this is the seat member customer.
+       * @description The billing customer ID (purchaser).
        */
       customer_id: string | null
       /**
@@ -23934,7 +23934,7 @@ export interface components {
       member: components['schemas']['Member'] | null
       /**
        * Email
-       * @description Email of the seat member (set when member_model_enabled is true)
+       * @description Email of the seat member
        */
       email: string | null
       /**
@@ -24145,7 +24145,7 @@ export interface components {
     CustomerSessionCustomerExternalIDCreate: {
       /**
        * Member Id
-       * @description ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers. Don't pass `member_id` with `external_member_id`.
+       * @description ID of the member to create a session for. When not provided, the owner member of the customer will be used for individual customers. Don't pass `member_id` with `external_member_id`.
        */
       member_id?: string | null
       /**
@@ -24172,7 +24172,7 @@ export interface components {
     CustomerSessionCustomerIDCreate: {
       /**
        * Member Id
-       * @description ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers. Don't pass `member_id` with `external_member_id`.
+       * @description ID of the member to create a session for. When not provided, the owner member of the customer will be used for individual customers. Don't pass `member_id` with `external_member_id`.
        */
       member_id?: string | null
       /**

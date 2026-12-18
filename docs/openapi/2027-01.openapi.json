@@ -53340,7 +53340,7 @@
               }
             ],
             "title": "Customer Id",
-            "description": "The customer ID. When member_model_enabled is true, this is the billing customer (purchaser). When false, this is the seat member customer."
+            "description": "The billing customer ID (purchaser)."
           },
           "member_id": {
             "anyOf": [
@@ -53376,7 +53376,7 @@
               }
             ],
             "title": "Email",
-            "description": "Email of the seat member (set when member_model_enabled is true)"
+            "description": "Email of the seat member"
           },
           "customer_email": {
             "anyOf": [
@@ -53716,7 +53716,7 @@
               }
             ],
             "title": "Member Id",
-            "description": "ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers. Don't pass `member_id` with `external_member_id`."
+            "description": "ID of the member to create a session for. When not provided, the owner member of the customer will be used for individual customers. Don't pass `member_id` with `external_member_id`."
           },
           "external_member_id": {
             "anyOf": [
@@ -53774,7 +53774,7 @@
               }
             ],
             "title": "Member Id",
-            "description": "ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers. Don't pass `member_id` with `external_member_id`."
+            "description": "ID of the member to create a session for. When not provided, the owner member of the customer will be used for individual customers. Don't pass `member_id` with `external_member_id`."
           },
           "external_member_id": {
             "anyOf": [

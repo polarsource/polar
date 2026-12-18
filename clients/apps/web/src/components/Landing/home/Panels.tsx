@@ -11,6 +11,7 @@ interface PanelBase {
   body: string
   href: string
   early?: boolean
+  soon?: boolean
 }
 
 interface PreviewPanel extends PanelBase {
@@ -29,24 +30,27 @@ interface RenderPanel extends PanelBase {
   busy?: boolean
 }
 
-export type Panel = PreviewPanel | RenderPanel
+/** A panel still waiting for its picture. */
+type PlaceholderPanel = PanelBase
+
+export type Panel = PreviewPanel | RenderPanel | PlaceholderPanel
 
 const COLUMNS = {
   2: 'md:grid-cols-2',
   3: 'md:grid-cols-3',
 }
 
-const Caption = ({ name, body, early = false }: PanelBase) => (
+const Caption = ({ name, body, early = false, soon = false }: PanelBase) => (
   <span className="relative flex items-end justify-between gap-6 p-6">
     <span className="flex max-w-xs flex-col gap-1">
       <span className="flex gap-2">
         <Text variant="heading-xxs" as="h3" color="inherit">
           {name}
         </Text>
-        {early ? (
+        {early || soon ? (
           <span className="opacity-70">
             <Text variant="heading-xxs" as="span" color="inherit">
-              Early access
+              {soon ? 'Coming soon' : 'Early access'}
             </Text>
           </span>
         ) : null}
@@ -91,6 +95,15 @@ const PanelLink = (panel: Panel) =>
               : 'from-[#e6e6e6]/90',
           )}
         />
+        <Caption {...panel} />
+      </PageLink>
+    </li>
+  ) : !('Preview' in panel) ? (
+    <li className="flex min-w-0">
+      <PageLink
+        href={panel.href}
+        className={`group flex min-h-[26rem] w-full flex-col justify-end rounded-lg bg-[#ececec] text-[#111112] md:min-h-[30rem] ${FOCUS}`}
+      >
         <Caption {...panel} />
       </PageLink>
     </li>

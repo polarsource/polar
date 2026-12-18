@@ -7186,6 +7186,141 @@ class TestHandleOnSessionPayment:
         assert params["allowed_payment_method_types"] == [method_type]
         assert "automatic_payment_methods" not in params
 
+    @pytest.mark.parametrize(
+        ("intent_id", "cancel_method"),
+        [
+            ("pi_abandoned", "cancel_payment_intent"),
+            ("seti_abandoned", "cancel_setup_intent"),
+        ],
+    )
+    async def test_cancels_abandoned_intent(
+        self,
+        intent_id: str,
+        cancel_method: str,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_subscription(
+            save_fixture, customer=customer, product=product
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=OrderStatus.pending,
+            subscription=subscription,
+            payment_lock_acquired_at=utc_now(),
+        )
+        order.payment_processor_metadata = {
+            "intent_id": intent_id,
+            "intent_status": "requires_action",
+        }
+        await save_fixture(order)
+        getattr(stripe_service_mock, cancel_method).return_value = MagicMock(
+            status="canceled"
+        )
+        stripe_service_mock.create_payment_intent.return_value = (
+            build_stripe_payment_intent(status="requires_action")
+        )
+
+        result = await order_service.handle_on_session_payment(
+            session,
+            order,
+            confirmation_token_id="ctoken_test",
+            payment_processor=PaymentProcessor.stripe,
+        )
+
+        getattr(stripe_service_mock, cancel_method).assert_awaited_once_with(intent_id)
+        stripe_service_mock.create_payment_intent.assert_awaited_once()
+        assert result.payment_processor_metadata["intent_id"] == (
+            "STRIPE_PAYMENT_INTENT_ID"
+        )
+
+    async def test_keeps_lock_when_abandoned_intent_completed(
+        self,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_subscription(
+            save_fixture, customer=customer, product=product
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=OrderStatus.pending,
+            subscription=subscription,
+            payment_lock_acquired_at=utc_now(),
+        )
+        order.payment_processor_metadata = {
+            "intent_id": "pi_completed",
+            "intent_status": "requires_action",
+        }
+        await save_fixture(order)
+        stripe_service_mock.cancel_payment_intent.side_effect = (
+            stripe_lib.InvalidRequestError("Cannot cancel", None)
+        )
+        stripe_service_mock.get_payment_intent.return_value = (
+            build_stripe_payment_intent(status="succeeded")
+        )
+
+        with pytest.raises(PaymentAlreadyInProgress):
+            await order_service.handle_on_session_payment(
+                session,
+                order,
+                confirmation_token_id="ctoken_test",
+                payment_processor=PaymentProcessor.stripe,
+            )
+
+        stripe_service_mock.create_payment_intent.assert_not_called()
+
+    async def test_keeps_lock_when_stripe_unavailable(
+        self,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_subscription(
+            save_fixture, customer=customer, product=product
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=OrderStatus.pending,
+            subscription=subscription,
+            payment_lock_acquired_at=utc_now(),
+        )
+        order.payment_processor_metadata = {
+            "intent_id": "pi_abandoned",
+            "intent_status": "requires_action",
+        }
+        await save_fixture(order)
+        stripe_service_mock.cancel_payment_intent.side_effect = (
+            stripe_lib.APIConnectionError("Connection error")
+        )
+        stripe_service_mock.get_payment_intent.side_effect = (
+            stripe_lib.APIConnectionError("Connection error")
+        )
+
+        with pytest.raises(PaymentAlreadyInProgress):
+            await order_service.handle_on_session_payment(
+                session,
+                order,
+                confirmation_token_id="ctoken_test",
+                payment_processor=PaymentProcessor.stripe,
+            )
+
+        stripe_service_mock.create_payment_intent.assert_not_called()
+
     async def test_handle_on_session_payment_success(
         self,
         stripe_service_mock: MagicMock,

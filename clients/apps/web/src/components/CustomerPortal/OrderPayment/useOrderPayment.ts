@@ -8,6 +8,7 @@ export const POLL_INTERVAL_MS = 2000
 export const MAX_POLL_ATTEMPTS = 60
 
 const PAYMENT_FAILED = 'Your payment failed. Try again or use another card.'
+const PAYMENT_NOT_COMPLETED = "Your payment wasn't completed. Try again."
 
 export type OrderPaymentSource =
   | { elements: StripeElements }
@@ -176,6 +177,11 @@ export const useOrderPayment = ({
           ?.status
         if (intentStatus && FAILED_INTENT_STATUSES.includes(intentStatus)) {
           fail(intentError?.message || PAYMENT_FAILED)
+          return
+        }
+        // Dismissed, e.g. a closed 3DS pop-up or QR code. The next attempt cancels it.
+        if (intentStatus === 'requires_action') {
+          fail(PAYMENT_NOT_COMPLETED)
           return
         }
       }

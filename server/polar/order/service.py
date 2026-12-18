@@ -2430,6 +2430,7 @@ class OrderService:
             log.warning("Order is not pending", order_id=order.id, status=order.status)
             raise OrderNotEligibleForRetry(order)
 
+        await self._cancel_abandoned_on_session_intent(session, order)
         if order.payment_lock_acquired_at is not None:
             log.warning(
                 "Payment already in progress",
@@ -2570,6 +2571,65 @@ class OrderService:
             error_type = error.type if error is not None else None
             error_message = error.message if error is not None else None
             raise PaymentError(order, error_type, error_message) from stripe_exc
+
+    async def _cancel_abandoned_on_session_intent(
+        self, session: AsyncSession, order: Order
+    ) -> None:
+        """
+        Release the payment lock held by an earlier on-session intent the customer
+        never completed, e.g. a dismissed 3DS pop-up or an abandoned bank redirect.
+
+        The intent is canceled first, so it can't succeed later and charge twice.
+        If it completed in the meantime, the lock is kept.
+        """
+        metadata = order.payment_processor_metadata
+        intent_id = metadata.get("intent_id")
+        if (
+            order.payment_lock_acquired_at is None
+            or intent_id is None
+            or metadata.get("intent_status") != "requires_action"
+        ):
+            return
+
+        is_setup_intent = intent_id.startswith("seti_")
+        intent: stripe_lib.PaymentIntent | stripe_lib.SetupIntent
+        try:
+            if is_setup_intent:
+                intent = await stripe_service.cancel_setup_intent(intent_id)
+            else:
+                intent = await stripe_service.cancel_payment_intent(intent_id)
+        except stripe_lib.StripeError:
+            try:
+                if is_setup_intent:
+                    intent = await stripe_service.get_setup_intent(intent_id)
+                else:
+                    intent = await stripe_service.get_payment_intent(intent_id)
+            except stripe_lib.StripeError:
+                log.warning(
+                    "Could not check abandoned on-session intent",
+                    order_id=order.id,
+                    intent_id=intent_id,
+                    exc_info=True,
+                )
+                return
+
+        if intent.status != "canceled":
+            return
+
+        log.info(
+            "Canceled abandoned on-session intent",
+            order_id=order.id,
+            intent_id=intent_id,
+        )
+        repository = OrderRepository.from_session(session)
+        await repository.update(
+            order,
+            update_dict={
+                "payment_lock_acquired_at": None,
+                "payment_processor_metadata": {**metadata, "intent_status": "canceled"},
+            },
+            flush=True,
+        )
 
     async def _validate_shared_payment_token(
         self,

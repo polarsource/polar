@@ -26,6 +26,7 @@ from polar.email.schemas import (
 from polar.enums import (
     PaymentMode,
     PaymentProcessor,
+    SubscriptionPendingUpdateScope,
     SubscriptionProrationBehavior,
     SubscriptionRecurringInterval,
     TaxBehavior,
@@ -13252,6 +13253,55 @@ class TestClearPendingUpdate:
 
         # Then: Pending update is cleared
         assert updated_subscription.pending_update is None
+
+    @pytest.mark.parametrize(
+        ("scope", "keeps_migration"),
+        [
+            (SubscriptionPendingUpdateScope.migration, False),
+            (SubscriptionPendingUpdateScope.changes, True),
+        ],
+    )
+    async def test_clear_scope_keeps_the_other_part(
+        self,
+        scope: SubscriptionPendingUpdateScope,
+        keeps_migration: bool,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        subscription: Subscription,
+        product_second: Product,
+    ) -> None:
+        catalog = Catalog(
+            organization=organization,
+            version_hash="a" * 64,
+            status=CatalogStatus.live,
+            published_at=utc_now(),
+        )
+        await save_fixture(catalog)
+        catalog_migration = CatalogMigration(organization=organization, catalog=catalog)
+        await save_fixture(catalog_migration)
+        pending_update, _ = generate_subscription_update(
+            subscription,
+            SubscriptionProrationBehavior.next_period,
+            product=product_second,
+        )
+        pending_update.seats = 10
+        pending_update.catalog_migration_id = catalog_migration.id
+        await save_fixture(pending_update)
+        subscription.pending_update = pending_update
+        await save_fixture(subscription)
+
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            await subscription_service.clear_pending_update(
+                session, ctx, subscription, scope=scope
+            )
+
+        assert pending_update.deleted_at is None
+        assert (pending_update.catalog_migration_id is not None) is keeps_migration
+        assert (pending_update.product_id is not None) is keeps_migration
+        assert (pending_update.seats is None) is keeps_migration
 
 
 @pytest.mark.anyio

@@ -43247,6 +43247,11 @@ export interface components {
       resumes_at?: string
     }
     /**
+     * SubscriptionPendingUpdateScope
+     * @enum {string}
+     */
+    SubscriptionPendingUpdateScope: 'all' | 'migration' | 'changes'
+    /**
      * SubscriptionProductUpdatedEvent
      * @description An event created by Polar when a subscription changes the product.
      */
@@ -44140,6 +44145,15 @@ export interface components {
        * @description Clear the pending subscription update. Set to null to remove scheduled changes.
        */
       pending_update: null
+      /**
+       * @description Which part of the pending update to clear.
+       *
+       *     * `all`: Clear the whole pending update.
+       *     * `migration`: Clear only the product change a catalog migration scheduled. Seat, unit and discount changes stay scheduled.
+       *     * `changes`: Clear the seat, unit and discount changes, and keep the product change a catalog migration scheduled.
+       * @default all
+       */
+      scope: components['schemas']['SubscriptionPendingUpdateScope']
     }
     /**
      * SubscriptionUpdateClearedEvent
@@ -83429,6 +83443,9 @@ export const subscriptionPastDueEventNameValues: ReadonlyArray<
 export const subscriptionPausedEventNameValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['SubscriptionPausedEvent']['name']
 > = ['subscription.paused']
+export const subscriptionPendingUpdateScopeValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['SubscriptionPendingUpdateScope']
+> = ['all', 'migration', 'changes']
 export const subscriptionProductUpdatedEventNameValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['SubscriptionProductUpdatedEvent']['name']
 > = ['subscription.product_updated']

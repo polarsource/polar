@@ -10,6 +10,13 @@ import {
 
 const PRIMITIVES: Panel[] = [
   {
+    name: 'Worldwide billing',
+    body: 'Cards, wallets and local methods, with tax handled.',
+    render: '/assets/landing/renders/card.webp',
+    position: '50% 42%',
+    href: '/features/merchant-of-record',
+  },
+  {
     name: 'Meters',
     body: 'Every token and agent run, counted as it happens.',
     light: 'meters',
@@ -38,6 +45,14 @@ const PRIMITIVES: Panel[] = [
     Preview: GuardrailPreview,
     href: '/field-guide#early-access',
     early: true,
+  },
+  {
+    name: 'Versioning',
+    body: 'Change your pricing. Existing customers keep theirs.',
+    render: '/assets/landing/renders/versions.webp',
+    position: '50% 12%',
+    busy: true,
+    href: '/features/versioning',
   },
 ]
 

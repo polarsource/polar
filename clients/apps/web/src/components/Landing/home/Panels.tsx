@@ -1,72 +1,115 @@
+import { StaticImage } from '@/components/Image/StaticImage'
 import { Text } from '@polar-sh/orbit'
 import { ArrowRight } from '@polar-sh/orbit/icons'
 import type { ComponentType } from 'react'
+import { twMerge } from 'tailwind-merge'
 import { PageLink } from './ground'
 import { Light } from './Light'
 
-export interface Panel {
+interface PanelBase {
   name: string
   body: string
-  /** The backdrop, by file name. */
-  light: string
   href: string
   early?: boolean
+}
+
+interface PreviewPanel extends PanelBase {
+  /** The backdrop, by file name. */
+  light: string
   /** The piece of the product it shows over its light. */
   Preview: ComponentType
 }
+
+interface RenderPanel extends PanelBase {
+  /** A rendered picture that fills the panel. */
+  render: string
+  /** Which part of the picture stays in view when the panel crops it. */
+  position: string
+  /** Set when the picture has detail where the caption goes, so more of it is faded out there. */
+  busy?: boolean
+}
+
+export type Panel = PreviewPanel | RenderPanel
 
 const COLUMNS = {
   2: 'md:grid-cols-2',
   3: 'md:grid-cols-3',
 }
 
-const PanelLink = ({
-  name,
-  body,
-  light,
-  Preview,
-  href,
-  early = false,
-}: Panel) => (
-  <li className="flex min-w-0">
-    <PageLink
-      href={href}
-      className="group flex min-h-[26rem] w-full rounded-lg text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a3cff] md:min-h-[30rem]"
-    >
-      {/* Clipped as one, so the light does not show through along the edges of the window. */}
-      <div className="relative flex w-full min-w-0 flex-col justify-between [mask-image:linear-gradient(#000,#000)] [clip-path:inset(0_round_var(--radius-lg))]">
-        <Light name={light} sizes="(min-width: 768px) 50vw, 100vw" />
-        <div className="relative flex grow pl-6">
-          <Preview />
-        </div>
-        <span className="relative flex items-end justify-between gap-6 p-6">
-          <span className="flex max-w-xs flex-col gap-1">
-            <span className="flex gap-2">
-              <Text variant="heading-xxs" as="h3" color="inherit">
-                {name}
-              </Text>
-              {early ? (
-                <span className="text-white/70">
-                  <Text variant="heading-xxs" as="span" color="inherit">
-                    Early access
-                  </Text>
-                </span>
-              ) : null}
-            </span>
-            <span className="text-balance text-white/75 md:min-h-[3rem]">
-              <Text variant="body" as="span" color="inherit" wrap="pretty">
-                {body}
-              </Text>
-            </span>
+const Caption = ({ name, body, early = false }: PanelBase) => (
+  <span className="relative flex items-end justify-between gap-6 p-6">
+    <span className="flex max-w-xs flex-col gap-1">
+      <span className="flex gap-2">
+        <Text variant="heading-xxs" as="h3" color="inherit">
+          {name}
+        </Text>
+        {early ? (
+          <span className="opacity-70">
+            <Text variant="heading-xxs" as="span" color="inherit">
+              Early access
+            </Text>
           </span>
-          <span className="pb-0.5 text-white/75 transition-[color,translate] group-hover:translate-x-1 group-hover:text-white motion-reduce:transition-none">
-            <ArrowRight size={18} />
-          </span>
-        </span>
-      </div>
-    </PageLink>
-  </li>
+        ) : null}
+      </span>
+      <span className="text-balance opacity-75 md:min-h-[3rem]">
+        <Text variant="body" as="span" color="inherit" wrap="pretty">
+          {body}
+        </Text>
+      </span>
+    </span>
+    <span className="pb-0.5 opacity-75 transition-[opacity,translate] group-hover:translate-x-1 group-hover:opacity-100 motion-reduce:transition-none">
+      <ArrowRight size={18} />
+    </span>
+  </span>
 )
+
+const FOCUS =
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a3cff]'
+
+const PanelLink = (panel: Panel) =>
+  'render' in panel ? (
+    <li className="flex min-w-0">
+      <PageLink
+        href={panel.href}
+        className={`group relative flex min-h-[26rem] w-full flex-col justify-end overflow-hidden rounded-lg bg-[#d4d4d4] text-[#111112] md:min-h-[30rem] ${FOCUS}`}
+      >
+        <StaticImage
+          src={panel.render}
+          alt=""
+          fill
+          sizes="(min-width: 768px) 40vw, 100vw"
+          className="object-cover"
+          style={{ objectPosition: panel.position }}
+        />
+        <span
+          aria-hidden
+          className={twMerge(
+            'absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t to-transparent',
+            panel.busy
+              ? 'from-[#e2e2e2] via-[#e2e2e2]/95 via-50%'
+              : 'from-[#e6e6e6]/90',
+          )}
+        />
+        <Caption {...panel} />
+      </PageLink>
+    </li>
+  ) : (
+    <li className="flex min-w-0">
+      <PageLink
+        href={panel.href}
+        className={`group flex min-h-[26rem] w-full rounded-lg text-white md:min-h-[30rem] ${FOCUS}`}
+      >
+        {/* Clipped as one, so the light does not show through along the edges of the window. */}
+        <div className="relative flex w-full min-w-0 flex-col justify-between [mask-image:linear-gradient(#000,#000)] [clip-path:inset(0_round_var(--radius-lg))]">
+          <Light name={panel.light} sizes="(min-width: 768px) 50vw, 100vw" />
+          <div className="relative flex grow pl-6">
+            <panel.Preview />
+          </div>
+          <Caption {...panel} />
+        </div>
+      </PageLink>
+    </li>
+  )
 
 /** A grid of tall panels, each a piece of the product over soft light with the feature it shows at the foot, and all of it a link. */
 export const Panels = ({

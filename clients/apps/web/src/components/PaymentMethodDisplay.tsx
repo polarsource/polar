@@ -49,6 +49,7 @@ export const getPaymentMethodCardInfo = (paymentMethod: {
 interface PaymentMethodDisplayProps {
   type: string
   card?: PaymentMethodCardInfo | null
+  compact?: boolean
 }
 
 const PAYMENT_METHOD_TYPE_LABELS: Record<string, string> = {
@@ -117,7 +118,10 @@ const MaskDots = () => (
 export const PaymentMethodDisplay = ({
   type,
   card,
+  compact = false,
 }: PaymentMethodDisplayProps) => {
+  const logoWidth = compact ? 2.5 : 3.5
+  const gap = compact ? 's' : 'm'
   if (card) {
     const label = card.brand
       ? (CARD_BRAND_LABELS[card.brand] ?? capitalize(card.brand))
@@ -129,26 +133,36 @@ export const PaymentMethodDisplay = ({
       ? ` via ${getPaymentMethodTypeLabel(card.wallet)}`
       : ''
     return (
-      <Box alignItems="center" columnGap="m" flexGrow={1} minWidth={0}>
+      <Box alignItems="center" columnGap={gap} flexGrow={1} minWidth={0}>
         <Box position="relative" flexShrink={0}>
           {hasCreditCardBrandIcon(card.brand ?? 'unknown') ? (
             <CreditCardBrandIcon
-              width="3.5em"
+              width={`${logoWidth}em`}
               brand={card.brand ?? 'unknown'}
               className="rounded-sm"
             />
           ) : (
             <Box color="text-secondary">
-              <PaymentMethodFallbackTile icon={CreditCard} />
+              <PaymentMethodFallbackTile icon={CreditCard} width={logoWidth} />
             </Box>
           )}
           {card.wallet && (hasWalletBrandIcon(card.wallet) || walletBrand) && (
-            <Box position="absolute" right="-0.25em" bottom="-0.25em">
+            <Box
+              position="absolute"
+              right={compact ? '-0.2em' : '-0.25em'}
+              bottom={compact ? '-0.2em' : '-0.25em'}
+            >
               {hasWalletBrandIcon(card.wallet) ? (
-                <WalletBrandIcon wallet={card.wallet} height="1.47em" />
+                <WalletBrandIcon
+                  wallet={card.wallet}
+                  height={compact ? '1.05em' : '1.47em'}
+                />
               ) : (
                 walletBrand && (
-                  <PaymentMethodBrandTile brand={walletBrand} small />
+                  <PaymentMethodBrandTile
+                    brand={walletBrand}
+                    width={compact ? 1.6 : 2.2}
+                  />
                 )
               )}
             </Box>
@@ -179,12 +193,12 @@ export const PaymentMethodDisplay = ({
   const brand = getPaymentMethodBrand(type)
 
   return (
-    <Box alignItems="center" columnGap="m" flexGrow={1} minWidth={0}>
+    <Box alignItems="center" columnGap={gap} flexGrow={1} minWidth={0}>
       {brand ? (
-        <PaymentMethodBrandTile brand={brand} />
+        <PaymentMethodBrandTile brand={brand} width={logoWidth} />
       ) : (
         <Box color="text-secondary">
-          <PaymentMethodFallbackTile icon={Wallet} />
+          <PaymentMethodFallbackTile icon={Wallet} width={logoWidth} />
         </Box>
       )}
       <Text truncate>{getPaymentMethodTypeLabel(type)}</Text>

@@ -289,16 +289,16 @@ export const getPaymentMethodBrand = (
 
 export const PaymentMethodBrandTile = ({
   brand,
-  small = false,
+  width = 3.5,
 }: {
   brand: PaymentMethodBrand
-  small?: boolean
+  width?: number
 }) => {
-  const radius = small ? 3.5 : 2.3
+  const radius = 7.5 / width
   return (
     <svg
       viewBox="0 0 30 20"
-      width={small ? '2.2em' : '3.5em'}
+      width={`${width}em`}
       role="img"
       aria-label={brand.label}
       className="shrink-0"
@@ -334,16 +334,23 @@ export const PaymentMethodBrandTile = ({
 
 export const PaymentMethodFallbackTile = ({
   icon: Icon,
+  width = 3.5,
 }: {
   icon: ComponentType<SVGProps<SVGSVGElement>>
+  width?: number
 }) => (
-  <svg viewBox="0 0 30 20" width="3.5em" aria-hidden className="shrink-0">
+  <svg
+    viewBox="0 0 30 20"
+    width={`${width}em`}
+    aria-hidden
+    className="shrink-0"
+  >
     <rect
       x="0.4"
       y="0.4"
       width="29.2"
       height="19.2"
-      rx="1.9"
+      rx={7.5 / width - 0.4}
       fill="none"
       stroke="currentColor"
       strokeOpacity="0.25"

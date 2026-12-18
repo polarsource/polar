@@ -72526,7 +72526,6 @@
           "reducer_billing_enabled": {
             "type": "boolean",
             "title": "Reducer Billing Enabled",
-            "description": "If this organization's metered usage is billed from the reducer instead of the legacy billing entries.",
             "default": false
           },
           "reducer_unique_meters_enabled": {

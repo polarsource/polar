@@ -1,0 +1,47 @@
+server/tests/auth/oauth2/test_github.py
+  s_db4a84d87a4441::t_0f220f3771e8d0 6,57,60
+  s_db4a84d87a4441::t_0ea06c3e7faf5d 5,14-26
+server/pyproject.toml
+  s_db4a84d87a4441::t_54785f00d5f854 70
+server/polar/auth/oauth2/factor.py
+  s_db4a84d87a4441::t_0f220f3771e8d0 5,14,16,19-31,34,57,59,77,80
+server/polar/auth/sso/endpoints.py
+  s_db4a84d87a4441::t_0f220f3771e8d0 41,44,245-248
+server/tests/auth/sso/test_flow.py
+  s_db4a84d87a4441::t_a6cd15893c1d54 84,92-94,169,450,452,457-466,470-474,481-490,492-494,502
+  s_db4a84d87a4441::t_6f0099887765ad 95,111-112,168,451,453-456,467-469,475-480,491
+  s_db4a84d87a4441::t_cd94f1f737f54c 102-110,113-115,495-501
+  s_db4a84d87a4441::t_99330c2103afa1 96
+server/tests/auth/oauth2/test_apple.py
+  s_db4a84d87a4441::t_0f220f3771e8d0 7,28-32,36,39
+  s_db4a84d87a4441::t_cd94f1f737f54c 14,20
+server/polar/auth/oauth2/router.py
+  s_db4a84d87a4441::t_0f220f3771e8d0 42,184
+server/polar/auth/oauth2/apple.py
+  s_db4a84d87a4441::t_0f220f3771e8d0 13,44
+server/tests/auth/oauth2/test_google.py
+  s_db4a84d87a4441::t_0f220f3771e8d0 6,29-33,38-42,46,49
+server/polar/auth/sso/factor.py
+  s_db4a84d87a4441::t_0f220f3771e8d0 27
+server/tests/auth/oauth2/test_router.py
+  s_db4a84d87a4441::t_0f220f3771e8d0 10,70-74,133-137,294-297
+  s_db4a84d87a4441::t_9c18612b71d2a8 298
+server/uv.lock
+  s_db4a84d87a4441::t_732c0f53ef9ecb 3123,4031,4039,4041
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9f296ab1702a3874170da90cd7550bb4af688729",
+  "prompts": {},
+  "sessions": {
+    "s_db4a84d87a4441": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2884e-d346-7650-b63b-6a295f76c47f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

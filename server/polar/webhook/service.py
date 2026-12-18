@@ -908,6 +908,8 @@ class WebhookService:
             {
                 "type": event,
                 "timestamp": timestamp,
+                "organization_id": target.id,
+                "external_organization_id": target.external_id,
                 "data": data,
                 # Set arbitrary version to build a base payload,
                 # each endpoint will make a copy and set their own version.

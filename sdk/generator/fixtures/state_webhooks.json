@@ -4,6 +4,8 @@
     "type": "customer.state_changed",
     "timestamp": "2026-12-10T12:00:00Z",
     "api_version": "2027-01",
+    "organization_id": "org-1",
+    "external_organization_id": null,
     "data": {
       "id": "customer-alice",
       "created_at": "2026-12-01T12:00:00Z",

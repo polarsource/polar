@@ -103,7 +103,7 @@ export const CatalogMigrationStatus = ({
         <Alert
           surface="primary"
           loading
-          title="Queuing migration"
+          title="Scheduling migration"
           description={
             <span className="tabular-nums">{`${
               scheduled > 0 && moved > 0
@@ -112,7 +112,7 @@ export const CatalogMigrationStatus = ({
                   ? `So far ${subscriptions(scheduled)} scheduled.`
                   : moved > 0
                     ? `So far meter balances moved for ${customers(moved)}.`
-                    : 'Queuing…'
+                    : 'Scheduling…'
             } You can leave this page.`}</span>
           }
         />
@@ -175,7 +175,7 @@ export const CatalogMigrationStatus = ({
           surface="primary"
           title={
             scheduled > 0
-              ? 'Migration queued'
+              ? 'Migration scheduled'
               : moved > 0
                 ? `Meter balances moved for ${customers(moved)}`
                 : 'Nothing to move'
@@ -228,7 +228,7 @@ export const CatalogMigrationBanner = ({
     const { error } = await start.mutateAsync()
     if (error) {
       toast({
-        title: "Couldn't queue the migration",
+        title: "Couldn't schedule the migration",
         description: extractApiErrorMessage(error),
       })
     }
@@ -255,7 +255,7 @@ export const CatalogMigrationBanner = ({
               summary={preview}
             />
           }
-          confirmText="Queue migration"
+          confirmText="Schedule migration"
         />
       ) : null}
     </>

@@ -3,19 +3,14 @@ import { ArrowRight } from '@polar-sh/orbit/icons'
 import { DisplayTitle } from '../DisplayTitle'
 import type { Tier } from '../Pricing'
 import { PageLink } from './ground'
-import { Light } from './Light'
 import { PlanGlyph } from './PlanGlyph'
 
 const Plan = ({ tier, circles }: { tier: Tier; circles: number }) => (
   <li className="flex min-w-0">
     <PageLink
       href="/resources/pricing"
-      className="group relative flex min-h-52 w-full flex-col justify-between gap-6 rounded-lg bg-[#191a30] p-6 text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a3cff] md:min-h-[24rem]"
+      className="group relative flex min-h-52 w-full flex-col justify-between gap-6 rounded-lg bg-[#f4f4f4] p-6 text-[#111112] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a3cff] md:min-h-[24rem]"
     >
-      <Light
-        name={`plan-${tier.name.toLowerCase()}`}
-        sizes="(min-width: 1024px) 25vw, (min-width: 768px) 50vw, 100vw"
-      />
       <span className="relative">
         <Text variant="heading-xxs" as="h3" color="inherit">
           {tier.name}
@@ -29,7 +24,7 @@ const Plan = ({ tier, circles }: { tier: Tier; circles: number }) => (
           <Text variant="heading-xxs" as="span" color="inherit">
             {tier.monthly ? `$${tier.monthly} a month` : 'Free'}
           </Text>
-          <span className="text-white/75">
+          <span className="text-[#111112]/65">
             <Text variant="body" as="span" color="inherit">
               <span className="whitespace-nowrap">
                 {tier.percent.toFixed(2)}% + {tier.cents}¢

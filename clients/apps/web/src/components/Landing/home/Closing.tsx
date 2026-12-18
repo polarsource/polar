@@ -23,7 +23,7 @@ export const Closing = () => (
           </div>
           <GetStartedButton size="lg" text="Get Started" />
         </div>
-        <ul>
+        <ul className="flex flex-col gap-2">
           {WAYS_IN.map((way) => (
             <RowLink key={way.href} href={way.href} name={way.name}>
               {way.body}

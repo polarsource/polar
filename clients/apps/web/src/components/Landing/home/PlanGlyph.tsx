@@ -16,7 +16,7 @@ export const PlanGlyph = ({ circles }: { circles: number }) => {
       viewBox={`0 0 ${SIZE} ${SIZE}`}
       fill="none"
       stroke="currentColor"
-      strokeWidth={1.25}
+      strokeWidth={1}
       className="size-30 md:size-40"
     >
       {Array.from({ length: circles }, (_, index) => {

@@ -1,9 +1,9 @@
 import { ShimmerText } from '@/components/Shared/ShimmerText'
-import { Status, Text } from '@polar-sh/orbit'
+import { Text } from '@polar-sh/orbit'
 import { Check } from '@polar-sh/orbit/icons'
 import type { ReactNode } from 'react'
 import { twMerge } from 'tailwind-merge'
-import { Control, Headline, Label, Row } from './Window'
+import { Control, Headline, Label, Row, State } from './Window'
 
 export interface Session {
   prompt: string
@@ -62,7 +62,7 @@ export const OPERATE: Session = {
   result: (
     <div className="flex items-center justify-between gap-4">
       <Headline name="Northwind, Pro" value="$49.00" />
-      <Status status="Refunded" color="blue" />
+      <State color="blue">Refunded</State>
     </div>
   ),
 }
@@ -116,7 +116,7 @@ export const SessionPreview = ({
               {finished ? (
                 <Check size={16} />
               ) : (
-                <span className="size-1 rounded-full bg-[#b4b5b6]" />
+                <span className="size-3.5 animate-spin rounded-full border-[1.5px] border-[#dcdcdc] border-t-[#6b6c6e] motion-reduce:animate-none" />
               )}
             </span>
             <Label>

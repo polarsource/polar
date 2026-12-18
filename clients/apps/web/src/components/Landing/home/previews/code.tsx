@@ -1,57 +1,94 @@
 import { Text } from '@polar-sh/orbit'
 import { twMerge } from 'tailwind-merge'
-import { Headline, Label, Row, Window } from './Window'
+import { highlight, type TokenKind } from '../highlight'
+import { Headline, Label, Row, State, Window } from './Window'
 
 type Sign = '+' | '-' | ' '
 
-const LINES: [Sign, string][] = [
-  [' ', 'products: ({ product, fixed, meter }) => ({'],
-  [' ', "  pro: product('Pro')"],
-  [' ', '    .prices('],
-  ['-', '      fixed().amount(usd(29)),'],
-  ['+', '      fixed().amount(usd(39)),'],
-  [' ', "      meter('reviews').flat().amount(usd(1)),"],
-  [' ', '    )'],
-  [' ', "    .recurring('monthly')"],
-  [' ', "    .grants(['included_reviews']),"],
-  [' ', '}),'],
+const LINES: [Sign, number, string][] = [
+  [' ', 14, 'products: ({ product, fixed, meter }) => ({'],
+  [' ', 15, "  pro: product('Pro')"],
+  [' ', 16, '    .prices('],
+  ['-', 17, '      fixed().amount(usd(29)),'],
+  ['+', 17, '      fixed().amount(usd(39)),'],
+  [' ', 18, "      meter('reviews').flat().amount(usd(1)),"],
+  [' ', 19, '    )'],
+  [' ', 20, "    .recurring('monthly')"],
+  [' ', 21, "    .grants(['included_reviews']),"],
+  [' ', 22, '}),'],
 ]
 
 const LINE: Record<Sign, string> = {
-  '+': 'bg-[#dcefe2] text-[#17633a]',
-  '-': 'bg-[#f6dfdd] text-[#9a2f27]',
-  ' ': 'text-[#6b6c6e]',
+  '+': 'bg-[#e9f6ee] shadow-[inset_2px_0_#3f9d63]',
+  '-': 'bg-[#fcedec] shadow-[inset_2px_0_#d9695f]',
+  ' ': '',
 }
+
+const SIGN: Record<Sign, string> = {
+  '+': 'text-[#17633a]',
+  '-': 'text-[#9a2f27]',
+  ' ': '',
+}
+
+const COLOR: Record<TokenKind, string> = {
+  plain: 'text-[#3b3c3e]',
+  comment: 'text-[#9a9b9d]',
+  string: 'text-[#17633a]',
+  keyword: 'text-[#6d4bc4]',
+  command: 'text-[#6d4bc4]',
+  flag: 'text-[#6b6c6e]',
+  number: 'text-[#a3541a]',
+  property: 'text-[#1f5fa8]',
+}
+
+const Mono = ({ className, text }: { className?: string; text: string }) => (
+  <span className={className}>
+    <Text variant="default" as="span" color="inherit" monospace>
+      {text}
+    </Text>
+  </span>
+)
 
 /** One price changed in the config file, beside the version it becomes. */
 export const ConfigPreview = () => (
   <Window>
     <div className="flex w-full flex-col md:flex-row">
-      <div className="flex min-w-0 flex-col gap-5 py-6 md:flex-[3] md:py-10">
-        <div className="px-6 md:px-10">
+      <div className="flex min-w-0 flex-col gap-5 p-6 md:flex-[2] md:p-10">
+        <div className="flex items-center justify-between gap-6">
           <Label>polar.config.ts</Label>
+          <span className="flex gap-3">
+            <Mono className="text-[#17633a]" text="+1" />
+            <Mono className="text-[#9a2f27]" text="−1" />
+          </span>
         </div>
-        <div className="flex flex-col">
-          {LINES.map(([sign, line]) => (
+        <div className="flex flex-col overflow-hidden rounded-xl bg-white py-4 shadow-[0_1px_2px_rgba(17,17,18,0.04),0_8px_24px_-12px_rgba(17,17,18,0.12)] ring-1 ring-[#111112]/6">
+          {LINES.map(([sign, number, line]) => (
             <div
-              key={line}
+              key={`${sign}${number}`}
               className={twMerge(
-                'flex gap-4 px-6 py-1 whitespace-pre md:px-10',
+                'grid grid-cols-[1.25rem_0.75rem_1fr] gap-2 px-4 py-1 whitespace-pre',
                 LINE[sign],
               )}
             >
-              <Text variant="default" as="span" color="inherit" monospace>
-                {sign}
-              </Text>
-              <Text variant="default" as="span" color="inherit" monospace>
-                {line}
-              </Text>
+              <Mono
+                className="text-right text-[#b4b5b6] tabular-nums"
+                text={String(number)}
+              />
+              <Mono className={SIGN[sign]} text={sign} />
+              <span className="min-w-0 overflow-hidden [mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)]">
+                {highlight(line, 'ts').map(([kind, text], at) => (
+                  <Mono key={at} className={COLOR[kind]} text={text} />
+                ))}
+              </span>
             </div>
           ))}
         </div>
       </div>
-      <div className="flex flex-col gap-8 border-[#ececec] p-6 max-md:border-t md:flex-[2] md:border-l md:p-10">
-        <Headline name="Published" value="Version 12" />
+      <div className="flex flex-col gap-8 border-[#ececec] p-6 max-md:border-t md:flex-[1] md:border-l md:p-10">
+        <div className="flex items-start justify-between gap-4">
+          <Headline name="Catalog" value="Version 12" />
+          <State>Published</State>
+        </div>
         <div className="flex flex-col">
           <Row name="New customers" value="$39.00" />
           <Row name="Existing customers" value="$29.00" />

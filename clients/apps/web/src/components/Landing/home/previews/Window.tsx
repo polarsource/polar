@@ -96,3 +96,18 @@ export const Control = ({
     <Label>{children}</Label>
   </div>
 )
+
+const DOT = { green: 'bg-[#3f9d63]', blue: 'bg-[#4c7dff]' }
+
+/** Where something stands: a small dot of colour and the word, in ink. */
+export const State = ({
+  color = 'green',
+  children,
+}: PropsWithChildren<{ color?: keyof typeof DOT }>) => (
+  <span className="inline-flex items-center gap-2 whitespace-nowrap">
+    <span className={twMerge('size-1.5 rounded-full', DOT[color])} />
+    <Text variant="default" as="span" color="inherit">
+      {children}
+    </Text>
+  </span>
+)

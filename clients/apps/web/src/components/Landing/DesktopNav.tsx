@@ -127,9 +127,11 @@ const NavMenuTrigger = ({
       color="text-primary"
       {...navPill(isOpen)}
     >
-      <Text variant="body" color="inherit">
-        {menu.title}
-      </Text>
+      <span className="*:font-medium!">
+        <Text variant="default" color="inherit">
+          {menu.title}
+        </Text>
+      </span>
     </Box>
   )
 }

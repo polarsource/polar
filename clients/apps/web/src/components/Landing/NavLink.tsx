@@ -9,7 +9,7 @@ import { Box } from '@polar-sh/orbit/Box'
 
 /** The ghost-button shape the desktop nav's links share. `held` keeps the hover background on. */
 export const navPill = (held: boolean) => ({
-  paddingHorizontal: 'm' as const,
+  paddingHorizontal: 's' as const,
   paddingVertical: 'xs' as const,
   borderRadius: 'full' as const,
   backgroundColor: held
@@ -95,9 +95,11 @@ export const NavLink = ({
         transitionDuration="fast"
         {...(pill ? navPill(false) : {})}
       >
-        <Text variant="body" color="inherit">
-          {children}
-        </Text>
+        <span className={pill ? '*:font-medium!' : undefined}>
+          <Text variant={pill ? 'default' : 'body'} color="inherit">
+            {children}
+          </Text>
+        </span>
       </Box>
     </Link>
   )

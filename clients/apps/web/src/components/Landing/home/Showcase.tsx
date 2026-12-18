@@ -2,9 +2,15 @@ import type { PropsWithChildren, ReactNode } from 'react'
 import { DisplayTitle } from '../DisplayTitle'
 import { PillLink } from './ground'
 
+/** What shows until the backdrop has loaded. */
+const GROUND = {
+  ink: 'bg-[#111112]',
+  gray: 'bg-[#b9b9b9]',
+}
+
 const TONE = {
-  dark: 'bg-[#111112] text-white',
-  light: 'bg-[#b9b9b9] text-[#111112]',
+  dark: 'text-white',
+  light: 'text-[#111112]',
 }
 
 interface ShowcaseProps {
@@ -16,6 +22,7 @@ interface ShowcaseProps {
   tone: keyof typeof TONE
   /** A soft gradient rising from the foot, darker under white type and lighter under ink, for a backdrop with detail under the type. */
   fade?: boolean
+  ground?: keyof typeof GROUND
 }
 
 /** A wide card over a backdrop: what it is at the top, what it says at the foot, and the way to more. The backdrop is its children. */
@@ -25,10 +32,11 @@ export const Showcase = ({
   link,
   tone,
   fade = false,
+  ground = 'ink',
   children,
 }: PropsWithChildren<ShowcaseProps>) => (
   <div
-    className={`relative flex min-h-[36rem] w-full flex-col justify-between gap-64 overflow-hidden rounded-lg p-8 text-left md:min-h-[48rem] md:p-14 ${TONE[tone]}`}
+    className={`relative flex min-h-[36rem] w-full flex-col justify-between gap-64 overflow-hidden rounded-lg p-8 text-left md:min-h-[48rem] md:p-14 ${TONE[tone]} ${GROUND[ground]}`}
   >
     {children}
     {fade ? (

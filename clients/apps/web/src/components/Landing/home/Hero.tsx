@@ -13,8 +13,8 @@ export const Hero = () => (
     className="flex flex-col items-center gap-12 pt-12 pb-16 text-center md:pt-32 md:pb-24"
   >
     <DisplayTitle size="clamp(2.5rem, 5vw, 4.5rem)">
-      <span className="block text-[#8a8b8d]">You build the product.</span>{' '}
-      <span className="block">Polar runs your business.</span>
+      <span className="block text-[#8a8b8d]">Waymo drives cars.</span>{' '}
+      <span className="block">Polar drives businesses.</span>
     </DisplayTitle>
     <div className="flex flex-wrap items-center justify-center gap-3">
       <GetStartedButton size="lg" text="Get Started" />
@@ -28,6 +28,7 @@ export const Hero = () => (
       <Showcase
         tone="dark"
         fade
+        ground="gray"
         title="Usage billing"
         statement={
           <>

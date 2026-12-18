@@ -54,6 +54,7 @@ def build_proof(
             "iat": issued_at,
             "exp": issued_at + lifetime,
             "jti": str(uuid.uuid4()),
+            "spt": "spt_current",
             **claims,
         },
         key,
@@ -62,25 +63,18 @@ def build_proof(
     )
 
 
-def _resource(subscription_id: uuid.UUID) -> str:
-    return settings.generate_external_url(
-        f"/v1/customer-portal/subscriptions/{subscription_id}"
-    )
-
-
-def _data(subscription_id: uuid.UUID, **overrides: str) -> dict[str, str]:
+def _data(**overrides: str) -> dict[str, str]:
     return {
         "grant_type": TOKEN_EXCHANGE_GRANT_TYPE,
         "subject_token": build_proof(),
         "subject_token_type": JWT_TOKEN_TYPE,
-        "resource": _resource(subscription_id),
         **overrides,
     }
 
 
 @pytest.fixture(autouse=True)
 def current_token_mock(mocker: MockerFixture) -> MagicMock:
-    """The token that pays the subscription today, as Stripe returns it."""
+    """The token named by the proof, as Stripe returns it."""
     return mocker.patch.object(
         stripe_risk_client,
         "raw_request",
@@ -143,7 +137,7 @@ class TestSharedPaymentTokenProofGrant:
             email="member@example.com",
         )
 
-        response = await client.post("/v1/oauth2/token", data=_data(subscription.id))
+        response = await client.post("/v1/oauth2/token", data=_data())
 
         assert response.status_code == 200, response.text
         json = response.json()
@@ -177,6 +171,8 @@ class TestSharedPaymentTokenProofGrant:
             pytest.param({"typ": None}, id="no_type"),
             pytest.param({"jti": None}, id="no_jti"),
             pytest.param({"jti": ""}, id="empty_jti"),
+            pytest.param({"spt": None}, id="no_token"),
+            pytest.param({"spt": 123}, id="token_not_a_string"),
         ],
     )
     async def test_invalid_proof(
@@ -187,7 +183,7 @@ class TestSharedPaymentTokenProofGrant:
     ) -> None:
         response = await client.post(
             "/v1/oauth2/token",
-            data=_data(subscription.id, subject_token=build_proof(**proof_params)),
+            data=_data(subject_token=build_proof(**proof_params)),
         )
 
         assert response.status_code == 400, response.text
@@ -196,7 +192,7 @@ class TestSharedPaymentTokenProofGrant:
     async def test_replayed_proof(
         self, client: AsyncClient, subscription: Subscription
     ) -> None:
-        data = _data(subscription.id)
+        data = _data()
 
         first = await client.post("/v1/oauth2/token", data=data)
         second = await client.post("/v1/oauth2/token", data=data)
@@ -209,39 +205,71 @@ class TestSharedPaymentTokenProofGrant:
         self, client: AsyncClient, subscription: Subscription
     ) -> None:
         response = await client.post(
-            "/v1/oauth2/token", data=_data(subscription.id, subject_token="not-a-jwt")
+            "/v1/oauth2/token", data=_data(subject_token="not-a-jwt")
         )
 
         assert response.status_code == 400, response.text
         assert response.json()["error"] == "invalid_request"
 
-    async def test_unknown_subscription(
-        self, client: AsyncClient, current_token_mock: MagicMock
+    async def test_unknown_token(
+        self,
+        client: AsyncClient,
+        subscription: Subscription,
+        current_token_mock: MagicMock,
     ) -> None:
-        response = await client.post("/v1/oauth2/token", data=_data(uuid.uuid4()))
+        response = await client.post(
+            "/v1/oauth2/token",
+            data=_data(subject_token=build_proof(spt="spt_unknown")),
+        )
 
         assert response.status_code == 400, response.text
         assert response.json()["error"] == "invalid_request"
         current_token_mock.assert_not_called()
 
-    async def test_subscription_paid_by_card(
+    async def test_token_paying_no_subscription(
         self,
         client: AsyncClient,
         save_fixture: SaveFixture,
-        product: Product,
         customer: Customer,
         owner: Member,
         current_token_mock: MagicMock,
     ) -> None:
-        payment_method = await create_payment_method(save_fixture, customer)
-        subscription = await create_subscription(
+        await create_payment_method(
             save_fixture,
-            customer=customer,
+            customer,
+            processor_id="spt_current",
+            type=SHARED_PAYMENT_TOKEN_TYPE,
+        )
+
+        response = await client.post("/v1/oauth2/token", data=_data())
+
+        assert response.status_code == 400, response.text
+        assert response.json()["error"] == "invalid_request"
+        current_token_mock.assert_not_called()
+
+    async def test_token_of_two_customers(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer_second: Customer,
+        subscription: Subscription,
+        current_token_mock: MagicMock,
+    ) -> None:
+        payment_method = await create_payment_method(
+            save_fixture,
+            customer_second,
+            processor_id="spt_current",
+            type=SHARED_PAYMENT_TOKEN_TYPE,
+        )
+        await create_subscription(
+            save_fixture,
+            customer=customer_second,
             product=product,
             payment_method=payment_method,
         )
 
-        response = await client.post("/v1/oauth2/token", data=_data(subscription.id))
+        response = await client.post("/v1/oauth2/token", data=_data())
 
         assert response.status_code == 400, response.text
         assert response.json()["error"] == "invalid_request"
@@ -257,7 +285,7 @@ class TestSharedPaymentTokenProofGrant:
             "No such token.", param="id"
         )
 
-        response = await client.post("/v1/oauth2/token", data=_data(subscription.id))
+        response = await client.post("/v1/oauth2/token", data=_data())
 
         assert response.status_code == 400, response.text
         assert response.json()["error"] == "invalid_request"
@@ -272,7 +300,7 @@ class TestSharedPaymentTokenProofGrant:
             body=json.dumps({"shared_metadata": {}})
         )
 
-        response = await client.post("/v1/oauth2/token", data=_data(subscription.id))
+        response = await client.post("/v1/oauth2/token", data=_data())
 
         assert response.status_code == 400, response.text
         assert response.json()["error"] == "invalid_request"
@@ -287,30 +315,7 @@ class TestSharedPaymentTokenProofGrant:
         owner.role = MemberRole.member
         await save_fixture(owner)
 
-        response = await client.post("/v1/oauth2/token", data=_data(subscription.id))
+        response = await client.post("/v1/oauth2/token", data=_data())
 
         assert response.status_code == 400, response.text
         assert response.json()["error"] == "invalid_request"
-
-    @pytest.mark.parametrize(
-        "resource",
-        [
-            pytest.param("", id="missing"),
-            pytest.param("https://example.com/subscriptions/1", id="other_host"),
-            pytest.param(
-                settings.generate_external_url(
-                    "/v1/customer-portal/subscriptions/not-a-uuid"
-                ),
-                id="not_a_uuid",
-            ),
-        ],
-    )
-    async def test_invalid_resource(
-        self, resource: str, client: AsyncClient, subscription: Subscription
-    ) -> None:
-        response = await client.post(
-            "/v1/oauth2/token", data=_data(subscription.id, resource=resource)
-        )
-
-        assert response.status_code == 400, response.text
-        assert response.json()["error"] in {"invalid_request", "invalid_target"}

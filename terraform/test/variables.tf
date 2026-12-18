@@ -385,12 +385,6 @@ variable "gram_api_key" {
   sensitive   = true
 }
 
-variable "sentry_auth_token" {
-  description = "Sentry auth token for the Vercel frontend build"
-  type        = string
-  sensitive   = true
-}
-
 variable "protected_oauth2_client_ids" {
   description = "OAuth2 client IDs excluded from stale cleanup"
   type        = list(string)
@@ -399,12 +393,6 @@ variable "protected_oauth2_client_ids" {
 
 variable "mcp_oauth2_client_secret" {
   description = "MCP OAuth2 client secret for the Vercel frontend"
-  type        = string
-  sensitive   = true
-}
-
-variable "next_public_sentry_dsn" {
-  description = "Sentry DSN for the Vercel frontend"
   type        = string
   sensitive   = true
 }

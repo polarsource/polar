@@ -130,8 +130,6 @@ class TestUnbindCustomersAwaitingStripeCopy:
             MerchantMigrationSourcePlatform.lemon_squeezy,
             until="start_copy",
         )
-        migration.step = MerchantMigrationStep.completed
-        await save_fixture(migration)
         copied = await imported_customer(
             save_fixture,
             migration,

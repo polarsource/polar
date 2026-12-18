@@ -76,6 +76,28 @@ async def stripe_customer_exists(stripe_customer_id: str) -> bool:
 async def unbind_migration_customers(
     session: AsyncSession, migration: MerchantMigration, *, execute: bool
 ) -> MigrationUnbinding | None:
+    record_repository = MerchantMigrationRecordRepository.from_session(session)
+    customer_repository = CustomerRepository.from_session(session)
+    copied_ids = await record_repository.get_imported_customer_copied_stripe_ids(
+        migration.id
+    )
+
+    async def get_bound() -> list[Customer]:
+        customers = await customer_repository.get_all_by_organization_and_ids(
+            migration.organization_id, copied_ids.keys()
+        )
+        return [
+            customer
+            for customer in customers
+            if customer.stripe_customer_id == copied_ids[customer.id]
+        ]
+
+    # Checked before the lock: one Stripe call per customer.
+    on_stripe_ids = {
+        customer.id
+        for customer in await get_bound()
+        if await stripe_customer_exists(copied_ids[customer.id])
+    }
     if execute:
         # A mapping import binds this migration's customers under this lock.
         await MerchantMigrationRepository.from_session(session).refresh_for_update(
@@ -85,18 +107,7 @@ async def unbind_migration_customers(
             migration.pan_transfer_method, migration.pan_transfer_steps
         ):
             return None
-    copied_ids = await MerchantMigrationRecordRepository.from_session(
-        session
-    ).get_imported_customer_copied_stripe_ids(migration.id)
-    customer_repository = CustomerRepository.from_session(session)
-    customers = await customer_repository.get_all_by_organization_and_ids(
-        migration.organization_id, copied_ids.keys()
-    )
-    bound = [
-        customer
-        for customer in customers
-        if customer.stripe_customer_id == copied_ids[customer.id]
-    ]
+    bound = await get_bound()
     if not bound:
         return None
     charged_ids = await customer_repository.get_stripe_customer_charged_ids(
@@ -106,7 +117,7 @@ async def unbind_migration_customers(
     for customer in bound:
         if customer.id in charged_ids:
             unbinding.charged.append(customer)
-        elif await stripe_customer_exists(copied_ids[customer.id]):
+        elif customer.id in on_stripe_ids:
             unbinding.on_stripe.append(customer)
         else:
             unbinding.unbind.append(customer)
@@ -151,6 +162,8 @@ async def unbind_customers_awaiting_stripe_copy(
                     )
                     for customer in unbinding.charged:
                         console.print(f"  kept {customer.id}")
+                    for customer in unbinding.on_stripe:
+                        console.print(f"  kept {customer.id} (on Stripe)")
                 if not execute:
                     console.print("Dry run: pass --execute to unbind")
     finally:

@@ -8,7 +8,6 @@ from sqlalchemy import (
     ARRAY,
     CTE,
     TIMESTAMP,
-    BigInteger,
     ColumnElement,
     ColumnExpressionArgument,
     Numeric,
@@ -20,7 +19,6 @@ from sqlalchemy import (
     any_,
     bindparam,
     case,
-    cast,
     column,
     distinct,
     false,
@@ -34,7 +32,6 @@ from sqlalchemy import (
     union,
     union_all,
     update,
-    values,
 )
 from sqlalchemy.dialects.postgresql import aggregate_order_by, insert
 from sqlalchemy.orm import InstrumentedAttribute, aliased
@@ -43,7 +40,6 @@ from polar.event.repository import EventRepository
 from polar.event.schemas import TIMESTAMP_AHEAD_TOLERANCE
 from polar.kit.db.locking import pg_advisory_xact_locks
 from polar.kit.repository import RepositoryBase
-from polar.kit.utils import utc_now
 from polar.meter.aggregation import (
     AggregationFunction,
     PropertyAggregation,
@@ -1016,91 +1012,6 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         """The start of the current transaction, on the database clock."""
         result = await self.session.execute(select(func.now()))
         return result.scalar_one()
-
-    async def add_contributions(
-        self,
-        contributions: Sequence[
-            tuple[UUID, int, Decimal, Decimal | None, Decimal | None]
-        ],
-    ) -> None:
-        """Adds each (bucket id, count, total, minimum, maximum) to its bucket, in
-        one statement."""
-        if not contributions:
-            return
-        added = values(
-            column("id", Uuid),
-            column("count", BigInteger),
-            column("sum", Numeric),
-            column("min", Numeric),
-            column("max", Numeric),
-            name="added",
-        ).data(list(contributions))
-        await self.session.execute(
-            update(ReducerBucket)
-            .where(ReducerBucket.id == added.c.id)
-            .values(
-                count=ReducerBucket.count + added.c.count,
-                sum=ReducerBucket.sum + added.c.sum,
-                # A column of NULLs only (count reducers) would be typed as text.
-                min=func.least(ReducerBucket.min, cast(added.c.min, Numeric)),
-                max=func.greatest(ReducerBucket.max, cast(added.c.max, Numeric)),
-                modified_at=utc_now(),
-            )
-            .execution_options(synchronize_session=False)
-        )
-
-    async def add_unique_contributions(
-        self,
-        contributions: Sequence[tuple[UUID, int, list[UUID]]],
-    ) -> None:
-        """Adds each `(bucket id, count, hashes)` to its unique bucket, in one
-        statement, preserving the existing TOAST value when no new hashes arrive."""
-        if not contributions:
-            return
-        added = values(
-            column("id", Uuid),
-            column("count", BigInteger),
-            column("hashes", ARRAY(Uuid)),
-            name="added",
-        ).data(list(contributions))
-        unnested = (
-            func.unnest(
-                func.coalesce(ReducerBucket.hashes, literal_column("'{}'::uuid[]")).op(
-                    "||"
-                )(added.c.hashes)
-            )
-            .table_valued(column("hash", Uuid))
-            .render_derived("h")
-        )
-        merged_hashes = case(
-            (
-                and_(
-                    ReducerBucket.hashes.is_not(None),
-                    ReducerBucket.hashes.op("@>")(added.c.hashes),
-                ),
-                ReducerBucket.hashes,
-            ),
-            else_=select(
-                func.coalesce(
-                    func.array_agg(
-                        aggregate_order_by(distinct(unnested.c.hash), unnested.c.hash)
-                    ),
-                    literal_column("'{}'::uuid[]"),
-                )
-            )
-            .select_from(unnested)
-            .scalar_subquery(),
-        )
-        await self.session.execute(
-            update(ReducerBucket)
-            .where(ReducerBucket.id == added.c.id)
-            .values(
-                count=ReducerBucket.count + added.c.count,
-                hashes=merged_hashes,
-                modified_at=utc_now(),
-            )
-            .execution_options(synchronize_session=False)
-        )
 
     async def insert_all(self, buckets: Sequence[dict[str, Any]]) -> None:
         if not buckets:

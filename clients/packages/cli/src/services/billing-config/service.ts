@@ -8,6 +8,7 @@ import type {
   LoadedConfig,
   Migration,
   MigrationPreview,
+  MigrationReview,
   Migrations,
   PlanResult,
   PruneEntry,
@@ -30,7 +31,8 @@ import { loader } from '@/services/billing-config/load'
 import {
   migrate,
   migrations,
-  previewMigration,
+  outdated,
+  reviewMigration,
 } from '@/services/billing-config/migrate'
 import { plan } from '@/services/billing-config/plan'
 import { deprecations, prune } from '@/services/billing-config/prune'
@@ -105,10 +107,13 @@ export class BillingConfig extends Context.Service<
       draft: Catalog,
       name?: string,
     ) => Effect.Effect<Catalog, AuthError | BillingConfigError>
-    previewMigration: (
+    outdated: (
+      organization: ActiveOrganization,
+    ) => Effect.Effect<MigrationPreview | null, AuthError | BillingConfigError>
+    reviewMigration: (
       organization: ActiveOrganization,
       customerIds: ReadonlyArray<string>,
-    ) => Effect.Effect<MigrationPreview, AuthError | BillingConfigError>
+    ) => Effect.Effect<MigrationReview, AuthError | BillingConfigError>
     migrate: (
       organization: ActiveOrganization,
       customerIds: ReadonlyArray<string>,
@@ -149,7 +154,8 @@ export class BillingConfig extends Context.Service<
       prune: prune(fs, load),
       catalogs: catalogs(clients),
       publish: publish(clients),
-      previewMigration: previewMigration(clients),
+      outdated: outdated(clients),
+      reviewMigration: reviewMigration(clients),
       migrate: migrate(clients),
       migrations: migrations(clients),
       disable: disable(clients),

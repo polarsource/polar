@@ -173,7 +173,8 @@ const run = async (
                 )
               : Effect.succeed({ live: null, draft: drafted?.catalog ?? null }),
           publish: () => Effect.die('unused'),
-          previewMigration: () => Effect.die('unused'),
+          reviewMigration: () => Effect.die('unused'),
+          outdated: () => Effect.die('unused'),
           migrate: () => Effect.die('unused'),
           migrations: () => Effect.die('unused'),
         }),

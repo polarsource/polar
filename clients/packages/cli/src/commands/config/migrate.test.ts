@@ -5,6 +5,7 @@ import type {
   BillingConfigError,
   Migration,
   MigrationPreview,
+  MigrationReview,
 } from '@/schemas/BillingConfig'
 import { Auth } from '@/services/auth'
 import { BillingConfig } from '@/services/billing-config/service'
@@ -35,6 +36,56 @@ const current: MigrationPreview = {
   customers_count: 0,
 }
 
+const review = (
+  preview: MigrationPreview,
+  fields: Partial<MigrationReview> = {},
+): MigrationReview => ({
+  version: 'Summer pricing',
+  preview,
+  items: [],
+  takes_effect: null,
+  canceling_ends: null,
+  ...fields,
+})
+
+const full = review(outdated, {
+  items: [
+    {
+      ...current,
+      resource: 'product',
+      external_id: 'pro',
+      name: 'Pro',
+      subscriptions_count: 200,
+    },
+    {
+      ...current,
+      resource: 'product',
+      external_id: 'starter',
+      name: 'Starter',
+      subscriptions_count: 12,
+    },
+    {
+      ...current,
+      resource: 'product',
+      external_id: 'legacy',
+      name: 'Legacy',
+      canceling_subscriptions_count: 2,
+    },
+    {
+      ...current,
+      resource: 'meter',
+      external_id: 'api_calls',
+      name: 'API calls',
+      customers_count: 14,
+    },
+  ],
+  takes_effect: { first: '2026-12-19T10:00:00Z', last: '2027-11-30T10:00:00Z' },
+  canceling_ends: {
+    first: '2027-01-04T10:00:00Z',
+    last: '2027-01-04T10:00:00Z',
+  },
+})
+
 const started: Migration = {
   id: 'migration-2',
   catalog_id: 'catalog-2',
@@ -62,14 +113,14 @@ const completed: Migration = {
 }
 
 const run = async (
-  preview: MigrationPreview,
+  reviewed: MigrationReview,
   args: ReadonlyArray<string> = [],
   options: Parameters<typeof runCli>[2] = {},
   migration: Migration = started,
 ) => {
   const previewed = vi.fn(
     (_organization: unknown, _customers: ReadonlyArray<string>) =>
-      Effect.succeed(preview),
+      Effect.succeed(reviewed),
   )
   const migrated = vi.fn(
     (_organization: unknown, _customers: ReadonlyArray<string>) =>
@@ -90,7 +141,8 @@ const run = async (
           prune: () => Effect.die('unused'),
           catalogs: () => Effect.die('unused'),
           publish: () => Effect.die('unused'),
-          previewMigration: previewed,
+          reviewMigration: previewed,
+          outdated: () => Effect.die('unused'),
           migrate: migrated,
           migrations: () => Effect.die('unused'),
           init: () => Effect.die('unused'),
@@ -120,38 +172,36 @@ const run = async (
 }
 
 describe('polar config migrate', () => {
-  test('shows what moves, then starts the migration with --confirm', async () => {
-    const { output, migrated, message } = await run(outdated, ['--confirm'])
+  test('reviews what moves per product, then queues with --confirm', async () => {
+    const { output, migrated, message } = await run(full, ['--confirm'])
     expect(message).toBeUndefined()
     expect(migrated).toEqual([[]])
+    expect(output).toMatch(/Moving to +Summer pricing/)
+    expect(output).toMatch(/Pro +200 subscriptions/)
+    expect(output).toMatch(/Starter +12 subscriptions/)
+    expect(output).not.toMatch(/Legacy/)
+    expect(output).toMatch(/API calls +credits of 14 customers +│/)
     expect(output).toMatch(
-      /Next renewal +212 subscriptions will switch on their next cycle/,
+      /Takes effect +2026-12-19 to 2027-11-30, at each renewal/,
     )
+    expect(output).toMatch(/Canceling +2 subscriptions, end 2027-01-04/)
+    expect(output).toMatch(/Scheduled changes +1 subscription/)
+    expect(output).not.toContain('Already scheduled')
     expect(output).toMatch(
-      /Immediately +14 customers with a meter balance not tied to a/,
-    )
-    expect(output).toMatch(
-      /Already scheduled +40 subscriptions from an earlier migration or change/,
-    )
-    expect(output).toMatch(/Canceled +2 subscriptions canceling at period end/)
-    expect(output).toMatch(
-      /Scheduled changes {2}1 subscription with scheduled changes/,
+      /02 \/ Review the changes[\s\S]*Migrating[\s\S]*Takes effect[\s\S]*Not migrating/,
     )
     expect(output).toContain(
-      'Migration started for Acme (sandbox), it runs in the background',
+      "Customers aren't emailed, so let them know first if their price changes.",
     )
-    expect(output).toMatch(
-      /02 \/ Review the changes[\s\S]*Migrating[\s\S]*Not migrating/,
-    )
+    expect(output).toContain('Queued the migration to Summer pricing')
     expect(output).toContain('03 / Next')
-    expect(output).not.toContain('keeps going after you close the terminal')
     expect(output).toContain(
-      'Run polar config migrations to list the latest migrations',
+      'Run polar config migrations to check its progress.',
     )
   })
 
-  test('migrates only the given customers', async () => {
-    const { previewed, migrated } = await run(outdated, [
+  test('reviews counts when migrating some customers', async () => {
+    const { output, previewed, migrated } = await run(review(outdated), [
       '--customer-id',
       'customer-1',
       '--customer-id',
@@ -160,69 +210,80 @@ describe('polar config migrate', () => {
     ])
     expect(previewed).toEqual([['customer-1', 'customer-2']])
     expect(migrated).toEqual([['customer-1', 'customer-2']])
+    expect(output).toMatch(/Next renewal +212 subscriptions/)
+    expect(output).toMatch(/Credits +credits of 14 customers/)
+    expect(output).toMatch(/Canceling +2 subscriptions +│/)
+    expect(output).not.toContain('Takes effect')
+  })
+
+  test('says one subscription switches at its renewal', async () => {
+    const { output } = await run(
+      review(
+        { ...current, subscriptions_count: 1 },
+        {
+          takes_effect: {
+            first: '2026-12-19T10:00:00Z',
+            last: '2026-12-19T10:00:00Z',
+          },
+        },
+      ),
+      ['--confirm'],
+    )
+    expect(output).toMatch(/Takes effect +2026-12-19, at its renewal/)
   })
 
   test('has nothing to do when everyone is on the live catalog', async () => {
-    const { output, migrated } = await run(current, ['--confirm'])
+    const { output, migrated } = await run(review(current), ['--confirm'])
     expect(migrated).toEqual([])
     expect(output).toContain('Nothing to migrate for Acme (sandbox)')
-    expect(output).not.toContain('Already scheduled')
     expect(output).not.toContain('Review the changes')
+    expect(output).not.toContain("Customers aren't emailed")
   })
 
-  test('migrates after confirmation', async () => {
-    const { terminal, migrated } = await run(outdated, [], {
+  test('queues after confirmation', async () => {
+    const { terminal, migrated } = await run(full, [], {
       interactive: true,
       input: [...keys.type('y'), keys.enter],
     })
-    expect(terminal).toContain(
-      'Move 212 subscriptions of Acme (sandbox) to the live catalog?',
-    )
+    expect(terminal).toContain('Queue the migration to Summer pricing?')
     expect(migrated).toEqual([[]])
   })
 
-  test('asks about credits when no subscription moves', async () => {
-    const { output, terminal, migrated } = await run(
-      { ...current, customers_count: 2 },
-      [],
-      { interactive: true, input: [...keys.type('y'), keys.enter] },
-    )
-    expect(terminal).toContain(
-      'Move credits outside a subscription of Acme (sandbox) to the live catalog?',
-    )
+  test('leaves out the email warning when only credits move', async () => {
+    const { output } = await run(review({ ...current, customers_count: 2 }), [
+      '--confirm',
+    ])
     expect(output).not.toContain('Next renewal')
-    expect(migrated).toEqual([[]])
+    expect(output).not.toContain("Customers aren't emailed")
   })
 
   test('changes nothing when declined', async () => {
-    const { migrated, message } = await run(outdated, [], {
+    const { output, migrated, message } = await run(full, [], {
       interactive: true,
       input: [...keys.type('n'), keys.enter],
     })
+    expect(output).toMatch(/if their price changes\.\n$/)
     expect(migrated).toEqual([])
     expect(message).toBe('Migration cancelled, nothing changed')
   })
 
   test('needs --confirm when there is no terminal to ask', async () => {
-    const { output, migrated, message } = await run(outdated)
+    const { output, migrated, message } = await run(full)
     expect(migrated).toEqual([])
-    expect(output).toMatch(
-      /Next renewal +212 subscriptions will switch on their next cycle/,
-    )
+    expect(output).toMatch(/Pro +200 subscriptions/)
     expect(message).toBe('Confirmation needed to migrate Acme (sandbox)')
   })
 
-  test('says when the migration finished right away', async () => {
-    const { output } = await run(outdated, ['--confirm'], {}, completed)
-    expect(output).toContain('Migrated Acme (sandbox) to the live catalog')
-    expect(output).not.toContain('polar config migrations')
+  test('says queued even when the migration finished right away', async () => {
+    const { output } = await run(full, ['--confirm'], {}, completed)
+    expect(output).toContain('Queued the migration to Summer pricing')
   })
 
-  test('prints the preview and the migration as JSON', async () => {
-    const { output } = await run(outdated, ['--confirm', '--json'])
+  test('prints the review and the migration as JSON', async () => {
+    const { output } = await run(full, ['--confirm', '--json'])
     expect(JSON.parse(output)).toEqual({
       organization: acme,
-      preview: outdated,
+      ...full,
       migration: started,
     })
   })

@@ -1039,7 +1039,7 @@ class ProductPriceUnitBased(ProductPriceUnitBasedBase):
     """
 
 
-class ProductPriceMeter(IDSchema):
+class ProductPriceMeter(IDSchema, ExternalIDOutputMixin):
     """
     A meter associated to a metered price.
     """

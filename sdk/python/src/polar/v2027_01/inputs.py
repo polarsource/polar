@@ -669,8 +669,8 @@ class CheckoutConfirmSharedPaymentToken(typing.TypedDict):
     """Confirm a checkout session using a Stripe shared payment token granted by an agent.
 
     Subscriptions require a recurring token matching the product's interval and
-    currency, which is then charged on every renewal. Not supported for trials
-    or free checkouts."""
+    currency, which is then charged on every renewal. On a trial, the token is
+    first charged when the trial ends. Not supported for free checkouts."""
 
     custom_field_data: typing.NotRequired[dict[str, str | int | bool | None]]
     """Key-value object storing custom field values."""
@@ -1731,6 +1731,8 @@ You can store up to **50 key-value pairs**."""
 
     name: typing.NotRequired[str | None]
 
+    billing_name: typing.NotRequired[str | None]
+
     billing_address: typing.NotRequired[AddressInput | None]
 
     tax_id: typing.NotRequired[str | None]
@@ -2083,6 +2085,8 @@ You can store up to **50 key-value pairs**."""
 
     name: typing.NotRequired[str | None]
 
+    billing_name: typing.NotRequired[str | None]
+
     billing_address: typing.NotRequired[AddressInput | None]
 
     tax_id: typing.NotRequired[str | None]
@@ -2120,6 +2124,8 @@ You can store up to **50 key-value pairs**."""
 
     name: typing.NotRequired[str | None]
 
+    billing_name: typing.NotRequired[str | None]
+
     billing_address: typing.NotRequired[AddressInput]
 
     tax_id: typing.NotRequired[str | None]
@@ -2151,6 +2157,8 @@ You can store up to **50 key-value pairs**."""
     """The email address of the customer. This must be unique within the organization."""
 
     name: typing.NotRequired[str | None]
+
+    billing_name: typing.NotRequired[str | None]
 
     billing_address: typing.NotRequired[AddressInput]
 

@@ -2115,6 +2115,20 @@ export interface AlreadyCanceledSubscription {
 }
 
 /**
+ * AmbiguousExternalBenefitID
+ */
+export interface AmbiguousExternalBenefitID {
+  /**
+   * error
+   */
+  error: "AmbiguousExternalBenefitID";
+  /**
+   * detail
+   */
+  detail: string;
+}
+
+/**
  * AmbiguousExternalCustomerID
  */
 export interface AmbiguousExternalCustomerID {
@@ -2150,6 +2164,20 @@ export interface AmbiguousExternalOrganizationID {
    * error
    */
   error: "AmbiguousExternalOrganizationID";
+  /**
+   * detail
+   */
+  detail: string;
+}
+
+/**
+ * AmbiguousExternalProductID
+ */
+export interface AmbiguousExternalProductID {
+  /**
+   * error
+   */
+  error: "AmbiguousExternalProductID";
   /**
    * detail
    */
@@ -7317,8 +7345,8 @@ export interface CheckoutBillingAddressFields {
  * Confirm a checkout session using a Stripe shared payment token granted by an agent.
 
 Subscriptions require a recurring token matching the product's interval and
-currency, which is then charged on every renewal. Not supported for trials
-or free checkouts.
+currency, which is then charged on every renewal. On a trial, the token is
+first charged when the trial ends. Not supported for free checkouts.
  */
 export interface CheckoutConfirmSharedPaymentToken<R extends References = NoConfig> {
   /**
@@ -11171,6 +11199,10 @@ You can store up to **50 key-value pairs**.
    */
   name?: string | null;
   /**
+   * billing_name
+   */
+  billing_name?: string | null;
+  /**
    * billing_address
    */
   billing_address?: AddressInput | null;
@@ -12381,6 +12413,10 @@ export interface CustomerProduct {
    */
   organization_id: string;
   /**
+   * An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.
+   */
+  external_id: string | null;
+  /**
    * List of available prices for this product.
    */
   prices: ProductPrice[];
@@ -13342,6 +13378,10 @@ export interface CustomerSubscriptionProduct {
    */
   organization_id: string;
   /**
+   * An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.
+   */
+  external_id: string | null;
+  /**
    * List of prices for this product.
    */
   prices: ProductPrice[];
@@ -13514,6 +13554,10 @@ You can store up to **50 key-value pairs**.
    */
   name?: string | null;
   /**
+   * billing_name
+   */
+  billing_name?: string | null;
+  /**
    * billing_address
    */
   billing_address?: AddressInput | null;
@@ -13570,6 +13614,10 @@ You can store up to **50 key-value pairs**.
    */
   name?: string | null;
   /**
+   * billing_name
+   */
+  billing_name?: string | null;
+  /**
    * billing_address
    */
   billing_address?: AddressInput;
@@ -13617,6 +13665,10 @@ You can store up to **50 key-value pairs**.
    * name
    */
   name?: string | null;
+  /**
+   * billing_name
+   */
+  billing_name?: string | null;
   /**
    * billing_address
    */

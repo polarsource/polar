@@ -8,6 +8,9 @@ from polar_sdk.v2027_01.outputs import (
     AlreadyCanceledSubscription as AlreadyCanceledSubscriptionModel,
 )
 from polar_sdk.v2027_01.outputs import (
+    AmbiguousExternalBenefitID as AmbiguousExternalBenefitIDModel,
+)
+from polar_sdk.v2027_01.outputs import (
     AmbiguousExternalCustomerID as AmbiguousExternalCustomerIDModel,
 )
 from polar_sdk.v2027_01.outputs import (
@@ -15,6 +18,9 @@ from polar_sdk.v2027_01.outputs import (
 )
 from polar_sdk.v2027_01.outputs import (
     AmbiguousExternalOrganizationID as AmbiguousExternalOrganizationIDModel,
+)
+from polar_sdk.v2027_01.outputs import (
+    AmbiguousExternalProductID as AmbiguousExternalProductIDModel,
 )
 from polar_sdk.v2027_01.outputs import (
     BadRequest as BadRequestModel,
@@ -788,6 +794,17 @@ class SubscriptionsUpdate409Error(PolarClientError):
         super().__init__(status_code, error)
 
 
+class AmbiguousExternalProductID(PolarClientError):
+    error_type = AmbiguousExternalProductIDModel
+    error: AmbiguousExternalProductIDModel
+
+    def __init__(
+        self, status_code: int, error: AmbiguousExternalProductIDModel
+    ) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
 class ProductNotDeletable(PolarClientError):
     error_type = ProductNotDeletableModel
     error: ProductNotDeletableModel
@@ -957,6 +974,17 @@ class AmbiguousExternalMeterID(PolarClientError):
     error: AmbiguousExternalMeterIDModel
 
     def __init__(self, status_code: int, error: AmbiguousExternalMeterIDModel) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
+class AmbiguousExternalBenefitID(PolarClientError):
+    error_type = AmbiguousExternalBenefitIDModel
+    error: AmbiguousExternalBenefitIDModel
+
+    def __init__(
+        self, status_code: int, error: AmbiguousExternalBenefitIDModel
+    ) -> None:
         self.error = error
         super().__init__(status_code, error)
 

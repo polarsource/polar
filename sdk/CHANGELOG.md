@@ -10,6 +10,8 @@ History up to [1.0.0-alpha.22] is available in the existing GitHub releases.
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-18
+
 ### Added
 
 - 2027-01: manage platform webhook endpoints, rotate signing secrets, list deliveries and replay events with `platformWebhooks` (`platform_webhooks` in Python).
@@ -187,7 +189,8 @@ History up to [1.0.0-alpha.22] is available in the existing GitHub releases.
 
 - Generate next 2027-01 version.
 
-[Unreleased]: https://github.com/polarsource/polar/compare/sdk%2F1.8.0...HEAD
+[Unreleased]: https://github.com/polarsource/polar/compare/sdk%2F1.9.0...HEAD
+[1.9.0]: https://github.com/polarsource/polar/compare/sdk%2F1.8.0...sdk%2F1.9.0
 [1.8.0]: https://github.com/polarsource/polar/compare/sdk%2F1.7.0...sdk%2F1.8.0
 [1.7.0]: https://github.com/polarsource/polar/compare/sdk%2F1.6.0...sdk%2F1.7.0
 [1.6.0]: https://github.com/polarsource/polar/compare/sdk%2F1.5.0...sdk%2F1.6.0

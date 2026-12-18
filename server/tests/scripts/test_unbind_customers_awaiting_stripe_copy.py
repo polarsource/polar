@@ -3,6 +3,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
+import stripe as stripe_lib
 from pytest_mock import MockerFixture
 
 import scripts.unbind_customers_awaiting_stripe_copy as script
@@ -175,6 +176,52 @@ class TestUnbindCustomersAwaitingStripeCopy:
         assert (
             await unbind_migration_customers(session, migration, execute=True) is None
         )
+
+
+@pytest.mark.anyio
+class TestStripeCustomerExists:
+    async def test_existing(self, mocker: MockerFixture) -> None:
+        mocker.patch.object(
+            stripe_lib.Customer,
+            "retrieve_async",
+            AsyncMock(return_value=stripe_lib.Customer.construct_from({}, "")),
+        )
+        assert await script.stripe_customer_exists("cus_1") is True
+
+    async def test_deleted(self, mocker: MockerFixture) -> None:
+        mocker.patch.object(
+            stripe_lib.Customer,
+            "retrieve_async",
+            AsyncMock(
+                return_value=stripe_lib.Customer.construct_from({"deleted": True}, "")
+            ),
+        )
+        assert await script.stripe_customer_exists("cus_1") is False
+
+    async def test_missing(self, mocker: MockerFixture) -> None:
+        mocker.patch.object(
+            stripe_lib.Customer,
+            "retrieve_async",
+            AsyncMock(
+                side_effect=stripe_lib.InvalidRequestError(
+                    "No such customer", "id", code="resource_missing"
+                )
+            ),
+        )
+        assert await script.stripe_customer_exists("cus_1") is False
+
+    async def test_other_error_raises(self, mocker: MockerFixture) -> None:
+        mocker.patch.object(
+            stripe_lib.Customer,
+            "retrieve_async",
+            AsyncMock(
+                side_effect=stripe_lib.InvalidRequestError(
+                    "Invalid request", "id", code="parameter_invalid"
+                )
+            ),
+        )
+        with pytest.raises(stripe_lib.InvalidRequestError):
+            await script.stripe_customer_exists("cus_1")
 
 
 class _FakeSession:

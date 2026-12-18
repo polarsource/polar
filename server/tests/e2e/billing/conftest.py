@@ -18,7 +18,7 @@ def known_bug(reason: str) -> pytest.MarkDecorator:
     return pytest.mark.xfail(strict=True, reason=reason)
 
 
-HUNT_AUTH = pytest.mark.auth(
+BILLING_AUTH = pytest.mark.auth(
     AuthSubjectFixture(
         subject="user",
         scopes={
@@ -32,6 +32,8 @@ HUNT_AUTH = pytest.mark.auth(
             Scope.customers_write,
             Scope.customer_meters_read,
             Scope.orders_write,
+            Scope.discounts_read,
+            Scope.discounts_write,
         },
     )
 )

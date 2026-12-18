@@ -18,10 +18,14 @@ import time_machine
 from polar.enums import SubscriptionRecurringInterval
 from polar.models import Discount, Product
 from polar.models.discount import DiscountDuration
+from polar.product.tiers import Tier, Tiers, TierType
 from tests.e2e.infra.invariants import billing_invariant_violations
+from tests.fixtures.random_objects import (
+    create_product,
+    create_product_price_metered_tiers,
+)
 
-from .conftest import HUNT_AUTH, known_bug
-from .test_split_period_hypotheses import capped_plan, tiered_plan
+from .conftest import BILLING_AUTH, known_bug
 from .world import Json, World
 
 PlanFactory = Callable[[World, str], Awaitable[Product]]
@@ -49,11 +53,37 @@ async def rollover_plan(world: World, name: str) -> Product:
 
 
 async def cap_plan(world: World, name: str) -> Product:
-    return await capped_plan(world, name, 1_000)
+    assert world.meter is not None
+    return await create_product(
+        world.save_fixture,
+        organization=world.organization,
+        name=name,
+        recurring_interval=SubscriptionRecurringInterval.month,
+        prices=[
+            (1_000, world.currency),
+            (world.meter, Decimal(100), 2_000, world.currency),
+        ],
+        is_tax_applicable=False,
+    )
 
 
 async def free_tier_plan(world: World, name: str) -> Product:
-    return await tiered_plan(world, name, 1_000)
+    assert world.meter is not None
+    product = await world.plan(name, base=1_000)
+    await create_product_price_metered_tiers(
+        world.save_fixture,
+        product=product,
+        meter=world.meter,
+        tiers=Tiers(
+            type=TierType.graduated,
+            tiers=[
+                Tier(bound=100, unit_amount=Decimal(0)),
+                Tier(unit_amount=Decimal(10)),
+            ],
+        ),
+        currency=world.currency,
+    )
+    return product
 
 
 async def yearly_metered_plan(world: World, name: str) -> Product:
@@ -188,7 +218,7 @@ class TestSwitchingToAnIdenticalPlan:
         ],
     )
     @pytest.mark.parametrize("currency", ["usd", "eur"])
-    @HUNT_AUTH
+    @BILLING_AUTH
     async def test_changes_nothing(
         self, world: World, variant: Variant, currency: str
     ) -> None:

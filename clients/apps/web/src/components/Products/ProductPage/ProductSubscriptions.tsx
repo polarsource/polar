@@ -19,7 +19,7 @@ export const ProductSubscriptions = ({
   organization,
   product,
 }: ProductPageProps) => {
-  const { data, isLoading } = useSubscriptions(organization.id, {
+  const { data, isLoading, isError } = useSubscriptions(organization.id, {
     product_id: product.id,
     active: true,
     limit: LIMIT,
@@ -37,11 +37,18 @@ export const ProductSubscriptions = ({
       getRowId={(subscription) => subscription.id}
       isLoading={isLoading}
       empty={
-        <CondensedTableEmpty
-          icon={RefreshCw}
-          title="No active subscriptions"
-          description="Customers show up once they subscribe to this product."
-        />
+        isError ? (
+          <CondensedTableEmpty
+            icon={RefreshCw}
+            title="Subscriptions failed to load"
+          />
+        ) : (
+          <CondensedTableEmpty
+            icon={RefreshCw}
+            title="No active subscriptions"
+            description="Customers show up once they subscribe to this product."
+          />
+        )
       }
       columns={[
         {
@@ -83,7 +90,8 @@ export const ProductSubscriptions = ({
           meta: { ...END, skeleton: [88] },
           cell: ({ row: { original: subscription } }) =>
             subscription.current_period_end &&
-            !subscription.cancel_at_period_end ? (
+            !subscription.cancel_at_period_end &&
+            !subscription.pause_at_period_end ? (
               <EventTimestamp
                 timestamp={subscription.current_period_end}
                 focusable={false}

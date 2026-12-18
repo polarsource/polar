@@ -18,7 +18,7 @@ import {
 } from './ProductSectionTable'
 
 export const ProductOrders = ({ organization, product }: ProductPageProps) => {
-  const { data, isLoading } = useOrders(organization.id, {
+  const { data, isLoading, isError } = useOrders(organization.id, {
     product_id: product.id,
     limit: LIMIT,
   })
@@ -35,11 +35,15 @@ export const ProductOrders = ({ organization, product }: ProductPageProps) => {
       getRowId={(order) => order.id}
       isLoading={isLoading}
       empty={
-        <CondensedTableEmpty
-          icon={FileText}
-          title="No orders yet"
-          description="Orders show up once a customer pays for this product."
-        />
+        isError ? (
+          <CondensedTableEmpty icon={FileText} title="Orders failed to load" />
+        ) : (
+          <CondensedTableEmpty
+            icon={FileText}
+            title="No orders yet"
+            description="Orders show up once a customer pays for this product."
+          />
+        )
       }
       columns={[
         {

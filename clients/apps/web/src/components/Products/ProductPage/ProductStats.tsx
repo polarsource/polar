@@ -23,8 +23,14 @@ export const ProductStats = ({ organization, product }: ProductPageProps) => {
           flexDirection="column"
           rowGap="xs"
           minWidth={0}
-          paddingLeft={index === 0 ? 'm' : 'l'}
-          borderLeftWidth={index === 0 ? 0 : 1}
+          paddingLeft={{
+            base: index % 2 === 0 ? 'm' : 'l',
+            md: index === 0 ? 'm' : 'l',
+          }}
+          borderLeftWidth={{
+            base: index % 2 === 0 ? 0 : 1,
+            md: index === 0 ? 0 : 1,
+          }}
           borderStyle="solid"
           borderColor="border-secondary"
         >

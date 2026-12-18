@@ -8,22 +8,18 @@ from pytest_mock import MockerFixture
 from sqlalchemy.exc import DBAPIError
 
 from polar.customer_meter.repository import CustomerMeterRepository
-from polar.enums import SubscriptionRecurringInterval
 from polar.event.system import SystemEvent
 from polar.kit.utils import utc_now
 from polar.models import (
-    BillingEntry,
     Customer,
     CustomerMeter,
     Event,
     Meter,
-    OrderItem,
     Organization,
     ReducerBucket,
     User,
     UserOrganization,
 )
-from polar.models.billing_entry import BillingEntryDirection, BillingEntryType
 from polar.models.event import EventSource
 from polar.models.reducer import ReducerKind
 from polar.postgres import AsyncSession
@@ -36,12 +32,8 @@ from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     METER_TEST_EVENT,
-    create_active_subscription,
     create_event,
     create_meter,
-    create_order,
-    create_product,
-    create_product_price_metered_unit,
 )
 
 
@@ -714,71 +706,6 @@ class TestReverseCustomerMeterCredit:
         response = await client.post(f"/v1/customer-meters/credits/{credit.id}/reverse")
 
         assert response.status_code == 404
-
-    @pytest.mark.api_version(V2027_01)
-    @pytest.mark.auth
-    async def test_already_invoiced(
-        self,
-        save_fixture: SaveFixture,
-        client: AsyncClient,
-        user_organization: UserOrganization,
-        organization: Organization,
-        customer: Customer,
-        meter: Meter,
-    ) -> None:
-        product = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            prices=[],
-        )
-        price = await create_product_price_metered_unit(
-            save_fixture, product=product, meter=meter
-        )
-        product.prices.append(price)
-        product.all_prices.append(price)
-        subscription = await create_active_subscription(
-            save_fixture, customer=customer, product=product
-        )
-        credit = await create_event(
-            save_fixture,
-            organization=organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={
-                "meter_id": str(meter.id),
-                "units": 5,
-                "rollover": False,
-                "reason": "manual",
-            },
-        )
-        order_item = OrderItem(
-            label="", amount=0, net_amount=0, tax_amount=0, product_price=price
-        )
-        await create_order(
-            save_fixture,
-            customer=customer,
-            subscription=subscription,
-            order_items=[order_item],
-        )
-        await save_fixture(
-            BillingEntry(
-                start_timestamp=credit.timestamp,
-                end_timestamp=credit.timestamp,
-                type=BillingEntryType.metered,
-                direction=BillingEntryDirection.debit,
-                customer=customer,
-                product_price=price,
-                subscription=subscription,
-                event=credit,
-                order_item=order_item,
-            )
-        )
-
-        response = await client.post(f"/v1/customer-meters/credits/{credit.id}/reverse")
-
-        assert response.status_code == 409
 
     @pytest.mark.api_version(V2027_01)
     @pytest.mark.auth

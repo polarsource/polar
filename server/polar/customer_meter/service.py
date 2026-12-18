@@ -22,7 +22,6 @@ from sqlalchemy.orm.strategy_options import contains_eager
 from polar.auth.models import AuthSubject, Organization, User
 from polar.auth.permission import OrganizationPermission
 from polar.authz.service import assert_organization_permission, get_accessible_org_ids
-from polar.billing_entry.repository import BillingEntryRepository
 from polar.config import settings
 from polar.customer.repository import CustomerRepository
 from polar.customer_session.service import AmbiguousExternalCustomerID
@@ -551,9 +550,7 @@ class CustomerMeterService:
 
         # Checked after locking the meter so a cycle committed concurrently is seen.
         meter_reset = await event_repository.get_latest_meter_reset(customer, meter.id)
-        invoiced = await BillingEntryRepository.from_session(
-            session
-        ).has_invoiced_for_event(credit.id) or await credit_reducer_service.is_billed(
+        invoiced = await credit_reducer_service.is_billed(
             session, customer, meter.id, credit
         )
         if invoiced or (

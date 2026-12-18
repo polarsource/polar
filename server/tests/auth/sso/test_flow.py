@@ -39,6 +39,7 @@ ISSUER = "https://idp.example.test"
 CLIENT_ID = "client-id"
 KID = "idp-key-1"
 ACCESS_TOKEN = "idp-access-token"
+SUBJECT = "idp-subject"
 DOMAIN = "example.com"
 
 
@@ -81,6 +82,7 @@ def _discovery_document() -> dict[str, Any]:
         "issuer": ISSUER,
         "authorization_endpoint": f"{ISSUER}/authorize",
         "token_endpoint": f"{ISSUER}/token",
+        "userinfo_endpoint": f"{ISSUER}/userinfo",
         "jwks_uri": f"{ISSUER}/jwks",
         "id_token_signing_alg_values_supported": ["RS256"],
         "token_endpoint_auth_methods_supported": ["client_secret_post"],
@@ -88,7 +90,11 @@ def _discovery_document() -> dict[str, Any]:
 
 
 def _id_token(
-    key: rsa.RSAPrivateKey, *, nonce: str, email: str, email_verified: bool = True
+    key: rsa.RSAPrivateKey,
+    *,
+    nonce: str,
+    email: str,
+    email_verified: bool | None = True,
 ) -> str:
     issued_at = int(utc_now().timestamp())
     digest = hashes.Hash(hashes.SHA256())
@@ -97,14 +103,16 @@ def _id_token(
     return jwt.encode(
         {
             "iss": ISSUER,
-            "sub": "idp-subject",
+            "sub": SUBJECT,
             "aud": CLIENT_ID,
             "exp": issued_at + 3600,
             "iat": issued_at,
             "nonce": nonce,
             "at_hash": at_hash,
             "email": email,
-            "email_verified": email_verified,
+            **(
+                {"email_verified": email_verified} if email_verified is not None else {}
+            ),
         },
         key,
         algorithm="RS256",
@@ -163,7 +171,7 @@ async def drive_to_callback(
     slug: str | None,
     connection_id: object,
     email: str,
-    email_verified: bool = True,
+    email_verified: bool | None = True,
 ) -> httpx2.Response:
     """Run start → authorize → callback against the mock IdP, returning the
     callback response (a redirect to the frontend on success, or an error
@@ -263,6 +271,9 @@ class TestSSOAuthorize:
 
 @pytest.mark.anyio
 class TestSSOLoginFlow:
+    @pytest.mark.parametrize(
+        "email_verified", [True, None], ids=["id_token", "userinfo"]
+    )
     async def test_login_mints_session_scoped_to_organization(
         self,
         oauth_http_mocks: dict[tuple[str, str], Mock],
@@ -273,8 +284,16 @@ class TestSSOLoginFlow:
         user: User,
         user_organization: UserOrganization,
         idp_key: rsa.RSAPrivateKey,
+        email_verified: bool | None,
     ) -> None:
         connection = await create_sso_connection(save_fixture, organization)
+        if email_verified is None:
+            oauth_http_mocks["GET", f"{ISSUER}/userinfo"] = Mock(
+                return_value=httpx.Response(
+                    200,
+                    json={"sub": SUBJECT, "email": user.email, "email_verified": True},
+                )
+            )
 
         callback = await drive_to_callback(
             sso_client,
@@ -284,6 +303,7 @@ class TestSSOLoginFlow:
             slug=organization.slug,
             connection_id=connection.id,
             email=user.email,
+            email_verified=email_verified,
         )
         assert callback.status_code == 303
         assert f"/auth/sso/{organization.slug}" in callback.headers["location"]
@@ -444,6 +464,60 @@ NEWCOMER_EMAIL = f"newcomer@{DOMAIN}"
 
 @pytest.mark.anyio
 class TestSSOJITProvisioning:
+    @pytest.mark.parametrize(
+        "profile",
+        [
+            pytest.param(
+                {"sub": SUBJECT, "email": f"other@{DOMAIN}", "email_verified": True},
+                id="different-email",
+            ),
+            pytest.param(
+                {
+                    "sub": "other-subject",
+                    "email": NEWCOMER_EMAIL,
+                    "email_verified": True,
+                },
+                id="different-subject",
+            ),
+            pytest.param({"sub": SUBJECT, "email_verified": True}, id="missing-email"),
+            pytest.param(
+                {"email": NEWCOMER_EMAIL, "email_verified": True}, id="missing-subject"
+            ),
+            pytest.param(
+                {"sub": SUBJECT, "email": NEWCOMER_EMAIL, "email_verified": False},
+                id="unverified-email",
+            ),
+        ],
+    )
+    async def test_rejects_userinfo_without_matching_verified_identity(
+        self,
+        oauth_http_mocks: dict[tuple[str, str], Mock],
+        sso_client: httpx2.AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        idp_key: rsa.RSAPrivateKey,
+        profile: dict[str, object],
+    ) -> None:
+        connection = await create_sso_connection(save_fixture, organization)
+        oauth_http_mocks["GET", f"{ISSUER}/userinfo"] = Mock(
+            return_value=httpx.Response(200, json=profile)
+        )
+
+        callback = await drive_to_callback(
+            sso_client,
+            session,
+            oauth_http_mocks,
+            idp_key,
+            slug=organization.slug,
+            connection_id=connection.id,
+            email=NEWCOMER_EMAIL,
+            email_verified=None,
+        )
+
+        assert "error=" in callback.headers["location"]
+        assert await _get_user_by_email(session, NEWCOMER_EMAIL) is None
+
     async def test_provisions_unknown_email(
         self,
         oauth_http_mocks: dict[tuple[str, str], Mock],

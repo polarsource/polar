@@ -5,55 +5,51 @@ import { PortalSection } from '../PortalPrimitives'
 import { SavedCardsSelector } from '../SavedCardsSelector'
 import { OrderPaymentCard } from './OrderPaymentCard'
 
-export type SavedCard =
-  | schemas['PaymentMethodCard']
-  | schemas['PaymentMethodKrCard']
-
 export const PaymentMethodCard = ({
-  savedCards,
-  selectedSavedCardId,
-  useNewCard,
-  onUseNewCardChange,
-  onSelectSavedCard,
-  onNewCardChange,
+  savedPaymentMethods,
+  selectedSavedPaymentMethodId,
+  useNewPaymentMethod,
+  onUseNewPaymentMethodChange,
+  onSelectSavedPaymentMethod,
+  onNewPaymentMethodChange,
   disabled,
 }: {
-  savedCards: SavedCard[]
-  selectedSavedCardId: string | null
-  useNewCard: boolean
-  onUseNewCardChange: (useNewCard: boolean) => void
-  onSelectSavedCard: (paymentMethodId: string) => void
-  onNewCardChange: () => void
+  savedPaymentMethods: schemas['CustomerPaymentMethod'][]
+  selectedSavedPaymentMethodId: string | null
+  useNewPaymentMethod: boolean
+  onUseNewPaymentMethodChange: (useNewPaymentMethod: boolean) => void
+  onSelectSavedPaymentMethod: (paymentMethodId: string) => void
+  onNewPaymentMethodChange: () => void
   disabled?: boolean
 }) => (
   <OrderPaymentCard>
     <PortalSection
       title="Payment method"
       actions={
-        !useNewCard ? (
+        !useNewPaymentMethod ? (
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => onUseNewCardChange(true)}
+            onClick={() => onUseNewPaymentMethodChange(true)}
             disabled={disabled}
           >
-            Use a different card
+            Use a different method
           </Button>
-        ) : savedCards.length > 0 ? (
+        ) : savedPaymentMethods.length > 0 ? (
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => onUseNewCardChange(false)}
+            onClick={() => onUseNewPaymentMethodChange(false)}
             disabled={disabled}
           >
-            Use a saved card
+            Use a saved method
           </Button>
         ) : null
       }
     >
-      {useNewCard ? (
+      {useNewPaymentMethod ? (
         <PaymentElement
-          onChange={onNewCardChange}
+          onChange={onNewPaymentMethodChange}
           options={{
             layout: 'tabs',
             fields: {
@@ -68,10 +64,10 @@ export const PaymentMethodCard = ({
         />
       ) : (
         <SavedCardsSelector
-          paymentMethods={savedCards}
-          selectedPaymentMethodId={selectedSavedCardId}
-          onSelectPaymentMethod={onSelectSavedCard}
-          onAddNewCard={() => onUseNewCardChange(true)}
+          paymentMethods={savedPaymentMethods}
+          selectedPaymentMethodId={selectedSavedPaymentMethodId}
+          onSelectPaymentMethod={onSelectSavedPaymentMethod}
+          onAddNewCard={() => onUseNewPaymentMethodChange(true)}
           disabled={disabled}
           showAddNewCard={false}
         />

@@ -15,6 +15,18 @@ Enable zero-latency metering by configuring the Polar SDK with your Redis for qu
 
 ## Set up
 
+Install the SDK with its Redis client if you don't have it already:
+
+<CodeGroup>
+```bash TypeScript
+npm install @polar-sh/sdk ioredis
+```
+
+```bash Python
+pip install "polar-sdk[outpost]"
+```
+</CodeGroup>
+
 Pass your Redis URL to `outpost` in your Polar SDK client.
 
 <CodeGroup>
@@ -50,7 +62,7 @@ polar = PolarAsync(
 ```
 </CodeGroup>
 
-Create one client when your application starts and share it. On shutdown, call `await polar.close()`, or keep one `async with PolarAsync(...)` block open in Python.
+Create one client when your application starts and share it. To send queued events before shutdown, call `await polar.close()` in TypeScript. In Python, keep one `async with PolarAsync(...)` block open for the life of your application. Leaving the block sends the queued events.
 
 ## Track and check
 

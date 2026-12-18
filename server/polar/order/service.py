@@ -2507,7 +2507,7 @@ class OrderService:
                     "metadata": metadata,
                     "return_url": return_url
                     or settings.generate_frontend_url(
-                        f"/{organization.slug}/portal/orders/{order.id}/pay"
+                        f"/{organization.slug}/portal/orders/{order.id}/confirmation"
                     ),
                 }
                 if saved_payment_method is not None:

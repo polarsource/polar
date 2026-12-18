@@ -1,13 +1,9 @@
 'use client'
 
-import revalidate from '@/app/actions'
-import { toast } from '@/components/Toast/use-toast'
 import {
-  invalidatePaidOrder,
   useCustomerPaymentMethods,
   useCustomerPortalCustomer,
 } from '@/hooks/queries/customerPortal'
-import { isReactivationOrder } from '@/utils/order'
 import { loadPolarStripe } from '@/utils/stripe'
 import { type Client, type schemas } from '@polar-sh/client'
 import { Button } from '@polar-sh/orbit'
@@ -16,12 +12,12 @@ import { getThemePreset } from '@polar-sh/ui/hooks/theming'
 import { Elements } from '@stripe/react-stripe-js'
 import { useTheme } from 'next-themes'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { PortalText } from '../PortalPrimitives'
 import { OrderPaymentCard } from './OrderPaymentCard'
 import { OrderPaymentForm } from './OrderPaymentForm'
 import { OrderPaymentSummary } from './OrderPaymentSummary'
+import { useHandleOrderPaid } from './useHandleOrderPaid'
 
 export const OrderPayment = ({
   api,
@@ -32,7 +28,6 @@ export const OrderPayment = ({
   order: schemas['CustomerOrder']
   doneHref: string
 }) => {
-  const router = useRouter()
   const theme = useTheme()
   const themingPreset = getThemePreset(theme.resolvedTheme as 'light' | 'dark')
   const [stripePromise] = useState(() => loadPolarStripe())
@@ -42,23 +37,7 @@ export const OrderPayment = ({
   const { data: paymentMethods, isPending: paymentMethodsPending } =
     useCustomerPaymentMethods(api)
 
-  const handleSucceeded = async () => {
-    invalidatePaidOrder()
-    // The order is paid either way, so a failed revalidation mustn't block the redirect
-    await revalidate('customer_portal').catch(() => {})
-    toast(
-      isReactivationOrder(initialOrder)
-        ? {
-            title: 'Subscription reactivated',
-            description: 'Your subscription is active again.',
-          }
-        : {
-            title: 'Payment successful',
-            description: 'Your order has been paid.',
-          },
-    )
-    router.push(doneHref)
-  }
+  const handleSucceeded = useHandleOrderPaid(initialOrder, doneHref)
 
   if (order.status !== 'draft' && order.status !== 'pending') {
     return (
@@ -87,20 +66,17 @@ export const OrderPayment = ({
       <OrderPaymentSummary order={order} />
       {customer && !paymentMethodsPending && (
         <Elements
+          // Allowed types depend on the billing country, and Elements can't update them in place
+          key={order.payment_method_types.join(',')}
           stripe={stripePromise}
           options={{
             locale: 'en',
             ...(order.is_payment_required
-              ? { mode: 'payment', amount: order.due_amount }
+              ? { mode: 'subscription', amount: order.due_amount }
               : { mode: 'setup' }),
             currency: order.currency,
             setupFutureUsage: 'off_session',
-            excludedPaymentMethodTypes: [
-              'bancontact',
-              'ideal',
-              'sepa_debit',
-              'sofort',
-            ],
+            allowedPaymentMethodTypes: order.payment_method_types,
             paymentMethodCreation: 'manual',
             appearance: themingPreset.stripe,
           }}

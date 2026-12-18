@@ -16,6 +16,10 @@ import {
   hasCompleteBillingAddress,
 } from '../BillingDetailsFields'
 import { BillingDetailsCard } from './BillingDetailsCard'
+import {
+  ConfirmingPaymentAlert,
+  UnconfirmedPaymentAlert,
+} from './OrderPaymentAlerts'
 import { PaymentMethodCard } from './PaymentMethodCard'
 import { useOrderPayment } from './useOrderPayment'
 
@@ -129,21 +133,17 @@ export const OrderPaymentForm = ({
             description={state.error}
           />
         )}
-        {state.status === 'confirming' && (
-          <Alert
-            variant="info"
-            surface="primary"
-            loading
-            title="Confirming your payment…"
-            description="This can take a few moments. Keep this page open."
-          />
-        )}
+        {state.status === 'confirming' && <ConfirmingPaymentAlert />}
+        {state.status === 'unconfirmed' && <UnconfirmedPaymentAlert />}
         <Button
           size="lg"
           fullWidth
           onClick={onPay}
           loading={isBusy}
-          disabled={!billingReady || !hasPaymentMethod}
+          // An unconfirmed payment may still settle, so it can't be paid again
+          disabled={
+            !billingReady || !hasPaymentMethod || state.status === 'unconfirmed'
+          }
         >
           {submitLabel}
         </Button>

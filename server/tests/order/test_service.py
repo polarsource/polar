@@ -7479,7 +7479,7 @@ class TestHandleOnSessionPayment:
         assert params["setup_future_usage"] == "off_session"
         assert params["use_stripe_sdk"] is True
         assert params["return_url"] == settings.generate_frontend_url(
-            f"/{organization.slug}/portal/orders/{order.id}/pay"
+            f"/{organization.slug}/portal/orders/{order.id}/confirmation"
         )
         assert "automatic_payment_methods" not in params
 

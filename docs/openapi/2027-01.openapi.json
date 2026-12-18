@@ -51352,7 +51352,7 @@
               }
             ],
             "title": "Return Url",
-            "description": "Where to send the customer back after authorizing the payment with their bank. Defaults to the order's payment page in the customer portal."
+            "description": "Where to send the customer back after authorizing the payment with their bank. Defaults to the order's payment confirmation page in the customer portal."
           }
         },
         "additionalProperties": false,
@@ -51420,7 +51420,7 @@
               }
             ],
             "title": "Return Url",
-            "description": "Where to send the customer back after authorizing the payment with their bank. Defaults to the order's payment page in the customer portal."
+            "description": "Where to send the customer back after authorizing the payment with their bank. Defaults to the order's payment confirmation page in the customer portal."
           }
         },
         "additionalProperties": false,

@@ -46,6 +46,7 @@ describe('useOrderPayment', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+    window.history.replaceState(null, '', '/')
   })
 
   it('succeeds once the order is paid', async () => {
@@ -59,7 +60,10 @@ describe('useOrderPayment', () => {
 
     expect(mutateAsync).toHaveBeenCalledWith({
       id: 'order-1',
-      body: { payment_method_id: 'pm_1' },
+      body: {
+        payment_method_id: 'pm_1',
+        return_url: `${window.location.origin}/confirmation`,
+      },
     })
     expect(result.current.state.status).toBe('confirming')
 
@@ -175,7 +179,7 @@ describe('useOrderPayment', () => {
     expect(result.current.state.status).toBe('idle')
   })
 
-  it('fails after the polling cap while the order stays pending', async () => {
+  it('stops as unconfirmed after the polling cap while the order stays pending', async () => {
     mutateAsync.mockResolvedValue(payResponse())
     getOrder.mockResolvedValue(orderWithStatus('pending'))
     const { result } = renderPayment()
@@ -185,7 +189,7 @@ describe('useOrderPayment', () => {
     expect(result.current.state.status).toBe('confirming')
 
     await advancePolls(1)
-    expect(result.current.state.status).toBe('failed')
+    expect(result.current.state.status).toBe('unconfirmed')
     expect(getOrder).toHaveBeenCalledTimes(MAX_POLL_ATTEMPTS)
   })
 
@@ -211,5 +215,72 @@ describe('useOrderPayment', () => {
       error: "Your payment wasn't completed. Try again.",
     })
     expect(getOrder).not.toHaveBeenCalled()
+  })
+
+  it('returns to the confirmation page with the portal params', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/acme/portal/orders/order-1/pay?customer_session_token=abc',
+    )
+    mutateAsync.mockResolvedValue(payResponse())
+    getOrder.mockResolvedValue(orderWithStatus('pending'))
+    const { result } = renderPayment()
+
+    await act(() => result.current.pay(null, { paymentMethodId: 'pm_1' }))
+
+    expect(mutateAsync.mock.calls[0][0].body.return_url).toBe(
+      `${window.location.origin}/acme/portal/orders/order-1/confirmation?customer_session_token=abc`,
+    )
+  })
+
+  describe('confirmRedirect', () => {
+    it('confirms the order after the bank authorized the payment', async () => {
+      getOrder.mockResolvedValue(orderWithStatus('paid'))
+      const retrievePaymentIntent = vi
+        .fn()
+        .mockResolvedValue({ paymentIntent: { status: 'processing' } })
+      const stripe = { retrievePaymentIntent } as unknown as Stripe
+      const { result } = renderPayment()
+
+      await act(() => result.current.confirmRedirect(stripe, 'pi_1_secret'))
+
+      expect(retrievePaymentIntent).toHaveBeenCalledWith('pi_1_secret')
+      expect(result.current.state.status).toBe('confirming')
+
+      await advancePolls(1)
+      expect(result.current.state.status).toBe('succeeded')
+      expect(onSucceeded).toHaveBeenCalledOnce()
+    })
+
+    it("fails when Stripe.js didn't load", async () => {
+      const { result } = renderPayment()
+
+      await act(() => result.current.confirmRedirect(null, 'pi_1_secret'))
+
+      expect(result.current.state.status).toBe('failed')
+      expect(getOrder).not.toHaveBeenCalled()
+    })
+
+    it('fails when the bank declined the setup', async () => {
+      const retrieveSetupIntent = vi.fn().mockResolvedValue({
+        setupIntent: {
+          status: 'requires_payment_method',
+          last_setup_error: { message: 'The authorization was declined.' },
+        },
+      })
+      const stripe = { retrieveSetupIntent } as unknown as Stripe
+      const { result } = renderPayment()
+
+      await act(() => result.current.confirmRedirect(stripe, 'seti_1_secret'))
+      await act(() => result.current.confirmRedirect(stripe, 'seti_1_secret'))
+
+      expect(retrieveSetupIntent).toHaveBeenCalledOnce()
+      expect(result.current.state).toEqual({
+        status: 'failed',
+        error: 'The authorization was declined.',
+      })
+      expect(getOrder).not.toHaveBeenCalled()
+    })
   })
 })

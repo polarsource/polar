@@ -45,7 +45,8 @@ async def create(
     Create a customer session.
 
     For organizations with `member_model_enabled`, this will automatically
-    create a member session for the owner member of the customer.
+    create a member session for the owner member of the customer, for both
+    individual and team customers, unless a specific member is given.
     """
     return await customer_session_service.create(
         session, auth_subject, customer_session_create
@@ -77,6 +78,7 @@ async def create_v2027_01(
     Create a customer session.
 
     For organizations with `member_model_enabled`, this will automatically
-    create a member session for the owner member of the customer.
+    create a member session for the owner member of the customer, for both
+    individual and team customers, unless a specific member is given.
     """
     return await create(customer_session_create, auth_subject, session)

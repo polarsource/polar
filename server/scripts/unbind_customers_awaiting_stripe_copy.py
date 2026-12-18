@@ -10,7 +10,9 @@ mapping is imported, or once their cards are found when no mapping comes. This
 clears the early binding on migrations whose copy hasn't completed, including
 those that haven't started their card transfer, so they follow the same path.
 A migration finished without a copy never gets that customer, so its
-customers are unbound too and checkout gives them a new one.
+customers are unbound too and checkout gives them a new one. A customer whose
+Stripe customer is on our account keeps it: the copy can land without its step
+being marked done.
 
 A customer with a saved card or an active subscription keeps its Stripe
 customer: those only exist once Stripe accepted it, and they are reported.
@@ -29,6 +31,7 @@ from dataclasses import dataclass, field
 from uuid import UUID
 
 import dramatiq
+import stripe as stripe_lib
 import typer
 from rich.console import Console
 
@@ -57,6 +60,17 @@ class MigrationUnbinding:
     migration_id: UUID
     unbind: list[Customer] = field(default_factory=list)
     charged: list[Customer] = field(default_factory=list)
+    on_stripe: list[Customer] = field(default_factory=list)
+
+
+async def stripe_customer_exists(stripe_customer_id: str) -> bool:
+    try:
+        stripe_customer = await stripe_lib.Customer.retrieve_async(stripe_customer_id)
+    except stripe_lib.InvalidRequestError as e:
+        if e.code == "resource_missing":
+            return False
+        raise
+    return not getattr(stripe_customer, "deleted", False)
 
 
 async def unbind_migration_customers(
@@ -92,6 +106,8 @@ async def unbind_migration_customers(
     for customer in bound:
         if customer.id in charged_ids:
             unbinding.charged.append(customer)
+        elif await stripe_customer_exists(copied_ids[customer.id]):
+            unbinding.on_stripe.append(customer)
         else:
             unbinding.unbind.append(customer)
     if execute:
@@ -130,7 +146,8 @@ async def unbind_customers_awaiting_stripe_copy(
                     console.print(
                         f"Migration {unbinding.migration_id}: "
                         f"{len(unbinding.unbind)} to unbind, "
-                        f"{len(unbinding.charged)} kept (charged)"
+                        f"{len(unbinding.charged)} kept (charged), "
+                        f"{len(unbinding.on_stripe)} kept (on Stripe)"
                     )
                     for customer in unbinding.charged:
                         console.print(f"  kept {customer.id}")

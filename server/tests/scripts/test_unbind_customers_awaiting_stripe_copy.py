@@ -3,6 +3,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
+from pytest_mock import MockerFixture
 
 import scripts.unbind_customers_awaiting_stripe_copy as script
 from polar.kit.db.postgres import AsyncSession
@@ -22,7 +23,15 @@ from tests.fixtures.random_objects import create_payment_method
 from tests.merchant_migration._helpers import awaiting_copy, imported_customer
 
 
+@pytest.fixture
+def stripe_customer_exists(mocker: MockerFixture) -> AsyncMock:
+    return mocker.patch.object(
+        script, "stripe_customer_exists", AsyncMock(return_value=False)
+    )
+
+
 @pytest.mark.anyio
+@pytest.mark.usefixtures("stripe_customer_exists")
 class TestUnbindCustomersAwaitingStripeCopy:
     async def test_unbinds_customers_bound_before_the_copy(
         self,
@@ -107,6 +116,40 @@ class TestUnbindCustomersAwaitingStripeCopy:
         await session.flush()
         await session.refresh(bound)
         assert bound.stripe_customer_id is None
+
+    async def test_keeps_customers_whose_stripe_customer_exists(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        stripe_customer_exists: AsyncMock,
+    ) -> None:
+        migration = await awaiting_copy(
+            save_fixture,
+            organization,
+            MerchantMigrationSourcePlatform.lemon_squeezy,
+            until="start_copy",
+        )
+        migration.step = MerchantMigrationStep.completed
+        await save_fixture(migration)
+        copied = await imported_customer(
+            save_fixture,
+            migration,
+            organization,
+            source_id="ls_1",
+            own_stripe_customer_id="cus_ls_1",
+            copied_stripe_customer_id="cus_ls_1",
+        )
+        stripe_customer_exists.return_value = True
+
+        unbinding = await unbind_migration_customers(session, migration, execute=True)
+
+        assert unbinding is not None
+        assert unbinding.unbind == []
+        assert unbinding.on_stripe == [copied]
+        stripe_customer_exists.assert_awaited_once_with("cus_ls_1")
+        await session.refresh(copied)
+        assert copied.stripe_customer_id == "cus_ls_1"
 
     async def test_ignores_migrations_whose_copy_landed(
         self,

@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Any
 
 import stripe as stripe_lib
@@ -33,6 +34,8 @@ def get_shared_payment_token_mismatch(
     currency: str,
     recurring_interval: str,
     recurring_interval_count: int,
+    first_charge_at: datetime | None = None,
+    first_charge_amount: int | None = None,
 ) -> str | None:
     """Why the granted token can't pay for this recurring charge."""
     usage_limits = granted_token.get("usage_limits") or {}
@@ -48,4 +51,18 @@ def get_shared_payment_token_mismatch(
         )
     if usage_limits.get("currency") != currency:
         return f"Shared payment token must be granted in {currency}."
+    expires_at = usage_limits.get("expires_at")
+    if (
+        first_charge_at is not None
+        and expires_at is not None
+        and expires_at <= first_charge_at.timestamp()
+    ):
+        return "Shared payment token must not expire before the trial ends."
+    max_amount = usage_limits.get("max_amount")
+    if (
+        first_charge_amount is not None
+        and max_amount is not None
+        and max_amount < first_charge_amount
+    ):
+        return "Shared payment token `max_amount` must cover the first charge."
     return None

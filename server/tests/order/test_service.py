@@ -7215,7 +7215,10 @@ class TestHandleOnSessionPayment:
         )
 
         await order_service.handle_on_session_payment(
-            session, order, confirmation_token_id="ctoken_test"
+            session,
+            order,
+            confirmation_token_id="ctoken_test",
+            payment_processor=PaymentProcessor.stripe,
         )
 
         params = stripe_service_mock.create_payment_intent.call_args.kwargs
@@ -7257,6 +7260,7 @@ class TestHandleOnSessionPayment:
             session,
             order,
             confirmation_token_id="ctoken_test",
+            payment_processor=PaymentProcessor.stripe,
             intent_type="setup",
         )
 
@@ -7294,7 +7298,10 @@ class TestHandleOnSessionPayment:
         )
 
         await order_service.handle_on_session_payment(
-            session, order, confirmation_token_id="ctoken_test"
+            session,
+            order,
+            confirmation_token_id="ctoken_test",
+            payment_processor=PaymentProcessor.stripe,
         )
 
         params = stripe_service_mock.create_payment_intent.call_args.kwargs

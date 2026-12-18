@@ -19,11 +19,26 @@ branch_labels: tuple[str] | None = None
 depends_on: tuple[str] | None = None
 
 
+FOREIGN_KEYS = (
+    "meter_events_customer_id_fkey",
+    "meter_events_event_id_fkey",
+    "meter_events_meter_id_fkey",
+    "meter_events_organization_id_fkey",
+)
+
+
 def upgrade() -> None:
-    # Ensures we don't break app by applying a deadlock-inducing migration.
-    # CREATE INDEX CONCURRENTLY needs its own, far larger timeout -- see ADR-0006.
-    op.execute("SET LOCAL lock_timeout = '5s'")
-    op.drop_table("meter_events")
+    # One transaction per FK, so only one referenced table is ACCESS EXCLUSIVE-locked at a time.
+    with op.get_context().autocommit_block():
+        op.execute("SET lock_timeout = '5s'")
+        try:
+            for constraint in FOREIGN_KEYS:
+                op.drop_constraint(
+                    constraint, "meter_events", type_="foreignkey", if_exists=True
+                )
+            op.drop_table("meter_events", if_exists=True)
+        finally:
+            op.execute("RESET lock_timeout")
 
 
 def downgrade() -> None:

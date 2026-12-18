@@ -7442,6 +7442,83 @@ class TestHandleOnSessionPayment:
 
         stripe_service_mock.create_payment_intent.assert_not_called()
 
+    async def test_confirmation_token_offers_reusable_types(
+        self,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+        organization: Organization,
+    ) -> None:
+        subscription = await create_subscription(
+            save_fixture, customer=customer, product=product
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=OrderStatus.pending,
+            subscription=subscription,
+            currency="eur",
+            billing_address=Address(country=CountryAlpha2("NL")),
+        )
+        stripe_service_mock.create_payment_intent.return_value = (
+            build_stripe_payment_intent(status="requires_action")
+        )
+
+        await order_service.handle_on_session_payment(
+            session,
+            order,
+            confirmation_token_id="ctoken_test",
+            payment_processor=PaymentProcessor.stripe,
+        )
+
+        params = stripe_service_mock.create_payment_intent.call_args.kwargs
+        assert params["allowed_payment_method_types"] == ["card", "link"]
+        assert params["setup_future_usage"] == "off_session"
+        assert params["use_stripe_sdk"] is True
+        assert params["return_url"] == settings.generate_frontend_url(
+            f"/{organization.slug}/portal/orders/{order.id}/pay"
+        )
+        assert "automatic_payment_methods" not in params
+
+    async def test_saved_payment_method_custom_return_url(
+        self,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        payment_method = await create_payment_method(save_fixture, customer=customer)
+        subscription = await create_subscription(
+            save_fixture, customer=customer, product=product
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=OrderStatus.pending,
+            subscription=subscription,
+        )
+        stripe_service_mock.create_payment_intent.return_value = (
+            build_stripe_payment_intent(status="requires_action")
+        )
+
+        await order_service.handle_on_session_payment(
+            session,
+            order,
+            payment_method_id=payment_method.id,
+            return_url="https://polar.sh/acme/portal/orders/1/pay?token=abc",
+        )
+
+        params = stripe_service_mock.create_payment_intent.call_args.kwargs
+        assert params["return_url"] == (
+            "https://polar.sh/acme/portal/orders/1/pay?token=abc"
+        )
+        assert params["use_stripe_sdk"] is True
+
     async def test_handle_on_session_payment_success(
         self,
         stripe_service_mock: MagicMock,

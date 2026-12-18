@@ -266,6 +266,7 @@ class CustomerOrderService:
                         confirmation_token_id=order_pay.confirmation_token_id,
                         payment_processor=PaymentProcessor.stripe,
                         intent_type=intent_type,
+                        return_url=order_pay.return_url,
                     )
                 elif isinstance(order_pay, CustomerOrderPaySharedPaymentToken):
                     order = await order_service.handle_on_session_payment(
@@ -280,6 +281,7 @@ class CustomerOrderService:
                         order,
                         payment_method_id=order_pay.payment_method_id,
                         intent_type=intent_type,
+                        return_url=order_pay.return_url,
                     )
         except DiscountNotRedeemableError as e:
             raise PolarRequestValidationError(

@@ -1,8 +1,10 @@
 from datetime import timedelta
 from typing import Annotated
 
+from annotated_types import Ge
 from pydantic import (
     AfterValidator,
+    BeforeValidator,
     Field,
     StringConstraints,
     ValidationInfo,
@@ -12,7 +14,7 @@ from pydantic import (
 
 from polar.backoffice import forms
 from polar.enums import RateLimitGroup
-from polar.kit.schemas import EmptyStrToNone, HttpUrlToStr, Int32
+from polar.kit.schemas import EmptyStrToNone, HttpUrlToStr, Int32, empty_str_to_none
 from polar.organization.schemas import CustomerInvoicePrefix, NameInput, SlugInput
 
 
@@ -81,6 +83,18 @@ class UpdateCatalogLimitsForm(forms.BaseForm):
         forms.InputField(type="number", min=0),
         Field(ge=0, title="Benefits Limit"),
     ]
+
+
+class UpdateDisputeSettingsForm(forms.BaseForm):
+    prevention_refund_threshold: Annotated[
+        Annotated[Int32, Ge(0)] | None,
+        BeforeValidator(empty_str_to_none),
+        forms.InputField(type="number", min=0, placeholder="10000"),
+        Field(
+            title="Refund alerts up to, in CENTS (USD)",
+            description="Leave empty to use the global limit. 0 means never refund.",
+        ),
+    ] = None
 
 
 class UpdateOrganizationDetailsDataForm(forms.BaseForm):

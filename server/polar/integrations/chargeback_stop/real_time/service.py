@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from polar_currency import format_currency
+from sqlalchemy.orm import joinedload
 
 from polar.config import settings
 from polar.enums import PaymentProcessor
@@ -42,7 +43,7 @@ class ChargebackStopRealTimeService:
         if amount_in_usd is None:
             raise AlertAmountUnknown()
 
-        limit = settings.CHARGEBACK_STOP_ALERT_REFUND_UP_TO
+        limit = self._get_refund_limit(payment)
         within = amount_in_usd <= limit
         return AlertDecision(
             action=(
@@ -98,7 +99,16 @@ class ChargebackStopRealTimeService:
                 return None
             charge_id = get_expandable_id(payment_intent.latest_charge)
         repository = PaymentRepository.from_session(session)
-        return await repository.get_by_processor_id(PaymentProcessor.stripe, charge_id)
+        return await repository.get_by_processor_id(
+            PaymentProcessor.stripe,
+            charge_id,
+            options=(joinedload(Payment.organization),),
+        )
+
+    def _get_refund_limit(self, payment: Payment | None) -> int:
+        if payment is None or payment.organization.prevention_refund_threshold is None:
+            return settings.CHARGEBACK_STOP_ALERT_REFUND_UP_TO
+        return payment.organization.prevention_refund_threshold
 
     async def _get_amount_in_usd(
         self,

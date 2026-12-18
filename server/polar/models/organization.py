@@ -1115,6 +1115,12 @@ class Organization(RateLimitGroupMixin, RecordModel):
     def dispute_auto_accept_below_amount(self) -> int | None:
         return self.dispute_settings["auto_accept_below_amount"]
 
+    @property
+    def prevention_refund_threshold(self) -> int | None:
+        return cast(Mapping[str, Any], self.dispute_settings).get(
+            "prevention_refund_threshold"
+        )
+
     @declared_attr
     def all_products(cls) -> Mapped[list["Product"]]:
         return relationship("Product", lazy="raise", back_populates="organization")

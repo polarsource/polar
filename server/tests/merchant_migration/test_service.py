@@ -39,7 +39,7 @@ from polar.merchant_migration.adapters.lemon_squeezy import (
     LemonSqueezyAdapter,
     LemonSqueezyStoreRequired,
 )
-from polar.merchant_migration.benefits import FileCopyFailed
+from polar.merchant_migration.benefits import FileCopyFailed, list_proposals
 from polar.merchant_migration.canonical import (
     CanonicalAccount,
     CanonicalBenefit,
@@ -7584,6 +7584,51 @@ class TestGetBenefits:
             ("1:license_keys:3:1:year", created.id),
             ("1:downloadables:10", None),
         ]
+
+    async def test_keeps_a_benefit_for_variants_a_created_one_misses(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        settings = CanonicalLicenseKeySettings(
+            activation_limit=3, expires_ttl=1, expires_timeframe="year"
+        )
+        created = await create_benefit(
+            save_fixture,
+            organization=organization,
+            type=BenefitType.license_keys,
+            properties={"prefix": None, "expires": None, "activations": None},
+            external_id="lemon_squeezy:1:license_keys:3:variant_lifetime:3:1:year",
+        )
+        sources = [
+            CanonicalBenefit(
+                source_id="1:license_keys:3:variant_lifetime:3:1:year",
+                kind="license_keys",
+                description="Pro - Lifetime license key",
+                product_source_ids=["variant_lifetime"],
+                license_keys=settings,
+            ),
+            CanonicalBenefit(
+                source_id="1:license_keys:3:3:1:year",
+                kind="license_keys",
+                description="Pro license key",
+                product_source_ids=["variant_lifetime", "variant_new"],
+                license_keys=settings,
+            ),
+        ]
+
+        proposals = await list_proposals(session, organization.id, sources)
+
+        assert [
+            (proposal.source.source_id, proposal.source.product_source_ids)
+            for proposal in proposals
+            if proposal.source.kind == "license_keys"
+        ] == [
+            ("1:license_keys:3:variant_lifetime:3:1:year", ["variant_lifetime"]),
+            ("1:license_keys:3:3:1:year", ["variant_new"]),
+        ]
+        assert proposals[0].created == created
 
     @pytest.mark.auth
     async def test_leaves_out_other_stores(

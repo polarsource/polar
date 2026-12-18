@@ -123,6 +123,14 @@ export const command = Command.make(
           'Filter by customer name, email or external ID, or a subscription or customer ID.',
         ),
       ),
+      catalog_migration_id: Flag.String('catalog-migration-id')
+        .pipe(Flag.atLeast(1))
+        .pipe(
+          Flag.optional,
+          Flag.withDescription(
+            "Filter by the catalog migration that scheduled the subscription's product change, whether the change is pending or already applied.",
+          ),
+        ),
       page: Flag.Int('page').pipe(
         Flag.optional,
         Flag.withDescription('Page number, defaults to 1.'),
@@ -185,6 +193,7 @@ export const command = Command.make(
         started_after: config.input.started_after,
         started_before: config.input.started_before,
         query: config.input.query,
+        catalog_migration_id: config.input.catalog_migration_id,
         page: config.input.page,
         limit: config.input.limit,
         sorting: config.input.sorting,

@@ -45,8 +45,7 @@ That is how this team reviews.
 
 ### 1. Money comes from sealed buckets, not derived state
 
-- Metered amounts come from the reducer's sealed, unbilled buckets (`seal_usage`), never from
-  the customer meter balance or from aggregating events in billing code.
+- Metered amounts normally come from the reducer's sealed, unbilled buckets (`seal_usage`); legacy pending metered entries may still be aggregated during migration.
 - Sealing freezes a bucket's generation. Later usage goes to its next generation.
 - Each bucket is billed once: the order marks exactly the buckets it read (`mark_as_billed`),
   and a bucket another order already billed is an error.

@@ -1,0 +1,184 @@
+---
+title: Zero-latency metering for AI products
+slug: zero-latency-metering
+description: Check a customer's usage, credits and balance without a network round trip to your billing provider.
+created_at: 2026-12-16
+---
+
+import { BurstGraph } from '@/components/Blog/BurstGraph'
+import { LatencyChart } from '@/components/Blog/LatencyChart'
+import { MeteringDiagram } from '@/components/Blog/MeteringDiagram'
+
+<BlogHero
+  title="Zero-latency metering for AI products"
+  description="Check a customer's usage, credits and balance without a network round trip to your billing provider."
+  publishDate="2026-12-16"
+/>
+
+![The words Introducing zero-latency metering on a sheet of amber glass in a dark room](/posts/blog/zero-latency-metering/cover.jpg)
+
+<InnerWrapper>
+
+> Zero-latency metering lets your app check a customer's usage, credits, and balance without a network round trip to its billing provider.
+
+You keep a copy of each customer's meter balances in your own application’s server, while Polar stays the source of truth and corrects the copy continuously.
+
+**Zero-latency metering is built for AI products and agent platforms that check usage before every model call or agent step, and for any usage-based product where a billing check sits in the request path.**
+
+### Why AI products need real-time usage
+
+**Billing now sits in the hot path.**
+
+A chat app checks credits before every message. Agents check their budget before every step. Every check going over the network to any billing API adds a round trip, which slows down your product.
+
+In most billing providers today, events could take minutes to show up in a customer's balance.
+
+Late last summer, we went to San Francisco to support engineering teams implementing billing. That’s when we realized most AI teams build their own counter, usually in Redis, and keep it roughly in sync with billing.
+
+So we decided to build that counter now directly into the SDK so it reconciles against Polar automatically without you having to maintain another service.
+
+### How zero-latency metering works
+
+<MeteringDiagram />
+
+Polar runs inside your app, and your Redis holds the state, so no new service needs to be deployed.
+
+```ts
+import { RedisEventQueue } from '@polar-sh/sdk/metering/queue/redis'
+import { outpost } from '@polar-sh/sdk/outpost'
+
+const redis = 'redis://localhost:6379' // Your Redis URL
+const polar = createPolar({
+  accessToken: 'polar_oat_xxx',
+  eventQueue: new RedisEventQueue(redis, { stream: 'my-app:metering' }),
+  outpost: outpost({ redis }),
+})
+```
+
+Each billing event goes through three steps:
+
+1. **Track.** `track()` the item you’re billing for.
+2. **Check.** `meter()` checks the up-to-date accounting for this new event.
+3. **Correct.** Every 30 seconds, we make sure Polar is the source of truth by protecting it against any event drifts, drops, or double counts.
+
+### Who needs real-time usage billing?
+
+Real-time usage billing is critical for products selling customers AI results. Here are some use case examples.
+
+<BurstGraph />
+
+| Moment                            | Without real-time usage                                                                  | With Polar                                                                                                                       |
+| --------------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Credits hit zero during a burst   | Parallel requests get through, and you pay the model provider even when credits hit zero | Every check sees events tracked a moment earlier, so access stops at zero                                                        |
+| A user runs low mid-task          | The upgrade prompt arrives by email, after they've left                                  | The app knows the balance and offers a top-up while they're still in the task                                                    |
+| A heavy user on a flat plan       | Your margins erode, but you only find out when the model provider's invoice arrives      | Usage is known per request, so you can downgrade the model or rate-limit in time                                                 |
+| An agent makes 50 calls per task  | A billing round trip on each step slows the agent, so teams skip the checks              | Budget checks per agent, run or team add one Redis call each                                                                     |
+| A customer opens their usage page | Numbers lag reality and the invoice surprises them                                       | The meter they see is the meter they're billed on                                                                                |
+| Your billing provider is down     | Access checks stall, and their incident becomes yours                                    | Checks keep answering from your Redis; events sync when Polar is back                                                            |
+| Growth wants to test a new tier   | Every change touches counters your engineering team built and maintains                  | Meters are defined once in a Pricing as Code file and run in your app automatically so you can see how expensive each feature is |
+
+### What does zero latency metering mean?
+
+During benchmarking, we were able to serve balance reads within 1.7 ms, with **p95 at 14ms and p99 at 25ms, for a steady load of 10,000 events per second.**
+
+<LatencyChart />
+
+Of course, your numbers depend on where your Redis runs. Every line is open sourced, including the Redis scripts, in [polarsource/polar](https://github.com/polarsource/polar).
+
+#### What happens when something fails
+
+Your product stays reliable because local meters never exceed Polar’s, so any discrepancy halts access instead of enabling unbilled requests.
+
+| Situation                              | What happens                                                                  |
+| -------------------------------------- | ----------------------------------------------------------------------------- |
+| Polar is slow or down                  | Balance checks keep working in your Redis. Events reach Polar once it's back. |
+| Your Redis is down                     | Reads fall back to Polar's API. You never lose tracking.                      |
+| Polar rejects events                   | They're removed from local totals at once and never billed.                   |
+| A duplicate or retried event           | It counts once.                                                               |
+| A serverless instance freezes mid-work | Another instance takes over its lock or its batch within about a minute.      |
+
+### How to get started
+
+**Requirements:** a Redis, a Polar organization access token with the `events:write,  customer_meters:read and benefits:read` scopes, meters defined in Polar.
+
+TypeScript example (`ioredis` installed):
+
+```ts
+import { createPolar } from '@polar-sh/sdk/2027-01'
+import { RedisEventQueue } from '@polar-sh/sdk/metering/queue/redis'
+import { outpost } from '@polar-sh/sdk/outpost'
+
+const redis = process.env.REDIS_URL!
+const polar = createPolar({
+  accessToken: process.env.POLAR_ACCESS_TOKEN!,
+  eventQueue: new RedisEventQueue(redis, { stream: 'my-app:metering' }),
+  outpost: outpost({ redis }),
+})
+
+const customer = polar.actor({ external_customer_id: 'user_123' })
+await customer.track({ name: 'ai_usage', metadata: { total_tokens: 1200 } })
+
+const usage = await customer.meter({ external_meter_id: 'ai_tokens' })
+if (usage && usage.balance <= 0) {
+  // block, downgrade, or offer a top-up
+}
+```
+
+Python example (`polar-sdk[outpost]`):
+
+```py
+import os
+
+from polar.metering.queue.redis import RedisEventQueue
+from polar.v2027_01 import PolarAsync
+
+redis_url = os.environ["REDIS_URL"]
+async with PolarAsync(
+    access_token=os.environ["POLAR_ACCESS_TOKEN"],
+    event_queue=RedisEventQueue(redis_url, stream="my-app:metering"),
+    outpost={"redis": redis_url},
+) as polar:
+    customer = polar.actor(external_customer_id="user_123")
+    await customer.track(name="ai_usage", metadata={"total_tokens": 1200})
+    usage = await customer.meter(external_meter_id="ai_tokens")
+```
+
+### Frequently asked questions
+
+<div className="[&_h4]:mt-0 [&_h4]:mb-2 [&_h4]:border-t [&_h4]:border-gray-200 [&_h4]:pt-6 [&_h4]:text-lg dark:[&_h4]:border-polar-700 [&_p]:text-gray-500 dark:[&_p]:text-polar-400">
+
+#### Is "zero latency" literal?
+
+No. It means zero round trips to Polar. Reads cost one call to your own Redis.
+
+#### Do we have to run a new service?
+
+Zero latency metering is already part of the SDK. You just enable it by providing the Polar SDK your Redis URL. If you already have a Redis running, you don’t need to deploy any new service. If you don’t have one running already, setting one up is a requirement.
+
+#### What if Polar goes down?
+
+Balance checks keep working from your Redis, events queue there, and they're delivered when Polar recovers.
+
+#### Can the local number be wrong?
+
+New credits reach it within about 30 seconds or less. The local balance is never higher than Polar's, so it errs toward blocking usage, and Polar bills every event once.
+
+#### How is this different from keeping our own counter?
+
+Your counter is computed by different code than your invoice, so it drifts. Outpost runs Polar's own reducers, confirms every event against Polar's records, and replaces local totals with Polar's as each five-minute window settles.
+
+#### How does it work with Pricing as Code?
+
+The meters in your `polar.config.ts` are the reducers Outpost runs. External IDs stay stable across versions, and each customer is checked against the version they're billed on.
+
+#### How did Polar build it?
+
+In about eight weeks, starting October 7, 2026, with every line open source. Read the engineering story here _\<link to HackerNews blog\>_.
+
+</div>
+
+### Get Started
+
+Review our Get Started guide and enable zero-latency metering today!
+
+</InnerWrapper>

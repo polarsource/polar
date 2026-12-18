@@ -9,7 +9,7 @@ from uuid import UUID
 
 import structlog
 from pydantic import AnyUrl
-from sqlalchemy import CursorResult, or_, select, text, update
+from sqlalchemy import CursorResult, select, update
 
 from polar.auth.models import AuthSubject
 from polar.auth.permission import OrganizationPermission
@@ -354,6 +354,9 @@ class WebhookService:
 
         if not event.succeeded:
             raise EventNotSuccessul(id)
+
+        if event.webhook_endpoint.platform_id is not None:
+            return
 
         if event.webhook_endpoint.format != WebhookFormat.raw:
             return
@@ -925,9 +928,8 @@ class WebhookService:
         )
 
         events: list[WebhookEvent] = []
-        for endpoint in await self._get_event_target_endpoints(
-            session, event=event, target=target
-        ):
+        repository = WebhookEndpointRepository.from_session(session)
+        for endpoint in await repository.get_event_targets(target, event):
             endpoint_payload = payload.model_copy(
                 update={
                     "api_version": endpoint.api_version,
@@ -1034,26 +1036,6 @@ class WebhookService:
             endpoint.organization_id,
             OrganizationPermission.organization_manage,
         )
-
-    async def _get_event_target_endpoints(
-        self,
-        session: AsyncSession,
-        *,
-        event: WebhookEventType,
-        target: Organization,
-    ) -> Sequence[WebhookEndpoint]:
-        statement = select(WebhookEndpoint).where(
-            ~WebhookEndpoint.is_deleted,
-            WebhookEndpoint.enabled,
-            or_(
-                WebhookEndpoint.expires_at.is_(None),
-                WebhookEndpoint.expires_at > utc_now(),
-            ),
-            WebhookEndpoint.events.bool_op("@>")(text(f"'[\"{event}\"]'")),
-            WebhookEndpoint.organization_id == target.id,
-        )
-        res = await session.execute(statement)
-        return res.scalars().unique().all()
 
 
 webhook = WebhookService()

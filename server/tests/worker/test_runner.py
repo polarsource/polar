@@ -183,11 +183,14 @@ class TestRunTaskAgeLimit:
         task = mocker.AsyncMock()
         mocker.patch(
             "polar.worker._runner.build_registry",
-            return_value={"meter.enqueue_billing": task},
+            return_value={"dummy": task},
+        )
+        mocker.patch.dict(
+            dramatiq.get_broker().get_actor("dummy").options, {"max_age": 5 * 60 * 1000}
         )
 
         await run_task(
-            "meter.enqueue_billing",
+            "dummy",
             message_timestamp=int(time.time() * 1000) - 6 * 60 * 1000,
         )
 
@@ -197,12 +200,13 @@ class TestRunTaskAgeLimit:
         task = mocker.AsyncMock()
         mocker.patch(
             "polar.worker._runner.build_registry",
-            return_value={"meter.enqueue_billing": task},
+            return_value={"dummy": task},
+        )
+        mocker.patch.dict(
+            dramatiq.get_broker().get_actor("dummy").options, {"max_age": 5 * 60 * 1000}
         )
 
-        await run_task(
-            "meter.enqueue_billing", message_timestamp=int(time.time() * 1000)
-        )
+        await run_task("dummy", message_timestamp=int(time.time() * 1000))
 
         task.assert_called_once()
 
@@ -210,10 +214,13 @@ class TestRunTaskAgeLimit:
         task = mocker.AsyncMock()
         mocker.patch(
             "polar.worker._runner.build_registry",
-            return_value={"meter.enqueue_billing": task},
+            return_value={"dummy": task},
+        )
+        mocker.patch.dict(
+            dramatiq.get_broker().get_actor("dummy").options, {"max_age": 5 * 60 * 1000}
         )
 
-        await run_task("meter.enqueue_billing")
+        await run_task("dummy")
 
         task.assert_called_once()
 

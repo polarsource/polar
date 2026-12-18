@@ -106,9 +106,12 @@ class ChargebackStopRealTimeService:
         )
 
     def _get_refund_limit(self, payment: Payment | None) -> int:
-        if payment is None or payment.organization.alert_refund_up_to_amount is None:
+        if (
+            payment is None
+            or payment.organization.prevention_refund_up_to_amount is None
+        ):
             return settings.CHARGEBACK_STOP_ALERT_REFUND_UP_TO
-        return payment.organization.alert_refund_up_to_amount
+        return payment.organization.prevention_refund_up_to_amount
 
     async def _get_amount_in_usd(
         self,

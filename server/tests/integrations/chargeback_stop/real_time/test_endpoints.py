@@ -178,7 +178,7 @@ class TestAlertDecision:
     ) -> None:
         organization.dispute_settings = cast(
             OrganizationDisputeSettings,
-            {**organization.dispute_settings, "alert_refund_up_to_amount": 20_000},
+            {**organization.dispute_settings, "prevention_refund_up_to_amount": 20_000},
         )
         await save_fixture(organization)
         await create_payment(

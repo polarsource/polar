@@ -148,7 +148,7 @@ class SettingsSection:
                     ):
                         text("Edit")
 
-                refund_limit = self.org.alert_refund_up_to_amount
+                refund_limit = self.org.prevention_refund_up_to_amount
                 with tag.div(classes="mb-2"):
                     with tag.div(classes="text-sm text-base-content/60 mb-1"):
                         text("Before a chargeback: refund ChargebackStop alerts up to")

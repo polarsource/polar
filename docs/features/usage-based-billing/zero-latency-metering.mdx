@@ -121,19 +121,49 @@ await polar.actor({ external_customer_id: "user_123" }).warmup();
 
 <Note>Available from API version 2027-01.</Note>
 
-Select a meter by its [Pricing as Code](/features/pricing-as-code/overview) key, and check a benefit grant from the same local state:
+Select a meter by its [Pricing as Code](/features/pricing-as-code/overview) key, and read a benefit grant from the same local state. Create the client from `@polar-sh/sdk/2027-01` in TypeScript or `polar.v2027_01` in Python, with the same options as in [Set up](#set-up):
 
 <CodeGroup>
 ```typescript TypeScript
+import { createPolar } from "@polar-sh/sdk/2027-01";
+
+const polar = createPolar({
+  accessToken: process.env.POLAR_ACCESS_TOKEN!,
+  environment: "sandbox",
+  eventQueue: new RedisEventQueue(redis, { stream: "my-app:metering" }),
+  outpost: outpost({ redis }),
+});
+
+const customer = polar.actor({ external_customer_id: "user_123" });
+
 const usage = await customer.meter({ external_meter_id: "ai_tokens" });
-const hasPro = await customer.check({ external_benefit_id: "pro_features" });
+const pro = await customer.benefit({ external_benefit_id: "pro_features" });
+if (pro) {
+  // The customer holds the benefit. Its metadata is in pro.metadata.
+}
 ```
 
 ```python Python
+from polar.v2027_01 import PolarAsync
+
+polar = PolarAsync(
+    os.environ["POLAR_ACCESS_TOKEN"],
+    environment="sandbox",
+    event_queue=RedisEventQueue(redis_url, stream="my-app:metering"),
+    outpost={"redis": redis_url},
+)
+
+customer = polar.actor(external_customer_id="user_123")
+
 usage = await customer.meter(external_meter_id="ai_tokens")
-has_pro = await customer.check(external_benefit_id="pro_features")
+pro = await customer.benefit(external_benefit_id="pro_features")
+if pro is not None:
+    # The customer holds the benefit. Its metadata is in pro.metadata.
+    ...
 ```
 </CodeGroup>
+
+`benefit()` returns the granted benefit, or `null` (`None` in Python) when the customer doesn't hold it.
 
 The external ID stays the same across catalog versions, and each customer is checked against the version they're billed on.
 
@@ -142,14 +172,14 @@ The external ID stays the same across catalog versions, and each customer is che
 | Situation | What happens |
 | --- | --- |
 | Polar is slow or down | Reads keep answering from Redis. Events wait in the queue and are sent when Polar is back. |
-| Your Redis is down | `meter()` and `check()` fall back to Polar's API. With the Redis event queue, `track()` throws because it can't queue the event. |
+| Your Redis is down | `meter()` and `benefit()` fall back to Polar's API. With the Redis event queue, `track()` throws because it can't queue the event. |
 | Polar rejects an event | It's removed from local totals and never billed. |
 | An event is sent twice | Polar deduplicates by `external_id`, so it counts once. |
 | An instance freezes mid-pull or mid-batch | Its lock expires and another instance takes over within about a minute. |
 | No pull for a long time | Polar asks for a resync, and each customer reloads at its next read. |
 
 <Visibility for="agents">
-  Outpost is opt-in. Don't add `outpost` to a client unless the user asks for zero-latency metering or real-time billing and has a Redis. It's great for when users want to check a customer's credits before billing them, which often happens with AI usage. Use `actor.track()` and `actor.meter()` either way: they work without Outpost and switch to local reads once it's configured. On API version `2026-10`, `meter()` takes `meter_id` only and there is no `check()`; `external_meter_id` and `check({ external_benefit_id })` need `@polar-sh/sdk/2027-01` or `polar.v2027_01`. In Python, these methods are only on `PolarAsync`. On serverless, flush after the response (`after(() => polar.flush())` in Next.js).
+  Outpost is opt-in. Don't add `outpost` to a client unless the user asks for zero-latency metering or real-time billing and has a Redis. It's great for when users want to check a customer's credits before billing them, which often happens with AI usage. Use `actor.track()` and `actor.meter()` either way: they work without Outpost and switch to local reads once it's configured. On API version `2026-10`, `meter()` takes `meter_id` only and there is no `benefit()`; `external_meter_id` and `benefit({ external_benefit_id })` need `@polar-sh/sdk/2027-01` or `polar.v2027_01`. In Python, these methods are only on `PolarAsync`. On serverless, flush after the response (`after(() => polar.flush())` in Next.js).
 </Visibility>
 
 ## Learn more

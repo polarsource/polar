@@ -4054,7 +4054,15 @@ async def edit_dispute_settings(
         data = await request.form()
         try:
             form = UpdateDisputeSettingsForm.model_validate_form(data)
-            await repository.update(organization, update_dict=form.model_dump())
+            await repository.update(
+                organization,
+                update_dict={
+                    "dispute_settings": {
+                        **organization.dispute_settings,
+                        **form.model_dump(),
+                    }
+                },
+            )
             return HXRedirectResponse(
                 request,
                 str(

@@ -5,7 +5,7 @@ import json
 import time
 from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from httpx2 import AsyncClient, Response
@@ -17,6 +17,7 @@ from polar.integrations.chargeback_stop.real_time.repository import (
     ChargebackStopAlertDecisionRepository,
 )
 from polar.models import ChargebackStopAlertDecision, Organization
+from polar.models.organization import OrganizationDisputeSettings
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_payment, create_payment_transaction
@@ -175,7 +176,10 @@ class TestAlertDecision:
         save_fixture: SaveFixture,
         organization: Organization,
     ) -> None:
-        organization.alert_refund_up_to_amount = 20_000
+        organization.dispute_settings = cast(
+            OrganizationDisputeSettings,
+            {**organization.dispute_settings, "alert_refund_up_to_amount": 20_000},
+        )
         await save_fixture(organization)
         await create_payment(
             save_fixture, organization, processor_id="ch_usd", amount=15_000

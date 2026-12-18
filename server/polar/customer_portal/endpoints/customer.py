@@ -13,6 +13,7 @@ from polar.eventstream.service import Receivers
 from polar.exceptions import ResourceNotFound
 from polar.kit.http import get_content_disposition
 from polar.kit.pagination import ListResource, PaginationParamsQuery
+from polar.kit.versioning import version
 from polar.models import Customer
 from polar.openapi import APITag
 from polar.organization.embed_hosts import csp_frame_ancestors, match_origin
@@ -25,6 +26,7 @@ from polar.postgres import (
 )
 from polar.redis import Redis, get_redis
 from polar.routing import APIRouter
+from polar.version import V2026_10
 
 from .. import auth
 from ..schemas.customer import (
@@ -68,9 +70,26 @@ async def stream(
 
 
 @router.get("/me", summary="Get Customer", response_model=CustomerPortalCustomer)
-async def get(auth_subject: auth.CustomerPortalUnionRead) -> Customer:
-    """Get authenticated customer."""
+async def get(auth_subject: auth.CustomerPortalUnionBillingRead) -> Customer:
+    """Get the full customer profile.
+
+    Requires a customer, owner, or billing manager session.
+    """
     return get_customer(auth_subject)
+
+
+@router.get(
+    "/me", name="get", summary="Get Customer", response_model=CustomerPortalCustomer
+)
+@version(up_to=V2026_10)
+async def get_legacy(
+    auth_subject: auth.CustomerPortalUnionRead,
+) -> Customer | CustomerPortalCustomer:
+    """Get authenticated customer."""
+    customer = get_customer(auth_subject)
+    if not auth.has_billing_access(auth_subject):
+        return CustomerPortalCustomer.for_non_billing_member(customer)
+    return customer
 
 
 @router.get(

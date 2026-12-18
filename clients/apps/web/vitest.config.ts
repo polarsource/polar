@@ -21,7 +21,11 @@ const CHECKOUT_FILES = [
   'src/utils/checkout.ts',
 ]
 
-const SERVER_TESTS = ['src/proxy.test.ts', 'src/utils/user.test.ts']
+const SERVER_TESTS = [
+  'src/proxy.test.ts',
+  'src/utils/user.test.ts',
+  'src/app/**/portal/CustomerPortalPage.test.tsx',
+]
 
 const env = {
   NEXT_PUBLIC_API_URL: 'http://api.polar.test',
@@ -40,7 +44,7 @@ const sharedTest = {
 }
 
 const serverProject = {
-  plugins: [tsconfigPaths({ projects: ['tsconfig.json'] })],
+  plugins: [tsconfigPaths({ projects: ['tsconfig.json'] }), react()],
   test: {
     name: 'server',
     environment: 'node',

@@ -1,4 +1,4 @@
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 from pydantic import MISSING, UUID4, AfterValidator, Discriminator, Field, TypeAdapter
 
@@ -15,6 +15,7 @@ from polar.kit.schemas import (
     TimestampedSchema,
 )
 from polar.kit.versioning import Omissible
+from polar.models import Customer
 from polar.models.customer import CustomerType
 from polar.payment_method.schemas import (
     PaymentMethodCard,
@@ -29,6 +30,11 @@ class CustomerPortalOAuthAccount(Schema):
     account_username: str | None
 
 
+class CustomerPortalCustomerSummary(IDSchema):
+    type: CustomerType
+    locale: str | None
+
+
 class CustomerPortalCustomer(IDSchema, TimestampedSchema):
     email: str | None
     email_verified: bool
@@ -40,6 +46,23 @@ class CustomerPortalCustomer(IDSchema, TimestampedSchema):
     default_payment_method_id: UUID4 | None = None
     type: CustomerType | None = None
     locale: str | None = None
+
+    @classmethod
+    def for_non_billing_member(cls, customer: Customer) -> Self:
+        return cls(
+            id=customer.id,
+            created_at=customer.created_at,
+            modified_at=customer.modified_at,
+            type=customer.type,
+            locale=customer.locale,
+            email=None,
+            email_verified=False,
+            name=None,
+            billing_name=None,
+            billing_address=None,
+            tax_id=None,
+            oauth_accounts={},
+        )
 
 
 class CustomerPortalEmbedPolicy(Schema):

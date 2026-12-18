@@ -51,6 +51,8 @@ async def get_authenticated_user(
             customer_id=member.customer_id,
             member_id=member.id,
             role=member.role,
+            locale=member.customer.locale,
+            oauth_accounts=member.oauth_accounts,
         )
     elif is_customer(auth_subject):
         customer = auth_subject.subject
@@ -71,6 +73,8 @@ async def get_authenticated_user(
             email=customer.email,
             customer_id=customer.id,
             role=None,
+            locale=customer.locale,
+            oauth_accounts=customer.oauth_accounts,
         )
     raise ValueError("Invalid auth subject type")
 

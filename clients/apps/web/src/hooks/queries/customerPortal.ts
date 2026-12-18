@@ -200,10 +200,22 @@ export const useCustomerPortalSession = (api: Client, token: string) =>
     retry: defaultRetry,
   })
 
-export const usePortalAuthenticatedUser = (api: Client) =>
+export const usePortalAuthenticatedUser = (
+  api: Client,
+  options?: {
+    customerId: string
+    memberId?: string | null
+    enabled?: boolean
+  },
+) =>
   useQuery({
-    queryKey: ['portal_authenticated_user'],
+    queryKey: [
+      'portal_authenticated_user',
+      options?.customerId,
+      options?.memberId,
+    ],
     queryFn: () => unwrap(api.GET('/v1/customer-portal/customer-session/user')),
+    enabled: options?.enabled,
     retry: defaultRetry,
   })
 

@@ -38,10 +38,20 @@ class _RoleCheck:
         return auth_subject
 
 
+_billing_roles = {MemberRole.owner, MemberRole.billing_manager}
+
+
+def has_billing_access(auth_subject: AuthSubject[Customer | Member]) -> bool:
+    subject = auth_subject.subject
+    return isinstance(subject, Customer) or (
+        isinstance(subject, Member) and subject.role in _billing_roles
+    )
+
+
 # Role-based authenticators (Member-only, with role restrictions)
 CustomerPortalBillingManager = Annotated[
     AuthSubject[Member],
-    Depends(_RoleCheck(allowed_roles={MemberRole.owner, MemberRole.billing_manager})),
+    Depends(_RoleCheck(allowed_roles=_billing_roles)),
 ]
 
 
@@ -66,31 +76,17 @@ CustomerPortalUnionWrite = Annotated[
 ]
 
 
-# Union billing authenticators (Customer always allowed, Member needs billing role)
-_union_billing_roles = {MemberRole.owner, MemberRole.billing_manager}
-
-
 class _UnionBillingRoleCheck:
     """Dependency that accepts Customer (always allowed) or Member with billing roles."""
-
-    def __init__(self, allowed_roles: set[MemberRole]) -> None:
-        self.allowed_roles = allowed_roles
 
     def _check_billing_permission(
         self, auth_subject: AuthSubject[Customer | Member]
     ) -> AuthSubject[Customer | Member]:
-        """Shared permission checking logic for billing access."""
-        # Customers always have billing access (legacy behavior)
-        if isinstance(auth_subject.subject, Customer):
-            return auth_subject
-        # Members must have billing role
-        if isinstance(auth_subject.subject, Member):
-            if auth_subject.subject.role not in self.allowed_roles:
-                raise NotPermitted(
-                    "Only owners and billing managers can access billing features."
-                )
-            return auth_subject
-        raise NotPermitted("Invalid auth subject type")
+        if not has_billing_access(auth_subject):
+            raise NotPermitted(
+                "Only owners and billing managers can access billing features."
+            )
+        return auth_subject
 
     async def __call__(
         self,
@@ -115,10 +111,10 @@ class _UnionBillingRoleCheckRead(_UnionBillingRoleCheck):
 
 CustomerPortalUnionBillingRead = Annotated[
     AuthSubject[Customer | Member],
-    Depends(_UnionBillingRoleCheckRead(allowed_roles=_union_billing_roles)),
+    Depends(_UnionBillingRoleCheckRead()),
 ]
 
 CustomerPortalUnionBillingWrite = Annotated[
     AuthSubject[Customer | Member],
-    Depends(_UnionBillingRoleCheck(allowed_roles=_union_billing_roles)),
+    Depends(_UnionBillingRoleCheck()),
 ]

@@ -65,7 +65,7 @@ export default async function Page(props: {
       getServerURL(),
       customer_session_token,
       getSSRHeaders(),
-    ).GET('/v1/customer-portal/customers/me')
+    ).GET('/v1/customer-portal/customer-session/introspect')
     if (response.status === 401) {
       const portalSearchParams = new URLSearchParams()
       if (checkout.customer_email) {

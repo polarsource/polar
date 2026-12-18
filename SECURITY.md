@@ -6,7 +6,14 @@ Polar decides at its discretion whether to offer a reward and how much to pay. C
 
 ## In scope
 
-The program covers [polar.sh](https://polar.sh) and [api.polar.sh](https://api.polar.sh). Check [what's out of scope](#out-of-scope) before you test.
+**Start in the sandbox whenever possible.** It has separate accounts and data, and no real money moves. If you can reproduce the issue there, you don't need to repeat it in production.
+
+| Environment | Dashboard | API |
+| --- | --- | --- |
+| Sandbox | [sandbox.polar.sh](https://sandbox.polar.sh) | [sandbox-api.polar.sh](https://sandbox-api.polar.sh) |
+| Production | [polar.sh](https://polar.sh) | [api.polar.sh](https://api.polar.sh) |
+
+Both environments are in scope. Check [what's out of scope](#out-of-scope) before you test.
 
 Polar is especially interested in vulnerabilities that let an attacker do any of the following.
 
@@ -30,7 +37,7 @@ Include these details so Polar can reproduce the result.
 1. **Summary.** Describe the vulnerability in one or two sentences.
 2. **Attacker prerequisites.** Which accounts, roles, permissions, and settings did you need? Did anyone else have to take an action?
 3. **Expected behavior.** What should Polar have prevented?
-4. **Steps to reproduce.** Give the shortest sequence that shows the issue. Include relevant versions and a minimal test case if available.
+4. **Steps to reproduce.** Say whether you tested in the sandbox or production. Give the shortest sequence that shows the issue. Include relevant versions and a minimal test case if available.
 5. **Observed result.** Show what you could read, change, or obtain. Redact secrets and personal data from requests, responses, and screenshots.
 6. **Business impact and limitations.** Who could be affected? Explain any timing constraints or controls that limit the impact.
 

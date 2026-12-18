@@ -1,0 +1,193 @@
+---
+title: "Zero-latency metering"
+description: "Read balances and check benefits directly from your Redis, with no round trip to Polar."
+---
+
+Enable zero-latency metering by configuring the Polar SDK with your Redis for quick access to customer balances and benefits. Polar stays the source of truth and corrects itself every 30 seconds.
+
+**Use it when** a billing check sits in your request path: a credit check before a model call, a budget check before an agent step, etc.
+
+## Requirements
+
+- A Redis with one primary, version 6.2 or later. Redis Cluster isn't supported yet.
+- A Polar organization access token with the `events:write` scope.
+- Meters defined in Polar - via the dashboard UI or with [Pricing as Code](/features/pricing-as-code/overview).
+
+## Set up
+
+Install the SDK with its Redis client if you don't have it already:
+
+<CodeGroup>
+```bash TypeScript
+npm install @polar-sh/sdk ioredis
+```
+
+```bash Python
+pip install "polar-sdk[outpost]"
+```
+</CodeGroup>
+
+Pass your Redis URL to `outpost` in your Polar SDK client.
+
+<CodeGroup>
+```typescript TypeScript
+import { createPolar } from "@polar-sh/sdk/2026-10";
+import { RedisEventQueue } from "@polar-sh/sdk/metering/queue/redis";
+import { outpost } from "@polar-sh/sdk/outpost";
+
+const redis = process.env.REDIS_URL!;
+
+export const polar = createPolar({
+  accessToken: process.env.POLAR_ACCESS_TOKEN!,
+  environment: "sandbox",
+  eventQueue: new RedisEventQueue(redis, { stream: "my-app:metering" }),
+  outpost: outpost({ redis }),
+});
+```
+
+```python Python
+import os
+
+from polar.metering.queue.redis import RedisEventQueue
+from polar.v2026_10 import PolarAsync
+
+redis_url = os.environ["REDIS_URL"]
+
+polar = PolarAsync(
+    os.environ["POLAR_ACCESS_TOKEN"],
+    environment="sandbox",
+    event_queue=RedisEventQueue(redis_url, stream="my-app:metering"),
+    outpost={"redis": redis_url},
+)
+```
+</CodeGroup>
+
+Create one client when your application starts and share it. To send queued events before shutdown, call `await polar.close()` in TypeScript. In Python, keep one `async with PolarAsync(...)` block open for the life of your application. Leaving the block sends the queued events.
+
+## Track and check
+
+The rest of your code doesn't change.
+
+The calls are the same with or without zero-latency metering enabled: `track()` to record usage, `meter()` to read the balance.
+
+<CodeGroup>
+```typescript TypeScript
+const customer = polar.actor({ external_customer_id: "user_123" });
+
+const usage = await customer.meter({ meter_id: process.env.POLAR_METER_ID! });
+if (!usage || usage.balance <= 0) {
+  // Block, downgrade the model, or offer a top-up
+}
+
+await customer.track({ name: "ai_usage", metadata: { total_tokens: 1200 } });
+```
+
+```python Python
+customer = polar.actor(external_customer_id="user_123")
+
+usage = await customer.meter(meter_id=os.environ["POLAR_METER_ID"])
+if usage is None or usage.balance <= 0:
+    # Block, downgrade the model, or offer a top-up
+    ...
+
+await customer.track(name="ai_usage", metadata={"total_tokens": 1200})
+```
+</CodeGroup>
+
+
+### On serverless
+
+Flush queued events after each response. In a Next.js Route Handler, use `after()`:
+
+```typescript
+import { after } from "next/server";
+
+export async function POST() {
+  await polar.actor({ external_customer_id: "user_123" }).track({ name: "ai_usage" });
+  after(() => polar.flush());
+  return Response.json({ ok: true });
+}
+```
+
+### Avoid the first slow read
+
+A customer's first read fetches their totals from Polar, waiting up to 5 seconds (`snapshotTimeout` in TypeScript, `snapshot_timeout` in Python). Call `warmup()` ahead of time, for example when the user signs in:
+
+```typescript
+await polar.actor({ external_customer_id: "user_123" }).warmup();
+```
+
+### Match meters and benefits by external ID
+
+<Note>Available from API version 2027-01.</Note>
+
+Select a meter by its [Pricing as Code](/features/pricing-as-code/overview) key, and read a benefit grant from the same local state. Create the client from `@polar-sh/sdk/2027-01` in TypeScript or `polar.v2027_01` in Python, with the same options as in [Set up](#set-up):
+
+<CodeGroup>
+```typescript TypeScript
+import { createPolar } from "@polar-sh/sdk/2027-01";
+
+const polar = createPolar({
+  accessToken: process.env.POLAR_ACCESS_TOKEN!,
+  environment: "sandbox",
+  eventQueue: new RedisEventQueue(redis, { stream: "my-app:metering" }),
+  outpost: outpost({ redis }),
+});
+
+const customer = polar.actor({ external_customer_id: "user_123" });
+
+const usage = await customer.meter({ external_meter_id: "ai_tokens" });
+const pro = await customer.benefit({ external_benefit_id: "pro_features" });
+if (pro) {
+  // The customer holds the benefit. Its metadata is in pro.metadata.
+}
+```
+
+```python Python
+from polar.v2027_01 import PolarAsync
+
+polar = PolarAsync(
+    os.environ["POLAR_ACCESS_TOKEN"],
+    environment="sandbox",
+    event_queue=RedisEventQueue(redis_url, stream="my-app:metering"),
+    outpost={"redis": redis_url},
+)
+
+customer = polar.actor(external_customer_id="user_123")
+
+usage = await customer.meter(external_meter_id="ai_tokens")
+pro = await customer.benefit(external_benefit_id="pro_features")
+if pro is not None:
+    # The customer holds the benefit. Its metadata is in pro.metadata.
+    ...
+```
+</CodeGroup>
+
+`benefit()` returns the granted benefit, or `null` (`None` in Python) when the customer doesn't hold it.
+
+The external ID stays the same across catalog versions, and each customer is checked against the version they're billed on.
+
+## When something fails
+
+| Situation | What happens |
+| --- | --- |
+| Polar is slow or down | Reads keep answering from Redis. Events wait in the queue and are sent when Polar is back. |
+| Your Redis is down | `meter()` and `benefit()` fall back to Polar's API. With the Redis event queue, `track()` throws because it can't queue the event. |
+| Polar rejects an event | It's removed from local totals and never billed. |
+| An event is sent twice | Polar deduplicates by `external_id`, so it counts once. |
+| An instance freezes mid-pull or mid-batch | Its lock expires and another instance takes over within about a minute. |
+| No pull for a long time | Polar asks for a resync, and each customer reloads at its next read. |
+
+<Visibility for="agents">
+  Outpost is opt-in. Don't add `outpost` to a client unless the user asks for zero-latency metering or real-time billing and has a Redis. It's great for when users want to check a customer's credits before billing them, which often happens with AI usage. Use `actor.track()` and `actor.meter()` either way: they work without Outpost and switch to local reads once it's configured. On API version `2026-10`, `meter()` takes `meter_id` only and there is no `benefit()`; `external_meter_id` and `benefit({ external_benefit_id })` need `@polar-sh/sdk/2027-01` or `polar.v2027_01`. In Python, these methods are only on `PolarAsync`. On serverless, flush after the response (`after(() => polar.flush())` in Next.js).
+</Visibility>
+
+## Learn more
+
+| Resource | Description |
+| --- | --- |
+| [Send events](/features/usage-based-billing/event-ingestion) | `track()`, batching and the Redis event queue |
+| [Meters](/features/usage-based-billing/meters) | The filters and aggregations Outpost runs locally |
+| [Credits](/features/usage-based-billing/credits) | Where the balance comes from |
+| [Pricing as Code](/features/pricing-as-code/overview) | Define meters with stable external IDs |
+| [TypeScript SDK](https://github.com/polarsource/polar/blob/main/sdk/typescript/README.md) and [Python SDK](https://github.com/polarsource/polar/blob/main/sdk/python/README.md) | All Outpost and queue options |

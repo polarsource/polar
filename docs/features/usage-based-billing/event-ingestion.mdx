@@ -140,7 +140,7 @@ The SDK retries failed requests on its own. If some events still can't be delive
 
 ### Keep events through a crash
 
-By default, the queue lives in your process's memory, so events still in it are lost if the process is killed. To keep them, store the queue in Redis instead:
+**Advanced.** By default, the queue lives in your process's memory, so events still in it are lost if the process is killed. Use a Redis queue when you can't afford to lose events, or when many serverless instances should share one queue. You can set up your own Redis easily using [zero-latency metering](/features/usage-based-billing/zero-latency-metering).
 
 <CodeGroup>
 ```typescript TypeScript
@@ -164,7 +164,7 @@ polar = PolarAsync(
 ```
 </CodeGroup>
 
-Give each queue a unique stream name. Several workers can share one stream.
+Give each queue a unique stream name. Several workers can share one stream. TypeScript needs `ioredis` installed.
 
 The SDK READMEs for [TypeScript](https://github.com/polarsource/polar/blob/main/sdk/typescript/README.md) and [Python](https://github.com/polarsource/polar/blob/main/sdk/python/README.md) cover the rest: batch size, retries, timeouts and delivery callbacks.
 

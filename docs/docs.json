@@ -158,7 +158,8 @@
                 "group": "Monitor usage",
                 "pages": [
                   "features/usage-based-billing/monitor-dashboard",
-                  "features/usage-based-billing/monitor-application"
+                  "features/usage-based-billing/monitor-application",
+                  "features/usage-based-billing/zero-latency-metering"
                 ]
               },
               "features/usage-based-billing/credits",

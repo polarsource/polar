@@ -89,7 +89,7 @@ export const ScheduledUpdateSection = ({
         description="The customer's subscription will remain unchanged on the next billing cycle. Are you sure you want to cancel this pending update?"
         onConfirm={async () => {
           try {
-            await clearPendingUpdate.mutateAsync()
+            await clearPendingUpdate.mutateAsync('changes')
           } catch (error) {
             toast({
               title: 'Error',

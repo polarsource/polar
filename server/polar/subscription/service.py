@@ -50,6 +50,7 @@ from polar.email.sender import enqueue_email_template
 from polar.enums import (
     PaymentMode,
     ProrationBehaviorSetting,
+    SubscriptionPendingUpdateScope,
     SubscriptionProrationBehavior,
     TaxBehavior,
 )
@@ -2400,7 +2401,9 @@ class SubscriptionService:
             subscription = await self.resume(session, ctx, subscription)
 
         if isinstance(update, SubscriptionUpdateClear):
-            subscription = await self.clear_pending_update(session, ctx, subscription)
+            subscription = await self.clear_pending_update(
+                session, ctx, subscription, scope=update.scope
+            )
 
         return subscription
 
@@ -2828,9 +2831,44 @@ class SubscriptionService:
         session: AsyncSession,
         ctx: SubscriptionUpdateContext,
         subscription: Subscription,
+        *,
+        scope: SubscriptionPendingUpdateScope = SubscriptionPendingUpdateScope.all,
     ) -> Subscription:
-        """Clear the pending update for a subscription."""
-        if subscription.pending_update is None:
+        """Clear the pending update for a subscription, or the part `scope` names."""
+        pending_update = subscription.pending_update
+        is_migration = (
+            pending_update is not None
+            and pending_update.catalog_migration_id is not None
+        )
+        has_other_changes = pending_update is not None and (
+            pending_update.seats is not None
+            or pending_update.units is not None
+            or pending_update.discount_id is not None
+            or pending_update.discount_unset
+        )
+        # Whether the scope has something to clear, and the fields to reset
+        # when the rest of the pending update stays scheduled.
+        has_scope = True
+        partial_clear: dict[str, Any] | None = None
+        if scope == SubscriptionPendingUpdateScope.migration:
+            has_scope = is_migration
+            if has_other_changes:
+                partial_clear = {
+                    "product": None,
+                    "catalog_migration_id": None,
+                    "new_cycle_start": None,
+                    "new_cycle_end": None,
+                }
+        elif scope == SubscriptionPendingUpdateScope.changes and is_migration:
+            has_scope = has_other_changes
+            partial_clear = {
+                "seats": None,
+                "units": None,
+                "discount": None,
+                "discount_unset": False,
+            }
+
+        if pending_update is None or not has_scope:
             raise PolarRequestValidationError(
                 [
                     {
@@ -2845,13 +2883,20 @@ class SubscriptionService:
         subscription_update_repository = SubscriptionUpdateRepository.from_session(
             session
         )
-        await subscription_update_repository.soft_delete_unapplied_by_subscription_id(
-            subscription.id
-        )
-        repository = SubscriptionRepository.from_session(session)
-        subscription = await repository.update(
-            subscription, update_dict={"pending_update": None}
-        )
+        if partial_clear is not None:
+            await subscription_update_repository.update(
+                pending_update, update_dict=partial_clear, flush=True
+            )
+        else:
+            await (
+                subscription_update_repository.soft_delete_unapplied_by_subscription_id(
+                    subscription.id
+                )
+            )
+            repository = SubscriptionRepository.from_session(session)
+            subscription = await repository.update(
+                subscription, update_dict={"pending_update": None}
+            )
 
         await event_service.create_event(
             session,

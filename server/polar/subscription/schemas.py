@@ -24,6 +24,7 @@ from polar.customer.schemas.customer import CustomerBase, CustomerID, ExternalCu
 from polar.discount.schemas import DiscountID, DiscountMinimal
 from polar.enums import (
     ProrationBehaviorSetting,
+    SubscriptionPendingUpdateScope,
     SubscriptionProrationBehavior,
     SubscriptionRecurringInterval,
 )
@@ -717,6 +718,20 @@ class SubscriptionUpdateClear(Schema):
 
     pending_update: None = Field(
         description="Clear the pending subscription update. Set to null to remove scheduled changes."
+    )
+    scope: Annotated[
+        SubscriptionPendingUpdateScope, Version(starting_from=V2027_01)
+    ] = Field(
+        SubscriptionPendingUpdateScope.all,
+        description=inspect.cleandoc(
+            """
+            Which part of the pending update to clear.
+
+            * `all`: Clear the whole pending update.
+            * `migration`: Clear only the product change a catalog migration scheduled. Seat, unit and discount changes stay scheduled.
+            * `changes`: Clear the seat, unit and discount changes, and keep the product change a catalog migration scheduled.
+            """
+        ),
     )
 
 

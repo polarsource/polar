@@ -26,6 +26,7 @@ from polar.email.schemas import (
 from polar.enums import (
     PaymentMode,
     PaymentProcessor,
+    SubscriptionPendingUpdateScope,
     SubscriptionProrationBehavior,
     SubscriptionRecurringInterval,
     TaxBehavior,
@@ -60,6 +61,7 @@ from polar.models import (
     ReducerBucket,
     Subscription,
     SubscriptionProductPrice,
+    SubscriptionUpdate,
     User,
     UserOrganization,
 )
@@ -13252,6 +13254,113 @@ class TestClearPendingUpdate:
 
         # Then: Pending update is cleared
         assert updated_subscription.pending_update is None
+
+    async def _schedule_migration(
+        self,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        subscription: Subscription,
+        product: Product,
+        *,
+        seats: int | None,
+    ) -> SubscriptionUpdate:
+        catalog = Catalog(
+            organization=organization,
+            version_hash="a" * 64,
+            status=CatalogStatus.live,
+            published_at=utc_now(),
+        )
+        await save_fixture(catalog)
+        catalog_migration = CatalogMigration(organization=organization, catalog=catalog)
+        await save_fixture(catalog_migration)
+        subscription_update, _ = generate_subscription_update(
+            subscription, SubscriptionProrationBehavior.next_period, product=product
+        )
+        subscription_update.seats = seats
+        subscription_update.catalog_migration_id = catalog_migration.id
+        await save_fixture(subscription_update)
+        subscription.pending_update = subscription_update
+        await save_fixture(subscription)
+        return subscription_update
+
+    async def test_clear_migration_keeps_seat_update(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        subscription: Subscription,
+        product_second: Product,
+    ) -> None:
+        pending_update = await self._schedule_migration(
+            save_fixture, organization, subscription, product_second, seats=10
+        )
+
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            await subscription_service.clear_pending_update(
+                session,
+                ctx,
+                subscription,
+                scope=SubscriptionPendingUpdateScope.migration,
+            )
+
+        assert pending_update.deleted_at is None
+        assert pending_update.seats == 10
+        assert pending_update.product_id is None
+        assert pending_update.catalog_migration_id is None
+
+    async def test_clear_changes_keeps_migration(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        subscription: Subscription,
+        product_second: Product,
+    ) -> None:
+        pending_update = await self._schedule_migration(
+            save_fixture, organization, subscription, product_second, seats=10
+        )
+
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            await subscription_service.clear_pending_update(
+                session,
+                ctx,
+                subscription,
+                scope=SubscriptionPendingUpdateScope.changes,
+            )
+
+        assert pending_update.deleted_at is None
+        assert pending_update.seats is None
+        assert pending_update.product_id == product_second.id
+        assert pending_update.catalog_migration_id is not None
+
+    async def test_clear_changes_keeps_lone_migration(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        subscription: Subscription,
+        product_second: Product,
+    ) -> None:
+        pending_update = await self._schedule_migration(
+            save_fixture, organization, subscription, product_second, seats=None
+        )
+
+        with pytest.raises(PolarRequestValidationError):
+            async with SubscriptionUpdateContext(
+                session, subscription, subscription_service
+            ) as ctx:
+                await subscription_service.clear_pending_update(
+                    session,
+                    ctx,
+                    subscription,
+                    scope=SubscriptionPendingUpdateScope.changes,
+                )
+
+        assert pending_update.deleted_at is None
 
 
 @pytest.mark.anyio

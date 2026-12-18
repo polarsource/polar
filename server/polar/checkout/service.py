@@ -3591,27 +3591,6 @@ class CheckoutService:
 
         stripe_customer_id = customer.stripe_customer_id
         customer_name = checkout.customer_billing_name or checkout.customer_name
-        if stripe_customer_id is not None:
-            update_params: CustomerModifyParams = {}
-            if customer.email is not None:
-                update_params["email"] = customer.email
-            if customer_name is not None:
-                update_params["name"] = customer_name
-            try:
-                await stripe_service.update_customer(
-                    stripe_customer_id, **update_params
-                )
-            except stripe_lib.InvalidRequestError as e:
-                if e.code != "resource_missing":
-                    raise
-                # A merchant migration can bind a customer to a Stripe customer
-                # that was never copied to our account.
-                log.warning(
-                    "checkout.stripe_customer_missing",
-                    customer_id=customer.id,
-                    stripe_customer_id=stripe_customer_id,
-                )
-                stripe_customer_id = None
         if stripe_customer_id is None:
             create_params: CustomerCreateParams = {}
             if customer.email is not None:
@@ -3620,6 +3599,13 @@ class CheckoutService:
                 create_params["name"] = customer_name
             stripe_customer = await stripe_service.create_customer(**create_params)
             stripe_customer_id = stripe_customer.id
+        else:
+            update_params: CustomerModifyParams = {}
+            if customer.email is not None:
+                update_params["email"] = customer.email
+            if customer_name is not None:
+                update_params["name"] = customer_name
+            await stripe_service.update_customer(stripe_customer_id, **update_params)
 
         # Populate customer.name when it's not already set, even for existing
         # customers (linked via customer_id or matched by email). We only avoid

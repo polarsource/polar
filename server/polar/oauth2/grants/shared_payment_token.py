@@ -3,7 +3,6 @@ import typing
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from uuid import UUID
 
 import jwt
 import stripe as stripe_lib
@@ -25,13 +24,11 @@ from polar.oauth2.constants import (
     JWT_TOKEN_TYPE,
     TOKEN_EXCHANGE_GRANT_TYPE,
 )
-from polar.shared_payment_token.repository import get_subscription_token_and_owner
+from polar.shared_payment_token.repository import get_token_customer_and_owner
 from polar.shared_payment_token.service import (
     SharedPaymentTokenGrantError,
     get_public_key,
 )
-
-from .token_exchange import InvalidTargetError
 
 if typing.TYPE_CHECKING:
     from polar.oauth2.authorization_server import AuthorizationServer
@@ -49,8 +46,9 @@ class UnverifiedProofError(InvalidRequestError):
 
 
 class SharedPaymentTokenProofGrant(BaseGrant, TokenEndpointMixin):
-    """Trades a proof, signed with the key of the shared payment token that pays
-    a subscription, for a session of the customer's owner member (RFC 8693).
+    """Trades a proof, signed with the key of the shared payment token it names,
+    for a session of the owner member of the customer that token pays for
+    (RFC 8693).
     """
 
     GRANT_TYPE = TOKEN_EXCHANGE_GRANT_TYPE
@@ -76,11 +74,10 @@ class SharedPaymentTokenProofGrant(BaseGrant, TokenEndpointMixin):
             raise InvalidRequestError(
                 f"'requested_token_type' must be {ACCESS_TOKEN_TYPE}."
             )
-        subscription_id = self._get_subscription_id(form.get("resource"))
 
-        # One answer for every failure: it must not tell whether the
-        # subscription exists.
-        if not self._verify_proof(subscription_id, subject_token):
+        # One answer for every failure: it must not tell whether the token
+        # exists.
+        if not self._verify_proof(subject_token):
             raise UnverifiedProofError()
 
     @hooked
@@ -111,31 +108,27 @@ class SharedPaymentTokenProofGrant(BaseGrant, TokenEndpointMixin):
             self.TOKEN_RESPONSE_HEADER,
         )
 
-    def _get_subscription_id(self, resource: str | None) -> UUID:
-        prefix = settings.generate_external_url("/v1/customer-portal/subscriptions/")
-        try:
-            if resource is None or not resource.startswith(prefix):
-                raise ValueError()
-            return UUID(resource.removeprefix(prefix))
-        except ValueError as e:
-            raise InvalidTargetError(
-                description=f"'resource' must be {prefix}{{subscription_id}}."
-            ) from e
-
-    def _verify_proof(self, subscription_id: UUID, subject_token: str) -> bool:
+    def _verify_proof(self, subject_token: str) -> bool:
         # The type tells a proof from any other JWT the agent signs with this key.
         try:
             if jwt.get_unverified_header(subject_token).get("typ") != PROOF_TYPE:
                 return False
+            # Read before the signature is checked: `spt` names the token that
+            # holds the key to check it with.
+            shared_payment_token_id = jwt.decode(
+                subject_token, options={"verify_signature": False}
+            ).get("spt")
         except jwt.InvalidTokenError:
             return False
-
-        token_and_owner = get_subscription_token_and_owner(
-            self.server.session, subscription_id
-        )
-        if token_and_owner is None:
+        if not isinstance(shared_payment_token_id, str):
             return False
-        shared_payment_token_id, owner = token_and_owner
+
+        customer_and_owner = get_token_customer_and_owner(
+            self.server.session, shared_payment_token_id
+        )
+        if customer_and_owner is None:
+            return False
+        customer_id, owner = customer_and_owner
 
         # The key lives on Stripe, so each attempt costs a Stripe read before
         # the proof can be checked. Nothing limits the rate of attempts.
@@ -173,7 +166,7 @@ class SharedPaymentTokenProofGrant(BaseGrant, TokenEndpointMixin):
         if owner is None:
             log.warning(
                 "oauth2.shared_payment_token_proof.customer_without_owner",
-                subscription_id=subscription_id,
+                customer_id=customer_id,
             )
             return False
 

@@ -8,29 +8,34 @@ from polar.models.member import MemberRole
 from polar.models.payment_method import SHARED_PAYMENT_TOKEN_TYPE
 
 
-def get_subscription_token_and_owner(
-    session: Session, subscription_id: UUID
-) -> tuple[str, Member | None] | None:
-    """The shared payment token that pays the subscription, and the owner
-    member of its customer."""
+def get_token_customer_and_owner(
+    session: Session, shared_payment_token_id: str
+) -> tuple[UUID, Member | None] | None:
+    """The customer whose subscription the shared payment token pays, and the
+    owner member of that customer."""
     statement = (
-        select(PaymentMethod.processor_id, Member)
-        .select_from(Subscription)
-        .join(PaymentMethod, PaymentMethod.id == Subscription.payment_method_id)
+        select(PaymentMethod.customer_id, Member)
         .outerjoin(
             Member,
             and_(
-                Member.customer_id == Subscription.customer_id,
+                Member.customer_id == PaymentMethod.customer_id,
                 Member.role == MemberRole.owner,
                 Member.deleted_at.is_(None),
             ),
         )
         .where(
-            Subscription.id == subscription_id,
-            Subscription.deleted_at.is_(None),
+            PaymentMethod.processor_id == shared_payment_token_id,
             PaymentMethod.type == SHARED_PAYMENT_TOKEN_TYPE,
             PaymentMethod.deleted_at.is_(None),
+            select(Subscription.id)
+            .where(
+                Subscription.payment_method_id == PaymentMethod.id,
+                Subscription.deleted_at.is_(None),
+            )
+            .exists(),
         )
     )
-    row = session.execute(statement).one_or_none()
-    return None if row is None else row.tuple()
+    rows = session.execute(statement).all()
+    # `payment_methods` is unique on (processor, processor_id, customer_id): one
+    # token can pay for several customers, and nothing in it tells them apart.
+    return rows[0].tuple() if len(rows) == 1 else None

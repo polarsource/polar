@@ -28,7 +28,7 @@ class CreditNoteDownloadAction(datatable.DatatableActionLink[Refund]):
 def refunds_datatable(request: Request, items: Sequence[Refund]) -> Generator[None]:
     d = datatable.Datatable[Refund, RefundSortProperty](
         datatable.DatatableDateTimeColumn("created_at", "Created"),
-        datatable.DatatableAttrColumn("status", "Status"),
+        RefundStatusColumn("Status"),
         datatable.DatatableCurrencyColumn("total_amount", "Total"),
         datatable.DatatableCurrencyColumn("amount", "Net amount"),
         datatable.DatatableCurrencyColumn("tax_amount", "Tax amount"),
@@ -111,6 +111,28 @@ def payment_status_badge(status: PaymentStatus) -> Generator[None]:
             classes("badge-error")
         text(status.replace("_", " ").title())
     yield
+
+
+@contextlib.contextmanager
+def refund_status_badge(status: RefundStatus) -> Generator[None]:
+    with tag.div(classes="badge"):
+        if status == RefundStatus.succeeded:
+            classes("badge-success")
+        elif status == RefundStatus.pending:
+            classes("badge-warning")
+        elif status == RefundStatus.failed:
+            classes("badge-error")
+        else:
+            classes("badge-neutral")
+        text(status.title())
+    yield
+
+
+class RefundStatusColumn(datatable.DatatableColumn[Refund]):
+    def render(self, request: Request, item: Refund) -> Generator[None] | None:
+        with refund_status_badge(item.status):
+            pass
+        return None
 
 
 class PaymentStatusColumn(

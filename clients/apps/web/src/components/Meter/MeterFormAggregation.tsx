@@ -1,7 +1,7 @@
 'use client'
 
 import { useDashboardOrganization } from '@/hooks/dashboardOrganization'
-import { enums, schemas } from '@polar-sh/client'
+import { schemas } from '@polar-sh/client'
 import {
   Select,
   SelectContent,
@@ -20,10 +20,7 @@ import {
 } from '@polar-sh/ui/components/ui/form'
 import { useFormContext, useWatch } from 'react-hook-form'
 
-type AggregationFunction =
-  | (typeof enums.countAggregationFuncValues)[number]
-  | (typeof enums.propertyAggregationFuncValues)[number]
-  | (typeof enums.uniqueAggregationFuncValues)[number]
+type AggregationFunction = schemas['MeterCreate']['aggregation']['func']
 
 const AGGREGATION_LABELS: Record<AggregationFunction, string> = {
   count: 'Count',
@@ -32,6 +29,7 @@ const AGGREGATION_LABELS: Record<AggregationFunction, string> = {
   min: 'Minimum',
   max: 'Maximum',
   unique: 'Unique',
+  last: 'Last',
 }
 
 const ALL_AGGREGATION_FUNCTIONS: AggregationFunction[] = [
@@ -41,6 +39,7 @@ const ALL_AGGREGATION_FUNCTIONS: AggregationFunction[] = [
   'min',
   'max',
   'unique',
+  'last',
 ]
 
 const MeterFormAggregation = () => {

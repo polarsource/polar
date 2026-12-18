@@ -1,9 +1,10 @@
 from collections.abc import Sequence
 from datetime import datetime, timedelta
-from typing import Any, cast
+from typing import Any, Literal, cast
 from uuid import UUID
 
-from sqlalchemy import CursorResult, Select, delete, func, or_, select
+from sqlalchemy import CursorResult, Select, String, delete, desc, func, or_, select
+from sqlalchemy import cast as sql_cast
 from sqlalchemy.orm import contains_eager, joinedload
 
 from polar.authz.types import AccessibleOrganizationID
@@ -186,8 +187,73 @@ class WebhookDeliveryRepository(
         self, org_ids: set[AccessibleOrganizationID]
     ) -> Select[WebhookDelivery]:
         return self.get_base_statement().where(
-            WebhookDelivery.organization_id.in_(org_ids)
+            WebhookDelivery.organization_id.in_(org_ids),
+            WebhookDelivery.platform_id.is_(None),
         )
+
+    def apply_filters(
+        self,
+        statement: Select[WebhookDelivery],
+        *,
+        start_timestamp: datetime | None,
+        end_timestamp: datetime | None,
+        succeeded: bool | None,
+        query: str | None,
+        http_code_class: Literal["2xx", "3xx", "4xx", "5xx"] | None,
+        event_type: Sequence[WebhookEventType] | None,
+    ) -> Select[WebhookDelivery]:
+        statement = statement.options(
+            joinedload(WebhookDelivery.webhook_event)
+        ).order_by(desc(WebhookDelivery.created_at))
+
+        if start_timestamp is not None:
+            statement = statement.where(WebhookDelivery.created_at > start_timestamp)
+
+        if end_timestamp is not None:
+            statement = statement.where(WebhookDelivery.created_at < end_timestamp)
+
+        if succeeded is not None:
+            statement = statement.where(WebhookDelivery.succeeded == succeeded)
+
+        if query is not None:
+            statement = statement.where(
+                or_(
+                    sql_cast(WebhookDelivery.id, String).ilike(f"%{query}%"),
+                    sql_cast(WebhookDelivery.webhook_event_id, String).ilike(
+                        f"%{query}%"
+                    ),
+                    sql_cast(WebhookDelivery.http_code, String).ilike(f"%{query}%"),
+                )
+            )
+
+        if http_code_class is not None:
+            if http_code_class == "2xx":
+                statement = statement.where(
+                    WebhookDelivery.http_code >= 200,
+                    WebhookDelivery.http_code < 300,
+                )
+            elif http_code_class == "3xx":
+                statement = statement.where(
+                    WebhookDelivery.http_code >= 300,
+                    WebhookDelivery.http_code < 400,
+                )
+            elif http_code_class == "4xx":
+                statement = statement.where(
+                    WebhookDelivery.http_code >= 400,
+                    WebhookDelivery.http_code < 500,
+                )
+            elif http_code_class == "5xx":
+                statement = statement.where(
+                    WebhookDelivery.http_code >= 500,
+                    WebhookDelivery.http_code < 600,
+                )
+
+        if event_type is not None:
+            statement = statement.join(
+                WebhookEvent, WebhookDelivery.webhook_event_id == WebhookEvent.id
+            ).where(WebhookEvent.type.in_(event_type))
+
+        return statement
 
 
 class WebhookEndpointRepository(

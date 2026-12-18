@@ -26,7 +26,7 @@ export const Hero = () => (
     </div>
     <div className="mt-8 w-full md:mt-16">
       <Showcase
-        tone="light"
+        tone="dark"
         fade
         title="Usage billing"
         statement={

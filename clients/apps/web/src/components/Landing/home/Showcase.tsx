@@ -14,7 +14,7 @@ interface ShowcaseProps {
   link: { href: string; label: string }
   /** Dark for a backdrop that takes white type, light for one that takes ink. */
   tone: keyof typeof TONE
-  /** A soft light gradient rising from the foot, for a backdrop with detail under the type. */
+  /** A soft gradient rising from the foot, darker under white type and lighter under ink, for a backdrop with detail under the type. */
   fade?: boolean
 }
 
@@ -34,7 +34,7 @@ export const Showcase = ({
     {fade ? (
       <span
         aria-hidden
-        className="absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t from-[#e6e6e6]/90 to-transparent"
+        className={`absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t to-transparent ${tone === 'dark' ? 'from-[#a6a6a6]/85' : 'from-[#e6e6e6]/90'}`}
       />
     ) : null}
     <div className="relative">

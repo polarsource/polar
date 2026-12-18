@@ -24003,7 +24003,7 @@ export interface components {
     CustomerSessionCustomerExternalIDCreate: {
       /**
        * Member Id
-       * @description ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used, for both individual and team customers. Can't be combined with `external_member_id`.
+       * @description ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers. Team customers fall back to their owner member too. Can't be combined with `external_member_id`.
        */
       member_id?: string | null
       /**
@@ -24030,7 +24030,7 @@ export interface components {
     CustomerSessionCustomerIDCreate: {
       /**
        * Member Id
-       * @description ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used, for both individual and team customers. Can't be combined with `external_member_id`.
+       * @description ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers. Team customers fall back to their owner member too. Can't be combined with `external_member_id`.
        */
       member_id?: string | null
       /**

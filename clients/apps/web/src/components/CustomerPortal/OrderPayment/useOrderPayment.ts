@@ -20,6 +20,8 @@ export type OrderPaymentState =
   | { status: 'paying' }
   | { status: 'confirming' }
   | { status: 'succeeded' }
+  // Still not settled after polling: it may yet succeed, so it isn't a failure
+  | { status: 'unconfirmed' }
   | { status: 'failed'; error: string }
 
 const EMPTY_BILLING_DETAILS = {
@@ -164,11 +166,7 @@ export const useOrderPayment = ({
         }
       } else if (attempts >= MAX_POLL_ATTEMPTS) {
         clearInterval(interval)
-        setState({
-          status: 'failed',
-          error:
-            'Your payment is still being confirmed. Check back in a few minutes.',
-        })
+        setState({ status: 'unconfirmed' })
       }
     }, POLL_INTERVAL_MS)
     return () => clearInterval(interval)

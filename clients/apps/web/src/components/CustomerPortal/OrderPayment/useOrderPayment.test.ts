@@ -179,7 +179,7 @@ describe('useOrderPayment', () => {
     expect(result.current.state.status).toBe('idle')
   })
 
-  it('fails after the polling cap while the order stays pending', async () => {
+  it('stops as unconfirmed after the polling cap while the order stays pending', async () => {
     mutateAsync.mockResolvedValue(payResponse())
     getOrder.mockResolvedValue(orderWithStatus('pending'))
     const { result } = renderPayment()
@@ -189,7 +189,7 @@ describe('useOrderPayment', () => {
     expect(result.current.state.status).toBe('confirming')
 
     await advancePolls(1)
-    expect(result.current.state.status).toBe('failed')
+    expect(result.current.state.status).toBe('unconfirmed')
     expect(getOrder).toHaveBeenCalledTimes(MAX_POLL_ATTEMPTS)
   })
 
@@ -251,6 +251,15 @@ describe('useOrderPayment', () => {
       await advancePolls(1)
       expect(result.current.state.status).toBe('succeeded')
       expect(onSucceeded).toHaveBeenCalledOnce()
+    })
+
+    it("fails when Stripe.js didn't load", async () => {
+      const { result } = renderPayment()
+
+      await act(() => result.current.confirmRedirect(null, 'pi_1_secret'))
+
+      expect(result.current.state.status).toBe('failed')
+      expect(getOrder).not.toHaveBeenCalled()
     })
 
     it('fails when the bank declined the setup', async () => {

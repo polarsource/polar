@@ -6,6 +6,10 @@ import { Alert, Button } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
 import { useEffect } from 'react'
+import {
+  ConfirmingPaymentAlert,
+  UnconfirmedPaymentAlert,
+} from './OrderPaymentAlerts'
 import { OrderPaymentSummary } from './OrderPaymentSummary'
 import { useHandleOrderPaid } from './useHandleOrderPaid'
 import { useOrderPayment } from './useOrderPayment'
@@ -31,7 +35,9 @@ export const OrderPaymentConfirmation = ({
   })
 
   useEffect(() => {
-    loadPolarStripe().then((stripe) => confirmRedirect(stripe, clientSecret))
+    loadPolarStripe()
+      .catch(() => null)
+      .then((stripe) => confirmRedirect(stripe, clientSecret))
   }, [confirmRedirect, clientSecret])
 
   return (
@@ -51,14 +57,17 @@ export const OrderPaymentConfirmation = ({
             </Button>
           </Link>
         </>
+      ) : state.status === 'unconfirmed' ? (
+        <>
+          <UnconfirmedPaymentAlert />
+          <Link href={doneHref}>
+            <Button size="lg" variant="secondary" fullWidth>
+              Back to customer portal
+            </Button>
+          </Link>
+        </>
       ) : (
-        <Alert
-          variant="info"
-          surface="primary"
-          loading
-          title="Confirming your payment…"
-          description="This can take a few moments. Keep this page open."
-        />
+        <ConfirmingPaymentAlert />
       )}
     </Box>
   )

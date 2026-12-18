@@ -1,4 +1,7 @@
-import { useCustomerBenefitGrantUpdate } from '@/hooks/queries/customerPortal'
+import {
+  useCustomerBenefitGrantUpdate,
+  usePortalAuthenticatedUser,
+} from '@/hooks/queries/customerPortal'
 import { getQueryClient } from '@/utils/api/query'
 import { markdownOptions } from '@/utils/markdown'
 import { Client, schemas } from '@polar-sh/client'
@@ -22,7 +25,7 @@ import {
 } from '@polar-sh/i18n'
 import Markdown from 'markdown-to-jsx/react'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import DownloadablesBenefitGrant from './Downloadables/DownloadablesBenefitGrant'
 import { LicenseKeyBenefitGrant } from './LicenseKeys/LicenseKeyBenefitGrant'
 import { resolveBenefitIcon } from './utils'
@@ -145,12 +148,15 @@ const BenefitGrantOAuth = ({
   }, [retryAfter])
   /* oxlint-enable react-hooks/set-state-in-effect */
 
-  const accounts = useMemo(() => {
-    const oauthAccounts = (member ?? customer)?.oauth_accounts ?? {}
-    return Object.keys(oauthAccounts)
-      .filter((key) => key.startsWith(platform))
-      .map((key) => oauthAccounts[key])
-  }, [customer, member, platform])
+  const { data: user, isPending } = usePortalAuthenticatedUser(api, {
+    customerId: benefitGrant.customer_id,
+    memberId: benefitGrant.member_id,
+    enabled: !member && showAccountSelector,
+  })
+  const oauthAccounts = member?.oauth_accounts ?? user?.oauth_accounts ?? {}
+  const accounts = Object.entries(oauthAccounts)
+    .filter(([key]) => key.startsWith(`${platform}:`))
+    .map(([, account]) => account)
 
   const authorize = useCallback(async () => {
     const { data } = await api.GET(
@@ -235,7 +241,7 @@ const BenefitGrantOAuth = ({
               onClick={authorize}
               fullWidth
               variant="secondary"
-              disabled={retryCountdown > 0}
+              disabled={retryCountdown > 0 || (!member && isPending)}
             >
               {retryCountdown > 0
                 ? t('checkout.benefits.retryIn', { count: retryCountdown })
@@ -361,7 +367,6 @@ const BenefitGrantSlackSharedChannel = ({
   const t = useTranslations(locale)
   const {
     benefit: { type: benefitType },
-    customer,
     properties,
     error: grantError,
   } = benefitGrant
@@ -372,7 +377,13 @@ const BenefitGrantSlackSharedChannel = ({
   const channelName = properties.channel_name
   const isConnected = !!properties.connected_team_id
 
-  const [email, setEmail] = useState(invitedEmail ?? customer.email ?? '')
+  const { data: user } = usePortalAuthenticatedUser(api, {
+    customerId: benefitGrant.customer_id,
+    memberId: benefitGrant.member_id,
+    enabled: !invitedEmail && !isConnected && !benefitGrant.is_granted,
+  })
+  const [editedEmail, setEmail] = useState<string>()
+  const email = editedEmail ?? invitedEmail ?? user?.email ?? ''
 
   const onSubmit = useCallback(
     async (e: React.FormEvent) => {

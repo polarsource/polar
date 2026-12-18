@@ -69,12 +69,12 @@ export default async function Page(props: {
     searchParams,
   )
 
-  const { response: customerResponse } = await api.GET(
-    '/v1/customer-portal/customers/me',
+  const { response } = await api.GET(
+    '/v1/customer-portal/customer-session/introspect',
     { cache: 'no-store' },
   )
 
-  if (customerResponse.status === 401) {
+  if (response.status === 401) {
     redirect(getPortalSignInURL(organization.slug, 'usage', searchParams))
   }
 

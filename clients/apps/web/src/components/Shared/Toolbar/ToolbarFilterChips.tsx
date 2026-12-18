@@ -45,12 +45,16 @@ export const ToolbarFilterChips = ({ filters }: { filters: Filter[] }) => {
   const [hidden, setHidden] = useState({ start: false, end: false })
 
   const observeOverflow = (scroller: HTMLDivElement) => {
-    const update = () =>
-      setHidden({
-        start: scroller.scrollLeft > 0,
-        end:
-          scroller.scrollLeft + scroller.clientWidth < scroller.scrollWidth - 1,
-      })
+    const update = () => {
+      const start = scroller.scrollLeft > 0
+      const end =
+        scroller.scrollLeft + scroller.clientWidth < scroller.scrollWidth - 1
+      setHidden((previous) =>
+        previous.start === start && previous.end === end
+          ? previous
+          : { start, end },
+      )
+    }
     const observer = new ResizeObserver(update)
     observer.observe(scroller)
     if (scroller.firstElementChild) {

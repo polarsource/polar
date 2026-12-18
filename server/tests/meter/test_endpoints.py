@@ -6,6 +6,7 @@ import pytest
 from httpx2 import AsyncClient
 
 from polar.kit.utils import utc_now
+from polar.meter.aggregation import LastAggregation
 from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
 from polar.meter.repository import MeterRepository
 from polar.models import (
@@ -430,6 +431,30 @@ class TestGetMeterQuantities:
         assert "too small" in msg.lower()
         assert "too big" not in msg.lower()
 
+    @pytest.mark.auth
+    async def test_last_meter_rejected_on_legacy_quantities(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        last_meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=LastAggregation(property="seats"),
+        )
+        response = await client.get(
+            f"/v1/meters/{last_meter.id}/quantities",
+            params={
+                "start_timestamp": "2024-01-01T00:00:00Z",
+                "end_timestamp": "2024-01-31T00:00:00Z",
+                "interval": "day",
+            },
+        )
+
+        assert response.status_code == 400
+
 
 @pytest.mark.anyio
 class TestCreateMeter:
@@ -486,6 +511,27 @@ class TestCreateMeter:
 
         assert response.status_code == 201
         assert response.json()["external_id"] == "ext_1337"
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
+    async def test_last_aggregation_2027_01(
+        self,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        response = await client.post(
+            "/v1/meters/",
+            json={
+                "name": "Seats",
+                "organization_id": str(organization.id),
+                "filter": {"conjunction": "and", "clauses": []},
+                "aggregation": {"func": "last", "property": "seats"},
+            },
+        )
+
+        assert response.status_code == 201
+        assert response.json()["aggregation"] == {"func": "last", "property": "seats"}
 
 
 @pytest.mark.anyio

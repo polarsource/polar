@@ -23,6 +23,7 @@ export const AGGREGATION_DISPLAY_NAMES: Record<string, string> = {
   min: 'Minimum',
   max: 'Maximum',
   unique: 'Unique',
+  last: 'Last',
 }
 
 const isFilterClause = (
@@ -130,10 +131,7 @@ const FilterGroupDisplay = ({
 
 interface MeterFilterReadOnlyConfigurationProps {
   filter?: schemas['Filter']
-  aggregation:
-    | schemas['CountAggregation']
-    | schemas['PropertyAggregation']
-    | schemas['UniqueAggregation']
+  aggregation: schemas['Meter']['aggregation']
 }
 
 const MeterFilterReadOnlyConfiguration = ({

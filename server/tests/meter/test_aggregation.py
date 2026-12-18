@@ -6,10 +6,14 @@ import pytest
 from pydantic import ValidationError
 from sqlalchemy import func, select
 
+from polar.kit.utils import utc_now
+from polar.kit.versioning import api_version_context
 from polar.meter.aggregation import (
     Aggregation,
     AggregationFunction,
+    AggregationTypeAdapter,
     CountAggregation,
+    LastAggregation,
     PropertyAggregation,
     UniqueAggregation,
     hash_unique_value,
@@ -17,6 +21,8 @@ from polar.meter.aggregation import (
 from polar.models import Event, Organization
 from polar.models.event import EventSource
 from polar.postgres import AsyncSession
+from polar.reducer.strategies import get_strategy
+from polar.version import V2026_10, V2027_01
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_event
 
@@ -43,6 +49,8 @@ def test_property_bounds(property: str) -> None:
         PropertyAggregation(func=AggregationFunction.sum, property=property)
     with pytest.raises(ValidationError):
         UniqueAggregation(property=property)
+    with pytest.raises(ValidationError):
+        LastAggregation(property=property)
 
 
 @pytest.mark.parametrize(
@@ -54,8 +62,9 @@ def test_property_bounds(property: str) -> None:
         (PropertyAggregation(func=AggregationFunction.min, property="tokens"), False),
         (PropertyAggregation(func=AggregationFunction.avg, property="tokens"), False),
         (UniqueAggregation(property="user_id"), False),
+        (LastAggregation(property="seats"), False),
     ],
-    ids=["count", "sum", "max", "min", "avg", "unique"],
+    ids=["count", "sum", "max", "min", "avg", "unique", "last"],
 )
 def test_aggregation_is_summable(
     aggregation: Aggregation, expected_summable: bool
@@ -64,7 +73,8 @@ def test_aggregation_is_summable(
 
 
 async def _get_aggregation_result(
-    session: AsyncSession, aggregation: Aggregation
+    session: AsyncSession,
+    aggregation: CountAggregation | PropertyAggregation | UniqueAggregation,
 ) -> float:
     statement = select(func.coalesce(aggregation.get_sql_column(Event), 0.0)).where(
         aggregation.get_sql_clause(Event)
@@ -331,7 +341,7 @@ class TestAggregationMatches:
         assert agg.matches(event) is False
 
 
-class TestPropertyAggregationGetValue:
+class TestPropertyStrategyExtract:
     def test_decimal_before_database_round_trip(
         self, organization: Organization
     ) -> None:
@@ -342,7 +352,7 @@ class TestPropertyAggregationGetValue:
             source=EventSource.user,
             user_metadata={"_cost": {"amount": Decimal("0.25"), "currency": "usd"}},
         )
-        assert agg.get_value(event) == 0.25
+        assert get_strategy(agg).extract(agg, event) == Decimal("0.25")
 
 
 @pytest.mark.anyio
@@ -510,3 +520,105 @@ class TestUniqueHashing:
             )
         ).scalar_one_or_none()
         assert row is None
+
+
+@pytest.mark.anyio
+class TestLastAggregation:
+    def test_strategy_extract(self, organization: Organization) -> None:
+        agg = LastAggregation(property="_cost.amount")
+        strategy = get_strategy(agg)
+        assert agg.is_summable() is False
+
+        matching = Event(
+            name="test",
+            organization_id=organization.id,
+            source=EventSource.user,
+            user_metadata={"_cost": {"amount": Decimal("0.25")}},
+        )
+        assert strategy.extract(agg, matching) == 0.25
+
+        zero = Event(
+            name="test",
+            organization_id=organization.id,
+            source=EventSource.user,
+            user_metadata={"_cost": {"amount": 0}},
+        )
+        assert strategy.extract(agg, zero) == 0
+
+        invalid_cases: list[dict[str, object]] = [
+            {"_cost": {"amount": "42"}},
+            {"_cost": {"amount": True}},
+            {"_cost": {}},
+            {},
+        ]
+        for invalid in invalid_cases:
+            event = Event(
+                name="test",
+                organization_id=organization.id,
+                source=EventSource.user,
+                user_metadata=invalid,
+            )
+            assert strategy.extract(agg, event) is None
+
+    async def test_sql_clause_and_jsonb_value(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+    ) -> None:
+        agg = LastAggregation(property="seats")
+        numeric = await create_event(
+            save_fixture,
+            organization=organization,
+            external_customer_id="customer_1",
+            metadata={"seats": 12.5},
+        )
+        zero = await create_event(
+            save_fixture,
+            organization=organization,
+            external_customer_id="customer_1",
+            metadata={"seats": 0},
+        )
+        await create_event(
+            save_fixture,
+            organization=organization,
+            external_customer_id="customer_1",
+            metadata={"seats": "not_a_number"},
+        )
+        await create_event(
+            save_fixture,
+            organization=organization,
+            external_customer_id="customer_1",
+            metadata={"seats": True},
+        )
+
+        rows = (
+            await session.execute(
+                select(Event.id, agg.get_sql_jsonb_value(Event)).where(
+                    Event.organization_id == organization.id,
+                    agg.get_sql_clause(Event),
+                )
+            )
+        ).all()
+        assert dict(rows) == {numeric.id: 12.5, zero.id: 0}
+
+    def test_timestamp_property(self, organization: Organization) -> None:
+        agg = LastAggregation(property="timestamp")
+        now = utc_now()
+        event = Event(
+            name="test",
+            organization_id=organization.id,
+            source=EventSource.user,
+            timestamp=now,
+            user_metadata={},
+        )
+        assert get_strategy(agg).extract(agg, event) == int(now.timestamp())
+
+    def test_schema_gated_to_v2027_01(self) -> None:
+        with api_version_context(V2026_10):
+            schema_old = AggregationTypeAdapter.json_schema()
+        assert "LastAggregation" not in schema_old.get("$defs", {})
+
+        with api_version_context(V2027_01):
+            schema_new = AggregationTypeAdapter.json_schema()
+        assert "LastAggregation" in schema_new.get("$defs", {})

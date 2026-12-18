@@ -1,7 +1,8 @@
 import hashlib
+import json
 import uuid
 from collections.abc import Mapping, Sequence
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any, assert_never
 
@@ -47,6 +48,31 @@ end
 redis.call('EXPIRE', key, ttl, 'NX')
 return capped == 1 and -1 or 0
 """
+
+
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+
+_SET_LAST_BUCKET_SCRIPT = """
+local key = KEYS[1]
+local ttl = tonumber(ARGV[1])
+local incoming_at = tonumber(ARGV[2])
+local current_at = redis.call('HGET', key, 'last_at')
+if not current_at or incoming_at >= tonumber(current_at) then
+    redis.call('HSET', key, 'last_at', ARGV[2], 'last', ARGV[3])
+end
+redis.call('HINCRBY', key, 'count', tonumber(ARGV[4]))
+redis.call('EXPIRE', key, ttl, 'NX')
+return 0
+"""
+
+
+def _to_epoch_microseconds(ts: datetime) -> int:
+    delta = ts.astimezone(UTC) - _EPOCH
+    return (delta.days * 86_400 + delta.seconds) * 1_000_000 + delta.microseconds
+
+
+def _from_epoch_microseconds(value: str | bytes | int) -> datetime:
+    return _EPOCH + timedelta(microseconds=int(value))
 
 
 def get_reducer_bucket_key(
@@ -118,6 +144,20 @@ async def add_to_buckets(
                         str(max_unique_hashes),
                         *deduped[:max_unique_hashes],
                     )
+                case AggregationFunction.last:
+                    latest_at, latest_value = entries[0]
+                    for timestamp, value in entries[1:]:
+                        if timestamp >= latest_at:
+                            latest_at, latest_value = timestamp, value
+                    await pipe.eval(
+                        _SET_LAST_BUCKET_SCRIPT,
+                        1,
+                        f"{key}:last",
+                        str(ttl),
+                        str(_to_epoch_microseconds(latest_at)),
+                        json.dumps(latest_value, separators=(",", ":")),
+                        str(len(entries)),
+                    )
                 case _:
                     assert_never(func)
         results = await pipe.execute()
@@ -177,6 +217,10 @@ async def get_many_bucket_totals(
                             await pipe.zscore(key, "max")
                         case AggregationFunction.unique:
                             await pipe.smembers(key)
+                        case AggregationFunction.last:
+                            await pipe.hmget(
+                                f"{key}:last", ["count", "last", "last_at"]
+                            )
                         case _:
                             assert_never(func)
         results = iter(await pipe.execute())
@@ -221,6 +265,15 @@ def _parse_bucket_total(func: AggregationFunction, raw: Any) -> UsageSummary | N
                     )
                     for member in raw
                 )
+            )
+        case AggregationFunction.last:
+            raw_count, raw_last, raw_last_at = raw
+            if raw_last_at is None:
+                return None
+            return UsageSummary(
+                count=int(raw_count) if raw_count is not None else 0,
+                last=json.loads(raw_last) if raw_last is not None else None,
+                last_at=_from_epoch_microseconds(raw_last_at),
             )
         case _:
             assert_never(func)

@@ -45,7 +45,7 @@ from polar.kit.sorting import Sorting
 from polar.kit.time_queries import TimeInterval
 from polar.kit.utils import generate_uuid
 from polar.logging import Logger
-from polar.meter.aggregation import PropertyAggregation
+from polar.meter.aggregation import LastAggregation, PropertyAggregation
 from polar.meter.filter import Filter
 from polar.meter.repository import MeterRepository
 from polar.models import (
@@ -1034,7 +1034,7 @@ class EventService:
                     ]
                 )
             query_filters.append(meter.filter)
-            if isinstance(meter.aggregation, PropertyAggregation):
+            if isinstance(meter.aggregation, PropertyAggregation | LastAggregation):
                 prop = meter.aggregation.property
                 if prop not in Event._filterable_fields:
                     numeric_metadata_property = prop

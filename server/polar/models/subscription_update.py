@@ -164,7 +164,10 @@ class SubscriptionUpdate(RecordModel):
             subscription.meter_interval = self.product.meter_interval
             subscription.meter_interval_count = self.product.meter_interval_count
 
-        if self.new_cycle_start is not None:
+        if (
+            self.new_cycle_start is not None
+            and self.new_cycle_start != subscription.current_period_start
+        ):
             subscription.current_period_start = self.new_cycle_start
             subscription.anchor_day = self.new_cycle_start.day
 

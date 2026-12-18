@@ -54,6 +54,7 @@ class OrganizationInvitationRepository(
     ) -> Sequence[OrganizationInvitation]:
         statement = (
             self.get_pending_by_organization_statement(organization_id)
+            .where(OrganizationInvitation.expires_at > utc_now())
             .options(joinedload(OrganizationInvitation.inviter))
             .order_by(OrganizationInvitation.created_at.desc())
         )

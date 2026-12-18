@@ -2692,7 +2692,13 @@ class OrderService:
                 == 0
             ):
                 order.subscription = await subscription_service.mark_active(
-                    session, locked_subscription
+                    session,
+                    locked_subscription,
+                    renewal_paid=order.billing_reason
+                    in (
+                        OrderBillingReasonInternal.subscription_cycle,
+                        OrderBillingReasonInternal.subscription_cycle_after_trial,
+                    ),
                 )
 
         if update_dict:

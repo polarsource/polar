@@ -5473,9 +5473,17 @@ class SubscriptionService:
         return subscription
 
     async def mark_active(
-        self, session: AsyncSession, subscription: Subscription
+        self,
+        session: AsyncSession,
+        subscription: Subscription,
+        *,
+        renewal_paid: bool = False,
     ) -> Subscription:
-        """Mark a subscription as active. Used when payment succeeds after being past due."""
+        """Mark a subscription as active. Used when payment succeeds after being past due.
+
+        ``renewal_paid`` tells that paying a renewal order ended the past_due:
+        that payment cycles the granted benefits itself.
+        """
 
         previous_status = subscription.status
         previous_is_canceled = subscription.canceled
@@ -5503,13 +5511,15 @@ class SubscriptionService:
 
             # Grants kept through the revocation grace period are skipped by the
             # grant below, so the reset would leave them without credits: cycle
-            # them instead. Listed now, before the grant jobs run, so grants
-            # revoked during past_due are re-granted only once, by the grant.
-            benefit_grant_repository = BenefitGrantRepository.from_session(session)
-            for grant in await benefit_grant_repository.list_granted_by_scope(
-                subscription=subscription
-            ):
-                enqueue_job("benefit.cycle", benefit_grant_id=grant.id)
+            # them instead, unless the paid renewal does. Listed now, before the
+            # grant jobs run, so grants revoked during past_due are re-granted
+            # only once, by the grant.
+            if not renewal_paid:
+                benefit_grant_repository = BenefitGrantRepository.from_session(session)
+                for grant in await benefit_grant_repository.list_granted_by_scope(
+                    subscription=subscription
+                ):
+                    enqueue_job("benefit.cycle", benefit_grant_id=grant.id)
 
         await self._after_subscription_updated(
             session,

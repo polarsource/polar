@@ -11,13 +11,6 @@ from tests.fixtures.database import SaveFixture
 
 from .world import World
 
-
-def known_bug(reason: str) -> pytest.MarkDecorator:
-    """A reproduced billing bug: the test turns red once the bug is fixed, so
-    the mark gets removed with the fix."""
-    return pytest.mark.xfail(strict=True, reason=reason)
-
-
 BILLING_AUTH = pytest.mark.auth(
     AuthSubjectFixture(
         subject="user",

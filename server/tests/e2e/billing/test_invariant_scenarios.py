@@ -13,7 +13,7 @@ from polar.enums import SubscriptionRecurringInterval
 from polar.models.discount import DiscountDuration
 from tests.e2e.infra.invariants import billing_invariant_violations
 
-from .conftest import BILLING_AUTH, known_bug
+from .conftest import BILLING_AUTH
 from .world import World
 
 
@@ -24,16 +24,7 @@ def at(value: str) -> datetime:
 @pytest.mark.anyio
 class TestPastDueRecovery:
     @pytest.mark.parametrize(
-        "meter_interval",
-        [
-            None,
-            pytest.param(
-                SubscriptionRecurringInterval.month,
-                marks=known_bug(
-                    "Recovering from past_due with a grace period and a meter cycle grants the period's credits twice"
-                ),
-            ),
-        ],
+        "meter_interval", [None, SubscriptionRecurringInterval.month]
     )
     @BILLING_AUTH
     async def test_renewal_paid_within_the_grace_period(

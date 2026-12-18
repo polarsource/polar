@@ -10061,6 +10061,34 @@ class TestMarkActive:
 
         enqueue_job_mock.assert_any_call("benefit.cycle", benefit_grant_id=grant.id)
 
+    async def test_paid_renewal_leaves_cycling_grants_to_the_renewal(
+        self,
+        session: AsyncSession,
+        enqueue_job_mock: MagicMock,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+        organization: Organization,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+        subscription.meter_interval = SubscriptionRecurringInterval.month
+        subscription.meter_interval_count = 1
+        subscription.status = SubscriptionStatus.past_due
+        subscription.past_due_at = utc_now()
+        await save_fixture(subscription)
+        benefit = await create_benefit(save_fixture, organization=organization)
+        await create_benefit_grant(
+            save_fixture, customer, benefit, granted=True, subscription=subscription
+        )
+
+        await subscription_service.mark_active(session, subscription, renewal_paid=True)
+
+        assert "benefit.cycle" not in [
+            call.args[0] for call in enqueue_job_mock.call_args_list
+        ]
+
     async def test_recovery_does_not_cycle_revoked_grants(
         self,
         session: AsyncSession,

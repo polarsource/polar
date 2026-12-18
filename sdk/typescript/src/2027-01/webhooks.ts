@@ -46,7 +46,7 @@ export interface WebhookBenefitCreatedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -81,7 +81,7 @@ export interface WebhookBenefitGrantCreatedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -117,7 +117,7 @@ export interface WebhookBenefitGrantCycledPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -152,7 +152,7 @@ export interface WebhookBenefitGrantRevokedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -187,7 +187,7 @@ export interface WebhookBenefitGrantUpdatedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -222,7 +222,7 @@ export interface WebhookBenefitUpdatedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -257,7 +257,7 @@ export interface WebhookCheckoutCreatedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -295,7 +295,7 @@ export interface WebhookCheckoutExpiredPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -330,7 +330,7 @@ export interface WebhookCheckoutUpdatedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -370,7 +370,7 @@ export interface WebhookCustomerCreatedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -405,7 +405,7 @@ export interface WebhookCustomerDeletedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -441,7 +441,7 @@ export interface WebhookCustomerSeatAssignedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -476,7 +476,7 @@ export interface WebhookCustomerSeatClaimedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -511,7 +511,7 @@ export interface WebhookCustomerSeatRevokedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -552,7 +552,7 @@ export interface WebhookCustomerStateChangedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -591,7 +591,7 @@ export interface WebhookCustomerUpdatedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -626,7 +626,7 @@ export interface WebhookDiscountCreatedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -661,7 +661,7 @@ export interface WebhookDiscountDeletedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -696,7 +696,7 @@ export interface WebhookDiscountUpdatedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -731,7 +731,7 @@ export interface WebhookDisputeCreatedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -766,7 +766,7 @@ export interface WebhookDisputeUpdatedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -806,7 +806,7 @@ export interface WebhookMemberCreatedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -844,7 +844,7 @@ export interface WebhookMemberDeletedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -882,7 +882,7 @@ export interface WebhookMemberUpdatedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -927,7 +927,7 @@ export interface WebhookOrderCreatedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -964,7 +964,7 @@ export interface WebhookOrderPaidPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -999,7 +999,7 @@ export interface WebhookOrderRefundedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -1039,7 +1039,7 @@ export interface WebhookOrderUpdatedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -1074,7 +1074,7 @@ export interface WebhookOrganizationUpdatedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -1109,7 +1109,7 @@ export interface WebhookProductCreatedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -1144,7 +1144,7 @@ export interface WebhookProductUpdatedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -1179,7 +1179,7 @@ export interface WebhookRefundCreatedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -1214,7 +1214,7 @@ export interface WebhookRefundUpdatedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -1250,7 +1250,7 @@ export interface WebhookSubscriptionActivePayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -1286,7 +1286,7 @@ export interface WebhookSubscriptionCanceledPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -1323,7 +1323,7 @@ export interface WebhookSubscriptionCreatedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -1366,7 +1366,7 @@ export interface WebhookSubscriptionCycledPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -1405,7 +1405,7 @@ export interface WebhookSubscriptionMigratedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -1453,7 +1453,7 @@ export interface WebhookSubscriptionPastDuePayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -1491,7 +1491,7 @@ export interface WebhookSubscriptionPausedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -1528,7 +1528,7 @@ export interface WebhookSubscriptionResumedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -1566,7 +1566,7 @@ export interface WebhookSubscriptionRevokedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -1605,7 +1605,7 @@ export interface WebhookSubscriptionUncanceledPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**
@@ -1644,7 +1644,7 @@ export interface WebhookSubscriptionUpdatedPayload {
    */
   organization_id: string;
   /**
-   * The external ID of the organization when the event occurred.
+   * The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
    */
   external_organization_id: string | null;
   /**

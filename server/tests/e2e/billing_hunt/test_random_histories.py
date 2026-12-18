@@ -39,6 +39,7 @@ from .world import World, order_identity_violations
 
 FIRST_SEED = int(os.environ.get("BILLING_HUNT_FIRST_SEED", "0"))
 SEEDS = range(FIRST_SEED, FIRST_SEED + int(os.environ.get("BILLING_HUNT_SEEDS", "10")))
+CURRENCIES = os.environ.get("BILLING_HUNT_CURRENCIES", "usd,eur").split(",")
 START = datetime.fromisoformat(
     os.environ.get("BILLING_HUNT_START", "2024-01-15T12:00:00+00:00")
 )
@@ -488,9 +489,13 @@ class History:
 
 @pytest.mark.anyio
 class TestRandomHistories:
+    @pytest.mark.parametrize("currency", CURRENCIES)
     @pytest.mark.parametrize("seed", SEEDS)
     @RANDOM_AUTH
-    async def test_history_keeps_the_invariants(self, world: World, seed: int) -> None:
+    async def test_history_keeps_the_invariants(
+        self, world: World, seed: int, currency: str
+    ) -> None:
+        world.currency = currency
         rng = random.Random(seed)
         plans = await build_catalog(world)
         discounts = await build_discounts(world)

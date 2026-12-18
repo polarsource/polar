@@ -187,8 +187,12 @@ class TestSwitchingToAnIdenticalPlan:
             for name, variant in VARIANTS.items()
         ],
     )
+    @pytest.mark.parametrize("currency", ["usd", "eur"])
     @HUNT_AUTH
-    async def test_changes_nothing(self, world: World, variant: Variant) -> None:
+    async def test_changes_nothing(
+        self, world: World, variant: Variant, currency: str
+    ) -> None:
+        world.currency = currency
         await world.with_sum_meter()
         plan = await variant.plan(world, "Plan")
         copy = await variant.plan(world, "Plan (copy)")

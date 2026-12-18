@@ -80,6 +80,7 @@ class World:
         self.meter: Meter | None = None
         self.meters: dict[str, Meter] = {}
         self.paid_order_ids: set[str] = set()
+        self.currency = "usd"
 
     async def settle(self) -> None:
         await self.drain(ignored_actors={"email.send"})
@@ -160,10 +161,10 @@ class World:
         extra_prices: Sequence[Any] = (),
     ) -> Product:
         meter = meter or self.meter
-        prices: list[Any] = [(base, "usd"), *extra_prices]
+        prices: list[Any] = [(base, self.currency), *extra_prices]
         if unit_cents is not None:
             assert meter is not None
-            prices.append((meter, unit_cents, None, "usd"))
+            prices.append((meter, unit_cents, None, self.currency))
         product = await create_product(
             self.save_fixture,
             organization=self.organization,
@@ -220,7 +221,7 @@ class World:
         return await create_discount(
             self.save_fixture,
             type=DiscountType.fixed,
-            amounts={"usd": amount},
+            amounts={self.currency: amount},
             duration=duration,
             duration_in_months=months,
             organization=self.organization,
@@ -241,9 +242,7 @@ class World:
         email = email or f"buyer-{uuid.uuid4().hex[:8]}@example.com"
         self.stripe_sim.customer_id = f"cus_e2e_{uuid.uuid4().hex[:8]}"
         self.stripe_sim.payment_intent_id = f"pi_e2e_{uuid.uuid4().hex[:8]}"
-        body: Json = {"products": [str(plan.id)]}
-        if currency is not None:
-            body["currency"] = currency
+        body: Json = {"products": [str(plan.id)], "currency": currency or self.currency}
         if discount is not None:
             body["discount_id"] = str(discount.id)
         if seats is not None:

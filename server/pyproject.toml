@@ -133,6 +133,7 @@ pre_deploy = { cmd = "task db_migrate", help = "Pre-deploy command run by Render
 markers = [
   "auth",
   "api_version(*versions): Run the test for each APIVersion with its Polar-Version client header",
+  "billing_invariants_skip(rule, reason): don't check this billing invariant after an E2E test",
   "benchmark: performance benchmark, deselected by default (run with -m benchmark)",
   "tinybird: needs a running Tinybird, applied automatically to tests using the tinybird fixtures",
   "xdist_group(name): group tests onto the same worker when running under pytest-xdist",

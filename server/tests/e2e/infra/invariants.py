@@ -5,21 +5,53 @@ scheduler path produced the data.
 """
 
 from collections import defaultdict
+from collections.abc import Collection
+from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
+from polar_currency import get_minimum_currency_amount
+from sqlalchemy import func, select
 
+from polar.event.system import SystemEvent
 from polar.kit.db.postgres import AsyncSession
-from polar.models import BillingEntry, CustomerMeter, Order, OrderItem, Subscription
+from polar.models import (
+    Benefit,
+    BenefitGrant,
+    BillingEntry,
+    Checkout,
+    CustomerMeter,
+    Event,
+    Order,
+    OrderItem,
+    Subscription,
+)
+from polar.models.benefit import BenefitType
 from polar.models.billing_entry import BillingEntryType
+from polar.models.event import EventSource
+from polar.models.order import OrderBillingReasonInternal
+
+CUSTOMER_INITIATED_REASONS = {
+    OrderBillingReasonInternal.purchase,
+    OrderBillingReasonInternal.subscription_create,
+}
 
 
-async def billing_invariant_violations(session: AsyncSession) -> list[str]:
-    return [
-        *await _order_arithmetic(session),
-        *await _pending_billing_entries(session),
-        *await _meter_balances(session),
-    ]
+async def billing_invariant_violations(
+    session: AsyncSession, *, skip: Collection[str] = ()
+) -> list[str]:
+    rules = {
+        "order_arithmetic": _order_arithmetic,
+        "pending_billing_entries": _pending_billing_entries,
+        "meter_balances": _meter_balances,
+        "checkout_minimum_charge": _checkout_minimum_charge,
+        "credits_once_per_period": _credits_once_per_period,
+    }
+    assert set(skip) <= rules.keys(), f"unknown rules {set(skip) - rules.keys()}"
+    violations: list[str] = []
+    for name, rule in rules.items():
+        if name not in skip:
+            violations.extend(await rule(session))
+    return violations
 
 
 async def _order_arithmetic(session: AsyncSession) -> list[str]:
@@ -117,3 +149,83 @@ async def _meter_balances(session: AsyncSession) -> list[str]:
         for meter_id, credited, consumed, balance in meters
         if balance != credited - consumed
     ]
+
+
+async def _checkout_minimum_charge(session: AsyncSession) -> list[str]:
+    """A checkout charges the card on the spot, so it can't ask for less than
+    the processor accepts. Off-session orders under it go to the balance
+    instead, by design."""
+    checkouts = await session.execute(
+        select(
+            Checkout.id,
+            Checkout.currency,
+            Checkout.net_amount + func.coalesce(Checkout.tax_amount, 0),
+        )
+    )
+    orders = await session.execute(
+        select(
+            Order.id,
+            Order.currency,
+            Order.net_amount + Order.tax_amount,
+        ).where(Order.billing_reason.in_(CUSTOMER_INITIATED_REASONS))
+    )
+    return [
+        f"{kind} {object_id}: total {total} {currency}"
+        f" under the {minimum} minimum charge"
+        for kind, rows in (("checkout", checkouts), ("order", orders))
+        for object_id, currency, total in rows
+        if 0 < total < (minimum := get_minimum_currency_amount(currency))
+    ]
+
+
+async def _credits_once_per_period(session: AsyncSession) -> list[str]:
+    """Between two resets of a customer meter, the non-rollover credits its
+    benefits grant, net of what revokes took back, never exceed one round of
+    every grant the customer holds on that meter."""
+    grants = await session.execute(
+        select(BenefitGrant.customer_id, Benefit.properties)
+        .join(Benefit, Benefit.id == BenefitGrant.benefit_id)
+        .where(Benefit.type == BenefitType.meter_credit)
+    )
+    per_round: dict[tuple[UUID | None, str], float] = defaultdict(float)
+    for holder_id, benefit_properties in grants:
+        properties: dict[str, Any] = dict(benefit_properties)
+        if not properties.get("rollover", False):
+            per_round[(holder_id, properties["meter_id"])] += properties["units"]
+
+    events = await session.execute(
+        select(Event.customer_id, Event.name, Event.user_metadata)
+        .where(
+            Event.source == EventSource.system,
+            Event.name.in_([SystemEvent.meter_credited, SystemEvent.meter_reset]),
+        )
+        .order_by(
+            Event.timestamp,
+            (Event.name == SystemEvent.meter_credited).asc(),
+            Event.ingested_at,
+        )
+    )
+    windows: dict[tuple[UUID | None, str], list[float]] = defaultdict(list)
+    violations: list[str] = []
+
+    def close(key: tuple[UUID | None, str]) -> None:
+        credited = windows.pop(key, [])
+        positive = [units for units in credited if units > 0]
+        allowed = max([per_round.get(key, 0.0), *positive])
+        if sum(credited) > allowed:
+            violations.append(
+                f"customer {key[0]} meter {key[1]}: credited {sum(credited)} units"
+                f" in one period, its grants give {allowed}"
+            )
+
+    for customer_id, name, metadata in events:
+        key = (customer_id, metadata["meter_id"])
+        if name == SystemEvent.meter_reset:
+            close(key)
+        elif metadata.get("reason", "benefit") == "benefit" and not metadata.get(
+            "rollover", False
+        ):
+            windows[key].append(metadata["units"])
+    for key in list(windows):
+        close(key)
+    return violations

@@ -35,7 +35,11 @@ async def tiered_plan(world: World, name: str, base: int) -> Product:
     assert world.meter is not None
     product = await world.plan(name, base=base)
     await create_product_price_metered_tiers(
-        world.save_fixture, product=product, meter=world.meter, tiers=FREE_FIRST_100
+        world.save_fixture,
+        product=product,
+        meter=world.meter,
+        tiers=FREE_FIRST_100,
+        currency=world.currency,
     )
     return product
 
@@ -47,7 +51,10 @@ async def capped_plan(world: World, name: str, base: int) -> Product:
         organization=world.organization,
         name=name,
         recurring_interval=SubscriptionRecurringInterval.month,
-        prices=[(base, "usd"), (world.meter, Decimal(100), 2_000, "usd")],
+        prices=[
+            (base, world.currency),
+            (world.meter, Decimal(100), 2_000, world.currency),
+        ],
         is_tax_applicable=False,
     )
 

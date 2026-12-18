@@ -189,7 +189,13 @@ async def _billing_invariants(
     if call is None:
         return
     try:
-        violations = await billing_invariant_violations(session)
+        violations = await billing_invariant_violations(
+            session,
+            skip={
+                marker.args[0]
+                for marker in request.node.iter_markers("billing_invariants_skip")
+            },
+        )
     except SQLAlchemyError:
         return
     if not violations:

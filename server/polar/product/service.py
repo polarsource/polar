@@ -19,6 +19,8 @@ from polar.authz.service import (
 from polar.authz.types import AccessibleOrganizationID
 from polar.benefit.service import benefit as benefit_service
 from polar.catalog.repository import CatalogRepository
+from polar.catalog.service import CatalogArchiveNotSupported
+from polar.catalog.service import catalog as catalog_service
 from polar.checkout_link.repository import CheckoutLinkRepository
 from polar.custom_field.service import custom_field as custom_field_service
 from polar.customer_meter.repository import CustomerMeterRepository
@@ -117,6 +119,24 @@ class AmbiguousExternalProductID(ProductError):
 class _SavepointRollback(Exception):
     """Sentinel used to trigger a nested savepoint rollback while accumulating
     validation errors, without changing the observable control flow."""
+
+
+def _retarget_prices(
+    update_schema: ProductUpdate, copies: dict[uuid.UUID, uuid.UUID]
+) -> ProductUpdate:
+    """Point the prices the update keeps at their copies."""
+    if update_schema.prices is MISSING or not copies:
+        return update_schema
+    return update_schema.model_copy(
+        update={
+            "prices": [
+                ExistingProductPrice(id=copies.get(price.id, price.id))
+                if isinstance(price, ExistingProductPrice)
+                else price
+                for price in update_schema.prices
+            ]
+        }
+    )
 
 
 class ProductService:
@@ -408,6 +428,18 @@ class ProductService:
         )
         if not declarative_config and organization.is_config_as_code_enabled:
             raise DeclarativeConfigManaged()
+        in_draft = not declarative_config and organization.is_catalog_versioning_enabled
+        if in_draft and not isinstance(create_schema.external_id, str):
+            raise PolarRequestValidationError(
+                [
+                    {
+                        "type": "missing",
+                        "loc": ("body", "external_id"),
+                        "msg": "An external ID is required when catalog versioning is enabled.",
+                        "input": None,
+                    }
+                ]
+            )
 
         await CatalogRepository.from_session(session).lock(organization.id)
         if (
@@ -418,22 +450,28 @@ class ProductService:
                 f"Organization has reached its limit of {organization.products_limit} products."
             )
 
-        if (
-            create_schema.external_id is not MISSING
-            and await repository.get_by_external_id_and_organization(
-                create_schema.external_id, organization.id
+        if create_schema.external_id is not MISSING:
+            taken = (
+                await repository.get_by_external_id_and_organization(
+                    create_schema.external_id, organization.id
+                )
+                is not None
             )
-        ):
-            raise PolarRequestValidationError(
-                [
-                    {
-                        "type": "value_error",
-                        "loc": ("body", "external_id"),
-                        "msg": "A product with this external ID already exists.",
-                        "input": create_schema.external_id,
-                    }
-                ]
-            )
+            if in_draft and not taken:
+                taken = await catalog_service.draft_lists_product(
+                    session, organization, create_schema.external_id
+                )
+            if taken:
+                raise PolarRequestValidationError(
+                    [
+                        {
+                            "type": "value_error",
+                            "loc": ("body", "external_id"),
+                            "msg": "A product with this external ID already exists.",
+                            "input": create_schema.external_id,
+                        }
+                    ]
+                )
 
         errors: list[ValidationError] = []
         prices, _, _, prices_errors = await self.get_validated_prices(
@@ -455,6 +493,7 @@ class ProductService:
                 product_benefits=[],
                 product_medias=[],
                 attached_custom_fields=[],
+                is_current=not in_draft,
                 **create_schema.model_dump(
                     exclude={
                         "organization_id",
@@ -517,6 +556,8 @@ class ProductService:
 
         await session.flush()
 
+        if in_draft:
+            await catalog_service.add_to_draft(session, organization, product)
         if notify:
             await self.notify_created(session, product)
 
@@ -534,8 +575,17 @@ class ProductService:
         await assert_resource_permission(
             session, auth_subject, product, OrganizationPermission.products_manage
         )
+        version: Product | None = None
         if not declarative_config:
             await assert_catalog_editable(session, product.organization_id)
+            if product.organization.is_catalog_versioning_enabled:
+                if update_schema.is_archived is True:
+                    raise CatalogArchiveNotSupported()
+                version, price_copies = await catalog_service.draft_version(
+                    session, product.organization, product
+                )
+                update_schema = _retarget_prices(update_schema, price_copies)
+                product = version
 
         errors: list[ValidationError] = []
 
@@ -743,7 +793,12 @@ class ProductService:
 
         await session.refresh(product, {"prices", "all_prices"})
 
-        await self.notify_updated(session, product)
+        new_draft_version = version is not None and await catalog_service.add_to_draft(
+            session, product.organization, product
+        )
+        await (self.notify_created if new_draft_version else self.notify_updated)(
+            session, product
+        )
         self._enqueue_organization_review(product)
 
         return product
@@ -763,8 +818,14 @@ class ProductService:
         await assert_resource_permission(
             session, auth_subject, product, OrganizationPermission.products_manage
         )
+        version: Product | None = None
         if not declarative_config:
             await assert_catalog_editable(session, product.organization_id)
+            if product.organization.is_catalog_versioning_enabled:
+                version, _ = await catalog_service.draft_version(
+                    session, product.organization, product
+                )
+                product = version
 
         previous_benefits = set(product.benefits)
         new_benefits: set[Benefit] = set()
@@ -847,8 +908,13 @@ class ProductService:
             # risk profile, so it does not warrant a review.
             self._enqueue_organization_review(product)
 
+        new_draft_version = version is not None and await catalog_service.add_to_draft(
+            session, product.organization, product
+        )
         if notify:
-            await self.notify_updated(session, product)
+            await (self.notify_created if new_draft_version else self.notify_updated)(
+                session, product
+            )
 
         return product, added_benefits, deleted_benefits
 
@@ -862,6 +928,11 @@ class ProductService:
             session, auth_subject, product, OrganizationPermission.products_manage
         )
         await assert_catalog_editable(session, product.organization_id)
+        if product.organization.is_catalog_versioning_enabled:
+            await catalog_service.remove_from_draft(
+                session, product.organization, product
+            )
+            return product
 
         if not product.is_deletable:
             raise ProductNotDeletable(product.id)

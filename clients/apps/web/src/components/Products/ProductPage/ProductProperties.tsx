@@ -1,6 +1,5 @@
 import { benefitsDisplayNames } from '@/components/Benefit/utils'
 import { DiscountEntityLink } from '@/components/Discounts/DiscountEntityLink'
-import { CopyButton } from '@/components/Events/CopyButton'
 import { Field } from '@/components/Events/EventDetailField'
 import { EventTimestamp } from '@/components/Events/EventTimestamp'
 import { PanelSection } from '@/components/Meter/PanelSection'
@@ -65,15 +64,8 @@ export const ProductProperties = ({
   const meteredPrices = getMeteredPrices(organization, product)
   return (
     <Box flexDirection="column">
-      <Box
-        alignItems="center"
-        justifyContent="between"
-        paddingLeft="l"
-        paddingRight="m"
-        paddingTop="m"
-      >
+      <Box paddingHorizontal="l" paddingTop="m">
         <Text variant="body">Details</Text>
-        <CopyButton value={product.id} label="Copy product ID" />
       </Box>
       <Box flexDirection="column" paddingHorizontal="l" paddingVertical="m">
         <Field label="Price">

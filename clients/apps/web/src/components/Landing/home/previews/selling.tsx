@@ -1,45 +1,73 @@
-import { Status } from '@polar-sh/orbit'
-import { Control, Headline, Label, Row, Window } from './Window'
+import { ChevronDown } from '@polar-sh/orbit/icons'
+import { Control, Headline, Label, Row, State, Window } from './Window'
+
+const METHODS = ['iDEAL', 'Card', 'Apple Pay']
+
+const FIELD =
+  'flex h-11 items-center justify-between rounded-xl bg-white px-4 shadow-[0_1px_2px_rgba(17,17,18,0.04)] ring-1 ring-[#111112]/8'
+
+const Field = ({ name, value }: { name: string; value: string }) => (
+  <div className="flex flex-col gap-2">
+    <Label muted>{name}</Label>
+    <div className={FIELD}>
+      <Label>{value}</Label>
+    </div>
+  </div>
+)
 
 /** The hosted checkout as it opens in Amsterdam, for something bought once. iDEAL only takes one-time purchases. */
 export const CheckoutPreview = () => (
   <Window>
     <div className="flex w-full flex-col md:flex-row">
-      <div className="flex flex-1 flex-col gap-8 p-6 md:p-10">
-        <div className="flex items-center gap-3">
-          <span className="flex size-6 items-center justify-center rounded-full bg-[#111112] text-white">
-            <Label>A</Label>
-          </span>
-          <Label>Acme</Label>
+      <div className="flex flex-1 flex-col justify-between gap-10 p-6 md:p-10">
+        <div className="flex flex-col gap-8">
+          <div className="flex items-center gap-3">
+            <span className="flex size-7 items-center justify-center rounded-full bg-[#111112] text-white">
+              <Label>A</Label>
+            </span>
+            <Label>Acme</Label>
+          </div>
+          <Headline name="10,000 credits" value="€49.00" />
         </div>
-        <Headline name="10,000 credits" value="€49.00" />
         <div className="flex flex-col">
           <Row name="Subtotal" value="€40.50" muted />
           <Row name="VAT, 21%" value="€8.50" muted />
           <Row name="Total" value="€49.00" />
         </div>
       </div>
-      <div className="flex flex-1 flex-col gap-5 border-[#ececec] p-6 max-md:border-t md:border-l md:p-10">
+      <div className="flex flex-1 flex-col gap-6 border-[#ececec] p-6 max-md:border-t md:border-l md:p-10">
+        <Field name="Email" value="sanne@example.com" />
         <div className="flex flex-col gap-2">
-          <Label>Email</Label>
-          <Control className="justify-start">sanne@example.com</Control>
-        </div>
-        <div className="flex flex-col gap-2">
-          <Label>Payment method</Label>
-          <div className="grid grid-cols-3 gap-2">
-            <Control tone="selected" className="px-2">
-              iDEAL
-            </Control>
-            <Control className="px-2">Card</Control>
-            <Control className="px-2">Apple Pay</Control>
+          <Label muted>Payment method</Label>
+          <div className="flex flex-col overflow-hidden rounded-xl bg-white shadow-[0_1px_2px_rgba(17,17,18,0.04)] ring-1 ring-[#111112]/8">
+            {METHODS.map((method, index) => (
+              <div
+                key={method}
+                className="flex h-11 items-center gap-3 border-[#ececec] px-4 not-first:border-t"
+              >
+                <span
+                  className={
+                    index === 0
+                      ? 'size-4 rounded-full border-[5px] border-[#111112]'
+                      : 'size-4 rounded-full border border-[#cfcfcf]'
+                  }
+                />
+                <Label muted={index !== 0}>{method}</Label>
+              </div>
+            ))}
           </div>
         </div>
         <div className="flex flex-col gap-2">
-          <Label>Billing address</Label>
-          <Control className="justify-start">Netherlands</Control>
+          <Label muted>Country</Label>
+          <div className={FIELD}>
+            <Label>Netherlands</Label>
+            <span className="text-[#8a8b8d]">
+              <ChevronDown size={16} />
+            </span>
+          </div>
         </div>
-        <Control tone="solid" className="mt-3">
-          Pay now
+        <Control tone="solid" className="mt-2 h-11">
+          Pay €49.00
         </Control>
       </div>
     </div>
@@ -89,7 +117,7 @@ export const TaxesPreview = () => (
               <Label>{orders}</Label>
             </span>
             <span className="max-md:hidden">
-              <Status status="Handled" color="green" />
+              <State>Handled</State>
             </span>
             <span className="text-right">
               <Label>{tax}</Label>

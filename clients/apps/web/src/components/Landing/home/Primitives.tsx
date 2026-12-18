@@ -13,6 +13,8 @@ const PRIMITIVES: Panel[] = [
   {
     name: 'Meters',
     body: 'Every token and agent run, counted as it happens.',
+    render: '/assets/landing/renders/meters.webp',
+    position: '50% 60%',
     href: '/features/meters',
   },
   {

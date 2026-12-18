@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from polar_currency import format_currency
+from sqlalchemy.orm import joinedload
 
 from polar.config import settings
 from polar.enums import PaymentProcessor
@@ -12,7 +13,6 @@ from polar.models.chargeback_stop_alert_decision import (
     ChargebackStopAlertAction,
     ChargebackStopAlertFallbackReason,
 )
-from polar.organization.repository import OrganizationRepository
 from polar.payment.repository import PaymentRepository
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.transaction.repository import PaymentTransactionRepository
@@ -43,7 +43,7 @@ class ChargebackStopRealTimeService:
         if amount_in_usd is None:
             raise AlertAmountUnknown()
 
-        limit = await self._get_refund_limit(session, payment)
+        limit = self._get_refund_limit(payment)
         within = amount_in_usd <= limit
         return AlertDecision(
             action=(
@@ -99,22 +99,16 @@ class ChargebackStopRealTimeService:
                 return None
             charge_id = get_expandable_id(payment_intent.latest_charge)
         repository = PaymentRepository.from_session(session)
-        return await repository.get_by_processor_id(PaymentProcessor.stripe, charge_id)
+        return await repository.get_by_processor_id(
+            PaymentProcessor.stripe,
+            charge_id,
+            options=(joinedload(Payment.organization),),
+        )
 
-    async def _get_refund_limit(
-        self, session: AsyncReadSession, payment: Payment | None
-    ) -> int:
-        if payment is not None:
-            repository = OrganizationRepository.from_session(session)
-            organization = await repository.get_by_id(
-                payment.organization_id, include_blocked=True
-            )
-            if (
-                organization is not None
-                and organization.alert_refund_up_to_amount is not None
-            ):
-                return organization.alert_refund_up_to_amount
-        return settings.CHARGEBACK_STOP_ALERT_REFUND_UP_TO
+    def _get_refund_limit(self, payment: Payment | None) -> int:
+        if payment is None or payment.organization.alert_refund_up_to_amount is None:
+            return settings.CHARGEBACK_STOP_ALERT_REFUND_UP_TO
+        return payment.organization.alert_refund_up_to_amount
 
     async def _get_amount_in_usd(
         self,

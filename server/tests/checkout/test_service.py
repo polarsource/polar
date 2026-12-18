@@ -6562,6 +6562,58 @@ class TestConfirm:
         assert checkout.customer is not None
         assert checkout.customer.user_metadata == {"key": "updated", "key2": "value2"}
 
+    async def test_valid_stripe_existing_customer_missing_on_stripe(
+        self,
+        save_fixture: SaveFixture,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Anonymous],
+        organization: Organization,
+        checkout_one_time_fixed: Checkout,
+    ) -> None:
+        customer = await create_customer(
+            save_fixture,
+            organization=organization,
+            stripe_customer_id="MISSING_CUSTOMER_ID",
+        )
+        checkout_one_time_fixed.customer = customer
+        checkout_one_time_fixed.customer_email = customer.email
+        await save_fixture(checkout_one_time_fixed)
+
+        stripe_service_mock.update_customer.side_effect = (
+            stripe_lib.InvalidRequestError(
+                "No such customer: 'MISSING_CUSTOMER_ID'",
+                "id",
+                code="resource_missing",
+            )
+        )
+        stripe_service_mock.create_customer.return_value = SimpleNamespace(
+            id="NEW_CUSTOMER_ID"
+        )
+        stripe_service_mock.create_payment_intent.return_value = SimpleNamespace(
+            id="STRIPE_INTENT_ID", client_secret="CLIENT_SECRET", status="succeeded"
+        )
+
+        checkout = await checkout_service.confirm(
+            session,
+            auth_subject,
+            checkout_one_time_fixed,
+            CheckoutConfirmStripe.model_validate(
+                {
+                    "confirmation_token_id": "CONFIRMATION_TOKEN_ID",
+                    "customer_name": "Customer Name",
+                    "customer_billing_address": {"country": "FR"},
+                }
+            ),
+        )
+
+        assert checkout.status == CheckoutStatus.confirmed
+        stripe_service_mock.create_customer.assert_called_once()
+        assert checkout.customer is not None
+        assert checkout.customer.stripe_customer_id == "NEW_CUSTOMER_ID"
+        payment_intent_call = stripe_service_mock.create_payment_intent.call_args
+        assert payment_intent_call.kwargs["customer"] == "NEW_CUSTOMER_ID"
+
     async def test_existing_customer_name_not_overridden(
         self,
         save_fixture: SaveFixture,

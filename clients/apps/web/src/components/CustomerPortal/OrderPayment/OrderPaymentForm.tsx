@@ -140,7 +140,10 @@ export const OrderPaymentForm = ({
           fullWidth
           onClick={onPay}
           loading={isBusy}
-          disabled={!billingReady || !hasPaymentMethod}
+          // An unconfirmed payment may still settle, so it can't be paid again
+          disabled={
+            !billingReady || !hasPaymentMethod || state.status === 'unconfirmed'
+          }
         >
           {submitLabel}
         </Button>

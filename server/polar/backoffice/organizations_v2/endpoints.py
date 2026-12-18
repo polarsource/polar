@@ -131,7 +131,7 @@ from polar.support_case.schemas import ReviewAppealSupportCaseMessageCreate
 from polar.transaction.service.transaction import transaction as transaction_service
 from polar.worker import enqueue_job
 
-from ..components import alert, button, input, modal
+from ..components import button, input, modal
 from ..dependencies import get_admin
 from ..layout import layout
 from ..notes.repository import BackofficeNoteRepository
@@ -4077,7 +4077,7 @@ async def edit_dispute_settings(
             validation_error = e
 
     with modal("Edit Dispute Settings", open=True):
-        with alert(variant="info", soft=True, classes="mb-4"):
+        with tag.p(classes="text-sm text-base-content/60 mb-4"):
             text(
                 "ChargebackStop alerts arrive before a chargeback. "
                 "Anything above this limit becomes a normal dispute."

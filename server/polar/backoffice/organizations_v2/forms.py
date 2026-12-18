@@ -1,8 +1,10 @@
 from datetime import timedelta
 from typing import Annotated
 
+from annotated_types import Ge
 from pydantic import (
     AfterValidator,
+    BeforeValidator,
     Field,
     StringConstraints,
     ValidationInfo,
@@ -12,7 +14,7 @@ from pydantic import (
 
 from polar.backoffice import forms
 from polar.enums import RateLimitGroup
-from polar.kit.schemas import EmptyStrToNone, HttpUrlToStr, Int32
+from polar.kit.schemas import EmptyStrToNone, HttpUrlToStr, Int32, empty_str_to_none
 from polar.organization.schemas import CustomerInvoicePrefix, NameInput, SlugInput
 
 
@@ -85,10 +87,10 @@ class UpdateCatalogLimitsForm(forms.BaseForm):
 
 class UpdateDisputeSettingsForm(forms.BaseForm):
     alert_refund_up_to_amount: Annotated[
-        int | None,
+        Annotated[Int32, Ge(0)] | None,
+        BeforeValidator(empty_str_to_none),
         forms.InputField(type="number", min=0, placeholder="10000"),
         Field(
-            ge=0,
             title="Alert refund limit in CENTS (USD)",
             description="ChargebackStop alerts up to this amount are refunded. "
             "Leave empty to use the global limit.",

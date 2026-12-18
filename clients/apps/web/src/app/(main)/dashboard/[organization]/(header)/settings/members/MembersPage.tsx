@@ -13,7 +13,7 @@ import {
   useListOrganizationMembers,
   useRemoveOrganizationMember,
 } from '@/hooks/queries/org'
-import { Add, MoreVert } from '@polar-sh/orbit/icons'
+import { MoreVert, Plus } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { Avatar } from '@polar-sh/orbit'
 import { Button } from '@polar-sh/orbit'
@@ -37,6 +37,7 @@ import { useCallback, useState } from 'react'
 
 import { ChangeRoleModal } from './ChangeRoleModal'
 import { InviteMemberModal } from './InviteMemberModal'
+import { PendingInvitations } from './PendingInvitations'
 import { ROLE_LABELS } from './constants'
 
 export default function ClientPage({
@@ -240,7 +241,7 @@ export default function ClientPage({
       header={
         canManageMembers ? (
           <Button onClick={openInviteMemberModal} variant="default">
-            <Add className="mr-2" fontSize="small" />
+            <Plus className="mr-2" size={20} />
             <span>Invite</span>
           </Button>
         ) : undefined
@@ -257,6 +258,11 @@ export default function ClientPage({
           isLoading={isLoading}
         />
       )}
+
+      <PendingInvitations
+        organizationId={organization.id}
+        canManageMembers={canManageMembers}
+      />
 
       <Modal
         title="Invite Member"

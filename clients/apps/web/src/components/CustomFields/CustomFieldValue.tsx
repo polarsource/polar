@@ -1,7 +1,7 @@
-import { CheckOutlined, CloseOutlined } from '@polar-sh/orbit/icons'
+import { Check, X } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
-import { TextArea } from '@polar-sh/orbit'
+import { Box } from '@polar-sh/orbit/Box'
 
 const numberFormat = new Intl.NumberFormat(undefined, {})
 
@@ -12,22 +12,31 @@ const CustomFieldValue = ({
   field: schemas['CustomField']
   value: string | number | boolean | undefined | null
 }) => {
-  if (value === undefined || value === null) {
+  if (value === undefined || value === null || value === '') {
     return '—'
   }
 
   switch (field.type) {
     case 'text':
-      return <TextArea className="text-xs" value={`${value}`} readOnly />
+      return (
+        <Box as="span" whiteSpace="pre-wrap">
+          {value}
+        </Box>
+      )
     case 'number':
       return numberFormat.format(value as number)
     case 'date':
       return <FormattedDateTime datetime={value as string} />
     case 'checkbox':
-      return value === true ? (
-        <CheckOutlined fontSize="inherit" />
-      ) : (
-        <CloseOutlined fontSize="inherit" />
+      return (
+        <Box as="span" display="inline-flex" alignItems="center" columnGap="xs">
+          {value === true ? (
+            <Check size="1em" aria-hidden="true" />
+          ) : (
+            <X size="1em" aria-hidden="true" />
+          )}
+          {value === true ? 'Yes' : 'No'}
+        </Box>
       )
     case 'select':
       // oxlint-disable-next-line no-case-declarations

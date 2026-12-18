@@ -12,7 +12,7 @@ import {
 import { redirect } from 'next/navigation'
 
 export const metadata: Metadata = {
-  title: 'Log in to Polar',
+  title: 'Sign in to Polar',
 }
 
 export default async function Page(props: {

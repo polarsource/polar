@@ -42,6 +42,8 @@ from ....components import (
     card,
     dispute_status_badge,
     evidence_due_label,
+    linked_text,
+    waiting_on,
     waiting_on_label,
 )
 from ....components._evidence_due_label import time_left
@@ -433,17 +435,22 @@ class SupportCaseSection:
                     text(self._case_title())
                 with tag.div(classes="flex flex-wrap items-center gap-2"):
                     if self.dispute is not None:
-                        dispute_status_badge(self.dispute.status)
-                        if not is_open:
-                            with tag.div(classes="badge badge-ghost badge-sm"):
-                                text("Closed")
-                        waiting_on_label(
-                            self.org,
+                        party = waiting_on(
                             is_open,
                             self._awaiting_platform(messages),
                             self.dispute.status,
-                            prefix="Waiting on ",
                         )
+                        dispute_status_badge(self.dispute.status, waiting_on=party)
+                        if not is_open:
+                            with tag.div(classes="badge badge-ghost badge-sm"):
+                                text("Closed")
+                        if party != "Merchant":
+                            waiting_on_label(
+                                is_open,
+                                self._awaiting_platform(messages),
+                                self.dispute.status,
+                                prefix="Waiting on ",
+                            )
                     else:
                         status = "badge-success" if is_open else "badge-neutral"
                         with tag.div(classes=f"badge {status} badge-sm"):
@@ -840,7 +847,7 @@ class SupportCaseSection:
         with tag.div(classes="whitespace-pre-wrap break-words leading-relaxed"):
             if is_long:
                 classes("line-clamp-4")
-            text(value)
+            linked_text(value)
         if is_long:
             with tag.button(
                 type="button",
@@ -1079,7 +1086,7 @@ class SupportCaseSection:
                     with tag.div(
                         classes=f"max-w-md text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere p-3 rounded-s {self._bubble(message, internal)}"
                     ):
-                        text(message.body)
+                        linked_text(message.body)
             for attachment in attachments:
                 with tag.div(classes=f"flex {justify}"):
                     render_attachment_pill(request, attachment)

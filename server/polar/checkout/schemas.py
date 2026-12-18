@@ -64,7 +64,13 @@ from polar.kit.trial import (
     TrialConfigurationOutputMixin,
     TrialInterval,
 )
-from polar.kit.versioning import Omissible, QuerySchema, Version
+from polar.kit.versioning import (
+    DescriptionSuffix,
+    MutuallyExclusive,
+    Omissible,
+    QuerySchema,
+    Version,
+)
 from polar.models.checkout import (
     CheckoutBillingAddressFields,
     CheckoutCustomerBillingAddressFields,
@@ -302,7 +308,13 @@ class CheckoutCreateBase(
         return self
 
     allow_trial: bool = Field(default=True, description=_allow_trial_description)
-    customer_id: UUID4 | None = Field(
+    customer_id: Annotated[
+        UUID4 | None,
+        DescriptionSuffix(
+            "Can't be combined with `external_customer_id`.",
+            starting_from=V2027_01,
+        ),
+    ] = Field(
         default=None,
         description=(
             "ID of an existing customer in the organization. "
@@ -313,7 +325,12 @@ class CheckoutCreateBase(
     is_business_customer: bool = Field(
         default=False, description=_is_business_customer_description
     )
-    external_customer_id: str | None = Field(
+    external_customer_id: Annotated[
+        str | None,
+        DescriptionSuffix(
+            "Can't be combined with `customer_id`.", starting_from=V2027_01
+        ),
+    ] = Field(
         default=None,
         description=_external_customer_id_description,
         validation_alias=AliasChoices("external_customer_id", "customer_external_id"),
@@ -467,6 +484,11 @@ CheckoutCreate = Annotated[
     Annotated[CheckoutProductsCreate, Tag("products")]
     | Annotated[CheckoutProductsExternalCreate, Tag("external")],
     Discriminator(_checkout_create_discriminator),
+    MutuallyExclusive(
+        ("customer_id",),
+        ("external_customer_id", "customer_external_id"),
+        starting_from=V2027_01,
+    ),
     SetSchemaReference("CheckoutCreate"),
 ]
 
@@ -583,8 +605,8 @@ class CheckoutConfirmSharedPaymentToken(CheckoutConfirmBase):
     Confirm a checkout session using a Stripe shared payment token granted by an agent.
 
     Subscriptions require a recurring token matching the product's interval and
-    currency, which is then charged on every renewal. Not supported for trials
-    or free checkouts.
+    currency, which is then charged on every renewal. On a trial, the token is
+    first charged when the trial ends. Not supported for free checkouts.
     """
 
     shared_payment_token_id: str = Field(

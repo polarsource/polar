@@ -19,7 +19,7 @@ from polar.postgres import AsyncSession
 
 from .repository import UserSessionRepository
 from .schemas import LoginMethod
-from .scope import Scope
+from .scope import ENABLED_SCOPES, Scope
 
 log: Logger = structlog.get_logger()
 
@@ -43,7 +43,7 @@ class AuthService:
             session=session,
             user=user,
             user_agent=request.headers.get("User-Agent", ""),
-            scopes=list(Scope),
+            scopes=[s for s in ENABLED_SCOPES if s != Scope.identity_tokens_write],
             organization_ids=organization_ids,
         )
 

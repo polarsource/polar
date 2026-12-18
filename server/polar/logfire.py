@@ -3,6 +3,7 @@ from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, Any, Literal, cast
 
 import httpx
+import httpx2
 import logfire
 from fastapi import FastAPI, Request, WebSocket
 from logfire._internal.http_transport import LogfireHTTPAdapter
@@ -131,6 +132,8 @@ class LevelSampler(Sampler):
 
 def _scrubbing_callback(match: logfire.ScrubMatch) -> Any | None:
     if match.path in (
+        # The public OAuth client ID matches Logfire's "auth" pattern.
+        ("attributes", "oauth2_client_id"),
         # Task names are operational labels, even when they contain "email" or "auth".
         ("attributes", "actor"),
         ("attributes", "actor_name"),
@@ -275,8 +278,16 @@ def configure_logfire(service_name: Literal["server", "worker"]) -> None:
     )
 
 
-def instrument_httpx(client: httpx.AsyncClient | httpx.Client | None = None) -> None:
-    if client:
+def instrument_httpx(
+    client: httpx.AsyncClient
+    | httpx.Client
+    | httpx2.AsyncClient
+    | httpx2.Client
+    | None = None,
+) -> None:
+    if isinstance(client, httpx2.AsyncClient | httpx2.Client):
+        HTTPX2ClientInstrumentor().instrument_client(client)  # type: ignore[arg-type]
+    elif client:
         HTTPXClientInstrumentor().instrument_client(client)
     else:
         HTTPX2ClientInstrumentor().instrument()

@@ -1,7 +1,6 @@
 from datetime import timedelta
 from typing import Annotated
 
-from fastapi import UploadFile
 from pydantic import (
     AfterValidator,
     Field,
@@ -14,7 +13,7 @@ from pydantic import (
 from polar.backoffice import forms
 from polar.enums import RateLimitGroup
 from polar.kit.schemas import EmptyStrToNone, HttpUrlToStr, Int32
-from polar.organization.schemas import NameInput, SlugInput
+from polar.organization.schemas import CustomerInvoicePrefix, NameInput, SlugInput
 
 
 class UpdateAccountSettingsForm(forms.BaseForm):
@@ -44,12 +43,7 @@ class UpdateOrganizationBasicForm(forms.BaseForm):
 
     name: NameInput
     slug: Annotated[SlugInput, WrapValidator(_skip_unchanged_slug)]
-    customer_invoice_prefix: Annotated[
-        str,
-        StringConstraints(
-            to_upper=True, min_length=3, pattern=r"^[a-zA-Z0-9\-]+[a-zA-Z0-9]$"
-        ),
-    ]
+    customer_invoice_prefix: CustomerInvoicePrefix
 
 
 _ORGANIZATIONS_RATE_LIMIT_GROUPS: tuple[RateLimitGroup, ...] = (
@@ -141,38 +135,12 @@ class UpdateOrganizationDetailsForm(forms.BaseForm):
     details: Annotated[UpdateOrganizationDetailsDataForm, Field(title="Details")]
 
 
-class UpdateOrganizationInternalNotesForm(forms.BaseForm):
-    internal_notes: Annotated[
-        str | None,
-        forms.TextAreaField(rows=10),
-        Field(
-            None,
-            title="Internal Notes",
-            description="Internal notes about this organization (admin only)",
-        ),
-    ]
-
-
-class OrganizationOrdersImportForm(forms.BaseForm):
-    invoice_number_prefix: Annotated[
+class AddOrganizationInternalNoteForm(forms.BaseForm):
+    note: Annotated[
         str,
-        StringConstraints(min_length=3, pattern=r"^[a-zA-Z0-9\-]+\-$"),
-        Field(
-            title="Invoice Number Prefix",
-            description="Prefix to use for imported orders' invoice numbers",
-            default="IMPORTED-",
-        ),
-    ]
-    file: Annotated[
-        UploadFile,
-        forms.InputField(type="file"),
-        Field(
-            title="CSV File",
-            description=(
-                "CSV file containing orders to import. "
-                "`email` and `product_name` columns are required."
-            ),
-        ),
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=5000),
+        forms.TextAreaField(rows=5),
+        Field(title="Note"),
     ]
 
 

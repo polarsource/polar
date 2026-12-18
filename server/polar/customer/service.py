@@ -46,6 +46,7 @@ from polar.models import (
     Order,
     Organization,
     PaymentMethod,
+    Platform,
     Subscription,
     User,
 )
@@ -85,7 +86,7 @@ class CustomerService:
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: Sequence[uuid.UUID] | None = None,
         email: str | None = None,
@@ -136,7 +137,7 @@ class CustomerService:
     async def get_growth(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: uuid.UUID,
         start: datetime,
@@ -173,7 +174,7 @@ class CustomerService:
     async def get_top_by_revenue(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: uuid.UUID,
         start: datetime | None = None,
@@ -194,7 +195,7 @@ class CustomerService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         id: uuid.UUID,
     ) -> Customer | None:
         repository = CustomerRepository.from_session(session)
@@ -211,7 +212,7 @@ class CustomerService:
     async def get_external(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         external_id: str,
     ) -> Customer | None:
         repository = CustomerRepository.from_session(session)
@@ -232,7 +233,7 @@ class CustomerService:
         self,
         session: AsyncSession,
         customer_create: CustomerIndividualCreate | CustomerTeamCreate,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         created_at: datetime | None = None,
     ) -> Customer:
@@ -599,11 +600,16 @@ class CustomerService:
                     ]
                 ) from e
 
+        if customer_update.billing_address is not MISSING:
+            customer.billing_address = customer_update.billing_address
+
         try:
             updated_customer = await repository.update(
                 customer,
                 update_dict=customer_update.model_dump(
-                    exclude={"email", "tax_id"}, exclude_unset=True, by_alias=True
+                    exclude={"email", "tax_id", "billing_address"},
+                    exclude_unset=True,
+                    by_alias=True,
                 ),
             )
         except IntegrityError as e:
@@ -1006,7 +1012,7 @@ class CustomerService:
     ) -> CustomerState:
         # 👋 Whenever you change the state schema,
         # please also update the cache key with a version number.
-        cache_key = f"polar:customer_state:v10:{customer.id}"
+        cache_key = f"polar:customer_state:v11:{customer.id}"
 
         if cache:
             raw_state = await redis.get(cache_key)
@@ -1024,8 +1030,12 @@ class CustomerService:
 
         benefit_grant_repository = BenefitGrantRepository.from_session(session)
         customer.granted_benefits = (
-            await benefit_grant_repository.list_granted_by_customers(
-                [customer.id], options=(joinedload(BenefitGrant.benefit),)
+            await benefit_grant_repository.list_granted_and_unsuppressed_by_customers(
+                [customer.id],
+                options=(
+                    joinedload(BenefitGrant.benefit),
+                    joinedload(BenefitGrant.member),
+                ),
             )
         )
 
@@ -1057,8 +1067,6 @@ class CustomerService:
         customer: Customer,
         state: CustomerState,
     ) -> None:
-        if not customer.organization.is_reducer_billing_enabled:
-            return
         if not state.active_meters:
             return
         units = await customer_meter_service.get_reducer_units(
@@ -1095,12 +1103,14 @@ class CustomerService:
         customer: Customer,
     ) -> None:
         if event_type == WebhookEventType.customer_state_changed:
+            timestamp = await webhook_service.get_database_clock(session)
             data = await self.get_state(session, redis, customer, cache=False)
             await webhook_service.send(
                 session,
                 customer.organization,
                 WebhookEventType.customer_state_changed,
                 data,
+                timestamp=timestamp,
             )
         else:
             await webhook_service.send(

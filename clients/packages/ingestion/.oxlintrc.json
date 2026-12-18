@@ -1,5 +1,17 @@
 {
   "$schema": "../../node_modules/oxlint/configuration_schema.json",
   "ignorePatterns": ["node_modules/**", "dist/**"],
-  "extends": ["../../packages/oxlint-config/oxlint-base.json"]
+  "extends": [
+    "../../packages/oxlint-config/oxlint-base.json",
+    "./node_modules/@effect/tsgo/oxlint-presets/recommended.json",
+    "../../packages/oxlint-config/oxlint-effect.json"
+  ],
+  "overrides": [
+    {
+      "files": ["src/effect/**", "examples/llm/effect.ts"],
+      "rules": {
+        "effecttsgo/unstable-api-usage": "off"
+      }
+    }
+  ]
 }

@@ -32,6 +32,7 @@ export type Session = typeof Session.Type
 export class AuthError extends Data.TaggedError('AuthError')<{
   message: string
   statusCode?: number | undefined
+  cause?: unknown
 }> {}
 
 export const loginCommand = (environment: PolarEnvironment) =>

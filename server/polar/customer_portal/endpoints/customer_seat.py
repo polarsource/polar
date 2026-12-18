@@ -41,7 +41,7 @@ router = APIRouter(prefix="/seats", tags=["seats", APITag.public])
 )
 async def list_seats(
     filters: Annotated[CustomerPortalSeatListParams, Query()],
-    auth_subject: auth.CustomerPortalUnionRead,
+    auth_subject: auth.CustomerPortalUnionBillingRead,
     session: AsyncSession = Depends(get_db_session),
 ) -> SeatsList:
     customer = get_customer(auth_subject)

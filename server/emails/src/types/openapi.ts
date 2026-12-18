@@ -952,6 +952,11 @@ export interface components {
       /** Rollover */
       rollover: boolean
       /**
+       * Prorate
+       * @default false
+       */
+      prorate: boolean
+      /**
        * Meter Id
        * Format: uuid4
        */
@@ -2356,6 +2361,16 @@ export interface components {
           )
         | null
       /**
+       * Platform Id
+       * @description ID of the platform that manages the organization.
+       */
+      platform_id: string | null
+      /**
+       * External Id
+       * @description ID of the organization in its platform's system.
+       */
+      external_id: string | null
+      /**
        * Account Id
        * @description ID of the transactions account.
        */
@@ -2564,7 +2579,6 @@ export interface components {
       sso_enabled: boolean
       /**
        * Dispute Auto Accept Enabled
-       * @description If this organization can set a threshold below which Polar concedes disputes on its behalf. Requires `disputes_enabled`.
        * @default false
        */
       dispute_auto_accept_enabled: boolean
@@ -2587,8 +2601,13 @@ export interface components {
        */
       config_as_code_enabled: boolean
       /**
+       * Catalog Versioning Enabled
+       * @description If changes to this organization's products, benefits and meters create new versions, published as catalogs. Config as code implies it.
+       * @default false
+       */
+      catalog_versioning_enabled: boolean
+      /**
        * Reducer Billing Enabled
-       * @description If this organization's metered usage is billed from the reducer instead of the legacy billing entries.
        * @default false
        */
       reducer_billing_enabled: boolean
@@ -2617,6 +2636,7 @@ export interface components {
       organization_name: string
       /** Inviter Email */
       inviter_email: string
+      role: components['schemas']['OrganizationRole']
       /** Invite Url */
       invite_url: string
     }
@@ -2639,6 +2659,11 @@ export interface components {
       /** Account Url */
       account_url: string
     }
+    /**
+     * OrganizationRole
+     * @enum {string}
+     */
+    OrganizationRole: 'owner' | 'admin' | 'finance' | 'member'
     /** OrganizationSocialLink */
     OrganizationSocialLink: {
       /** @description The social platform of the URL */
@@ -2687,7 +2712,7 @@ export interface components {
       /** Benefit Revocation Grace Period */
       benefit_revocation_grace_period: number
       /** Trial Ended Reactivation Period */
-      trial_ended_reactivation_period?: number
+      trial_ended_reactivation_period: number
       /** Prevent Trial Abuse */
       prevent_trial_abuse: boolean
       /** Allow Customer Updates */

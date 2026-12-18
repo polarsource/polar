@@ -2,7 +2,7 @@
 
 import { schemas } from '@polar-sh/client'
 import { Input } from '@polar-sh/orbit'
-import { Checkbox } from '@polar-sh/orbit'
+import { Switch } from '@polar-sh/orbit'
 import {
   FormControl,
   FormDescription,
@@ -136,19 +136,41 @@ export const MeterCreditBenefitForm = ({
             defaultValue={false}
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Rollover unused credits</FormLabel>
-                <FormControl>
-                  <div className="flex flex-row items-center gap-x-2">
-                    <Checkbox
-                      defaultChecked={field.value}
+                <div className="flex flex-row items-center justify-between space-y-0 space-x-2">
+                  <FormLabel>Rollover unused credits</FormLabel>
+                  <FormControl>
+                    <Switch
+                      checked={field.value}
                       onCheckedChange={field.onChange}
                     />
-                    <p className="text-sm">
-                      Rollover unused credits to the next billing cycle
-                    </p>
-                  </div>
-                </FormControl>
+                  </FormControl>
+                </div>
                 <FormMessage />
+                <FormDescription>
+                  Rollover unused credits to the next billing cycle.
+                </FormDescription>
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={control}
+            name="properties.prorate"
+            defaultValue={false}
+            render={({ field }) => (
+              <FormItem>
+                <div className="flex flex-row items-center justify-between space-y-0 space-x-2">
+                  <FormLabel>Prorate credits on plan changes</FormLabel>
+                  <FormControl>
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
+                  </FormControl>
+                </div>
+                <FormMessage />
+                <FormDescription>
+                  Credit units for the time left in the billing cycle.
+                </FormDescription>
               </FormItem>
             )}
           />

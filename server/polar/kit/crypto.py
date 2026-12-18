@@ -70,11 +70,6 @@ def get_current_secret_id() -> str | None:
     return get_hash_secrets().current_id
 
 
-def get_legacy_secret() -> str:
-    """The secret reauth hashes its own short-lived columns with."""
-    return get_hash_secrets().legacy
-
-
 def generate_token_hash_pair(*, prefix: str = "") -> tuple[str, str]:
     """Returns the token and its hash. Only the hash is stored."""
     token = generate_token(prefix=prefix)

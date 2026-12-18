@@ -1,8 +1,9 @@
 from typing import Any, Protocol, Unpack, cast
+from uuid import UUID
 
 from polar.auth.models import Agent, AuthSubject
 from polar.exceptions import PolarError, PolarRequestValidationError, ValidationError
-from polar.models import Benefit, Customer, Member, Organization, User
+from polar.models import Benefit, Customer, Member, Organization, Platform, User
 from polar.models.benefit_grant import BenefitGrantScopeArgs
 from polar.postgres import AsyncSession
 from polar.redis import Redis
@@ -82,13 +83,17 @@ class BenefitServiceProtocol[BP: BenefitProperties, BGP: BenefitGrantProperties]
 
     session: AsyncSession
     redis: Redis
+    plan_change_id: UUID | None
 
     should_revoke_individually: bool = False
     grant_follows_versions: bool = False
 
-    def __init__(self, session: AsyncSession, redis: Redis) -> None:
+    def __init__(
+        self, session: AsyncSession, redis: Redis, *, plan_change_id: UUID | None = None
+    ) -> None:
         self.session = session
         self.redis = redis
+        self.plan_change_id = plan_change_id
 
     async def grant(
         self,
@@ -170,6 +175,7 @@ class BenefitServiceProtocol[BP: BenefitProperties, BGP: BenefitGrantProperties]
         *,
         attempt: int = 1,
         member: Member | None = None,
+        **scope: Unpack[BenefitGrantScopeArgs],
     ) -> BGP:
         """
         Executes the logic to revoke a benefit from a customer.
@@ -211,7 +217,7 @@ class BenefitServiceProtocol[BP: BenefitProperties, BGP: BenefitGrantProperties]
 
     async def validate_properties(
         self,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         organization: Organization,
         properties: dict[str, Any],
     ) -> BP:

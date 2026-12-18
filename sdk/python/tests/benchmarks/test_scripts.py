@@ -40,7 +40,7 @@ def write_args(identity: str, bucket_start: int) -> list[str | int]:
     return [
         state_key(identity),
         f"outpost:v1:pending:{identity}:{bucket_start}",
-        f"outpost:v1:rejected:{identity}:{bucket_start}",
+        f"outpost:v1:settled:{identity}:{bucket_start}",
         bucket_start,
         7,
         f"event-{next(_ids)}",

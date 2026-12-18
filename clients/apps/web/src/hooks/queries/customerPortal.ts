@@ -219,7 +219,11 @@ export const useCustomerPaymentMethods = (api: Client) =>
   useQuery({
     queryKey: ['customer_payment_methods'],
     queryFn: () =>
-      unwrap(api.GET('/v1/customer-portal/customers/me/payment-methods')),
+      unwrap(
+        api.GET('/v1/customer-portal/customers/me/payment-methods', {
+          params: { query: { limit: 100 } },
+        }),
+      ),
     retry: defaultRetry,
   })
 

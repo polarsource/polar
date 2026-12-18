@@ -840,6 +840,7 @@ def benefit_properties(
         "meter": meter_external_ids.get(meter_id, meter_id),
         "units": properties["units"],
         "rollover": properties["rollover"],
+        "prorate": properties.get("prorate", False),
     }
 
 

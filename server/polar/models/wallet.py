@@ -21,7 +21,6 @@ if TYPE_CHECKING:
 
 
 class WalletType(StrEnum):
-    usage = "usage"
     billing = "billing"
 
 

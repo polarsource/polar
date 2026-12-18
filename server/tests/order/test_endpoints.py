@@ -47,6 +47,20 @@ async def order_organization_second(
 
 @pytest.mark.anyio
 class TestListOrders:
+    @pytest.mark.auth(
+        AuthSubjectFixture(subject="platform", scopes={Scope.orders_read})
+    )
+    async def test_platform_only_sees_owned_orders(
+        self, client: AsyncClient, orders: list[Order], order_organization_second: Order
+    ) -> None:
+        response = await client.get("/v1/orders/")
+        assert response.status_code == 200
+        assert {item["id"] for item in response.json()["items"]} == {
+            str(order.id) for order in orders
+        }
+        response = await client.get(f"/v1/orders/{order_organization_second.id}")
+        assert response.status_code == 404
+
     async def test_anonymous(self, client: AsyncClient) -> None:
         response = await client.get("/v1/orders/")
 

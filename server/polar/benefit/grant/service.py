@@ -31,6 +31,7 @@ from polar.models import (
     Customer,
     Member,
     Organization,
+    Platform,
     Product,
     User,
 )
@@ -41,7 +42,7 @@ from polar.organization.resolver import get_payload_organization
 from polar.outpost.stream import enqueue as enqueue_outpost_event
 from polar.postgres import AsyncSession
 from polar.redis import Redis
-from polar.reducer.bucket_repository import get_customer_identities
+from polar.reducer.helpers import get_customer_identities
 from polar.subscription.repository import SubscriptionRepository
 from polar.webhook.service import webhook as webhook_service
 from polar.worker import can_retry, enqueue_job
@@ -54,7 +55,7 @@ from ..strategies import (
 )
 from .repository import BenefitGrantRepository
 from .schemas import BenefitGrantCreate, BenefitGrantCreateExternal, BenefitGrantUpdate
-from .scope import scope_to_args
+from .scope import plan_change_args, scope_to_args
 from .sorting import BenefitGrantSortProperty
 
 log: Logger = structlog.get_logger()
@@ -74,7 +75,7 @@ class BenefitGrantService:
     async def create(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         create: BenefitGrantCreate | BenefitGrantCreateExternal,
     ) -> BenefitGrant:
         external = isinstance(create, BenefitGrantCreateExternal)
@@ -206,7 +207,7 @@ class BenefitGrantService:
     async def revoke(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         grant_id: UUID,
     ) -> BenefitGrant:
         repository = BenefitGrantRepository.from_session(session)
@@ -234,7 +235,7 @@ class BenefitGrantService:
     async def update(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         grant_id: UUID,
         update: BenefitGrantUpdate,
     ) -> BenefitGrant:
@@ -315,7 +316,7 @@ class BenefitGrantService:
     async def list_by_organization(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: Sequence[UUID] | None = None,
         is_granted: bool | None = None,
@@ -394,6 +395,7 @@ class BenefitGrantService:
         *,
         member: Member | None = None,
         attempt: int = 1,
+        plan_change_id: UUID | None = None,
         **selector: Unpack[BenefitGrantSelector],
     ) -> BenefitGrant:
         log.info(
@@ -410,7 +412,9 @@ class BenefitGrantService:
             return grant
 
         previous_properties = grant.properties
-        benefit_strategy = get_benefit_strategy(benefit.type, session, redis)
+        benefit_strategy = get_benefit_strategy(
+            benefit.type, session, redis, plan_change_id=plan_change_id
+        )
         try:
             properties = await benefit_strategy.grant(
                 benefit,
@@ -472,6 +476,7 @@ class BenefitGrantService:
         *,
         member: Member | None = None,
         attempt: int = 1,
+        plan_change_id: UUID | None = None,
         **selector: Unpack[BenefitGrantSelector],
     ) -> BenefitGrant:
         log.info(
@@ -489,7 +494,9 @@ class BenefitGrantService:
 
         previous_properties = grant.properties
 
-        benefit_strategy = get_benefit_strategy(benefit.type, session, redis)
+        benefit_strategy = get_benefit_strategy(
+            benefit.type, session, redis, plan_change_id=plan_change_id
+        )
         # Revoke provider access if the strategy revokes grants individually
         # or if no other active grant still provides access.
         repository = BenefitGrantRepository.from_session(session)
@@ -505,6 +512,7 @@ class BenefitGrantService:
                     grant.properties,
                     attempt=attempt,
                     member=member,
+                    **grant.scope,
                 )
                 grant.properties = properties
             except BenefitActionRequiredError:
@@ -554,6 +562,7 @@ class BenefitGrantService:
         customer: Customer,
         product: Product,
         member_id: UUID | None = None,
+        plan_change_id: UUID | None = None,
         **scope: Unpack[BenefitGrantScope],
     ) -> None:
         repository = BenefitGrantRepository.from_session(session)
@@ -651,6 +660,7 @@ class BenefitGrantService:
                     benefit_id=benefit_id,
                     member_id=member_id,
                     **scope_args,
+                    **plan_change_args(plan_change_id),
                 )
                 for benefit_id in revoke_benefit_ids
             ]
@@ -661,6 +671,7 @@ class BenefitGrantService:
                     grant_benefit_ids=grant_benefit_ids,
                     member_id=member_id,
                     **scope_args,
+                    **plan_change_args(plan_change_id),
                 )
             )
             revoke_group.run()
@@ -671,6 +682,7 @@ class BenefitGrantService:
                 grant_benefit_ids=grant_benefit_ids,
                 member_id=member_id,
                 **scope_args,
+                **plan_change_args(plan_change_id),
             )
 
     def _get_new_versions(
@@ -925,7 +937,12 @@ class BenefitGrantService:
         benefit_strategy = get_benefit_strategy(benefit.type, session, redis)
         try:
             grant.properties = await benefit_strategy.revoke(
-                benefit, customer, grant.properties, attempt=attempt, member=member
+                benefit,
+                customer,
+                grant.properties,
+                attempt=attempt,
+                member=member,
+                **grant.scope,
             )
         except BenefitRetriableError as e:
             if can_retry():
@@ -956,7 +973,7 @@ class BenefitGrantService:
     async def _get_grant_for_update(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         grant_id: UUID,
     ) -> BenefitGrant:
         repository = BenefitGrantRepository.from_session(session)

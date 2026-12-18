@@ -33,6 +33,9 @@ from polar.file.endpoints import router as files_router
 from polar.integrations.chargeback_stop.endpoints import (
     router as chargeback_stop_router,
 )
+from polar.integrations.chargeback_stop.real_time.endpoints import (
+    router as chargeback_stop_real_time_router,
+)
 from polar.integrations.discord.endpoints import router as discord_router
 from polar.integrations.github.endpoints import router as github_router
 from polar.integrations.github_repository_benefit.endpoints import (
@@ -62,6 +65,12 @@ from polar.organization_access_token.endpoints import (
 )
 from polar.organization_domain.endpoints import router as organization_domain_router
 from polar.organization_email.endpoints import router as organization_email_router
+from polar.organization_invitation.endpoints import (
+    organization_router as organization_invitation_organization_router,
+)
+from polar.organization_invitation.endpoints import (
+    router as organization_invitation_router,
+)
 from polar.outpost.endpoints import router as outpost_router
 from polar.payment.endpoints import router as payment_router
 from polar.payout.endpoints import router as payout_router
@@ -78,6 +87,7 @@ from polar.transaction.endpoints import router as transaction_router
 from polar.user.endpoints import router as user_router
 from polar.wallet.endpoints import router as wallet_router
 from polar.webhook.endpoints import router as webhook_router
+from polar.webhook.platform_endpoints import router as platform_webhook_router
 
 router = APIRouter(prefix="/v1")
 
@@ -126,6 +136,7 @@ router.include_router(dispute_router)
 router.include_router(refund_router)
 # /webhooks
 router.include_router(webhook_router)
+router.include_router(platform_webhook_router)
 # /mcp/events
 router.include_router(mcp_event_router)
 # /stream
@@ -159,6 +170,10 @@ router.include_router(custom_field_router)
 # /organization-access-tokens
 router.include_router(organization_access_token_router)
 router.include_router(organization_email_router)
+# /organization-invitations
+router.include_router(organization_invitation_router)
+# /organizations/{id}/invitations
+router.include_router(organization_invitation_organization_router)
 # /wallets
 router.include_router(wallet_router)
 # /event-types
@@ -187,6 +202,7 @@ router.include_router(accounts_router)
 router.include_router(polar_self_router)
 # /integrations/chargeback-stop
 router.include_router(chargeback_stop_router)
+router.include_router(chargeback_stop_real_time_router)
 # /integrations/payment-retry-alert
 router.include_router(payment_retry_alert_router)
 # /integrations/discord

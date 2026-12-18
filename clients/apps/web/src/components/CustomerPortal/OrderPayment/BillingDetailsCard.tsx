@@ -9,7 +9,7 @@ import {
   FormItem,
   FormLabel,
 } from '@polar-sh/ui/components/ui/form'
-import { FIXED_STATE_OPTIONS } from '@polar-sh/ui/lib/states'
+import { formatState } from '@polar-sh/ui/lib/states'
 import { useState } from 'react'
 import { useFormContext } from 'react-hook-form'
 import {
@@ -20,9 +20,6 @@ import {
 } from '../BillingDetailsFields'
 import { PortalSection, PortalText } from '../PortalPrimitives'
 import { OrderPaymentCard } from './OrderPaymentCard'
-
-const formatState = (country: string, state: string) =>
-  FIXED_STATE_OPTIONS[country]?.[state] ?? state.replace(`${country}-`, '')
 
 const getBillingDetailsLines = (
   order: schemas['CustomerOrder'],

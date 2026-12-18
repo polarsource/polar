@@ -87,6 +87,26 @@ async def merchant_migration_set_up_benefits(
 
 
 @actor(
+    actor_name="merchant_migration.grant_past_purchases",
+    priority=TaskPriority.LOW,
+    time_limit=int(BENEFITS_RUN_LIMIT.total_seconds() * 1000),
+    max_retries=3,
+)
+async def merchant_migration_grant_past_purchases(
+    merchant_migration_id: Annotated[UUID, LoggableField],
+    page: int,
+) -> None:
+    session = SQLAlchemyMiddleware.get()
+    await merchant_migration_service.execute_past_purchases(
+        session,
+        RedisMiddleware.get(),
+        merchant_migration_id,
+        page,
+        snapshot=SQLAlchemyMiddleware.transaction,
+    )
+
+
+@actor(
     actor_name="merchant_migration.keep_license_key_activations",
     priority=TaskPriority.LOW,
     max_retries=10,
@@ -111,6 +131,24 @@ async def merchant_migration_keep_license_key_activations(
         raise Retry()
     log.warning(
         "merchant_migration.activations_not_kept", benefit_grant_id=benefit_grant_id
+    )
+
+
+@actor(
+    actor_name="merchant_migration.import_card_mapping",
+    priority=TaskPriority.MEDIUM,
+    time_limit=600_000,
+    max_retries=0,
+)
+async def merchant_migration_import_card_mapping(
+    import_id: Annotated[UUID, LoggableField],
+    index: Annotated[int, LoggableField],
+) -> None:
+    await merchant_migration_service.run_card_mapping_import(
+        RedisMiddleware.get(),
+        import_id,
+        index,
+        transaction=SQLAlchemyMiddleware.transaction,
     )
 
 

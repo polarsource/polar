@@ -188,4 +188,28 @@ describe('useOrderPayment', () => {
     expect(result.current.state.status).toBe('failed')
     expect(getOrder).toHaveBeenCalledTimes(MAX_POLL_ATTEMPTS)
   })
+
+  it('fails without polling when the customer dismisses the next action', async () => {
+    mutateAsync.mockResolvedValue(
+      payResponse({
+        intent_status: 'requires_action',
+        intent_client_secret: 'pi_secret',
+      }),
+    )
+    const stripe = {
+      handleNextAction: vi.fn().mockResolvedValue({
+        paymentIntent: { status: 'requires_action' },
+      }),
+    } as unknown as Stripe
+    const { result } = renderPayment()
+
+    await act(() => result.current.pay(stripe, { paymentMethodId: 'pm_1' }))
+    await advancePolls(1)
+
+    expect(result.current.state).toEqual({
+      status: 'failed',
+      error: "Your payment wasn't completed. Try again.",
+    })
+    expect(getOrder).not.toHaveBeenCalled()
+  })
 })

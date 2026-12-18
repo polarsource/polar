@@ -9,6 +9,7 @@ import {
   isOrderSummaryCollapsible,
 } from '@/utils/checkout'
 import { getResizedImage } from '@/utils/getResizedImage'
+import { loadCheckoutStripe } from '@/utils/stripe'
 import { ArrowLeft } from '@polar-sh/orbit/icons'
 import {
   CheckoutForm,
@@ -251,6 +252,7 @@ const Checkout = ({
           disabled={disableCheckout}
           isUpdatePending={isUpdatePending}
           locale={locale}
+          loadStripe={loadCheckoutStripe}
           embed
           beforeSubmit={
             hasProductCheckout(checkout) && !checkout.is_free_product_price ? (
@@ -361,6 +363,7 @@ const Checkout = ({
             disabled={disableCheckout}
             isUpdatePending={isUpdatePending}
             locale={locale}
+            loadStripe={loadCheckoutStripe}
             webMCP
           />
         </div>

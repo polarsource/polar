@@ -7,7 +7,7 @@ import httpx2
 import pytest
 from fastapi import FastAPI
 from pytest_mock import MockerFixture
-from reauth.factors.oauth2.base import OAuth2Account, OAuth2Enrollment
+from reauth.factors.oauth2.base import OAuth2Account, OAuth2Email, OAuth2Enrollment
 from sqlalchemy import select
 
 from polar.auth.authentication_session import AuthenticationSessionService
@@ -59,13 +59,19 @@ async def google_callback(
     assert authorize.status_code == 303
     state = parse_qs(urlsplit(authorize.headers["location"]).query)["state"][0]
 
-    result: tuple[OAuth2Enrollment | None, OAuth2Account | None, MagicMock]
+    mocker.patch.object(GoogleFactor, "exchange_code", return_value=callback_result)
     if isinstance(callback_result, OAuth2Enrollment):
-        result = (callback_result, None, MagicMock())
-    else:
-        result = (None, callback_result, MagicMock())
-    mocker.patch.object(GoogleFactor, "callback", return_value=result)
-    mocker.patch.object(GoogleFactor, "get_email", return_value="jane@acme.com")
+        mocker.patch.object(
+            GoogleFactor,
+            "get_enrollment_by_provider_and_account",
+            return_value=callback_result,
+        )
+        mocker.patch.object(GoogleFactor, "update")
+    mocker.patch.object(
+        GoogleFactor,
+        "get_email",
+        return_value=OAuth2Email("jane@acme.com", verified=True),
+    )
     mocker.patch.object(GoogleFactor, "enroll", return_value=MagicMock())
 
     return await client.get(
@@ -87,6 +93,27 @@ def google_account() -> OAuth2Account:
 
 @pytest.mark.anyio
 class TestLoginCallback:
+    async def test_session_replaced_after_authorize(
+        self, login_client: httpx2.AsyncClient, mocker: MockerFixture
+    ) -> None:
+        await login_client.post("/v1/auth/start", json={})
+        authorize = await login_client.get("/v1/auth/google/authorize")
+        state = parse_qs(urlsplit(authorize.headers["location"]).query)["state"][0]
+        await login_client.post("/v1/auth/start", json={})
+        mocker.patch.object(
+            GoogleFactor, "exchange_code", return_value=google_account()
+        )
+        enroll = mocker.patch.object(GoogleFactor, "enroll")
+
+        response = await login_client.get(
+            "/v1/auth/google/callback", params={"code": "the-code", "state": state}
+        )
+
+        assert response.status_code == 303
+        location = urlsplit(response.headers["location"])
+        assert parse_qs(location.query)["error"] == ["Invalid OAuth2 state"]
+        enroll.assert_not_called()
+
     @pytest.mark.parametrize("error_stage", ["callback", "get_email", "enroll"])
     async def test_unverified_email(
         self,
@@ -101,9 +128,13 @@ class TestLoginCallback:
         state = parse_qs(urlsplit(authorize.headers["location"]).query)["state"][0]
 
         mocker.patch.object(
-            GoogleFactor, "callback", return_value=(None, google_account(), MagicMock())
+            GoogleFactor, "exchange_code", return_value=google_account()
         )
-        mocker.patch.object(GoogleFactor, "get_email", return_value="jane@acme.com")
+        mocker.patch.object(
+            GoogleFactor,
+            "get_email",
+            return_value=OAuth2Email("jane@acme.com", verified=True),
+        )
         mocker.patch.object(GoogleFactor, "enroll", return_value=MagicMock())
         error = UnverifiedEmailError()
         mocker.patch.object(GoogleFactor, error_stage, side_effect=error)
@@ -234,6 +265,16 @@ class TestAppleLoginCallback:
         ).lower()
         assert "samesite=none" in set_cookie
         assert "secure" in set_cookie
+        session_cookie = next(
+            header
+            for header in authorize.headers.get_list("set-cookie")
+            if header.startswith(f"{settings.AUTHENTICATION_SESSION_APPLE_COOKIE_KEY}=")
+        ).lower()
+        assert "path=/v1/auth/apple/callback" in session_cookie
+        assert "samesite=none" in session_cookie
+        assert "secure" in session_cookie
+        assert "httponly" in session_cookie
+        assert "domain=" not in session_cookie
 
     async def test_same_browser(
         self,
@@ -246,12 +287,15 @@ class TestAppleLoginCallback:
             authorize = await apple_authorize(client)
             state = parse_qs(urlsplit(authorize.headers["location"]).query)["state"][0]
 
+            del client.cookies[settings.AUTHENTICATION_SESSION_COOKIE_KEY]
+            mocker.patch.object(
+                AppleFactor, "exchange_code", return_value=google_account()
+            )
             mocker.patch.object(
                 AppleFactor,
-                "callback",
-                return_value=(None, google_account(), MagicMock()),
+                "get_email",
+                return_value=OAuth2Email("jane@acme.com", verified=True),
             )
-            mocker.patch.object(AppleFactor, "get_email", return_value="jane@acme.com")
             mocker.patch.object(AppleFactor, "enroll", return_value=MagicMock())
 
             response = await client.post(
@@ -260,6 +304,7 @@ class TestAppleLoginCallback:
 
         assert response.status_code == 303
         assert response.headers["location"] == settings.generate_frontend_url("/auth")
+        assert settings.AUTHENTICATION_SESSION_APPLE_COOKIE_KEY not in client.cookies
 
     async def test_state_from_another_browser(
         self,

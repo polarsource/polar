@@ -1,5 +1,16 @@
 # @polar-sh/tanstack-start
 
+## 1.2.0
+
+### Minor Changes
+
+- 98f954f: `CustomerPortal` takes `getMemberId` and `getExternalMemberId`, to open the portal of a team customer for one of its members.
+
+### Patch Changes
+
+- Updated dependencies [98f954f]
+  - @polar-sh/adapter-utils@1.2.0
+
 ## 1.1.2
 
 ### Patch Changes

@@ -539,6 +539,32 @@ class TestCreate:
         assert customer.tax_id[0] == "FR61954506077"
         assert customer.tax_id[1] == TaxIDFormat.eu_vat
 
+    @pytest.mark.auth(
+        AuthSubjectFixture(subject="user"), AuthSubjectFixture(subject="organization")
+    )
+    async def test_billing_name(
+        self,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User | Organization],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        payload: dict[str, Any] = {
+            "email": "billing-name@example.com",
+            "name": "John Doe",
+            "billing_name": "Acme Inc.",
+        }
+        if is_user(auth_subject):
+            payload["organization_id"] = str(organization.id)
+
+        customer = await customer_service.create(
+            session, CustomerIndividualCreate.model_validate(payload), auth_subject
+        )
+        await session.flush()
+
+        assert customer.name == "John Doe"
+        assert customer.actual_billing_name == "Acme Inc."
+
 
 @pytest.mark.anyio
 class TestCreateForOrganization:
@@ -728,6 +754,28 @@ class TestUpdate:
         assert updated_customer.billing_address.state == "US-CA"
         assert updated_customer.billing_address.postal_code == "94102"
         assert updated_customer.billing_address.country == "US"
+
+    async def test_set_billing_name(
+        self, session: AsyncSession, customer: Customer
+    ) -> None:
+        updated_customer = await customer_service.update(
+            session, customer, CustomerUpdate(billing_name="Acme Inc.")
+        )
+
+        assert updated_customer.actual_billing_name == "Acme Inc."
+
+    async def test_clear_billing_name(
+        self, save_fixture: SaveFixture, session: AsyncSession, customer: Customer
+    ) -> None:
+        customer.billing_name = "Acme Inc."
+        await save_fixture(customer)
+
+        updated_customer = await customer_service.update(
+            session, customer, CustomerUpdate.model_validate({"billing_name": None})
+        )
+
+        assert updated_customer.actual_billing_name is None
+        assert updated_customer.billing_name == customer.name
 
     async def test_upgrade_type_individual_to_team(
         self,

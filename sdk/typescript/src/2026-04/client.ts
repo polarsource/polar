@@ -61,16 +61,17 @@ type IngestBody<
   Body extends { events: unknown[] },
 > = R extends CatalogReferences ? Omit<Body, "events"> & { events: TrackedEventInput<R>[] } : Body;
 
-export interface PolarOptions<Config extends HasCatalogReferences | undefined = undefined>
-  extends Omit<ClientOptions, "baseUrl" | "version">, PolarEventOptions {
-  environment?: Environment;
-  baseUrl?: string;
-  /**
-   * Your `defineConfig` from `@polar-sh/config`. Requests then accept only its
-   * keys where they take an external ID, and its custom fields' answers.
-   */
-  config?: Config;
-}
+export type PolarOptions<Config extends HasCatalogReferences | undefined = undefined> =
+  ClientOptions &
+    PolarEventOptions & {
+      environment?: Environment;
+      baseUrl?: string;
+      /**
+       * Your `defineConfig` from `@polar-sh/config`. Requests then accept only its
+       * keys where they take an external ID, and its custom fields' answers.
+       */
+      config?: Config;
+    };
 
 export function createPolarCore(options: PolarOptions<HasCatalogReferences | undefined>) {
   return new ClientBase({

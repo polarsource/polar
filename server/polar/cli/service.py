@@ -1,13 +1,16 @@
 import json
 import typing
 from collections.abc import Sequence
+from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
 from pydantic import ValidationError
 
+from polar.config import settings
 from polar.exceptions import PolarError, PolarRequestValidationError
-from polar.kit.utils import generate_uuid
+from polar.kit import jwt
+from polar.kit.utils import generate_uuid, utc_now
 from polar.kit.versioning import all_api_versions
 from polar.models import Organization
 from polar.models.webhook_endpoint import WebhookEventType
@@ -17,7 +20,25 @@ from polar.webhook.webhooks import WebhookPayload, WebhookPayloadTypeAdapter
 
 from .fixtures import SUPPORTED_EVENTS, TriggerFixtures
 from .listener import has_active_listener
-from .schemas import TriggerEvent, TriggerRequest, TriggerResponse
+from .schemas import CLIIdentityToken, TriggerEvent, TriggerRequest, TriggerResponse
+
+IDENTITY_TOKEN_TTL = 300
+
+
+async def create_identity_token(user_id: UUID) -> CLIIdentityToken:
+    now = utc_now()
+    token = await jwt.encode(
+        type="user_identity_assertion",
+        data={
+            "iss": settings.BASE_URL,
+            "sub": str(user_id),
+            "aud": settings.BASE_URL,
+            "iat": int(now.timestamp()),
+            "jti": str(generate_uuid()),
+        },
+        expires_at=now + timedelta(seconds=IDENTITY_TOKEN_TTL),
+    )
+    return CLIIdentityToken(id_token=token, expires_in=IDENTITY_TOKEN_TTL)
 
 
 class NoActiveListener(PolarError):

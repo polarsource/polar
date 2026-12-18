@@ -12,10 +12,33 @@ polar subscriptions <subcommand> [flags]
 
 **Subcommands**
 
+- [`polar subscriptions create`](#polar-subscriptions-create) Create a subscription programmatically.
 - [`polar subscriptions get`](#polar-subscriptions-get) Get a subscription by ID.
 - [`polar subscriptions list`](#polar-subscriptions-list) List subscriptions.
 - [`polar subscriptions revoke`](#polar-subscriptions-revoke) Revoke a subscription, i.e cancel immediately.
 - [`polar subscriptions update`](#polar-subscriptions-update) Update a subscription.
+
+## polar subscriptions create
+
+Create a subscription programmatically.
+
+```bash
+polar subscriptions create [flags]
+```
+
+**Flags**
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `--fields` | `string` | Only print these fields, comma-separated; use dots for nested ones, e.g. id,name,prices.price_amount |
+| `--data`, `-d` | `string` | JSON object; explicitly supplied flags override its top-level keys |
+| `--metadata` | `string` | Key-value object allowing you to store additional information. JSON: &#123;"&lt;key&gt;": string \| integer \| number \| boolean&#125; |
+| `--product-id` | `string` | The ID of the recurring product to subscribe to. Must be a free product or have a trial with no upfront payment setup required. Otherwise, the customer should go through a checkout flow. |
+| `--currency` | `choice` | The currency of the subscription. The product must have a free price in this currency or have a trial with no upfront payment setup required. If not set, the organization's default currency is used. (choices: aed, all, amd, aoa, ars, aud, awg, azn, bam, bbd, bdt, bif, bmd, bnd, bob, brl, bsd, bwp, bzd, cad, cdf, chf, clp, cny, cop, crc, cve, czk, djf, dkk, dop, dzd, egp, etb, eur, fjd, fkp, gbp, gel, gip, gmd, gnf, gtq, gyd, hkd, hnl, htg, huf, idr, ils, inr, isk, jmd, jpy, kes, kgs, khr, kmf, krw, kyd, kzt, lak, lkr, lrd, lsl, mad, mdl, mga, mkd, mnt, mop, mur, mvr, mwk, mxn, myr, mzn, nad, ngn, nio, nok, npr, nzd, pab, pen, pgk, php, pkr, pln, pyg, qar, ron, rsd, rwf, sar, sbd, scr, sek, sgd, shp, sos, srd, szl, thb, tjs, top, try, ttd, twd, tzs, uah, ugx, usd, uyu, uzs, vnd, vuv, wst, xaf, xcd, xcg, xof, xpf, yer, zar, zmw) |
+| `--customer-id` | `string` | The ID of the customer to create the subscription for. Can't be combined with `external_customer_id`. |
+| `--external-customer-id` | `string` | The ID of the customer in your system to create the subscription for. It must already exist in Polar. Can't be combined with `customer_id`. |
+| `--external-product-id` | `string` | The ID of the recurring product in your system to subscribe to. Resolves to the current version of the product. Must be a free product or have a trial with no upfront payment setup required. Otherwise, the customer should go through a checkout flow. |
+| `--organization-id`, `--org` | `string` | The ID of the organization owning the customer and product. Omit this field when using an organization token. Defaults to the active organization. |
 
 ## polar subscriptions get
 
@@ -67,6 +90,7 @@ polar subscriptions list [flags]
 | `--started-after` | `string` | Only include subscriptions started after this date. |
 | `--started-before` | `string` | Only include subscriptions started before this date. |
 | `--query` | `string` | Filter by customer name, email or external ID, or a subscription or customer ID. |
+| `--catalog-migration-id` | `string` | Filter by the catalog migration that scheduled the subscription's product change, whether the change is pending or already applied. |
 | `--page` | `integer` | Page number, defaults to 1. |
 | `--limit` | `integer` | Size of a page, defaults to 10. Maximum is 100. |
 | `--sorting` | `choice` | Sorting criterion. Several criteria can be used simultaneously and will be applied in order. Add a minus sign `-` before the criteria name to sort by descending order. (choices: customer, -customer, status, -status, started_at, -started_at, current_period_end, -current_period_end, ended_at, -ended_at, ends_at, -ends_at, amount, -amount, product, -product, discount, -discount) |

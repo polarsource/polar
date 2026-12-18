@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
-import { Effect, Exit, Schema } from 'effect'
+import { Effect, Exit, Option, Schema } from 'effect'
 import { Command } from 'effect/cli'
-import { output, textOnly } from '@/utils/command'
+import { JsonUnsupportedError, output, textOnly } from '@/utils/command'
 import { Usage, type UsageValue } from '@/utils/usage'
 import { runCli } from '@/utils/test-utils/cli'
 
@@ -34,18 +34,11 @@ describe('textOnly', () => {
     const opened: string[] = []
     const cli = runCli(token(opened), ['--json'])
     const exit = await Effect.runPromiseExit(cli.effect)
-    expect(exit).toMatchObject({
-      cause: {
-        reasons: [
-          {
-            error: {
-              _tag: 'JsonUnsupportedError',
-              message:
-                "The token command doesn't support --json: the token goes straight into your env file and is never printed",
-            },
-          },
-        ],
-      },
+    const error = Option.getOrThrow(Exit.findErrorOption(exit))
+    expect(error).toBeInstanceOf(JsonUnsupportedError)
+    expect(error).toMatchObject({
+      message:
+        "The token command doesn't support --json: the token goes straight into your env file and is never printed",
     })
     expect(opened).toEqual([])
     expect(cli.output()).toBe('')

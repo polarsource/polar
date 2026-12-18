@@ -24,7 +24,7 @@ def _discovery_endpoint(issuer: str) -> str:
 class SSOFactorMixin(OIDCFactorBase):
     """Shared behavior for organization SSO OIDC factors.
 
-    An SSO login resolves the user from the verified `id_token` email and never
+    An SSO login resolves the user from the verified OIDC email and never
     persists an enrollment, so the storage hooks go unused: enrollment lookups
     return `None` (steering reauth's callback to its identity-less path) and the
     write hooks are never reached.

@@ -167,4 +167,14 @@ def lazy_card(*, title: str, url: str) -> None:
             text("Failed to load. Refresh the page to retry.")
 
 
-__all__ = ["card", "empty_state", "lazy_card", "loading_state"]
+@contextlib.contextmanager
+def section(title: str) -> Generator[None]:
+    with tag.section(classes="flex flex-col gap-3 min-w-0"):
+        with tag.h2(
+            classes="border-b border-base-200 pb-2 text-base font-semibold",
+        ):
+            text(title)
+        yield
+
+
+__all__ = ["card", "empty_state", "lazy_card", "loading_state", "section"]

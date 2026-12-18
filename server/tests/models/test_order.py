@@ -3,7 +3,7 @@ import pytest
 from polar.enums import TaxBehavior
 from polar.models import Customer, OrderItem, Product
 from polar.models.discount import DiscountDuration, DiscountType
-from polar.models.order import OrderStatus
+from polar.models.order import OrderBillingReasonInternal, OrderStatus
 from polar.models.product_price import (
     ProductPriceFixed,
     ProductPriceSeatUnit,
@@ -44,6 +44,32 @@ class TestIsPaymentRequired:
         )
 
         assert not order.is_payment_required
+
+
+@pytest.mark.anyio
+class TestStatementDescriptor:
+    async def test_purchase(
+        self, save_fixture: SaveFixture, customer: Customer
+    ) -> None:
+        order = await create_order(save_fixture, customer=customer)
+
+        assert (
+            order.statement_descriptor
+            == f"POLAR* {customer.organization.statement_descriptor()}"
+        )
+
+    async def test_after_trial(
+        self, save_fixture: SaveFixture, customer: Customer
+    ) -> None:
+        order = await create_order(
+            save_fixture,
+            customer=customer,
+            billing_reason=OrderBillingReasonInternal.subscription_cycle_after_trial,
+        )
+
+        assert order.statement_descriptor.startswith("POLAR* ")
+        assert order.statement_descriptor.endswith(" TRIAL OVER")
+        assert len(order.statement_descriptor) <= 22
 
 
 @pytest.mark.anyio

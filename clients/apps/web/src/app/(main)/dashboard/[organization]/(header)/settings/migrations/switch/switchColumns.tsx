@@ -4,6 +4,7 @@ import { HeaderCheckState } from '../selection'
 import { SelectCheckbox } from '../SelectCheckbox'
 import { SwitchStatusIndicator } from './SwitchStatusIndicator'
 import { renewsLabel } from '../recordFormat'
+import { RenewsHeader } from '../RenewsHeader'
 import { AmountCell } from '../review/AmountCell'
 import { isSwitchable, isSwitched, SwitchRow } from './switchRows'
 
@@ -66,7 +67,7 @@ export function buildSwitchColumns({
     {
       id: 'renews',
       size: 140,
-      header: 'Renews',
+      header: () => <RenewsHeader />,
       cell: ({ row }) => <RenewsCell row={row.original} />,
     },
     {

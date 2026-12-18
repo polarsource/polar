@@ -27,7 +27,6 @@ from polar.integrations.tinybird import tasks as tinybird
 from polar.license_key import tasks as license_key
 from polar.member_session import tasks as member_session
 from polar.merchant_migration import tasks as merchant_migration
-from polar.meter import tasks as meter
 from polar.notifications import tasks as notifications
 from polar.oauth2 import tasks as oauth2
 from polar.observability.invariants import tasks as invariants
@@ -45,6 +44,7 @@ from polar.processor_transaction import tasks as processor_transaction
 from polar.receipt import tasks as receipt
 from polar.reducer import tasks as reducer
 from polar.refund import tasks as refund
+from polar.shared_payment_token import tasks as shared_payment_token
 from polar.subscription import tasks as subscription
 from polar.support_case import tasks as support_case
 from polar.transaction import tasks as transaction
@@ -77,7 +77,6 @@ __all__ = [
     "license_key",
     "member_session",
     "merchant_migration",
-    "meter",
     "notifications",
     "oauth2",
     "order",
@@ -96,6 +95,7 @@ __all__ = [
     "reducer",
     "refund",
     "resend",
+    "shared_payment_token",
     "slo_report",
     "stripe",
     "subscription",

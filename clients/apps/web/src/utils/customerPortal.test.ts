@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { getPortalSignInRedirect, getPortalSignInURL } from './customerPortal'
+import {
+  getPortalPathForCurrentSlug,
+  getPortalSignInRedirect,
+  getPortalSignInURL,
+} from './customerPortal'
 
 describe('getPortalSignInRedirect', () => {
   it.each([
@@ -44,5 +48,17 @@ describe('getPortalSignInURL', () => {
       'https://polar.sh',
     ).searchParams.get('return_to')
     expect(getPortalSignInRedirect('acme', returnTo)).toBe(returnTo)
+  })
+})
+
+describe('getPortalPathForCurrentSlug', () => {
+  it.each([
+    ['/old/portal/orders/123?tab=1', '/acme/portal/orders/123?tab=1'],
+    ['/old/portal', '/acme/portal'],
+    [null, '/acme/portal'],
+  ])('%s -> %s', (requestPath, expected) => {
+    expect(getPortalPathForCurrentSlug(requestPath, 'old', 'acme')).toBe(
+      expected,
+    )
   })
 })

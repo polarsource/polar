@@ -1,6 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from sqlalchemy import (
@@ -16,7 +16,7 @@ from sqlalchemy import (
     Uuid,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from polar.kit.db.models import RecordModel
@@ -93,6 +93,10 @@ class ReducerBucket(RecordModel):
     min: Mapped[Decimal | None] = mapped_column(Numeric, nullable=True)
     max: Mapped[Decimal | None] = mapped_column(Numeric, nullable=True)
     hashes: Mapped[list[UUID] | None] = mapped_column(ARRAY(Uuid), nullable=True)
+    last: Mapped[Any] = mapped_column(JSONB(none_as_null=True), nullable=True)
+    last_at: Mapped[datetime | None] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
     sealed_at: Mapped[datetime | None] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True
     )

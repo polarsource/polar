@@ -15,9 +15,9 @@ import { startRedisServer, type RedisServer } from "./testing";
 
 const OPTIONS = { warmupTime: 500, time: 2_000 };
 
-const identityOf = (pending: number) => `external:alice:tokens-${pending}`;
-const stateKeyOf = (pending: number) => `outpost:v1:state:${identityOf(pending)}`;
-const pendingKeyOf = (pending: number) => `outpost:v1:pending:${identityOf(pending)}:${COLD_UNTIL}`;
+const identityOf = (label: string) => `external:alice:tokens-${label}`;
+const stateKeyOf = (label: string) => `outpost:v1:state:${identityOf(label)}`;
+const pendingKeyOf = (label: string) => `outpost:v1:pending:${identityOf(label)}:${COLD_UNTIL}`;
 
 let redisServer: RedisServer;
 let redis: Redis;
@@ -36,22 +36,30 @@ afterAll(async () => {
 });
 
 describe("CONFIRM", () => {
-  for (const pending of PENDING_COUNTS) {
-    const stateKey = stateKeyOf(pending);
-    const pendingKey = pendingKeyOf(pending);
+  // A flush that Polar acknowledged settles its events in ack mode.
+  const cases = PENDING_COUNTS.flatMap((pending) => [
+    ["", "confirm", pending] as const,
+    ["ack", "confirm ack", pending] as const,
+  ]);
+  for (const [mode, name, pending] of cases) {
+    const stateKey = stateKeyOf(`${mode}${pending}`);
+    const pendingKey = pendingKeyOf(`${mode}${pending}`);
+    // An ack also records its ids as settled.
+    const settledKey = `outpost:v1:settled:${identityOf(`${mode}${pending}`)}:${COLD_UNTIL}`;
+    const keys = mode ? [stateKey, pendingKey, settledKey] : [stateKey, pendingKey];
     const ids = pendingIds(pending);
     const fields = [...encodeState(1), ...encodePending(COLD_UNTIL, pending)];
     const entries = pendingEntries(ids);
     // Each call confirms every pending event. The transaction seeds the state and the pending
     // events first, at a cost the script's changes don't move.
     bench(
-      `confirm ${pending} pending events`,
+      `${name} ${pending} pending events`,
       async () => {
         const results = await redis
           .multi()
           .hset(stateKey, ...fields)
           .hset(pendingKey, ...entries)
-          .evalsha(confirmSha, 2, stateKey, pendingKey, "", COLD_UNTIL, ids.length, ...ids)
+          .evalsha(confirmSha, keys.length, ...keys, mode, COLD_UNTIL, ids.length, ...ids)
           .exec();
         for (const [error] of results ?? []) if (error) throw error;
       },

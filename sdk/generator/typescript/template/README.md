@@ -46,6 +46,54 @@ The client uses the production environment by default. To use the sandbox, pass
 Keep organization access tokens on the server and never expose them in browser or client-side
 code.
 
+## Workload Identity Federation (WIF)
+
+Use your workload's OpenID Connect (OIDC) identity to call Polar without storing a long-lived
+Polar access token. On the first request, the SDK exchanges an ID token for a short-lived
+Polar access token. Clients that reuse the same result of `workloadIdentity()` share its
+in-memory token for each API base URL. The SDK refreshes it on demand one minute before expiry.
+
+Create a federation policy in Polar for your workload and grant it the scopes it needs.
+
+The audience (`aud`) defaults to the Polar API base URL, `https://api.polar.sh` in production
+or `https://sandbox-api.polar.sh` in the sandbox. If you set a custom `audience` in the
+policy, pass the same value to the SDK.
+
+For example, to list products from GitHub Actions, grant the workflow job `id-token: write`
+and allow `products:read` in the federation policy.
+
+```typescript
+import { createPolar } from "@polar-sh/sdk/{{ (ir.versions[-2] | default({})).version }}";
+import { workloadIdentity } from "@polar-sh/sdk/auth";
+import { githubActions } from "@polar-sh/sdk/auth/github-actions";
+
+const polar = createPolar({
+  accessToken: workloadIdentity({
+    organizationId: "your_organization_id",
+    provider: githubActions(),
+  }),
+});
+
+const products = await polar.products.list();
+console.log(products.items);
+```
+
+Import the provider you use and install its optional dependency.
+
+| Provider | Import from | Installation |
+| --- | --- | --- |
+| `polarCLI()` | `@polar-sh/sdk/auth/polar-cli` | [Install the Polar CLI](https://polar.sh/docs/integrate/cli/introduction) |
+| `githubActions()` | `@polar-sh/sdk/auth/github-actions` | Included in `@polar-sh/sdk` |
+| `aws()` | `@polar-sh/sdk/auth/aws` | `pnpm add @aws-sdk/client-sts` |
+| `gcp()` | `@polar-sh/sdk/auth/gcp` | `pnpm add google-auth-library` |
+| `vercel()` | `@polar-sh/sdk/auth/vercel` | `pnpm add @vercel/oidc` |
+
+For a custom provider, pass a sync or async function that takes the audience and returns
+a fresh OIDC ID token with a unique `jti` claim.
+
+To authenticate as a platform, replace `organizationId` with `platformId`. To authenticate
+as one of its organizations by external ID, pass both `platformId` and `organizationExternalId`.
+
 ## Request Timeouts
 
 Set the default timeout for all requests when creating the client. Timeout values are expressed
@@ -89,6 +137,20 @@ const customers = await acme.customers.list();
 ```
 
 Organization access tokens already act on their own organization and don't need it.
+
+With a platform token, pass either `organizationId` or `organizationExternalId`
+to `createPolar` or `createPolarCore`. Pass the raw external ID. For example, `"acme"`
+sends `Polar-Organization: external/acme`.
+
+```typescript
+const accessToken = workloadIdentity({ platformId: "your_platform_id", provider: githubActions() });
+const acme = createPolar({ accessToken, organizationExternalId: "acme" });
+const other = createPolar({ accessToken, organizationId: "other_organization_id" });
+const [acmeProducts, otherProducts] = await Promise.all([acme.products.list(), other.products.list()]);
+```
+
+These clients share a platform token. Setting `organizationExternalId` on
+`workloadIdentity()` itself requests a token scoped to that organization.
 
 ## Individual API Functions
 
@@ -214,6 +276,18 @@ const actorMeter = await actor.meter({ meter_id: "meter_uuid" });
 if (meter !== null) console.log(meter.consumed_units, meter.credited_units, meter.balance);
 ```
 
+From API version 2027-01, name the meter by `meter_id` or `external_meter_id`:
+
+```typescript
+import { createPolar } from "@polar-sh/sdk/{{ ir.versions[-1].version }}";
+
+const polar = createPolar({ accessToken: "polar_oat_xxx" });
+
+const meter = await polar
+  .actor({ external_customer_id: "customer_123" })
+  .meter({ external_meter_id: "ai_tokens" });
+```
+
 ### Check benefits
 
 `benefit()` returns the benefit a customer holds, with its metadata, or `null`. Name the benefit
@@ -240,6 +314,12 @@ reads and benefit checks. The client opens Outpost on first use and shares its a
 transport. Outpost requires the optional `ioredis` peer dependency, and the `@opentelemetry/*`
 ones unless telemetry is off.
 
+The access token needs the `events:write`, `customer_meters:read` and `benefits:read` scopes.
+
+Outpost and `RedisEventQueue` need one Redis primary, version 6.2 or later. Redis Cluster isn't
+supported. Turn on AOF persistence and set `maxmemory-policy` to `noeviction`, so that a restart
+or a full Redis does not drop events Polar hasn't received.
+
 ```typescript
 import { outpost } from "@polar-sh/sdk/outpost";
 
@@ -253,9 +333,21 @@ Outpost applies events locally after enqueue succeeds. If Outpost cannot answer 
 a benefit check, the client queries the Polar API. `snapshotTimeout` controls the wait for an initial snapshot.
 If the client cannot connect to Redis when opening Outpost or a Redis queue, the
 operation rejects. The next operation on that client retries startup.
+With `RedisEventQueue`, `track()` rejects with the Redis error when Redis fails, after one
+retry on a new connection. Redis may still hold the event: track it again with the same
+`external_id`, and Polar keeps one. Stop taking new events until Redis is back.
 
 Call `await actor.warmup()` to warm the customer's state across all configured Outpost
 reducers before reading a meter.
+
+Check webhook requests with `polar.validateEvent()`. A `customer.state_changed` then
+updates the customer's benefits and meter credits in Outpost at once, rather than at the
+next pull, up to 30 seconds later. The webhook endpoint and the `polar` client must use API
+version 2027-01 or later. While Redis is out of reach, the pull catches up.
+
+```typescript
+const event = await polar.validateEvent(body, headers, webhookSecret);
+```
 
 ### Choose a queue
 
@@ -273,7 +365,8 @@ const polar = createPolar({
 
 `RedisEventQueue` from `@polar-sh/sdk/metering/queue/redis` uses a Redis stream for persistent
 delivery. Use it with Outpost: an event Outpost counted must survive until Polar has it, which
-the memory queue does not guarantee.
+the memory queue does not guarantee. Use a different queue stream for each Polar environment and
+organization.
 
 ```typescript
 import { RedisEventQueue } from "@polar-sh/sdk/metering/queue/redis";

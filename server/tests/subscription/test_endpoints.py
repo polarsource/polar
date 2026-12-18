@@ -659,6 +659,62 @@ class TestCreateSubscription:
 
         assert response.status_code == 422
 
+    @pytest.mark.api_version(V2026_10, V2027_01)
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_customer_id_and_external_customer_id(
+        self,
+        client: AsyncClient,
+        api_version: APIVersion,
+        product_recurring_free_price: Product,
+        customer_external_id: Customer,
+    ) -> None:
+        response = await client.post(
+            "/v1/subscriptions/",
+            json={
+                "product_id": str(product_recurring_free_price.id),
+                "customer_id": str(customer_external_id.id),
+                "external_customer_id": customer_external_id.external_id,
+            },
+        )
+
+        if api_version == V2027_01:
+            assert response.status_code == 422
+            assert (
+                "customer_id and external_customer_id"
+                in response.json()["detail"][0]["msg"]
+            )
+        else:
+            assert response.status_code == 201
+
+    @pytest.mark.api_version(V2026_10, V2027_01)
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_null_customer_id_and_external_customer_id(
+        self,
+        client: AsyncClient,
+        api_version: APIVersion,
+        product_recurring_free_price: Product,
+        customer_external_id: Customer,
+    ) -> None:
+        response = await client.post(
+            "/v1/subscriptions/",
+            json={
+                "product_id": str(product_recurring_free_price.id),
+                "customer_id": None,
+                "external_customer_id": customer_external_id.external_id,
+            },
+        )
+
+        if api_version == V2027_01:
+            assert response.status_code == 422
+            assert {
+                (error["loc"][-1], error["type"]) for error in response.json()["detail"]
+            } == {
+                ("customer_id", "uuid_type"),
+                ("external_customer_id", "extra_forbidden"),
+            }
+        else:
+            assert response.status_code == 201
+
     @pytest.mark.api_version(V2026_10)
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_external_product_id_before_2027_01(
@@ -1619,12 +1675,14 @@ class TestSubscriptionRevoke:
     @pytest.mark.auth
     async def test_valid(
         self,
+        mocker: MockerFixture,
         save_fixture: SaveFixture,
         client: AsyncClient,
         user_organization: UserOrganization,
         product: Product,
         customer: Customer,
     ) -> None:
+        enqueue_job_mock = mocker.patch("polar.subscription.service.enqueue_job")
         subscription = await create_active_subscription(
             save_fixture,
             product=product,
@@ -1637,6 +1695,11 @@ class TestSubscriptionRevoke:
         assert response.status_code == 200
         updated_subscription = response.json()
         assert updated_subscription["status"] == SubscriptionStatus.canceled
+        assert any(
+            call.args[0] == "order.create_meter_cycle_order"
+            and call.args[1] == subscription.id
+            for call in enqueue_job_mock.call_args_list
+        )
 
 
 @pytest.mark.anyio
@@ -2642,12 +2705,6 @@ async def create_metered_interval(
     usage_policy: UsagePolicy = UsagePolicy.charge,
 ) -> None:
     organization = subscription.customer.organization
-    if not organization.is_reducer_billing_enabled:
-        organization.feature_settings = {
-            **organization.feature_settings,
-            "reducer_billing_enabled": True,
-        }
-        await save_fixture(organization)
     price = await create_product_price_metered_unit(
         save_fixture, product=subscription.product, meter=meter, unit_amount=Decimal(30)
     )
@@ -2672,25 +2729,6 @@ class TestListBillingIntervals:
         )
 
         assert response.status_code == 401
-
-    @pytest.mark.auth
-    async def test_reducer_billing_disabled(
-        self,
-        save_fixture: SaveFixture,
-        client: AsyncClient,
-        user_organization: UserOrganization,
-        product: Product,
-        customer: Customer,
-    ) -> None:
-        subscription = await create_active_subscription(
-            save_fixture, product=product, customer=customer
-        )
-
-        response = await client.get(
-            f"/v1/subscriptions/{subscription.id}/billing-intervals"
-        )
-
-        assert response.status_code == 404
 
     @pytest.mark.auth
     async def test_generations_by_order(

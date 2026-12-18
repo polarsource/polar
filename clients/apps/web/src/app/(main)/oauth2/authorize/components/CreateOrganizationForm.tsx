@@ -27,8 +27,9 @@ import SupportedUseCases from './SupportedUseCases'
 
 type FormSchema = Pick<
   schemas['OrganizationCreate'],
-  'name' | 'slug' | 'default_presentment_currency' | 'default_tax_behavior'
+  'name' | 'default_presentment_currency' | 'default_tax_behavior'
 > & {
+  slug: string
   terms: boolean
 }
 

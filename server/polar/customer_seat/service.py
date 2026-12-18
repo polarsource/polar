@@ -9,6 +9,7 @@ from sqlalchemy import inspect as sa_inspect
 
 from polar.auth.models import AuthSubject
 from polar.authz.service import get_accessible_org_ids
+from polar.benefit.grant.scope import plan_change_args
 from polar.customer.repository import CustomerRepository
 from polar.customer_seat.sender import send_seat_invitation_email
 from polar.eventstream.service import publish as eventstream_publish
@@ -24,6 +25,7 @@ from polar.models import (
     Member,
     Order,
     Organization,
+    Platform,
     Product,
     Subscription,
     User,
@@ -152,7 +154,11 @@ class SeatService:
         return isinstance(container, Subscription)
 
     async def _enqueue_benefit_grant(
-        self, seat: CustomerSeat, product_id: uuid.UUID
+        self,
+        seat: CustomerSeat,
+        product_id: uuid.UUID,
+        *,
+        plan_change_id: uuid.UUID | None = None,
     ) -> None:
         """Enqueue benefit grant job for a claimed seat."""
         if seat.subscription_id:
@@ -163,6 +169,7 @@ class SeatService:
                 product_id=product_id,
                 member_id=seat.member_id,
                 subscription_id=seat.subscription_id,
+                **plan_change_args(plan_change_id),
             )
         else:
             enqueue_job(
@@ -244,6 +251,7 @@ class SeatService:
         member_id: uuid.UUID | None = None,
         metadata: dict[str, Any] | None = None,
         immediate_claim: bool = False,
+        plan_change_id: uuid.UUID | None = None,
     ) -> CustomerSeat:
         product = self._get_product(container)
         source_id = self._get_container_id(container)
@@ -347,7 +355,9 @@ class SeatService:
                 customer_id=seat.customer_id,
             )
             await self._publish_seat_claimed_event(seat, product.id)
-            await self._enqueue_benefit_grant(seat, product.id)
+            await self._enqueue_benefit_grant(
+                seat, product.id, plan_change_id=plan_change_id
+            )
             await self._send_seat_claimed_webhook(session, organization_id, seat)
         else:
             log.info(
@@ -591,7 +601,7 @@ class SeatService:
     async def get_seat(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         seat_id: uuid.UUID,
     ) -> CustomerSeat | None:
         repository = CustomerSeatRepository.from_session(session)
@@ -973,7 +983,11 @@ class SeatService:
             index += 1
 
     async def update_subscription_benefits_grants(
-        self, session: AsyncReadSession, subscription: Subscription
+        self,
+        session: AsyncReadSession,
+        subscription: Subscription,
+        *,
+        plan_change_id: uuid.UUID,
     ) -> None:
         """Re-sync benefit grants for claimed seats of a single subscription.
 
@@ -999,6 +1013,7 @@ class SeatService:
                 member_id=seat.member_id,
                 subscription_id=seat.subscription_id,
                 delay=calculate_delay(index),
+                plan_change_id=plan_change_id,
             )
 
 

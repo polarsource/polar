@@ -233,6 +233,12 @@ export default {
         tryAgain: 'Erneut versuchen',
         requestInvite: 'Slack-Einladung anfordern',
       },
+      downloadables: {
+        sessionExpiredTitle: 'Ihre Sitzung ist abgelaufen',
+        sessionExpiredDescription:
+          'Melden Sie sich erneut an, um Ihre Dateien herunterzuladen.',
+        signInAgain: 'Erneut anmelden',
+      },
     },
     confirmation: {
       confirmPayment: 'Zahlung bestätigen',

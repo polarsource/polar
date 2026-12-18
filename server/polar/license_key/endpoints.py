@@ -249,7 +249,7 @@ async def validate(
         validate.key,
         validate.organization_id,
         org_ids,
-        options=repository.get_eager_options(),
+        options=repository.get_validation_options(),
     )
 
     if license_key is None:

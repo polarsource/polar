@@ -14,11 +14,14 @@ import {
 import { TextArea } from '@polar-sh/orbit'
 import { useState } from 'react'
 
+import { MAX_MESSAGE_LENGTH } from './constants'
+
 interface EscalationCardProps {
   initialType: schemas['FeedbackType']
   onSubmit: (note: string, type: schemas['FeedbackType']) => void
   onCancel: () => void
   isSubmitting: boolean
+  hasError: boolean
 }
 
 const TYPE_OPTIONS: { value: schemas['FeedbackType']; label: string }[] = [
@@ -32,6 +35,7 @@ export const EscalationCard = ({
   onSubmit,
   onCancel,
   isSubmitting,
+  hasError,
 }: EscalationCardProps) => {
   const [type, setType] = useState<schemas['FeedbackType']>(initialType)
   const [note, setNote] = useState('')
@@ -61,13 +65,35 @@ export const EscalationCard = ({
           )}
         </p>
       </Box>
-      <TextArea
-        value={note}
-        onChange={(event) => setNote(event.target.value)}
-        placeholder="Anything else you want to add?"
-        rows={4}
-        disabled={isSubmitting}
-      />
+      <Box flexDirection="column" rowGap="xs">
+        <TextArea
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+          placeholder="Anything else you want to add?"
+          rows={4}
+          maxLength={MAX_MESSAGE_LENGTH}
+          disabled={isSubmitting}
+        />
+        <span className="dark:text-polar-400 self-end text-sm text-gray-400">
+          {note.length} / {MAX_MESSAGE_LENGTH}
+        </span>
+      </Box>
+      {hasError && (
+        <Box
+          display="block"
+          borderRadius="l"
+          backgroundColor="background-warning"
+          borderWidth={1}
+          borderStyle="solid"
+          borderColor="border-warning"
+          padding="l"
+          color="text-warning"
+        >
+          <p className="text-sm">
+            We could not send your message. Try again or close this window.
+          </p>
+        </Box>
+      )}
       <Box alignItems="center" justifyContent="between" columnGap="s">
         <Select
           value={type}

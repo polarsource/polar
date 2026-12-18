@@ -1,14 +1,13 @@
 import { beforeEach, describe, expect, vi, test } from 'vitest'
 import { ChildProcess } from 'node:child_process'
 import * as http from 'node:http'
-import { Console, Effect, Layer, Redacted } from 'effect'
+import { Console, Effect, Layer, Redacted, Result } from 'effect'
 import * as browser from 'open'
 import type { PolarEnvironment } from '@/schemas/Auth'
 import { Environment } from '@/services/api'
 import {
   authorizationUrl,
   exchange,
-  layer,
   OAuth,
   validateCallback,
 } from '@/services/oauth'
@@ -38,9 +37,13 @@ beforeEach(() => {
   api = fakeHttp()
 })
 
-test.each([true, false])(
-  'closes the callback server after OAuth completion (authorized: %s)',
-  async (authorized) => {
+test.each([
+  ['sandbox', true],
+  ['production', true],
+  ['sandbox', false],
+] as const)(
+  'closes the callback server after %s OAuth completion (authorized: %s)',
+  async (environment, authorized) => {
     let callbackResponse:
       | { status: number | undefined; type: string | undefined; body: string }
       | undefined
@@ -92,14 +95,18 @@ test.each([true, false])(
       const result = await Effect.runPromise(
         Effect.gen(function* () {
           const oauth = yield* OAuth
-          return yield* oauth.login('sandbox', () => Effect.void)
+          return yield* oauth.login(environment, () => Effect.void)
         }).pipe(
-          Effect.provide(layer.pipe(Layer.provide(api.layer))),
+          Effect.provide(OAuth.layer.pipe(Layer.provide(api.layer))),
           Effect.provideService(Console.Console, captureConsole().console),
           Effect.result,
         ),
       )
       expect(result._tag).toBe(authorized ? 'Success' : 'Failure')
+      const authorization = new URL(open.mock.calls[0]![0])
+      expect(authorization.searchParams.get('scope')?.split(' ')).toContain(
+        'identity_tokens:write',
+      )
       expect(server.listening).toBe(false)
       await browserDone
       expect(callbackResponse).toMatchObject({
@@ -170,7 +177,7 @@ test.each([400, 401, 500])(
       ),
     )
     expect(result._tag).toBe('Failure')
-    if (result._tag === 'Failure') {
+    if (Result.isFailure(result)) {
       expect(result.failure.message).not.toContain('secret-token')
       expect(result.failure.message).toContain(
         status === 500 ? 'unavailable' : 'rejected',

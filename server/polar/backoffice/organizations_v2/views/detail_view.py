@@ -2,7 +2,7 @@
 
 import contextlib
 import urllib.parse
-from collections.abc import Generator
+from collections.abc import Generator, Sequence
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -10,7 +10,7 @@ from fastapi import Request
 from tagflow import classes, tag, text
 
 from polar.config import settings
-from polar.models import Organization, User
+from polar.models import BackofficeNote, Organization, User
 from polar.models.organization import OrganizationStatus, SnoozeType
 from polar.organization_review.schemas import ReviewVerdict
 from polar.startup_program.service import StartupProgramStatus
@@ -19,12 +19,12 @@ from ...components import (
     Tab,
     button,
     card,
-    modal,
     status_badge,
     tab_nav,
 )
 from ...components._clipboard_button import clipboard_button
 from ...components._icon import icon
+from ...notes.views import render_notes
 
 
 def _get_logfire_url(organization_id: UUID) -> str:
@@ -50,6 +50,8 @@ class OrganizationDetailView:
         has_open_case: bool = False,
         has_risk_signals: bool = False,
         has_flagged_names: bool = False,
+        notes: Sequence[BackofficeNote] = (),
+        viewer_id: UUID | None = None,
     ):
         self.org = organization
         self.ai_verdict = ai_verdict
@@ -58,6 +60,8 @@ class OrganizationDetailView:
         self.has_open_case = has_open_case
         self.has_risk_signals = has_risk_signals
         self.has_flagged_names = has_flagged_names
+        self.notes = notes
+        self.viewer_id = viewer_id
         # Startup Program status string is derived via the Polar API and
         # populated by the endpoint; ``None`` means "feature disabled" OR
         # "not invited". The card collapses both into the same rendering.
@@ -229,10 +233,7 @@ class OrganizationDetailView:
     @contextlib.contextmanager
     def right_sidebar(self, request: Request) -> Generator[None]:
         """Render right sidebar with contextual actions and metadata."""
-        with tag.aside(
-            classes="w-full lg:w-[23rem] lg:sticky lg:top-16 lg:self-start "
-            "lg:max-h-[calc(100vh-5rem)] lg:overflow-y-auto"
-        ):
+        with tag.aside(classes="w-full lg:w-[23rem]"):
             # Actions card
             with card(bordered=True, classes="mb-4"):
                 with tag.h3(classes="font-bold text-sm mb-3"):
@@ -656,6 +657,115 @@ class OrganizationDetailView:
                     with tag.div(classes="divider w-full my-0"):
                         pass
 
+                    if self.impersonate_user:
+                        with tag.form(
+                            classes="flex-auto",
+                            hx_post=str(
+                                request.url_for("backoffice:start_impersonation")
+                            ),
+                            hx_swap="none",
+                            hx_confirm=f"Impersonate {self.impersonate_user.email}?",
+                        ):
+                            with tag.input(
+                                type="hidden",
+                                name="user_id",
+                                value=str(self.impersonate_user.id),
+                            ):
+                                pass
+                            with tag.input(
+                                type="hidden",
+                                name="organization_id",
+                                value=str(self.org.id),
+                            ):
+                                pass
+                            with button(
+                                size="sm",
+                                outline=True,
+                                type="submit",
+                                title=f"Impersonate {self.impersonate_user.email}",
+                            ):
+                                icon("hat-glasses")
+                                text("Impersonate")
+
+                    with tag.div(classes="flex-auto dropdown dropdown-end"):
+                        with tag.button(
+                            classes="btn btn-sm btn-outline",
+                            tabindex="0",
+                            **{"aria-label": "More options"},
+                        ):
+                            icon("ellipsis")
+                            text("More")
+                        with tag.ul(
+                            classes="dropdown-content menu shadow bg-base-100 rounded-box w-56 z-10",
+                            tabindex="0",
+                        ):
+                            with tag.li():
+                                with tag.a(
+                                    hx_post=str(
+                                        request.url_for(
+                                            "organizations:run_review_agent",
+                                            organization_id=self.org.id,
+                                        )
+                                    ),
+                                    hx_confirm="Run organization review agent?",
+                                ):
+                                    icon("bot")
+                                    text("Run Review Agent")
+                            with tag.li():
+                                with tag.a(
+                                    href=f"https://app.plain.com/workspace/w_01JE9TRRX9KT61D8P2CH77XDQM/search/?q={self.owner_email or self.org.slug or self.org.id}",
+                                    target="_blank",
+                                ):
+                                    icon("search")
+                                    text("Search in Plain")
+                            with tag.li():
+                                with tag.a(
+                                    href=_get_logfire_url(self.org.id),
+                                    target="_blank",
+                                ):
+                                    icon("scroll-text")
+                                    text("View API Logs in Logfire")
+                            with tag.li():
+                                with tag.a(
+                                    hx_get=str(
+                                        request.url_for(
+                                            "organizations:add_payment_method_domain",
+                                            organization_id=self.org.id,
+                                        )
+                                    ),
+                                    hx_target="#modal",
+                                ):
+                                    icon("globe")
+                                    text("Add Domain to Allowlist")
+                            if (
+                                self.org.payout_account
+                                and self.org.payout_account.type == "stripe"
+                            ):
+                                with tag.li():
+                                    with tag.a(
+                                        hx_post=str(
+                                            request.url_for(
+                                                "organizations:resync_stripe_account",
+                                                organization_id=self.org.id,
+                                            )
+                                        ),
+                                        hx_confirm="Resync account data from Stripe?",
+                                    ):
+                                        icon("refresh-cw")
+                                        text("Resync Stripe Account")
+                            with tag.li(classes="border-t border-base-200 mt-1 pt-1"):
+                                with tag.a(
+                                    hx_get=str(
+                                        request.url_for(
+                                            "organizations:delete_dialog",
+                                            organization_id=self.org.id,
+                                        )
+                                    ),
+                                    hx_target="#modal",
+                                ):
+                                    icon("trash-2")
+                                    text("Delete Organization")
+
                     self._render_create_review_ticket_button(request)
 
                     with tag.div(classes="flex-auto"):
@@ -722,6 +832,31 @@ class OrganizationDetailView:
                                                 title=tooltip,
                                             ):
                                                 text(f"deleted {days_ago}d ago")
+                                        if (
+                                            "changed_at" in entry
+                                            and "released_at" not in entry
+                                        ):
+                                            with tag.form(
+                                                hx_post=str(
+                                                    request.url_for(
+                                                        "organizations:release_slug",
+                                                        organization_id=self.org.id,
+                                                    )
+                                                ),
+                                                hx_confirm=f"Release {entry['slug']} so another organization can take it?",
+                                            ):
+                                                with tag.input(
+                                                    type="hidden",
+                                                    name="slug",
+                                                    value=entry["slug"],
+                                                ):
+                                                    pass
+                                                with button(
+                                                    size="xs",
+                                                    outline=True,
+                                                    type="submit",
+                                                ):
+                                                    text("Release")
 
                     # ID (copyable)
                     with tag.div():
@@ -770,53 +905,26 @@ class OrganizationDetailView:
                                     pass
 
             # Internal Notes
-            if self.org.internal_notes:
-                with card(bordered=True, classes="mb-4"):
-                    with tag.h3(classes="font-bold text-sm mb-3"):
-                        text("Internal Note")
-                    with tag.button(
-                        type="button",
-                        classes="w-full text-left text-sm whitespace-pre-wrap wrap-anywhere text-base-content/90 leading-relaxed line-clamp-4 hover:text-base-content",
-                        title="Show full note",
-                        _="on click call (next <dialog/>).showModal()",
-                    ):
-                        text(self.org.internal_notes)
-                    with modal("Internal Note"):
-                        with tag.div(
-                            classes="text-sm whitespace-pre-wrap wrap-anywhere leading-relaxed"
-                        ):
-                            text(self.org.internal_notes)
-                    with tag.div(
-                        classes="mt-3 pt-3 border-t border-base-300 flex flex-wrap gap-2"
-                    ):
-                        with button(
-                            variant="secondary",
-                            size="sm",
-                            outline=True,
-                            type="button",
-                            _="on click call (previous <dialog/>).showModal()",
-                        ):
-                            icon("maximize-2")
-                            text("Show full note")
-                        with button(
-                            variant="secondary",
-                            size="sm",
-                            ghost=True,
-                            hx_get=str(
-                                request.url_for(
-                                    "organizations:edit_note",
-                                    organization_id=self.org.id,
-                                )
-                            ),
-                            hx_target="#modal",
-                        ):
-                            text("Edit Note")
-            else:
-                with card(bordered=True, classes="mb-4"):
-                    with tag.h3(classes="font-bold text-sm mb-3"):
-                        text("Internal Note")
-                    with tag.div(classes="text-sm text-base-content/60 mb-3"):
-                        text("No internal notes")
+            with card(bordered=True, classes="mb-4"):
+                with tag.h3(classes="font-bold text-sm mb-3"):
+                    text("Internal Notes")
+                render_notes(
+                    self.notes,
+                    self.org.internal_notes,
+                    earlier_label="Earlier notes and system log",
+                    edit_url=lambda note: (
+                        str(
+                            request.url_for(
+                                "organizations:edit_note",
+                                organization_id=self.org.id,
+                                note_id=note.id,
+                            )
+                        )
+                        if self.viewer_id and note.author_id == self.viewer_id
+                        else None
+                    ),
+                )
+                with tag.div(classes="mt-3 pt-3 border-t border-base-300"):
                     with button(
                         variant="secondary",
                         size="sm",
@@ -870,128 +978,6 @@ class OrganizationDetailView:
                     with tag.div(classes="flex-shrink-0"):
                         with status_badge(self.org.status):
                             pass
-
-                with tag.div(classes="flex items-center gap-2"):
-                    if self.impersonate_user:
-                        with tag.form(
-                            hx_post=str(
-                                request.url_for("backoffice:start_impersonation")
-                            ),
-                            hx_swap="none",
-                            hx_confirm=f"Impersonate {self.impersonate_user.email}?",
-                        ):
-                            with tag.input(
-                                type="hidden",
-                                name="user_id",
-                                value=str(self.impersonate_user.id),
-                            ):
-                                pass
-                            with tag.input(
-                                type="hidden",
-                                name="organization_id",
-                                value=str(self.org.id),
-                            ):
-                                pass
-                            with button(
-                                size="sm",
-                                outline=True,
-                                type="submit",
-                                title=f"Impersonate {self.impersonate_user.email}",
-                            ):
-                                icon("hat-glasses")
-                                text("Impersonate")
-
-                    # Top-right menu
-                    with tag.div(classes="dropdown dropdown-end"):
-                        with tag.button(
-                            classes="btn btn-sm btn-outline",
-                            tabindex="0",
-                            **{"aria-label": "More options"},
-                        ):
-                            icon("ellipsis")
-                            text("More")
-                        with tag.ul(
-                            classes="dropdown-content menu shadow bg-base-100 rounded-box w-56 z-10",
-                            tabindex="0",
-                        ):
-                            with tag.li():
-                                with tag.a(
-                                    hx_post=str(
-                                        request.url_for(
-                                            "organizations:run_review_agent",
-                                            organization_id=self.org.id,
-                                        )
-                                    ),
-                                    hx_confirm="Run organization review agent?",
-                                ):
-                                    icon("bot")
-                                    text("Run Review Agent")
-                            with tag.li():
-                                with tag.a(
-                                    href=f"https://app.plain.com/workspace/w_01JE9TRRX9KT61D8P2CH77XDQM/search/?q={self.owner_email or self.org.slug or self.org.id}",
-                                    target="_blank",
-                                ):
-                                    icon("search")
-                                    text("Search in Plain")
-                            with tag.li():
-                                with tag.a(
-                                    href=_get_logfire_url(self.org.id),
-                                    target="_blank",
-                                ):
-                                    icon("scroll-text")
-                                    text("View API Logs in Logfire")
-                            with tag.li():
-                                with tag.a(
-                                    hx_get=str(
-                                        request.url_for(
-                                            "organizations:import_orders",
-                                            organization_id=self.org.id,
-                                        )
-                                    ),
-                                    hx_target="#modal",
-                                ):
-                                    icon("import")
-                                    text("Import Orders")
-                            with tag.li():
-                                with tag.a(
-                                    hx_get=str(
-                                        request.url_for(
-                                            "organizations:add_payment_method_domain",
-                                            organization_id=self.org.id,
-                                        )
-                                    ),
-                                    hx_target="#modal",
-                                ):
-                                    icon("globe")
-                                    text("Add Domain to Allowlist")
-                            if (
-                                self.org.payout_account
-                                and self.org.payout_account.type == "stripe"
-                            ):
-                                with tag.li():
-                                    with tag.a(
-                                        hx_post=str(
-                                            request.url_for(
-                                                "organizations:resync_stripe_account",
-                                                organization_id=self.org.id,
-                                            )
-                                        ),
-                                        hx_confirm="Resync account data from Stripe?",
-                                    ):
-                                        icon("refresh-cw")
-                                        text("Resync Stripe Account")
-                            with tag.li(classes="border-t border-base-200 mt-1 pt-1"):
-                                with tag.a(
-                                    hx_get=str(
-                                        request.url_for(
-                                            "organizations:delete_dialog",
-                                            organization_id=self.org.id,
-                                        )
-                                    ),
-                                    hx_target="#modal",
-                                ):
-                                    icon("trash-2")
-                                    text("Delete Organization")
 
             with tag.div(
                 classes="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm "

@@ -20,6 +20,8 @@ interface MetricChartProps {
   width?: number
   onDataIndexHover?: (index: number | null) => void
   simple?: boolean
+  animated?: boolean
+  interactive?: boolean
   showYAxis?: boolean
   chartType?: 'line' | 'bar'
   maxBarSize?: number
@@ -37,6 +39,8 @@ const MetricChart = ({
   width,
   onDataIndexHover,
   simple = false,
+  animated,
+  interactive,
   showYAxis = false,
   chartType = 'line',
   maxBarSize,
@@ -120,6 +124,8 @@ const MetricChart = ({
         yAxisFormatter={yAxisFormatter}
         onDataIndexHover={onDataIndexHover}
         simple={simple}
+        animated={animated}
+        interactive={interactive}
         ticks={ticks}
         activeCursorIndex={activeCursorIndex}
       />

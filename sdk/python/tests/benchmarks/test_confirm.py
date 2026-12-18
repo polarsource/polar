@@ -61,3 +61,36 @@ def test_confirm_pending_events(
         pipeline.execute()
 
     benchmark(confirm)
+
+
+# A flush that Polar acknowledged settles its events in ack mode.
+@pytest.mark.parametrize("pending", PENDING_COUNTS)
+def test_confirm_ack_pending_events(
+    benchmark: BenchmarkFixture, redis: Redis, pending: int
+) -> None:
+    sha = redis.script_load(CONFIRM_SCRIPT)
+    identity = identity_of(pending) + "-ack"
+    state_key = f"outpost:v1:state:{identity}"
+    pending_key = f"outpost:v1:pending:{identity}:{COLD_UNTIL}"
+    ids = pending_ids(pending)
+    fields = encode_state(1) + encode_pending(COLD_UNTIL, pending)
+    entries = pending_entries(ids)
+
+    def confirm() -> None:
+        pipeline = redis.pipeline(transaction=True)
+        pipeline.hset(state_key, items=fields)
+        pipeline.hset(pending_key, items=entries)
+        pipeline.evalsha(
+            sha,
+            3,
+            state_key,
+            pending_key,
+            f"outpost:v1:settled:{identity}:{COLD_UNTIL}",
+            "ack",
+            COLD_UNTIL,
+            len(ids),
+            *ids,
+        )
+        pipeline.execute()
+
+    benchmark(confirm)

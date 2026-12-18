@@ -201,8 +201,7 @@ class TestCreateMeterCycleOrder:
             "order.create_meter_cycle_order",
             subscription_id,
             cutoff.isoformat(),
-            price_ids,
-            product_id,
+            product_id=product_id,
             period_start=None,
             delay=ANY,
         )
@@ -234,7 +233,7 @@ class TestCreateMeterCycleOrder:
         )
 
         settle_mock.assert_awaited_once_with(
-            ANY, ANY, cutoff=cutoff, price_ids=price_ids, product=ANY, period_start=None
+            ANY, ANY, cutoff=cutoff, product=ANY, period_start=None
         )
         assert settle_mock.call_args.kwargs["product"].id == product.id
 

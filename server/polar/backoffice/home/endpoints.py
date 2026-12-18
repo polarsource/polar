@@ -25,7 +25,11 @@ from ..organizations_v2.views.list_view import (
     review_age_filters,
 )
 from ..routing import BackofficeRouter
-from ..support_cases.endpoints import render_cases_table
+from ..support_cases.endpoints import (
+    ALL_CASE_TYPES,
+    case_list_url,
+    render_cases_table,
+)
 from ..support_cases.queries import Row, cases_statement, dispute_deadlines_statement
 from .bufo import get_daily_bufo
 
@@ -50,7 +54,6 @@ class Overview:
 
 def _render_stats(request: Request, overview: Overview | None) -> None:
     organizations_url = request.url_for("organizations:list")
-    cases_url = request.url_for("support_cases:list")
     links = (
         (
             "Organizations in review",
@@ -58,13 +61,16 @@ def _render_stats(request: Request, overview: Overview | None) -> None:
         ),
         (
             "Cases needing action",
-            cases_url.include_query_params(status="needs_action"),
+            URL(case_list_url(request, ALL_CASE_TYPES, status="needs_action")),
         ),
         (
             f"Disputes due in {EVIDENCE_REVIEW_MARGIN.days} days",
-            cases_url.include_query_params(due="soon"),
+            URL(case_list_url(request, SupportCaseType.dispute, due="soon")),
         ),
-        ("My open cases", cases_url.include_query_params(assigned="me")),
+        (
+            "My open cases",
+            URL(case_list_url(request, ALL_CASE_TYPES, assigned="me")),
+        ),
     )
     counts: Sequence[int | None] = (
         [None] * len(links)
@@ -134,7 +140,6 @@ def _render_bar_chart(
 
 
 def _render_charts(request: Request, overview: Overview) -> None:
-    cases_url = request.url_for("support_cases:list")
     organizations_in_review_url = request.url_for(
         "organizations:list"
     ).include_query_params(status="review")
@@ -147,8 +152,13 @@ def _render_charts(request: Request, overview: Overview) -> None:
                     f"{day:%a}\n{day.day}",
                     f"{day:%a, %b} {day.day}: {count:,}",
                     count,
-                    cases_url.include_query_params(
-                        due=day.isoformat(), sort="evidence_due"
+                    URL(
+                        case_list_url(
+                            request,
+                            SupportCaseType.dispute,
+                            due=day.isoformat(),
+                            sort="evidence_due",
+                        )
                     ),
                 )
                 for day, count in overview.dispute_deadlines
@@ -243,12 +253,13 @@ def _render_overview(
         if overview is None or list_view is None:
             return
         _render_charts(request, overview)
-        cases_url = request.url_for("support_cases:list").include_query_params(
-            status="needs_action"
-        )
         with _section(
             "Appeals needing action",
-            cases_url.include_query_params(type=SupportCaseType.review_appeal),
+            URL(
+                case_list_url(
+                    request, SupportCaseType.review_appeal, status="needs_action"
+                )
+            ),
         ):
             if overview.appeals:
                 render_cases_table(
@@ -262,8 +273,13 @@ def _render_overview(
                 _render_empty("No appeals need action.")
         with _section(
             "Disputes needing action",
-            cases_url.include_query_params(
-                type=SupportCaseType.dispute, sort="evidence_due"
+            URL(
+                case_list_url(
+                    request,
+                    SupportCaseType.dispute,
+                    status="needs_action",
+                    sort="evidence_due",
+                )
             ),
         ):
             if overview.disputes:

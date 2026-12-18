@@ -28,7 +28,14 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import aliased, joinedload
 
-from polar.auth.models import AuthSubject, Organization, User, is_organization, is_user
+from polar.auth.models import (
+    AuthSubject,
+    Organization,
+    User,
+    is_organization,
+    is_platform,
+    is_user,
+)
 from polar.authz.repository import select_accessible_org_ids
 from polar.config import settings
 from polar.enums import TaxBehavior
@@ -45,6 +52,7 @@ from polar.models import (
     MerchantMigrationRecord,
     MerchantMigrationSourcePlatform,
     PaymentMethod,
+    Platform,
 )
 from polar.models.merchant_migration import MERCHANT_MIGRATION_FINISHED_STEPS
 from polar.models.merchant_migration_operation import (
@@ -153,10 +161,10 @@ class MerchantMigrationRepository(
         return bool(await self.session.scalar(statement))
 
     def get_readable_statement(
-        self, auth_subject: AuthSubject[User | Organization]
+        self, auth_subject: AuthSubject[Platform | User | Organization]
     ) -> Select[MerchantMigration]:
         statement = self.get_base_statement()
-        if is_user(auth_subject):
+        if is_platform(auth_subject) or is_user(auth_subject):
             statement = statement.where(
                 MerchantMigration.organization_id.in_(
                     select_accessible_org_ids(auth_subject)
@@ -266,6 +274,29 @@ class MerchantMigrationRecordRepository(
     RepositoryBase[MerchantMigrationRecord],
 ):
     model = MerchantMigrationRecord
+
+    async def lock_imported_product_prices(self, product_id: UUID) -> None:
+        await pg_advisory_xact_lock(
+            self.session, "merchant_migration.imported_price", product_id
+        )
+
+    async def get_subscriptions_imported_from_other_sources(
+        self,
+        organization_id: UUID,
+        subscription_ids: Collection[UUID],
+        source_id: str,
+    ) -> set[UUID]:
+        """Of these Polar subscriptions, the ones a migration created from a
+        source subscription other than ``source_id``. Deleted records count:
+        they still say where the subscription came from."""
+        statement = select(MerchantMigrationRecord.target_id).where(
+            MerchantMigrationRecord.organization_id == organization_id,
+            MerchantMigrationRecord.type == MerchantMigrationRecordType.subscription,
+            MerchantMigrationRecord.target_id.in_(subscription_ids),
+            MerchantMigrationRecord.source_id != source_id,
+        )
+        result = await self.session.execute(statement)
+        return {target_id for target_id in result.scalars() if target_id is not None}
 
     async def get_moved_subscription_source(
         self, subscription_id: UUID
@@ -618,6 +649,27 @@ class MerchantMigrationRecordRepository(
         result = await self.session.execute(statement)
         return {copied: target_id for copied, target_id in result.all()}
 
+    async def get_extracted_copied_stripe_customer_ids(
+        self, organization_id: UUID, stripe_customer_ids: Collection[str]
+    ) -> set[str]:
+        """The copied Stripe customers a migration extracted, imported or not."""
+        ids = bindparam(
+            "stripe_customer_ids", list(stripe_customer_ids), type_=ARRAY(String)
+        )
+        copied_id = _copied_stripe_customer_id()
+        statement = (
+            self.get_base_statement()
+            .with_only_columns(NotNullable(copied_id))
+            .where(
+                MerchantMigrationRecord.organization_id == organization_id,
+                MerchantMigrationRecord.type == MerchantMigrationRecordType.customer,
+                copied_id == any_(ids),
+            )
+            .distinct()
+        )
+        result = await self.session.execute(statement)
+        return set(result.scalars().all())
+
     async def get_imported_customer_copied_stripe_ids(
         self, migration_id: UUID
     ) -> dict[UUID, str]:
@@ -675,10 +727,16 @@ class MerchantMigrationRecordRepository(
         return await self.get_one_or_none(statement)
 
     async def get_imported_product_dependency(
-        self, organization_id: UUID, price_source_id: str
+        self,
+        organization_id: UUID,
+        price_source_id: str,
+        currency: str | None = None,
     ) -> MerchantMigrationRecord | None:
+        """The imported product holding a price. With ``currency``, the one
+        holding it in that currency: a copy in an older store currency can sit
+        on an `:archived` sibling the price's own row doesn't share."""
         statement = self._product_by_price_statement(
-            organization_id, price_source_id
+            organization_id, price_source_id, currency
         ).where(
             MerchantMigrationRecord.status == MerchantMigrationRecordStatus.imported,
             MerchantMigrationRecord.target_id.is_not(None),
@@ -694,19 +752,27 @@ class MerchantMigrationRecordRepository(
         )
 
     def _product_by_price_statement(
-        self, organization_id: UUID, price_source_id: str
+        self,
+        organization_id: UUID,
+        price_source_id: str,
+        currency: str | None = None,
     ) -> Select[MerchantMigrationRecord]:
-        # An archived price can sit on two rows; the oldest is the one earlier
-        # moves used.
+        price = (
+            func.jsonb_build_object("source_id", price_source_id)
+            if currency is None
+            else func.jsonb_build_object(
+                "source_id", price_source_id, "currency", currency.lower()
+            )
+        )
+        # A price can sit on its product's row and on an `:archived` sibling an
+        # earlier run staged; the oldest row wins.
         return (
             self.get_base_statement()
             .where(
                 MerchantMigrationRecord.organization_id == organization_id,
                 MerchantMigrationRecord.type == MerchantMigrationRecordType.product,
                 MerchantMigrationRecord.canonical["prices"].op("@>")(
-                    func.jsonb_build_array(
-                        func.jsonb_build_object("source_id", price_source_id)
-                    )
+                    func.jsonb_build_array(price)
                 ),
             )
             .order_by(MerchantMigrationRecord.created_at, MerchantMigrationRecord.id)
@@ -1299,52 +1365,27 @@ class MerchantMigrationRecordRepository(
         product: CanonicalProduct,
         existing: MerchantMigrationRecord | None,
     ) -> CanonicalProduct | MerchantMigrationRecord:
-        """Inactive prices used to stage on a `:archived` sibling of their
-        product's row, and stage on the row itself now. Returns the product to
-        stage, or the row to return when there's nothing left to stage.
+        """Prices a product's row didn't hold used to stage on a `:archived`
+        sibling row, which imported as a second Polar product. They stage on the
+        row itself now. Returns the product to stage, or the row to return when
+        there's nothing left to stage.
 
-        A row that already left pending can't take prices, so inactive ones it
-        doesn't hold still stage on the sibling, or their subscriptions would have
-        nothing to move from. A pending sibling folds into a row that can. An
-        imported one keeps the inactive prices it holds, so later subscriptions
-        move where earlier ones did.
+        An imported row takes the prices it doesn't hold yet, and the switch
+        adds each new amount to its Polar product. A skipped row stays as it is. A pending
+        sibling folds into its product's row. An imported one keeps the inactive
+        prices it holds, so a row that's still pending doesn't take them twice.
         """
-        sibling_source_id = f"{product.source_id}:archived"
-        if existing is not None and existing.status != (
-            MerchantMigrationRecordStatus.pending
-        ):
-            frozen = deserialize(existing.type, existing.canonical)
-            assert isinstance(frozen, CanonicalProduct)
-            frozen_keys = {canonical_price_key(price) for price in frozen.prices}
-            stopped_prices = [
-                price
-                for price in product.prices
-                if not price.active and canonical_price_key(price) not in frozen_keys
-            ]
-            if stopped_prices:
-                await self._stage(
-                    merchant_migration,
-                    organization,
-                    replace(
-                        product,
-                        source_id=sibling_source_id,
-                        prices=stopped_prices,
-                        archived=True,
-                    ),
-                    await self.get_by_source(
-                        organization_id=organization.id,
-                        type=MerchantMigrationRecordType.product,
-                        source_id=sibling_source_id,
-                    ),
-                    merge_product_prices=True,
-                )
-            return existing
-
         sibling = await self.get_by_source(
             organization_id=organization.id,
             type=MerchantMigrationRecordType.product,
-            source_id=sibling_source_id,
+            source_id=f"{product.source_id}:archived",
         )
+        if existing is not None and existing.status != (
+            MerchantMigrationRecordStatus.pending
+        ):
+            if existing.status == MerchantMigrationRecordStatus.imported:
+                await self._add_prices_to_imported(existing, product, sibling)
+            return existing
         if sibling is None:
             return product
         held = deserialize(sibling.type, sibling.canonical)
@@ -1366,6 +1407,45 @@ class MerchantMigrationRecordRepository(
             held, prices=[replace(price, active=False) for price in held.prices]
         )
         return replace(product, prices=_merged_prices(stopped, product))
+
+    async def _add_prices_to_imported(
+        self,
+        imported: MerchantMigrationRecord,
+        product: CanonicalProduct,
+        sibling: MerchantMigrationRecord | None,
+    ) -> None:
+        """A price the source added since, like the one Lemon Squeezy creates
+        when a subscriber changes plan, or a price copied into an older store
+        currency. It joins as an inactive price: Polar keeps selling what it
+        sells, and the new amount only bills the subscribers moved onto it."""
+        current = deserialize(imported.type, imported.canonical)
+        assert isinstance(current, CanonicalProduct)
+        incoming = list(product.prices)
+        if sibling is not None and sibling.status == (
+            MerchantMigrationRecordStatus.pending
+        ):
+            held = deserialize(sibling.type, sibling.canonical)
+            assert isinstance(held, CanonicalProduct)
+            incoming.extend(held.prices)
+            await self.soft_delete(sibling, flush=True)
+        keys = {canonical_price_key(price) for price in current.prices}
+        added: list[CanonicalPrice] = []
+        for price in incoming:
+            key = canonical_price_key(price)
+            if key in keys:
+                continue
+            keys.add(key)
+            added.append(replace(price, active=False, is_default=False))
+        if added:
+            await self.update(
+                imported,
+                update_dict={
+                    "canonical": serialize(
+                        replace(current, prices=[*current.prices, *added])
+                    )
+                },
+                flush=True,
+            )
 
     @staticmethod
     def _merge_discount_code(

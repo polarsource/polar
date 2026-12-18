@@ -8,68 +8,58 @@ from polar.v2027_01.outputs import (
     AlreadyCanceledSubscription as AlreadyCanceledSubscriptionModel,
 )
 from polar.v2027_01.outputs import (
+    AmbiguousExternalBenefitID as AmbiguousExternalBenefitIDModel,
+)
+from polar.v2027_01.outputs import (
     AmbiguousExternalCustomerID as AmbiguousExternalCustomerIDModel,
 )
 from polar.v2027_01.outputs import (
     AmbiguousExternalMeterID as AmbiguousExternalMeterIDModel,
 )
 from polar.v2027_01.outputs import (
-    BadRequest as BadRequestModel,
+    AmbiguousExternalOrganizationID as AmbiguousExternalOrganizationIDModel,
 )
+from polar.v2027_01.outputs import (
+    AmbiguousExternalProductID as AmbiguousExternalProductIDModel,
+)
+from polar.v2027_01.outputs import BadRequest as BadRequestModel
 from polar.v2027_01.outputs import (
     BenefitGrantAlreadyExists as BenefitGrantAlreadyExistsModel,
 )
 from polar.v2027_01.outputs import (
     CannotCreateOrganizationError as CannotCreateOrganizationErrorModel,
 )
-from polar.v2027_01.outputs import (
-    CheckoutForbiddenError as CheckoutForbiddenErrorModel,
-)
-from polar.v2027_01.outputs import (
-    CheckoutLocked as CheckoutLockedModel,
-)
-from polar.v2027_01.outputs import (
-    CheckoutPaymentError as CheckoutPaymentErrorModel,
-)
+from polar.v2027_01.outputs import CheckoutForbiddenError as CheckoutForbiddenErrorModel
+from polar.v2027_01.outputs import CheckoutLocked as CheckoutLockedModel
+from polar.v2027_01.outputs import CheckoutPaymentError as CheckoutPaymentErrorModel
 from polar.v2027_01.outputs import (
     CustomerMeterCreditExternalIDConflict as CustomerMeterCreditExternalIDConflictModel,
 )
 from polar.v2027_01.outputs import (
     CustomerMeterCreditNotReversible as CustomerMeterCreditNotReversibleModel,
 )
-from polar.v2027_01.outputs import (
-    CustomerNotReady as CustomerNotReadyModel,
-)
+from polar.v2027_01.outputs import CustomerNotReady as CustomerNotReadyModel
 from polar.v2027_01.outputs import (
     DisputeAutoAcceptNotEnabled as DisputeAutoAcceptNotEnabledModel,
 )
+from polar.v2027_01.outputs import DisputeNotOpenError as DisputeNotOpenErrorModel
+from polar.v2027_01.outputs import ExpiredCheckoutError as ExpiredCheckoutErrorModel
 from polar.v2027_01.outputs import (
-    DisputeNotOpenError as DisputeNotOpenErrorModel,
+    HostedPortalUnavailable as HostedPortalUnavailableModel,
 )
-from polar.v2027_01.outputs import (
-    ExpiredCheckoutError as ExpiredCheckoutErrorModel,
-)
-from polar.v2027_01.outputs import (
-    HTTPValidationError as HTTPValidationErrorModel,
-)
-from polar.v2027_01.outputs import (
-    InactiveSubscription as InactiveSubscriptionModel,
-)
+from polar.v2027_01.outputs import HTTPValidationError as HTTPValidationErrorModel
+from polar.v2027_01.outputs import InactiveSubscription as InactiveSubscriptionModel
 from polar.v2027_01.outputs import (
     ManualRetryLimitExceeded as ManualRetryLimitExceededModel,
 )
 from polar.v2027_01.outputs import (
     MissingInvoiceBillingDetails as MissingInvoiceBillingDetailsModel,
 )
-from polar.v2027_01.outputs import (
-    NotPermitted as NotPermittedModel,
-)
+from polar.v2027_01.outputs import NotPermitted as NotPermittedModel
 from polar.v2027_01.outputs import (
     OffSessionChargesNotEnabled as OffSessionChargesNotEnabledModel,
 )
-from polar.v2027_01.outputs import (
-    OrderNotDraft as OrderNotDraftModel,
-)
+from polar.v2027_01.outputs import OrderNotDraft as OrderNotDraftModel
 from polar.v2027_01.outputs import (
     OrderNotEligibleForInvoice as OrderNotEligibleForInvoiceModel,
 )
@@ -91,66 +81,40 @@ from polar.v2027_01.outputs import (
 from polar.v2027_01.outputs import (
     OrganizationNotReadyForPayments as OrganizationNotReadyForPaymentsModel,
 )
-from polar.v2027_01.outputs import (
-    PauseResumeNotAllowed as PauseResumeNotAllowedModel,
-)
-from polar.v2027_01.outputs import (
-    PaymentActionRequired as PaymentActionRequiredModel,
-)
+from polar.v2027_01.outputs import PauseResumeNotAllowed as PauseResumeNotAllowedModel
+from polar.v2027_01.outputs import PaymentActionRequired as PaymentActionRequiredModel
 from polar.v2027_01.outputs import (
     PaymentAlreadyInProgress as PaymentAlreadyInProgressModel,
 )
-from polar.v2027_01.outputs import (
-    PaymentError as PaymentErrorModel,
-)
-from polar.v2027_01.outputs import (
-    PaymentFailed as PaymentFailedModel,
-)
+from polar.v2027_01.outputs import PaymentError as PaymentErrorModel
+from polar.v2027_01.outputs import PaymentFailed as PaymentFailedModel
 from polar.v2027_01.outputs import (
     PaymentMethodInUseByActiveSubscription as PaymentMethodInUseByActiveSubscriptionModel,
 )
-from polar.v2027_01.outputs import (
-    PaymentMethodRequired as PaymentMethodRequiredModel,
-)
+from polar.v2027_01.outputs import PaymentMethodRequired as PaymentMethodRequiredModel
 from polar.v2027_01.outputs import (
     PaymentMethodSetupFailed as PaymentMethodSetupFailedModel,
 )
-from polar.v2027_01.outputs import (
-    PaymentNotReady as PaymentNotReadyModel,
-)
-from polar.v2027_01.outputs import (
-    ProductNotDeletable as ProductNotDeletableModel,
-)
-from polar.v2027_01.outputs import (
-    RefundedAlready as RefundedAlreadyModel,
-)
+from polar.v2027_01.outputs import PaymentNotReady as PaymentNotReadyModel
+from polar.v2027_01.outputs import ProductNotDeletable as ProductNotDeletableModel
+from polar.v2027_01.outputs import RefundedAlready as RefundedAlreadyModel
 from polar.v2027_01.outputs import (
     RefundPaymentAlreadyRefundedByStripe as RefundPaymentAlreadyRefundedByStripeModel,
 )
-from polar.v2027_01.outputs import (
-    ResourceNotFound as ResourceNotFoundModel,
-)
-from polar.v2027_01.outputs import (
-    RotateNotPermitted as RotateNotPermittedModel,
-)
+from polar.v2027_01.outputs import ResourceNotFound as ResourceNotFoundModel
+from polar.v2027_01.outputs import RotateNotPermitted as RotateNotPermittedModel
 from polar.v2027_01.outputs import (
     SSOEnforcementRequiresConnection as SSOEnforcementRequiresConnectionModel,
 )
 from polar.v2027_01.outputs import (
     SSORequiresVerifiedDomain as SSORequiresVerifiedDomainModel,
 )
-from polar.v2027_01.outputs import (
-    SubscriptionLocked as SubscriptionLockedModel,
-)
+from polar.v2027_01.outputs import SubscriptionLocked as SubscriptionLockedModel
 from polar.v2027_01.outputs import (
     SubscriptionNotScheduledToCancel as SubscriptionNotScheduledToCancelModel,
 )
-from polar.v2027_01.outputs import (
-    TrialAlreadyRedeemed as TrialAlreadyRedeemedModel,
-)
-from polar.v2027_01.outputs import (
-    Unauthorized as UnauthorizedModel,
-)
+from polar.v2027_01.outputs import TrialAlreadyRedeemed as TrialAlreadyRedeemedModel
+from polar.v2027_01.outputs import Unauthorized as UnauthorizedModel
 from polar.v2027_01.outputs import (
     UpdateSubscriptionPlanNotAllowed as UpdateSubscriptionPlanNotAllowedModel,
 )
@@ -524,6 +488,15 @@ class CustomerPortalMembersUpdateMember404Error(PolarClientError):
         super().__init__(status_code, error)
 
 
+class PaymentNotReady(PolarClientError):
+    error_type = PaymentNotReadyModel
+    error: PaymentNotReadyModel
+
+    def __init__(self, status_code: int, error: PaymentNotReadyModel) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
 class PaymentError(PolarClientError):
     error_type = PaymentErrorModel
     error: PaymentErrorModel
@@ -773,6 +746,17 @@ class SubscriptionsUpdate409Error(PolarClientError):
         super().__init__(status_code, error)
 
 
+class AmbiguousExternalProductID(PolarClientError):
+    error_type = AmbiguousExternalProductIDModel
+    error: AmbiguousExternalProductIDModel
+
+    def __init__(
+        self, status_code: int, error: AmbiguousExternalProductIDModel
+    ) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
 class ProductNotDeletable(PolarClientError):
     error_type = ProductNotDeletableModel
     error: ProductNotDeletableModel
@@ -863,6 +847,53 @@ class OrganizationsUpdate409Error(PolarClientError):
         super().__init__(status_code, error)
 
 
+class AmbiguousExternalOrganizationID(PolarClientError):
+    error_type = AmbiguousExternalOrganizationIDModel
+    error: AmbiguousExternalOrganizationIDModel
+
+    def __init__(
+        self, status_code: int, error: AmbiguousExternalOrganizationIDModel
+    ) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
+class OrganizationsUpdateExternal403Error(PolarClientError):
+    error_type = NotPermittedModel | DisputeAutoAcceptNotEnabledModel
+    error: NotPermittedModel | DisputeAutoAcceptNotEnabledModel
+
+    def __init__(
+        self,
+        status_code: int,
+        error: NotPermittedModel | DisputeAutoAcceptNotEnabledModel,
+    ) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
+class OrganizationsUpdateExternal409Error(PolarClientError):
+    error_type = (
+        SSOEnforcementRequiresConnectionModel
+        | SSORequiresVerifiedDomainModel
+        | AmbiguousExternalOrganizationIDModel
+    )
+    error: (
+        SSOEnforcementRequiresConnectionModel
+        | SSORequiresVerifiedDomainModel
+        | AmbiguousExternalOrganizationIDModel
+    )
+
+    def __init__(
+        self,
+        status_code: int,
+        error: SSOEnforcementRequiresConnectionModel
+        | SSORequiresVerifiedDomainModel
+        | AmbiguousExternalOrganizationIDModel,
+    ) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
 class CustomerMetersCredits409Error(PolarClientError):
     error_type = (
         CustomerMeterCreditExternalIDConflictModel | AmbiguousExternalCustomerIDModel
@@ -895,6 +926,17 @@ class AmbiguousExternalMeterID(PolarClientError):
     error: AmbiguousExternalMeterIDModel
 
     def __init__(self, status_code: int, error: AmbiguousExternalMeterIDModel) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
+class AmbiguousExternalBenefitID(PolarClientError):
+    error_type = AmbiguousExternalBenefitIDModel
+    error: AmbiguousExternalBenefitIDModel
+
+    def __init__(
+        self, status_code: int, error: AmbiguousExternalBenefitIDModel
+    ) -> None:
         self.error = error
         super().__init__(status_code, error)
 
@@ -933,6 +975,15 @@ class BenefitGrantAlreadyExists(PolarClientError):
     error: BenefitGrantAlreadyExistsModel
 
     def __init__(self, status_code: int, error: BenefitGrantAlreadyExistsModel) -> None:
+        self.error = error
+        super().__init__(status_code, error)
+
+
+class HostedPortalUnavailable(PolarClientError):
+    error_type = HostedPortalUnavailableModel
+    error: HostedPortalUnavailableModel
+
+    def __init__(self, status_code: int, error: HostedPortalUnavailableModel) -> None:
         self.error = error
         super().__init__(status_code, error)
 

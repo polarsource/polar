@@ -1,6 +1,7 @@
 // Text / typography atomic style maps — pure CSS prop→style maps, peer of
 // box-styles.ts. `textAlignStyles` is shared by Box's `textAlign` prop and
-// Text's `align` prop; the rest are Text-only. None of these encode design
+// Text's `align` prop; `whiteSpaceStyles` and `overflowWrapStyles` back Box's
+// props of the same name; the rest are Text-only. None of these encode design
 // decisions, so they live here rather than in the token files.
 
 import * as stylex from '@stylexjs/stylex'
@@ -12,6 +13,20 @@ export const textAlignStyles = stylex.create({
   center: { textAlign: 'center' },
   right: { textAlign: 'right' },
   justify: { textAlign: 'justify' },
+})
+
+export const whiteSpaceStyles = stylex.create({
+  normal: { whiteSpace: 'normal' },
+  nowrap: { whiteSpace: 'nowrap' },
+  pre: { whiteSpace: 'pre' },
+  'pre-wrap': { whiteSpace: 'pre-wrap' },
+  'pre-line': { whiteSpace: 'pre-line' },
+})
+
+export const overflowWrapStyles = stylex.create({
+  normal: { overflowWrap: 'normal' },
+  'break-word': { overflowWrap: 'break-word' },
+  anywhere: { overflowWrap: 'anywhere' },
 })
 
 export const textWrapStyles = stylex.create({

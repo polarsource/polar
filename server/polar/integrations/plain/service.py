@@ -100,6 +100,8 @@ def plain_thread_url(thread_id: str) -> str:
 #   "## Transcript\n\n<transcript>"                     (no extra note)
 _TRANSCRIPT_SEPARATOR = "\n\n---\n\n## Transcript\n\n"
 _TRANSCRIPT_PREFIX = "## Transcript\n\n"
+_NOTE_MAX_LENGTH = 10_000
+_NOTE_TRUNCATED = "\n\n[Truncated. The full text is in the backoffice.]"
 _TRANSCRIPT_USER_HEADING = "**User**"
 _TRANSCRIPT_ASSISTANT_HEADING = "**Assistant**"
 
@@ -1490,12 +1492,21 @@ class PlainService:
             backoffice_url = settings.generate_backoffice_url(
                 f"/feedbacks/{feedback.id}"
             )
+            text_link = f"\n\nView in backoffice: {backoffice_url}"
+            markdown_link = f"\n\n[View in backoffice]({backoffice_url})"
+            max_note_text = (
+                _NOTE_MAX_LENGTH
+                - max(len(text_link), len(markdown_link))
+                - len(_NOTE_TRUNCATED)
+            )
+            if len(note_text) > max_note_text:
+                note_text = note_text[:max_note_text] + _NOTE_TRUNCATED
             note_result = await plain.create_note(
                 CreateNoteInput(
                     customer_id=customer_id,
                     thread_id=thread_id,
-                    text=f"{note_text}\n\nView in backoffice: {backoffice_url}",
-                    markdown=(f"{note_text}\n\n[View in backoffice]({backoffice_url})"),
+                    text=f"{note_text}{text_link}",
+                    markdown=f"{note_text}{markdown_link}",
                 )
             )
             if note_result.error is not None:

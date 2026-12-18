@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session
 from starlette.requests import Request
 from starlette.responses import Response
 
-from polar.auth.scope import Scope
+from polar.auth.scope import ENABLED_SCOPES
 from polar.kit.crypto import (
     generate_token,
     get_token_hash,
@@ -308,7 +308,7 @@ class _QueryTokenMixin:
 
 
 class RevocationEndpoint(_QueryTokenMixin, _RevocationEndpoint):
-    CLIENT_AUTH_METHODS = ["client_secret_basic", "client_secret_post"]
+    CLIENT_AUTH_METHODS = ["client_secret_basic", "client_secret_post", "none"]
 
     def check_params(
         self, request: StarletteOAuth2Request, client: OAuth2Client
@@ -386,7 +386,7 @@ class AuthorizationServer(_AuthorizationServer):
     ) -> None:
         super().__init__(
             # Allow also reserved scopes for first-party clients
-            scopes_supported=[s.value for s in Scope],
+            scopes_supported=[s.value for s in ENABLED_SCOPES],
         )
         self.session = session
         self._error_uris = dict(error_uris) if error_uris is not None else None

@@ -68,7 +68,7 @@ class CustomerSeatRepository(
         *,
         options: Options = (),
     ) -> CustomerSeat | None:
-        """Get seat by container and email (for member_model_enabled path)."""
+        """Get seat by container and email."""
         if isinstance(container, Subscription):
             return await self.get_by_subscription_and_email(
                 container.id, email, options=options

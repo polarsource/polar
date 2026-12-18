@@ -4,14 +4,15 @@ from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import Depends, Query, Request
-from sqlalchemy import func, or_
-from sqlalchemy.orm import contains_eager, joinedload
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import joinedload, selectinload
 from tagflow import tag, text
 
 from polar.customer.repository import CustomerRepository
-from polar.models import Customer, Order, Organization, User
+from polar.models import Customer, Order, Organization, PayoutAccount, User
 from polar.order.repository import OrderRepository
 from polar.organization.repository import OrganizationRepository
+from polar.payout_account.repository import PayoutAccountRepository
 from polar.postgres import AsyncReadSession, get_db_read_session
 from polar.product.repository import ProductRepository
 from polar.subscription.repository import SubscriptionRepository
@@ -62,6 +63,14 @@ def _organization_name(organization: Organization) -> str:
     return organization.name or organization.slug or str(organization.id)
 
 
+def _organization_names(organizations: Sequence[Organization]) -> str:
+    names = [_organization_name(o) for o in organizations]
+    shown = ", ".join(names[:_ORGANIZATIONS_PER_USER])
+    if len(names) > _ORGANIZATIONS_PER_USER:
+        shown += f" +{len(names) - _ORGANIZATIONS_PER_USER}"
+    return shown or "No organization"
+
+
 def _heading(label: str) -> None:
     with tag.div(role="heading"):
         text(label)
@@ -98,16 +107,12 @@ async def _render_users(
     organization_repository = OrganizationRepository.from_session(session)
     for user in users:
         organizations = await organization_repository.get_all_by_user(user.id)
-        names = [_organization_name(o) for o in organizations]
-        shown = ", ".join(names[:_ORGANIZATIONS_PER_USER])
-        if len(names) > _ORGANIZATIONS_PER_USER:
-            shown += f" +{len(names) - _ORGANIZATIONS_PER_USER}"
         command_palette_item(
             str(request.url_for("users:get", id=user.id)),
             "users",
             user.email,
             f"Joined {_date(user.created_at)}",
-            details=(user.full_name, shown or "No organization"),
+            details=(user.full_name, _organization_names(organizations)),
             force=True,
         )
 
@@ -148,6 +153,26 @@ def _render_orders(request: Request, orders: Sequence[Order]) -> None:
         )
 
 
+def _render_payout_accounts(
+    request: Request, payout_accounts: Sequence[PayoutAccount]
+) -> None:
+    if payout_accounts:
+        _heading("Payout accounts")
+    for payout_account in payout_accounts:
+        command_palette_item(
+            str(request.url_for("payout_accounts:get", id=payout_account.id)),
+            "landmark",
+            payout_account.email or payout_account.stripe_id or str(payout_account.id),
+            _humanize(payout_account.status),
+            details=(
+                payout_account.stripe_id if payout_account.email else None,
+                payout_account.country,
+                _organization_names(payout_account.organizations),
+            ),
+            force=True,
+        )
+
+
 async def _render_record(request: Request, session: AsyncReadSession, id: UUID) -> None:
     organization = await OrganizationRepository.from_session(session).get_by_id(
         id, include_blocked=True
@@ -170,6 +195,12 @@ async def _render_record(request: Request, session: AsyncReadSession, id: UUID) 
     )
     if order is not None:
         return _render_orders(request, [order])
+
+    payout_account = await PayoutAccountRepository.from_session(session).get_by_id(
+        id, include_deleted=True, options=(selectinload(PayoutAccount.organizations),)
+    )
+    if payout_account is not None:
+        return _render_payout_accounts(request, [payout_account])
 
     for name, icon, repository, route, id_param, label in _OTHER_RECORDS:
         record = await repository.from_session(session).get_by_id(id)
@@ -231,10 +262,26 @@ async def _render_matches(
         request,
         await order_repository.get_all(
             order_repository.get_base_statement()
-            .join(Order.customer)
-            .where(customer_match)
-            .options(contains_eager(Order.customer), joinedload(Order.organization))
+            .where(Order.customer_id.in_(select(Customer.id).where(customer_match)))
+            .options(joinedload(Order.customer), joinedload(Order.organization))
             .order_by(Order.created_at.desc())
+            .limit(_RESULTS_PER_KIND)
+        ),
+    )
+
+    payout_account_repository = PayoutAccountRepository.from_session(session)
+    _render_payout_accounts(
+        request,
+        await payout_account_repository.get_all(
+            payout_account_repository.get_base_statement()
+            .where(
+                or_(
+                    PayoutAccount.email.icontains(query, autoescape=True),
+                    PayoutAccount.stripe_id.icontains(query, autoescape=True),
+                )
+            )
+            .options(selectinload(PayoutAccount.organizations))
+            .order_by(PayoutAccount.created_at.desc())
             .limit(_RESULTS_PER_KIND)
         ),
     )

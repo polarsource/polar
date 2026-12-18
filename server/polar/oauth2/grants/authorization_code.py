@@ -283,7 +283,7 @@ class ValidateSubAndPrompt:
                 requested_sub_type = SubType(sub_type)
             except ValueError as e:
                 raise InvalidRequestError("Invalid sub_type") from e
-            if requested_sub_type == SubType.agent:
+            if requested_sub_type in (SubType.agent, SubType.platform):
                 raise InvalidRequestError("Invalid sub_type")
         else:
             client: OAuth2Client = typing.cast(OAuth2Client, grant.client)
@@ -335,6 +335,7 @@ class ValidateSubAndPrompt:
                 sub_id=grant.sub.id,
                 client_id=grant.client.client_id,
                 scope=grant.request.scope,
+                requires_single_organization=grant.requires_single_organization,
             )
 
         # If the prompt is "none", the sub must be authenticated and have granted the requested scope

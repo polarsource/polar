@@ -1,52 +1,40 @@
 from urllib.parse import urlsplit
-from uuid import UUID
 
 from fastapi import Request, Response
-from reauth.authentication_session import (
-    AuthenticationSession,
-    AuthenticationSessionService,
-)
 from reauth.factors.oauth2.oidc import OIDCFactor
+from reauth.integrations.sqlalchemy.authentication_session import (
+    SQLAlchemyAuthenticationSessionService,
+)
 
+from polar.auth.repository import auth_table
 from polar.config import settings
-from polar.kit.crypto import generate_token_hash_pair, get_legacy_secret
+from polar.kit.auth_tokens import get_token_provider
+from polar.kit.crypto import generate_token_hash_pair
 from polar.kit.http import is_localhost
 from polar.kit.utils import utc_now
-from polar.models import BackofficeUser, BackofficeUserSession
+from polar.models import (
+    BackofficeAuthenticationSession,
+    BackofficeUser,
+    BackofficeUserSession,
+)
 from polar.postgres import AsyncSession
 
-from .repository import (
-    BackofficeAuthenticationSessionRepository,
-    BackofficeUserSessionRepository,
-)
+from .repository import BackofficeUserSessionRepository
 
-AUTHENTICATION_TOKEN_PREFIX = "polar_backoffice_auth_"
+AUTHENTICATION_TOKEN_PREFIX = "polar_backoffice_auth_v2_"
 USER_SESSION_TOKEN_PREFIX = "polar_backoffice_session_"
 
 
-class BackofficeAuthenticationSessionService(AuthenticationSessionService):
-    def __init__(
-        self, repository: BackofficeAuthenticationSessionRepository, factor: OIDCFactor
-    ) -> None:
-        self.repository = repository
-        super().__init__(
-            hash_secret=get_legacy_secret(),
-            factors={factor},
-            token_prefix=AUTHENTICATION_TOKEN_PREFIX,
-            lifetime=settings.BACKOFFICE_AUTHENTICATION_SESSION_TTL,
-        )
-
-    async def insert(self, authentication_session: AuthenticationSession) -> UUID:
-        return await self.repository.insert_session(authentication_session)
-
-    async def get_by_token_hash(self, token_hash: str) -> AuthenticationSession | None:
-        return await self.repository.get_by_token_hash(token_hash)
-
-    async def update(self, authentication_session: AuthenticationSession) -> None:
-        await self.repository.update_session(authentication_session)
-
-    async def delete(self, authentication_session: AuthenticationSession) -> None:
-        await self.repository.delete_session(authentication_session)
+async def get_authentication_service(
+    session: AsyncSession, factor: OIDCFactor
+) -> SQLAlchemyAuthenticationSessionService:
+    return SQLAlchemyAuthenticationSessionService(
+        await session.connection(),
+        auth_table(BackofficeAuthenticationSession),
+        token_provider=get_token_provider(AUTHENTICATION_TOKEN_PREFIX),
+        factors={factor},
+        lifetime=settings.BACKOFFICE_AUTHENTICATION_SESSION_TTL,
+    )
 
 
 def set_cookie(

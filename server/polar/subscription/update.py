@@ -28,7 +28,7 @@ from polar.product.guard import (
 from polar.product.price_set import PriceSet
 
 
-def _calculate_time_proration(
+def calculate_time_proration(
     period_start: datetime, period_end: datetime, now: datetime
 ) -> Decimal:
     """
@@ -75,7 +75,7 @@ def _generate_product_credit_proration_billing_entries(
     initial_cycle_start: datetime,
     initial_cycle_end: datetime,
 ) -> list[BillingEntry]:
-    initial_cycle_pct_remaining = _calculate_time_proration(
+    initial_cycle_pct_remaining = calculate_time_proration(
         initial_cycle_start, initial_cycle_end, applies_at
     )
 
@@ -133,7 +133,7 @@ def _generate_product_debit_proration_billing_entries(
     new_cycle_end: datetime,
     new_discount: Discount | None,
 ) -> list[BillingEntry]:
-    new_cycle_pct_remaining = _calculate_time_proration(
+    new_cycle_pct_remaining = calculate_time_proration(
         new_cycle_start, new_cycle_end, applies_at
     )
 
@@ -381,7 +381,7 @@ def _generate_quantity_subscription_update(
         subscription_update.new_cycle_start = new_cycle_start
         subscription_update.new_cycle_end = end_timestamp = new_cycle_end
     else:
-        proration_factor = _calculate_time_proration(
+        proration_factor = calculate_time_proration(
             subscription.current_period_start,
             subscription.current_period_end,
             subscription_update.applies_at,

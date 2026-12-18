@@ -6,6 +6,7 @@ from typing import Literal
 
 from pydantic import MISSING
 from sqlalchemy import select
+from sqlalchemy.exc import MultipleResultsFound
 from sqlalchemy.orm import contains_eager, selectinload, undefer
 
 from polar.auth.models import Agent, AuthSubject
@@ -43,6 +44,7 @@ from polar.models import (
     Benefit,
     Organization,
     OrganizationRiskSignal,
+    Platform,
     Product,
     ProductBenefit,
     ProductMedia,
@@ -101,6 +103,17 @@ class ProductNotDeletable(ProductError):
         super().__init__(message, 409)
 
 
+class AmbiguousExternalProductID(ProductError):
+    def __init__(self, external_id: str) -> None:
+        self.external_id = external_id
+        super().__init__(
+            "Several products across your organizations share this external ID. "
+            "Use an organization-scoped token, the Polar product ID, "
+            "or a unique external ID to disambiguate.",
+            409,
+        )
+
+
 class _SavepointRollback(Exception):
     """Sentinel used to trigger a nested savepoint rollback while accumulating
     validation errors, without changing the observable control flow."""
@@ -110,7 +123,7 @@ class ProductService:
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         id: Sequence[uuid.UUID] | None = None,
         external_id: Sequence[str] | None = None,
@@ -206,7 +219,7 @@ class ProductService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         id: uuid.UUID,
     ) -> Product | None:
         repository = ProductRepository.from_session(session)
@@ -220,10 +233,30 @@ class ProductService:
         )
         return await repository.get_one_or_none(statement)
 
+    async def get_external(
+        self,
+        session: AsyncReadSession,
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
+        external_id: str,
+    ) -> Product | None:
+        repository = ProductRepository.from_session(session)
+        org_ids = await get_accessible_org_ids(
+            session, auth_subject, permission=OrganizationPermission.products_read
+        )
+        statement = (
+            repository.get_statement_by_org_ids(org_ids)
+            .where(Product.external_id == external_id, Product.is_current)
+            .options(undefer(Product.is_deletable), *repository.get_eager_options())
+        )
+        try:
+            return await repository.get_one_or_none(statement)
+        except MultipleResultsFound as e:
+            raise AmbiguousExternalProductID(external_id) from e
+
     async def get_by_external_ids(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         external_ids: Sequence[str],
     ) -> Sequence[Product]:
         repository = ProductRepository.from_session(session)
@@ -356,7 +389,7 @@ class ProductService:
         self,
         session: AsyncSession,
         create_schema: ProductCreate,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         notify: bool = True,
         declarative_config: bool = False,
@@ -494,7 +527,7 @@ class ProductService:
         session: AsyncSession,
         product: Product,
         update_schema: ProductUpdate,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         declarative_config: bool = False,
     ) -> Product:
@@ -720,7 +753,7 @@ class ProductService:
         session: AsyncSession,
         product: Product,
         benefits: Sequence[uuid.UUID],
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         notify: bool = True,
         declarative_config: bool = False,
@@ -823,7 +856,7 @@ class ProductService:
         self,
         session: AsyncSession,
         product: Product,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
     ) -> Product:
         await assert_resource_permission(
             session, auth_subject, product, OrganizationPermission.products_manage
@@ -846,7 +879,7 @@ class ProductService:
         prices_schema: Sequence[ExistingProductPrice | ProductPriceCreate],
         recurring_interval: SubscriptionRecurringInterval | None,
         product: Product | None,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         source: ProductPriceSource = ProductPriceSource.catalog,
         error_prefix: tuple[str, ...] = ("body", "prices"),
         *,

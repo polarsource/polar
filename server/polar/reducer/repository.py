@@ -25,11 +25,6 @@ class ReducerRepository(RepositoryBase[Reducer]):
         )
         return (await self.session.execute(statement)).scalar_one()
 
-    async def get_by_ids(self, ids: Collection[UUID]) -> dict[UUID, Reducer]:
-        statement = self.get_base_statement().where(Reducer.id.in_(ids))
-        reducers = await self.get_all(statement)
-        return {reducer.id: reducer for reducer in reducers}
-
     async def get_by_meter_and_kind(
         self, meter_id: UUID, kind: ReducerKind
     ) -> Reducer | None:
@@ -39,6 +34,21 @@ class ReducerRepository(RepositoryBase[Reducer]):
             .where(MeterReducer.meter_id == meter_id, Reducer.kind == kind)
         )
         return await self.get_one_or_none(statement)
+
+    async def get_by_meter_ids(
+        self, meter_ids: Collection[UUID]
+    ) -> list[tuple[UUID, Reducer]]:
+        if not meter_ids:
+            return []
+        statement = (
+            select(MeterReducer.meter_id, Reducer)
+            .join(Reducer, Reducer.id == MeterReducer.reducer_id)
+            .where(MeterReducer.meter_id.in_(meter_ids))
+        )
+        return [
+            (meter_id, reducer)
+            for meter_id, reducer in (await self.session.execute(statement)).all()
+        ]
 
     async def get_meters_without_reducers(self, *, limit: int) -> Sequence[Meter]:
         """Meters missing a reducer of some kind."""

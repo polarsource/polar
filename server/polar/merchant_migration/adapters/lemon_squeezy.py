@@ -8,6 +8,7 @@ up here beyond brand and last four: moving them is a PAN import.
 """
 
 import asyncio
+import calendar
 import hashlib
 import uuid
 from collections.abc import AsyncIterator
@@ -166,6 +167,8 @@ class LemonSqueezyAdapter:
         self._redemption_counts: dict[str, int] = {}
         self._license_keys: dict[str, CanonicalLicenseKey | None] | None = None
         self._retrieved_orders: dict[str, dict[str, Any] | None] = {}
+        self._variant_exists: dict[str, bool] = {}
+        self._latest_renewals: dict[str, dict[str, Any] | None] = {}
 
     async def _request(
         self, method: str, path: str, params: dict[str, Any] | None = None
@@ -321,7 +324,9 @@ class LemonSqueezyAdapter:
         await self._load_all_prices()
         variants, has_more = await self._store_variants(cursor.page)
         currency = await self._currency()
-        order_currencies = await self._order_currencies_by_price(currency)
+        order_currencies = await self._order_currencies_by_price(
+            currency, {variant["id"] for variant, _ in variants}
+        )
         records: list[CanonicalRecord] = []
         for variant, product in variants:
             record = self._map_variant(variant, product, currency, order_currencies)
@@ -380,11 +385,14 @@ class LemonSqueezyAdapter:
             page += 1
 
     async def _order_currencies_by_price(
-        self, store_currency: str
+        self, store_currency: str, variant_ids: set[str]
     ) -> dict[str, set[str]]:
-        """Per price, the other currencies subscribers pay it in. A currency
-        only counts when the subscription is still on the price its first order
-        charged, at the price's exact amount."""
+        """Per price of these variants, the other currencies subscribers pay it
+        in. A currency only counts when the subscription was charged the price's
+        exact amount in it: by its first order, whose item's amount is in the
+        order's currency whichever price it points at, or else by its latest
+        renewal, which bills the price a plan change moved it onto. Only this
+        page's variants are checked, so each renewal is read once."""
         currencies: dict[str, set[str]] = {}
         page = 1
         while True:
@@ -410,11 +418,48 @@ class LemonSqueezyAdapter:
                 )
                 item = order["attributes"].get("first_order_item") or {}
                 price = self._prices_by_id.get(price_id)
-                if price is None or str(item.get("price_id")) != price_id:
+                amount = (
+                    self._price_amount(price["attributes"])
+                    if price is not None
+                    else None
+                )
+                if (
+                    price is not None
+                    and str(price["attributes"]["variant_id"]) not in variant_ids
+                ):
                     continue
-                amount = self._price_amount(price["attributes"])
                 if amount is not None and amount == item.get("price"):
-                    currencies.setdefault(price["id"], set()).add(currency)
+                    currencies.setdefault(price_id, set()).add(currency)
+                    continue
+                renewal = (
+                    await self._latest_renewal(subscription["id"])
+                    if amount is not None
+                    else None
+                )
+                renewal_attributes = renewal["attributes"] if renewal else {}
+                quantity = int(
+                    (attributes.get("first_subscription_item") or {}).get("quantity")
+                    or 1
+                )
+                if (
+                    amount is not None
+                    and (renewal_attributes.get("currency") or "").lower() == currency
+                    and renewal_attributes.get("subtotal") == amount * quantity
+                ):
+                    currencies.setdefault(price_id, set()).add(currency)
+                    continue
+                log.info(
+                    "merchant_migration.lemon_squeezy.currency_unconfirmed",
+                    store_id=self.store_id,
+                    subscription_id=subscription["id"],
+                    currency=currency,
+                    price_id=price_id,
+                    price_amount=amount,
+                    order_price_id=item.get("price_id"),
+                    order_amount=item.get("price"),
+                    renewal_currency=renewal_attributes.get("currency"),
+                    renewal_subtotal=renewal_attributes.get("subtotal"),
+                )
             if not has_more:
                 return currencies
             page += 1
@@ -439,14 +484,7 @@ class LemonSqueezyAdapter:
         recurring_interval = (
             latest_attributes.get("renewal_interval_unit") if recurring else None
         )
-        product_name = product["attributes"]["name"]
-        # A product sold without variants has one, `pending`: the default.
-        is_default_variant = attributes.get("status") == "pending"
-        name = (
-            product_name
-            if is_default_variant or attributes["name"] == product_name
-            else f"{product_name} - {attributes['name']}"
-        )
+        name = _variant_name(variant, product["attributes"]["name"])
         return CanonicalProduct(
             source_id=variant["id"],
             product_source_id=variant["id"],
@@ -669,6 +707,13 @@ class LemonSqueezyAdapter:
         return redemptions
 
     async def _latest_renewal(self, subscription_id: str) -> dict[str, Any] | None:
+        if subscription_id not in self._latest_renewals:
+            self._latest_renewals[subscription_id] = await self._read_latest_renewal(
+                subscription_id
+            )
+        return self._latest_renewals[subscription_id]
+
+    async def _read_latest_renewal(self, subscription_id: str) -> dict[str, Any] | None:
         renewals: list[dict[str, Any]] = []
         page = 1
         while True:
@@ -825,7 +870,12 @@ class LemonSqueezyAdapter:
         variants that give the same thing share one benefit. Keys are never
         shared across products: a key validates against its benefit, so it
         would unlock every product in the group. Every source id carries the
-        store, so a second store's benefits never pass for this one's."""
+        store, so a second store's benefits never pass for this one's.
+
+        Variants of a product billed the same way are tiers (Personal, Pro):
+        each gets its own license key benefit, the only way an app tells them
+        apart on Polar. Variants that differ only in billing (monthly, yearly)
+        share one, so switching between them keeps the key."""
         await self.resolve_store()
         variants: list[tuple[dict[str, Any], str]] = []
         page = 1
@@ -867,20 +917,16 @@ class LemonSqueezyAdapter:
             ):
                 benefit.for_one_time = True
 
+        license_groups: dict[
+            str, list[tuple[dict[str, Any], str, CanonicalLicenseKeySettings]]
+        ] = {}
         for variant, product_name in variants:
             attributes = variant["attributes"]
             if attributes.get("has_license_keys"):
                 settings = _license_key_settings(attributes)
-                add(
-                    variant["id"],
-                    "license_keys",
-                    f"{attributes['product_id']}:"
-                    f"{settings.activation_limit or 'unlimited'}:"
-                    f"{settings.expires_ttl or 'never'}:"
-                    f"{settings.expires_timeframe or 'never'}",
-                    _description(product_name, "license key"),
-                    license_keys=settings,
-                )
+                license_groups.setdefault(
+                    f"{attributes['product_id']}:{_settings_key(settings)}", []
+                ).append((variant, product_name, settings))
             if files := files_by_variant.get(variant["id"]):
                 add(
                     variant["id"],
@@ -904,7 +950,40 @@ class LemonSqueezyAdapter:
                     _description(product_name, "links"),
                     links=links,
                 )
+        for key, members in license_groups.items():
+            billings = [
+                self._variant_billing(variant["id"]) for variant, _, _ in members
+            ]
+            known = [billing for billing in billings if billing is not None]
+            tiers = len(set(known)) < len(known)
+            for variant, product_name, settings in members:
+                attributes = variant["attributes"]
+                add(
+                    variant["id"],
+                    "license_keys",
+                    f"{attributes['product_id']}:{variant['id']}:"
+                    f"{_settings_key(settings)}"
+                    if tiers
+                    else key,
+                    _description(
+                        _variant_name(variant, product_name) if tiers else product_name,
+                        "license key",
+                    ),
+                    license_keys=settings,
+                )
         return sorted(groups.values(), key=lambda benefit: _KIND_ORDER[benefit.kind])
+
+    def _variant_billing(self, variant_id: str) -> tuple[str | None, int] | None:
+        latest = self._latest_price(variant_id)
+        if latest is None:
+            return None
+        if not _renews(latest):
+            return ("one_time", 1)
+        attributes = latest["attributes"]
+        return (
+            attributes.get("renewal_interval_unit"),
+            attributes.get("renewal_interval_quantity") or 1,
+        )
 
     async def _load_files(
         self, variant_ids: set[str]
@@ -971,6 +1050,9 @@ class LemonSqueezyAdapter:
                 CanonicalPurchase(
                     source_id=order["id"],
                     product_source_id=str(item["variant_id"]),
+                    source_product_id=str(item["product_id"])
+                    if item.get("product_id")
+                    else None,
                     email=attributes["user_email"],
                     name=attributes.get("user_name"),
                     license_key=license_keys.get(str(item["id"])),
@@ -979,6 +1061,18 @@ class LemonSqueezyAdapter:
                 )
             )
         return purchases, has_more
+
+    async def variant_exists(self, variant_id: str) -> bool:
+        """Whether the variant is still on the source. A deleted one is gone
+        from the store's variants, so no benefit lists it."""
+        if variant_id not in self._variant_exists:
+            response = await self._request("GET", f"/variants/{variant_id}")
+            if response.status_code == 404:
+                self._variant_exists[variant_id] = False
+            else:
+                response.raise_for_status()
+                self._variant_exists[variant_id] = True
+        return self._variant_exists[variant_id]
 
     def _is_subscription_order(self, item: dict[str, Any]) -> bool:
         """Whether the order started a subscription, from the price it was paid
@@ -989,10 +1083,14 @@ class LemonSqueezyAdapter:
         return self._is_subscription_variant(str(item["variant_id"]))
 
     def _is_subscription_variant(self, variant_id: str) -> bool:
-        prices = self._prices_by_variant.get(variant_id, [])
-        return bool(prices) and _renews(
-            max(prices, key=lambda price: price["attributes"]["created_at"])
-        )
+        latest = self._latest_price(variant_id)
+        return latest is not None and _renews(latest)
+
+    def _latest_price(self, variant_id: str) -> dict[str, Any] | None:
+        prices = self._prices_by_variant.get(variant_id)
+        if not prices:
+            return None
+        return max(prices, key=lambda price: price["attributes"]["created_at"])
 
     async def get_subscription(self, source_id: str) -> CanonicalSubscription | None:
         body = await self._retrieve_subscription(source_id)
@@ -1096,6 +1194,9 @@ class LemonSqueezyAdapter:
             else (status == "on_trial" and attributes.get("trial_ends_at"))
             or attributes.get("renews_at")
         )
+        anchor_day = effective_anchor_day(
+            current_period_end, attributes.get("billing_anchor")
+        )
         discount_ids = [
             str(redemption["attributes"]["discount_id"]) for redemption in redemptions
         ]
@@ -1114,9 +1215,7 @@ class LemonSqueezyAdapter:
             # not one billing interval back.
             current_period_start=parse_datetime(attributes.get("created_at"))
             if status == "on_trial"
-            else self._period_start(
-                current_period_end, price_id, attributes.get("billing_anchor")
-            ),
+            else self._period_start(current_period_end, price_id, anchor_day),
             current_period_end=current_period_end,
             trialing=status == "on_trial",
             paused_collection=attributes.get("pause") is not None,
@@ -1136,7 +1235,7 @@ class LemonSqueezyAdapter:
             cancel_at_period_end=cancelled,
             trial_end=parse_datetime(attributes.get("trial_ends_at")),
             latest_invoice_unpaid=status in ("past_due", "unpaid"),
-            anchor_day=attributes.get("billing_anchor"),
+            anchor_day=anchor_day,
             currency=_order_currency(order),
             # Lemon Squeezy is the merchant of record and always computes tax.
             automatic_tax=True,
@@ -1219,12 +1318,47 @@ class LemonSqueezyAdapter:
         )
 
 
+def effective_anchor_day(
+    period_end: datetime | None, billing_anchor: int | None
+) -> int | None:
+    """Lemon Squeezy can keep the signup day as ``billing_anchor`` after a trial
+    moved the renewals, so the renewal date wins when the two disagree."""
+    if period_end is None or billing_anchor is None:
+        return billing_anchor
+    _, last_day = calendar.monthrange(period_end.year, period_end.month)
+    if period_end.day == min(billing_anchor, last_day):
+        return billing_anchor
+    return period_end.day
+
+
 def _customer_countries(included: list[dict[str, Any]]) -> dict[str, str]:
     return {
         item["id"]: item["attributes"]["country"]
         for item in included
         if item["type"] == "customers" and item["attributes"].get("country")
     }
+
+
+def _settings_key(settings: CanonicalLicenseKeySettings) -> str:
+    return (
+        f"{settings.activation_limit or 'unlimited'}:"
+        f"{settings.expires_ttl or 'never'}:"
+        f"{settings.expires_timeframe or 'never'}"
+    )
+
+
+def _variant_name(variant: dict[str, Any], product_name: str) -> str:
+    # A product sold without variants has one, `pending`: the default.
+    name = variant["attributes"]["name"]
+    if variant["attributes"].get("status") == "pending" or name == product_name:
+        return product_name
+    return f"{product_name} - {name}"
+
+
+def license_key_benefit_product_id(benefit: CanonicalBenefit) -> str:
+    """The source product whose variants give the license key benefit, from
+    its source id, ``{store}:license_keys:{product}:...``."""
+    return benefit.source_id.split(":")[2]
 
 
 def _license_key_settings(attributes: dict[str, Any]) -> CanonicalLicenseKeySettings:

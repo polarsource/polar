@@ -4,8 +4,10 @@ from typing import Annotated
 from fastapi import Depends, Query
 from pydantic import UUID4
 
+from polar.catalog.publish import catalog_publish as catalog_publish_service
 from polar.catalog_migration.schemas import (
     CatalogOutdatedParams,
+    CatalogOutdatedSubscriptionsParams,
     CatalogOutdatedSummary,
 )
 from polar.catalog_migration.service import NoLiveCatalog
@@ -22,6 +24,7 @@ from polar.postgres import (
     get_db_session,
 )
 from polar.routing import APIRouter
+from polar.subscription.schemas import Subscription as SubscriptionSchema
 
 from . import auth
 from .schemas import Catalog as CatalogSchema
@@ -37,7 +40,6 @@ from .service import (
     CatalogMissingCurrency,
     CatalogNotDraft,
     CatalogNotFound,
-    CatalogReducerBillingRequired,
     CatalogUniqueAggregationUnsupported,
 )
 from .service import catalog as catalog_service
@@ -124,6 +126,38 @@ async def get_outdated(
     return await catalog_migration_service.get_outdated(session, auth_subject, params)
 
 
+@router.get(
+    "/outdated/subscriptions",
+    summary="List Outdated Subscriptions",
+    response_model=ListResource[SubscriptionSchema],
+    responses={
+        403: {
+            "description": (
+                "You can't read this organization's subscriptions, or it "
+                "doesn't use config as code."
+            ),
+            "model": NotPermitted.schema(),
+        }
+    },
+)
+async def list_outdated_subscriptions(
+    params: Annotated[CatalogOutdatedSubscriptionsParams, Query()],
+    auth_subject: auth.CatalogRead,
+    pagination: PaginationParamsQuery,
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> ListResource[SubscriptionSchema]:
+    """List the subscriptions still on older versions of the live catalog's
+    products, by next renewal."""
+    results, count = await catalog_migration_service.list_outdated_subscriptions(
+        session, auth_subject, params, pagination
+    )
+    return ListResource.from_paginated_results(
+        [SubscriptionSchema.model_validate(result) for result in results],
+        count,
+        pagination,
+    )
+
+
 CatalogNotFoundResponse = {
     "description": "Catalog not found.",
     "model": ResourceNotFound.schema(),
@@ -189,14 +223,12 @@ async def update(
         409: {
             "description": (
                 "The catalog isn't a draft, publishing it would leave an "
-                "active product without a price in the default currency, it "
-                "adds a meter with an unsupported aggregation, or the "
-                "organization isn't on the new usage billing."
+                "active product without a price in the default currency, or it "
+                "adds a meter with an unsupported aggregation."
             ),
             "model": CatalogNotDraft.schema()
             | CatalogMissingCurrency.schema()
-            | CatalogUniqueAggregationUnsupported.schema()
-            | CatalogReducerBillingRequired.schema(),
+            | CatalogUniqueAggregationUnsupported.schema(),
         },
     },
 )
@@ -215,7 +247,7 @@ async def publish(
     `organizations:write` when it changes settings. Users need the owner or
     admin role."""
     draft = await catalog_service.get_draft_for_write(session, auth_subject, id)
-    catalog = await catalog_service.publish_draft(
+    catalog = await catalog_publish_service.publish_draft(
         session,
         auth_subject,
         draft.organization,

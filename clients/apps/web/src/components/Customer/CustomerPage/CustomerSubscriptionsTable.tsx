@@ -8,6 +8,7 @@ import { schemas } from '@polar-sh/client'
 import { Button, DataTable, Text, Truncated } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
+import { NextRenewalCell } from './NextRenewalCell'
 
 interface CustomerSubscriptionsTableProps {
   organization: schemas['Organization']
@@ -74,6 +75,16 @@ export const CustomerSubscriptionsTable = ({
               ) : (
                 <span>—</span>
               ),
+          },
+          {
+            header: 'Next renewal',
+            accessorKey: 'current_period_end',
+            cell: ({ row: { original } }) => (
+              <NextRenewalCell
+                organization={organization}
+                subscription={original}
+              />
+            ),
           },
           {
             header: '',

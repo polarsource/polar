@@ -9,7 +9,6 @@ from sqlalchemy import (
     func,
     or_,
     select,
-    union_all,
 )
 from sqlalchemy.orm import undefer, with_polymorphic
 
@@ -22,7 +21,6 @@ from polar.kit.repository import (
 from polar.models import (
     Catalog,
     CatalogMeter,
-    CustomerSeat,
     Meter,
     ProductPrice,
     ProductPriceMeteredTiers,
@@ -31,7 +29,6 @@ from polar.models import (
     SubscriptionProductPrice,
 )
 from polar.models.catalog import CatalogStatus
-from polar.models.customer_seat import SeatStatus
 from polar.models.subscription import SubscriptionStatus
 
 
@@ -185,8 +182,8 @@ class MeterRepository(
     async def get_billed_by_external_id(
         self, organization_id: UUID, external_id: str, customer_id: UUID
     ) -> Meter | None:
-        """The version of the meter the customer's subscription, or the one they
-        hold a claimed seat on, bills; or the current version when it bills none."""
+        """The version of the meter the customer's subscription bills, or the
+        current version when it bills none."""
         billed_meters = _get_billed_meters_statement([customer_id]).subquery()
         billed = Meter.id.in_(select(billed_meters.c.meter_id))
         statement = (
@@ -297,33 +294,22 @@ class MeterRepository(
 def _get_billed_meters_statement(
     customer_ids: Collection[UUID],
 ) -> Select[tuple[UUID, UUID]]:
-    """The meters each customer is billed on: by their billable subscriptions, and
-    by those they hold a claimed seat on."""
+    """The meters each customer is billed on by their billable subscriptions."""
     price = with_polymorphic(
         ProductPrice, [ProductPriceMeteredUnit, ProductPriceMeteredTiers]
     )
-    billing_subscriptions = union_all(
-        select(
-            Subscription.customer_id.label("customer_id"),
-            Subscription.id.label("subscription_id"),
-        ).where(Subscription.customer_id.in_(customer_ids)),
-        select(CustomerSeat.customer_id, CustomerSeat.subscription_id).where(
-            CustomerSeat.customer_id.in_(customer_ids),
-            CustomerSeat.status == SeatStatus.claimed,
-        ),
-    ).subquery()
     return (
         select(
-            billing_subscriptions.c.customer_id,
+            Subscription.customer_id.label("customer_id"),
             price.ProductPriceMeteredUnit.meter_id.label("meter_id"),
         )
-        .join(Subscription, Subscription.id == billing_subscriptions.c.subscription_id)
         .join(
             SubscriptionProductPrice,
             SubscriptionProductPrice.subscription_id == Subscription.id,
         )
         .join(price, price.id == SubscriptionProductPrice.product_price_id)
         .where(
+            Subscription.customer_id.in_(customer_ids),
             price.is_metered,
             Subscription.status.in_(SubscriptionStatus.billable_statuses()),
             ~Subscription.is_deleted,

@@ -2,7 +2,7 @@ import typing
 import uuid
 
 import httpx
-from reauth.factors.oauth2.base import OAuth2Account
+from reauth.factors.oauth2.base import OAuth2Account, OAuth2Exception, OAuth2Factor
 from reauth.factors.oauth2.base import OAuth2Enrollment as OAuth2EnrollmentDataclass
 from sqlalchemy import select, update
 
@@ -11,17 +11,27 @@ from polar.models import OAuthAccount
 from polar.models.user import OAuthPlatform
 from polar.postgres import AsyncSession
 
+from ..exceptions import GetEmailError, UnverifiedEmailError
+
 _http_client = httpx.AsyncClient(verify=TLS13_CONTEXT)
 
 
-class OAuth2FactorProtocol(typing.Protocol):
-    identifier: str
-    session: AsyncSession
+async def get_verified_email(
+    factor: OAuth2Factor[typing.Any],
+    account: OAuth2Account | OAuth2EnrollmentDataclass,
+) -> str:
+    try:
+        email = await factor.get_email(account)
+    except (OAuth2Exception, KeyError) as e:
+        raise GetEmailError() from e
+    if email is None:
+        raise GetEmailError()
+    if email.verified is not True:
+        raise UnverifiedEmailError()
+    return email.email
 
-    async def get_profile(self, access_token: str) -> dict[str, typing.Any]: ...
 
-
-class OAuth2FactorMixin:
+class OAuth2FactorMixin(OAuth2Factor[typing.Any]):
     IDENTIFIER: typing.ClassVar[str]
     SCOPE: typing.ClassVar[list[str]]
     session: AsyncSession
@@ -36,17 +46,17 @@ class OAuth2FactorMixin:
             OAuthAccount.platform == self.IDENTIFIER,
             OAuthAccount.user_id == identity_id,
         )
-        result = await self.session.execute(statement)
+        result = await self.session.execute(
+            statement.with_for_update().execution_options(populate_existing=True)
+        )
         enrollment_orm = result.scalar_one_or_none()
         if enrollment_orm is None:
             return None
         return await enrollment_orm.to_dataclass(self.SCOPE)
 
-    async def insert(
-        self: OAuth2FactorProtocol, enrollment: OAuth2EnrollmentDataclass
-    ) -> uuid.UUID:
+    async def insert(self, enrollment: OAuth2EnrollmentDataclass) -> uuid.UUID:
         profile = await self.get_profile(enrollment.access_token)
-        email = await typing.cast(OAuth2FactorMixin, self).get_email(enrollment)
+        email = await get_verified_email(self, enrollment)
         enrollment_orm = OAuthAccount(
             platform=OAuthPlatform(self.identifier),
             expires_at=enrollment.expires_at,
@@ -64,12 +74,10 @@ class OAuth2FactorMixin:
         await self.session.flush()
         return enrollment_orm.id
 
-    async def update(
-        self: OAuth2FactorProtocol, enrollment: OAuth2EnrollmentDataclass
-    ) -> None:
+    async def update(self, enrollment: OAuth2EnrollmentDataclass) -> None:
         assert enrollment.id is not None
         profile = await self.get_profile(enrollment.access_token)
-        email = await typing.cast(OAuth2FactorMixin, self).get_email(enrollment)
+        email = await get_verified_email(self, enrollment)
         statement = (
             update(OAuthAccount)
             .where(
@@ -98,13 +106,10 @@ class OAuth2FactorMixin:
             OAuthAccount.platform == provider,
             OAuthAccount.account_id == account_id,
         )
-        result = await self.session.execute(statement)
+        result = await self.session.execute(
+            statement.with_for_update().execution_options(populate_existing=True)
+        )
         enrollment_orm = result.scalar_one_or_none()
         if enrollment_orm is None:
             return None
         return await enrollment_orm.to_dataclass(self.SCOPE)
-
-    async def get_email(
-        self, callback_result: OAuth2EnrollmentDataclass | OAuth2Account
-    ) -> str:
-        raise NotImplementedError()

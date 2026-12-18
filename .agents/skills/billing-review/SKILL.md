@@ -43,22 +43,13 @@ That is how this team reviews.
 
 ## Checks
 
-### 1. Money comes from billing entries, not derived state
+### 1. Money comes from sealed buckets, not derived state
 
-`BillingEntry` is the ledger tying an invoice line back to the events that caused it. Anything
-computing an amount from a summary or a recomputation loses that trace.
-
-For organizations on reducer billing (`reducer_billing_enabled`), that ledger is the reducer's
-sealed buckets instead of billing entries — sealed before the order exists, then marked as
-billed by the order. The rules below apply to both ledgers.
-
-- Invoicing metered usage reads billing entries, never the customer meter's computed balance.
-  *"Billing Entries are the source of truth… Otherwise, we lose the ability to track billing
-  down to the events."* (#12510)
-- If consumption happened, the entries already exist. New code that recomputes usage instead
-  of picking up pending entries is a smell. (#12510)
-- Order creation is what consumes pending entries. The question for a new billing trigger is
-  "should this create an order", not "should this compute an amount".
+- Metered amounts normally come from the reducer's sealed, unbilled buckets (`seal_usage`); legacy pending metered entries may still be aggregated during migration.
+- Sealing freezes a bucket's generation. Later usage goes to its next generation.
+- Each bucket is billed once: the order marks exactly the buckets it read (`mark_as_billed`),
+  and a bucket another order already billed is an error.
+- A new billing trigger creates an order. It does not compute an amount.
 
 ### 2. Reuse the lifecycle, do not hand-roll the transition
 

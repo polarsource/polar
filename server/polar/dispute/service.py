@@ -27,7 +27,7 @@ from polar.kit.math import polar_round
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
 from polar.kit.utils import utc_now
-from polar.models import Dispute, Order, Payment
+from polar.models import Dispute, Order, Payment, Platform
 from polar.models.dispute import DisputeAlertProcessor, DisputeStatus
 from polar.models.support_case import DisputeSupportCase
 from polar.models.webhook_endpoint import WebhookEventType
@@ -101,7 +101,7 @@ class DisputeService:
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: Sequence[uuid.UUID] | None = None,
         order_id: Sequence[uuid.UUID] | None = None,
@@ -137,7 +137,7 @@ class DisputeService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         id: uuid.UUID,
     ) -> Dispute | None:
         repository = DisputeRepository.from_session(session)
@@ -306,11 +306,13 @@ class DisputeService:
         # Capture what Stripe expects in response, and the submission state it
         # reports back (kept current by every `charge.dispute.updated` event).
         # Stripe omits null optional fields from the payload, and the SDK raises
-        # AttributeError on a missing key — so read those via `.get()`.
+        # AttributeError on a missing key — so read those via `getattr()`.
         evidence_details = stripe_dispute.evidence_details
-        due_by = evidence_details.get("due_by")
+        due_by = getattr(evidence_details, "due_by", None)
         dispute.reason = stripe_dispute.reason
-        dispute.network_reason_code = stripe_dispute.get("network_reason_code")
+        dispute.network_reason_code = getattr(
+            stripe_dispute, "network_reason_code", None
+        )
         dispute.evidence_due_by = (
             datetime.fromtimestamp(due_by, tz=UTC) if due_by else None
         )
@@ -357,12 +359,7 @@ class DisputeService:
 
         dispute = await repository.update(dispute)
         await self._sync_support_case(session, dispute, previous_status=previous_status)
-        if (
-            dispute.status != previous_status
-            and dispute.order.organization.feature_settings.get(
-                "disputes_enabled", False
-            )
-        ):
+        if dispute.status != previous_status:
             if dispute.status == DisputeStatus.needs_response:
                 enqueue_job("dispute.notify_opened", dispute.id)
             elif dispute.status in {

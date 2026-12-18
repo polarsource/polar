@@ -1,15 +1,25 @@
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from githubkit.exception import RequestFailed
+from pytest_mock import MockerFixture
 
-from polar.benefit.strategies import BenefitActionRequiredError
+from polar.auth.models import AuthSubject
+from polar.benefit.strategies import (
+    BenefitActionRequiredError,
+    BenefitPropertiesValidationError,
+)
 from polar.benefit.strategies.github_repository.properties import (
     BenefitGrantGitHubRepositoryProperties,
 )
 from polar.benefit.strategies.github_repository.service import (
     BenefitGitHubRepositoryService,
 )
-from polar.models import Benefit, Customer, Member, Organization
+from polar.integrations.github import client as github
+from polar.integrations.github_repository_benefit.service import (
+    github_repository_benefit_user_service,
+)
+from polar.models import Benefit, Customer, Member, Organization, User
 from polar.models.benefit import BenefitType
 from polar.models.customer import CustomerOAuthAccount, CustomerOAuthPlatform
 from polar.models.member import MemberRole
@@ -111,6 +121,55 @@ def _patch_client(
 ) -> None:
     _DummyCtx._client = mock_client
     service._get_github_app_client = lambda benefit: _DummyCtx()  # type: ignore[assignment,method-assign,return-value]
+
+
+@pytest.mark.anyio
+class TestValidateProperties:
+    @pytest.mark.auth
+    @pytest.mark.parametrize(
+        ("admin", "status_code"),
+        [(False, 200), (True, 200), (False, 403), (False, 404)],
+        ids=["read-only", "admin", "forbidden", "not-found"],
+    )
+    async def test_requires_repository_admin(
+        self,
+        admin: bool,
+        status_code: int,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        redis: Redis,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+    ) -> None:
+        integration = github_repository_benefit_user_service
+        installation = MagicMock(id=1)
+        mocker.patch.object(integration, "get_oauth_account", return_value=AsyncMock())
+        mocker.patch.object(
+            integration, "get_repository_installation", return_value=installation
+        )
+        mocker.patch.object(
+            integration, "list_user_installations", return_value=[installation]
+        )
+        mocker.patch.object(
+            integration, "get_billing_plan", return_value=MagicMock(is_personal=False)
+        )
+        client = mocker.patch.object(github, "get_client").return_value
+        get_repository = client.rest.repos.async_get = AsyncMock()
+        if status_code == 200:
+            get_repository.return_value.parsed_data.permissions.admin = admin
+        else:
+            get_repository.side_effect = RequestFailed(
+                MagicMock(status_code=status_code)
+            )
+
+        service = BenefitGitHubRepositoryService(session, redis)
+        properties = dict(_make_benefit(organization).properties)
+        validation = service.validate_properties(auth_subject, organization, properties)
+        if admin:
+            assert await validation == properties
+        else:
+            with pytest.raises(BenefitPropertiesValidationError):
+                await validation
 
 
 @pytest.mark.anyio

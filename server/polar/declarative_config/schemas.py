@@ -179,6 +179,13 @@ class ConfigBenefitMeterCreditProperties(Schema):
         default=False,
         description="Whether unused units carry over to the next cycle.",
     )
+    prorate: bool = Field(
+        default=False,
+        description=(
+            "Whether a plan change in the middle of a cycle credits and claws "
+            "back units in proportion to the time left in the cycle."
+        ),
+    )
 
 
 class ConfigBenefitMeterCredit(ConfigBenefitBase):
@@ -1076,6 +1083,7 @@ class ConfigBenefitMeterCreditPropertiesRead(_ConfigRead):
     meter: str
     units: Int32
     rollover: bool
+    prorate: bool
 
 
 class ConfigBenefitMeterCreditRead(_ConfigRead):

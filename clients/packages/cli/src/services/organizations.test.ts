@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from 'vitest'
 import { Effect, Layer } from 'effect'
 import type { ActiveOrganization, PolarEnvironment } from '@/schemas/Auth'
 import { Auth } from '@/services/auth'
-import { Organizations, layer } from '@/services/organizations'
+import { Organizations } from '@/services/organizations'
 import { Polar } from '@/services/polar'
 import { CLIConfig } from '@/services/config'
 import { HiddenNames } from '@/utils/usage'
@@ -77,7 +77,7 @@ const service = () =>
   Effect.runPromise(
     Effect.service(Organizations).pipe(
       Effect.provide(
-        layer.pipe(
+        Organizations.layer.pipe(
           Layer.provide(
             Layer.mergeAll(
               Layer.succeed(Auth, auth.auth),

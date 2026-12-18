@@ -4,6 +4,7 @@ import SandboxBanner from '@/components/Sandbox/SandboxBanner'
 import { CONFIG } from '@/utils/config'
 import { isDarkEmbedRequestPath } from '@/utils/embed'
 import { POLAR_REQUEST_PATH_HEADER } from '@/utils/login'
+import { STRIPE_JS_URL } from '@/utils/stripe'
 import { headers } from 'next/headers'
 import { Metadata, Viewport } from 'next/types'
 import { PolarPostHogProvider, PolarQueryClientProvider } from '../providers'
@@ -42,11 +43,7 @@ export default async function CheckoutRootLayout({
           }
           rel="icon"
         />
-        <link
-          rel="preload"
-          href="https://js.stripe.com/clover/stripe.js"
-          as="script"
-        />
+        <link rel="preload" href={STRIPE_JS_URL} as="script" />
         <link
           rel="preload"
           href="/fonts/PPNeueMontreal-VariableUpright.woff2"

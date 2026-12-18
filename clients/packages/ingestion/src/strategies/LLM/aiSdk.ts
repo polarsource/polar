@@ -1,3 +1,4 @@
+// oxlint-disable effecttsgo/schema-number -- these check SDK objects in memory, not parsed JSON, and Schema.Finite would change which usage they accept
 import * as Option from 'effect/Option'
 import * as Schema from 'effect/Schema'
 import { cents, reportedCost } from './cost'

@@ -14,6 +14,7 @@ from polar.models import (
     OrganizationRiskSignal,
     Product,
     ProductPriceFixed,
+    User,
     UserOrganization,
 )
 from polar.models.catalog import CatalogStatus
@@ -393,6 +394,135 @@ class TestGetProduct:
 
         assert response.status_code == 200
         assert "trial_payment_setup_required" not in response.json()
+
+
+@pytest.mark.anyio
+class TestGetExternalProduct:
+    @pytest.mark.api_version(V2027_01)
+    async def test_anonymous(self, client: AsyncClient) -> None:
+        response = await client.get("/v1/products/external/pro_plan")
+
+        assert response.status_code == 401
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth(
+        AuthSubjectFixture(subject="user"),
+        AuthSubjectFixture(subject="organization"),
+    )
+    async def test_valid(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        organization: Organization,
+    ) -> None:
+        product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=None,
+            external_id="pro_plan",
+        )
+
+        response = await client.get("/v1/products/external/pro_plan")
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["id"] == str(product.id)
+        assert json["external_id"] == "pro_plan"
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
+    async def test_returns_the_current_version(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        organization: Organization,
+    ) -> None:
+        await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=None,
+            external_id="pro_plan",
+            is_current=False,
+        )
+        current = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=None,
+            external_id="pro_plan",
+        )
+
+        response = await client.get("/v1/products/external/pro_plan")
+
+        assert response.status_code == 200
+        assert response.json()["id"] == str(current.id)
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
+    async def test_user_cannot_access_other_organization_product(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        organization_second: Organization,
+    ) -> None:
+        await create_product(
+            save_fixture,
+            organization=organization_second,
+            recurring_interval=None,
+            external_id="pro_plan",
+        )
+
+        response = await client.get("/v1/products/external/pro_plan")
+
+        assert response.status_code == 404
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
+    async def test_ambiguous_across_organizations(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user: User,
+        user_organization: UserOrganization,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        await save_fixture(
+            UserOrganization(user=user, organization=organization_second)
+        )
+        for org in (organization, organization_second):
+            await create_product(
+                save_fixture,
+                organization=org,
+                recurring_interval=None,
+                external_id="pro_plan",
+            )
+
+        response = await client.get("/v1/products/external/pro_plan")
+
+        assert response.status_code == 409
+
+    @pytest.mark.api_version(V2026_04, V2026_10)
+    @pytest.mark.auth
+    async def test_not_available_before_2027_01(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        organization: Organization,
+    ) -> None:
+        await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=None,
+            external_id="pro_plan",
+        )
+
+        response = await client.get("/v1/products/external/pro_plan")
+
+        assert response.status_code == 404
 
 
 @pytest.mark.anyio

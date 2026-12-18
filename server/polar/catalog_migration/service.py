@@ -8,7 +8,6 @@ from polar.auth.models import Agent, AuthSubject, User
 from polar.auth.permission import OrganizationPermission
 from polar.authz.service import get_accessible_org_ids
 from polar.catalog.repository import CatalogRepository
-from polar.catalog.service import assert_reducer_billing
 from polar.customer.repository import CustomerRepository
 from polar.customer_meter.repository import CustomerMeterRepository
 from polar.enums import SubscriptionProrationBehavior
@@ -16,7 +15,12 @@ from polar.exceptions import NotPermitted, PolarError
 from polar.kit.pagination import PaginationParams
 from polar.kit.utils import utc_now
 from polar.logging import Logger
-from polar.models import CatalogMigration, Organization, Subscription
+from polar.models import (
+    CatalogMigration,
+    Organization,
+    Platform,
+    Subscription,
+)
 from polar.organization.repository import OrganizationRepository
 from polar.organization.resolver import get_payload_organization
 from polar.postgres import AsyncReadSession, AsyncSession
@@ -30,6 +34,7 @@ from .schemas import (
     CatalogMigrationCreate,
     CatalogMigrationPreview,
     CatalogOutdatedParams,
+    CatalogOutdatedSubscriptionsParams,
     CatalogOutdatedSummary,
     OutdatedCatalogItem,
     OutdatedCatalogItemResource,
@@ -57,7 +62,7 @@ class CatalogMigrationService:
     async def create(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         migration_create: CatalogMigrationCreate,
     ) -> CatalogMigration | CatalogMigrationPreview:
         organization = await get_payload_organization(
@@ -67,9 +72,10 @@ class CatalogMigrationService:
             session, auth_subject, permission=OrganizationPermission.sales_manage
         ):
             raise NotPermitted("You can't move this organization's subscriptions.")
-        if not organization.is_config_as_code_enabled:
-            raise NotPermitted("Config as code isn't enabled for this organization.")
-        assert_reducer_billing(organization)
+        if not organization.is_catalog_versioning_enabled:
+            raise NotPermitted(
+                "Catalog versioning isn't enabled for this organization."
+            )
         if migration_create.dry_run:
             return await self.preview(
                 session, organization, customer_ids=migration_create.customer_ids
@@ -81,17 +87,50 @@ class CatalogMigrationService:
     async def get_outdated(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         params: CatalogOutdatedParams,
     ) -> CatalogOutdatedSummary:
+        organization = await self._get_outdated_organization(
+            session, auth_subject, params
+        )
+        return await self._count_outdated(session, organization)
+
+    async def list_outdated_subscriptions(
+        self,
+        session: AsyncReadSession,
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
+        params: CatalogOutdatedSubscriptionsParams,
+        pagination: PaginationParams,
+    ) -> tuple[Sequence[Subscription], int]:
+        organization = await self._get_outdated_organization(
+            session, auth_subject, params
+        )
+        repository = SubscriptionRepository.from_session(session)
+        statement = (
+            repository.get_catalog_outdated_statement(organization.id, params.outcome)
+            .order_by(Subscription.current_period_end, Subscription.id)
+            .options(*repository.get_eager_options())
+        )
+        return await repository.paginate(
+            statement, limit=pagination.limit, page=pagination.page
+        )
+
+    async def _get_outdated_organization(
+        self,
+        session: AsyncReadSession,
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
+        params: CatalogOutdatedParams,
+    ) -> Organization:
         organization = await get_payload_organization(session, auth_subject, params)
         if organization.id not in await get_accessible_org_ids(
             session, auth_subject, permission=OrganizationPermission.sales_read
         ):
             raise NotPermitted("You can't read this organization's subscriptions.")
-        if not organization.is_config_as_code_enabled:
-            raise NotPermitted("Config as code isn't enabled for this organization.")
-        return await self._count_outdated(session, organization)
+        if not organization.is_catalog_versioning_enabled:
+            raise NotPermitted(
+                "Catalog versioning isn't enabled for this organization."
+            )
+        return organization
 
     async def preview(
         self,
@@ -177,7 +216,7 @@ class CatalogMigrationService:
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         organization_id: Sequence[uuid.UUID] | None = None,
         pagination: PaginationParams,
@@ -199,7 +238,7 @@ class CatalogMigrationService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         id: uuid.UUID,
     ) -> CatalogMigration | None:
         org_ids = await get_accessible_org_ids(
@@ -244,6 +283,9 @@ class CatalogMigrationService:
                 )
         except IntegrityError as e:
             raise CatalogMigrationRunning() from e
+        await session.refresh(
+            migration, {"switched_subscriptions_count", "pending_subscriptions_count"}
+        )
         enqueue_job("catalog_migration.run", migration_id=migration.id)
         return migration
 
@@ -310,6 +352,7 @@ class CatalogMigrationService:
                                 subscription,
                                 external_product_id=subscription.product.external_id,
                                 proration_behavior=SubscriptionProrationBehavior.next_period,
+                                catalog_migration=migration,
                             )
                 moved += 1
             except PolarError as e:

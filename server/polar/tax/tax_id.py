@@ -5,12 +5,15 @@ from typing import TYPE_CHECKING, Annotated, Any, Protocol
 
 import stdnum.ca.bn
 import stdnum.cl.rut
+import stdnum.cn.uscc
 import stdnum.co.nit
 import stdnum.cr.cpj
 import stdnum.ec.ruc
+import stdnum.eg.tn
 import stdnum.exceptions
 import stdnum.il.idnr
 import stdnum.in_.gstin
+import stdnum.jp.cn
 import stdnum.mk.edb
 import stdnum.nz.ird
 import stdnum.tr.vkn
@@ -189,7 +192,7 @@ COUNTRY_TAX_ID_MAP: dict[str, Sequence[TaxIDFormat]] = {
     "MK": (TaxIDFormat.mk_vat,),
     "MU": (TaxIDFormat.mu_tan,),
     "MX": (TaxIDFormat.mx_rfc,),
-    "MY": (TaxIDFormat.my_frp, TaxIDFormat.my_itn, TaxIDFormat.my_sst),
+    "MY": (TaxIDFormat.my_sst,),
     "NG": (TaxIDFormat.ng_tin,),
     "NL": (TaxIDFormat.eu_vat,),
     "NO": (TaxIDFormat.no_vat, TaxIDFormat.no_voec),
@@ -302,6 +305,15 @@ class CLTINValidator(ValidatorProtocol):
             raise InvalidTaxID(number, country) from e
 
 
+class CNTINValidator(ValidatorProtocol):
+    def validate(self, number: str, country: str) -> str:
+        number = stdnum.cn.uscc.compact(number)
+        try:
+            return stdnum.cn.uscc.validate(number)
+        except stdnum.exceptions.ValidationError as e:
+            raise InvalidTaxID(number, country) from e
+
+
 class CONITValidator(ValidatorProtocol):
     def validate(self, number: str, country: str) -> str:
         number = stdnum.co.nit.compact(number)
@@ -359,6 +371,15 @@ class ECRUCValidator(ValidatorProtocol):
             if _EC_RUC_NO_CHECKSUM.fullmatch(number):
                 return number
             raise InvalidTaxID(number, country) from e
+        except stdnum.exceptions.ValidationError as e:
+            raise InvalidTaxID(number, country) from e
+
+
+class EGTINValidator(ValidatorProtocol):
+    def validate(self, number: str, country: str) -> str:
+        number = stdnum.eg.tn.compact(number)
+        try:
+            return stdnum.eg.tn.validate(number)
         except stdnum.exceptions.ValidationError as e:
             raise InvalidTaxID(number, country) from e
 
@@ -426,6 +447,14 @@ class AETRNValidator(ValidatorProtocol):
         return number
 
 
+class UAVATValidator(ValidatorProtocol):
+    def validate(self, number: str, country: str) -> str:
+        number = re.sub(r"[\s.-]", "", number)
+        if re.fullmatch(r"[0-9]{12}", number) is None:
+            raise InvalidTaxID(number, country)
+        return number
+
+
 class ILVATValidator(ValidatorProtocol):
     def validate(self, number: str, country: str) -> str:
         number = stdnum.il.idnr.compact(number)
@@ -488,10 +517,50 @@ class MUTANValidator(ValidatorProtocol):
         return number
 
 
+class MYSSTValidator(ValidatorProtocol):
+    def validate(self, number: str, country: str) -> str:
+        number = re.sub(r"[\s.-]", "", number).upper()
+        match = re.fullmatch(r"([A-Z][0-9]{2})([0-9]{4})([0-9]{8})", number)
+        if match is None:
+            raise InvalidTaxID(number, country)
+        return "-".join(match.groups())
+
+
 class ZAVATValidator(ValidatorProtocol):
     def validate(self, number: str, country: str) -> str:
         number = number.replace(" ", "").replace("-", "").replace(".", "").strip()
         if re.fullmatch(r"4[0-9]{9}", number) is None:
+            raise InvalidTaxID(number, country)
+        return number
+
+
+class PHTINValidator(ValidatorProtocol):
+    # BIR TIN: 9 digits followed by a 3-digit branch code. A bare 9-digit TIN
+    # refers to the head office, whose branch code is 000.
+    def validate(self, number: str, country: str) -> str:
+        number = re.sub(r"[\s.-]", "", number)
+        if re.fullmatch(r"[0-9]{9}", number) is not None:
+            return f"{number}000"
+        if re.fullmatch(r"[0-9]{12}", number) is None:
+            raise InvalidTaxID(number, country)
+        return number
+
+
+class JPTRNValidator(ValidatorProtocol):
+    def validate(self, number: str, country: str) -> str:
+        number = stdnum.jp.cn.compact(number)
+        if number[:1] in ("T", "t"):
+            number = number[1:]
+        try:
+            return f"T{stdnum.jp.cn.validate(number)}"
+        except stdnum.exceptions.ValidationError as e:
+            raise InvalidTaxID(number, country) from e
+
+
+class SAVATValidator(ValidatorProtocol):
+    def validate(self, number: str, country: str) -> str:
+        number = re.sub(r"[\s.-]", "", number)
+        if re.fullmatch(r"3[0-9]{13}3", number) is None:
             raise InvalidTaxID(number, country)
         return number
 
@@ -506,10 +575,14 @@ def _get_validator(tax_id_type: TaxIDFormat) -> ValidatorProtocol:
             return CLTINValidator()
         case TaxIDFormat.co_nit:
             return CONITValidator()
+        case TaxIDFormat.cn_tin:
+            return CNTINValidator()
         case TaxIDFormat.cr_tin:
             return CRTINValidator()
         case TaxIDFormat.ec_ruc:
             return ECRUCValidator()
+        case TaxIDFormat.eg_tin:
+            return EGTINValidator()
         case TaxIDFormat.ge_vat:
             return GEVATValidator()
         case TaxIDFormat.hk_br:
@@ -520,6 +593,10 @@ def _get_validator(tax_id_type: TaxIDFormat) -> ValidatorProtocol:
             return MKVATValidator()
         case TaxIDFormat.nz_gst:
             return NZGSTValidator()
+        case TaxIDFormat.ph_tin:
+            return PHTINValidator()
+        case TaxIDFormat.ua_vat:
+            return UAVATValidator()
         case TaxIDFormat.tr_tin:
             return TRTINValidator()
         case TaxIDFormat.tw_vat:
@@ -532,8 +609,14 @@ def _get_validator(tax_id_type: TaxIDFormat) -> ValidatorProtocol:
             return VNTINValidator()
         case TaxIDFormat.za_vat:
             return ZAVATValidator()
+        case TaxIDFormat.my_sst:
+            return MYSSTValidator()
         case TaxIDFormat.mu_tan:
             return MUTANValidator()
+        case TaxIDFormat.jp_trn:
+            return JPTRNValidator()
+        case TaxIDFormat.sa_vat:
+            return SAVATValidator()
         case TaxIDFormat.eu_vat:
             return EUVATValidator()
         case _:
@@ -590,7 +673,7 @@ def to_stripe_tax_id(value: TaxID) -> CustomerCreateParamsTaxIdDatum:
         tax_id = f"MK{tax_id}"
 
     return {
-        "type": str(tax_id_type),  # type: ignore
+        "type": str(tax_id_type),
         "value": tax_id,
     }
 

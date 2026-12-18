@@ -11,6 +11,7 @@ from polar.base import (
     parse_response_none,
 )
 from polar.v2027_01.errors import (
+    AmbiguousExternalProductID,
     HTTPValidationError,
     NotPermitted,
     ProductNotDeletable,
@@ -252,6 +253,50 @@ class ProductsSync(SyncServiceBase):
         response = self.client.send_request(request)
         method_errors = {
             403: NotPermitted,
+            422: HTTPValidationError,
+        }
+        return parse_response_json(response, Product, method_errors)
+
+    def get_external(
+        self,
+        external_id: str,
+        *,
+        request_timeout: RequestTimeout | None = None,
+        request_access_token: str | None = None,
+    ) -> Product:
+        """
+        Get a product by external ID.
+
+        **Scopes**: `products:read` `products:write`
+
+        Args:
+            external_id:
+            request_timeout: Timeout override for this request, in seconds or as an HTTPX or HTTPX2 Timeout instance.
+            request_access_token: Access token override for this request.
+
+
+        Raises:
+            ResourceNotFound: Product not found.
+            AmbiguousExternalProductID: The external ID matches products in several accessible organizations.
+            HTTPValidationError: Validation Error
+            PolarNetworkError: Raised when a network error occurs while making the request.
+            PolarRateLimitError: Raised when the rate limit is exceeded.
+            PolarServerError: Raised when the server returns a 5xx error response.
+        """
+        request = self.client.build_request(
+            method="GET",
+            url="/v1/products/external/{external_id}",
+            path_params={
+                "external_id": external_id,
+            },
+            query_params={},
+            request_timeout=request_timeout,
+            request_access_token=request_access_token,
+        )
+        response = self.client.send_request(request)
+        method_errors = {
+            404: ResourceNotFound,
+            409: AmbiguousExternalProductID,
             422: HTTPValidationError,
         }
         return parse_response_json(response, Product, method_errors)
@@ -661,6 +706,50 @@ class ProductsAsync(AsyncServiceBase):
         response = await self.client.send_request(request)
         method_errors = {
             403: NotPermitted,
+            422: HTTPValidationError,
+        }
+        return parse_response_json(response, Product, method_errors)
+
+    async def get_external(
+        self,
+        external_id: str,
+        *,
+        request_timeout: RequestTimeout | None = None,
+        request_access_token: str | None = None,
+    ) -> Product:
+        """
+        Get a product by external ID.
+
+        **Scopes**: `products:read` `products:write`
+
+        Args:
+            external_id:
+            request_timeout: Timeout override for this request, in seconds or as an HTTPX or HTTPX2 Timeout instance.
+            request_access_token: Access token override for this request.
+
+
+        Raises:
+            ResourceNotFound: Product not found.
+            AmbiguousExternalProductID: The external ID matches products in several accessible organizations.
+            HTTPValidationError: Validation Error
+            PolarNetworkError: Raised when a network error occurs while making the request.
+            PolarRateLimitError: Raised when the rate limit is exceeded.
+            PolarServerError: Raised when the server returns a 5xx error response.
+        """
+        request = self.client.build_request(
+            method="GET",
+            url="/v1/products/external/{external_id}",
+            path_params={
+                "external_id": external_id,
+            },
+            query_params={},
+            request_timeout=request_timeout,
+            request_access_token=request_access_token,
+        )
+        response = await self.client.send_request(request)
+        method_errors = {
+            404: ResourceNotFound,
+            409: AmbiguousExternalProductID,
             422: HTTPValidationError,
         }
         return parse_response_json(response, Product, method_errors)

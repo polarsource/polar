@@ -16,6 +16,7 @@ from polar.reducer.service import (
     get_reducer_bucket_start,
 )
 from polar.reducer.service import reducer as reducer_service
+from polar.reducer.types import UsageSummary
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     METER_TEST_EVENT,
@@ -214,7 +215,7 @@ def test_cold_usage(
 
     reducer = run(seed())
 
-    def read() -> tuple[typing.Any, typing.Any]:
+    def read() -> tuple[datetime, UsageSummary]:
         return run(
             reducer_service.get_cold_usage(
                 session,
@@ -225,9 +226,9 @@ def test_cold_usage(
             )
         )[(reducer.id, (None, "customer-0"))]
 
-    cold_until, (count, _, _, _, _) = read()
+    cold_until, summary = read()
     assert cold_until == newest_start + REDUCER_BUCKET_SIZE
-    assert count == 10 * buckets
+    assert summary.count == 10 * buckets
     analyze(run, session)
     benchmark(read)
 

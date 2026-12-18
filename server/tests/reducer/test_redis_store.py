@@ -1,31 +1,40 @@
 import uuid
 from datetime import UTC, datetime
+from decimal import Decimal
 
 import pytest
 from pytest_mock import MockerFixture
 
-from polar.meter.aggregation import UniqueAggregation
+from polar.meter.aggregation import (
+    AggregationFunction,
+    CountAggregation,
+    PropertyAggregation,
+    UniqueAggregation,
+)
 from polar.meter.filter import Filter, FilterConjunction
 from polar.models import Reducer
 from polar.models.reducer import ReducerKind
 from polar.redis import Redis
 from polar.reducer.redis_store import (
     UNIQUE_REDUCER_BUCKET_TTL,
-    add_to_unique_buckets,
+    add_to_buckets,
+    get_bucket_totals,
     get_reducer_bucket_key,
-    get_unique_bucket_hashes,
 )
+from polar.reducer.types import UsageSummary
 
 BUCKET_START = datetime(2026, 10, 7, 12, 5, tzinfo=UTC)
 
 
-def _make_unique_reducer() -> Reducer:
+def _make_reducer(
+    aggregation: CountAggregation | PropertyAggregation | UniqueAggregation,
+) -> Reducer:
     return Reducer(
         id=uuid.uuid4(),
         organization_id=uuid.uuid4(),
         kind=ReducerKind.usage,
         filter=Filter(conjunction=FilterConjunction.and_, clauses=[]),
-        aggregation=UniqueAggregation(property="user_id"),
+        aggregation=aggregation,
     )
 
 
@@ -52,47 +61,156 @@ class TestGetReducerBucketKey:
 
 
 @pytest.mark.anyio
+class TestNumericBuckets:
+    async def test_adds_and_reads_numeric_aggregations(self, redis: Redis) -> None:
+        sum_reducer = _make_reducer(
+            PropertyAggregation(func=AggregationFunction.sum, property="tokens")
+        )
+        avg_reducer = _make_reducer(
+            PropertyAggregation(func=AggregationFunction.avg, property="tokens")
+        )
+        min_reducer = _make_reducer(
+            PropertyAggregation(func=AggregationFunction.min, property="tokens")
+        )
+        max_reducer = _make_reducer(
+            PropertyAggregation(func=AggregationFunction.max, property="tokens")
+        )
+        cnt_reducer = _make_reducer(CountAggregation())
+
+        await add_to_buckets(
+            redis,
+            {
+                (cnt_reducer, BUCKET_START, None, "ext"): [
+                    (BUCKET_START, Decimal(1)),
+                    (BUCKET_START, Decimal(1)),
+                ],
+                (sum_reducer, BUCKET_START, None, "ext"): [
+                    (BUCKET_START, Decimal(3)),
+                    (BUCKET_START, Decimal(7)),
+                ],
+                (avg_reducer, BUCKET_START, None, "ext"): [
+                    (BUCKET_START, Decimal(2)),
+                    (BUCKET_START, Decimal(8)),
+                ],
+                (min_reducer, BUCKET_START, None, "ext"): [
+                    (BUCKET_START, Decimal(5)),
+                    (BUCKET_START, Decimal(2)),
+                ],
+                (max_reducer, BUCKET_START, None, "ext"): [
+                    (BUCKET_START, Decimal(5)),
+                    (BUCKET_START, Decimal(9)),
+                ],
+            },
+        )
+
+        assert await get_bucket_totals(
+            redis,
+            cnt_reducer.id,
+            AggregationFunction.cnt,
+            [BUCKET_START],
+            [(None, "ext")],
+        ) == [UsageSummary(count=2)]
+        assert await get_bucket_totals(
+            redis,
+            sum_reducer.id,
+            AggregationFunction.sum,
+            [BUCKET_START],
+            [(None, "ext")],
+        ) == [UsageSummary(total=Decimal(10))]
+        assert await get_bucket_totals(
+            redis,
+            avg_reducer.id,
+            AggregationFunction.avg,
+            [BUCKET_START],
+            [(None, "ext")],
+        ) == [UsageSummary(count=2, total=Decimal(10))]
+        assert await get_bucket_totals(
+            redis,
+            min_reducer.id,
+            AggregationFunction.min,
+            [BUCKET_START],
+            [(None, "ext")],
+        ) == [UsageSummary(minimum=Decimal(2))]
+        assert await get_bucket_totals(
+            redis,
+            max_reducer.id,
+            AggregationFunction.max,
+            [BUCKET_START],
+            [(None, "ext")],
+        ) == [UsageSummary(maximum=Decimal(9))]
+
+
+@pytest.mark.anyio
 class TestUniqueBuckets:
     async def test_adds_deduplicates_and_sets_ttl_once(self, redis: Redis) -> None:
-        reducer = _make_unique_reducer()
+        reducer = _make_reducer(UniqueAggregation(property="user_id"))
         bucket_id = (reducer, BUCKET_START, None, "external")
         h1, h2 = uuid.uuid4(), uuid.uuid4()
 
-        await add_to_unique_buckets(redis, {bucket_id: [h1, h1, h2]})
+        await add_to_buckets(
+            redis,
+            {
+                bucket_id: [
+                    (BUCKET_START, h1),
+                    (BUCKET_START, h1),
+                    (BUCKET_START, h2),
+                ]
+            },
+        )
         key = get_reducer_bucket_key(reducer.id, BUCKET_START, None, "external")
         ttl = await redis.ttl(key)
         assert 0 < ttl <= int(UNIQUE_REDUCER_BUCKET_TTL.total_seconds())
 
         await redis.expire(key, 30)
         h3 = uuid.uuid4()
-        await add_to_unique_buckets(redis, {bucket_id: [h2, h3]})
+        await add_to_buckets(
+            redis, {bucket_id: [(BUCKET_START, h2), (BUCKET_START, h3)]}
+        )
         assert await redis.ttl(key) <= 30
 
-        [hashes] = await get_unique_bucket_hashes(
-            redis, reducer.id, [BUCKET_START], [(None, "external")]
+        [summary] = await get_bucket_totals(
+            redis,
+            reducer.id,
+            AggregationFunction.unique,
+            [BUCKET_START],
+            [(None, "external")],
         )
-        assert hashes == {h1, h2, h3}
+        assert summary.unique_hashes == frozenset({h1, h2, h3})
 
     async def test_caps_hashes_across_calls_in_place(
         self, mocker: MockerFixture, redis: Redis
     ) -> None:
         log_warning = mocker.patch("polar.reducer.redis_store.log.warning")
-        reducer = _make_unique_reducer()
+        reducer = _make_reducer(UniqueAggregation(property="user_id"))
         bucket_id = (reducer, BUCKET_START, None, "external")
         h1, h2, h3 = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
 
-        await add_to_unique_buckets(redis, {bucket_id: [h1, h2]}, max_hashes=2)
-        [hashes] = await get_unique_bucket_hashes(
-            redis, reducer.id, [BUCKET_START], [(None, "external")]
+        await add_to_buckets(
+            redis,
+            {bucket_id: [(BUCKET_START, h1), (BUCKET_START, h2)]},
+            max_unique_hashes=2,
         )
-        assert hashes == {h1, h2}
+        [summary] = await get_bucket_totals(
+            redis,
+            reducer.id,
+            AggregationFunction.unique,
+            [BUCKET_START],
+            [(None, "external")],
+        )
+        assert summary.unique_hashes == frozenset({h1, h2})
         log_warning.assert_not_called()
 
-        await add_to_unique_buckets(redis, {bucket_id: [h3]}, max_hashes=2)
-        [hashes] = await get_unique_bucket_hashes(
-            redis, reducer.id, [BUCKET_START], [(None, "external")]
+        await add_to_buckets(
+            redis, {bucket_id: [(BUCKET_START, h3)]}, max_unique_hashes=2
         )
-        assert hashes == {h1, h2}
+        [summary] = await get_bucket_totals(
+            redis,
+            reducer.id,
+            AggregationFunction.unique,
+            [BUCKET_START],
+            [(None, "external")],
+        )
+        assert summary.unique_hashes == frozenset({h1, h2})
         log_warning.assert_called_once_with(
             "Unique reducer hot bucket cap reached",
             organization_id=str(reducer.organization_id),
@@ -104,19 +222,30 @@ class TestUniqueBuckets:
         self, mocker: MockerFixture, redis: Redis
     ) -> None:
         log_warning = mocker.patch("polar.reducer.redis_store.log.warning")
-        reducer = _make_unique_reducer()
+        reducer = _make_reducer(UniqueAggregation(property="user_id"))
         bucket_id = (reducer, BUCKET_START, None, "external")
         h1, h2, h3 = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
 
-        await add_to_unique_buckets(
+        await add_to_buckets(
             redis,
-            {bucket_id: [h1, h1, h2, h3]},
-            max_hashes=2,
+            {
+                bucket_id: [
+                    (BUCKET_START, h1),
+                    (BUCKET_START, h1),
+                    (BUCKET_START, h2),
+                    (BUCKET_START, h3),
+                ]
+            },
+            max_unique_hashes=2,
         )
-        [hashes] = await get_unique_bucket_hashes(
-            redis, reducer.id, [BUCKET_START], [(None, "external")]
+        [summary] = await get_bucket_totals(
+            redis,
+            reducer.id,
+            AggregationFunction.unique,
+            [BUCKET_START],
+            [(None, "external")],
         )
-        assert hashes == {h1, h2}
+        assert summary.unique_hashes == frozenset({h1, h2})
         log_warning.assert_called_once_with(
             "Unique reducer hot bucket cap reached",
             organization_id=str(reducer.organization_id),

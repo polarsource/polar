@@ -6,21 +6,32 @@ from pydantic.aliases import AliasChoices
 
 from polar.customer.schemas.customer import CustomerResponse as Customer
 from polar.kit.schemas import IDSchema, Schema, TimestampedSchema
+from polar.kit.versioning import DescriptionSuffix, MutuallyExclusive
+from polar.version import V2027_01
 
 
 class CustomerSessionCreateBase(Schema):
     member_id: Annotated[
         UUID4 | None,
+        DescriptionSuffix(
+            "Don't pass `member_id` with `external_member_id`.",
+            starting_from=V2027_01,
+        ),
         Field(
             description=(
                 "ID of the member to create a session for. "
-                "When not provided and the organization has `member_model_enabled`, "
-                "the owner member of the customer will be used for individual customers."
+                "When not provided, the owner member of the customer will be used for individual customers."
             ),
         ),
     ] = None
     external_member_id: Annotated[
         str | None,
+        DescriptionSuffix(
+            "Don't pass `external_member_id` with `member_id`. "
+            "You can use this field with either `customer_id` or "
+            "`external_customer_id`. The member must belong to that customer.",
+            starting_from=V2027_01,
+        ),
         Field(
             description=(
                 "External ID of the member to create a session for. "
@@ -45,9 +56,13 @@ class CustomerSessionCustomerIDCreate(CustomerSessionCreateBase):
     Schema for creating a customer session using a customer ID.
     """
 
-    customer_id: UUID4 = Field(
-        description="ID of the customer to create a session for."
-    )
+    customer_id: Annotated[
+        UUID4,
+        DescriptionSuffix(
+            "Can't be combined with `external_customer_id`.",
+            starting_from=V2027_01,
+        ),
+    ] = Field(description="ID of the customer to create a session for.")
 
 
 class CustomerSessionCustomerExternalIDCreate(CustomerSessionCreateBase):
@@ -55,7 +70,12 @@ class CustomerSessionCustomerExternalIDCreate(CustomerSessionCreateBase):
     Schema for creating a customer session using an external customer ID.
     """
 
-    external_customer_id: str = Field(
+    external_customer_id: Annotated[
+        str,
+        DescriptionSuffix(
+            "Can't be combined with `customer_id`.", starting_from=V2027_01
+        ),
+    ] = Field(
         description="External ID of the customer to create a session for.",
         validation_alias=AliasChoices("external_customer_id", "customer_external_id"),
     )
@@ -64,6 +84,16 @@ class CustomerSessionCustomerExternalIDCreate(CustomerSessionCreateBase):
 CustomerSessionCreate = (
     CustomerSessionCustomerIDCreate | CustomerSessionCustomerExternalIDCreate
 )
+
+CustomerSessionCreateV2027_01 = Annotated[
+    CustomerSessionCreate,
+    MutuallyExclusive(
+        ("customer_id",),
+        ("external_customer_id", "customer_external_id"),
+        starting_from=V2027_01,
+    ),
+    MutuallyExclusive(("member_id",), ("external_member_id",), starting_from=V2027_01),
+]
 
 
 class CustomerSession(IDSchema, TimestampedSchema):

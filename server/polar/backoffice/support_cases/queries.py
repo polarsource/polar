@@ -61,7 +61,6 @@ def cases_statement(
     assigned_user_id: UUID | None = None,
     viewer_user_id: UUID | None = None,
     case_type: str = "all",
-    self_service: str = "all",
     dispute_status: str = "all",
     due: str = "all",
     query: str | None = None,
@@ -69,10 +68,8 @@ def cases_statement(
 ) -> Select[Row]:
     """Polymorphic case list with its organization, open state and assignee.
 
-    ``status`` (open/closed/needs_action/all), ``assigned`` (me/unassigned/all),
-    ``case_type`` (review_appeal/dispute/all) and ``self_service``
-    (enabled/disabled/all, on the org's ``disputes_enabled`` flag) narrow the
-    set, as do ``dispute_status`` (a ``DisputeStatus`` value), ``due`` (soon:
+    ``status`` (open/closed/needs_action/all), ``assigned`` (me/unassigned/all)
+    and ``case_type`` (review_appeal/dispute/all) narrow the set, as do ``dispute_status`` (a ``DisputeStatus`` value), ``due`` (soon:
     a response is owed within the review margin; past_due: the deadline has
     passed; an ISO date: a response is owed by that UTC day) and ``query`` (organization name or slug, or the processor's
     dispute id); ``sort`` is pure recency, oldest first, support tier first, or
@@ -157,11 +154,6 @@ def cases_statement(
         statement = statement.where(SupportCase.backoffice_assigned_user_id.is_(None))
     if case_type in _TYPE_FILTERS:
         statement = statement.where(SupportCase.type == case_type)
-    disputes_enabled = Organization.feature_settings["disputes_enabled"].as_boolean()
-    if self_service == "enabled":
-        statement = statement.where(disputes_enabled)
-    elif self_service == "disabled":
-        statement = statement.where(disputes_enabled.isnot(True))
     if dispute_status in _DISPUTE_STATUS_FILTERS:
         statement = statement.where(Dispute.status == dispute_status)
     response_owed = Dispute.status == DisputeStatus.needs_response

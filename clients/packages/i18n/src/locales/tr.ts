@@ -233,6 +233,12 @@ export default {
         tryAgain: 'Tekrar dene',
         requestInvite: 'Slack daveti iste',
       },
+      downloadables: {
+        sessionExpiredTitle: 'Oturumunuzun süresi doldu',
+        sessionExpiredDescription:
+          'Dosyalarınızı indirmek için tekrar oturum açın.',
+        signInAgain: 'Tekrar oturum açın',
+      },
     },
     confirmation: {
       confirmPayment: 'Ödemeyi onayla',

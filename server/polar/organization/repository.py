@@ -229,13 +229,46 @@ class OrganizationRepository(
         )
         return await self.get_one_or_none(statement)
 
-    async def slug_exists(self, slug: str) -> bool:
-        """Check if slug exists, including soft-deleted organizations.
+    async def slug_exists(self, slug: str, *, platform_id: UUID | None = None) -> bool:
+        """Check if slug is taken or reserved, including by soft-deleted organizations.
 
         Soft-deleted organizations are included to prevent slug reuse,
         ensuring backoffice links continue to work.
         """
-        return await self.get_by_slug(slug, include_deleted=True) is not None
+        if (
+            await self.get_by_slug(slug, include_deleted=True, platform_id=platform_id)
+            is not None
+        ):
+            return True
+        return len(await self.get_all_reserving_slug(slug, platform_id=platform_id)) > 0
+
+    async def get_all_reserving_slug(
+        self, slug: str, *, platform_id: UUID | None = None
+    ) -> list[Organization]:
+        statement = self.get_base_statement(include_deleted=True).where(
+            Organization.platform_id == platform_id,
+            Organization.slug_history.contains([{"slug": slug}]),
+        )
+        organizations = await self.get_all(statement)
+        return [
+            organization
+            for organization in organizations
+            if organization.reserves_slug(slug)
+        ]
+
+    async def has_orders(self, organization_id: UUID) -> bool:
+        statement = select(
+            select(Order.id).where(Order.organization_id == organization_id).exists()
+        )
+        result = await self.session.execute(statement)
+        return result.scalar_one()
+
+    async def external_id_exists(self, platform_id: UUID, external_id: str) -> bool:
+        statement = self.get_base_statement(include_deleted=True).where(
+            Organization.platform_id == platform_id,
+            Organization.external_id == external_id,
+        )
+        return await self.get_one_or_none(statement) is not None
 
     async def get_by_customer(self, customer_id: UUID) -> Organization:
         statement = (
@@ -386,12 +419,14 @@ class OrganizationRepository(
                 )
 
     def get_statement_by_org_ids(
-        self, org_ids: set[AccessibleOrganizationID]
+        self, org_ids: set[AccessibleOrganizationID], *, include_blocked: bool = False
     ) -> Select[Organization]:
-        return self.get_base_statement().where(
-            Organization.id.in_(org_ids),
-            Organization.status != OrganizationStatus.BLOCKED,
-        )
+        statement = self.get_base_statement().where(Organization.id.in_(org_ids))
+        if not include_blocked:
+            statement = statement.where(
+                Organization.status != OrganizationStatus.BLOCKED
+            )
+        return statement
 
     async def get_owner_user(self, organization: Organization) -> User | None:
         """Get the owner of the organization."""
@@ -587,11 +622,16 @@ class OrganizationRepository(
         return await self.get_all(statement)
 
     async def get_ids_with_feature(
-        self, organization_ids: set[UUID], feature: str
+        self, organization_ids: set[UUID], *features: str
     ) -> set[UUID]:
         statement = select(Organization.id).where(
             Organization.id.in_(organization_ids),
-            Organization.feature_settings[feature].as_boolean().is_(True),
+            or_(
+                *(
+                    Organization.feature_settings[feature].as_boolean().is_(True)
+                    for feature in features
+                )
+            ),
         )
         result = await self.session.execute(statement)
         return set(result.scalars().all())

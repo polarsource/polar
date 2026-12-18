@@ -1,5 +1,6 @@
--- KEYS holds a state and pending hash per group, plus a rejection hash in reject mode.
--- ARGV starts with the mode, then each group's bucket start, ID count and IDs.
+-- KEYS holds a state and pending hash per group, plus a settled hash in ack and reject mode.
+-- ARGV starts with the mode, then each group's bucket start, ID count and IDs. Returns the
+-- position, from 1, of each group whose ack waits in a cold bucket for a snapshot to count it.
 local BATCH = 1000
 local mode = ARGV[1]
 -- An entry is the event's value, or nothing when it only counts. A unique value's entry, 'u:'
@@ -26,28 +27,37 @@ local function drop_uniques(state, prefix)
         redis.call('HDEL', state, unpack(fields, offset, math.min(offset + BATCH - 1, #fields)))
     end
 end
-local function settle(state, pending_key, start, ids, rejection_key)
+local function settle(state, pending_key, start, ids, settled_key)
     local bucket = 'bucket:' .. start .. ':'
     local pending = 'pending:' .. start .. ':'
     local confirmed = 'confirmed:' .. start .. ':'
     local invalid = 'invalid:' .. start .. ':'
     local cutoff = tonumber(redis.call('HGET', state, 'cold_until'))
     local hot = not cutoff or tonumber(start) >= cutoff
-    -- Polar received the events but no snapshot counts them yet: a cold bucket keeps them
-    -- pending for the snapshot that will, a hot one counts them whole either way.
-    if mode == 'ack' and not hot then
-        return 0
-    end
-    if rejection_key then
+    -- A settled event tracked again counts nothing: a rejected one for as long as its pending
+    -- hash lives, an acknowledged one until its bucket ends and the seal had 5 minutes to count it.
+    if settled_key then
         for offset = 1, #ids, BATCH do
             local fields = {}
             for i = offset, math.min(offset + BATCH - 1, #ids) do
                 fields[#fields + 1] = ids[i]
                 fields[#fields + 1] = '1'
             end
-            redis.call('HSET', rejection_key, unpack(fields))
+            redis.call('HSET', settled_key, unpack(fields))
         end
-        redis.call('EXPIRE', rejection_key, 3900)
+        if mode == 'reject' then
+            redis.call('EXPIRE', settled_key, 3900)
+        else
+            -- A bucket is 300 s, its start in microseconds. Never shortens a rejection's hour.
+            local until_seconds = math.floor(tonumber(start) / 1000000) + 600
+            redis.call('EXPIREAT', settled_key, until_seconds, 'NX')
+            redis.call('EXPIREAT', settled_key, until_seconds, 'GT')
+        end
+    end
+    -- Polar received the events but no snapshot counts them yet: a cold bucket keeps them
+    -- pending for the snapshot that will, a hot one counts them whole either way.
+    if mode == 'ack' and not hot then
+        return redis.call('EXISTS', pending_key) == 1
     end
     local gone, seen, uniques = {}, {}, {}
     local removed, sum = 0, 0
@@ -79,7 +89,7 @@ local function settle(state, pending_key, start, ids, rejection_key)
         end
     end
     if removed == 0 then
-        return 0
+        return
     end
     for offset = 1, #gone, BATCH do
         redis.call('HDEL', pending_key, unpack(gone, offset, math.min(offset + BATCH - 1, #gone)))
@@ -123,7 +133,7 @@ local function settle(state, pending_key, start, ids, rejection_key)
                 confirmed .. 'min', low and math.min(low, removed_min) or removed_min,
                 confirmed .. 'max', high and math.max(high, removed_max) or removed_max)
         end
-    elseif rejection_key and hot then
+    elseif mode == 'reject' and hot then
         local remaining = tonumber(redis.call('HINCRBY', state, bucket .. 'count', -removed))
         if unique then take_off(state, bucket, uniques) end
         if remaining <= 0 then
@@ -157,16 +167,17 @@ local function settle(state, pending_key, start, ids, rejection_key)
         end
     end
     redis.call('EXPIRE', state, 86400)
-    return removed
 end
-local removed, cursor = 0, 2
-local stride = mode == 'reject' and 3 or 2
+local waiting, cursor = {}, 2
+local stride = mode == '' and 2 or 3
 for key = 1, #KEYS, stride do
     local start, count = ARGV[cursor], tonumber(ARGV[cursor + 1])
     local ids = {}
     for i = cursor + 2, cursor + 1 + count do table.insert(ids, ARGV[i]) end
-    local rejected = stride == 3 and KEYS[key + 2] or nil
-    removed = removed + settle(KEYS[key], KEYS[key + 1], start, ids, rejected)
+    local settled = stride == 3 and KEYS[key + 2] or nil
+    if settle(KEYS[key], KEYS[key + 1], start, ids, settled) then
+        waiting[#waiting + 1] = (key - 1) / stride + 1
+    end
     cursor = cursor + 2 + count
 end
-return removed
+return waiting

@@ -1,0 +1,6 @@
+# Cloud containers have no IPv6. ClickHouse Keeper listens on IPv6 by default and
+# crash-loops without it, so Tinybird never serves a token.
+services:
+  tinybird:
+    volumes:
+      - ./.claude/hooks/tinybird-no-ipv6.xml:/etc/clickhouse-server/config.d/no-ipv6.xml:ro

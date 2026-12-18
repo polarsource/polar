@@ -13,6 +13,7 @@ from polar.merchant_migration.adapters.lemon_squeezy import (
     LemonSqueezyStoreNotFound,
     LemonSqueezyStoreRequired,
     _description,
+    license_key_benefit_product_id,
 )
 from polar.merchant_migration.canonical import (
     CanonicalBenefit,
@@ -507,6 +508,49 @@ class TestExtract:
         assert item.status == PrecheckRecordStatus.skipped
         assert item.reason_code == "subscription_currency_mismatch"
 
+    async def test_order_on_another_price_at_the_same_amount_confirms_the_price_currency(
+        self,
+    ) -> None:
+        php_order = {
+            **ORDER,
+            "attributes": {
+                "tax_inclusive": False,
+                "currency": "PHP",
+                "first_order_item": {"price_id": 22, "price": 30000, "quantity": 1},
+            },
+        }
+        subscription = _subscription(
+            first_subscription_item={"id": 1, "price_id": 20, "quantity": 1}
+        )
+        adapter, _ = _adapter(
+            {
+                "/v1/prices": _page(
+                    [
+                        _price("22", 10, 30000, "2025-01-01T00:00:00Z"),
+                        _price("20", 10, 30000, "2025-01-01T00:01:00Z"),
+                        _price("21", 10, 500, "2026-01-01T00:00:00Z"),
+                    ]
+                ),
+                "/v1/subscriptions": _page([subscription], included=[php_order]),
+            }
+        )
+
+        records = [record async for record in adapter.extract()]
+
+        [product] = [
+            r
+            for r in records
+            if isinstance(r, CanonicalProduct) and r.source_id == "10"
+        ]
+        assert {
+            (price.source_id, price.currency)
+            for price in product.prices
+            if price.currency == "php"
+        } == {("20", "php")}
+        [item] = classify_records(records, PrecheckEntity.subscriptions, "usd")
+        assert item.status == PrecheckRecordStatus.importable
+        assert (item.amount, item.currency) == (30000, "php")
+
     async def test_order_on_an_earlier_plan_does_not_confirm_the_price_currency(
         self,
     ) -> None:
@@ -533,6 +577,151 @@ class TestExtract:
             if isinstance(r, CanonicalProduct) and r.source_id == "10"
         ]
         assert {price.currency for price in product.prices} == {"usd"}
+
+    async def test_renewal_after_a_plan_change_confirms_the_price_currency(
+        self,
+    ) -> None:
+        php_order = {
+            **ORDER,
+            "attributes": {
+                "tax_inclusive": False,
+                "currency": "PHP",
+                "first_order_item": {"price_id": 20, "price": 30000, "quantity": 1},
+            },
+        }
+        subscription = _subscription(
+            first_subscription_item={"id": 1, "price_id": 22, "quantity": 1}
+        )
+        adapter, _ = _adapter(
+            {
+                "/v1/prices": _page(
+                    [
+                        _price("20", 10, 30000, "2025-01-01T00:00:00Z"),
+                        _price("22", 10, 59900, "2025-02-01T00:00:00Z"),
+                        _price("21", 10, 500, "2026-01-01T00:00:00Z"),
+                    ]
+                ),
+                "/v1/subscriptions": _page([subscription], included=[php_order]),
+                "/v1/discount-redemptions": _page([]),
+                "/v1/subscription-invoices": _page(
+                    [
+                        _renewal(
+                            "1",
+                            0,
+                            "2026-10-15T00:00:00Z",
+                            currency="PHP",
+                            subtotal=30000,
+                        ),
+                        _renewal(
+                            "2",
+                            0,
+                            "2026-11-15T00:00:00Z",
+                            currency="PHP",
+                            subtotal=59900,
+                        ),
+                    ]
+                ),
+            }
+        )
+
+        records = [record async for record in adapter.extract()]
+
+        [product] = [
+            r
+            for r in records
+            if isinstance(r, CanonicalProduct) and r.source_id == "10"
+        ]
+        assert {
+            (price.source_id, price.currency)
+            for price in product.prices
+            if price.currency == "php"
+        } == {("22", "php")}
+        [item] = classify_records(records, PrecheckEntity.subscriptions, "usd")
+        assert item.status == PrecheckRecordStatus.importable
+        assert (item.amount, item.currency) == (59900, "php")
+
+    async def test_renewal_at_another_amount_does_not_confirm_the_price_currency(
+        self,
+    ) -> None:
+        php_order = {
+            **ORDER,
+            "attributes": {
+                "tax_inclusive": False,
+                "currency": "PHP",
+                "first_order_item": {"price_id": 20, "price": 30000, "quantity": 1},
+            },
+        }
+        subscription = _subscription(
+            first_subscription_item={"id": 1, "price_id": 22, "quantity": 1}
+        )
+        adapter, _ = _adapter(
+            {
+                "/v1/prices": _page(
+                    [
+                        _price("20", 10, 30000, "2025-01-01T00:00:00Z"),
+                        _price("22", 10, 59900, "2025-02-01T00:00:00Z"),
+                        _price("21", 10, 500, "2026-01-01T00:00:00Z"),
+                    ]
+                ),
+                "/v1/subscriptions": _page([subscription], included=[php_order]),
+                "/v1/discount-redemptions": _page([]),
+                "/v1/subscription-invoices": _page(
+                    [
+                        _renewal(
+                            "1",
+                            0,
+                            "2026-11-15T00:00:00Z",
+                            currency="PHP",
+                            subtotal=30000,
+                        ),
+                        _renewal(
+                            "2",
+                            0,
+                            "2026-11-20T00:00:00Z",
+                            currency="USD",
+                            subtotal=59900,
+                            status="void",
+                        ),
+                    ]
+                ),
+            }
+        )
+
+        records = [record async for record in adapter.extract()]
+
+        [product] = [
+            r
+            for r in records
+            if isinstance(r, CanonicalProduct) and r.source_id == "10"
+        ]
+        assert not [price for price in product.prices if price.currency == "php"]
+        [item] = classify_records(records, PrecheckEntity.subscriptions, "usd")
+        assert item.status == PrecheckRecordStatus.skipped
+        assert item.reason_code == "subscription_currency_mismatch"
+
+    async def test_renewal_is_read_only_for_a_variant_on_the_page(self) -> None:
+        php_order = {
+            **ORDER,
+            "attributes": {
+                "tax_inclusive": False,
+                "currency": "PHP",
+                "first_order_item": {"price_id": 20, "price": 30000, "quantity": 1},
+            },
+        }
+        subscription = _subscription(
+            variant_id=999,
+            first_subscription_item={"id": 1, "price_id": 99, "quantity": 1},
+        )
+        adapter, requests = _adapter(
+            {
+                "/v1/subscriptions": _page([subscription], included=[php_order]),
+                "/v1/discount-redemptions": _page([]),
+            }
+        )
+
+        [record async for record in adapter.extract()]
+
+        assert not [r for r in requests if r.url.path == "/v1/subscription-invoices"]
 
     async def test_subscription_without_order_currency_has_no_currency(
         self,
@@ -1012,6 +1201,45 @@ class TestGetSubscription:
 
         assert subscription is not None
         assert subscription.current_period_start == datetime(2027, 1, 31, tzinfo=UTC)
+        assert subscription.anchor_day == 31
+
+    async def test_renewal_date_wins_over_a_stale_anchor(self) -> None:
+        adapter, _ = _adapter(
+            {
+                "/v1/subscriptions/100": {
+                    "data": _subscription(
+                        billing_anchor=29, renews_at="2027-01-04T00:00:00Z"
+                    )
+                }
+            }
+        )
+
+        subscription = await adapter.get_subscription("100")
+
+        assert subscription is not None
+        assert subscription.current_period_start == datetime(2026, 12, 4, tzinfo=UTC)
+        assert subscription.current_period_end == datetime(2027, 1, 4, tzinfo=UTC)
+        assert subscription.anchor_day == 4
+
+    async def test_pending_end_ignores_a_stale_anchor(self) -> None:
+        adapter, _ = _adapter(
+            {
+                "/v1/subscriptions/100": {
+                    "data": _subscription(
+                        status="cancelled",
+                        cancelled=True,
+                        billing_anchor=27,
+                        ends_at="2027-01-06T00:00:00Z",
+                    )
+                }
+            }
+        )
+
+        subscription = await adapter.get_subscription("100")
+
+        assert subscription is not None
+        assert subscription.current_period_start == datetime(2026, 12, 6, tzinfo=UTC)
+        assert subscription.anchor_day == 6
 
     async def test_cancelled_is_a_pending_end(self) -> None:
         adapter, _ = _adapter(
@@ -1302,6 +1530,74 @@ class TestListBenefits:
         assert subscription_only.product_source_ids == ["14"]
         assert not subscription_only.for_one_time
 
+    @pytest.mark.parametrize(
+        ("professional_billing", "expected"),
+        [
+            pytest.param(
+                {},
+                [
+                    ("1:license_keys:5:10:3:never:never", ["10"], "App - Personal"),
+                    ("1:license_keys:5:11:3:never:never", ["11"], "App - Pro"),
+                ],
+                id="tiers billed alike split",
+            ),
+            pytest.param(
+                {"renewal_interval_unit": "year"},
+                [("1:license_keys:5:3:never:never", ["10", "11"], "App")],
+                id="billing options share",
+            ),
+        ],
+    )
+    async def test_variants_billed_alike_get_a_license_benefit_each(
+        self,
+        professional_billing: dict[str, Any],
+        expected: list[tuple[str, list[str], str]],
+    ) -> None:
+        license = {"has_license_keys": True, "license_activation_limit": 3}
+        adapter, _ = _adapter(
+            {
+                "/v1/products": _page(
+                    [
+                        {
+                            "type": "products",
+                            "id": "5",
+                            "attributes": {"store_id": 1, "name": "App"},
+                        }
+                    ]
+                ),
+                "/v1/variants": _page(
+                    [
+                        _variant("10", 5, name="Personal", **license),
+                        _variant("11", 5, name="Pro", **license),
+                    ]
+                ),
+                "/v1/files": _page([]),
+                "/v1/prices": _page(
+                    [
+                        _price("20", 10, 1000, "2025-01-01T00:00:00Z"),
+                        _price(
+                            "21",
+                            11,
+                            2000,
+                            "2025-01-01T00:00:00Z",
+                            **professional_billing,
+                        ),
+                    ]
+                ),
+            },
+            store_id="1",
+        )
+
+        benefits = await adapter.list_benefits()
+
+        assert [
+            (benefit.source_id, benefit.product_source_ids, benefit.description)
+            for benefit in benefits
+        ] == [
+            (source_id, variants, f"{name} license key")
+            for source_id, variants, name in expected
+        ]
+
     async def test_files_are_listed_in_small_pages(self) -> None:
         adapter, requests = _adapter(store_id="1")
 
@@ -1488,6 +1784,65 @@ class TestListPurchases:
             ("75", None, False),
             ("76", None, False),
         ]
+
+    async def test_keeps_the_product_of_the_order(self) -> None:
+        adapter, _ = _adapter(
+            {
+                "/v1/prices": _page([]),
+                "/v1/license-keys": _page([]),
+                "/v1/orders": _page(
+                    [
+                        {
+                            "type": "orders",
+                            "id": "70",
+                            "attributes": {
+                                "status": "paid",
+                                "user_email": "ada@example.com",
+                                "first_order_item": {
+                                    "id": 80,
+                                    "variant_id": 898889,
+                                    "product_id": 5,
+                                },
+                            },
+                        }
+                    ]
+                ),
+            },
+            store_id="1",
+        )
+
+        [purchase], _ = await adapter.list_purchases(1)
+
+        assert purchase.product_source_id == "898889"
+        assert purchase.source_product_id == "5"
+
+
+@pytest.mark.anyio
+class TestVariantExists:
+    async def test_reads_each_variant_once(self) -> None:
+        adapter, requests = _adapter(
+            {"/v1/variants/10": {"data": _variant("10", 5)}}, store_id="1"
+        )
+
+        assert await adapter.variant_exists("10")
+        assert not await adapter.variant_exists("898889")
+        assert not await adapter.variant_exists("898889")
+
+        assert [request.url.path for request in requests] == [
+            "/v1/variants/10",
+            "/v1/variants/898889",
+        ]
+
+
+def test_license_key_benefit_product_id() -> None:
+    benefit = CanonicalBenefit(
+        source_id="1:license_keys:5:3:1:year",
+        kind="license_keys",
+        description="Pro license key",
+        product_source_ids=["10"],
+    )
+
+    assert license_key_benefit_product_id(benefit) == "5"
 
 
 @pytest.mark.parametrize(

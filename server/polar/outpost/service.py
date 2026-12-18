@@ -21,7 +21,7 @@ from polar.benefit.grant.repository import BenefitGrantRepository
 from polar.benefit.repository import BenefitRepository
 from polar.config import settings
 from polar.customer.repository import CustomerRepository
-from polar.exceptions import BadRequest, NotPermitted, ResourceNotFound
+from polar.exceptions import BadRequest, ResourceNotFound
 from polar.kit.db.postgres import AsyncReadSession
 from polar.logging import Logger
 from polar.meter.aggregation import UniqueAggregation
@@ -29,10 +29,12 @@ from polar.meter.repository import MeterRepository
 from polar.models import BenefitGrant, Customer, MeterReducer, Organization, Reducer
 from polar.models.reducer import ReducerKind
 from polar.redis import Redis
-from polar.reducer.bucket_repository import get_customer_identities
+from polar.reducer.credit_service import credit_reducer as credit_reducer_service
+from polar.reducer.helpers import get_customer_identities
 from polar.reducer.repository import ReducerRepository
 from polar.reducer.service import get_reducer_bucket_start
 from polar.reducer.service import reducer as reducer_service
+from polar.reducer.types import EMPTY_SUMMARY, UsageSummary
 
 from . import stream
 from .schemas import (
@@ -254,13 +256,6 @@ class OutpostService:
     async def get_configuration(
         self, session: AsyncReadSession, organization: Organization
     ) -> Configuration:
-        # Polar bills these organizations from their meter events, not from the
-        # reducer buckets Outpost reads.
-        if not organization.is_reducer_billing_enabled:
-            raise NotPermitted(
-                "Outpost isn't available for this organization yet. "
-                "Contact support to enable it."
-            )
         reducer_repository = ReducerRepository.from_session(session)
         reducers = await reducer_repository.get_all_active_by_organization_and_kinds(
             organization.id,
@@ -373,7 +368,7 @@ class OutpostService:
         version = await reducer_service.get_database_now(session)
         grants = await BenefitGrantRepository.from_session(
             session
-        ).list_granted_by_customers(
+        ).list_granted_and_unsuppressed_by_customers(
             list({customer.id for customer in customers.values() if customer}),
             options=(
                 joinedload(BenefitGrant.benefit),
@@ -385,8 +380,6 @@ class OutpostService:
             uuid.UUID, dict[tuple[uuid.UUID, uuid.UUID | None], GrantedBenefit]
         ] = {}
         for grant in grants:
-            if grant.manually_revoked_at is not None:
-                continue
             benefits.setdefault(grant.customer_id, {})[
                 (grant.benefit_id, grant.member_id)
             ] = GrantedBenefit(
@@ -572,7 +565,7 @@ class OutpostService:
         since = get_reducer_bucket_start(version - SYNCED_LOOKBACK)
         organization_id = next(iter(requested)).organization_id
         # Credits are the customer's and all in Polar: Outpost never counts any.
-        credits = await reducer_service.get_credits(
+        credits = await credit_reducer_service.get_totals(
             session,
             organization_id,
             [
@@ -589,10 +582,10 @@ class OutpostService:
             if reducer.kind != ReducerKind.credit
             for identity, customer in customers.items()
         }
-        unique_reducer_ids = {
-            reducer.id
+        aggregations = {
+            reducer.id: reducer.aggregation
             for reducer in requested
-            if isinstance(reducer.aggregation, UniqueAggregation)
+            if reducer.kind != ReducerKind.credit
         }
         cold_usage = await reducer_service.get_cold_usage(
             session,
@@ -604,7 +597,7 @@ class OutpostService:
                 for identity, customer in usage_customers.items()
                 if customer is not None
             },
-            unique_reducer_ids=unique_reducer_ids,
+            aggregations=aggregations,
         )
         # Only the meters whose versions share an external ID can differ in billing.
         billed_versions = await MeterRepository.from_session(
@@ -629,17 +622,19 @@ class OutpostService:
             for identity, customer in customers.items():
                 unique_hashes: str | None = None
                 if reducer.kind == ReducerKind.credit:
-                    cold_until, (count, total, minimum, maximum) = (
-                        version,
-                        credits[(reducer.id, customer.id)]
+                    # Outpost only reads the sum of credits, and the state webhook
+                    # only sends the sum. Sending the same here lets Outpost skip
+                    # the Redis write when the sum has not changed.
+                    cold_until = version
+                    summary = (
+                        UsageSummary(total=credits[(reducer.id, customer.id)].total)
                         if customer is not None
-                        else (0, 0, None, None),
+                        else EMPTY_SUMMARY
                     )
                 else:
-                    cold_until, (count, total, minimum, maximum, hashes) = cold_usage[
-                        (reducer.id, identity)
-                    ]
-                    if hashes is not None:
+                    cold_until, summary = cold_usage[(reducer.id, identity)]
+                    if isinstance(reducer.aggregation, UniqueAggregation):
+                        hashes = sorted(summary.unique_hashes)
                         if len(hashes) >= UNIQUE_SNAPSHOT_WARN_HASHES:
                             log.warning(
                                 "High-cardinality unique outpost snapshot",
@@ -662,10 +657,10 @@ class OutpostService:
                         ),
                         version=version,
                         cold_until=cold_until,
-                        count=count,
-                        sum=total,
-                        min=minimum,
-                        max=maximum,
+                        count=summary.count,
+                        sum=float(summary.total),
+                        min=None if summary.minimum is None else float(summary.minimum),
+                        max=None if summary.maximum is None else float(summary.maximum),
                         unique_hashes=unique_hashes,
                     )
                 )

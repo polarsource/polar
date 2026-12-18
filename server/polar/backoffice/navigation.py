@@ -25,7 +25,10 @@ NAVIGATION = [
     navigation.NavigationItem(
         "Support",
         [
-            _item("Cases", "support_cases", "life-buoy"),
+            navigation.NavigationItem("Appeals", "support_cases:appeals", icon="scale"),
+            navigation.NavigationItem(
+                "Disputes", "support_cases:disputes", icon="shield-alert"
+            ),
             _item("Feedback", "feedbacks", "message-square"),
         ],
     ),
@@ -51,6 +54,7 @@ NAVIGATION = [
         [
             _item("Email Logs", "email_logs", "mail"),
             _item("External Events", "external_events", "radio"),
+            _item("Platforms", "platforms", "layers"),
             _item("Tasks", "tasks", "list-checks"),
             _item("Webhooks", "webhooks", "webhook"),
         ],

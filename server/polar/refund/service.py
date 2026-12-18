@@ -29,6 +29,7 @@ from polar.models import (
     Order,
     Organization,
     Payment,
+    Platform,
     User,
 )
 from polar.models.dispute import DisputeAlertProcessor
@@ -130,7 +131,7 @@ class RefundService:
     async def list(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         id: Sequence[UUID] | None = None,
         organization_id: Sequence[UUID] | None = None,
@@ -187,7 +188,7 @@ class RefundService:
     async def user_create(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         create_schema: RefundCreate,
     ) -> Refund:
         order_repository = OrderRepository.from_session(session)
@@ -353,10 +354,10 @@ class RefundService:
         if refund is not None:
             return await self.update_from_stripe(session, refund, stripe_refund)
 
-        if stripe_refund.metadata and stripe_refund.metadata.get("refund_id"):
-            raise RefundPendingCreation(
-                uuid.UUID(stripe_refund.metadata.get("refund_id"))
-            )
+        if stripe_refund.metadata and getattr(
+            stripe_refund.metadata, "refund_id", None
+        ):
+            raise RefundPendingCreation(uuid.UUID(stripe_refund.metadata["refund_id"]))
 
         return await self.create_from_stripe(session, stripe_refund)
 
@@ -374,7 +375,7 @@ class RefundService:
         dispute_repository = DisputeRepository.from_session(session)
         dispute: Dispute | None = None
         if stripe_refund.metadata and (
-            alert_id := stripe_refund.metadata.get("cbs_related_alert_id")
+            alert_id := getattr(stripe_refund.metadata, "cbs_related_alert_id", None)
         ):
             dispute = await dispute_repository.get_by_alert_processor_id(
                 DisputeAlertProcessor.chargeback_stop, alert_id
@@ -416,8 +417,8 @@ class RefundService:
                 "failure_reason": RefundFailureReason.from_stripe(
                     getattr(stripe_refund, "failure_reason", None)
                 ),
-                "destination_details": getattr(
-                    stripe_refund, "destination_details", {}
+                "destination_details": Refund.destination_details_from_stripe(
+                    stripe_refund
                 ),
                 "processor_receipt_number": stripe_refund.receipt_number,
             },

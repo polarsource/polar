@@ -4424,6 +4424,8 @@ export interface paths {
      * Create Webhook Endpoint
      * @description Create a webhook endpoint.
      *
+     *     Save the signing secret now. You can only retrieve it when creating the endpoint or rotating the secret.
+     *
      *     **Scopes**: `webhooks:write`
      */
     post: operations['webhooks:create_webhook_endpoint']
@@ -4483,6 +4485,8 @@ export interface paths {
     /**
      * Reset Webhook Endpoint Secret
      * @description Regenerate a webhook endpoint secret.
+     *
+     *     Save the new signing secret now. You cannot retrieve it again.
      *
      *     **Scopes**: `webhooks:write`
      */
@@ -47116,12 +47120,6 @@ export interface components {
       /** @description The format of the webhook payload. */
       format: components['schemas']['WebhookFormat']
       /**
-       * Secret
-       * @description The secret used to sign the webhook events.
-       * @example whsec_ovyN6cPrTv56AApvzCaJno08SSmGJmgbWilb33N2JuK
-       */
-      secret: string
-      /**
        * Organization Id
        * Format: uuid4
        * @description The organization ID associated with the webhook endpoint.
@@ -47223,6 +47221,81 @@ export interface components {
        * @description Whether the webhook endpoint is enabled.
        */
       enabled?: boolean
+    }
+    /**
+     * WebhookEndpointWithSecret
+     * @description A webhook endpoint with its newly issued signing secret.
+     */
+    WebhookEndpointWithSecret: {
+      /**
+       * External Id
+       * @description An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.
+       * @example ext_1337
+       */
+      external_id: string | null
+      /**
+       * Created At
+       * Format: date-time
+       * @description Creation timestamp of the object.
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      created_at: string
+      /**
+       * Modified At
+       * @description Last modification timestamp of the object.
+       */
+      modified_at: string | null
+      /**
+       * Id
+       * Format: uuid4
+       * @description The ID of the object.
+       */
+      id: string
+      /**
+       * Url
+       * @description The URL where the webhook events will be sent.
+       * @example https://webhook.site/cb791d80-f26e-4f8c-be88-6e56054192b0
+       */
+      url: string
+      /**
+       * Name
+       * @description An optional name for the webhook endpoint to help organize and identify it.
+       */
+      name?: string | null
+      /**
+       * Api Version
+       * @description The API version that'll be used in event payloads.
+       */
+      api_version: string
+      /** @description The format of the webhook payload. */
+      format: components['schemas']['WebhookFormat']
+      /**
+       * Secret
+       * @description The secret used to sign the webhook events.
+       * @example whsec_ovyN6cPrTv56AApvzCaJno08SSmGJmgbWilb33N2JuK
+       */
+      secret: string
+      /**
+       * Organization Id
+       * Format: uuid4
+       * @description The organization ID associated with the webhook endpoint.
+       */
+      organization_id: string
+      /**
+       * Events
+       * @description The events that will trigger the webhook.
+       */
+      events: components['schemas']['WebhookEventType'][]
+      /**
+       * Enabled
+       * @description Whether the webhook endpoint is enabled and will receive events.
+       */
+      enabled: boolean
+      /**
+       * Uses Standard Webhook Signature
+       * @description Whether Polar signs deliveries to this endpoint with Standard Webhooks. False means Polar's original HMAC over the UTF-8 bytes of the full secret.
+       */
+      readonly uses_standard_webhook_signature: boolean
     }
     /**
      * WebhookEvent
@@ -63442,7 +63515,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['WebhookEndpoint']
+          'application/json': components['schemas']['WebhookEndpointWithSecret']
         }
       }
       /** @description Validation Error */
@@ -63599,7 +63672,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['WebhookEndpoint']
+          'application/json': components['schemas']['WebhookEndpointWithSecret']
         }
       }
       /** @description Webhook endpoint not found. */

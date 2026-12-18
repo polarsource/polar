@@ -128,6 +128,7 @@ export const SubscriptionDetailsGrid = ({
 
   const cancellationReason = getCancellationReason(subscription)
   const cancellationComment = subscription.customer_cancellation_comment
+  const pendingUpdate = subscription.pending_update
 
   return (
     <>
@@ -250,13 +251,21 @@ export const SubscriptionDetailsGrid = ({
         </DetailGrid>
       </Box>
 
-      {subscription.pending_update?.catalog_migration_id ? (
-        <ScheduledMigrationBanner
-          pendingUpdate={subscription.pending_update}
-          subscription={subscription}
-        />
+      {pendingUpdate?.catalog_migration_id ? (
+        <>
+          <ScheduledMigrationBanner
+            pendingUpdate={pendingUpdate}
+            subscription={subscription}
+          />
+          {(pendingUpdate.seats !== null || pendingUpdate.units !== null) && (
+            <ScheduledUpdateSection
+              pendingUpdate={pendingUpdate}
+              subscription={subscription}
+            />
+          )}
+        </>
       ) : (
-        subscription.pending_update && (
+        pendingUpdate && (
           <Box
             flexDirection="column"
             borderTopWidth={1}
@@ -265,7 +274,7 @@ export const SubscriptionDetailsGrid = ({
             paddingTop="4xl"
           >
             <ScheduledUpdateSection
-              pendingUpdate={subscription.pending_update}
+              pendingUpdate={pendingUpdate}
               subscription={subscription}
             />
           </Box>

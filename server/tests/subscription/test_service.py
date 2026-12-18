@@ -3870,8 +3870,7 @@ class TestRevoke:
             "order.create_meter_cycle_order",
             subscription.id,
             frozen_time.isoformat(),
-            [spp.product_price_id for spp in subscription.subscription_product_prices],
-            product_recurring_metered.id,
+            product_id=product_recurring_metered.id,
             period_start=subscription.current_period_start.isoformat(),
         )
 
@@ -3905,8 +3904,7 @@ class TestRevoke:
             "order.create_meter_cycle_order",
             subscription.id,
             frozen_time.isoformat(),
-            [spp.product_price_id for spp in subscription.subscription_product_prices],
-            product_recurring_metered.id,
+            product_id=product_recurring_metered.id,
             period_start=meter_period_start.isoformat(),
         )
 
@@ -3958,8 +3956,7 @@ class TestRevoke:
             "order.create_meter_cycle_order",
             subscription.id,
             frozen_time.isoformat(),
-            [spp.product_price_id for spp in subscription.subscription_product_prices],
-            product_recurring_metered.id,
+            product_id=product_recurring_metered.id,
             period_start=subscription.current_period_start.isoformat(),
         )
 

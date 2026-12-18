@@ -207,18 +207,18 @@ async def create_subscription_order(
 async def create_meter_cycle_order(
     subscription_id: Annotated[uuid.UUID, LoggableField],
     cutoff: Annotated[str, LoggableField],
-    price_ids: Annotated[list[uuid.UUID], LoggableField],
-    product_id: Annotated[uuid.UUID, LoggableField],
+    price_ids: Annotated[list[uuid.UUID] | None, LoggableField] = None,
+    product_id: Annotated[uuid.UUID | None, LoggableField] = None,
     period_start: Annotated[str | None, LoggableField] = None,
 ) -> None:
+    assert product_id is not None
     billing_cutoff = datetime.fromisoformat(cutoff)
     if _defer_until_grace_period_elapsed(
         billing_cutoff,
         "order.create_meter_cycle_order",
         subscription_id,
         cutoff,
-        price_ids,
-        product_id,
+        product_id=product_id,
         period_start=period_start,
     ):
         return

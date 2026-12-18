@@ -2086,15 +2086,14 @@ class SubscriptionService:
     ) -> None:
         """
         Enqueue a meter-cycle order for usage before ``cutoff``.
-        Snapshots the current product and prices so a product switch in
+        Snapshots the current product so a product switch in
         the meantime still bills the old product's usage.
         """
         enqueue_job(
             "order.create_meter_cycle_order",
             subscription.id,
             cutoff.isoformat(),
-            [spp.product_price_id for spp in subscription.subscription_product_prices],
-            subscription.product_id,
+            product_id=subscription.product_id,
             period_start=(
                 subscription.current_meter_period_start
                 or subscription.current_period_start

@@ -3120,7 +3120,7 @@ requires-dist = [
     { name = "python-multipart", specifier = ">=0.0.32" },
     { name = "python-slugify", specifier = ">=8.0.2" },
     { name = "python-stdnum", specifier = ">=2.1" },
-    { name = "reauth", extras = ["sqlalchemy"], specifier = "==0.6.1" },
+    { name = "reauth", extras = ["sqlalchemy"], specifier = "==0.7.0" },
     { name = "redis", extras = ["hiredis"], specifier = ">=5.0.4" },
     { name = "safe-redirect-url", specifier = ">=0.1.1" },
     { name = "sentry-sdk", extras = ["fastapi", "sqlalchemy"], specifier = ">=2.64.0" },
@@ -4028,7 +4028,7 @@ wheels = [
 
 [[package]]
 name = "reauth"
-version = "0.6.1"
+version = "0.7.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
@@ -4036,9 +4036,9 @@ dependencies = [
     { name = "httpx" },
     { name = "pyjwt" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/28/07/b6a0a68c6336c03947278681ac064546c242e613b7f2a242803eba32cd0d/reauth-0.6.1.tar.gz", hash = "sha256:d214c0b0c569f43d3b57233097790de0f1f795f49511d8ba02453283b1c3059d", size = 914313, upload-time = "2026-12-15T13:57:21.611Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/23/57/55a703698a77c6f0785f9c9d78759dd1ada3c3a3486efec5edfa6afd5949/reauth-0.7.0.tar.gz", hash = "sha256:4a79a92c33ef03db8cde069bcd11d9d0713249e6f31e5ec8323fa3199079f59b", size = 916391, upload-time = "2026-12-18T10:27:44.393Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9a/1c/fe4ca414933e35cc240fec5adcee1e71de32d26db10a6bba7960c44d8ccb/reauth-0.6.1-py3-none-any.whl", hash = "sha256:e33262c5fafe5bbd139f99c3177e7a705db0d82f6f1ad42c438b72469ee0e0fd", size = 87976, upload-time = "2026-12-15T13:57:20.518Z" },
+    { url = "https://files.pythonhosted.org/packages/36/70/d647f51cb59532813a8638178c909cc15b69945f74fe1665fcb6f0131393/reauth-0.7.0-py3-none-any.whl", hash = "sha256:2be8a728a630b5c0b3e4381ed66da7921b6911c3678aeb3830bc06a2b789cc18", size = 88876, upload-time = "2026-12-18T10:27:43.289Z" },
 ]
 
 [package.optional-dependencies]

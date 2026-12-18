@@ -7,7 +7,7 @@ import httpx2
 import pytest
 from fastapi import FastAPI
 from pytest_mock import MockerFixture
-from reauth.factors.oauth2.base import OAuth2Account, OAuth2Enrollment
+from reauth.factors.oauth2.base import OAuth2Account, OAuth2Email, OAuth2Enrollment
 from sqlalchemy import select
 
 from polar.auth.authentication_session import AuthenticationSessionService
@@ -67,7 +67,11 @@ async def google_callback(
             return_value=callback_result,
         )
         mocker.patch.object(GoogleFactor, "update")
-    mocker.patch.object(GoogleFactor, "get_email", return_value="jane@acme.com")
+    mocker.patch.object(
+        GoogleFactor,
+        "get_email",
+        return_value=OAuth2Email("jane@acme.com", verified=True),
+    )
     mocker.patch.object(GoogleFactor, "enroll", return_value=MagicMock())
 
     return await client.get(
@@ -126,7 +130,11 @@ class TestLoginCallback:
         mocker.patch.object(
             GoogleFactor, "exchange_code", return_value=google_account()
         )
-        mocker.patch.object(GoogleFactor, "get_email", return_value="jane@acme.com")
+        mocker.patch.object(
+            GoogleFactor,
+            "get_email",
+            return_value=OAuth2Email("jane@acme.com", verified=True),
+        )
         mocker.patch.object(GoogleFactor, "enroll", return_value=MagicMock())
         error = UnverifiedEmailError()
         mocker.patch.object(GoogleFactor, error_stage, side_effect=error)
@@ -283,7 +291,11 @@ class TestAppleLoginCallback:
             mocker.patch.object(
                 AppleFactor, "exchange_code", return_value=google_account()
             )
-            mocker.patch.object(AppleFactor, "get_email", return_value="jane@acme.com")
+            mocker.patch.object(
+                AppleFactor,
+                "get_email",
+                return_value=OAuth2Email("jane@acme.com", verified=True),
+            )
             mocker.patch.object(AppleFactor, "enroll", return_value=MagicMock())
 
             response = await client.post(

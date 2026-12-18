@@ -39,7 +39,7 @@ from ..helpers import (
     get_sso_redirect_url,
     set_state_cookie,
 )
-from .factor import OAuth2FactorMixin
+from .factor import OAuth2FactorMixin, get_verified_email
 
 
 async def _get_sso_redirect(
@@ -181,9 +181,7 @@ def get_oauth_login_router(
             assert oauth_account is not None
 
             try:
-                email = await typing.cast(OAuth2FactorMixin, factor).get_email(
-                    oauth_account
-                )
+                email = await get_verified_email(factor, oauth_account)
             except GetEmailError as e:
                 raise PolarAuthRedirectionError(e.message) from e
 

@@ -1116,9 +1116,9 @@ class Organization(RateLimitGroupMixin, RecordModel):
         return self.dispute_settings["auto_accept_below_amount"]
 
     @property
-    def prevention_refund_up_to_amount(self) -> int | None:
+    def prevention_refund_threshold(self) -> int | None:
         return cast(Mapping[str, Any], self.dispute_settings).get(
-            "prevention_refund_up_to_amount"
+            "prevention_refund_threshold"
         )
 
     @declared_attr

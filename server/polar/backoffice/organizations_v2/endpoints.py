@@ -4084,7 +4084,7 @@ async def edit_dispute_settings(
             )
         with UpdateDisputeSettingsForm.render(
             data={
-                "prevention_refund_up_to_amount": organization.prevention_refund_up_to_amount,
+                "prevention_refund_threshold": organization.prevention_refund_threshold,
             },
             validation_error=validation_error,
             hx_post=str(

@@ -86,7 +86,7 @@ class UpdateCatalogLimitsForm(forms.BaseForm):
 
 
 class UpdateDisputeSettingsForm(forms.BaseForm):
-    prevention_refund_up_to_amount: Annotated[
+    prevention_refund_threshold: Annotated[
         Annotated[Int32, Ge(0)] | None,
         BeforeValidator(empty_str_to_none),
         forms.InputField(type="number", min=0, placeholder="10000"),

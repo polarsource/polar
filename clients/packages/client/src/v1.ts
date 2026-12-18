@@ -513,10 +513,7 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /**
-     * List Seats
-     * @description **Scopes**: `customer_portal:read` `customer_portal:write`
-     */
+    /** List Seats */
     get: operations['customer_portal:seats:list_seats']
     put?: never
     /** Assign Seat */

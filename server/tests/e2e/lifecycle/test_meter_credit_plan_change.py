@@ -84,8 +84,6 @@ class Scenario:
         await self.drain(ignored_actors={"email.send"})
 
     async def given_an_organization_with_a_sum_meter(self) -> None:
-        self.organization.feature_settings = {"reducer_billing_enabled": True}
-        await self.save_fixture(self.organization)
         self.meter = await create_meter(
             self.save_fixture,
             organization=self.organization,

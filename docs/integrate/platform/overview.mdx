@@ -259,7 +259,7 @@ Platform endpoints receive raw JSON in API version `2027-01`. [Verify the signat
 Read these fields from the verified event, alongside `type` and `data`.
 
 - `organization_id` identifies the Polar organization that triggered the event.
-- `external_organization_id` is the merchant's ID when the event occurred, such as `merchant_123` for Acme. If it's `null`, look up the merchant by `organization_id`.
+- `external_organization_id` is the `external_id` you set when you created the organization, such as `merchant_123` for Acme. You can't change it later. If you omitted `external_id`, this field is `null`. Use `organization_id` instead.
 - `event_id` stays the same across retries and replays. Use it to avoid processing a delivery twice.
 
 To test the integration, complete a sandbox purchase for Acme. Check that you receive `order.paid` with `external_organization_id` set to `merchant_123`.

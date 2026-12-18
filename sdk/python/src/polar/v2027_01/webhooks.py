@@ -25,9 +25,7 @@ from polar.webhooks import (
     PolarWebhookUnknownTypeError,
     PolarWebhookVerificationError,
 )
-from polar.webhooks import (
-    validate_event as _validate_event,
-)
+from polar.webhooks import validate_event as _validate_event
 
 
 @dataclasses.dataclass(kw_only=True, slots=True)

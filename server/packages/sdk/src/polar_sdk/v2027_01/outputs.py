@@ -113,6 +113,13 @@ class AlreadyCanceledSubscription:
 
 
 @dataclasses.dataclass(kw_only=True, slots=True)
+class AmbiguousExternalBenefitID:
+    error: typing.Literal["AmbiguousExternalBenefitID"]
+
+    detail: str
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
 class AmbiguousExternalCustomerID:
     error: typing.Literal["AmbiguousExternalCustomerID"]
 
@@ -129,6 +136,13 @@ class AmbiguousExternalMeterID:
 @dataclasses.dataclass(kw_only=True, slots=True)
 class AmbiguousExternalOrganizationID:
     error: typing.Literal["AmbiguousExternalOrganizationID"]
+
+    detail: str
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
+class AmbiguousExternalProductID:
+    error: typing.Literal["AmbiguousExternalProductID"]
 
     detail: str
 
@@ -5338,6 +5352,9 @@ class CustomerProduct:
     organization_id: str
     """The ID of the organization owning the product."""
 
+    external_id: str | None
+    """An ID from your own system to reference this resource. It must be unique within the organization for this type of resource."""
+
     prices: list[ProductPrice]
     """List of available prices for this product."""
 
@@ -5933,6 +5950,9 @@ class CustomerSubscriptionProduct:
 
     organization_id: str
     """The ID of the organization owning the product."""
+
+    external_id: str | None
+    """An ID from your own system to reference this resource. It must be unique within the organization for this type of resource."""
 
     prices: list[ProductPrice]
     """List of prices for this product."""

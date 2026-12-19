@@ -5,6 +5,7 @@ import pytest
 from fakeredis import FakeAsyncRedis, FakeRedis
 from pytest_mock import MockerFixture
 from redis import ConnectionPool
+from redis.exceptions import RedisError
 
 from polar.worker._debounce import (
     DebounceContext,
@@ -12,8 +13,11 @@ from polar.worker._debounce import (
     check_debounce,
     finalize_debounce,
     now_timestamp,
+    release_debounce_keys,
     set_debounce_key,
 )
+
+KEY = "debounce:test:key"
 
 
 def make_actor(**options: object) -> MagicMock:
@@ -57,7 +61,10 @@ class TestSetDebounceKey:
         assert result is None
         pipeline.hset.assert_not_called()
 
-    def test_factory_returns_key_sets_debounce(self) -> None:
+    @pytest.mark.anyio
+    async def test_factory_returns_key_sets_debounce(
+        self, fake_redis: FakeAsyncRedis
+    ) -> None:
         """When the factory returns a key, Redis state is set and delay is returned."""
 
         def selective_key(kind: str, item_id: uuid.UUID) -> str | None:
@@ -67,17 +74,151 @@ class TestSetDebounceKey:
 
         actor = make_actor(debounce_key=selective_key, debounce_min_threshold=2)
         item_id = uuid.uuid4()
-        pipeline = MagicMock()
 
-        result = set_debounce_key(
-            pipeline, actor, "msg-1", ("debounce_me", item_id), {}
-        )
+        async with fake_redis.pipeline() as pipeline:
+            result = set_debounce_key(
+                pipeline, actor, "msg-1", ("debounce_me", item_id), {}
+            )
+            assert await pipeline.execute() == [1]
 
         assert result is not None
         key, delay = result
         assert key == f"debounce:test:debounce_me:{item_id}"
         assert delay == 2000  # 2 seconds * 1000ms
-        pipeline.hset.assert_any_call(key, "message_id", "msg-1")
+        assert await fake_redis.hget(key, "message_id") == "msg-1"
+
+    @pytest.mark.anyio
+    async def test_delay_longer_than_debounce_is_kept(
+        self, fake_redis: FakeAsyncRedis
+    ) -> None:
+        actor = make_actor(debounce_key=lambda: "test:key", debounce_min_threshold=2)
+
+        async with fake_redis.pipeline() as pipeline:
+            result = set_debounce_key(pipeline, actor, "msg-1", (), {}, 5000)
+
+        assert result == ("debounce:test:key", 5000)
+
+
+@pytest.mark.anyio
+class TestSetDebounceKeyPendingOwner:
+    async def enqueue(
+        self,
+        redis: FakeAsyncRedis,
+        message_id: str,
+        *args: str,
+        debounce_min_threshold: int = 15,
+    ) -> int:
+        actor = make_actor(
+            debounce_key=lambda *args: "test:key",
+            debounce_min_threshold=debounce_min_threshold,
+        )
+        async with redis.pipeline() as pipeline:
+            set_debounce_key(pipeline, actor, message_id, args, {})
+            [sent] = await pipeline.execute()
+        return sent
+
+    async def test_skips_while_owner_has_not_started(
+        self, fake_redis: FakeAsyncRedis
+    ) -> None:
+        assert await self.enqueue(fake_redis, "owner") == 1
+        enqueue_timestamp = await fake_redis.hget(KEY, "enqueue_timestamp")
+
+        assert await self.enqueue(fake_redis, "second") == 0
+
+        assert await fake_redis.hget(KEY, "message_id") == "owner"
+        assert await fake_redis.hget(KEY, "enqueue_timestamp") == enqueue_timestamp
+        assert await check_debounce(fake_redis, make_actor(), "owner", KEY) is not None
+
+    async def test_skips_in_the_same_flush(self, fake_redis: FakeAsyncRedis) -> None:
+        actor = make_actor(debounce_key=lambda: "test:key")
+        async with fake_redis.pipeline() as pipeline:
+            set_debounce_key(pipeline, actor, "owner", (), {})
+            set_debounce_key(pipeline, actor, "second", (), {})
+            assert await pipeline.execute() == [1, 0]
+
+    async def test_sends_when_owner_may_have_started(
+        self, fake_redis: FakeAsyncRedis
+    ) -> None:
+        await self.enqueue(fake_redis, "owner")
+        await fake_redis.hset(KEY, "pending_until", 0)
+
+        assert await self.enqueue(fake_redis, "second") == 1
+
+        assert await fake_redis.hget(KEY, "message_id") == "second"
+        assert await self.enqueue(fake_redis, "third") == 0
+
+    async def test_sends_when_owner_executed(self, fake_redis: FakeAsyncRedis) -> None:
+        await self.enqueue(fake_redis, "owner")
+        await fake_redis.hset(KEY, "executed", 1)
+
+        assert await self.enqueue(fake_redis, "second") == 1
+
+    async def test_sends_when_key_expired(self, fake_redis: FakeAsyncRedis) -> None:
+        await self.enqueue(fake_redis, "owner")
+        await fake_redis.delete(KEY)
+
+        assert await self.enqueue(fake_redis, "second") == 1
+
+    async def test_sends_when_payload_differs(self, fake_redis: FakeAsyncRedis) -> None:
+        await self.enqueue(fake_redis, "owner", "a")
+
+        assert await self.enqueue(fake_redis, "second", "b") == 1
+
+        assert await fake_redis.hget(KEY, "message_id") == "second"
+
+    async def test_sends_when_owner_set_without_pending_state(
+        self, fake_redis: FakeAsyncRedis
+    ) -> None:
+        await self.enqueue(fake_redis, "owner")
+        await fake_redis.hset(KEY, "message_id", "previous_version")
+
+        assert await self.enqueue(fake_redis, "second") == 1
+
+    async def test_sends_when_delay_is_within_margin(
+        self, fake_redis: FakeAsyncRedis
+    ) -> None:
+        await self.enqueue(fake_redis, "owner", debounce_min_threshold=1)
+
+        assert await self.enqueue(fake_redis, "second", debounce_min_threshold=1) == 1
+
+
+@pytest.mark.anyio
+class TestReleaseDebounceKeys:
+    async def test_releases_owner(self, fake_redis: FakeAsyncRedis) -> None:
+        actor = make_actor(debounce_key=lambda: "test:key")
+        async with fake_redis.pipeline() as pipeline:
+            set_debounce_key(pipeline, actor, "owner", (), {})
+            await pipeline.execute()
+
+        await release_debounce_keys(fake_redis, [(KEY, "owner")])
+
+        async with fake_redis.pipeline() as pipeline:
+            set_debounce_key(pipeline, actor, "second", (), {})
+            assert await pipeline.execute() == [1]
+
+    async def test_redis_error_is_logged_not_raised(
+        self, fake_redis: FakeAsyncRedis, mocker: MockerFixture
+    ) -> None:
+        mocker.patch.object(fake_redis, "pipeline", side_effect=RedisError)
+        log_warning = mocker.patch("polar.worker._debounce.log.warning")
+
+        await release_debounce_keys(fake_redis, [(KEY, "owner")])
+
+        log_warning.assert_called_once_with(
+            "polar.worker.debounce_release_failed", debounce_keys=[KEY], error=""
+        )
+
+    async def test_keeps_newer_owner(self, fake_redis: FakeAsyncRedis) -> None:
+        actor = make_actor(debounce_key=lambda: "test:key")
+        async with fake_redis.pipeline() as pipeline:
+            set_debounce_key(pipeline, actor, "owner", (), {})
+            await pipeline.execute()
+
+        await release_debounce_keys(fake_redis, [(KEY, "previous")])
+
+        async with fake_redis.pipeline() as pipeline:
+            set_debounce_key(pipeline, actor, "second", (), {})
+            assert await pipeline.execute() == [0]
 
 
 @pytest.mark.anyio
@@ -209,6 +350,7 @@ class TestFinalizeDebounce:
             await pipeline.execute()
         assert debounce is not None
         key, _ = debounce
+        await fake_redis.hset(key, "pending_until", 0)
         context = await check_debounce(fake_redis, actor, "first", key)
         assert context is not None
 

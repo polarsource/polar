@@ -867,6 +867,32 @@ class TestUpdateOrganization:
         json = response.json()
         assert json["name"] == "Updated"
 
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
+    async def test_legal_entity(
+        self,
+        api_version: APIVersion,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        legal_entity = {"type": "company", "registered_name": "Acme Corporation Ltd."}
+        response = await client.patch(
+            f"/v1/organizations/{organization.id}",
+            json={"legal_entity": legal_entity},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["legal_entity"] == legal_entity
+
+        response = await client.patch(
+            f"/v1/organizations/{organization.id}",
+            json={"legal_entity": {"type": "individual"}},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["legal_entity"] == {"type": "individual"}
+
     @pytest.mark.auth(AuthSubjectFixture(subject="agent"))
     async def test_agent_can_update_its_own_organization(
         self, client: AsyncClient, organization: Organization

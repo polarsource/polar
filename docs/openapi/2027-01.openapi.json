@@ -71202,6 +71202,32 @@
             ],
             "description": "Two-letter country code (ISO 3166-1 alpha-2)."
           },
+          "legal_entity": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/OrganizationIndividualLegalEntitySchema"
+                  },
+                  {
+                    "$ref": "#/components/schemas/OrganizationCompanyLegalEntitySchema"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "type",
+                  "mapping": {
+                    "company": "#/components/schemas/OrganizationCompanyLegalEntitySchema",
+                    "individual": "#/components/schemas/OrganizationIndividualLegalEntitySchema"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legal Entity",
+            "description": "Whether the organization sells as an individual or a company."
+          },
           "platform_id": {
             "anyOf": [
               {
@@ -73089,6 +73115,25 @@
               }
             ],
             "description": "Two-letter country code (ISO 3166-1 alpha-2)."
+          },
+          "legal_entity": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OrganizationIndividualLegalEntitySchema"
+              },
+              {
+                "$ref": "#/components/schemas/OrganizationCompanyLegalEntitySchema"
+              }
+            ],
+            "title": "Legal Entity",
+            "description": "Whether the organization sells as an individual or a company.",
+            "discriminator": {
+              "propertyName": "type",
+              "mapping": {
+                "company": "#/components/schemas/OrganizationCompanyLegalEntitySchema",
+                "individual": "#/components/schemas/OrganizationIndividualLegalEntitySchema"
+              }
+            }
           },
           "feature_settings": {
             "$ref": "#/components/schemas/OrganizationFeatureSettingsUpdate"

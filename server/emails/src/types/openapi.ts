@@ -2361,6 +2361,17 @@ export interface components {
           )
         | null
       /**
+       * Legal Entity
+       * @description Whether the organization sells as an individual or a company.
+       * @default null
+       */
+      legal_entity:
+        | (
+            | components['schemas']['OrganizationIndividualLegalEntitySchema']
+            | components['schemas']['OrganizationCompanyLegalEntitySchema']
+          )
+        | null
+      /**
        * Platform Id
        * @description ID of the platform that manages the organization.
        */
@@ -2436,6 +2447,16 @@ export interface components {
        * @description Whether the organization can access the dashboard.
        */
       dashboard_access: boolean
+    }
+    /** OrganizationCompanyLegalEntitySchema */
+    OrganizationCompanyLegalEntitySchema: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'company'
+      /** Registered Name */
+      registered_name: string
     }
     /** OrganizationCustomerEmailSettings */
     OrganizationCustomerEmailSettings: {
@@ -2617,6 +2638,14 @@ export interface components {
        * @default false
        */
       reducer_unique_meters_enabled: boolean
+    }
+    /** OrganizationIndividualLegalEntitySchema */
+    OrganizationIndividualLegalEntitySchema: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'individual'
     }
     /** OrganizationInviteEmail */
     OrganizationInviteEmail: {

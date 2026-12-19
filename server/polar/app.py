@@ -1,3 +1,4 @@
+import asyncio
 import contextlib
 import functools
 import gc
@@ -33,6 +34,7 @@ from polar.kit.db.postgres import (
     SyncSessionMaker,
     create_async_sessionmaker,
     create_sync_sessionmaker,
+    warm_up_pool,
 )
 from polar.kit.http import HSTSMiddleware
 from polar.kit.versioning import VERSION_HEADER, add_versioned_routers
@@ -85,6 +87,8 @@ from polar.webhook.webhooks import get_webhook_routes
 from . import rate_limit
 
 log: Logger = structlog.get_logger()
+
+WARM_DATABASE_CONNECTIONS = 2
 
 
 def configure_cors(app: FastAPI) -> None:
@@ -173,6 +177,18 @@ async def lifespan(
     sync_sessionmaker = create_sync_sessionmaker(sync_engine)
     instrument_engines.append(sync_engine)
     redis = create_redis("app")
+
+    try:
+        await asyncio.gather(
+            *(
+                warm_up_pool(engine, WARM_DATABASE_CONNECTIONS)
+                for engine in {async_engine, async_read_engine}
+            ),
+            redis.ping(),
+        )
+    except Exception as e:
+        log.warning("connection_warm_up_failed", error=str(e))
+
     if not settings.LOGFIRE_ROOT_SPANS_ONLY:
         instrument_sqlalchemy(instrument_engines)
         instrument_redis(redis)

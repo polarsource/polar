@@ -1,3 +1,4 @@
+import { WidgetContainer } from '@/components/Widgets/WidgetContainer'
 import { Grid, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { type ProductPageProps, useProductStats } from './productData'
@@ -7,39 +8,34 @@ export const ProductStats = ({ organization, product }: ProductPageProps) => {
   return (
     <Grid
       templateColumns={{
-        base: 'repeat(2, minmax(0, 1fr))',
-        md: `repeat(${stats.length}, minmax(0, 1fr))`,
+        base: 'minmax(0, 1fr)',
+        lg: `repeat(${stats.length}, minmax(0, 1fr))`,
       }}
-      rowGap="l"
-      paddingVertical="l"
-      borderTopWidth={1}
-      borderBottomWidth={1}
+      overflow="hidden"
+      borderRadius="m"
+      borderWidth={1}
       borderStyle="solid"
-      borderColor="border-secondary"
+      borderColor="border-primary"
     >
       {stats.map(({ label, value }, index) => (
         <Box
           key={label}
           flexDirection="column"
-          rowGap="xs"
           minWidth={0}
-          paddingLeft={{
-            base: index % 2 === 0 ? 'm' : 'l',
-            md: index === 0 ? 'm' : 'l',
-          }}
-          borderLeftWidth={{
-            base: index % 2 === 0 ? 0 : 1,
-            md: index === 0 ? 0 : 1,
-          }}
+          borderTopWidth={{ base: index === 0 ? 0 : 1, lg: 0 }}
+          borderLeftWidth={{ base: 0, lg: index === 0 ? 0 : 1 }}
           borderStyle="solid"
-          borderColor="border-secondary"
+          borderColor="border-primary"
         >
-          <Text color="muted" truncate>
-            {label}
-          </Text>
-          <Text variant="heading-xxs" as="p" tabularNums>
-            {value}
-          </Text>
+          <WidgetContainer
+            title={label}
+            className="h-auto"
+            headline={
+              <Text variant="heading-m" weight="book" tabularNums>
+                {value}
+              </Text>
+            }
+          />
         </Box>
       ))}
     </Grid>

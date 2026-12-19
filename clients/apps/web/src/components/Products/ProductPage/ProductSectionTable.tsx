@@ -36,9 +36,7 @@ export const ProductSectionTable = <T extends RowData>({
   const table = useCondensedTable({ columns, rows, getRowId })
   return (
     <Box flexDirection="column" rowGap="m">
-      <Box flexDirection="column" paddingHorizontal="m">
-        <MeterSectionHeader title={title} viewAll={viewAll} />
-      </Box>
+      <MeterSectionHeader title={title} viewAll={viewAll} />
       <Box flexDirection="column">
         {(isLoading || rows.length > 0) && (
           <CondensedTableHeader table={table} inset="m" />

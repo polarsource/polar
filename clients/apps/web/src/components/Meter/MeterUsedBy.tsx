@@ -9,7 +9,7 @@ import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Plus } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
-import { PanelSection } from './PanelSection'
+import { PanelSection } from '@/components/Shared/PanelSection'
 
 // The products that bill through the meter, and the benefits that credit it.
 export const MeterUsedBy = ({

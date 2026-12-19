@@ -1,14 +1,31 @@
 'use client'
 
-import { DetailCell } from '@/components/Orders/OrderSection'
+import { Field } from '@/components/Events/EventDetailField'
+import { EntityLink } from '@/components/Shared/EntityLink'
 import { useDiscordGuild, useSlackIntegration } from '@/hooks/queries'
 import { useMeter } from '@/hooks/queries/meters'
-import { OpenInNew } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { Text } from '@polar-sh/orbit'
-import { Box } from '@polar-sh/orbit/Box'
-import Link from 'next/link'
+import { type ReactNode } from 'react'
 import { githubRepositoryPermissionDisplayNames } from './utils'
+
+const Value = ({
+  label,
+  children,
+  monospace,
+  isLoading,
+}: {
+  label: string
+  children?: ReactNode
+  monospace?: boolean
+  isLoading?: boolean
+}) => (
+  <Field label={label}>
+    <Text truncate monospace={monospace} color={children ? undefined : 'muted'}>
+      {isLoading ? '' : (children ?? '—')}
+    </Text>
+  </Field>
+)
 
 export const DiscordCells = ({
   benefit,
@@ -24,34 +41,15 @@ export const DiscordCells = ({
 
   return (
     <>
-      <DetailCell
-        label="Discord server"
-        value={
-          isLoading ? (
-            <Text loading placeholderText="Server name" />
-          ) : (
-            guild?.name
-          )
-        }
-      />
-      <DetailCell
-        label="Granted role"
-        value={
-          isLoading ? (
-            <Text loading placeholderText="Role name" />
-          ) : (
-            (role?.name ?? role_id)
-          )
-        }
-      />
-      <DetailCell
-        label="On revocation"
-        value={
-          kick_member
-            ? 'Member is kicked from the server'
-            : 'Only the role is removed'
-        }
-      />
+      <Value label="Server" isLoading={isLoading}>
+        {guild?.name}
+      </Value>
+      <Value label="Role" isLoading={isLoading}>
+        {role?.name ?? role_id}
+      </Value>
+      <Value label="On revoke">
+        {kick_member ? 'Kicks the member' : 'Removes the role'}
+      </Value>
     </>
   )
 }
@@ -70,62 +68,25 @@ export const SlackSharedChannelCells = ({
   } = benefit.properties
   const { data: integration, isLoading } =
     useSlackIntegration(slack_integration_id)
-
   const inviteeCount = team_invitees?.length ?? 0
 
   return (
     <>
-      <DetailCell
-        label="Slack app"
-        value={
-          isLoading ? (
-            <Text loading placeholderText="Slack app" />
-          ) : integration ? (
-            [integration.display_name, integration.team_name]
-              .filter(Boolean)
-              .join(' · ')
-          ) : undefined
-        }
-      />
-      <DetailCell
-        label="Channel name template"
-        value={channel_name_template}
-        monospace
-      />
-      <DetailCell
-        label="Channel privacy"
-        value={isPrivate ? 'Private channel' : 'Public channel'}
-      />
-      <DetailCell
-        label="Team members invited"
-        value={
-          inviteeCount === 0
-            ? 'None'
-            : `${inviteeCount} ${inviteeCount === 1 ? 'member' : 'members'}`
-        }
-      />
-      <DetailCell
-        label="On revocation"
-        value={
-          archive_on_revoke ? 'Channel is archived' : 'Channel is kept active'
-        }
-      />
-    </>
-  )
-}
-
-export const MetadataCells = ({ benefit }: { benefit: schemas['Benefit'] }) => {
-  const entries = Object.entries(benefit.metadata)
-
-  if (entries.length === 0) {
-    return null
-  }
-
-  return (
-    <>
-      {entries.map(([key, value]) => (
-        <DetailCell key={key} label={key} value={String(value)} />
-      ))}
+      <Value label="Slack app" isLoading={isLoading}>
+        {integration?.display_name ?? integration?.team_name}
+      </Value>
+      <Value label="Channel" monospace>
+        {channel_name_template}
+      </Value>
+      <Value label="Privacy">{isPrivate ? 'Private' : 'Public'}</Value>
+      <Value label="Invitees">
+        {inviteeCount === 0
+          ? 'None'
+          : `${inviteeCount} ${inviteeCount === 1 ? 'member' : 'members'}`}
+      </Value>
+      <Value label="On revoke">
+        {archive_on_revoke ? 'Archives the channel' : 'Keeps the channel'}
+      </Value>
     </>
   )
 }
@@ -140,29 +101,21 @@ export const GitHubRepositoryCells = ({
 
   return (
     <>
-      <DetailCell
-        label="Repository"
-        value={
-          <a
-            href={`https://github.com/${repository}`}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Box alignItems="center" columnGap="xs" minWidth={0}>
-              <Text variant="body" monospace truncate>
-                {repository}
-              </Text>
-              <Box as="span" flexShrink={0} color="text-secondary">
-                <OpenInNew sx={{ fontSize: 14 }} />
-              </Box>
-            </Box>
-          </a>
-        }
-      />
-      <DetailCell
-        label="Granted permission"
-        value={githubRepositoryPermissionDisplayNames[permission]}
-      />
+      <Field label="Repository" copyValue={repository}>
+        <a
+          href={`https://github.com/${repository}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="min-w-0 hover:underline"
+        >
+          <Text monospace truncate>
+            {repository}
+          </Text>
+        </a>
+      </Field>
+      <Value label="Permission">
+        {githubRepositoryPermissionDisplayNames[permission]}
+      </Value>
     </>
   )
 }
@@ -176,37 +129,27 @@ export const LicenseKeysCells = ({
 
   return (
     <>
-      <DetailCell
-        label="Key prefix"
-        value={prefix ? `${prefix}-XXXX-XXXX-XXXX` : 'No prefix'}
-        monospace={!!prefix}
-      />
-      <DetailCell
-        label="Expiration"
-        value={
-          expires
-            ? `${expires.ttl} ${expires.timeframe}${expires.ttl === 1 ? '' : 's'} after grant`
-            : 'Never expires'
-        }
-      />
-      <DetailCell
-        label="Activation limit"
-        value={
-          activations
-            ? `${activations.limit} ${activations.limit === 1 ? 'activation' : 'activations'}`
-            : 'Unlimited'
-        }
-      />
+      <Value label="Prefix" monospace={!!prefix}>
+        {prefix ? `${prefix}-XXXX-XXXX-XXXX` : 'None'}
+      </Value>
+      <Value label="Expires">
+        {expires
+          ? `${expires.ttl} ${expires.timeframe}${expires.ttl === 1 ? '' : 's'} after grant`
+          : 'Never'}
+      </Value>
+      <Value label="Activations">
+        {activations ? `${activations.limit} per key` : 'Unlimited'}
+      </Value>
       {activations && (
-        <DetailCell
-          label="Customer can manage activations"
-          value={activations.enable_customer_admin ? 'Yes' : 'No'}
-        />
+        <Value label="Self-serve">
+          {activations.enable_customer_admin
+            ? 'Customers can deactivate'
+            : 'Off'}
+        </Value>
       )}
-      <DetailCell
-        label="Usage limit"
-        value={limit_usage ? limit_usage.toLocaleString() : 'Unlimited'}
-      />
+      <Value label="Usage limit">
+        {limit_usage ? limit_usage.toLocaleString('en-US') : 'Unlimited'}
+      </Value>
     </>
   )
 }
@@ -223,31 +166,25 @@ export const MeterCreditCells = ({
 
   return (
     <>
-      <DetailCell
-        label="Meter"
-        value={
-          meter ? (
-            <Link
-              href={`/dashboard/${organization.slug}/products/meters/${meter.id}`}
-            >
-              <Text variant="body" truncate>
-                {meter.name}
-              </Text>
-            </Link>
-          ) : undefined
-        }
-      />
-      <DetailCell label="Credited units" value={units.toLocaleString()} />
-      <DetailCell
-        label="Rollover"
-        value={
-          rollover ? 'Unused credits roll over' : 'Balance resets on each grant'
-        }
-      />
-      <DetailCell
-        label="Plan changes"
-        value={prorate ? 'Prorated to the cycle' : 'Granted in full'}
-      />
+      <Field label="Meter">
+        {meter ? (
+          <EntityLink
+            kind="meter"
+            href={`/dashboard/${organization.slug}/products/meters/${meter.id}`}
+          >
+            {meter.name}
+          </EntityLink>
+        ) : (
+          <Text color="muted">—</Text>
+        )}
+      </Field>
+      <Value label="Units">{units.toLocaleString('en-US')}</Value>
+      <Value label="Rollover">
+        {rollover ? 'Unused units roll over' : 'Resets on each grant'}
+      </Value>
+      <Value label="Proration">
+        {prorate ? 'Prorated to the cycle' : 'Granted in full'}
+      </Value>
     </>
   )
 }

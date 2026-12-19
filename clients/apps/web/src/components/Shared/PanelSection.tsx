@@ -2,7 +2,7 @@ import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { type ReactNode } from 'react'
 
-// A titled group in a meter's details panel.
+// A titled group in a details panel.
 export const PanelSection = ({
   title,
   children,
@@ -21,5 +21,23 @@ export const PanelSection = ({
   >
     <Text color="muted">{title}</Text>
     {children}
+  </Box>
+)
+
+// One line in a section: what it is on the left, a muted note on the right.
+export const PanelLine = ({
+  children,
+  aside,
+}: {
+  children: ReactNode
+  aside: ReactNode
+}) => (
+  <Box alignItems="center" justifyContent="between" gap="m" minWidth={0}>
+    <Box minWidth={0}>{children}</Box>
+    <Box flexShrink={0}>
+      <Text color="muted" tabularNums>
+        {aside}
+      </Text>
+    </Box>
   </Box>
 )

@@ -25,7 +25,7 @@ import { Box } from '@polar-sh/orbit/Box'
 import { useEffect, useState } from 'react'
 import { getUnitLabel } from './meterDefinition'
 import { MeterQuantity } from './MeterQuantity'
-import { MeterSectionHeader } from './MeterSectionHeader'
+import { SectionHeader } from '@/components/Shared/SectionHeader'
 
 const PREVIEW_SIZE = 5
 const PAGE_SIZE = 50
@@ -162,7 +162,7 @@ export const MeterCustomersTable = ({
 
   return (
     <Box flexDirection="column" rowGap="m">
-      <MeterSectionHeader
+      <SectionHeader
         title={preview ? 'Top customers' : undefined}
         viewAll={
           preview && total !== undefined && total > rows.length

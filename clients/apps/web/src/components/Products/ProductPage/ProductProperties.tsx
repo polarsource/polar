@@ -2,7 +2,7 @@ import { benefitsDisplayNames } from '@/components/Benefit/utils'
 import { DiscountEntityLink } from '@/components/Discounts/DiscountEntityLink'
 import { Field } from '@/components/Events/EventDetailField'
 import { EventTimestamp } from '@/components/Events/EventTimestamp'
-import { PanelSection } from '@/components/Meter/PanelSection'
+import { PanelLine, PanelSection } from '@/components/Shared/PanelSection'
 import { renderMeteredPrice } from '@/components/Products/ProductPriceLabel'
 import {
   ProductVersionEntityLink,
@@ -12,7 +12,6 @@ import { EntityLink } from '@/components/Shared/EntityLink'
 import { getDiscountDisplay } from '@/utils/discount'
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { type ReactNode } from 'react'
 import { ProductPrice } from './ProductHeader'
 import {
   billingLabel,
@@ -24,23 +23,6 @@ import {
 
 const capitalize = (value: string) => value[0].toUpperCase() + value.slice(1)
 
-const Line = ({
-  children,
-  aside,
-}: {
-  children: ReactNode
-  aside: ReactNode
-}) => (
-  <Box alignItems="center" justifyContent="between" gap="m" minWidth={0}>
-    <Box minWidth={0}>{children}</Box>
-    <Box flexShrink={0}>
-      <Text color="muted" tabularNums>
-        {aside}
-      </Text>
-    </Box>
-  </Box>
-)
-
 const Discounts = ({ organization, product }: ProductPageProps) => {
   const { discounts, isLoading } = useApplicableDiscounts(organization, product)
   if (isLoading) return <Text color="muted">—</Text>
@@ -48,9 +30,9 @@ const Discounts = ({ organization, product }: ProductPageProps) => {
   return (
     <Box flexDirection="column" rowGap="xs">
       {discounts.map((discount) => (
-        <Line key={discount.id} aside={getDiscountDisplay(discount)}>
+        <PanelLine key={discount.id} aside={getDiscountDisplay(discount)}>
           <DiscountEntityLink organization={organization} discount={discount} />
-        </Line>
+        </PanelLine>
       ))}
     </Box>
   )
@@ -114,14 +96,17 @@ export const ProductProperties = ({
         ) : (
           <Box flexDirection="column" rowGap="xs">
             {product.benefits.map((benefit) => (
-              <Line key={benefit.id} aside={benefitsDisplayNames[benefit.type]}>
+              <PanelLine
+                key={benefit.id}
+                aside={benefitsDisplayNames[benefit.type]}
+              >
                 <EntityLink
                   kind="benefit"
                   href={`/dashboard/${organization.slug}/products/benefits/${benefit.id}`}
                 >
                   {benefit.description}
                 </EntityLink>
-              </Line>
+              </PanelLine>
             ))}
           </Box>
         )}
@@ -130,14 +115,14 @@ export const ProductProperties = ({
         <PanelSection title="Meters">
           <Box flexDirection="column" rowGap="xs">
             {meteredPrices.map((price) => (
-              <Line key={price.id} aside={renderMeteredPrice(price)}>
+              <PanelLine key={price.id} aside={renderMeteredPrice(price)}>
                 <EntityLink
                   kind="meter"
                   href={`/dashboard/${organization.slug}/products/meters/${price.meter.id}`}
                 >
                   {price.meter.name}
                 </EntityLink>
-              </Line>
+              </PanelLine>
             ))}
           </Box>
         </PanelSection>
@@ -152,12 +137,12 @@ export const ProductProperties = ({
           <Box flexDirection="column" rowGap="s">
             {product.attached_custom_fields.map(
               ({ custom_field, required }) => (
-                <Line
+                <PanelLine
                   key={custom_field.id}
                   aside={required ? 'Required' : 'Optional'}
                 >
                   <Text truncate>{custom_field.name}</Text>
-                </Line>
+                </PanelLine>
               ),
             )}
           </Box>

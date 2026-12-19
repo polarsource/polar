@@ -12,10 +12,10 @@ import {
   DATE,
   END,
   LIMIT,
-  ProductSectionTable,
+  SectionTable,
   STATUS,
   viewAll,
-} from './ProductSectionTable'
+} from '@/components/Shared/SectionTable'
 
 export const ProductOrders = ({ organization, product }: ProductPageProps) => {
   const { data, isLoading, isError } = useOrders(organization.id, {
@@ -24,7 +24,7 @@ export const ProductOrders = ({ organization, product }: ProductPageProps) => {
   })
   const rows = data?.items ?? []
   return (
-    <ProductSectionTable
+    <SectionTable
       title="Recent orders"
       viewAll={viewAll(
         data?.pagination.total_count,

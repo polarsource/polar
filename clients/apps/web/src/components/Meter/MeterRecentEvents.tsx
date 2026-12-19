@@ -20,7 +20,7 @@ import { ArrowUpRight, ShortText } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
 import { type ReactNode, useState } from 'react'
 import { getEventsExplorerHref } from './meterDefinition'
-import { MeterSectionHeader } from './MeterSectionHeader'
+import { SectionHeader } from '@/components/Shared/SectionHeader'
 
 const LIMIT = 5
 
@@ -190,7 +190,7 @@ export const MeterRecentEvents = ({
 
   return (
     <Box flexDirection="column" rowGap="m">
-      <MeterSectionHeader
+      <SectionHeader
         title="Recent events"
         aside={
           <Link

@@ -89,6 +89,38 @@ describe('CheckoutPWYWForm', () => {
       expect(update).toHaveBeenCalledWith({ amount: 2500 })
     })
 
+    it('does not leave a rejected update unhandled', async () => {
+      const unhandledRejection = vi.fn()
+      process.on('unhandledRejection', unhandledRejection)
+      const updateCalls: unknown[] = []
+      render(
+        <CheckoutPWYWForm
+          update={(data) => {
+            updateCalls.push(data)
+            return Promise.reject({
+              detail: 'You already have an active subscription.',
+              error: 'AlreadyActiveSubscriptionError',
+            })
+          }}
+          checkout={createBaseCheckout({ amount: 1500, currency: 'usd' })}
+          productPrice={createCustomPrice({ minimum_amount: 500 })}
+          locale="en"
+        />,
+      )
+      const input = screen.getByRole('textbox') as HTMLInputElement
+
+      fireEvent.change(input, { target: { value: '25' } })
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(600)
+      })
+      await vi.advanceTimersByTimeAsync(10)
+      process.off('unhandledRejection', unhandledRejection)
+
+      expect(updateCalls).toEqual([{ amount: 2500 }])
+      expect(unhandledRejection).not.toHaveBeenCalled()
+    })
+
     it('shows minimum-amount error and does not call update when below minimum', async () => {
       const { update } = renderPWYW({ amount: 1500, minimumAmount: 500 })
       const input = screen.getByRole('textbox') as HTMLInputElement

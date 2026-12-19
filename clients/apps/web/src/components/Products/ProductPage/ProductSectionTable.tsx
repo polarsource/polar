@@ -10,7 +10,7 @@ import { Box } from '@polar-sh/orbit/Box'
 import { type RowData } from '@tanstack/react-table'
 import { type ReactNode } from 'react'
 
-export const LIMIT = 5
+export const LIMIT = 10
 
 export const STATUS = { width: 168 }
 export const DATE = { width: 128 }

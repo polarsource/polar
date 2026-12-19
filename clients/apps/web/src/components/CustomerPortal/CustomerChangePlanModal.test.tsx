@@ -196,6 +196,52 @@ describe('CustomerChangePlanModal', () => {
     expect(option.getAttribute('aria-checked')).toBe('true')
   })
 
+  it('shows the latest version of the current product next to it', () => {
+    mockPreview(undefined)
+    const latestVersion = {
+      ...currentProduct,
+      id: 'product-monthly-latest',
+      external_id: 'monthly',
+    } as schemas['CustomerProduct']
+
+    render(
+      <CustomerChangePlanModal
+        isShown
+        api={{} as Client}
+        organization={organization}
+        products={[latestVersion, seatOnlyYearlyProduct]}
+        subscription={
+          {
+            ...subscription,
+            product: { ...currentProduct, external_id: 'monthly' },
+          } as unknown as schemas['CustomerSubscription']
+        }
+        hide={vi.fn()}
+        onUserSubscriptionUpdate={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText('Your version')).toBeTruthy()
+    expect(screen.getByText('Other products')).toBeTruthy()
+    const radios = screen.getAllByRole('radio')
+    expect(radios).toHaveLength(2)
+    expect(radios[0].textContent).toContain('Latest version')
+    expect(
+      screen.queryByText('Your current price is no longer offered'),
+    ).toBeNull()
+
+    fireEvent.click(radios[0])
+
+    expect(useCustomerSubscriptionChangePreview).toHaveBeenLastCalledWith(
+      {},
+      'subscription-1',
+      'product-monthly-latest',
+    )
+    expect(
+      screen.getByText('Your current price is no longer offered'),
+    ).toBeTruthy()
+  })
+
   it('clears the selected plan when the dialog is reopened', () => {
     mockPreview(undefined)
 

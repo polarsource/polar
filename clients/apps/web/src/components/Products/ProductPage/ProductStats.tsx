@@ -31,7 +31,7 @@ export const ProductStats = ({ organization, product }: ProductPageProps) => {
             title={label}
             className="h-auto"
             headline={
-              <Text variant="heading-m" weight="book" tabularNums>
+              <Text variant="heading-s" weight="book" tabularNums>
                 {value}
               </Text>
             }

@@ -812,12 +812,6 @@ class ProductTransferService:
                     session, customer, existing_customer, split=False
                 )
 
-                await session.execute(
-                    update(CustomerSeat)
-                    .where(CustomerSeat.legacy_customer_id == customer.id)
-                    .values(legacy_customer_id=existing_customer.id)
-                )
-
                 # Soft delete the source customer since they shouldn't exist in source org anymore
                 customer.deleted_at = func.now()
                 session.add(customer)
@@ -1029,8 +1023,6 @@ class ProductTransferService:
                 )
             )
             for seat in seats:
-                if seat.legacy_customer_id == customer.id:
-                    seat.legacy_customer_id = new_customer.id
                 if seat.member_id is not None:
                     seat.member_id = member_map[seat.member_id].id
                 self.transfer_stats["customer_seats_updated"] += 1

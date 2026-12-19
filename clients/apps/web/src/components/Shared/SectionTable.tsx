@@ -29,13 +29,12 @@ export const SectionTabs = <T extends string>({
   value: T
   onChange: (tab: T) => void
 }) => (
-  <Box role="tablist" aria-label={label} columnGap="l">
+  <Box role="group" aria-label={label} columnGap="l">
     {tabs.map((tab) => (
       <button
         key={tab}
         type="button"
-        role="tab"
-        aria-selected={tab === value}
+        aria-pressed={tab === value}
         className="cursor-pointer"
         onClick={() => onChange(tab)}
       >

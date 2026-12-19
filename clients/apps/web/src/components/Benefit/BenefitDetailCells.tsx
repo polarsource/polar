@@ -21,9 +21,17 @@ const Value = ({
   isLoading?: boolean
 }) => (
   <Field label={label}>
-    <Text truncate monospace={monospace} color={children ? undefined : 'muted'}>
-      {isLoading ? '' : (children ?? '—')}
-    </Text>
+    {isLoading ? (
+      <Text loading placeholderText={label} />
+    ) : (
+      <Text
+        truncate
+        monospace={monospace}
+        color={children ? undefined : 'muted'}
+      >
+        {children ?? '—'}
+      </Text>
+    )}
   </Field>
 )
 
@@ -73,7 +81,9 @@ export const SlackSharedChannelCells = ({
   return (
     <>
       <Value label="Slack app" isLoading={isLoading}>
-        {integration?.display_name ?? integration?.team_name}
+        {[integration?.display_name, integration?.team_name]
+          .filter(Boolean)
+          .join(' · ') || undefined}
       </Value>
       <Value label="Channel" monospace>
         {channel_name_template}

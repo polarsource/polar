@@ -34,8 +34,8 @@ export const PanelLine = ({
 }) => (
   <Box alignItems="center" justifyContent="between" gap="m" minWidth={0}>
     <Box minWidth={0}>{children}</Box>
-    <Box flexShrink={0}>
-      <Text color="muted" tabularNums>
+    <Box flexShrink={0} minWidth={0} maxWidth="60%">
+      <Text color="muted" tabularNums truncate>
         {aside}
       </Text>
     </Box>

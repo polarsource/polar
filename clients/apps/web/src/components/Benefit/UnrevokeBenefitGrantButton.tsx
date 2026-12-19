@@ -7,6 +7,7 @@ export const useUnrevokeGrant = (grantId: string) => {
   const unrevoke = useUnrevokeBenefitGrant()
 
   const run = async () => {
+    if (unrevoke.isPending) return
     const result = await unrevoke.mutateAsync(grantId).catch(() => null)
     if (!result) return
 

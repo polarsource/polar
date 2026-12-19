@@ -25,6 +25,12 @@ import { KeyRound } from '@polar-sh/orbit/icons'
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs'
 import { type ReactNode, useCallback, useState } from 'react'
 
+const STATUS_MARK = {
+  granted: { shape: 'check', tone: 'green' },
+  disabled: { shape: 'paused', tone: 'yellow' },
+  revoked: { shape: 'cross', tone: 'red' },
+} as const
+
 const filterParsers = {
   status: parseAsStringLiteral<LicenseKeyStatusFilter>([
     'any',
@@ -193,8 +199,7 @@ export const BenefitLicenseKeys = ({
             meta: { ...STATUS, skeleton: [64, 72] },
             cell: ({ row: { original: licenseKey } }) => (
               <StatusLabel
-                shape={licenseKey.status === 'granted' ? 'check' : 'cross'}
-                tone={licenseKey.status === 'granted' ? 'green' : 'red'}
+                {...STATUS_MARK[licenseKey.status]}
                 label={licenseKeyStatusDisplayNames[licenseKey.status]}
               />
             ),

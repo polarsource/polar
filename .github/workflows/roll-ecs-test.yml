@@ -1,0 +1,47 @@
+name: Roll a test ECS service
+
+on:
+  workflow_call:
+    inputs:
+      service:
+        required: true
+        type: string
+    secrets:
+      TEST_AWS_ROLE_ARN:
+        required: true
+
+jobs:
+  roll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      CLUSTER: polar-test
+      SERVICE: ${{ inputs.service }}
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ secrets.TEST_AWS_ROLE_ARN }}
+          aws-region: us-east-2
+
+      # Poll rolloutState rather than `wait services-stable`: the service turns stable
+      # before ECS flips rolloutState to COMPLETED. A circuit-breaker rollback drops our
+      # deployment, so an empty state means it was rolled back.
+      - name: Roll the service onto the new image
+        run: |
+          deployment=$(aws ecs update-service --cluster "$CLUSTER" --service "$SERVICE" --force-new-deployment \
+            --query 'service.deployments[?status==`PRIMARY`].id' --output text)
+          while state=$(aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" \
+            --query "services[0].deployments[?id=='$deployment'].rolloutState" --output text); [ "$state" = IN_PROGRESS ]; do
+            sleep 15
+          done
+          echo "$deployment: ${state:-rolled back}"
+          [ "$state" = COMPLETED ]

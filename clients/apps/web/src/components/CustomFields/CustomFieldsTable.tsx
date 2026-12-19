@@ -2,7 +2,7 @@ import { ManagedAsCodeHint } from '@/components/Dashboard/ManagedAsCodeBadge'
 import { ConfirmModal } from '@/components/Modal/ConfirmModal'
 import { useModal } from '@/components/Modal/useModal'
 import { CondensedTableEmpty } from '@/components/Shared/CondensedTable'
-import { SectionTable } from '@/components/Shared/SectionTable'
+import { LIMIT, SectionTable } from '@/components/Shared/SectionTable'
 import { ToolbarActionsMenu } from '@/components/Shared/Toolbar/ToolbarActionsMenu'
 import { useToast } from '@/components/Toast/use-toast'
 import { useSafeCopy } from '@/hooks/clipboard'
@@ -35,12 +35,13 @@ const Products = ({
   organization: schemas['Organization']
   customField: CustomField
 }) => {
-  const { data } = useProducts(organization.id, {
+  const { data, isError } = useProducts(organization.id, {
     custom_field_slug: customField.slug,
     is_archived: false,
     sorting: ['name'],
     limit: PRODUCTS_NAMED,
   })
+  if (isError) return <Text color="muted">Failed to load</Text>
   if (!data) return <Text color="muted">—</Text>
   if (data.items.length === 0) return <Text color="muted">None</Text>
   const more = data.pagination.total_count - data.items.length
@@ -63,10 +64,12 @@ export const CustomFieldsTable = ({
   const safeCopy = useSafeCopy(toast)
   const managedAsCode =
     organization.feature_settings?.config_as_code_enabled ?? false
+  const [page, setPage] = useState(1)
   const { data, isLoading, isError } = useCustomFields(organization.id, {
     catalog_status: 'live',
     sorting: ['name'],
-    limit: 100,
+    page,
+    limit: LIMIT,
   })
   const rows = data?.items ?? []
 
@@ -84,6 +87,7 @@ export const CustomFieldsTable = ({
   const handleDelete = async () => {
     if (!deleting) return
     const { error } = await deleteCustomField.mutateAsync(deleting)
+    if (!error && rows.length === 1 && page > 1) setPage(page - 1)
     toast(
       error
         ? {
@@ -118,6 +122,11 @@ export const CustomFieldsTable = ({
         rows={rows}
         getRowId={(customField) => customField.id}
         isLoading={isLoading}
+        pagination={{
+          page,
+          totalPages: data?.pagination.max_page ?? 1,
+          onPageChange: setPage,
+        }}
         onSelect={managedAsCode ? undefined : edit}
         empty={
           isError ? (

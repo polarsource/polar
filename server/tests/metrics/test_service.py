@@ -2104,7 +2104,6 @@ async def _seed_seats(
         save_fixture,
         subscription=subscription,
         status=SeatStatus.claimed,
-        customer=c1,
         claimed_at=datetime(2024, 1, 1, tzinfo=UTC),
     )
     seat_a.created_at = datetime(2024, 1, 1, tzinfo=UTC)
@@ -2115,7 +2114,6 @@ async def _seed_seats(
         save_fixture,
         subscription=subscription,
         status=SeatStatus.claimed,
-        customer=c2,
         claimed_at=datetime(2024, 1, 20, tzinfo=UTC),
     )
     seat_b.created_at = datetime(2024, 1, 15, tzinfo=UTC)
@@ -2135,7 +2133,6 @@ async def _seed_seats(
         save_fixture,
         subscription=subscription,
         status=SeatStatus.revoked,
-        customer=c3,
         claimed_at=datetime(2024, 1, 1, tzinfo=UTC),
         revoked_at=datetime(2024, 2, 15, tzinfo=UTC),
     )
@@ -2147,7 +2144,6 @@ async def _seed_seats(
         save_fixture,
         order=order,
         status=SeatStatus.claimed,
-        customer=c1,
         claimed_at=datetime(2024, 2, 15, tzinfo=UTC),
     )
     seat_e.created_at = datetime(2024, 2, 10, tzinfo=UTC)
@@ -5785,7 +5781,6 @@ class TestSeatMetrics:
             save_fixture,
             subscription=first_subscription,
             status=SeatStatus.revoked,
-            customer=customer,
             claimed_at=datetime(2024, 1, 1, tzinfo=UTC),
             revoked_at=datetime(2024, 2, 15, tzinfo=UTC),
         )
@@ -5819,7 +5814,6 @@ class TestSeatMetrics:
             save_fixture,
             subscription=second_subscription,
             status=SeatStatus.claimed,
-            customer=customer,
             claimed_at=datetime(2024, 3, 5, tzinfo=UTC),
         )
         second_seat.created_at = datetime(2024, 3, 5, tzinfo=UTC)

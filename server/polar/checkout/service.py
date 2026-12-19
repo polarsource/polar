@@ -251,6 +251,16 @@ class DiscountRedemptionLimitReached(CheckoutError):
         super().__init__(message, 403)
 
 
+class DiscountNoLongerRedeemable(CheckoutError):
+    def __init__(self, checkout: Checkout) -> None:
+        self.checkout = checkout
+        message = (
+            "This discount is no longer available. "
+            "It may have reached its redemption limit or expired."
+        )
+        super().__init__(message, 403)
+
+
 class CheckoutLocked(CheckoutError):
     """Raised when checkout is locked by another transaction."""
 
@@ -1128,16 +1138,7 @@ class CheckoutService:
                         session, auth_subject, checkout, checkout_confirm
                     )
             except DiscountNotRedeemableError as e:
-                raise PolarRequestValidationError(
-                    [
-                        {
-                            "type": "value_error",
-                            "loc": ("body", "discount_id"),
-                            "msg": "Discount is no longer redeemable.",
-                            "input": checkout.discount.id,
-                        }
-                    ]
-                ) from e
+                raise DiscountNoLongerRedeemable(checkout) from e
 
         return await self._confirm_inner(
             session, auth_subject, checkout, checkout_confirm

@@ -16434,6 +16434,7 @@ export interface components {
       | components['schemas']['PaymentNotReady']
       | components['schemas']['TrialAlreadyRedeemed']
       | components['schemas']['DiscountRedemptionLimitReached']
+      | components['schemas']['DiscountNoLongerRedeemable']
     /**
      * CheckoutLink
      * @description Checkout link data.
@@ -26168,6 +26169,17 @@ export interface components {
        * @example 1dbfc517-0bbf-4301-9ba8-555ca42b9737
        */
       organization_id: string
+    }
+    /** DiscountNoLongerRedeemable */
+    DiscountNoLongerRedeemable: {
+      /**
+       * Error
+       * @example DiscountNoLongerRedeemable
+       * @constant
+       */
+      error: 'DiscountNoLongerRedeemable'
+      /** Detail */
+      detail: string
     }
     /**
      * DiscountPercentageCreate
@@ -54740,7 +54752,7 @@ export interface operations {
           'application/json': components['schemas']['Checkout']
         }
       }
-      /** @description The checkout is expired, the customer already has an active subscription, or the organization is not ready to accept payments. */
+      /** @description The checkout is expired, the customer already has an active subscription, the discount can no longer be redeemed, or the organization is not ready to accept payments. */
       403: {
         headers: {
           [name: string]: unknown
@@ -54853,7 +54865,7 @@ export interface operations {
           'application/json': components['schemas']['CheckoutPublic']
         }
       }
-      /** @description The checkout is expired, the customer already has an active subscription, or the organization is not ready to accept payments. */
+      /** @description The checkout is expired, the customer already has an active subscription, the discount can no longer be redeemed, or the organization is not ready to accept payments. */
       403: {
         headers: {
           [name: string]: unknown
@@ -54934,7 +54946,7 @@ export interface operations {
           'application/json': components['schemas']['CheckoutPaymentError']
         }
       }
-      /** @description The checkout is expired, the customer already has an active subscription, or the organization is not ready to accept payments. */
+      /** @description The checkout is expired, the customer already has an active subscription, the discount can no longer be redeemed, or the organization is not ready to accept payments. */
       403: {
         headers: {
           [name: string]: unknown

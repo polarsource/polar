@@ -7230,7 +7230,7 @@
             }
           },
           "403": {
-            "description": "The checkout is expired, the customer already has an active subscription, or the organization is not ready to accept payments.",
+            "description": "The checkout is expired, the customer already has an active subscription, the discount can no longer be redeemed, or the organization is not ready to accept payments.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7409,7 +7409,7 @@
             }
           },
           "403": {
-            "description": "The checkout is expired, the customer already has an active subscription, or the organization is not ready to accept payments.",
+            "description": "The checkout is expired, the customer already has an active subscription, the discount can no longer be redeemed, or the organization is not ready to accept payments.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7533,7 +7533,7 @@
             }
           },
           "403": {
-            "description": "The checkout is expired, the customer already has an active subscription, or the organization is not ready to accept payments.",
+            "description": "The checkout is expired, the customer already has an active subscription, the discount can no longer be redeemed, or the organization is not ready to accept payments.",
             "content": {
               "application/json": {
                 "schema": {
@@ -41512,6 +41512,9 @@
           },
           {
             "$ref": "#/components/schemas/DiscountRedemptionLimitReached"
+          },
+          {
+            "$ref": "#/components/schemas/DiscountNoLongerRedeemable"
           }
         ]
       },
@@ -57872,6 +57875,28 @@
           "organization_id"
         ],
         "title": "DiscountFixedRepeatDurationBase"
+      },
+      "DiscountNoLongerRedeemable": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "const": "DiscountNoLongerRedeemable",
+            "title": "Error",
+            "examples": [
+              "DiscountNoLongerRedeemable"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error",
+          "detail"
+        ],
+        "title": "DiscountNoLongerRedeemable"
       },
       "DiscountPercentageCreate": {
         "properties": {

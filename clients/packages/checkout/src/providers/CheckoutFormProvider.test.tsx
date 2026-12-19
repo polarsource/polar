@@ -577,6 +577,35 @@ describe('CheckoutFormProvider', () => {
       expect(getCtx().errors.root?.message).toBe('limit reached')
     })
 
+    it('sets root error for DiscountNoLongerRedeemable on a preset discount', async () => {
+      const getCtx = renderWithCheckout({
+        checkout: {
+          ...freeCheckout,
+          allow_discount_codes: false,
+          is_discount_applicable: true,
+        },
+        update: vi.fn(),
+        confirm: vi.fn<CheckoutContextProps['confirm']>(async () =>
+          confirmErrorResult({
+            error: 'DiscountNoLongerRedeemable',
+            detail: 'no longer available',
+          }),
+        ),
+      })
+
+      let rejection: unknown
+      await act(async () => {
+        rejection = await getCtx()
+          .confirm({ customer_email: 'a@b.com' }, null, null)
+          .catch((error: unknown) => error)
+      })
+
+      expect(isShownToBuyer(rejection)).toBe(true)
+      expect(getCtx().errors).toEqual({
+        root: expect.objectContaining({ message: 'no longer available' }),
+      })
+    })
+
     it.each(['ResourceNotFound', 'ExpiredCheckoutError'] as const)(
       'does not set a form error for %s',
       async (errorCode) => {

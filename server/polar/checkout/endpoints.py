@@ -51,6 +51,7 @@ from .schemas import (
 from .service import (
     AlreadyActiveSubscriptionError,
     CheckoutLocked,
+    DiscountNoLongerRedeemable,
     DiscountRedemptionLimitReached,
     ExpiredCheckoutError,
     NotOpenCheckout,
@@ -97,14 +98,15 @@ CheckoutLockedError = {
     "model": CheckoutLocked.schema(),
 }
 CheckoutForbiddenError = {
-    "description": "The checkout is expired, the customer already has an active subscription, or the organization is not ready to accept payments.",
+    "description": "The checkout is expired, the customer already has an active subscription, the discount can no longer be redeemed, or the organization is not ready to accept payments.",
     "model": Annotated[
         AlreadyActiveSubscriptionError.schema()
         | NotOpenCheckout.schema()
         | NotPermitted.schema()
         | PaymentNotReady.schema()
         | TrialAlreadyRedeemed.schema()
-        | DiscountRedemptionLimitReached.schema(),
+        | DiscountRedemptionLimitReached.schema()
+        | DiscountNoLongerRedeemable.schema(),
         SetSchemaReference("CheckoutForbiddenError"),
     ],
 }

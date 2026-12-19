@@ -240,6 +240,7 @@ export const CheckoutFormProvider = ({
             setError('root', { message: error.detail })
             break
           case 'DiscountRedemptionLimitReached':
+          case 'DiscountNoLongerRedeemable':
             setDiscountError(error.detail)
             break
           case 'TrialAlreadyRedeemed':

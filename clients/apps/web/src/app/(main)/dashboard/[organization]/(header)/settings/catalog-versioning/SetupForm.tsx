@@ -14,7 +14,7 @@ import {
   suggestKeys,
 } from '@/utils/catalogKeys'
 import { isValidationError, schemas } from '@polar-sh/client'
-import { Button, Text } from '@polar-sh/orbit'
+import { Alert, Button, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -26,6 +26,8 @@ const GROUPS: { resource: schemas['CatalogResource']; title: string }[] = [
   { resource: 'benefit', title: 'Benefits' },
   { resource: 'meter', title: 'Meters' },
 ]
+
+const MAX_KEYS = 1000
 
 const omit = (record: Record<string, string>, key: string) =>
   Object.fromEntries(Object.entries(record).filter(([k]) => k !== key))
@@ -94,6 +96,16 @@ export const SetupForm = ({
       description: 'Your catalog as it is now is the first version.',
     })
     router.push(settingsHref)
+  }
+
+  if (pending.length > MAX_KEYS) {
+    return (
+      <Alert
+        variant="warning"
+        title="This catalog is too large to set up here"
+        description={`Setup works for up to ${MAX_KEYS.toLocaleString('en-US')} products, benefits and meters. This catalog has ${pending.length.toLocaleString('en-US')}.`}
+      />
+    )
   }
 
   return (

@@ -29,11 +29,13 @@ export default function CatalogVersioningSetting({
     >
       {liveCatalog.isLoading ? null : liveCatalog.data ? (
         <Status status="Enabled" color="green" />
+      ) : readOnly ? (
+        <Button disabled>Set up</Button>
       ) : (
         <Link
           href={`/dashboard/${organization.slug}/settings/catalog-versioning`}
         >
-          <Button disabled={readOnly}>Set up</Button>
+          <Button>Set up</Button>
         </Link>
       )}
     </SettingsGroupItem>

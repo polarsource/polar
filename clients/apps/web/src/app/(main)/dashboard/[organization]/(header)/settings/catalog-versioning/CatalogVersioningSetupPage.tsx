@@ -51,7 +51,10 @@ export default function CatalogVersioningSetupPage({
 }) {
   const canManage = useHasPermission(organization.id, 'organization:manage')
   const liveCatalog = useLiveCatalog(organization.id, canManage)
-  const resources = useCatalogSetupResources(organization.id)
+  const resources = useCatalogSetupResources(
+    organization.id,
+    canManage && liveCatalog.data === null,
+  )
 
   return (
     <DashboardBody
@@ -66,7 +69,7 @@ export default function CatalogVersioningSetupPage({
           title="Catalog versioning is set up"
           description="Changes to products, benefits and meters are now saved to a draft."
         />
-      ) : resources.isError ? (
+      ) : liveCatalog.isError || resources.isError ? (
         <Alert
           variant="danger"
           title="Couldn't load your catalog"

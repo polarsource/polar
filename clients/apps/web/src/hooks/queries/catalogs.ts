@@ -354,7 +354,10 @@ const fetchAllPages = async <T>(
 }
 
 // What the first catalog version is made of: archived products are left out.
-export const useCatalogSetupResources = (organizationId: string) =>
+export const useCatalogSetupResources = (
+  organizationId: string,
+  enabled: boolean,
+) =>
   useQuery({
     queryKey: ['catalogs', 'setup', { organizationId }],
     queryFn: async () => {
@@ -382,6 +385,7 @@ export const useCatalogSetupResources = (organizationId: string) =>
     },
     retry: defaultRetry,
     staleTime: 0,
+    enabled,
   })
 
 export const useEnableCatalogVersioning = () =>

@@ -8,7 +8,7 @@ from pydantic import UUID4
 from sse_starlette import EventSourceResponse
 
 from polar.customer.service import customer as main_customer_service
-from polar.eventstream.endpoints import subscribe
+from polar.eventstream.endpoints import subscribe_response
 from polar.eventstream.service import Receivers
 from polar.exceptions import ResourceNotFound
 from polar.kit.http import get_content_disposition
@@ -64,7 +64,7 @@ async def stream(
     await session.commit()
     receivers = Receivers(customer_id=get_customer_id(auth_subject))
     channels = receivers.get_channels()
-    return EventSourceResponse(subscribe(redis, channels, request))
+    return subscribe_response(redis, channels, request)
 
 
 @router.get("/me", summary="Get Customer", response_model=CustomerPortalCustomer)

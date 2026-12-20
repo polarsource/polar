@@ -23,7 +23,7 @@ import { InlineModal, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { KeyRound } from '@polar-sh/orbit/icons'
 import { parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs'
-import { type ReactNode, useCallback, useState } from 'react'
+import { type ReactNode, useCallback } from 'react'
 
 const STATUS_MARK = {
   granted: { shape: 'check', tone: 'green' },
@@ -52,15 +52,8 @@ export const BenefitLicenseKeys = ({
 }) => {
   const { pagination, setPagination, resetPage } = useDataTableQueryState()
 
-  const [{ status, license_key_id: deepLinkedLicenseKeyId }, setFilters] =
+  const [{ status, license_key_id: selectedLicenseKeyId }, setFilters] =
     useQueryStates(filterParsers)
-
-  const [selectedLicenseKeyId, setSelectedLicenseKeyId] = useState<
-    string | null
-  >(deepLinkedLicenseKeyId ?? null)
-  const [licenseKeyModalView, setLicenseKeyModalView] = useState<
-    'details' | null
-  >(deepLinkedLicenseKeyId ? 'details' : null)
 
   const {
     data: licenseKeys,
@@ -80,22 +73,12 @@ export const BenefitLicenseKeys = ({
 
   const rotateLicenseKey = useLicenseKeyRotate(organization.id)
 
-  const setDeepLinkParam = useCallback(
-    (licenseKeyId: string | null) =>
-      setFilters({ license_key_id: licenseKeyId }),
-    [setFilters],
-  )
-
   const setStatus = (status: LicenseKeyStatusFilter) => {
     setFilters({ status })
     resetPage()
   }
 
-  const closeLicenseKeyModal = useCallback(() => {
-    setLicenseKeyModalView(null)
-    setSelectedLicenseKeyId(null)
-    setDeepLinkParam(null)
-  }, [setLicenseKeyModalView, setSelectedLicenseKeyId, setDeepLinkParam])
+  const closeLicenseKeyModal = () => setFilters({ license_key_id: null })
 
   const handleRotate = useCallback(async () => {
     if (!selectedLicenseKeyId || rotateLicenseKey.isPending) {
@@ -142,9 +125,7 @@ export const BenefitLicenseKeys = ({
           if (rotateLicenseKey.isPending) {
             return
           }
-          setSelectedLicenseKeyId(id)
-          setDeepLinkParam(id)
-          setLicenseKeyModalView('details')
+          setFilters({ license_key_id: id })
         }}
         pagination={{
           page: pagination.pageIndex + 1,
@@ -228,7 +209,7 @@ export const BenefitLicenseKeys = ({
             />
           ) : null
         }
-        isShown={licenseKeyModalView === 'details'}
+        isShown={!!selectedLicenseKey}
         hide={closeLicenseKeyModal}
       />
     </>

@@ -9,18 +9,7 @@ from polar.config import settings
 from polar.models import Model
 
 # Columns removed from the models but still in the database until dropped by hand.
-UNMAPPED_COLUMNS: set[tuple[str, str]] = {
-    ("authentication_sessions", "authentication_method_references"),
-    ("authentication_sessions", "step"),
-    ("authentication_sessions", "used_factors"),
-    ("backoffice_authentication_sessions", "authentication_method_references"),
-    ("backoffice_authentication_sessions", "step"),
-    ("backoffice_authentication_sessions", "used_factors"),
-    ("customer_session_authentication_sessions", "authentication_method_references"),
-    ("customer_session_authentication_sessions", "step"),
-    ("customer_session_authentication_sessions", "used_factors"),
-    ("discounts", "external_id"),
-}
+UNMAPPED_COLUMNS: set[tuple[str, str]] = {("discounts", "external_id")}
 # Tables whose model is gone but which are dropped in a later migration, once
 # no running code uses them.
 UNMAPPED_TABLES: set[str] = {"subscription_bulk_updates"}

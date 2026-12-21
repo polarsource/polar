@@ -37,7 +37,7 @@ export const Payments = () => (
     }
   >
     <div className="relative flex overflow-hidden rounded-lg pb-6 pl-6 md:pb-12 md:pl-12">
-      <Light name="payments" sizes="(min-width: 1024px) 75vw, 100vw" />
+      <Light name="silver-payments" sizes="(min-width: 1024px) 75vw, 100vw" />
       <CheckoutPreview />
     </div>
     <Points points={POINTS} columns={3} />

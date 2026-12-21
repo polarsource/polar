@@ -33,7 +33,7 @@ const ROLES: Role[] = [
     body: 'An agent opens the account and hands it to you.',
     glyph: 'signUp',
     session: SIGNUP,
-    light: 'claim',
+    light: 'blue-claim',
     href: '/docs/agents/signup',
   },
   {
@@ -41,7 +41,7 @@ const ROLES: Role[] = [
     body: 'One command equips your coding agent.',
     glyph: 'build',
     session: BUILD,
-    light: 'build',
+    light: 'blue-build',
     href: '/docs/agents/overview',
   },
   {
@@ -49,7 +49,7 @@ const ROLES: Role[] = [
     body: 'Products, customers and refunds over MCP.',
     glyph: 'operate',
     session: OPERATE,
-    light: 'operate',
+    light: 'blue-operate',
     href: '/docs/integrate/mcp',
   },
   {
@@ -57,7 +57,7 @@ const ROLES: Role[] = [
     body: 'Checkout gives a buyer’s agent its own tools to pay.',
     glyph: 'buy',
     session: BUY,
-    light: 'buy',
+    light: 'blue-buy',
     href: '/docs/features/checkout/agents',
   },
 ]

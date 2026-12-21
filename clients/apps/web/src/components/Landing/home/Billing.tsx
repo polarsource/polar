@@ -5,27 +5,35 @@ import {
   CreditsPreview,
   SeatsPreview,
   SubscriptionPreview,
+  TrialPreview,
 } from './previews/billing'
 
 const MODELS: Panel[] = [
   {
     name: 'Subscriptions',
     body: 'Renewals, proration and payment recovery.',
-    light: 'subscriptions',
+    light: 'silver-subscriptions',
     Preview: SubscriptionPreview,
     href: '/features/subscriptions',
   },
   {
+    name: 'Trials',
+    body: 'Free for a set time, then billed without a second checkout.',
+    light: 'silver-trials',
+    Preview: TrialPreview,
+    href: '/features/trials',
+  },
+  {
     name: 'Credits',
     body: 'Paid up front, drawn down with every event.',
-    light: 'credits',
+    light: 'silver-credits',
     Preview: CreditsPreview,
     href: '/features/credits',
   },
   {
     name: 'Seats',
     body: 'One billing manager, as many seats as the team needs.',
-    light: 'seats',
+    light: 'silver-seats',
     Preview: SeatsPreview,
     href: '/features/seats',
   },
@@ -46,6 +54,6 @@ export const Billing = () => (
       </>
     }
   >
-    <Panels panels={MODELS} columns={3} />
+    <Panels panels={MODELS} columns={2} />
   </TitledGround>
 )

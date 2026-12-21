@@ -34,7 +34,7 @@ export const PricingAsCode = () => (
     }
   >
     <div className="relative flex overflow-hidden rounded-lg pb-6 pl-6 md:pb-12 md:pl-12">
-      <Light name="code" sizes="(min-width: 1024px) 75vw, 100vw" />
+      <Light name="silver-code" sizes="(min-width: 1024px) 75vw, 100vw" />
       <ConfigPreview />
     </div>
     <Points points={POINTS} columns={3} />

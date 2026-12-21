@@ -4,7 +4,7 @@ import { DisplayTitle } from '../DisplayTitle'
 import { Ground } from './ground'
 import { Light } from './Light'
 
-const STEPS: { name: string; body: string; glyph: ReactNode }[] = [
+export const STEPS: { name: string; body: string; glyph: ReactNode }[] = [
   {
     name: 'Sense',
     body: 'Your business will feel every event the moment it happens.',

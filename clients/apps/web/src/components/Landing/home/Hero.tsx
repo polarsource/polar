@@ -4,7 +4,23 @@ import { Button } from '@polar-sh/orbit'
 import Link from 'next/link'
 import { DisplayTitle } from '../DisplayTitle'
 import { Ground } from './ground'
+import { Points, type Point } from './Points'
 import { Showcase } from './Showcase'
+
+const GAINS: Point[] = [
+  {
+    name: 'Revenue that follows usage',
+    body: 'Every token and agent run ends up on an invoice.',
+  },
+  {
+    name: 'No surprise bills',
+    body: 'Customers see their usage live, with credits and limits.',
+  },
+  {
+    name: 'Nothing to build',
+    body: 'Send events. Polar meters, invoices and collects.',
+  },
+]
 
 /** The headline, the way in and the vision behind it, above a picture of what Polar does. */
 export const Hero = () => (
@@ -13,8 +29,8 @@ export const Hero = () => (
     className="flex flex-col items-center gap-12 pt-12 pb-16 text-center md:pt-32 md:pb-24"
   >
     <DisplayTitle size="clamp(2.5rem, 5vw, 4.5rem)">
-      <span className="block text-[#8a8b8d]">Waymo drives cars.</span>{' '}
-      <span className="block">Polar drives businesses.</span>
+      <span className="block text-[#8a8b8d]">You build the product.</span>{' '}
+      <span className="block">Polar runs your business.</span>
     </DisplayTitle>
     <div className="flex flex-wrap items-center justify-center gap-3">
       <GetStartedButton size="lg" text="Get Started" />
@@ -32,9 +48,9 @@ export const Hero = () => (
         title="Usage billing"
         statement={
           <>
-            <span>Charge for what gets used.</span>{' '}
+            <span>Earn more as customers use more.</span>{' '}
             <span>
-              <span>Down to the last token.</span>
+              <span>Without building billing.</span>
             </span>
           </>
         }
@@ -50,6 +66,9 @@ export const Hero = () => (
           className="object-cover object-top"
         />
       </Showcase>
+      <div className="text-left">
+        <Points points={GAINS} columns={3} />
+      </div>
     </div>
   </Ground>
 )

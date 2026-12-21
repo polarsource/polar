@@ -67,3 +67,20 @@ export const SeatsPreview = () => (
     </div>
   </Window>
 )
+
+/** A trial on its way to the first charge. */
+export const TrialPreview = () => (
+  <Window>
+    <div className="flex w-full min-w-72 flex-col gap-6 p-6">
+      <Headline name="Trial ends in" value="9 days" />
+      <div className="h-1.5 shrink-0 overflow-hidden rounded-full bg-[#e2e3e3]">
+        <div className="h-full w-[36%] rounded-full bg-[#111112]" />
+      </div>
+      <div className="flex flex-col">
+        <Row name="Pro, 14 days" value="Free" />
+        <Row name="Started" value="4 December" muted />
+        <Row name="First charge, 18 December" value="$50.00" muted />
+      </div>
+    </div>
+  </Window>
+)

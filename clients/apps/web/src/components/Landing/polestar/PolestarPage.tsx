@@ -1,57 +1,127 @@
+import GetStartedButton from '@/components/Auth/GetStartedButton'
 import { Text } from '@polar-sh/orbit'
-import { Box } from '@polar-sh/orbit/Box'
 import type { PropsWithChildren } from 'react'
 import { DisplayTitle } from '../DisplayTitle'
-import { LevelList } from '../LevelList'
+import { STEPS } from '../home/Cycle'
+import { Ground, TitledGround } from '../home/ground'
+import { Light } from '../home/Light'
+import { Showcase } from '../home/Showcase'
+import { Levels } from './Levels'
 
-const INTRODUCTION = [
-  'You build the product. Polar runs your business.',
-  'Cars are learning to drive themselves one level at a time. Businesses will do the same.',
-]
-
-const VISION = [
-  'Every autonomous system runs the same loop. Sense, understand, decide, act. A business senses through its events and meters. It understands its customers and margins from what those events add up to. It decides by simulating a change before making it. Then it acts, and billing is a side effect.',
-  'Autonomy starts with a hand on the wheel. You define the policy, agents work within it, and everything they do is open to inspection. Trust is earned level by level, until holding on no longer feels necessary.',
-  'Some of the driving should never have been yours. VAT, GST and sales tax are ours to handle, as your merchant of record, wherever you sell.',
-  'Level 5 is our Polestar. A business that runs itself. You set the direction.',
-]
-
-const Paragraph = ({ children }: PropsWithChildren) => (
-  <Text variant="heading-xs" as="p" color="inherit" wrap="pretty">
-    {children}
-  </Text>
+/** A paragraph of the vision, set large in a readable measure. */
+const Passage = ({ children }: PropsWithChildren) => (
+  <div className="max-w-2xl">
+    <Text variant="heading-xs" as="p" color="inherit" wrap="pretty">
+      {children}
+    </Text>
+  </div>
 )
 
+/** The four steps of the loop, as a row of small figures. */
+const Loop = () => (
+  <ol className="grid grid-cols-2 gap-3 pt-12 md:grid-cols-4">
+    {STEPS.map(({ name, glyph }) => (
+      <li
+        key={name}
+        className="flex flex-col gap-4 rounded-lg bg-[#f4f4f4] p-5"
+      >
+        <Text variant="body" as="h3" color="inherit">
+          {name}
+        </Text>
+        <div className="flex justify-center pb-4">
+          <svg
+            aria-hidden
+            viewBox="0 0 120 120"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.25}
+            className="size-24 overflow-visible"
+          >
+            {glyph}
+          </svg>
+        </div>
+      </li>
+    ))}
+  </ol>
+)
+
+/** Where Polar is heading: the levels of autonomy, the loop behind them, and the one at the end. */
 export const PolestarPage = () => (
-  <Box
-    as="article"
-    width="100%"
-    flexDirection="column"
-    alignItems="center"
-    color="text-primary"
-  >
-    <Box
-      as="header"
-      width="100%"
-      alignItems="center"
-      justifyContent="center"
-      textAlign="center"
-      minHeight={{ base: 'calc(100svh - 14rem)', md: 'calc(100svh - 8rem)' }}
+  <article className="flex w-full flex-col font-[430] [&_:is(h2,h3,p,span)]:font-[430]!">
+    <Ground
+      ruled={false}
+      className="flex flex-col items-center gap-12 pt-12 pb-16 text-center md:pt-32 md:pb-24"
     >
-      <DisplayTitle size="clamp(3.25rem, 13vw, 11.5rem)">
-        Our Polestar
+      <DisplayTitle size="clamp(2.5rem, 5vw, 4.5rem)">
+        <span className="block text-[#8a8b8d]">Our Polestar</span>{' '}
+        <span className="block">A business that runs itself.</span>
       </DisplayTitle>
-    </Box>
-    <div className="w-full max-w-2xl pt-16 pb-32 md:pt-24 md:pb-56 [&_p]:font-[430]!">
-      <Box flexDirection="column" rowGap="2xl">
-        {INTRODUCTION.map((paragraph) => (
-          <Paragraph key={paragraph}>{paragraph}</Paragraph>
-        ))}
-        <LevelList />
-        {VISION.map((paragraph) => (
-          <Paragraph key={paragraph}>{paragraph}</Paragraph>
-        ))}
-      </Box>
-    </div>
-  </Box>
+      <div className="mt-8 w-full md:mt-16">
+        <Showcase
+          tone="dark"
+          title="Autonomy"
+          statement={
+            <>
+              <span>
+                Cars are learning to drive themselves one level at a time.
+              </span>{' '}
+              <span>
+                <span>Businesses will do the same.</span>
+              </span>
+            </>
+          }
+          link={{ href: '#levels', label: 'The levels' }}
+        >
+          <Light name="polestar" sizes="100vw" />
+        </Showcase>
+      </div>
+    </Ground>
+    <TitledGround
+      id="levels"
+      ruled={false}
+      className="pt-0 md:pt-0"
+      title={
+        <>
+          Six levels{' '}
+          <span className="block text-[#8a8b8d]">
+            from manual to self-driving
+          </span>
+        </>
+      }
+    >
+      <Levels />
+    </TitledGround>
+    <TitledGround title="The loop">
+      <Passage>
+        Every autonomous system runs the same loop. Sense, understand, decide,
+        act. A business senses through its events and meters. It understands its
+        customers and margins from what those events add up to. It decides by
+        simulating a change before making it. Then it acts, and billing is a
+        side effect.
+      </Passage>
+      <Loop />
+    </TitledGround>
+    <TitledGround title="A hand on the wheel">
+      <Passage>
+        Autonomy starts with a hand on the wheel. You define the policy, agents
+        work within it, and everything they do is open to inspection. Trust is
+        earned level by level, until holding on no longer feels necessary.
+      </Passage>
+    </TitledGround>
+    <TitledGround title="Never yours to drive">
+      <Passage>
+        Some of the driving should never have been yours. VAT, GST and sales tax
+        are ours to handle, as your merchant of record, wherever you sell.
+      </Passage>
+    </TitledGround>
+    <Ground className="flex flex-col items-center gap-12 py-24 text-center md:py-40">
+      <DisplayTitle as="h2" size="clamp(2rem, 4vw, 3.5rem)">
+        <span className="block">Level 5 is our Polestar.</span>{' '}
+        <span className="block text-[#8a8b8d]">
+          A business that runs itself. You set the direction.
+        </span>
+      </DisplayTitle>
+      <GetStartedButton size="lg" text="Get Started" />
+    </Ground>
+  </article>
 )

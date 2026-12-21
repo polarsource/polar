@@ -18,6 +18,7 @@ from .models import (
     Customer,
     Member,
     Organization,
+    PaymentRecovery,
     Subject,
     SubjectType,
     User,
@@ -59,6 +60,13 @@ member_session_scheme = HTTPBearer(
         "You can create those sessions programmatically using the "
         "[Create Member Session endpoint](/api-reference/customer-sessions/create-customer-session)."
     ),
+)
+
+
+payment_recovery_scheme = HTTPBearer(
+    scheme_name="payment_recovery",
+    auto_error=False,
+    description="A payment recovery token exchanged for a shared payment token proof.",
 )
 
 
@@ -122,6 +130,15 @@ def _get_auth_subject_factory(
                 name="member_session_credentials",
                 kind=Parameter.KEYWORD_ONLY,
                 default=Depends(member_session_scheme),
+            )
+        )
+
+    if PaymentRecovery in allowed_subjects:
+        parameters.append(
+            Parameter(
+                name="payment_recovery_credentials",
+                kind=Parameter.KEYWORD_ONLY,
+                default=Depends(payment_recovery_scheme),
             )
         )
 

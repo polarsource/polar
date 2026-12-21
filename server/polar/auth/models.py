@@ -12,6 +12,7 @@ from polar.models import (
     OAuth2Token,
     Organization,
     OrganizationAccessToken,
+    PaymentRecovery,
     PersonalAccessToken,
     Platform,
     User,
@@ -26,7 +27,16 @@ ORGANIZATION_HEADER = "Polar-Organization"
 class Anonymous: ...
 
 
-Subject = Platform | User | Organization | Customer | Member | Agent | Anonymous
+Subject = (
+    Platform
+    | User
+    | Organization
+    | Customer
+    | Member
+    | Agent
+    | PaymentRecovery
+    | Anonymous
+)
 SubjectType = (
     type[Platform]
     | type[User]
@@ -34,6 +44,7 @@ SubjectType = (
     | type[Customer]
     | type[Member]
     | type[Agent]
+    | type[PaymentRecovery]
     | type[Anonymous]
 )
 Session = (
@@ -99,6 +110,8 @@ class AuthSubject(Generic[S]):  # noqa: UP046 # Don't use the new syntax as it a
                 return f"member:{self.subject.id}"
             case Agent():
                 return f"agent:{self.subject.id}"
+            case PaymentRecovery():
+                return f"payment_recovery:{self.subject.payment_method_id}"
             case Anonymous():
                 return "anonymous"
 
@@ -123,7 +136,14 @@ class AuthSubject(Generic[S]):  # noqa: UP046 # Don't use the new syntax as it a
             "rate_limit_user": self.rate_limit_user,
         }
         if isinstance(
-            self.subject, Platform | User | Organization | Customer | Member | Agent
+            self.subject,
+            Platform
+            | User
+            | Organization
+            | Customer
+            | Member
+            | Agent
+            | PaymentRecovery,
         ):
             baggage["subject_id"] = str(self.subject.id)
 
@@ -200,6 +220,7 @@ __all__ = [
     "Customer",
     "Member",
     "Organization",
+    "PaymentRecovery",
     "Platform",
     "Subject",
     "SubjectType",

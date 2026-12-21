@@ -88,6 +88,53 @@ const ClientPage: React.FC<ClientPageProps> = ({
     return null
   }
 
+  const menu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="secondary" size="icon" className="max-md:size-8">
+          <MoreVertOutlined fontSize="small" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {order.paid && (
+          <DropdownMenuItem onClick={() => editInvoiceRef.current?.download()}>
+            Download Invoice
+          </DropdownMenuItem>
+        )}
+        {order.paid && order.is_invoice_generated && (
+          <DropdownMenuItem onClick={() => editInvoiceRef.current?.show()}>
+            Edit Invoice
+          </DropdownMenuItem>
+        )}
+        {order.paid && hasReceipt && (
+          <DropdownMenuItem onClick={() => receiptRef.current?.download()}>
+            Download Receipt
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem
+          onClick={() => {
+            navigator.clipboard
+              .writeText(order.id)
+              .then(() =>
+                toast({
+                  title: 'Order ID copied',
+                  description: 'The order ID has been copied to clipboard',
+                }),
+              )
+              .catch(() =>
+                toast({
+                  title: 'Failed to copy',
+                  description: 'Could not copy the order ID to clipboard',
+                }),
+              )
+          }}
+        >
+          Copy Order ID
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+
   return (
     <DashboardBody
       title={
@@ -98,8 +145,13 @@ const ClientPage: React.FC<ClientPageProps> = ({
           <OrderStatus status={order.status} />
         </Box>
       }
+      titleActions={menu}
       header={
-        <Box alignItems="center" columnGap="l">
+        <Box
+          display={{ base: 'none', md: 'flex' }}
+          alignItems="center"
+          columnGap="l"
+        >
           {/* the invoice and receipt actions live in the menu; these keep their modal and download logic */}
           {order.paid && (
             <>
@@ -120,57 +172,7 @@ const ClientPage: React.FC<ClientPageProps> = ({
               )}
             </>
           )}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="secondary" size="icon">
-                <MoreVertOutlined fontSize="small" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {order.paid && (
-                <DropdownMenuItem
-                  onClick={() => editInvoiceRef.current?.download()}
-                >
-                  Download Invoice
-                </DropdownMenuItem>
-              )}
-              {order.paid && order.is_invoice_generated && (
-                <DropdownMenuItem
-                  onClick={() => editInvoiceRef.current?.show()}
-                >
-                  Edit Invoice
-                </DropdownMenuItem>
-              )}
-              {order.paid && hasReceipt && (
-                <DropdownMenuItem
-                  onClick={() => receiptRef.current?.download()}
-                >
-                  Download Receipt
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem
-                onClick={() => {
-                  navigator.clipboard
-                    .writeText(order.id)
-                    .then(() =>
-                      toast({
-                        title: 'Order ID copied',
-                        description:
-                          'The order ID has been copied to clipboard',
-                      }),
-                    )
-                    .catch(() =>
-                      toast({
-                        title: 'Failed to copy',
-                        description: 'Could not copy the order ID to clipboard',
-                      }),
-                    )
-                }}
-              >
-                Copy Order ID
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          {menu}
         </Box>
       }
       className="gap-y-16"

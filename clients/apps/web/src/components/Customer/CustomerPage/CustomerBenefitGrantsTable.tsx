@@ -109,6 +109,7 @@ export const CustomerBenefitGrantsTable = ({
           {
             header: '',
             accessorKey: 'benefit_action',
+            size: 240,
             cell: ({ row: { original } }) => {
               const licenseKeyId =
                 original.benefit.type === 'license_keys' &&

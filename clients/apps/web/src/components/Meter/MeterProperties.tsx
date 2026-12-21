@@ -22,7 +22,7 @@ import {
   UNIT_ICONS,
 } from './meterDefinition'
 import { MeterUsedBy } from './MeterUsedBy'
-import { PanelSection } from './PanelSection'
+import { PanelSection } from '@/components/Shared/PanelSection'
 
 const UNIT_LABELS: Record<schemas['Meter']['unit'], string> = {
   scalar: 'Units',

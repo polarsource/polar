@@ -5,23 +5,26 @@ import Link from 'next/link'
 import { type ReactNode } from 'react'
 
 // A section's title, with a way to everything in it when it shows a part.
-export const MeterSectionHeader = ({
+export const SectionHeader = ({
   title,
+  titleSlot,
   viewAll,
   aside,
 }: {
   title?: string
+  titleSlot?: ReactNode
   viewAll?: { href: string; label: string }
   aside?: ReactNode
 }) => (
   <Box alignItems="baseline" justifyContent="between" gap="m">
-    {title ? (
-      <Text variant="body" as="h2">
-        {title}
-      </Text>
-    ) : (
-      <span />
-    )}
+    {titleSlot ??
+      (title ? (
+        <Text variant="body" as="h2">
+          {title}
+        </Text>
+      ) : (
+        <span />
+      ))}
     <Box alignItems="center" gap="l">
       {aside}
       {viewAll && (

@@ -10,10 +10,10 @@ import {
   DATE,
   END,
   LIMIT,
-  ProductSectionTable,
+  SectionTable,
   STATUS,
   viewAll,
-} from './ProductSectionTable'
+} from '@/components/Shared/SectionTable'
 
 export const ProductSubscriptions = ({
   organization,
@@ -26,7 +26,7 @@ export const ProductSubscriptions = ({
   })
   const rows = data?.items ?? []
   return (
-    <ProductSectionTable
+    <SectionTable
       title="Active subscriptions"
       viewAll={viewAll(
         data?.pagination.total_count,

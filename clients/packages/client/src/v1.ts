@@ -14568,7 +14568,7 @@ export interface components {
       slack_integration_id: string
       /**
        * Channel Name Template
-       * @description Template for the channel name. Supports placeholders: {customer_name}, {customer_email_local}, and {metadata.<key>} for any value stored in customer user metadata.
+       * @description The channel name template supports {customer_name}, {customer_email_local}, {customer_email_domain} (acme for admin@acme.com), and {metadata.<key>} for any value stored in customer user metadata.
        */
       channel_name_template: string
       /**

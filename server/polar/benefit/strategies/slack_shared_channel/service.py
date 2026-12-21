@@ -389,7 +389,7 @@ class BenefitSlackSharedChannelService(
         email = customer.email or ""
         return TemplateContext(
             customer_name=customer.name or email or "customer",
-            customer_email_local=email.split("@", 1)[0] if email else "customer",
+            customer_email=email,
             metadata=dict(customer.user_metadata or {}),
         )
 

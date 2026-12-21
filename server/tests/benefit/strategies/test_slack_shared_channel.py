@@ -138,6 +138,36 @@ def _strategy(
 
 @pytest.mark.anyio
 class TestSlackSharedChannelGrant:
+    async def test_grant_uses_customer_email_domain(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        mocker: MockerFixture,
+        customer: Customer,
+        organization: Organization,
+    ) -> None:
+        customer.email = "admin@acme.com"
+        benefit = await create_benefit(
+            save_fixture,
+            organization=organization,
+            type=BenefitType.slack_shared_channel,
+            properties={
+                **_BASE_PROPERTIES,
+                "channel_name_template": "support-{customer_email_local}-{customer_email_domain}",
+            },
+        )
+        await _create_integration(save_fixture, benefit)
+        client = _mock_client(mocker)
+        strategy = _strategy(session, redis, client)
+
+        await strategy.grant(benefit, customer, {"invited_email": "owner@example.com"})
+
+        assert (
+            client.conversations_create.await_args.kwargs["name"]
+            == "support-admin-acme"
+        )
+
     async def test_grant_happy_path(
         self,
         session: AsyncSession,

@@ -63,7 +63,6 @@ def render_channel_name(
     template: str,
     context: TemplateContext,
     *,
-    suffix: str | None = None,
     tolerant: bool = False,
 ) -> str:
     _validate_placeholder_syntax(template)
@@ -71,16 +70,6 @@ def render_channel_name(
         lambda match: _resolve(match.group(1), context, tolerant=tolerant),
         template,
     )
-    if suffix:
-        suffix_slug = slugify(suffix)
-        if suffix_slug:
-            if len(suffix_slug) >= _SLACK_CHANNEL_NAME_MAX_LENGTH:
-                return suffix_slug[:_SLACK_CHANNEL_NAME_MAX_LENGTH]
-            max_base_length = _SLACK_CHANNEL_NAME_MAX_LENGTH - len(suffix_slug) - 1
-            rendered = slugify(rendered, max_length=max_base_length)
-            if not rendered:
-                return suffix_slug[:_SLACK_CHANNEL_NAME_MAX_LENGTH]
-            return f"{rendered}-{suffix_slug}"[:_SLACK_CHANNEL_NAME_MAX_LENGTH]
     slug = slugify(rendered, max_length=_SLACK_CHANNEL_NAME_MAX_LENGTH)
     if not slug:
         raise InvalidTemplateError(

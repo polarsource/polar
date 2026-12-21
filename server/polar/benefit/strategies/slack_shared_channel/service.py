@@ -161,7 +161,6 @@ class BenefitSlackSharedChannelService(
                     template=properties["channel_name_template"],
                     context=self._build_context(customer),
                     is_private=properties["private"],
-                    suffix=customer.id.hex[:4],
                 )
 
                 team_invitees = properties.get("team_invitees") or []
@@ -409,11 +408,9 @@ class BenefitSlackSharedChannelService(
             metadata=dict(customer.user_metadata or {}),
         )
 
-    def _render_channel_name(
-        self, template: str, context: TemplateContext, *, suffix: str | None = None
-    ) -> str:
+    def _render_channel_name(self, template: str, context: TemplateContext) -> str:
         try:
-            return render_channel_name(template, context, suffix=suffix)
+            return render_channel_name(template, context)
         except InvalidTemplateError as e:
             raise BenefitActionRequiredError(str(e)) from e
 
@@ -452,40 +449,26 @@ class BenefitSlackSharedChannelService(
         template: str,
         context: TemplateContext,
         is_private: bool,
-        suffix: str,
     ) -> tuple[str, str]:
         name = self._render_channel_name(template, context)
-        result = await self._create_channel_once(
-            bot_token=bot_token, name=name, is_private=is_private
-        )
-        if result.get("ok"):
-            channel = result.get("channel") or {}
-            return channel["id"], channel.get("name", name)
-
-        error = result.get("error", "")
-        if error != "name_taken":
-            raise BenefitActionRequiredError(f"Slack error: {error}")
-
-        suffixed_name = self._render_channel_name(template, context, suffix=suffix)
-        result = await self._create_channel_once(
-            bot_token=bot_token, name=suffixed_name, is_private=is_private
-        )
-        if result.get("ok"):
-            channel = result.get("channel") or {}
-            return channel["id"], channel.get("name", suffixed_name)
-
-        error = result.get("error", "")
-        raise BenefitActionRequiredError(f"Slack error: {error}")
-
-    async def _create_channel_once(
-        self, *, bot_token: str, name: str, is_private: bool
-    ) -> dict[str, Any]:
         try:
-            return await self._client.conversations_create(
+            result = await self._client.conversations_create(
                 bot_token=bot_token, name=name, is_private=is_private
             )
         except httpx2.HTTPError as e:
             raise BenefitRetriableError() from e
+
+        if result.get("ok"):
+            channel = result["channel"]
+            return channel["id"], channel.get("name", name)
+
+        error = result.get("error", "")
+        if error == "name_taken":
+            raise BenefitActionRequiredError(
+                "A Slack channel with this name already exists. "
+                "Contact the seller to choose a different channel name."
+            )
+        raise BenefitActionRequiredError(f"Slack error: {error}")
 
     async def _safe_invite_team(
         self,

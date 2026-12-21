@@ -166,25 +166,6 @@ class TestRenderChannelName:
         rendered = render_channel_name("{customer_name}", context)
         assert len(rendered) == 80
 
-    def test_suffix_appended(self) -> None:
-        context = TemplateContext(
-            customer_name="Acme",
-            customer_email="x",
-        )
-        assert (
-            render_channel_name("{customer_name}", context, suffix="abcd")
-            == "acme-abcd"
-        )
-
-    def test_suffix_survives_truncation(self) -> None:
-        context = TemplateContext(
-            customer_name="x" * 200,
-            customer_email="x",
-        )
-        rendered = render_channel_name("{customer_name}", context, suffix="abcd")
-        assert len(rendered) == 80
-        assert rendered.endswith("-abcd")
-
     def test_tolerant_substitutes_missing_metadata_with_key(self) -> None:
         context = TemplateContext(
             customer_name="Acme",

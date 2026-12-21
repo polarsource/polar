@@ -293,13 +293,13 @@ class TestSlackSharedChannelGrant:
         )
         strategy = _strategy(session, redis, client)
 
-        with pytest.raises(BenefitActionRequiredError, match="name_taken") as exc:
+        with pytest.raises(BenefitActionRequiredError, match="already exists") as exc:
             await strategy.grant(
                 benefit, customer, {"invited_email": "admin@customer.example"}
             )
 
         assert exc.value.grant_properties is None
-        assert client.conversations_create.await_count == 2
+        client.conversations_create.assert_awaited_once()
         client.conversations_list.assert_not_awaited()
         client.conversations_join.assert_not_awaited()
         client.conversations_unarchive.assert_not_awaited()
@@ -962,45 +962,6 @@ class TestSlackSharedChannelGrant:
         assert grant_properties["channel_id"] == "C123"
         assert grant_properties["channel_name"] == "support-acme"
 
-    async def test_grant_retries_on_name_taken(
-        self,
-        session: AsyncSession,
-        redis: Redis,
-        save_fixture: SaveFixture,
-        mocker: MockerFixture,
-        customer: Customer,
-        organization: Organization,
-    ) -> None:
-        benefit = await create_benefit(
-            save_fixture,
-            organization=organization,
-            type=BenefitType.slack_shared_channel,
-            properties=_BASE_PROPERTIES,
-        )
-        await _create_integration(save_fixture, benefit)
-        client = _mock_client(
-            mocker,
-            conversations_create=AsyncMock(
-                side_effect=[
-                    {"ok": False, "error": "name_taken"},
-                    {
-                        "ok": True,
-                        "channel": {"id": "C456", "name": "support-acme-1234"},
-                    },
-                ]
-            ),
-        )
-        strategy = _strategy(session, redis, client)
-
-        result = await strategy.grant(
-            benefit,
-            customer,
-            {"invited_email": "admin@customer.example"},
-        )
-
-        assert result["channel_id"] == "C456"
-        assert client.conversations_create.await_count == 2
-
     async def test_grant_retry_after_transient_invite_error_reuses_channel(
         self,
         session: AsyncSession,
@@ -1024,7 +985,7 @@ class TestSlackSharedChannelGrant:
             conversations_create=AsyncMock(
                 side_effect=[
                     {"ok": True, "channel": {"id": "C123", "name": "support-acme"}},
-                    {"ok": False, "error": "invalid_name"},
+                    {"ok": False, "error": "name_taken"},
                 ]
             ),
             conversations_invite_shared=AsyncMock(
@@ -1041,7 +1002,7 @@ class TestSlackSharedChannelGrant:
                 benefit, customer, {"invited_email": "admin@customer.example"}
             )
 
-        with pytest.raises(BenefitActionRequiredError, match="invalid_name"):
+        with pytest.raises(BenefitActionRequiredError, match="already exists"):
             await strategy.grant(
                 benefit, customer_second, {"invited_email": "admin@other.example"}
             )
@@ -1060,7 +1021,7 @@ class TestSlackSharedChannelGrant:
             bot_token="xoxb-test-token", channel="C123", email="admin@customer.example"
         )
 
-    async def test_grant_name_taken_twice_raises(
+    async def test_grant_reports_name_taken_without_adding_a_suffix(
         self,
         session: AsyncSession,
         redis: Redis,
@@ -1084,12 +1045,18 @@ class TestSlackSharedChannelGrant:
         )
         strategy = _strategy(session, redis, client)
 
-        with pytest.raises(BenefitActionRequiredError, match="name_taken"):
+        with pytest.raises(
+            BenefitActionRequiredError,
+            match="A Slack channel with this name already exists",
+        ):
             await strategy.grant(
                 benefit,
                 customer,
                 {"invited_email": "admin@customer.example"},
             )
+
+        client.conversations_create.assert_awaited_once()
+        client.conversations_invite_shared.assert_not_awaited()
 
     async def test_grant_without_integration_raises_action_required(
         self,

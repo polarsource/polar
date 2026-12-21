@@ -91,6 +91,10 @@ Every customer's channel follows the same template. It supports these placeholde
 
 `support-{customer_email_local}-{customer_email_domain}` produces `support-admin-acme` for `admin@acme.com`. Names are converted to lowercase Slack-safe slugs and cut to 80 characters. Polar rejects templates with other placeholders.
 
+If Slack reports that the name is taken, Polar stops and shows the customer an error. Choose a more specific template or rename the existing Slack channel, then ask the customer to retry.
+
+Polar only reuses a channel when it has saved the channel ID for the same customer and benefit. If Slack creates the channel but the invitation fails temporarily, Polar keeps the ID to retry the invitation while the benefit grant is still pending.
+
 ## Customer experience
 
 When a customer gets the benefit, the checkout confirmation page and the [Customer Portal](/features/customer-portal/introduction) ask for the email address of an admin in their own Slack workspace. Polar creates the channel, invites your team members, posts your welcome message and sends a Slack Connect invitation to that admin. Once they accept, the channel appears in their workspace.

@@ -335,14 +335,54 @@ class TestUpdate:
                 change=CustomerSubscriptionChangeProduct(product_id=product_second.id),
             )
 
+    async def test_paid_product_without_payment_method(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product_recurring_free_price: Product,
+        product_second: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product_recurring_free_price, customer=customer
+        )
+
+        with pytest.raises(PaymentMethodRequired):
+            await customer_subscription_service.update(
+                session,
+                subscription,
+                updates=CustomerSubscriptionUpdateProduct(product_id=product_second.id),
+            )
+
+        assert subscription.product == product_recurring_free_price
+
+    async def test_free_product_without_payment_method(
+        self,
+        session: AsyncSession,
+        subscription: Subscription,
+        product_recurring_free_price: Product,
+    ) -> None:
+        updated_subscription = await customer_subscription_service.update(
+            session,
+            subscription,
+            updates=CustomerSubscriptionUpdateProduct(
+                product_id=product_recurring_free_price.id
+            ),
+        )
+
+        assert updated_subscription.product == product_recurring_free_price
+
     @pytest.mark.keep_session_state
     async def test_valid(
         self,
         session: AsyncSession,
+        save_fixture: SaveFixture,
         subscription: Subscription,
+        customer: Customer,
         product: Product,
         product_second: Product,
     ) -> None:
+        await create_payment_method(save_fixture, customer)
         new_price = product_second.prices[0]
         updated_subscription = await customer_subscription_service.update(
             session,

@@ -1,5 +1,5 @@
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from enum import StrEnum
 from typing import Any
 
@@ -17,6 +17,7 @@ from polar.kit.visibility import Visibility
 from polar.models import (
     Organization,
     Product,
+    ProductPrice,
     Subscription,
     SubscriptionMeter,
 )
@@ -330,6 +331,17 @@ class CustomerSubscriptionService(ResourceServiceReader[Subscription]):
         *,
         product_id: uuid.UUID,
     ) -> Subscription:
+        allowed_visibilities = frozenset({Visibility.public})
+        _, prices = await subscription_service.validate_product_change(
+            session,
+            subscription,
+            product_id=product_id,
+            allowed_visibilities=allowed_visibilities,
+        )
+        await self._require_payment_method(
+            session, subscription, "changing the plan of", prices=prices
+        )
+
         async with SubscriptionUpdateContext(
             session, subscription, subscription_service
         ) as ctx:
@@ -338,7 +350,7 @@ class CustomerSubscriptionService(ResourceServiceReader[Subscription]):
                 ctx,
                 subscription,
                 product_id=product_id,
-                allowed_visibilities=frozenset({Visibility.public}),
+                allowed_visibilities=allowed_visibilities,
             )
 
     async def resume(
@@ -422,9 +434,16 @@ class CustomerSubscriptionService(ResourceServiceReader[Subscription]):
             )
 
     async def _require_payment_method(
-        self, session: AsyncSession, subscription: Subscription, action: str
+        self,
+        session: AsyncSession,
+        subscription: Subscription,
+        action: str,
+        *,
+        prices: Iterable[ProductPrice] | None = None,
     ) -> None:
-        if all(price.is_free for price in subscription.prices):
+        if prices is None:
+            prices = subscription.prices
+        if all(price.is_free for price in prices):
             return
 
         if subscription.payment_method_id is not None:

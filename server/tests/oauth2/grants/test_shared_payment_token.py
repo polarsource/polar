@@ -15,7 +15,6 @@ from sqlalchemy import select
 
 from polar.config import settings
 from polar.integrations.stripe.service import stripe_risk_client
-from polar.kit.crypto import get_token_hash
 from polar.kit.db.postgres import Session
 from polar.kit.utils import utc_now
 from polar.models import Customer, Member, MemberSession, Organization, Product
@@ -23,7 +22,8 @@ from polar.models.customer import CustomerType
 from polar.models.member import MemberRole
 from polar.models.member_session import MEMBER_SESSION_TOKEN_PREFIX
 from polar.models.payment_method import SHARED_PAYMENT_TOKEN_TYPE
-from polar.models.subscription import Subscription
+from polar.models.payment_recovery import PAYMENT_RECOVERY_TOKEN_PREFIX
+from polar.models.subscription import Subscription, SubscriptionStatus
 from polar.oauth2.constants import ACCESS_TOKEN_TYPE, TOKEN_EXCHANGE_GRANT_TYPE
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
@@ -98,7 +98,7 @@ async def owner(
 
 @pytest.fixture
 async def subscription(
-    save_fixture: SaveFixture, product: Product, customer: Customer, owner: Member
+    save_fixture: SaveFixture, product: Product, customer: Customer
 ) -> Subscription:
     payment_method = await create_payment_method(
         save_fixture,
@@ -107,7 +107,11 @@ async def subscription(
         type=SHARED_PAYMENT_TOKEN_TYPE,
     )
     return await create_subscription(
-        save_fixture, customer=customer, product=product, payment_method=payment_method
+        save_fixture,
+        customer=customer,
+        product=product,
+        payment_method=payment_method,
+        status=SubscriptionStatus.past_due,
     )
 
 
@@ -141,21 +145,18 @@ class TestSharedPaymentTokenProofGrant:
 
         assert response.status_code == 200, response.text
         json = response.json()
-        assert json["access_token"].startswith(MEMBER_SESSION_TOKEN_PREFIX)
+        assert not json["access_token"].startswith(MEMBER_SESSION_TOKEN_PREFIX)
         assert json["issued_token_type"] == ACCESS_TOKEN_TYPE
         assert json["token_type"] == "Bearer"
         assert json["expires_in"] == settings.CUSTOMER_SESSION_TTL.total_seconds()
         assert "refresh_token" not in json
 
-        member_session = sync_session.execute(
-            select(MemberSession).where(
-                MemberSession.token == get_token_hash(json["access_token"])
+        assert (
+            sync_session.scalar(
+                select(MemberSession).where(MemberSession.member_id == owner.id)
             )
-        ).scalar_one()
-        assert member_session.member_id == owner.id
-        assert member_session.proof_nonce is not None
-        assert member_session.proof_expires_at is not None
-        assert member_session.proof_expires_at > utc_now()
+            is None
+        )
         assert "spt_current" in current_token_mock.call_args.args[1]
 
     @pytest.mark.parametrize(
@@ -247,6 +248,29 @@ class TestSharedPaymentTokenProofGrant:
         assert response.json()["error"] == "invalid_request"
         current_token_mock.assert_not_called()
 
+    @pytest.mark.parametrize(
+        "other_status", [SubscriptionStatus.past_due, SubscriptionStatus.canceled]
+    )
+    async def test_token_paying_multiple_subscriptions(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        subscription: Subscription,
+        customer: Customer,
+        product: Product,
+        other_status: SubscriptionStatus,
+    ) -> None:
+        await create_subscription(
+            save_fixture,
+            customer=customer,
+            product=product,
+            payment_method=subscription.payment_method,
+            status=other_status,
+        )
+        response = await client.post("/v1/oauth2/token", data=_data())
+        assert response.status_code == 200, response.text
+        assert response.json()["access_token"].startswith(PAYMENT_RECOVERY_TOKEN_PREFIX)
+
     async def test_token_of_two_customers(
         self,
         client: AsyncClient,
@@ -305,9 +329,10 @@ class TestSharedPaymentTokenProofGrant:
         assert response.status_code == 400, response.text
         assert response.json()["error"] == "invalid_request"
 
-    async def test_customer_without_owner(
+    async def test_customer_without_owner_can_recover_payment(
         self,
         client: AsyncClient,
+        sync_session: Session,
         save_fixture: SaveFixture,
         subscription: Subscription,
         owner: Member,
@@ -317,5 +342,11 @@ class TestSharedPaymentTokenProofGrant:
 
         response = await client.post("/v1/oauth2/token", data=_data())
 
-        assert response.status_code == 400, response.text
-        assert response.json()["error"] == "invalid_request"
+        assert response.status_code == 200, response.text
+        assert response.json()["access_token"].startswith(PAYMENT_RECOVERY_TOKEN_PREFIX)
+        assert (
+            sync_session.scalar(
+                select(MemberSession.id).where(MemberSession.member_id == owner.id)
+            )
+            is None
+        )

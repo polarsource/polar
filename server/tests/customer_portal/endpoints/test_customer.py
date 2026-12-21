@@ -9,7 +9,12 @@ from polar.integrations.stripe.service import StripeService
 from polar.kit.address import Address, CountryAlpha2
 from polar.kit.crypto import generate_token_hash_pair
 from polar.kit.versioning import APIVersion
-from polar.models import Customer, Organization, Product
+from polar.models import Customer, Organization, PaymentMethod, Product
+from polar.models.customer import (
+    CustomerOAuthAccount,
+    CustomerOAuthPlatform,
+    CustomerType,
+)
 from polar.models.customer_email_verification import CustomerEmailVerification
 from polar.models.payment_method import SHARED_PAYMENT_TOKEN_TYPE
 from polar.models.subscription import SubscriptionStatus
@@ -29,6 +34,84 @@ from tests.fixtures.random_objects import (
     create_payment_method,
     create_subscription,
 )
+
+
+@pytest.mark.anyio
+class TestGetCustomer:
+    @pytest.fixture
+    async def billing_customer(
+        self,
+        customer: Customer,
+        payment_method: PaymentMethod,
+        save_fixture: SaveFixture,
+    ) -> Customer:
+        customer.type = CustomerType.team
+        customer.locale = "fr"
+        customer.email = "billing@example.com"
+        customer.email_verified = True
+        customer.billing_name = "Billing contact"
+        customer.billing_address = Address(country=CountryAlpha2("FR"))
+        customer.tax_id = ("FR61954506077", TaxIDFormat.eu_vat)
+        customer.default_payment_method = payment_method
+        await customer.set_oauth_account(
+            CustomerOAuthAccount(account_id="123", account_username="billing"),
+            CustomerOAuthPlatform.github,
+        )
+        await save_fixture(customer)
+        return customer
+
+    @pytest.mark.auth(MEMBER_AUTH_SUBJECT)
+    @pytest.mark.api_version(V2026_04, V2026_10)
+    async def test_regular_member_gets_limited_profile(
+        self, client: AsyncClient, billing_customer: Customer
+    ) -> None:
+        response = await client.get("/v1/customer-portal/customers/me")
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["id"] == str(billing_customer.id)
+        assert data["type"] == "team"
+        assert data["locale"] == "fr"
+        assert data["email"] is None
+        assert data["email_verified"] is False
+        assert data["name"] is None
+        assert data["billing_name"] is None
+        assert data["billing_address"] is None
+        assert data["tax_id"] is None
+        assert data["default_payment_method_id"] is None
+        assert data["oauth_accounts"] == {}
+
+    @pytest.mark.auth(MEMBER_AUTH_SUBJECT)
+    @pytest.mark.api_version(V2027_01)
+    async def test_regular_member_forbidden(self, client: AsyncClient) -> None:
+        response = await client.get("/v1/customer-portal/customers/me")
+
+        assert response.status_code == 403
+
+    @pytest.mark.api_version(V2026_04, V2026_10, V2027_01)
+    @pytest.mark.auth(
+        CUSTOMER_AUTH_SUBJECT,
+        MEMBER_OWNER_AUTH_SUBJECT,
+        MEMBER_BILLING_MANAGER_AUTH_SUBJECT,
+    )
+    async def test_billing_access(
+        self,
+        client: AsyncClient,
+        billing_customer: Customer,
+        payment_method: PaymentMethod,
+    ) -> None:
+        response = await client.get("/v1/customer-portal/customers/me")
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["email"] == "billing@example.com"
+        assert data["email_verified"] is True
+        assert data["name"] == billing_customer.name
+        assert data["billing_name"] == "Billing contact"
+        assert data["billing_address"]["country"] == "FR"
+        assert data["tax_id"] == ["FR61954506077", "eu_vat"]
+        assert data["default_payment_method_id"] == str(payment_method.id)
+        assert data["oauth_accounts"]["github:123"]["account_username"] == "billing"
 
 
 @pytest.mark.anyio

@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Annotated, Literal, TypedDict
 
-from pydantic import UUID4, Discriminator, EmailStr, Field, TypeAdapter
+from pydantic import UUID4, Discriminator, EmailStr, Field, TypeAdapter, field_validator
 
 from polar.benefit.strategies.base.schemas import BenefitGrantManualTimestamps
 from polar.benefit.strategies.custom.properties import BenefitGrantCustomProperties
@@ -49,14 +49,19 @@ from polar.kit.schemas import (
     SetSchemaReference,
     TimestampedSchema,
 )
-from polar.kit.versioning import QuerySchema
+from polar.kit.versioning import QuerySchema, Version
 from polar.models.benefit import BenefitType
 from polar.models.benefit_grant import BenefitGrantError
 from polar.models.customer import CustomerOAuthPlatform
 from polar.order.schemas import OrderID
 from polar.subscription.schemas import SubscriptionID
+from polar.version import V2026_10, V2027_01
 
-from .customer import CustomerPortalCustomer, CustomerPortalOAuthAccount
+from .customer import (
+    CustomerPortalCustomer,
+    CustomerPortalCustomerSummary,
+    CustomerPortalOAuthAccount,
+)
 
 
 class CustomerBenefitGrantBase(
@@ -72,6 +77,15 @@ class CustomerBenefitGrantBase(
     is_granted: bool
     is_revoked: bool
     error: BenefitGrantError | None = None
+    customer: (
+        Annotated[CustomerPortalCustomerSummary, Version(starting_from=V2027_01)]
+        | Annotated[CustomerPortalCustomer, Version(up_to=V2026_10)]
+    )
+
+    @field_validator("customer", mode="before")
+    @classmethod
+    def summarize_customer(cls, customer: object) -> CustomerPortalCustomerSummary:
+        return CustomerPortalCustomerSummary.model_validate(customer)
 
 
 class CustomerBenefitGrantMember(IDSchema):
@@ -79,51 +93,43 @@ class CustomerBenefitGrantMember(IDSchema):
 
 
 class CustomerBenefitGrantDiscord(CustomerBenefitGrantBase):
-    customer: CustomerPortalCustomer
     member: CustomerBenefitGrantMember | None = None
     benefit: BenefitDiscordSubscriber
     properties: BenefitGrantDiscordProperties
 
 
 class CustomerBenefitGrantGitHubRepository(CustomerBenefitGrantBase):
-    customer: CustomerPortalCustomer
     member: CustomerBenefitGrantMember | None = None
     benefit: BenefitGitHubRepositorySubscriber
     properties: BenefitGrantGitHubRepositoryProperties
 
 
 class CustomerBenefitGrantDownloadables(CustomerBenefitGrantBase):
-    customer: CustomerPortalCustomer
     benefit: BenefitDownloadablesSubscriber
     properties: BenefitGrantDownloadablesProperties
 
 
 class CustomerBenefitGrantLicenseKeys(CustomerBenefitGrantBase):
-    customer: CustomerPortalCustomer
     benefit: BenefitLicenseKeysSubscriber
     properties: BenefitGrantLicenseKeysProperties
 
 
 class CustomerBenefitGrantCustom(CustomerBenefitGrantBase):
-    customer: CustomerPortalCustomer
     benefit: BenefitCustomSubscriber
     properties: BenefitGrantCustomProperties
 
 
 class CustomerBenefitGrantMeterCredit(CustomerBenefitGrantBase):
-    customer: CustomerPortalCustomer
     benefit: BenefitMeterCreditSubscriber
     properties: BenefitGrantMeterCreditProperties
 
 
 class CustomerBenefitGrantFeatureFlag(CustomerBenefitGrantBase):
-    customer: CustomerPortalCustomer
     benefit: BenefitFeatureFlagSubscriber
     properties: BenefitGrantFeatureFlagProperties
 
 
 class CustomerBenefitGrantSlackSharedChannel(CustomerBenefitGrantBase):
-    customer: CustomerPortalCustomer
     benefit: BenefitSlackSharedChannelSubscriber
     properties: BenefitGrantSlackSharedChannelProperties
 

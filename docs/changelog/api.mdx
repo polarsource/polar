@@ -14,6 +14,9 @@ as `2026-10`, and apply to API requests, responses, webhook payloads, and SDK ty
 
 ### Changes to make before upgrading
 
+- **Customer Portal.** Use `GET /v1/customer-portal/customer-session/user` for the signed-in user's email and linked OAuth accounts, and for the customer's locale. Benefit grants now include only `id`, `type`, and `locale` in `customer` for every role. To read the full profile, call `GET /v1/customer-portal/customers/me` with a customer, owner, or billing manager session. Other members receive HTTP 403.
+
+  On `2026-04` and `2026-10`, members without billing access still receive the existing customer object on both the profile and benefit grant endpoints. Contact and billing fields are `null`, `email_verified` is `false`, and `oauth_accounts` is empty.
 - **Update requests.** Omit a field to keep its current value. Sending `null` for a non-nullable field, such as a product's `name`, now returns a validation error. Fields that support clearing still accept `null`.
 - **Event ingestion.** `POST /v1/events/ingest` requires a credential scoped to one organization. If you ingest for multiple organizations, send a separate request with each organization's credential. A multi-organization credential receives HTTP 403.
 - **Seat-based prices.** Replace `seat_tiers` with `tiers`. Move `seat_tier_type` to `tiers.type` and express each tier with an upper `bound` and a `unit_amount` per seat. Set the smallest purchasable seat count with `minimum_units` (defaults to 1). Price responses include `maximum_units` and drop the top-level `price_per_seat`. See [seat-based pricing](/features/seat-based-pricing).

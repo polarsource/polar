@@ -1373,7 +1373,7 @@
           "public"
         ],
         "summary": "Get Customer",
-        "description": "Get authenticated customer.\n\n**Scopes**: `customer_portal:read` `customer_portal:write`",
+        "description": "Get the full customer profile.\n\nRequires a customer, owner, or billing manager session.",
         "operationId": "customer_portal:customers:get",
         "responses": {
           "200": {
@@ -1400,10 +1400,6 @@
               "customer_portal:write"
             ]
           }
-        ],
-        "x-polar-allowed-subjects": [
-          "Customer",
-          "Member"
         ],
         "x-codeSamples": [
           {
@@ -47809,7 +47805,8 @@
             ]
           },
           "customer": {
-            "$ref": "#/components/schemas/CustomerPortalCustomer"
+            "$ref": "#/components/schemas/CustomerPortalCustomerSummary",
+            "title": "Customer"
           },
           "benefit": {
             "$ref": "#/components/schemas/BenefitCustomSubscriber"
@@ -48013,7 +48010,8 @@
             ]
           },
           "customer": {
-            "$ref": "#/components/schemas/CustomerPortalCustomer"
+            "$ref": "#/components/schemas/CustomerPortalCustomerSummary",
+            "title": "Customer"
           },
           "member": {
             "anyOf": [
@@ -48251,7 +48249,8 @@
             ]
           },
           "customer": {
-            "$ref": "#/components/schemas/CustomerPortalCustomer"
+            "$ref": "#/components/schemas/CustomerPortalCustomerSummary",
+            "title": "Customer"
           },
           "benefit": {
             "$ref": "#/components/schemas/BenefitDownloadablesSubscriber"
@@ -48455,7 +48454,8 @@
             ]
           },
           "customer": {
-            "$ref": "#/components/schemas/CustomerPortalCustomer"
+            "$ref": "#/components/schemas/CustomerPortalCustomerSummary",
+            "title": "Customer"
           },
           "benefit": {
             "$ref": "#/components/schemas/BenefitFeatureFlagSubscriber"
@@ -48659,7 +48659,8 @@
             ]
           },
           "customer": {
-            "$ref": "#/components/schemas/CustomerPortalCustomer"
+            "$ref": "#/components/schemas/CustomerPortalCustomerSummary",
+            "title": "Customer"
           },
           "member": {
             "anyOf": [
@@ -48897,7 +48898,8 @@
             ]
           },
           "customer": {
-            "$ref": "#/components/schemas/CustomerPortalCustomer"
+            "$ref": "#/components/schemas/CustomerPortalCustomerSummary",
+            "title": "Customer"
           },
           "benefit": {
             "$ref": "#/components/schemas/BenefitLicenseKeysSubscriber"
@@ -49124,7 +49126,8 @@
             ]
           },
           "customer": {
-            "$ref": "#/components/schemas/CustomerPortalCustomer"
+            "$ref": "#/components/schemas/CustomerPortalCustomerSummary",
+            "title": "Customer"
           },
           "benefit": {
             "$ref": "#/components/schemas/BenefitMeterCreditSubscriber"
@@ -49328,7 +49331,8 @@
             ]
           },
           "customer": {
-            "$ref": "#/components/schemas/CustomerPortalCustomer"
+            "$ref": "#/components/schemas/CustomerPortalCustomerSummary",
+            "title": "Customer"
           },
           "benefit": {
             "$ref": "#/components/schemas/BenefitSlackSharedChannelSubscriber"
@@ -52834,6 +52838,37 @@
         },
         "type": "object",
         "title": "CustomerPortalCustomerSettings"
+      },
+      "CustomerPortalCustomerSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Id",
+            "description": "The ID of the object."
+          },
+          "type": {
+            "$ref": "#/components/schemas/CustomerType"
+          },
+          "locale": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locale"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "locale"
+        ],
+        "title": "CustomerPortalCustomerSummary"
       },
       "CustomerPortalCustomerUpdate": {
         "properties": {
@@ -74139,6 +74174,26 @@
             ],
             "title": "Role",
             "description": "Member role (owner, billing_manager, member). Only set for members."
+          },
+          "locale": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locale",
+            "description": "The associated customer's locale."
+          },
+          "oauth_accounts": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CustomerPortalOAuthAccount"
+            },
+            "type": "object",
+            "title": "Oauth Accounts",
+            "description": "OAuth accounts linked to the authenticated user."
           }
         },
         "type": "object",
@@ -74146,7 +74201,9 @@
           "type",
           "name",
           "email",
-          "customer_id"
+          "customer_id",
+          "locale",
+          "oauth_accounts"
         ],
         "title": "PortalAuthenticatedUser",
         "description": "Information about the authenticated portal user."

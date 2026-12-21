@@ -72,19 +72,14 @@ export default async function Page(props: {
     searchParams,
   )
 
-  const { response: customerResponse } = await api.GET(
-    '/v1/customer-portal/customers/me',
-    { cache: 'no-store' },
-  )
-
-  if (customerResponse.status === 401) {
-    redirect(getPortalSignInURL(organization.slug, 'settings', searchParams))
-  }
-
-  const { data: authenticatedUser } = await api.GET(
+  const { data: authenticatedUser, response } = await api.GET(
     '/v1/customer-portal/customer-session/user',
     { cache: 'no-store' },
   )
+
+  if (response.status === 401) {
+    redirect(getPortalSignInURL(organization.slug, 'settings', searchParams))
+  }
 
   if (!hasBillingPermission(authenticatedUser)) {
     redirect(

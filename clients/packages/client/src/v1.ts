@@ -301,9 +301,9 @@ export interface paths {
     }
     /**
      * Get Customer
-     * @description Get authenticated customer.
+     * @description Get the full customer profile.
      *
-     *     **Scopes**: `customer_portal:read` `customer_portal:write`
+     *     Requires a customer, owner, or billing manager session.
      */
     get: operations['customer_portal:customers:get']
     put?: never
@@ -21527,7 +21527,8 @@ export interface components {
       /** Is Revoked */
       is_revoked: boolean
       error?: components['schemas']['BenefitGrantError'] | null
-      customer: components['schemas']['CustomerPortalCustomer']
+      /** Customer */
+      customer: components['schemas']['CustomerPortalCustomerSummary']
       benefit: components['schemas']['BenefitCustomSubscriber']
       properties: components['schemas']['BenefitGrantCustomProperties']
     }
@@ -21594,7 +21595,8 @@ export interface components {
       /** Is Revoked */
       is_revoked: boolean
       error?: components['schemas']['BenefitGrantError'] | null
-      customer: components['schemas']['CustomerPortalCustomer']
+      /** Customer */
+      customer: components['schemas']['CustomerPortalCustomerSummary']
       member?: components['schemas']['CustomerBenefitGrantMember'] | null
       benefit: components['schemas']['BenefitDiscordSubscriber']
       properties: components['schemas']['BenefitGrantDiscordProperties']
@@ -21668,7 +21670,8 @@ export interface components {
       /** Is Revoked */
       is_revoked: boolean
       error?: components['schemas']['BenefitGrantError'] | null
-      customer: components['schemas']['CustomerPortalCustomer']
+      /** Customer */
+      customer: components['schemas']['CustomerPortalCustomerSummary']
       benefit: components['schemas']['BenefitDownloadablesSubscriber']
       properties: components['schemas']['BenefitGrantDownloadablesProperties']
     }
@@ -21735,7 +21738,8 @@ export interface components {
       /** Is Revoked */
       is_revoked: boolean
       error?: components['schemas']['BenefitGrantError'] | null
-      customer: components['schemas']['CustomerPortalCustomer']
+      /** Customer */
+      customer: components['schemas']['CustomerPortalCustomerSummary']
       benefit: components['schemas']['BenefitFeatureFlagSubscriber']
       properties: components['schemas']['BenefitGrantFeatureFlagProperties']
     }
@@ -21802,7 +21806,8 @@ export interface components {
       /** Is Revoked */
       is_revoked: boolean
       error?: components['schemas']['BenefitGrantError'] | null
-      customer: components['schemas']['CustomerPortalCustomer']
+      /** Customer */
+      customer: components['schemas']['CustomerPortalCustomerSummary']
       member?: components['schemas']['CustomerBenefitGrantMember'] | null
       benefit: components['schemas']['BenefitGitHubRepositorySubscriber']
       properties: components['schemas']['BenefitGrantGitHubRepositoryProperties']
@@ -21876,7 +21881,8 @@ export interface components {
       /** Is Revoked */
       is_revoked: boolean
       error?: components['schemas']['BenefitGrantError'] | null
-      customer: components['schemas']['CustomerPortalCustomer']
+      /** Customer */
+      customer: components['schemas']['CustomerPortalCustomerSummary']
       benefit: components['schemas']['BenefitLicenseKeysSubscriber']
       properties: components['schemas']['BenefitGrantLicenseKeysProperties']
     }
@@ -21956,7 +21962,8 @@ export interface components {
       /** Is Revoked */
       is_revoked: boolean
       error?: components['schemas']['BenefitGrantError'] | null
-      customer: components['schemas']['CustomerPortalCustomer']
+      /** Customer */
+      customer: components['schemas']['CustomerPortalCustomerSummary']
       benefit: components['schemas']['BenefitMeterCreditSubscriber']
       properties: components['schemas']['BenefitGrantMeterCreditProperties']
     }
@@ -22023,7 +22030,8 @@ export interface components {
       /** Is Revoked */
       is_revoked: boolean
       error?: components['schemas']['BenefitGrantError'] | null
-      customer: components['schemas']['CustomerPortalCustomer']
+      /** Customer */
+      customer: components['schemas']['CustomerPortalCustomerSummary']
       benefit: components['schemas']['BenefitSlackSharedChannelSubscriber']
       properties: components['schemas']['BenefitGrantSlackSharedChannelProperties']
     }
@@ -23679,6 +23687,18 @@ export interface components {
     CustomerPortalCustomerSettings: {
       /** Allow Email Change */
       allow_email_change?: boolean
+    }
+    /** CustomerPortalCustomerSummary */
+    CustomerPortalCustomerSummary: {
+      /**
+       * Id
+       * Format: uuid4
+       * @description The ID of the object.
+       */
+      id: string
+      type: components['schemas']['CustomerType']
+      /** Locale */
+      locale: string | null
     }
     /** CustomerPortalCustomerUpdate */
     CustomerPortalCustomerUpdate: {
@@ -38453,6 +38473,18 @@ export interface components {
        * @description Member role (owner, billing_manager, member). Only set for members.
        */
       role?: string | null
+      /**
+       * Locale
+       * @description The associated customer's locale.
+       */
+      locale: string | null
+      /**
+       * Oauth Accounts
+       * @description OAuth accounts linked to the authenticated user.
+       */
+      oauth_accounts: {
+        [key: string]: components['schemas']['CustomerPortalOAuthAccount']
+      }
     }
     /**
      * PrecheckEntity

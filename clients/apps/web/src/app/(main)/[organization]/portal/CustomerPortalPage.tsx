@@ -12,8 +12,11 @@ import { PortalShell } from './PortalShell'
 
 async function getCustomerLocale(token: string): Promise<string | null> {
   const api = await getServerSideAPI(token)
-  const { data: customer } = await api.GET('/v1/customer-portal/customers/me')
-  return customer?.locale ?? null
+  const { data: user } = await api.GET(
+    '/v1/customer-portal/customer-session/user',
+    { cache: 'no-store' },
+  )
+  return user?.locale ?? null
 }
 
 export async function CustomerPortalPage({

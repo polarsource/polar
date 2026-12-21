@@ -1,13 +1,88 @@
 import pytest
 from httpx2 import AsyncClient
 
+from polar.auth.models import AuthSubject
+from polar.kit.versioning import APIVersion
 from polar.kit.visibility import Visibility
 from polar.models import Benefit, Customer, Member, Organization, Subscription
 from polar.models.benefit import BenefitType
 from polar.models.customer import CustomerOAuthAccount, CustomerOAuthPlatform
-from tests.fixtures.auth import CUSTOMER_AUTH_SUBJECT
+from polar.models.member import MemberRole
+from polar.version import V2026_04, V2026_10, V2027_01
+from tests.fixtures.auth import (
+    CUSTOMER_AUTH_SUBJECT,
+    MEMBER_AUTH_SUBJECT,
+    MEMBER_BILLING_MANAGER_AUTH_SUBJECT,
+    MEMBER_OWNER_AUTH_SUBJECT,
+)
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_benefit, create_benefit_grant
+
+
+@pytest.mark.anyio
+@pytest.mark.api_version(V2026_04, V2026_10, V2027_01)
+@pytest.mark.auth(
+    CUSTOMER_AUTH_SUBJECT,
+    MEMBER_AUTH_SUBJECT,
+    MEMBER_OWNER_AUTH_SUBJECT,
+    MEMBER_BILLING_MANAGER_AUTH_SUBJECT,
+)
+@pytest.mark.parametrize("operation", ["list", "get", "update"])
+async def test_grant_customer(
+    client: AsyncClient,
+    api_version: APIVersion,
+    auth_subject: AuthSubject[Customer | Member],
+    operation: str,
+    save_fixture: SaveFixture,
+    subscription: Subscription,
+    benefit_organization: Benefit,
+    customer: Customer,
+) -> None:
+    member = auth_subject.subject if isinstance(auth_subject.subject, Member) else None
+    customer.locale = "fr"
+    customer.billing_name = "Billing contact"
+    await customer.set_oauth_account(
+        CustomerOAuthAccount(account_id="123", account_username="billing"),
+        CustomerOAuthPlatform.github,
+    )
+    await save_fixture(customer)
+    grant = await create_benefit_grant(
+        save_fixture,
+        customer,
+        benefit_organization,
+        granted=True,
+        member=member,
+        subscription=subscription,
+    )
+    url = "/v1/customer-portal/benefit-grants/"
+    if operation == "list":
+        response = await client.get(url)
+    elif operation == "get":
+        response = await client.get(f"{url}{grant.id}")
+    else:
+        response = await client.patch(
+            f"{url}{grant.id}", json={"benefit_type": "custom"}
+        )
+
+    assert response.status_code == 200
+    data = response.json()["items"][0] if operation == "list" else response.json()
+    assert data["id"] == str(grant.id)
+    profile = data["customer"]
+    if api_version >= V2027_01:
+        assert profile == {
+            "id": str(customer.id),
+            "type": customer.type,
+            "locale": "fr",
+        }
+    elif member is not None and member.role == MemberRole.member:
+        assert profile["email"] is None
+        assert profile["email_verified"] is False
+        assert profile["billing_name"] is None
+        assert profile["oauth_accounts"] == {}
+    else:
+        assert profile["email"] == customer.email
+        assert profile["billing_name"] == "Billing contact"
+        assert profile["oauth_accounts"]["github:123"]["account_username"] == "billing"
 
 
 @pytest.mark.anyio

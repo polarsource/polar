@@ -1,9 +1,14 @@
 from datetime import datetime
+from typing import Annotated
 
 from pydantic import UUID4, Field
 
 from polar.kit.email import EmailStrDNS
 from polar.kit.schemas import IDSchema, Schema
+from polar.kit.versioning import Version
+from polar.version import V2027_01
+
+from .customer import CustomerPortalOAuthAccount
 
 
 class CustomerSessionCodeAuthenticateResponse(Schema):
@@ -66,3 +71,9 @@ class PortalAuthenticatedUser(Schema):
         default=None,
         description="Member role (owner, billing_manager, member). Only set for members.",
     )
+    locale: Annotated[str | None, Version(starting_from=V2027_01)] = Field(
+        description="The associated customer's locale."
+    )
+    oauth_accounts: Annotated[
+        dict[str, CustomerPortalOAuthAccount], Version(starting_from=V2027_01)
+    ] = Field(description="OAuth accounts linked to the authenticated user.")

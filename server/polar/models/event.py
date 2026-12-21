@@ -131,12 +131,6 @@ class Event(Model, MetadataMixin):
             literal_column("ingested_at DESC"),
         ),
         Index(
-            "ix_events_organization_id_source_id",
-            "organization_id",
-            "source",
-            "id",
-        ),
-        Index(
             "ix_events_organization_id_external_id",
             "organization_id",
             "external_id",

@@ -121,24 +121,6 @@ class _SavepointRollback(Exception):
     validation errors, without changing the observable control flow."""
 
 
-def _retarget_prices(
-    update_schema: ProductUpdate, copies: dict[uuid.UUID, uuid.UUID]
-) -> ProductUpdate:
-    """Point the prices the update keeps at their copies."""
-    if update_schema.prices is MISSING or not copies:
-        return update_schema
-    return update_schema.model_copy(
-        update={
-            "prices": [
-                ExistingProductPrice(id=copies.get(price.id, price.id))
-                if isinstance(price, ExistingProductPrice)
-                else price
-                for price in update_schema.prices
-            ]
-        }
-    )
-
-
 class ProductService:
     async def list(
         self,
@@ -458,7 +440,7 @@ class ProductService:
                 is not None
             )
             if in_draft and not taken:
-                taken = await catalog_service.draft_lists_product(
+                taken = await catalog_service.draft_has_product(
                     session, organization, create_schema.external_id
                 )
             if taken:
@@ -575,17 +557,14 @@ class ProductService:
         await assert_resource_permission(
             session, auth_subject, product, OrganizationPermission.products_manage
         )
-        version: Product | None = None
         if not declarative_config:
             await assert_catalog_editable(session, product.organization_id)
             if product.organization.is_catalog_versioning_enabled:
                 if update_schema.is_archived is True:
                     raise CatalogArchiveNotSupported()
-                version, price_copies = await catalog_service.draft_version(
+                await catalog_service.assert_draft_version(
                     session, product.organization, product
                 )
-                update_schema = _retarget_prices(update_schema, price_copies)
-                product = version
 
         errors: list[ValidationError] = []
 
@@ -793,15 +772,32 @@ class ProductService:
 
         await session.refresh(product, {"prices", "all_prices"})
 
-        new_draft_version = version is not None and await catalog_service.add_to_draft(
-            session, product.organization, product
-        )
-        await (self.notify_created if new_draft_version else self.notify_updated)(
-            session, product
-        )
+        await self.notify_updated(session, product)
         self._enqueue_organization_review(product)
 
         return product
+
+    async def create_draft(
+        self,
+        session: AsyncSession,
+        product: Product,
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
+    ) -> tuple[Product, bool]:
+        """The draft version of `product`, and whether it was created: a copy
+        of the live product, added to the draft catalog."""
+        await assert_resource_permission(
+            session, auth_subject, product, OrganizationPermission.products_manage
+        )
+        await assert_catalog_editable(session, product.organization_id)
+        version = await catalog_service.draft_version(
+            session, product.organization, product
+        )
+        created = await catalog_service.add_to_draft(
+            session, product.organization, version
+        )
+        if created:
+            await self.notify_created(session, version)
+        return version, created
 
     async def update_benefits(
         self,
@@ -818,14 +814,12 @@ class ProductService:
         await assert_resource_permission(
             session, auth_subject, product, OrganizationPermission.products_manage
         )
-        version: Product | None = None
         if not declarative_config:
             await assert_catalog_editable(session, product.organization_id)
             if product.organization.is_catalog_versioning_enabled:
-                version, _ = await catalog_service.draft_version(
+                await catalog_service.assert_draft_version(
                     session, product.organization, product
                 )
-                product = version
 
         previous_benefits = set(product.benefits)
         new_benefits: set[Benefit] = set()
@@ -908,13 +902,8 @@ class ProductService:
             # risk profile, so it does not warrant a review.
             self._enqueue_organization_review(product)
 
-        new_draft_version = version is not None and await catalog_service.add_to_draft(
-            session, product.organization, product
-        )
         if notify:
-            await (self.notify_created if new_draft_version else self.notify_updated)(
-                session, product
-            )
+            await self.notify_updated(session, product)
 
         return product, added_benefits, deleted_benefits
 

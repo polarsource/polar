@@ -17,7 +17,7 @@ from polar.authz.types import AccessibleOrganizationID
 from polar.benefit.grant.repository import BenefitGrantRepository
 from polar.benefit.repository import BenefitRepository
 from polar.custom_field.repository import CustomFieldRepository
-from polar.exceptions import PolarError, PolarRequestValidationError
+from polar.exceptions import NotPermitted, PolarError, PolarRequestValidationError
 from polar.kit.pagination import PaginationParams
 from polar.kit.utils import utc_now
 from polar.meter.repository import MeterRepository
@@ -362,6 +362,16 @@ class CatalogVersionNotEditable(PolarError):
         super().__init__(
             "This is an earlier version of the product. Change its current "
             "version instead.",
+            409,
+        )
+
+
+class CatalogLiveVersionNotEditable(PolarError):
+    def __init__(self) -> None:
+        super().__init__(
+            "This is the live version of the product, which can't be changed "
+            "directly. Create its draft version with POST "
+            "/v1/products/{id}/draft and change that one instead.",
             409,
         )
 
@@ -1128,17 +1138,23 @@ class CatalogService:
                 )
             )
 
+    async def assert_draft_version(
+        self, session: AsyncSession, organization: Organization, product: Product
+    ) -> None:
+        """Reject an API change to a live product: it goes to its draft version."""
+        draft, _ = await self._draft_key(session, organization, product)
+        if draft is None or product.catalog_id != draft.id:
+            raise CatalogLiveVersionNotEditable()
+
     async def draft_version(
         self, session: AsyncSession, organization: Organization, product: Product
-    ) -> tuple[Product, dict[uuid.UUID, uuid.UUID]]:
-        """The version an API change to `product` is applied to, before
-        `add_to_draft`: the draft's version of its key, or else a new copy. With
-        the ID of each copied price by the ID of the price it copies, when it's
-        a new copy."""
+    ) -> Product:
+        """The draft's version of the product's key, or else a new copy of
+        `product` to pass to `add_to_draft`."""
         draft, key = await self._draft_key(session, organization, product)
         if draft is not None:
             if product.catalog_id == draft.id:
-                return product, {}
+                return product
             existing = await CatalogProductRepository.from_session(
                 session
             ).get_products_by_external_ids(
@@ -1150,13 +1166,13 @@ class CatalogService:
                 ),
             )
             if existing and existing[0].catalog_id == draft.id:
-                return existing[0], {}
-        copy, prices = copy_product(product)
+                return existing[0]
+        copy = copy_product(product)
         session.add(copy)
         await session.flush()
-        return copy, {price_id: price.id for price_id, price in prices.items()}
+        return copy
 
-    async def draft_lists_product(
+    async def draft_has_product(
         self, session: AsyncReadSession, organization: Organization, external_id: str
     ) -> bool:
         draft = await CatalogRepository.from_session(session).get_draft(organization.id)
@@ -1197,6 +1213,10 @@ class CatalogService:
     ) -> tuple[Catalog | None, str]:
         """Under the catalog lock, the organization's draft and the key an API
         change to `product` goes to: the live version or the draft's own."""
+        if not organization.is_catalog_versioning_enabled:
+            raise NotPermitted(
+                "Catalog versioning isn't enabled for this organization."
+            )
         repository = CatalogRepository.from_session(session)
         await repository.lock(organization.id)
         # A publish before the lock may have made the product current.

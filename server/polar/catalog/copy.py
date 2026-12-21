@@ -1,4 +1,3 @@
-import uuid
 from typing import Any
 
 from sqlalchemy import Column, inspect
@@ -9,7 +8,6 @@ from polar.models import (
     ProductBenefit,
     ProductCustomField,
     ProductMedia,
-    ProductPrice,
 )
 
 # Identity, catalog membership and derived columns belong to the version itself.
@@ -38,13 +36,10 @@ def _copied_columns(member: RecordModel) -> dict[str, Any]:
     }
 
 
-def copy_product(product: Product) -> tuple[Product, dict[uuid.UUID, ProductPrice]]:
-    """A new version of `product`, and its prices by the ID of the price each copies."""
-    copies = {
-        price.id: type(price)(**_copied_columns(price)) for price in product.prices
-    }
-    prices = list(copies.values())
-    copy = Product(
+def copy_product(product: Product) -> Product:
+    """A new version of `product`."""
+    prices = [type(price)(**_copied_columns(price)) for price in product.prices]
+    return Product(
         **_copied_columns(product),
         external_id=product.external_id,
         is_current=False,
@@ -68,4 +63,3 @@ def copy_product(product: Product) -> tuple[Product, dict[uuid.UUID, ProductPric
             for attached in product.attached_custom_fields
         ],
     )
-    return copy, copies

@@ -148,6 +148,7 @@ DESTRUCTIVE_TOOL_OPERATIONS_SINCE: dict[str, APIVersion] = {
 }
 
 NON_DESTRUCTIVE_TOOL_OPERATIONS_SINCE: dict[str, APIVersion] = {
+    "products:create_draft": V2027_01,
     "benefit-grants:create": V2027_01,
     "benefit-grants:update": V2027_01,
     "organizations:add_embed_hosts": V2027_01,

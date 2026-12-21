@@ -423,6 +423,10 @@ class MigrationBenefits:
         product = await product_service.get(self.session, self.auth_subject, product_id)
         if product is None:
             return
+        if product.organization.is_catalog_versioning_enabled:
+            product, _ = await product_service.create_draft(
+                self.session, product, self.auth_subject
+            )
         benefit_ids = [existing.id for existing in product.benefits]
         if benefit.id in benefit_ids:
             return

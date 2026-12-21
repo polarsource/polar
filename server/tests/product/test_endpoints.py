@@ -1568,7 +1568,7 @@ class TestReportFlaggedName:
 @pytest.mark.auth
 @pytest.mark.usefixtures("catalog_versioning_enabled")
 class TestCatalogVersioning:
-    async def test_update_goes_to_draft(
+    async def test_draft_version_is_created_then_updated(
         self,
         client: AsyncClient,
         session: AsyncSession,
@@ -1581,23 +1581,32 @@ class TestCatalogVersioning:
         await save_fixture(product)
         price = product.prices[0]
 
-        response = await client.patch(
-            f"/v1/products/{product.id}",
-            json={"name": "Renamed", "prices": [{"id": str(price.id)}]},
-        )
+        response = await client.post(f"/v1/products/{product.id}/draft")
 
-        assert response.status_code == 200
+        assert response.status_code == 201
         version = response.json()
         assert version["id"] != str(product.id)
         assert version["is_current"] is False
+        assert version["name"] == product.name
         assert version["prices"][0]["id"] != str(price.id)
 
+        for id in (product.id, version["id"]):
+            response = await client.post(f"/v1/products/{id}/draft")
+
+            assert response.status_code == 200
+            assert response.json()["id"] == version["id"]
+
         response = await client.patch(
-            f"/v1/products/{product.id}", json={"description": "Described"}
+            f"/v1/products/{version['id']}",
+            json={"name": "Renamed", "prices": [{"id": version["prices"][0]["id"]}]},
         )
 
+        assert response.status_code == 200
         assert response.json()["id"] == version["id"]
         assert response.json()["name"] == "Renamed"
+
+        response = await client.get(f"/v1/products/{product.id}")
+        assert response.json()["name"] == product.name
 
         draft = await CatalogRepository.from_session(session).get_draft(organization.id)
         assert draft is not None
@@ -1609,15 +1618,44 @@ class TestCatalogVersioning:
         response = await client.get(f"/v1/products/{product.id}")
         assert response.json()["is_current"] is False
 
-    async def test_update_without_external_id_rejected(
+    async def test_update_live_version_rejected(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        product: Product,
+        user_organization: UserOrganization,
+    ) -> None:
+        product.external_id = "pro"
+        await save_fixture(product)
+
+        response = await client.patch(
+            f"/v1/products/{product.id}", json={"name": "Renamed"}
+        )
+
+        assert response.status_code == 409
+        assert response.json()["error"] == "CatalogLiveVersionNotEditable"
+
+        response = await client.post(
+            f"/v1/products/{product.id}/benefits", json={"benefits": []}
+        )
+
+        assert response.status_code == 409
+        assert response.json()["error"] == "CatalogLiveVersionNotEditable"
+
+        response = await client.post(f"/v1/products/{product.id}/draft")
+        response = await client.post(
+            f"/v1/products/{response.json()['id']}/benefits", json={"benefits": []}
+        )
+
+        assert response.status_code == 200
+
+    async def test_draft_without_external_id_rejected(
         self,
         client: AsyncClient,
         product: Product,
         user_organization: UserOrganization,
     ) -> None:
-        response = await client.patch(
-            f"/v1/products/{product.id}", json={"name": "Renamed"}
-        )
+        response = await client.post(f"/v1/products/{product.id}/draft")
 
         assert response.status_code == 409
         assert response.json()["error"] == "CatalogExternalIDRequired"
@@ -1632,14 +1670,15 @@ class TestCatalogVersioning:
         product.external_id = "pro"
         await save_fixture(product)
 
+        response = await client.post(f"/v1/products/{product.id}/draft")
         response = await client.patch(
-            f"/v1/products/{product.id}", json={"is_archived": True}
+            f"/v1/products/{response.json()['id']}", json={"is_archived": True}
         )
 
         assert response.status_code == 409
         assert response.json()["error"] == "CatalogArchiveNotSupported"
 
-    async def test_updates_announce_the_draft_version_once_as_created(
+    async def test_draft_version_is_announced_as_created_then_updated(
         self,
         mocker: MockerFixture,
         client: AsyncClient,
@@ -1651,13 +1690,16 @@ class TestCatalogVersioning:
         await save_fixture(product)
         send = mocker.spy(webhook_service, "send")
 
-        await client.patch(f"/v1/products/{product.id}", json={"name": "Pro v2"})
-        await client.patch(f"/v1/products/{product.id}", json={"name": "Pro v3"})
+        response = await client.post(f"/v1/products/{product.id}/draft")
+        await client.post(f"/v1/products/{product.id}/draft")
+        await client.patch(
+            f"/v1/products/{response.json()['id']}", json={"name": "Pro v2"}
+        )
 
         calls = [(call.args[2], call.args[3].name) for call in send.call_args_list]
         assert calls == [
-            (WebhookEventType.product_created, "Pro v2"),
-            (WebhookEventType.product_updated, "Pro v3"),
+            (WebhookEventType.product_created, product.name),
+            (WebhookEventType.product_updated, "Pro v2"),
         ]
 
     async def test_create_goes_to_draft(
@@ -1716,3 +1758,14 @@ class TestCatalogVersioning:
         response = await client.get(f"/v1/products/{product.id}")
         assert response.status_code == 200
         assert response.json()["is_current"] is False
+
+
+@pytest.mark.anyio
+@pytest.mark.api_version(V2027_01)
+@pytest.mark.auth
+async def test_create_draft_without_catalog_versioning_rejected(
+    client: AsyncClient, product: Product, user_organization: UserOrganization
+) -> None:
+    response = await client.post(f"/v1/products/{product.id}/draft")
+
+    assert response.status_code == 403

@@ -227,16 +227,27 @@ async def missing_files(
     return missing
 
 
+def migration_subject(organization: Organization) -> AuthSubject[Organization]:
+    """Benefits and products are migrated on the merchant's behalf, whichever
+    scopes the request that triggers it carries."""
+    return AuthSubject(
+        organization,
+        {Scope.products_write, Scope.benefits_write, Scope.customers_write},
+        None,
+    )
+
+
 async def add_missing_file(
     session: AsyncSession,
     redis: Redis,
-    auth_subject: AuthSubject[Platform | User | Organization],
+    organization: Organization,
     proposal: BenefitProposal,
     file: File,
 ) -> Benefit:
     """Put a file the merchant uploaded on the benefit the source refused it
     for. A benefit none of whose files were copied is created with it, on the
     products the source gives it with."""
+    auth_subject = migration_subject(organization)
     benefit = proposal.created
     if benefit is not None:
         properties = cast(BenefitDownloadablesProperties, benefit.properties)
@@ -260,7 +271,6 @@ async def add_missing_file(
             type=BenefitType.downloadables,
             description=proposal.source.description,
             external_id=benefit_external_id(proposal.source),
-            organization_id=file.organization_id,
             properties=BenefitDownloadablesCreateProperties(files=[file.id]),
         ),
         auth_subject,
@@ -329,11 +339,7 @@ class MigrationBenefits:
         self.migration = migration
         self.organization = organization
         self.adapter = adapter
-        self.auth_subject = AuthSubject(
-            organization,
-            {Scope.products_write, Scope.benefits_write, Scope.customers_write},
-            None,
-        )
+        self.auth_subject = migration_subject(organization)
         self._proposals: list[BenefitProposal] | None = None
 
     async def proposals(self) -> list[BenefitProposal]:

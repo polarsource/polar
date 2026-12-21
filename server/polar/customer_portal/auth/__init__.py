@@ -115,6 +115,10 @@ _OrderRead = Authenticator(
     allowed_subjects={Customer, Member, Anonymous},
     required_scopes={Scope.customer_portal_read, Scope.customer_portal_write},
 )
+_OrderPay = Authenticator(
+    allowed_subjects={Customer, Member, Anonymous},
+    required_scopes={Scope.customer_portal_write},
+)
 _Recovery = Authenticator(
     allowed_subjects={PaymentRecoverySession, Anonymous},
     required_scopes={Scope.payment_recovery},
@@ -138,4 +142,12 @@ async def _order_read(
     return _order_access(viewer, recovery)
 
 
+async def _order_pay(
+    viewer: _PortalViewer = Depends(_OrderPay),
+    recovery: AuthSubject[PaymentRecoverySession | Anonymous] = Depends(_Recovery),
+) -> _OrderAccess:
+    return _order_access(viewer, recovery)
+
+
 CustomerOrderRead = Annotated[_OrderAccess, Depends(_order_read)]
+CustomerOrderPay = Annotated[_OrderAccess, Depends(_order_pay)]

@@ -806,3 +806,52 @@ class TestGetMeterCreditTotalsByPool:
         assert await repository.get_meter_credit_totals_by_pool(
             customer, meter.id, since=since, cutoff=cutoff
         ) == (Decimal(70), Decimal("50.25"), Decimal("-12.5"))
+
+
+@pytest.mark.anyio
+class TestHasMeterResetIngestedAfter:
+    async def test_filters_by_organization_and_ingested_at(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+    ) -> None:
+        customer = await create_customer(save_fixture, organization=organization)
+        meter = await create_meter(save_fixture, organization=organization)
+        now = utc_now()
+
+        await _create_event(
+            save_fixture,
+            organization=organization,
+            ingested_at=now,
+            source=EventSource.system,
+            name=SystemEvent.meter_reset,
+            customer_id=customer.id,
+            user_metadata={"meter_id": str(meter.id)},
+        )
+
+        statements: list[str] = []
+
+        def capture(_conn: Any, _cursor: Any, statement: str, *args: Any) -> None:
+            statements.append(statement)
+
+        repository = EventRepository.from_session(session)
+        bind = session.sync_session.bind
+        assert bind is not None
+        sqlalchemy_event.listen(bind, "before_cursor_execute", capture)
+        try:
+            assert (
+                await repository.has_meter_reset_ingested_after(
+                    customer, meter.id, now - timedelta(seconds=1)
+                )
+                is True
+            )
+            assert (
+                await repository.has_meter_reset_ingested_after(customer, meter.id, now)
+                is False
+            )
+        finally:
+            sqlalchemy_event.remove(bind, "before_cursor_execute", capture)
+
+        assert statements
+        assert all("events.organization_id =" in statement for statement in statements)

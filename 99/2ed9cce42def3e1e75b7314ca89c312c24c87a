@@ -1,0 +1,19 @@
+.github/workflows/deploy.yml
+  s_1ed2d66600615a::t_75f8f6dd58a0f6 585
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "992ed9cce42def3e1e75b7314ca89c312c24c87a",
+  "prompts": {},
+  "sessions": {
+    "s_1ed2d66600615a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28a90-1b58-79d3-8741-562fba3ce9a1",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

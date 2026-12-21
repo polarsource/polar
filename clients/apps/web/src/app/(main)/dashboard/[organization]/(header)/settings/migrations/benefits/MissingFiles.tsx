@@ -42,32 +42,43 @@ export function MissingFiles({
       variant="warning"
       title={`Upload ${plural(files, 'file')} by hand`}
       description={
-        <Box flexDirection="column" rowGap="m">
-          <Text color="muted">
+        // The description renders inside a paragraph, so only inline
+        // elements go in it.
+        <Box as="span" display="flex" flexDirection="column" rowGap="m">
+          <Text as="span" color="muted">
             Lemon Squeezy wouldn&apos;t let Polar download these files. Buyers
             won&apos;t get them until you upload them to the benefit.
           </Text>
-          <Box as="ul" flexDirection="column" rowGap="s">
-            {lacking.map((benefit) => (
-              <Box as="li" key={benefit.id} flexDirection="column">
-                <Box columnGap="s" alignItems="baseline" flexWrap="wrap">
-                  <Text>{benefit.description}</Text>
-                  <Link
-                    href={
-                      benefit.benefit_id
-                        ? `${benefitsPath}/${benefit.benefit_id}`
-                        : `${benefitsPath}?create_benefit=true`
-                    }
-                  >
-                    {benefit.benefit_id ? 'Upload files' : 'Create benefit'}
-                  </Link>
-                </Box>
-                <Text variant="caption" color="muted">
-                  {benefit.missing_files.join(', ')}
-                </Text>
+          {lacking.map((benefit) => (
+            <Box
+              as="span"
+              key={benefit.id}
+              display="flex"
+              flexDirection="column"
+            >
+              <Box
+                as="span"
+                display="flex"
+                columnGap="s"
+                alignItems="baseline"
+                flexWrap="wrap"
+              >
+                <Text as="span">{benefit.description}</Text>
+                <Link
+                  href={
+                    benefit.benefit_id
+                      ? `${benefitsPath}/${benefit.benefit_id}`
+                      : `${benefitsPath}?create_benefit=true`
+                  }
+                >
+                  {benefit.benefit_id ? 'Upload files' : 'Create benefit'}
+                </Link>
               </Box>
-            ))}
-          </Box>
+              <Text as="span" variant="caption" color="muted">
+                {benefit.missing_files.join(', ')}
+              </Text>
+            </Box>
+          ))}
         </Box>
       }
     />

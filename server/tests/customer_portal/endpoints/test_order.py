@@ -187,6 +187,21 @@ class TestCreateOrder:
 
 
 @pytest.mark.anyio
+@pytest.mark.api_version(V2027_01)
+class TestOrderAccess:
+    async def test_anonymous(self, client: AsyncClient) -> None:
+        path = f"/v1/customer-portal/orders/{uuid.uuid4()}"
+        assert (await client.get(path)).status_code == 401
+        assert (await client.patch(f"{path}/pay", json={})).status_code == 401
+
+    @pytest.mark.auth(MEMBER_AUTH_SUBJECT)
+    async def test_non_billing_member(self, client: AsyncClient) -> None:
+        path = f"/v1/customer-portal/orders/{uuid.uuid4()}"
+        assert (await client.get(path)).status_code == 403
+        assert (await client.patch(f"{path}/pay", json={})).status_code == 403
+
+
+@pytest.mark.anyio
 @pytest.mark.auth(CUSTOMER_AUTH_SUBJECT)
 @pytest.mark.api_version(V2027_01)
 class TestPayOrder:

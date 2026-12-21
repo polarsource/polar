@@ -8,6 +8,10 @@ import {
   X,
 } from '../icons'
 import type { CSSProperties, ReactNode } from 'react'
+import type {
+  BackgroundColorToken,
+  BorderColorToken,
+} from '../tokens/semantics.stylex'
 import { Box } from './Box'
 import { ButtonGroup, type ButtonGroupActions } from './ButtonGroup'
 import { Grid } from './Grid'
@@ -82,7 +86,15 @@ export interface AlertProps {
   actions?: ButtonGroupActions
 }
 
-const surfaceStyles = {
+const surfaceStyles: Record<
+  AlertSurface,
+  {
+    backgroundColor: BackgroundColorToken
+    borderColor: BorderColorToken
+    descriptionColor: TextColor
+    descriptionOpacity: number
+  }
+> = {
   secondary: {
     backgroundColor: 'background-secondary',
     borderColor: 'border-secondary',
@@ -107,15 +119,7 @@ const surfaceStyles = {
     descriptionColor: 'default',
     descriptionOpacity: 0.7,
   },
-} as const satisfies Record<
-  AlertSurface,
-  {
-    backgroundColor: string
-    borderColor: string
-    descriptionColor: TextColor
-    descriptionOpacity: number
-  }
->
+}
 
 // A button has no Box equivalent, so the dismiss control is a native button
 // with its chrome reset; the grid places it and the Box inside carries the

@@ -1,0 +1,32 @@
+import type { PropsWithChildren, ReactNode } from 'react'
+import { DisplayTitle } from '../DisplayTitle'
+import { Ground } from './ground'
+
+interface PageHeroProps {
+  /** The first line of the headline, set in gray. */
+  lead: string
+  title: string
+  /** Buttons under the headline. */
+  actions?: ReactNode
+}
+
+/** How a page opens: two centred lines, the way in, and a wide card under them. The card is its children. */
+export const PageHero = ({
+  lead,
+  title,
+  actions,
+  children,
+}: PropsWithChildren<PageHeroProps>) => (
+  <Ground className="flex flex-col items-center gap-12 pt-12 pb-20 text-center md:pt-32 md:pb-36">
+    <DisplayTitle size="clamp(2.5rem, 5vw, 4.5rem)">
+      <span className="block pb-[0.12em] text-[#8a8b8d]">{lead}</span>{' '}
+      <span className="block">{title}</span>
+    </DisplayTitle>
+    {actions ? (
+      <div className="flex flex-wrap items-center justify-center gap-3">
+        {actions}
+      </div>
+    ) : null}
+    <div className="mt-8 w-full md:mt-16">{children}</div>
+  </Ground>
+)

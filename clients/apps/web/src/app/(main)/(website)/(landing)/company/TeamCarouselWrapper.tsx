@@ -6,7 +6,7 @@ const TeamFlipbook = dynamic(
   () => import('./TeamFlipbook').then((m) => m.TeamFlipbook),
   {
     ssr: false,
-    loading: () => <div className="aspect-[3/2] w-full" />,
+    loading: () => <div className="absolute inset-0 bg-black" />,
   },
 )
 

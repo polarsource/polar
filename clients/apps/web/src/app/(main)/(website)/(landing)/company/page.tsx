@@ -1,10 +1,11 @@
 import LogoType from '@/components/Brand/logos/LogoType'
 import { StaticImage } from '@/components/Image/StaticImage'
-import { Chapter } from '@/components/Landing/Chapter'
 import { TextRings } from '@/components/Landing/graphics/TextRings'
-import { Button, Grid, Text } from '@polar-sh/orbit'
-import { Box } from '@polar-sh/orbit/Box'
-import Link from 'next/link'
+import { PillLink, TitledGround } from '@/components/Landing/home/ground'
+import { PageHero } from '@/components/Landing/home/PageHero'
+import { Showcase } from '@/components/Landing/home/Showcase'
+import { Button, Text } from '@polar-sh/orbit'
+import type { PropsWithChildren } from 'react'
 import { HowWeWork } from './HowWeWork'
 import { investors } from './investors'
 import { OpenRoles } from './OpenRoles'
@@ -16,167 +17,113 @@ const MISSION = [
   'Our mission is to make billing a function of events. Usage in, revenue out, with what every customer has used, is entitled to and costs to serve known the moment it happens. A finance layer that keeps pace with the products it bills.',
 ]
 
+const Title = ({ lead, children }: PropsWithChildren<{ lead: string }>) => (
+  <>
+    {lead} <span className="block text-[#8a8b8d]">{children}</span>
+  </>
+)
+
 export default function CompanyPage() {
   return (
-    <Box width="100%" flexDirection="column">
-      <Box
-        as="section"
-        width="100%"
-        flexDirection="column"
-        rowGap={{ base: '3xl', md: '4xl' }}
-        paddingTop={{ base: 'm', md: '3xl' }}
-        paddingBottom={{ base: '3xl', md: '5xl' }}
+    <article className="flex w-full flex-col font-[430] [&_:is(h2,h3,p,span)]:font-[430]!">
+      <PageHero
+        lead="Our company."
+        title="The people behind Polar."
+        actions={
+          <a href="#open-roles">
+            <Button size="lg">Join us</Button>
+          </a>
+        }
       >
-        <Grid
-          templateColumns={{ base: '1fr', lg: 'repeat(2, 1fr)' }}
-          gap={{ base: '2xl', lg: 'l' }}
+        <Showcase
+          tone="dark"
+          statement={<span>Small team, big ambitions.</span>}
         >
-          <Box
-            flexDirection="column"
-            justifyContent="between"
-            alignItems="start"
-            rowGap="3xl"
-          >
-            <Box display="block" maxWidth="34rem">
-              <Text variant="heading-m" as="h1" wrap="balance">
-                The people behind Polar
-              </Text>
-              <Text variant="heading-m" as="p" color="muted" wrap="balance">
-                Building payments for the intelligence era
-              </Text>
-            </Box>
-            <a href="#open-roles">
-              <Button size="lg">Join us</Button>
-            </a>
-          </Box>
-          <Box display="block" width="100%" borderRadius="m" overflow="hidden">
-            <TeamCarouselWrapper />
-          </Box>
-        </Grid>
-      </Box>
+          <TeamCarouselWrapper />
+          <span
+            aria-hidden
+            className="absolute inset-x-0 bottom-0 h-1/3 bg-linear-to-t from-[#111112]/45 to-transparent"
+          />
+        </Showcase>
+      </PageHero>
 
-      <Chapter
-        index="01"
-        name="Mission"
-        title="billing = fn(events)"
-        subtitle="Usage in, revenue out"
-      >
-        <Box flexDirection="column" rowGap={{ base: '3xl', md: '5xl' }}>
-          <Box
-            display="grid"
-            gridTemplateColumns={{ base: '1fr', lg: 'repeat(2, 1fr)' }}
-            gap="l"
-          >
-            <Box display={{ base: 'none', lg: 'flex' }} />
-            <Box flexDirection="column" rowGap="xl">
-              {MISSION.map((paragraph) => (
-                <Text
-                  key={paragraph}
-                  variant="heading-xs"
-                  as="p"
-                  color="muted"
-                  wrap="pretty"
-                >
-                  {paragraph}
-                </Text>
-              ))}
-            </Box>
-          </Box>
-          <Box
-            position="relative"
-            width="100%"
-            overflow="hidden"
-            aspectRatio="16 / 9"
-            alignItems="center"
-            justifyContent="center"
-          >
+      <TitledGround title={<Title lead="Mission">billing = fn(events)</Title>}>
+        <div className="flex flex-col gap-12 md:gap-16">
+          <div className="flex max-w-2xl flex-col gap-6">
+            {MISSION.map((paragraph) => (
+              <Text
+                key={paragraph}
+                variant="heading-xs"
+                as="p"
+                color="inherit"
+                wrap="pretty"
+              >
+                {paragraph}
+              </Text>
+            ))}
+          </div>
+          <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-lg bg-[#ececec]">
             <StaticImage
               src="/assets/landing/company/Polar_Flow_03_No_Logo.jpg"
               alt=""
               fill
               className="object-cover"
-              sizes="(min-width: 1280px) 80rem, 100vw"
+              sizes="(min-width: 1280px) 60rem, 100vw"
             />
             <LogoType className="relative h-auto w-[17.75%] text-white" />
-          </Box>
-        </Box>
-      </Chapter>
+          </div>
+        </div>
+      </TitledGround>
 
-      <Chapter
-        index="02"
-        name="How we work"
-        title="Fewer people, more ownership"
-        subtitle="Five principles keep us fast"
-        description="Our mission is to build the finance layer for the next generation of AI products. We get there with a small set of principles that keep us fast and focused."
+      <TitledGround
+        title={<Title lead="How we work">Fewer people, more ownership</Title>}
       >
         <HowWeWork />
-      </Chapter>
+      </TitledGround>
 
-      <Chapter
-        index="03"
-        name="Design"
-        title="Design taken as seriously as uptime"
-        subtitle="From API ergonomics to checkout"
-        description="Design at Polar spans the entire stack. Great developer ergonomics, docs that respect your time, dashboards that make usage billing legible and checkouts your customers trust."
-        cta={
-          <Link href="/brand">
-            <Button size="lg">Explore the brand</Button>
-          </Link>
-        }
+      <TitledGround
+        title={<Title lead="Design">Taken as seriously as uptime</Title>}
+        body={<PillLink href="/brand" label="Explore the brand" />}
       >
-        <Link href="/brand">
-          <Grid templateColumns={{ base: '1fr', md: 'repeat(2, 1fr)' }} gap="l">
-            <Box backgroundColor="background-secondary">
-              <TextRings />
-            </Box>
-            <Box position="relative" overflow="hidden" aspectRatio="1 / 1">
-              <StaticImage
-                src="/assets/brand/marketing/billboard_01.jpg"
-                alt="Polar billboard reading 'Your customers 10x'd their usage overnight. Polar already invoiced for it.'"
-                fill
-                className="object-cover"
-                sizes="(min-width: 768px) 40rem, 100vw"
-              />
-            </Box>
-          </Grid>
-        </Link>
-      </Chapter>
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="overflow-hidden rounded-lg bg-[#f4f4f4]">
+            <TextRings />
+          </div>
+          <div className="relative aspect-square overflow-hidden rounded-lg bg-[#ececec]">
+            <StaticImage
+              src="/assets/brand/marketing/billboard_01.jpg"
+              alt="Polar billboard reading 'Your customers 10x'd their usage overnight. Polar already invoiced for it.'"
+              fill
+              className="object-cover"
+              sizes="(min-width: 768px) 30rem, 100vw"
+            />
+          </div>
+        </div>
+      </TitledGround>
 
-      <span id="open-roles" className="block scroll-mt-12 md:scroll-mt-28" />
-      <Chapter
-        index="04"
-        name="Join us"
-        title="Exceptional Talent"
-        subtitle="Remote, senior, high ownership"
-        description="We're a small, senior team working remotely across the world. High ownership and pace, building the finance layer for the next generation of AI products."
+      <TitledGround
+        id="open-roles"
+        title={<Title lead="Join us">Remote, senior, high ownership</Title>}
       >
         <OpenRoles />
-      </Chapter>
+      </TitledGround>
 
-      <Chapter
-        index="05"
-        name="Backers"
-        title="Investors, angels & advisors"
-        subtitle="Behind us since day one"
-        description="The incredible people and early stage firms who have had our back through thick and thin, supporting us from day one."
+      <TitledGround
+        title={<Title lead="Backers">Behind us since day one</Title>}
       >
-        <Grid
-          templateColumns={{ base: 'repeat(2, 1fr)', md: 'repeat(4, 1fr)' }}
-          columnGap="l"
-          rowGap="l"
-        >
+        <ul className="grid grid-cols-2 gap-x-3 gap-y-6 md:grid-cols-4">
           {investors.map((investor) => (
-            <Box key={investor.name} flexDirection="column">
-              <Text variant="body" as="span">
+            <li key={investor.name} className="flex flex-col">
+              <Text variant="body" as="span" color="inherit">
                 {investor.name}
               </Text>
               <Text variant="body" as="span" color="muted">
                 {investor.company}
               </Text>
-            </Box>
+            </li>
           ))}
-        </Grid>
-      </Chapter>
-    </Box>
+        </ul>
+      </TitledGround>
+    </article>
   )
 }

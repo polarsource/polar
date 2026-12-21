@@ -84,7 +84,7 @@ export const PillLink = ({ href, label }: { href: string; label: string }) => (
   </PageLink>
 )
 
-/** One of a stack of links: a soft row of its own, with a name, a line about it, and an arrow in a circle that answers the pointer. */
+/** One of a few links side by side: a name with an arrow that answers the pointer, and a line about it. */
 export const RowLink = ({
   href,
   name,
@@ -93,21 +93,19 @@ export const RowLink = ({
   <li>
     <PageLink
       href={href}
-      className="group flex items-center justify-between gap-6 rounded-xl bg-white py-3 pr-3 pl-5 outline-offset-2 transition-colors hover:bg-[#fafafa] focus-visible:outline-2 focus-visible:outline-[#0a3cff]"
+      className="group flex flex-col gap-1 rounded-sm outline-offset-4 focus-visible:outline-2 focus-visible:outline-[#0a3cff]"
     >
-      <span className="flex min-w-0 flex-col gap-x-3 sm:flex-row sm:items-baseline">
+      <span className="flex items-center gap-2">
         <Text variant="body" as="h3" color="inherit">
           {name}
         </Text>
-        <Text variant="body" as="span" color="muted" wrap="pretty">
-          {children}
-        </Text>
-      </span>
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#f4f4f4]">
-        <span className="transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none">
+        <span className="text-[#8a8b8d] transition-[translate,color] group-hover:translate-x-0.5 group-hover:text-[#111112] motion-reduce:transition-none">
           <ArrowRight size={14} />
         </span>
       </span>
+      <Text variant="body" as="span" color="muted" wrap="pretty">
+        {children}
+      </Text>
     </PageLink>
   </li>
 )

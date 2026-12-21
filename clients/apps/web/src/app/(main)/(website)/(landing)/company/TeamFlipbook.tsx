@@ -95,8 +95,8 @@ export function TeamFlipbook() {
   const visible = queue.slice(position, position + LOOKAHEAD + 1)
 
   return (
-    <div ref={containerRef} className="bg-black">
-      <Box position="relative" overflow="hidden" aspectRatio="3 / 2">
+    <div ref={containerRef} className="absolute inset-0 bg-black">
+      <Box position="relative" overflow="hidden" height="100%">
         {visible.map((frame, i) => (
           <StaticImage
             key={frame}
@@ -106,7 +106,7 @@ export function TeamFlipbook() {
             loading={i === 0 ? 'eager' : 'lazy'}
             className="object-cover"
             style={{ opacity: frame === current ? 1 : 0 }}
-            sizes="(min-width: 1024px) 50vw, 100vw"
+            sizes="(min-width: 1280px) 1280px, 100vw"
           />
         ))}
       </Box>

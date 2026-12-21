@@ -19,14 +19,14 @@ const LINES: [Sign, number, string][] = [
 ]
 
 const LINE: Record<Sign, string> = {
-  '+': 'bg-[#e9f6ee] shadow-[inset_2px_0_#3f9d63]',
-  '-': 'bg-[#fcedec] shadow-[inset_2px_0_#d9695f]',
+  '+': 'bg-[#e2f6ea] shadow-[inset_2px_0_#16a856]',
+  '-': 'bg-[#ffe8e6] shadow-[inset_2px_0_#e5484d]',
   ' ': '',
 }
 
 const SIGN: Record<Sign, string> = {
-  '+': 'text-[#17633a]',
-  '-': 'text-[#9a2f27]',
+  '+': 'text-[#0d8a45]',
+  '-': 'text-[#d13438]',
   ' ': '',
 }
 
@@ -57,8 +57,8 @@ export const ConfigPreview = () => (
         <div className="flex items-center justify-between gap-6">
           <Label>polar.config.ts</Label>
           <span className="flex gap-3">
-            <Mono className="text-[#17633a]" text="+1" />
-            <Mono className="text-[#9a2f27]" text="−1" />
+            <Mono className="text-[#0d8a45]" text="+1" />
+            <Mono className="text-[#d13438]" text="−1" />
           </span>
         </div>
         <div className="flex flex-col overflow-hidden rounded-xl bg-white py-4 shadow-[0_1px_2px_rgba(17,17,18,0.04),0_8px_24px_-12px_rgba(17,17,18,0.12)] ring-1 ring-[#111112]/6">

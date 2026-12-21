@@ -5,7 +5,7 @@ import { Ground, RowLink } from './ground'
 
 const WAYS_IN = [
   { name: 'Docs', href: '/docs', body: 'Guides and reference.' },
-  { name: 'Integrate', href: '/integrate', body: 'SDK, API, CLI and MCP.' },
+  { name: 'Integrate', href: '/integrate', body: 'SDK, API, CLI, MCP.' },
   { name: 'Our Polestar', href: '/polestar', body: 'Where this is heading.' },
 ]
 
@@ -23,7 +23,7 @@ export const Closing = () => (
           </div>
           <GetStartedButton size="lg" text="Get Started" />
         </div>
-        <ul className="flex flex-col gap-2">
+        <ul className="grid gap-x-6 gap-y-6 sm:grid-cols-3">
           {WAYS_IN.map((way) => (
             <RowLink key={way.href} href={way.href} name={way.name}>
               {way.body}

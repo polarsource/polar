@@ -97,7 +97,7 @@ export const Control = ({
   </div>
 )
 
-const DOT = { green: 'bg-[#3f9d63]', blue: 'bg-[#4c7dff]' }
+const DOT = { green: 'bg-[#16a856]', blue: 'bg-[#4c7dff]' }
 
 /** Where something stands: a small dot of colour and the word, in ink. */
 export const State = ({

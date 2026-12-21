@@ -47,17 +47,28 @@ export const CheckoutPreview = () => (
             <div
               key={method}
               className={twMerge(
-                'flex h-16 flex-col justify-between rounded-xl bg-white p-3 shadow-[0_1px_2px_rgba(17,17,18,0.04)] ring-1 ring-[#111112]/8',
-                index === 0 && 'ring-[1.5px] ring-[#111112]',
+                'flex h-16 flex-col justify-between rounded-xl p-3',
+                index === 0
+                  ? 'bg-white shadow-[0_1px_2px_rgba(17,17,18,0.06),0_6px_16px_-8px_rgba(17,17,18,0.18)] ring-1 ring-[#111112]/10'
+                  : 'bg-[#f0f0f0]',
               )}
             >
-              <span
-                className={twMerge(
-                  'flex size-4 *:size-4!',
-                  index !== 0 && 'text-[#8a8b8d]',
-                )}
-              >
-                <Icon size={16} strokeWidth={1.75} />
+              <span className="flex items-center justify-between">
+                <span
+                  className={twMerge(
+                    'flex size-4 *:size-4!',
+                    index !== 0 && 'text-[#8a8b8d]',
+                  )}
+                >
+                  <Icon size={16} strokeWidth={1.75} />
+                </span>
+                <span
+                  className={
+                    index === 0
+                      ? 'size-3.5 rounded-full border-[4px] border-[#111112]'
+                      : 'size-3.5 rounded-full border border-[#cfcfcf]'
+                  }
+                />
               </span>
               <Label muted={index !== 0}>{method}</Label>
             </div>

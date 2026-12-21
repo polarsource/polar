@@ -5,6 +5,7 @@ import { DisplayTitle } from '../DisplayTitle'
 import { STEPS } from '../home/Cycle'
 import { Ground, TitledGround } from '../home/ground'
 import { Light } from '../home/Light'
+import { PageHero } from '../home/PageHero'
 import { Showcase } from '../home/Showcase'
 import { Levels } from './Levels'
 
@@ -48,31 +49,25 @@ const Loop = () => (
 /** Where Polar is heading: the levels of autonomy, the loop behind them, and the one at the end. */
 export const PolestarPage = () => (
   <article className="flex w-full flex-col font-[430] [&_:is(h2,h3,p,span)]:font-[430]!">
-    <Ground className="flex flex-col items-center gap-12 pt-12 pb-20 text-center md:pt-32 md:pb-36">
-      <DisplayTitle size="clamp(2.5rem, 5vw, 4.5rem)">
-        <span className="block text-[#8a8b8d]">Our Polestar.</span>{' '}
-        <span className="block">A business that runs itself.</span>
-      </DisplayTitle>
-      <div className="mt-8 w-full md:mt-16">
-        <Showcase
-          tone="dark"
-          title="Autonomy"
-          statement={
-            <>
-              <span>
-                Cars are learning to drive themselves one level at a time.
-              </span>{' '}
-              <span>
-                <span>Businesses will do the same.</span>
-              </span>
-            </>
-          }
-          link={{ href: '#levels', label: 'The levels' }}
-        >
-          <Light name="polestar" sizes="100vw" />
-        </Showcase>
-      </div>
-    </Ground>
+    <PageHero lead="Our Polestar." title="A business that runs itself.">
+      <Showcase
+        tone="dark"
+        title="Autonomy"
+        statement={
+          <>
+            <span>
+              Cars are learning to drive themselves one level at a time.
+            </span>{' '}
+            <span>
+              <span>Businesses will do the same.</span>
+            </span>
+          </>
+        }
+        link={{ href: '#levels', label: 'The levels' }}
+      >
+        <Light name="polestar" sizes="100vw" />
+      </Showcase>
+    </PageHero>
     <TitledGround
       id="levels"
       title={

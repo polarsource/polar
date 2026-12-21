@@ -43,8 +43,8 @@ class ChargebackStopRealTimeService:
         if amount_in_usd is None:
             raise AlertAmountUnknown()
 
-        limit = self._get_refund_limit(payment)
-        within = amount_in_usd <= limit
+        threshold = self._get_prevention_refund_threshold(payment)
+        within = amount_in_usd <= threshold
         return AlertDecision(
             action=(
                 ChargebackStopAlertAction.refund
@@ -54,7 +54,7 @@ class ChargebackStopRealTimeService:
             note=(
                 f"Polar: {format_currency(amount_in_usd, 'usd')} is "
                 f"{'within' if within else 'above'} the "
-                f"{format_currency(limit, 'usd')} refund limit"
+                f"{format_currency(threshold, 'usd')} prevention refund threshold"
             ),
             amount_in_usd=amount_in_usd,
             payment_id=payment.id if payment is not None else None,
@@ -105,7 +105,7 @@ class ChargebackStopRealTimeService:
             options=(joinedload(Payment.organization),),
         )
 
-    def _get_refund_limit(self, payment: Payment | None) -> int:
+    def _get_prevention_refund_threshold(self, payment: Payment | None) -> int:
         if payment is None or payment.organization.prevention_refund_threshold is None:
             return settings.CHARGEBACK_STOP_ALERT_REFUND_UP_TO
         return payment.organization.prevention_refund_threshold

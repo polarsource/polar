@@ -14,6 +14,7 @@ as `2026-10`, and apply to API requests, responses, webhook payloads, and SDK ty
 
 ### Changes to make before upgrading
 
+- **Webhook signing secrets.** [Save the secret](/integrate/webhooks/endpoints#copy-the-secret) when you create an endpoint or reset its secret. List, get and update responses omit `secret` in `2027-01` and return an empty string in earlier versions. If you previously fetched the secret on demand, use the value stored on your server instead.
 - **Update requests.** Omit a field to keep its current value. Sending `null` for a non-nullable field, such as a product's `name`, now returns a validation error. Fields that support clearing still accept `null`.
 - **Event ingestion.** `POST /v1/events/ingest` requires a credential scoped to one organization. If you ingest for multiple organizations, send a separate request with each organization's credential. A multi-organization credential receives HTTP 403.
 - **Seat-based prices.** Replace `seat_tiers` with `tiers`. Move `seat_tier_type` to `tiers.type` and express each tier with an upper `bound` and a `unit_amount` per seat. Set the smallest purchasable seat count with `minimum_units` (defaults to 1). Price responses include `maximum_units` and drop the top-level `price_per_seat`. See [seat-based pricing](/features/seat-based-pricing).

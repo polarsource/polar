@@ -20134,7 +20134,7 @@
           "cli"
         ],
         "summary": "Create Webhook Endpoint",
-        "description": "Create a webhook endpoint.\n\n**Scopes**: `webhooks:write`",
+        "description": "Create a webhook endpoint.\n\nSave the signing secret now. You can only retrieve it when creating the endpoint or rotating the secret.\n\n**Scopes**: `webhooks:write`",
         "operationId": "webhooks:create_webhook_endpoint",
         "security": [
           {
@@ -20169,7 +20169,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WebhookEndpoint"
+                  "$ref": "#/components/schemas/WebhookEndpointWithSecret"
                 }
               }
             }
@@ -20187,7 +20187,7 @@
         },
         "x-tool-name": "webhooks_create_webhook_endpoint",
         "x-tool-title": "Create Webhook Endpoint",
-        "x-tool-description": "Create a webhook endpoint.",
+        "x-tool-description": "Create a webhook endpoint.\n\nSave the signing secret now. You can only retrieve it when creating the endpoint or rotating the secret.",
         "x-tool-annotations": [
           "open_world"
         ],
@@ -20533,7 +20533,7 @@
           "cli"
         ],
         "summary": "Reset Webhook Endpoint Secret",
-        "description": "Regenerate a webhook endpoint secret.\n\n**Scopes**: `webhooks:write`",
+        "description": "Regenerate a webhook endpoint secret.\n\nSave the new signing secret now. You cannot retrieve it again.\n\n**Scopes**: `webhooks:write`",
         "operationId": "webhooks:reset_webhook_endpoint_secret",
         "security": [
           {
@@ -20572,7 +20572,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WebhookEndpoint"
+                  "$ref": "#/components/schemas/WebhookEndpointWithSecret"
                 }
               }
             }
@@ -20600,7 +20600,7 @@
         },
         "x-tool-name": "webhooks_reset_webhook_endpoint_secret",
         "x-tool-title": "Reset Webhook Endpoint Secret",
-        "x-tool-description": "Regenerate a webhook endpoint secret.",
+        "x-tool-description": "Regenerate a webhook endpoint secret.\n\nSave the new signing secret now. You cannot retrieve it again.",
         "x-tool-annotations": [
           "destructive"
         ],
@@ -85275,14 +85275,6 @@
             "$ref": "#/components/schemas/WebhookFormat",
             "description": "The format of the webhook payload."
           },
-          "secret": {
-            "type": "string",
-            "title": "Secret",
-            "description": "The secret used to sign the webhook events.",
-            "examples": [
-              "whsec_ovyN6cPrTv56AApvzCaJno08SSmGJmgbWilb33N2JuK"
-            ]
-          },
           "organization_id": {
             "type": "string",
             "format": "uuid4",
@@ -85318,7 +85310,6 @@
           "url",
           "api_version",
           "format",
-          "secret",
           "organization_id",
           "events",
           "enabled",
@@ -85473,6 +85464,135 @@
         "type": "object",
         "title": "WebhookEndpointUpdate",
         "description": "Schema to update a webhook endpoint."
+      },
+      "WebhookEndpointWithSecret": {
+        "properties": {
+          "external_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Id",
+            "description": "An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.",
+            "examples": [
+              "ext_1337"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "Creation timestamp of the object.",
+            "examples": [
+              "2026-01-01T00:00:00.000000Z"
+            ]
+          },
+          "modified_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "examples": [
+                  "2026-01-01T00:00:00.000000Z"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modified At",
+            "description": "Last modification timestamp of the object."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Id",
+            "description": "The ID of the object."
+          },
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "The URL where the webhook events will be sent.",
+            "examples": [
+              "https://webhook.site/cb791d80-f26e-4f8c-be88-6e56054192b0"
+            ]
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "An optional name for the webhook endpoint to help organize and identify it."
+          },
+          "api_version": {
+            "type": "string",
+            "title": "Api Version",
+            "description": "The API version that'll be used in event payloads."
+          },
+          "format": {
+            "$ref": "#/components/schemas/WebhookFormat",
+            "description": "The format of the webhook payload."
+          },
+          "secret": {
+            "type": "string",
+            "title": "Secret",
+            "description": "The secret used to sign the webhook events.",
+            "examples": [
+              "whsec_ovyN6cPrTv56AApvzCaJno08SSmGJmgbWilb33N2JuK"
+            ]
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Organization Id",
+            "description": "The organization ID associated with the webhook endpoint."
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/WebhookEventType"
+            },
+            "type": "array",
+            "title": "Events",
+            "description": "The events that will trigger the webhook."
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "Whether the webhook endpoint is enabled and will receive events."
+          },
+          "uses_standard_webhook_signature": {
+            "type": "boolean",
+            "title": "Uses Standard Webhook Signature",
+            "description": "Whether Polar signs deliveries to this endpoint with Standard Webhooks. False means Polar's original HMAC over the UTF-8 bytes of the full secret.",
+            "readOnly": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "external_id",
+          "created_at",
+          "modified_at",
+          "id",
+          "url",
+          "api_version",
+          "format",
+          "secret",
+          "organization_id",
+          "events",
+          "enabled",
+          "uses_standard_webhook_signature"
+        ],
+        "title": "WebhookEndpointWithSecret",
+        "description": "A webhook endpoint with its newly issued signing secret."
       },
       "WebhookEvent": {
         "properties": {

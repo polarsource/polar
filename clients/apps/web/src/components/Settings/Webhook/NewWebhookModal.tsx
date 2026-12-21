@@ -1,14 +1,13 @@
 'use client'
 
-import { InlineModalHeader } from '@polar-sh/orbit'
 import { toast } from '@/components/Toast/use-toast'
 import { useCreateWebhookEndpoint } from '@/hooks/queries'
 import { extractApiErrorMessage } from '@/utils/api/errors'
 import { schemas } from '@polar-sh/client'
-import { Button } from '@polar-sh/orbit'
+import { Button, InlineModal, InlineModalHeader, Text } from '@polar-sh/orbit'
+import { Box } from '@polar-sh/orbit/Box'
 import { Form } from '@polar-sh/ui/components/ui/form'
 import { useRouter } from 'next/navigation'
-import { useCallback } from 'react'
 import { useForm } from 'react-hook-form'
 import {
   FieldApiVersion,
@@ -17,81 +16,86 @@ import {
   FieldName,
   FieldUrl,
 } from './WebhookForm'
+import { WebhookSecret } from './WebhookSecret'
 
 export default function NewWebhookModal({
   organization,
+  isShown,
   hide,
   onSuccess,
 }: {
   organization: schemas['Organization']
+  isShown: boolean
   hide: () => void
-  onSuccess?: (endpoint: schemas['WebhookEndpoint']) => void
+  onSuccess?: () => void
 }) {
   const router = useRouter()
   const form = useForm<schemas['WebhookEndpointCreate']>({
-    defaultValues: {
-      organization_id: organization.id,
-    },
+    defaultValues: { organization_id: organization.id },
   })
+  const create = useCreateWebhookEndpoint()
+  const endpoint = create.data?.data
 
-  const { handleSubmit } = form
+  const close = () => {
+    if (create.isPending) return
+    create.reset()
+    form.reset()
+    hide()
+    if (!endpoint) return
+    if (onSuccess) {
+      onSuccess()
+      return
+    }
+    router.push(
+      `/dashboard/${organization.slug}/settings/webhooks/endpoints/${endpoint.id}`,
+    )
+  }
 
-  const createWebhookEndpoint = useCreateWebhookEndpoint()
-
-  const onSubmit = useCallback(
-    async (form: schemas['WebhookEndpointCreate']) => {
-      const { data, error } = await createWebhookEndpoint.mutateAsync(form)
-      if (error) {
-        toast({
-          title: 'Webhook Endpoint Creation Failed',
-          description: `Error creating Webhook Endpoint: ${extractApiErrorMessage(error)}`,
-        })
-        return
-      }
+  const onSubmit = async (body: schemas['WebhookEndpointCreate']) => {
+    const { error } = await create.mutateAsync(body)
+    if (error) {
       toast({
-        title: 'Webhook Endpoint Created',
-        description: `Webhook Endpoint was created successfully`,
+        title: 'Webhook Endpoint Creation Failed',
+        description: `Error creating Webhook Endpoint: ${extractApiErrorMessage(error)}`,
       })
-      if (onSuccess) {
-        onSuccess(data)
-        return
-      }
-      router.push(
-        `/dashboard/${organization.slug}/settings/webhooks/endpoints/${data.id}`,
-      )
-    },
-    [organization.slug, router, createWebhookEndpoint, onSuccess],
-  )
+    }
+  }
 
   return (
-    <>
-      <InlineModalHeader hide={hide}>
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-xl">Create webhook</h2>
-        </div>
-      </InlineModalHeader>
-      <div className="flex flex-col gap-y-8 p-8">
-        <Form {...form}>
-          <form
-            onSubmit={handleSubmit(onSubmit)}
-            className="max-w-[700px] space-y-8"
-          >
-            <FieldName />
-            <FieldUrl />
-            <FieldFormat />
-            <FieldApiVersion />
-            <FieldEvents />
-
-            <Button
-              type="submit"
-              loading={createWebhookEndpoint.isPending}
-              disabled={createWebhookEndpoint.isPending}
-            >
-              Create
-            </Button>
-          </form>
-        </Form>
-      </div>
-    </>
+    <InlineModal
+      isShown={isShown}
+      hide={close}
+      modalContent={
+        endpoint ? (
+          <WebhookSecret secret={endpoint.secret} hide={close} />
+        ) : (
+          <>
+            <InlineModalHeader hide={close}>
+              <Text as="h2" variant="heading-s">
+                Create webhook
+              </Text>
+            </InlineModalHeader>
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(onSubmit)}>
+                <Box flexDirection="column" rowGap="xl" padding="xl">
+                  <FieldName />
+                  <FieldUrl />
+                  <FieldFormat />
+                  <FieldApiVersion />
+                  <FieldEvents />
+                  <Button
+                    type="submit"
+                    loading={create.isPending}
+                    disabled={create.isPending}
+                  >
+                    Create
+                  </Button>
+                </Box>
+              </form>
+            </Form>
+          </>
+        )
+      }
+    />
   )
 }

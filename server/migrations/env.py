@@ -20,8 +20,6 @@ UNMAPPED_COLUMNS: set[tuple[str, str]] = {
     ("customer_session_authentication_sessions", "step"),
     ("customer_session_authentication_sessions", "used_factors"),
     ("discounts", "external_id"),
-    ("member_sessions", "proof_nonce"),
-    ("member_sessions", "proof_expires_at"),
 }
 # Tables whose model is gone but which are dropped in a later migration, once
 # no running code uses them.

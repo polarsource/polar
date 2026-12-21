@@ -1,7 +1,6 @@
 import uuid
 from datetime import date
 from typing import Any
-from urllib.parse import urlencode
 
 import stripe as stripe_lib
 from babel.dates import format_date
@@ -310,16 +309,12 @@ class PaymentMethodService:
         )
 
         for recipient_email in recipients:
-            token = await customer_service.create_session_token_for_recipient(
-                session, customer, recipient_email
+            portal_url = await customer_service.create_portal_url_for_recipient(
+                session,
+                customer,
+                recipient_email,
+                portal_url=f"{organization.hosted_portal_url}/settings",
             )
-            if token is None:
-                continue
-
-            query_string = urlencode(
-                {"customer_session_token": token, "email": recipient_email}
-            )
-            portal_url = f"{organization.hosted_portal_url}/settings?{query_string}"
 
             email = EmailAdapter.validate_python(
                 {

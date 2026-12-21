@@ -6,7 +6,6 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from types import TracebackType
 from typing import Any, Literal, Self, Unpack, cast, overload
-from urllib.parse import urlencode
 
 import structlog
 from pydantic import MISSING
@@ -5420,20 +5419,13 @@ class SubscriptionService:
 
         async def send_to_recipients(recipients: Sequence[str]) -> None:
             for recipient_email in recipients:
-                token = await customer_service.create_session_token_for_recipient(
-                    session, customer, recipient_email
+                portal_url = await customer_service.create_portal_url_for_recipient(
+                    session,
+                    customer,
+                    recipient_email,
+                    portal_url=organization.hosted_portal_url,
+                    resource_id=subscription.id,
                 )
-                if token is None:
-                    continue
-
-                query_string = urlencode(
-                    {
-                        "customer_session_token": token,
-                        "id": str(subscription.id),
-                        "email": recipient_email,
-                    }
-                )
-                portal_url = f"{organization.hosted_portal_url}?{query_string}"
 
                 email = EmailAdapter.validate_python(
                     {

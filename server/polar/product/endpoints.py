@@ -4,6 +4,7 @@ from fastapi import Depends, Query, Response
 
 from polar.authz.dependencies import AuthorizeWebUserRead, AuthorizeWebUserWrite
 from polar.catalog.service import (
+    CatalogArchiveNotSupported,
     CatalogExternalIDRequired,
     CatalogLiveVersionNotEditable,
     CatalogVersionNotEditable,
@@ -282,10 +283,14 @@ async def update(
         409: {
             "description": (
                 "The organization versions its catalog, and this is the live "
-                "version of the product. Create its draft version and update "
-                "that one instead."
+                "version of the product: create its draft version and update "
+                "that one instead. Or the product has no external ID, is an "
+                "earlier version, or the update archives it."
             ),
-            "model": CatalogLiveVersionNotEditable.schema(),
+            "model": CatalogLiveVersionNotEditable.schema()
+            | CatalogExternalIDRequired.schema()
+            | CatalogVersionNotEditable.schema()
+            | CatalogArchiveNotSupported.schema(),
         },
     },
 )

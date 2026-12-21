@@ -45,12 +45,8 @@ export const CustomFieldsTable = ({
   })
   const rows = data?.items ?? []
 
-  const drawer = useModal()
   const [editingId, setEditingId] = useState<string>()
-  const edit = (id: string) => {
-    setEditingId(id)
-    drawer.show()
-  }
+  const closeEditor = () => setEditingId(undefined)
   const editing = rows.find((customField) => customField.id === editingId)
 
   const confirm = useModal()
@@ -99,7 +95,7 @@ export const CustomFieldsTable = ({
           totalPages: data?.pagination.max_page ?? 1,
           onPageChange: setPage,
         }}
-        onSelect={managedAsCode ? undefined : edit}
+        onSelect={managedAsCode ? undefined : setEditingId}
         empty={
           isError ? (
             <CondensedTableEmpty
@@ -160,7 +156,7 @@ export const CustomFieldsTable = ({
                             key: 'edit',
                             label: 'Edit custom field',
                             icon: <Pencil />,
-                            onSelect: () => edit(customField.id),
+                            onSelect: () => setEditingId(customField.id),
                           },
                         ],
                     [
@@ -195,15 +191,15 @@ export const CustomFieldsTable = ({
         ]}
       />
       <InlineModal
-        isShown={drawer.isShown && !managedAsCode}
-        hide={drawer.hide}
+        isShown={!!editing && !managedAsCode}
+        hide={closeEditor}
         modalContent={
           editing ? (
             <UpdateCustomFieldModalContent
               key={editing.id}
               customField={editing}
-              onCustomFieldUpdated={drawer.hide}
-              hideModal={drawer.hide}
+              onCustomFieldUpdated={closeEditor}
+              hideModal={closeEditor}
             />
           ) : null
         }

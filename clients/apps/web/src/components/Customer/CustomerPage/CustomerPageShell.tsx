@@ -28,8 +28,8 @@ export const CustomerPageShell = ({
   return (
     <MasterDetailLayoutContent
       header={
-        <>
-          <Box flexDirection="column">
+        <Box width="100%" alignItems="center" justifyContent="between" gap="l">
+          <Box flexDirection="column" minWidth={0}>
             <Text variant="heading-xs" as="h1">
               {hasName ? customer.name : (customer.billing_name ?? '—')}
               {showBillingName && (
@@ -40,14 +40,14 @@ export const CustomerPageShell = ({
               )}
             </Text>
             {(customer.email || customer.type === 'individual') && (
-              <Text variant="heading-xs" color="muted">
+              <Text variant="heading-xs" color="muted" truncate>
                 {customer.email ?? '—'}
               </Text>
             )}
           </Box>
 
           <CustomerHeader organization={organization} customer={customer} />
-        </>
+        </Box>
       }
     >
       <Box flexDirection="column" rowGap="3xl">

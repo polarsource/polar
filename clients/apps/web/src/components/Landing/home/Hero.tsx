@@ -29,7 +29,7 @@ export const Hero = () => (
         title="Usage billing"
         statement={
           <>
-            <span>Earn more as customers use more.</span>{' '}
+            <span>Turn usage into revenue.</span>{' '}
             <span>
               <span>Without building billing.</span>
             </span>

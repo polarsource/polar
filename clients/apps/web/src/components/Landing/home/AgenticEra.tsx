@@ -29,32 +29,32 @@ interface Role {
 
 const ROLES: Role[] = [
   {
-    name: 'They sign up',
-    body: 'An agent opens the account and hands it to you.',
+    name: 'Agent sign-up',
+    body: 'An agent opens your account and hands it over.',
     glyph: 'signUp',
     session: SIGNUP,
     light: 'blue-claim',
     href: '/docs/agents/signup',
   },
   {
-    name: 'They build',
-    body: 'One command equips your coding agent.',
+    name: 'Coding agents',
+    body: 'One command teaches your coding agent to add billing.',
     glyph: 'build',
     session: BUILD,
     light: 'blue-build',
     href: '/docs/agents/overview',
   },
   {
-    name: 'They operate',
-    body: 'Products, customers and refunds over MCP.',
+    name: 'Operations over MCP',
+    body: 'Run products, customers and refunds from any MCP client.',
     glyph: 'operate',
     session: OPERATE,
     light: 'blue-operate',
     href: '/docs/integrate/mcp',
   },
   {
-    name: 'They buy',
-    body: 'Checkout gives a buyer’s agent its own tools to pay.',
+    name: 'Agent checkout',
+    body: 'A buyer’s agent pays with tools the checkout gives it.',
     glyph: 'buy',
     session: BUY,
     light: 'blue-buy',
@@ -99,10 +99,11 @@ export const AgenticEra = () => {
           <div className="flex flex-col gap-12">
             <div className="flex flex-col items-start gap-6">
               <DisplayTitle as="h2" size="clamp(1.5rem, 1.9vw, 1.75rem)">
-                Built for the agentic era
+                Built for any AI workflow
               </DisplayTitle>
               <Text variant="body" as="p" color="inherit" wrap="pretty">
-                From opening the account to paying at checkout.
+                Whatever your agents run on, Polar works with it. Over CLI, MCP,
+                SDK and API.
               </Text>
               <PillLink href="/integrate" label="Integrate Polar" />
             </div>

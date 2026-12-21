@@ -189,7 +189,6 @@ export const CustomFieldsTable = ({
             header: '',
             meta: { width: 32, align: 'end' as const },
             cell: ({ row: { original: customField } }) => (
-              // Keeps a click in the menu from also opening the row.
               <div onClick={(event) => event.stopPropagation()}>
                 <ToolbarActionsMenu
                   groups={[

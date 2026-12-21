@@ -25,8 +25,6 @@ const CustomFieldsPage = ({
   const { isShown, show, hide } = useModal()
   const managedAsCode =
     organization.feature_settings?.config_as_code_enabled ?? false
-  // As tall as the filters beside it on Responses, so the row holds its
-  // height from one view to the other.
   const tabs = (
     <Box alignItems="center" minHeight={40}>
       <SectionTabs

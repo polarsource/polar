@@ -31,10 +31,8 @@ type Order = schemas['Order']
 const FIELDS_SHOWN = 3
 const ALL = 'all'
 
-// Renewals repeat the answers of the order that started the subscription.
 const FIRST_ORDERS = ['purchase', 'subscription_create'] as const
 
-// Every answer of one purchase, in full, lined up with the row's first column.
 const Answers = ({
   order,
   customFields,
@@ -73,7 +71,6 @@ export const CustomFieldResponses = ({
 }) => {
   const { pagination, setPagination, resetPage } = useDataTableQueryState()
   const [productIds, setProductIds] = useState<string[]>([])
-  // A versioned product is one row per version, all sharing an external ID.
   const acrossVersions =
     organization.feature_settings?.config_as_code_enabled ?? false
   const [question, setQuestion] = useState(ALL)

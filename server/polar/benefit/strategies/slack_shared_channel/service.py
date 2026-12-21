@@ -1,3 +1,5 @@
+import json
+from datetime import timedelta
 from typing import Any, Unpack, cast
 from uuid import UUID
 
@@ -40,6 +42,7 @@ from .template import (
 log: Logger = structlog.get_logger()
 
 _PROVISIONING_LOCK_TTL_SECONDS = 60
+_PENDING_INVITE_TTL = timedelta(hours=24)
 
 _ARCHIVE_NOOP_ERRORS = {"already_archived", "channel_not_found"}
 _TRANSIENT_ERRORS = {
@@ -122,9 +125,8 @@ class BenefitSlackSharedChannelService(
         bound_logger: Any,
     ) -> BenefitGrantSlackSharedChannelProperties:
         properties = self._get_properties(benefit)
-        _, bot_token = await self._get_installed_integration(benefit)
-
-        context = self._build_context(customer)
+        integration, bot_token = await self._get_installed_integration(benefit)
+        pending_invite_key: str | None = None
 
         existing_channel_id = grant_properties.get("channel_id")
         unarchive_error: str | None = None
@@ -147,14 +149,24 @@ class BenefitSlackSharedChannelService(
         ):
             channel_id, channel_name = sibling_channel
         else:
-            channel_id, channel_name, created = await self._create_channel(
-                bot_token=bot_token,
-                template=properties["channel_name_template"],
-                context=context,
-                is_private=properties["private"],
-                suffix=customer.id.hex[:4],
-                bound_logger=bound_logger,
+            pending_invite_key = (
+                f"slack_pending_invite:{integration.id}:{integration.team_id}:"
+                f"{benefit.id}:{customer.id}"
             )
+            if pending := await self.redis.getdel(pending_invite_key):
+                channel_id, channel_name = json.loads(pending)
+                created = False
+            else:
+                channel_id, channel_name, created = await self._create_channel(
+                    bot_token=bot_token,
+                    template=properties["channel_name_template"],
+                    context=self._build_context(customer),
+                    is_private=properties["private"],
+                    suffix=customer.id.hex[:4],
+                    bound_logger=bound_logger,
+                )
+                if not created:
+                    pending_invite_key = None
 
             if created:
                 team_invitees = properties.get("team_invitees") or []
@@ -185,6 +197,15 @@ class BenefitSlackSharedChannelService(
             invite = await self._invite_shared(
                 bot_token=bot_token, channel=channel_id, email=invited_email
             )
+        except BenefitRetriableError:
+            # The worker rolls back the grant on retry, but the Slack channel already exists.
+            if pending_invite_key is not None:
+                await self.redis.set(
+                    pending_invite_key,
+                    json.dumps((channel_id, channel_name)),
+                    ex=_PENDING_INVITE_TTL,
+                )
+            raise
         except BenefitActionRequiredError as e:
             raise BenefitActionRequiredError(
                 e.message, grant_properties=provisioned_properties

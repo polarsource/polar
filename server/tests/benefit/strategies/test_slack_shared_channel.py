@@ -1395,9 +1395,10 @@ class TestSlackSharedChannelGrant:
         save_fixture: SaveFixture,
         mocker: MockerFixture,
         customer: Customer,
+        customer_second: Customer,
         organization: Organization,
     ) -> None:
-        customer.name = "Acme"
+        customer.name = customer_second.name = "Acme"
         benefit = await create_benefit(
             save_fixture,
             organization=organization,
@@ -1410,31 +1411,13 @@ class TestSlackSharedChannelGrant:
             conversations_create=AsyncMock(
                 side_effect=[
                     {"ok": True, "channel": {"id": "C123", "name": "support-acme"}},
-                    {"ok": False, "error": "name_taken"},
+                    {"ok": False, "error": "invalid_name"},
                 ]
-            ),
-            conversations_list=AsyncMock(
-                return_value={
-                    "ok": True,
-                    "channels": [
-                        {
-                            "id": "C123",
-                            "name": "support-acme",
-                            "is_private": True,
-                            "is_member": True,
-                            "is_archived": False,
-                        }
-                    ],
-                }
             ),
             conversations_invite_shared=AsyncMock(
                 side_effect=[
                     {"ok": False, "error": "internal_error"},
-                    {
-                        "ok": True,
-                        "invite_id": "I123",
-                        "url": "https://slack.com/share/I123",
-                    },
+                    {"ok": True, "invite_id": "I123"},
                 ]
             ),
         )
@@ -1442,20 +1425,27 @@ class TestSlackSharedChannelGrant:
 
         with pytest.raises(BenefitRetriableError):
             await strategy.grant(
-                benefit,
-                customer,
-                {"invited_email": "admin@customer.example"},
+                benefit, customer, {"invited_email": "admin@customer.example"}
+            )
+
+        with pytest.raises(BenefitActionRequiredError, match="invalid_name"):
+            await strategy.grant(
+                benefit, customer_second, {"invited_email": "admin@other.example"}
             )
 
         result = await strategy.grant(
-            benefit,
-            customer,
-            {"invited_email": "admin@customer.example"},
+            benefit, customer, {"invited_email": "admin@customer.example"}, attempt=2
         )
 
         assert result["channel_id"] == "C123"
+        assert result["channel_name"] == "support-acme"
         assert result["invite_id"] == "I123"
         assert client.conversations_create.await_count == 2
+        client.conversations_list.assert_not_awaited()
+        assert client.conversations_invite_shared.await_count == 2
+        client.conversations_invite_shared.assert_awaited_with(
+            bot_token="xoxb-test-token", channel="C123", email="admin@customer.example"
+        )
 
     async def test_grant_retry_adopts_suffixed_channel(
         self,

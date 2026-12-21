@@ -54,6 +54,10 @@ export default async function Page(props: {
     },
   )
 
+  if (!('id' in order)) {
+    notFound()
+  }
+
   return (
     <PayPage
       organization={organization}

@@ -81,6 +81,10 @@ export default async function Page(props: {
     },
   )
 
+  if (!('id' in order)) {
+    notFound()
+  }
+
   return (
     <ConfirmationPage
       organization={organization}

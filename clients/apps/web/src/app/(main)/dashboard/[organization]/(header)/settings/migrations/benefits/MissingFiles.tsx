@@ -35,7 +35,7 @@ export function MissingFiles({
   if (lacking.length === 0) {
     return added ? (
       <Alert
-        variant="success"
+        variant="info"
         title="All files uploaded"
         description="Buyers get them with their benefits."
       />

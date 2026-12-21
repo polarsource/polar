@@ -32,6 +32,15 @@ export function MissingFiles({
   const lacking = (benefits.data?.items ?? []).filter(
     (benefit) => benefit.missing_files.length > 0,
   )
+  if (benefits.isError) {
+    return (
+      <Alert
+        variant="danger"
+        title="Couldn't load the files to upload"
+        description="Reload the page to try again."
+      />
+    )
+  }
   if (lacking.length === 0) {
     return added ? (
       <Alert

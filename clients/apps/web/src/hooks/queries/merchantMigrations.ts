@@ -236,7 +236,8 @@ const uploadDownloadable = (
       onFileUploadProgress: (_file, uploaded) =>
         onProgress(Math.min(uploaded / file.size, 1)),
       onFileUploaded: resolve,
-      onFileUploadError: (_fileId, error) => reject(error),
+      onFileUploadError: () =>
+        reject(new Error("We couldn't upload this file. Please try again.")),
     }).run()
   })
 
@@ -264,11 +265,13 @@ export const useAddMissingMigrationFile = (
         "We couldn't add this file. Please try again.",
       )
     },
-    onSuccess: (benefits) =>
+    onSuccess: (benefits) => {
       getQueryClient().setQueriesData(
         { queryKey: ['merchantMigrationBenefits', { id }] },
         benefits,
-      ),
+      )
+      invalidateMigrationRecords(id)
+    },
   })
 
 export const useStartPanTransfer = (id: string) =>

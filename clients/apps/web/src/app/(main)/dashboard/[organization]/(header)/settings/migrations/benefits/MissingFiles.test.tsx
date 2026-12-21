@@ -92,7 +92,7 @@ describe('MissingFiles', () => {
     state.items = [benefit('1', ['a.zip'], 'ben_1')]
     render(<MissingFiles migration={migration} />)
 
-    fireEvent.change(screen.getByLabelText('Upload a.zip'), {
+    fireEvent.change(screen.getByLabelText('a.zip file'), {
       target: { files: [new File(['x'], 'my-copy.zip')] },
     })
 

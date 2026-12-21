@@ -41,6 +41,11 @@ export function MissingFileRow({
     )
   }
 
+  const label = add.isPending
+    ? `Uploading ${Math.round(progress * 100)}%`
+    : add.error
+      ? 'Try again'
+      : 'Upload'
   return (
     <Box
       as="li"
@@ -71,20 +76,17 @@ export function MissingFileRow({
         ref={input}
         type="file"
         hidden
-        aria-label={`Upload ${name}`}
+        aria-label={`${name} file`}
         onChange={onPick}
       />
       <Button
         size="sm"
         variant="secondary"
         disabled={add.isPending}
+        aria-label={`${label} ${name}`}
         onClick={() => input.current?.click()}
       >
-        {add.isPending
-          ? `Uploading ${Math.round(progress * 100)}%`
-          : add.error
-            ? 'Try again'
-            : 'Upload'}
+        {label}
       </Button>
     </Box>
   )

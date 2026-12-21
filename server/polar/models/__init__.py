@@ -128,6 +128,8 @@ from .product_price import (
 from .reducer import Reducer
 from .reducer_bucket import ReducerBucket
 from .refund import Refund
+from .revenuecat_integration import RevenueCatIntegration
+from .revenuecat_subscription import RevenueCatSubscription
 from .scheduled_cron import ScheduledCron
 from .slack_app import SlackApp
 from .staged_event import StagedEvent
@@ -286,6 +288,8 @@ __all__ = [
     "Reducer",
     "ReducerBucket",
     "Refund",
+    "RevenueCatIntegration",
+    "RevenueCatSubscription",
     "ReviewAppealSupportCase",
     "ScheduledCron",
     "SeatStatus",

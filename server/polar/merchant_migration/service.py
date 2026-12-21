@@ -1269,19 +1269,19 @@ class MerchantMigrationService:
             and operation.kind == MerchantMigrationOperationKind.benefits
         ):
             raise MigrationOperationInProgress()
+        records = await staged_records(session, migration)
         record = next(
-            (
-                record
-                for record in await staged_records(session, migration)
-                if record.source_id == missing_file_add.benefit_id
-            ),
-            None,
+            (r for r in records if r.source_id == missing_file_add.benefit_id), None
         )
         if record is None or record.status != MerchantMigrationRecordStatus.failed:
             raise MissingFileNotAccepted()
-        proposals = await list_proposals(
-            session, migration.organization_id, [benefit_source(record)]
-        )
+        proposals = [
+            proposal
+            for proposal in await list_proposals(
+                session, migration.organization_id, [benefit_source(r) for r in records]
+            )
+            if proposal.source.source_id == record.source_id
+        ]
         lacking = (
             await missing_files(
                 session, migration.organization_id, proposals, {record.source_id}
@@ -1301,7 +1301,11 @@ class MerchantMigrationService:
             raise MissingFileNotAccepted()
 
         benefit = await add_missing_file(
-            session, redis, auth_subject, proposals[0], file
+            session,
+            redis,
+            await self._get_organization(session, migration),
+            proposals[0],
+            file,
         )
         update_dict: dict[str, Any] = {"target_id": benefit.id}
         if lacking == [file.name]:

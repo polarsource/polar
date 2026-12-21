@@ -30370,6 +30370,11 @@ export interface components {
        */
       benefit_id: string | null
       /**
+       * Missing Files
+       * @description File downloads only: the files the source refused to serve and the Polar benefit still lacks, for the merchant to upload by hand. All of them when the benefit couldn't be created.
+       */
+      missing_files: string[]
+      /**
        * For One Time
        * @description Buyers of one-time products have it on the source.
        */

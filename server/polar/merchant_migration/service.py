@@ -68,7 +68,12 @@ from polar.worker import can_retry, enqueue_job
 
 from . import card_mapping_import, pan_transfer
 from .adapters import LemonSqueezyAdapter, PaginatedSourceAdapter, StripeAdapter
-from .benefits import MigrationBenefits, list_proposals, staged_sources
+from .benefits import (
+    MigrationBenefits,
+    list_proposals,
+    missing_files,
+    staged_sources,
+)
 from .canonical import (
     CanonicalCustomer,
     CanonicalPaymentMethod,
@@ -1166,6 +1171,21 @@ class MerchantMigrationService:
             migration.organization_id,
             await staged_sources(session, migration),
         )
+        store_id = migration.source_credentials.get("store_id")
+        missing = (
+            await missing_files(
+                session,
+                migration.organization_id,
+                proposals,
+                await MerchantMigrationRecordRepository.from_session(
+                    session
+                ).get_failed_benefit_source_ids(
+                    migration.organization_id, str(store_id)
+                ),
+            )
+            if store_id is not None
+            else {}
+        )
         product_ids = {
             product_id for proposal in proposals for product_id in proposal.product_ids
         }
@@ -1209,6 +1229,7 @@ class MerchantMigrationService:
                         if product_id in names
                     ],
                     benefit_id=proposal.created.id if proposal.created else None,
+                    missing_files=missing.get(proposal.source.source_id, []),
                     for_one_time=proposal.source.for_one_time,
                 )
                 for proposal in proposals

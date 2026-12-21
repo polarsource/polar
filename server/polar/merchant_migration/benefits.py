@@ -166,6 +166,49 @@ async def list_proposals(
     ]
 
 
+async def missing_files(
+    session: AsyncReadSession,
+    organization_id: UUID,
+    proposals: Sequence[BenefitProposal],
+    failed_source_ids: Collection[str],
+) -> dict[str, list[str]]:
+    """Per benefit whose files the source refused, the source files its Polar
+    benefit still lacks by name, so one the merchant uploads drops out. A
+    benefit that couldn't be created lacks them all."""
+    file_ids = {
+        proposal.source.source_id: [
+            UUID(str(file_id))
+            for file_id in (
+                cast(list[str], proposal.created.properties.get("files", []))
+                if proposal.created is not None
+                else []
+            )
+        ]
+        for proposal in proposals
+        if proposal.source.source_id in failed_source_ids
+    }
+    all_file_ids = {file_id for ids in file_ids.values() for file_id in ids}
+    names = (
+        await FileRepository.from_session(session).get_names_by_ids(
+            organization_id, all_file_ids
+        )
+        if all_file_ids
+        else {}
+    )
+    missing: dict[str, list[str]] = {}
+    for proposal in proposals:
+        ids = file_ids.get(proposal.source.source_id)
+        if ids is None:
+            continue
+        uploaded = {names[file_id] for file_id in ids if file_id in names}
+        lacking = [
+            file.name for file in proposal.source.files if file.name not in uploaded
+        ]
+        if lacking:
+            missing[proposal.source.source_id] = lacking
+    return missing
+
+
 def _not_covered_by_created(
     sources: Sequence[CanonicalBenefit], created: Mapping[str | None, Benefit]
 ) -> list[CanonicalBenefit]:

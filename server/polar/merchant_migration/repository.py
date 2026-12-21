@@ -431,6 +431,25 @@ class MerchantMigrationRecordRepository(
         )
         return await self.get_all(statement)
 
+    async def get_failed_benefit_source_ids(
+        self, organization_id: UUID, store_id: str
+    ) -> set[str]:
+        """The store's benefits whose files the source refused to serve."""
+        statement = (
+            self.get_base_statement()
+            .with_only_columns(MerchantMigrationRecord.source_id)
+            .where(
+                MerchantMigrationRecord.organization_id == organization_id,
+                MerchantMigrationRecord.type == MerchantMigrationRecordType.benefit,
+                MerchantMigrationRecord.status == MerchantMigrationRecordStatus.failed,
+                MerchantMigrationRecord.source_id.startswith(
+                    f"{store_id}:", autoescape=True
+                ),
+            )
+        )
+        result = await self.session.execute(statement)
+        return set(result.scalars().all())
+
     async def stream_imported_customer_source_ids(
         self, migration_id: UUID
     ) -> AsyncGenerator[str]:
@@ -535,6 +554,8 @@ class MerchantMigrationRecordRepository(
 
         Narrower than ``count_by_type_and_status`` on purpose: the listing needs
         one number per row, not a 20-cell breakdown of a table that only grows.
+        Benefits are left out: a file the source refused is the merchant's to
+        upload, and their benefits step lists it.
         """
         if not migration_ids:
             return {}
@@ -546,6 +567,7 @@ class MerchantMigrationRecordRepository(
             .where(
                 MerchantMigrationRecord.merchant_migration_id.in_(migration_ids),
                 MerchantMigrationRecord.status == MerchantMigrationRecordStatus.failed,
+                MerchantMigrationRecord.type != MerchantMigrationRecordType.benefit,
                 MerchantMigrationRecord.deleted_at.is_(None),
             )
             .group_by(MerchantMigrationRecord.merchant_migration_id)

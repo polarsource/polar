@@ -560,29 +560,16 @@ class TestDetail:
         assert response.status_code == 200
         assert "hasn't started the card transfer yet" in response.text
 
-    @pytest.mark.parametrize(
-        "canonical",
-        [
-            CanonicalCustomer(
-                source_id="cus_1", email="a@example.com", name="A", country="US"
-            ),
-            # Kept out of the import tally, but a file it left out is listed.
-            CanonicalBenefit(
-                source_id="1:downloadables:10",
-                kind="downloadables",
-                description="Sample pack",
-                product_source_ids=[],
-            ),
-        ],
-    )
     async def test_lists_failed_records_with_their_error(
         self,
-        canonical: CanonicalCustomer | CanonicalBenefit,
         session: AsyncSession,
         backoffice_client: httpx2.AsyncClient,
         save_fixture: SaveFixture,
         organization: Organization,
     ) -> None:
+        canonical = CanonicalCustomer(
+            source_id="cus_1", email="a@example.com", name="A", country="US"
+        )
         migration = await _create_migration(save_fixture, organization)
         record_repository = MerchantMigrationRecordRepository.from_session(session)
         record = await record_repository.upsert(migration, organization, canonical)
@@ -601,6 +588,48 @@ class TestDetail:
         assert "Failed records" in response.text
         assert "Stripe said no" in response.text
         assert canonical.source_id in response.text
+
+    async def test_lists_files_the_source_refused_as_merchant_work(
+        self,
+        session: AsyncSession,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await _create_migration(
+            save_fixture, organization, step=MerchantMigrationStep.completed
+        )
+        record_repository = MerchantMigrationRecordRepository.from_session(session)
+        record = await record_repository.upsert(
+            migration,
+            organization,
+            CanonicalBenefit(
+                source_id="1:downloadables:10",
+                kind="downloadables",
+                description="Sample pack",
+                product_source_ids=[],
+            ),
+        )
+        await record_repository.update(
+            record,
+            update_dict={
+                "status": MerchantMigrationRecordStatus.failed,
+                "error": "Couldn't copy pack.zip from Lemon Squeezy.",
+            },
+            flush=True,
+        )
+
+        detail = await backoffice_client.get(f"/merchant-migrations/{migration.id}")
+        needs_ops = await backoffice_client.get(
+            "/merchant-migrations/", params={"view": "needs_ops"}
+        )
+
+        assert detail.status_code == 200
+        assert "Files the merchant uploads" in detail.text
+        assert "Couldn't copy pack.zip" in detail.text
+        assert "Failed records" not in detail.text
+        assert "Ops action" not in detail.text
+        assert "No migrations in this view." in needs_ops.text
 
     async def test_links_the_organization_slug_to_the_organization_page(
         self,

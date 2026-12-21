@@ -126,6 +126,7 @@ from polar.models import (
     Customer,
     Discount,
     DiscountProduct,
+    File,
     MerchantMigration,
     MerchantMigrationRecord,
     Organization,
@@ -7248,6 +7249,25 @@ def _file_benefit(*file_names: str) -> CanonicalBenefit:
     )
 
 
+async def _uploaded_file(
+    save_fixture: SaveFixture, organization: Organization, name: str
+) -> File:
+    file_id = uuid4()
+    file = File(
+        id=file_id,
+        organization=organization,
+        name=name,
+        path=f"downloadable/{organization.id}/{file_id}/{name}",
+        mime_type="application/octet-stream",
+        size=4,
+        service=FileServiceTypes.downloadable,
+        is_uploaded=True,
+        is_enabled=True,
+    )
+    await save_fixture(file)
+    return file
+
+
 @pytest.fixture
 def failing_downloads(mocker: MockerFixture) -> dict[str, int]:
     """Files named in the returned dict answer with that status; the rest
@@ -7584,6 +7604,83 @@ class TestGetBenefits:
             ("1:license_keys:3:1:year", created.id),
             ("1:downloadables:10", None),
         ]
+
+    @pytest.mark.auth
+    async def test_lists_every_file_of_a_benefit_that_wasnt_created(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        repository = MerchantMigrationRecordRepository.from_session(session)
+        record = await repository.upsert(
+            migration, organization, _file_benefit("pack.zip", "manual.pdf")
+        )
+        await repository.update(
+            record, update_dict={"status": MerchantMigrationRecordStatus.failed}
+        )
+
+        listed = await service.get_benefits(session, auth_subject, migration.id)
+
+        assert {item.id: item.missing_files for item in listed.items} == {
+            "1:license_keys:3:1:year": [],
+            "1:downloadables:10": ["pack.zip", "manual.pdf"],
+        }
+
+    @pytest.mark.auth
+    async def test_drops_a_missing_file_once_the_merchant_uploads_it(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        files = [
+            await _uploaded_file(save_fixture, organization, name)
+            for name in ("manual.pdf", "pack.zip")
+        ]
+        created = await create_benefit(
+            save_fixture,
+            organization=organization,
+            type=BenefitType.downloadables,
+            properties={"archived": {}, "files": [str(files[0].id)]},
+            external_id="lemon_squeezy:1:downloadables:10",
+        )
+        repository = MerchantMigrationRecordRepository.from_session(session)
+        record = await repository.upsert(
+            migration,
+            organization,
+            _file_benefit("pack.zip", "manual.pdf", "bonus.mp3"),
+        )
+        await repository.update(
+            record,
+            update_dict={
+                "status": MerchantMigrationRecordStatus.failed,
+                "target_id": created.id,
+            },
+        )
+
+        before = await service.get_benefits(session, auth_subject, migration.id)
+        created.properties = {
+            "archived": {},
+            "files": [str(file.id) for file in files],
+        }
+        await save_fixture(created)
+        after = await service.get_benefits(session, auth_subject, migration.id)
+
+        assert before.items[1].missing_files == ["pack.zip", "bonus.mp3"]
+        assert after.items[1].missing_files == ["bonus.mp3"]
 
     async def test_keeps_a_benefit_for_variants_a_created_one_misses(
         self,

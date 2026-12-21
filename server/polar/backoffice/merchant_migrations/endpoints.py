@@ -38,7 +38,10 @@ from polar.models.merchant_migration import (
     MerchantMigrationSourcePlatform,
     MerchantMigrationStep,
 )
-from polar.models.merchant_migration_record import MerchantMigrationRecordStatus
+from polar.models.merchant_migration_record import (
+    MerchantMigrationRecordStatus,
+    MerchantMigrationRecordType,
+)
 from polar.postgres import (
     AsyncReadSession,
     AsyncSession,
@@ -645,12 +648,21 @@ async def get_migration(
     )[migration.id]
     rates = await merchant_migrations_service.usd_rates(redis, [breakdown])
     current = current_pan_step(migration)
-    # Benefits stay out of the import tally, but a file they left out is listed
-    # and triaged, like in the list.
+    # A file the source refused is the merchant's to upload, so failed benefits
+    # are listed apart and never triaged as ops work, like in the list.
     failed_total = sum(
         count
-        for (_, _, status), count in counts.items()
+        for (_, type, status), count in counts.items()
         if status == MerchantMigrationRecordStatus.failed
+        and type != MerchantMigrationRecordType.benefit
+    )
+    files_total = counts.get(
+        (
+            migration.id,
+            MerchantMigrationRecordType.benefit,
+            MerchantMigrationRecordStatus.failed,
+        ),
+        0,
     )
     triage = attention(migration, failed_total)
     failed = (
@@ -659,9 +671,19 @@ async def get_migration(
             MerchantMigrationRecordStatus.failed,
             limit=FAILED_RECORDS_LIMIT,
         )
-        if failed_total
+        if failed_total or files_total
         else []
     )
+    failed_imports = [
+        record
+        for record in failed
+        if record.type != MerchantMigrationRecordType.benefit
+    ]
+    files_not_copied = [
+        record
+        for record in failed
+        if record.type == MerchantMigrationRecordType.benefit
+    ]
 
     position, total = step_position(migration)
     organization_url = str(
@@ -788,11 +810,23 @@ async def get_migration(
                         )
                     views.pan_checklist(request, migration, current)
 
-            if failed:
+            if failed_imports:
                 with tag.div(classes="flex flex-col gap-2"):
                     with tag.h2(classes="text-xl"):
                         text("Failed records")
-                    views.failed_records_table(failed, failed_total)
+                    views.failed_records_table(failed_imports, failed_total)
+
+            if files_not_copied:
+                with tag.div(classes="flex flex-col gap-2"):
+                    with tag.h2(classes="text-xl"):
+                        text("Files the merchant uploads")
+                    with tag.div(classes="text-sm text-base-content/60"):
+                        text(
+                            "The source refused these files. The merchant sees "
+                            "them on their migration page and uploads them by "
+                            "hand, so there's nothing for ops to do."
+                        )
+                    views.failed_records_table(files_not_copied, files_total)
 
 
 @router.get("/{id}/past-purchases", name="merchant_migrations:confirm_past_purchases")

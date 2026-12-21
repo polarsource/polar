@@ -288,6 +288,8 @@ def render_cases_table(
                             **filters,
                         )
                     with tag.th():
+                        text("Disputed amount")
+                    with tag.th():
                         text("Assignee")
                     with tag.th():
                         _sort_header(
@@ -366,6 +368,17 @@ def render_cases_table(
                             evidence_due_label(
                                 evidence_due_by, evidence_past_due, dispute_status
                             )
+                        with tag.td(classes="whitespace-nowrap"):
+                            if dispute is not None:
+                                text(
+                                    formatters.currency(
+                                        dispute.amount + dispute.tax_amount,
+                                        dispute.currency,
+                                    )
+                                )
+                            else:
+                                with tag.span(classes="text-base-content/50"):
+                                    text("—")
                         with tag.td():
                             if assignee_email:
                                 text(assignee_email)

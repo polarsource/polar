@@ -34,7 +34,7 @@ const getMultipleTitle = (
   { urgency, daysLeft, overdue }: DisputeResponseDeadline,
 ) => {
   if (overdue) {
-    return `${count} disputes need a response and one is overdue`
+    return `${count} disputes need a response and at least one is overdue`
   }
   if (urgency === 'info' || daysLeft === null) {
     return `You have ${count} disputes that need a response`

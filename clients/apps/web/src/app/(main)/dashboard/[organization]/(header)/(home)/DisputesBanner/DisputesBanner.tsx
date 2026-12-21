@@ -1,10 +1,10 @@
 'use client'
 
+import { useNow } from '@/components/Events/TimestampDetails'
 import { useHasPermission } from '@/hooks/permissions'
 import { useSupportCases } from '@/hooks/queries/supportCases'
 import { getDisputeResponseDeadline } from '@/utils/dispute'
 import { schemas } from '@polar-sh/client'
-import { useState } from 'react'
 import { ACTION_REQUIRED_STATUS, DisputesAlert } from './DisputesAlert'
 
 interface Props {
@@ -12,7 +12,7 @@ interface Props {
 }
 
 export const DisputesBanner = ({ organization }: Props) => {
-  const [now] = useState(() => new Date())
+  const now = new Date(useNow(60_000))
   // Support cases are gated on `organization:manage` server-side, so only
   // admins can act on a dispute.
   const canManageOrganization = useHasPermission(
@@ -22,7 +22,12 @@ export const DisputesBanner = ({ organization }: Props) => {
 
   const { data } = useSupportCases(
     organization.id,
-    { type: 'dispute', dispute_status: ACTION_REQUIRED_STATUS, limit: 100 },
+    {
+      type: 'dispute',
+      dispute_status: ACTION_REQUIRED_STATUS,
+      sorting: ['created_at'],
+      limit: 100,
+    },
     canManageOrganization,
   )
 

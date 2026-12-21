@@ -99,7 +99,7 @@ const alertProps: PropRow[] = [
     type: "'secondary' | 'primary' | 'warning' | 'danger'",
     default: "'secondary'",
     description:
-      'The background the alert is drawn on. Use primary when it sits between cards on a secondary page background, and warning or danger to tint an alert that must not be overlooked.',
+      'The background the alert is drawn on. Use primary when it sits between cards on a secondary page background.',
   },
   {
     name: 'title',

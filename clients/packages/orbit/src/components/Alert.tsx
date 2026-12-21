@@ -53,8 +53,7 @@ export interface AlertProps {
   variant?: AlertVariant
   /**
    * The background the alert is drawn on. Use `primary` when the alert sits
-   * between cards on a secondary page background, so it matches them. Use
-   * `warning` or `danger` to tint an alert that must not be overlooked.
+   * between cards on a secondary page background, so it matches them.
    */
   surface?: AlertSurface
   /**

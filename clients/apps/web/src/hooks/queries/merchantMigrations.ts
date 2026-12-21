@@ -1,3 +1,4 @@
+import { Upload } from '@/components/FileUpload/Upload'
 import { extractApiErrorMessage } from '@/utils/api/errors'
 import { getQueryClient } from '@/utils/api/query'
 import { api } from '@/utils/client'
@@ -218,6 +219,55 @@ export const useSetUpMigrationBenefits = (id: string) =>
       })
       invalidateMigration(id)
     },
+  })
+
+const uploadDownloadable = (
+  organization: schemas['Organization'],
+  file: File,
+  onProgress: (fraction: number) => void,
+) =>
+  new Promise<{ id: string }>((resolve, reject) => {
+    new Upload({
+      service: 'downloadable',
+      organization,
+      file,
+      onFileProcessing: () => {},
+      onFileCreate: () => {},
+      onFileUploadProgress: (_file, uploaded) =>
+        onProgress(Math.min(uploaded / file.size, 1)),
+      onFileUploaded: resolve,
+      onFileUploadError: (_fileId, error) => reject(error),
+    }).run()
+  })
+
+// Uploads the file, then puts it on the benefit the source refused it for.
+export const useAddMissingMigrationFile = (
+  id: string,
+  organization: schemas['Organization'],
+) =>
+  useMutation({
+    mutationFn: async ({
+      benefitId,
+      file,
+      onProgress,
+    }: {
+      benefitId: string
+      file: File
+      onProgress: (fraction: number) => void
+    }) => {
+      const uploaded = await uploadDownloadable(organization, file, onProgress)
+      return dataOrThrow(
+        api.POST('/v1/merchant-migrations/{id}/benefits/files', {
+          params: { path: { id } },
+          body: { benefit_id: benefitId, file_id: uploaded.id },
+        }),
+        "We couldn't add this file. Please try again.",
+      )
+    },
+    onSuccess: () =>
+      getQueryClient().invalidateQueries({
+        queryKey: ['merchantMigrationBenefits', { id }],
+      }),
   })
 
 export const useStartPanTransfer = (id: string) =>

@@ -1,12 +1,12 @@
 'use client'
 
-import { useDashboardOrganization } from '@/hooks/dashboardOrganization'
 import { useMigrationBenefits } from '@/hooks/queries/merchantMigrations'
 import { schemas } from '@polar-sh/client'
 import { Alert, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import Link from 'next/link'
+import { useState } from 'react'
 import { plural } from '../review/importSummary'
+import { MissingFileRow } from './MissingFileRow'
 
 const SHOWN_FROM: schemas['MerchantMigrationStep'][] = [
   'set_up_benefits',
@@ -16,13 +16,13 @@ const SHOWN_FROM: schemas['MerchantMigrationStep'][] = [
 ]
 
 // Lemon Squeezy refuses some file downloads for good. Polar can't fetch them
-// again, so only the merchant can put them on the benefit.
+// again, so the merchant uploads them here and Polar puts them on the benefit.
 export function MissingFiles({
   migration,
 }: {
   migration: schemas['MerchantMigration']
 }) {
-  const organization = useDashboardOrganization()
+  const [added, setAdded] = useState(0)
   const benefits = useMigrationBenefits(
     migration.id,
     migration.operation,
@@ -33,54 +33,74 @@ export function MissingFiles({
     (benefit) => benefit.missing_files.length > 0,
   )
   if (lacking.length === 0) {
-    return null
+    return added > 0 ? (
+      <Alert
+        variant="success"
+        title="All files uploaded"
+        description="Buyers get them with their benefits."
+      />
+    ) : null
   }
-  const files = lacking.reduce((n, b) => n + b.missing_files.length, 0)
-  const benefitsPath = `/dashboard/${organization.slug}/products/benefits`
+  const left = lacking.reduce((n, b) => n + b.missing_files.length, 0)
   return (
-    <Alert
-      variant="warning"
-      title={`Upload ${plural(files, 'file')} by hand`}
-      description={
-        // The description renders inside a paragraph, so only inline
-        // elements go in it.
-        <Box as="span" display="flex" flexDirection="column" rowGap="m">
-          <Text as="span" color="muted">
-            Lemon Squeezy wouldn&apos;t let Polar download these files. Buyers
-            won&apos;t get them until you upload them to the benefit.
+    <Box
+      flexDirection="column"
+      padding="xl"
+      rowGap="l"
+      borderRadius="l"
+      borderWidth={1}
+      borderStyle="solid"
+      borderColor="border-primary"
+      backgroundColor="background-card"
+    >
+      <Box alignItems="start" justifyContent="between" columnGap="l">
+        <Box flexDirection="column" rowGap="xs">
+          <Text variant="title" as="h3">
+            Finish copying your files
           </Text>
-          {lacking.map((benefit) => (
-            <Box
-              as="span"
-              key={benefit.id}
-              display="flex"
-              flexDirection="column"
-            >
-              <Box
-                as="span"
-                display="flex"
-                columnGap="s"
-                alignItems="baseline"
-                flexWrap="wrap"
-              >
-                <Text as="span">{benefit.description}</Text>
-                <Link
-                  href={
-                    benefit.benefit_id
-                      ? `${benefitsPath}/${benefit.benefit_id}`
-                      : `${benefitsPath}?create_benefit=true`
-                  }
-                >
-                  {benefit.benefit_id ? 'Upload files' : 'Create benefit'}
-                </Link>
-              </Box>
-              <Text as="span" variant="caption" color="muted">
-                {benefit.missing_files.join(', ')}
-              </Text>
-            </Box>
-          ))}
+          <Text color="muted">
+            Lemon Squeezy wouldn&apos;t let Polar download these. Upload them
+            here and Polar adds them to the benefit, so buyers get them too.
+          </Text>
         </Box>
-      }
-    />
+        <Text color="muted" wrap="nowrap">
+          {plural(left, 'file')} left
+        </Text>
+      </Box>
+      {lacking.map((benefit) => (
+        <Box key={benefit.id} flexDirection="column" rowGap="s">
+          <Box columnGap="s" alignItems="baseline" flexWrap="wrap">
+            <Text variant="label" as="h4">
+              {benefit.description}
+            </Text>
+            {!benefit.benefit_id && (
+              <Text variant="caption" color="muted">
+                Polar creates this benefit with your first upload
+              </Text>
+            )}
+          </Box>
+          <Box
+            as="ul"
+            flexDirection="column"
+            borderTopWidth={1}
+            borderStyle="solid"
+            borderColor="border-primary"
+          >
+            {benefit.missing_files.map((name) => (
+              <MissingFileRow
+                key={name}
+                migrationId={migration.id}
+                benefitId={benefit.id}
+                name={name}
+                size={
+                  benefit.files.find((file) => file.name === name)?.size ?? null
+                }
+                onAdded={() => setAdded((n) => n + 1)}
+              />
+            ))}
+          </Box>
+        </Box>
+      ))}
+    </Box>
   )
 }

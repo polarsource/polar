@@ -15,6 +15,7 @@ from polar.models.merchant_migration_record import (
 )
 from polar.openapi import APITag
 from polar.postgres import AsyncReadSession, get_db_read_session, get_db_session
+from polar.redis import Redis, get_redis
 from polar.routing import APIRouter
 
 from .adapters.lemon_squeezy import (
@@ -41,6 +42,7 @@ from .schemas import (
     MerchantMigrationCutoverRequest,
     MerchantMigrationImportRequest,
     MerchantMigrationListParams,
+    MerchantMigrationMissingFileAdd,
     MerchantMigrationRecordItem,
     MerchantMigrationRecordSummary,
     MerchantMigrationRecordTaxUpdate,
@@ -66,6 +68,7 @@ from .service import (
     MerchantMigrationRecordNotFound,
     MigrationNotFinishable,
     MigrationOperationInProgress,
+    MissingFileNotAccepted,
     MissingStripeScopes,
     OrganizationNotOnboarded,
     RecordNotSubscription,
@@ -373,6 +376,43 @@ async def set_up_benefits(
 ) -> MerchantMigration:
     return await merchant_migration_service.set_up_benefits(
         session, auth_subject, id, benefits_create
+    )
+
+
+@router.post(
+    "/{id}/benefits/files",
+    response_model=MerchantMigrationBenefits,
+    summary="Add Merchant Migration Benefit Missing File",
+    responses={
+        403: {
+            "description": "Not allowed to manage this organization.",
+            "model": NotPermitted.schema(),
+        },
+        404: {
+            "description": "Merchant migration not found.",
+            "model": MerchantMigrationNotFound.schema(),
+        },
+        409: {
+            "description": "Only Lemon Squeezy migrations bring benefits over, "
+            "or benefits are still being set up.",
+            "model": BenefitsUnavailable.schema()
+            | MigrationOperationInProgress.schema(),
+        },
+        422: {
+            "description": "The file isn't one the benefit is missing.",
+            "model": MissingFileNotAccepted.schema(),
+        },
+    },
+)
+async def add_missing_file(
+    id: UUID4,
+    missing_file_add: MerchantMigrationMissingFileAdd,
+    auth_subject: MerchantMigrationWrite,
+    session: AsyncSession = Depends(get_db_session),
+    redis: Redis = Depends(get_redis),
+) -> MerchantMigrationBenefits:
+    return await merchant_migration_service.add_missing_file(
+        session, redis, auth_subject, id, missing_file_add
     )
 
 

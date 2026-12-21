@@ -6473,6 +6473,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/merchant-migrations/{id}/benefits/files': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Add Merchant Migration Benefit Missing File
+     * @description **Scopes**: `organizations:write`
+     */
+    post: operations['merchant-migrations:add_missing_file']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/merchant-migrations/{id}/finish': {
     parameters: {
       query?: never
@@ -30591,6 +30611,20 @@ export interface components {
        */
       store_id?: string | null
     }
+    /** MerchantMigrationMissingFileAdd */
+    MerchantMigrationMissingFileAdd: {
+      /**
+       * Benefit Id
+       * @description `id` of the benefit in the list.
+       */
+      benefit_id: string
+      /**
+       * File Id
+       * Format: uuid4
+       * @description An uploaded downloadable file named like one of the benefit's `missing_files`.
+       */
+      file_id: string
+    }
     /** MerchantMigrationNotEnabled */
     MerchantMigrationNotEnabled: {
       /**
@@ -31914,6 +31948,17 @@ export interface components {
        * @constant
        */
       error: 'MigrationOperationInProgress'
+      /** Detail */
+      detail: string
+    }
+    /** MissingFileNotAccepted */
+    MissingFileNotAccepted: {
+      /**
+       * Error
+       * @example MissingFileNotAccepted
+       * @constant
+       */
+      error: 'MissingFileNotAccepted'
       /** Detail */
       detail: string
     }
@@ -69716,6 +69761,70 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'merchant-migrations:add_missing_file': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MerchantMigrationMissingFileAdd']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MerchantMigrationBenefits']
+        }
+      }
+      /** @description Not allowed to manage this organization. */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NotPermitted']
+        }
+      }
+      /** @description Merchant migration not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MerchantMigrationNotFound']
+        }
+      }
+      /** @description Only Lemon Squeezy migrations bring benefits over, or benefits are still being set up. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            | components['schemas']['BenefitsUnavailable']
+            | components['schemas']['MigrationOperationInProgress']
+        }
+      }
+      /** @description The file isn't one the benefit is missing. */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['MissingFileNotAccepted']
         }
       }
     }

@@ -3,8 +3,15 @@ from uuid import UUID
 
 from polar.observability.task_logging import LoggableField
 from polar.webhook.constants import MCP_WEBHOOK_MAX_DELIVERIES
-from polar.worker import SQLAlchemyMiddleware, TaskQueue, actor
+from polar.worker import (
+    CronTrigger,
+    SQLAlchemyMiddleware,
+    TaskPriority,
+    TaskQueue,
+    actor,
+)
 
+from .repository import PaymentRecoveryRepository
 from .service import shared_payment_token as shared_payment_token_service
 
 
@@ -27,3 +34,15 @@ async def shared_payment_token_callback(
         timestamp=timestamp,
         data=data,
     )
+
+
+@actor(
+    actor_name="shared_payment_token.delete_expired_recoveries",
+    cron_trigger=CronTrigger(hour=0, minute=0),
+    priority=TaskPriority.LOW,
+    max_retries=0,
+)
+async def delete_expired_recoveries() -> None:
+    await PaymentRecoveryRepository.from_session(
+        SQLAlchemyMiddleware.get()
+    ).delete_expired()

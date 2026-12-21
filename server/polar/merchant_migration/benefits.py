@@ -32,10 +32,15 @@ from polar.benefit.strategies.custom.schemas import (
     BenefitCustomCreate,
     BenefitCustomCreateProperties,
 )
+from polar.benefit.strategies.downloadables.properties import (
+    BenefitDownloadablesProperties,
+)
 from polar.benefit.strategies.downloadables.schemas import (
     BenefitDownloadablesCreate,
     BenefitDownloadablesCreateProperties,
+    BenefitDownloadablesUpdate,
 )
+from polar.benefit.strategies.downloadables.service import get_active_file_ids
 from polar.benefit.strategies.license_keys.properties import (
     BenefitGrantLicenseKeysProperties,
     BenefitLicenseKeysProperties,
@@ -63,6 +68,8 @@ from polar.models import (
     MerchantMigration,
     MerchantMigrationRecord,
     Organization,
+    Platform,
+    User,
 )
 from polar.models.benefit import BenefitType
 from polar.models.file import FileServiceTypes
@@ -100,19 +107,28 @@ def benefit_external_id(benefit: CanonicalBenefit) -> str:
     return f"{EXTERNAL_ID_PREFIX}{benefit.source_id}"
 
 
+async def staged_records(
+    session: AsyncReadSession, migration: MerchantMigration
+) -> Sequence[MerchantMigrationRecord]:
+    """The store's benefit records, as precheck staged them."""
+    store_id = migration.source_credentials.get("store_id")
+    if store_id is None:
+        return []
+    return await MerchantMigrationRecordRepository.from_session(session).list_benefits(
+        migration.organization_id, str(store_id)
+    )
+
+
+def benefit_source(record: MerchantMigrationRecord) -> CanonicalBenefit:
+    return cast(CanonicalBenefit, deserialize(record.type, record.canonical))
+
+
 async def staged_sources(
     session: AsyncReadSession, migration: MerchantMigration
 ) -> list[CanonicalBenefit]:
     """What the store gives buyers, as precheck staged it."""
-    store_id = migration.source_credentials.get("store_id")
-    if store_id is None:
-        return []
-    records = await MerchantMigrationRecordRepository.from_session(
-        session
-    ).list_benefits(migration.organization_id, str(store_id))
     return [
-        cast(CanonicalBenefit, deserialize(record.type, record.canonical))
-        for record in records
+        benefit_source(record) for record in await staged_records(session, migration)
     ]
 
 
@@ -164,6 +180,111 @@ async def list_proposals(
         )
         for source in sources
     ]
+
+
+async def missing_files(
+    session: AsyncReadSession,
+    organization_id: UUID,
+    proposals: Sequence[BenefitProposal],
+    failed_source_ids: Collection[str],
+) -> dict[str, list[str]]:
+    """Per benefit whose files the source refused, the source files its Polar
+    benefit still doesn't give buyers, by name, so one the merchant uploads
+    drops out. A benefit that couldn't be created lacks them all."""
+    failed = [
+        proposal
+        for proposal in proposals
+        if proposal.source.source_id in failed_source_ids
+    ]
+    file_ids = {
+        proposal.source.source_id: get_active_file_ids(
+            cast(BenefitDownloadablesProperties, proposal.created.properties)
+        )
+        if proposal.created is not None
+        else []
+        for proposal in failed
+    }
+    all_file_ids = {file_id for ids in file_ids.values() for file_id in ids}
+    names = (
+        await FileRepository.from_session(session).get_names_by_ids(
+            organization_id, all_file_ids
+        )
+        if all_file_ids
+        else {}
+    )
+    missing: dict[str, list[str]] = {}
+    for proposal in failed:
+        uploaded = {
+            names[file_id]
+            for file_id in file_ids[proposal.source.source_id]
+            if file_id in names
+        }
+        lacking = [
+            file.name for file in proposal.source.files if file.name not in uploaded
+        ]
+        if lacking:
+            missing[proposal.source.source_id] = lacking
+    return missing
+
+
+async def add_missing_file(
+    session: AsyncSession,
+    redis: Redis,
+    auth_subject: AuthSubject[Platform | User | Organization],
+    proposal: BenefitProposal,
+    file: File,
+) -> Benefit:
+    """Put a file the merchant uploaded on the benefit the source refused it
+    for. A benefit none of whose files were copied is created with it, on the
+    products the source gives it with."""
+    benefit = proposal.created
+    if benefit is not None:
+        properties = cast(BenefitDownloadablesProperties, benefit.properties)
+        return await benefit_service.update(
+            session,
+            redis,
+            benefit,
+            BenefitDownloadablesUpdate(
+                type=BenefitType.downloadables,
+                properties=BenefitDownloadablesCreateProperties(
+                    archived=properties["archived"],
+                    files=[*properties["files"], file.id],
+                ),
+            ),
+            auth_subject,
+        )
+    benefit = await benefit_service.user_create(
+        session,
+        redis,
+        BenefitDownloadablesCreate(
+            type=BenefitType.downloadables,
+            description=proposal.source.description,
+            external_id=benefit_external_id(proposal.source),
+            organization_id=file.organization_id,
+            properties=BenefitDownloadablesCreateProperties(files=[file.id]),
+        ),
+        auth_subject,
+    )
+    for product_id in proposal.product_ids:
+        await _attach_to_product(session, auth_subject, product_id, benefit)
+    return benefit
+
+
+async def _attach_to_product(
+    session: AsyncSession,
+    auth_subject: AuthSubject[Platform | User | Organization],
+    product_id: UUID,
+    benefit: Benefit,
+) -> None:
+    product = await product_service.get(session, auth_subject, product_id)
+    if product is None:
+        return
+    benefit_ids = [existing.id for existing in product.benefits]
+    if benefit.id in benefit_ids:
+        return
+    await product_service.update_benefits(
+        session, product, [*benefit_ids, benefit.id], auth_subject
+    )
 
 
 def _not_covered_by_created(
@@ -261,7 +382,9 @@ class MigrationBenefits:
                 )
             else:
                 for product_id in proposal.product_ids:
-                    await self._attach(product_id, benefit)
+                    await _attach_to_product(
+                        self.session, self.auth_subject, product_id, benefit
+                    )
                 await self._mark_created(record, benefit, failed_files)
             if proposal.created is None:
                 self._proposals = None
@@ -418,17 +541,6 @@ class MigrationBenefits:
                     "error": None,
                 },
             )
-
-    async def _attach(self, product_id: UUID, benefit: Benefit) -> None:
-        product = await product_service.get(self.session, self.auth_subject, product_id)
-        if product is None:
-            return
-        benefit_ids = [existing.id for existing in product.benefits]
-        if benefit.id in benefit_ids:
-            return
-        await product_service.update_benefits(
-            self.session, product, [*benefit_ids, benefit.id], self.auth_subject
-        )
 
     async def _copy_files(
         self, source: CanonicalBenefit

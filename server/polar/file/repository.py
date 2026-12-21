@@ -1,7 +1,7 @@
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from uuid import UUID
 
-from sqlalchemy import Select
+from sqlalchemy import Select, select
 from sqlalchemy.orm import joinedload
 
 from polar.authz.types import AccessibleOrganizationID
@@ -33,6 +33,17 @@ class FileRepository(
         statement = self.get_base_statement()
         statement = statement.where(File.organization_id.in_(org_ids))
         return statement
+
+    async def get_names_by_ids(
+        self, organization_id: UUID, ids: Collection[UUID]
+    ) -> dict[UUID, str]:
+        statement = select(File.id, File.name).where(
+            File.organization_id == organization_id,
+            File.id.in_(ids),
+            File.deleted_at.is_(None),
+        )
+        result = await self.session.execute(statement)
+        return {id: name for id, name in result.all()}
 
     async def get_by_path(self, path: str) -> File | None:
         statement = (

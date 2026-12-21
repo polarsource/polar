@@ -93,6 +93,7 @@ from polar.merchant_migration.schemas import (
     MerchantMigrationBenefitsCreate,
     MerchantMigrationImportReport,
     MerchantMigrationLemonSqueezyCreate,
+    MerchantMigrationMissingFileAdd,
     MerchantMigrationStripeCreate,
     MerchantMigrationUpdate,
     PrecheckEntity,
@@ -109,6 +110,7 @@ from polar.merchant_migration.service import (
     InvalidSourceCredentials,
     MigrationNotFinishable,
     MigrationOperationInProgress,
+    MissingFileNotAccepted,
     MissingStripeScopes,
     OrganizationNotOnboarded,
     PaymentMethodMappingImport,
@@ -122,10 +124,12 @@ from polar.merchant_migration.service import (
 )
 from polar.merchant_migration.service import merchant_migration as service
 from polar.models import (
+    Benefit,
     BenefitGrant,
     Customer,
     Discount,
     DiscountProduct,
+    File,
     MerchantMigration,
     MerchantMigrationRecord,
     Organization,
@@ -7248,6 +7252,25 @@ def _file_benefit(*file_names: str) -> CanonicalBenefit:
     )
 
 
+async def _uploaded_file(
+    save_fixture: SaveFixture, organization: Organization, name: str
+) -> File:
+    file_id = uuid4()
+    file = File(
+        id=file_id,
+        organization=organization,
+        name=name,
+        path=f"downloadable/{organization.id}/{file_id}/{name}",
+        mime_type="application/octet-stream",
+        size=4,
+        service=FileServiceTypes.downloadable,
+        is_uploaded=True,
+        is_enabled=True,
+    )
+    await save_fixture(file)
+    return file
+
+
 @pytest.fixture
 def failing_downloads(mocker: MockerFixture) -> dict[str, int]:
     """Files named in the returned dict answer with that status; the rest
@@ -7484,6 +7507,188 @@ class TestFinishWithoutSubscriptions:
 
 
 @pytest.mark.anyio
+class TestAddMissingFile:
+    async def _failed_file_benefit(
+        self,
+        session: AsyncSession,
+        migration: MerchantMigration,
+        organization: Organization,
+        *file_names: str,
+        created: Benefit | None = None,
+    ) -> MerchantMigrationRecord:
+        repository = MerchantMigrationRecordRepository.from_session(session)
+        record = await repository.upsert(
+            migration,
+            organization,
+            replace(_file_benefit(*file_names), product_source_ids=["prod_1:month:1"]),
+        )
+        return await repository.update(
+            record,
+            update_dict={
+                "status": MerchantMigrationRecordStatus.failed,
+                "target_id": created.id if created else None,
+                "error": "Couldn't copy",
+            },
+        )
+
+    @pytest.mark.auth
+    async def test_adds_the_file_and_imports_the_record_once_none_lacks(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        mocker.patch("polar.benefit.service.enqueue_job")
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        copied = await _uploaded_file(save_fixture, organization, "manual.pdf")
+        created = await create_benefit(
+            save_fixture,
+            organization=organization,
+            type=BenefitType.downloadables,
+            properties={"archived": {}, "files": [str(copied.id)]},
+            external_id="lemon_squeezy:1:downloadables:10",
+        )
+        record = await self._failed_file_benefit(
+            session,
+            migration,
+            organization,
+            "manual.pdf",
+            "pack.zip",
+            "bonus.mp3",
+            created=created,
+        )
+        pack = await _uploaded_file(save_fixture, organization, "pack.zip")
+        bonus = await _uploaded_file(save_fixture, organization, "bonus.mp3")
+
+        first = await service.add_missing_file(
+            session,
+            redis,
+            auth_subject,
+            migration.id,
+            MerchantMigrationMissingFileAdd(
+                benefit_id="1:downloadables:10", file_id=pack.id
+            ),
+        )
+        assert first.items[1].missing_files == ["bonus.mp3"]
+
+        last = await service.add_missing_file(
+            session,
+            redis,
+            auth_subject,
+            migration.id,
+            MerchantMigrationMissingFileAdd(
+                benefit_id="1:downloadables:10", file_id=bonus.id
+            ),
+        )
+
+        assert last.items[1].missing_files == []
+        assert record.status == MerchantMigrationRecordStatus.imported
+        assert record.error is None
+        assert [
+            str(file_id)
+            for file_id in cast(BenefitDownloadablesProperties, created.properties)[
+                "files"
+            ]
+        ] == [str(copied.id), str(pack.id), str(bonus.id)]
+
+    @pytest.mark.auth
+    async def test_creates_a_benefit_that_wasnt_created_on_its_products(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        mocker.patch("polar.benefit.service.enqueue_job")
+        mocker.patch("polar.product.service.enqueue_job")
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        record = await self._failed_file_benefit(
+            session, migration, organization, "pack.zip"
+        )
+        pack = await _uploaded_file(save_fixture, organization, "pack.zip")
+
+        listed = await service.add_missing_file(
+            session,
+            redis,
+            auth_subject,
+            migration.id,
+            MerchantMigrationMissingFileAdd(
+                benefit_id="1:downloadables:10", file_id=pack.id
+            ),
+        )
+
+        benefit = await BenefitRepository.from_session(
+            session
+        ).get_by_external_id_and_organization(
+            "lemon_squeezy:1:downloadables:10", organization.id
+        )
+        assert benefit is not None
+        assert listed.items[1].benefit_id == benefit.id
+        assert listed.items[1].missing_files == []
+        assert record.target_id == benefit.id
+        assert record.status == MerchantMigrationRecordStatus.imported
+        attached = await session.execute(
+            select(ProductBenefit.product_id).where(
+                ProductBenefit.benefit_id == benefit.id
+            )
+        )
+        assert [product.id for product in listed.items[1].products] == list(
+            attached.scalars().all()
+        )
+        assert listed.items[1].products
+
+    @pytest.mark.auth
+    @pytest.mark.parametrize("file_name", ["renamed.zip", "manual.pdf"])
+    async def test_refuses_a_file_the_benefit_doesnt_lack(
+        self,
+        file_name: str,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        copied = await _uploaded_file(save_fixture, organization, "manual.pdf")
+        created = await create_benefit(
+            save_fixture,
+            organization=organization,
+            type=BenefitType.downloadables,
+            properties={"archived": {}, "files": [str(copied.id)]},
+            external_id="lemon_squeezy:1:downloadables:10",
+        )
+        await self._failed_file_benefit(
+            session, migration, organization, "manual.pdf", "pack.zip", created=created
+        )
+        upload = await _uploaded_file(save_fixture, organization, file_name)
+
+        with pytest.raises(MissingFileNotAccepted):
+            await service.add_missing_file(
+                session,
+                redis,
+                auth_subject,
+                migration.id,
+                MerchantMigrationMissingFileAdd(
+                    benefit_id="1:downloadables:10", file_id=upload.id
+                ),
+            )
+
+
 class TestGetBenefits:
     @pytest.mark.auth
     async def test_lists_what_precheck_staged(
@@ -7584,6 +7789,83 @@ class TestGetBenefits:
             ("1:license_keys:3:1:year", created.id),
             ("1:downloadables:10", None),
         ]
+
+    @pytest.mark.auth
+    async def test_lists_every_file_of_a_benefit_that_wasnt_created(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        repository = MerchantMigrationRecordRepository.from_session(session)
+        record = await repository.upsert(
+            migration, organization, _file_benefit("pack.zip", "manual.pdf")
+        )
+        await repository.update(
+            record, update_dict={"status": MerchantMigrationRecordStatus.failed}
+        )
+
+        listed = await service.get_benefits(session, auth_subject, migration.id)
+
+        assert {item.id: item.missing_files for item in listed.items} == {
+            "1:license_keys:3:1:year": [],
+            "1:downloadables:10": ["pack.zip", "manual.pdf"],
+        }
+
+    @pytest.mark.auth
+    async def test_drops_a_missing_file_once_the_merchant_uploads_it(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        files = [
+            await _uploaded_file(save_fixture, organization, name)
+            for name in ("manual.pdf", "pack.zip")
+        ]
+        created = await create_benefit(
+            save_fixture,
+            organization=organization,
+            type=BenefitType.downloadables,
+            properties={"archived": {}, "files": [str(files[0].id)]},
+            external_id="lemon_squeezy:1:downloadables:10",
+        )
+        repository = MerchantMigrationRecordRepository.from_session(session)
+        record = await repository.upsert(
+            migration,
+            organization,
+            _file_benefit("pack.zip", "manual.pdf", "bonus.mp3"),
+        )
+        await repository.update(
+            record,
+            update_dict={
+                "status": MerchantMigrationRecordStatus.failed,
+                "target_id": created.id,
+            },
+        )
+
+        before = await service.get_benefits(session, auth_subject, migration.id)
+        created.properties = {
+            "archived": {},
+            "files": [str(file.id) for file in files],
+        }
+        await save_fixture(created)
+        after = await service.get_benefits(session, auth_subject, migration.id)
+
+        assert before.items[1].missing_files == ["pack.zip", "bonus.mp3"]
+        assert after.items[1].missing_files == ["bonus.mp3"]
 
     async def test_keeps_a_benefit_for_variants_a_created_one_misses(
         self,

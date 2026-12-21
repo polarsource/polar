@@ -194,9 +194,7 @@ class Event(Model, MetadataMixin):
         Uuid, ForeignKey("customers.id"), nullable=True, index=True
     )
 
-    external_customer_id: Mapped[str | None] = mapped_column(
-        String, nullable=True, index=True
-    )
+    external_customer_id: Mapped[str | None] = mapped_column(String, nullable=True)
 
     member_id: Mapped[UUID | None] = mapped_column(Uuid, nullable=True)
 

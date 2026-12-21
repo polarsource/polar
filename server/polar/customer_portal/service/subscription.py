@@ -21,7 +21,7 @@ from polar.models import (
     Subscription,
     SubscriptionMeter,
 )
-from polar.models.subscription import CustomerCancellationReason
+from polar.models.subscription import CustomerCancellationReason, SubscriptionStatus
 from polar.payment_method.service import payment_method as payment_method_service
 from polar.subscription.schemas import SubscriptionChangePreview
 from polar.subscription.service import (
@@ -332,15 +332,16 @@ class CustomerSubscriptionService(ResourceServiceReader[Subscription]):
         product_id: uuid.UUID,
     ) -> Subscription:
         allowed_visibilities = frozenset({Visibility.public})
-        _, prices = await subscription_service.validate_product_change(
+        product, prices = await subscription_service.validate_product_change(
             session,
             subscription,
             product_id=product_id,
             allowed_visibilities=allowed_visibilities,
         )
-        await self._require_payment_method(
-            session, subscription, "changing the plan of", prices=prices
-        )
+        if not self._continues_trial_without_payment_setup(subscription, product):
+            await self._require_payment_method(
+                session, subscription, "changing the plan of", prices=prices
+            )
 
         async with SubscriptionUpdateContext(
             session, subscription, subscription_service
@@ -432,6 +433,16 @@ class CustomerSubscriptionService(ResourceServiceReader[Subscription]):
                 customer_reason=reason,
                 customer_comment=comment,
             )
+
+    def _continues_trial_without_payment_setup(
+        self, subscription: Subscription, product: Product
+    ) -> bool:
+        return (
+            subscription.status == SubscriptionStatus.trialing
+            and not product.trial_payment_setup_required
+            and subscription_service.resolve_trial_end(subscription, product)
+            is not None
+        )
 
     async def _require_payment_method(
         self,

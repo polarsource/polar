@@ -16,7 +16,7 @@ import { Text, type TextColor } from './Text'
 
 export type AlertVariant = 'info' | 'warning' | 'danger' | 'success'
 
-export type AlertSurface = 'secondary' | 'primary'
+export type AlertSurface = 'secondary' | 'primary' | 'warning' | 'danger'
 
 // The variant is the only styling lever: it picks the icon and its accent
 // color so callers never reach for an icon or a color token.
@@ -53,7 +53,8 @@ export interface AlertProps {
   variant?: AlertVariant
   /**
    * The background the alert is drawn on. Use `primary` when the alert sits
-   * between cards on a secondary page background, so it matches them.
+   * between cards on a secondary page background, so it matches them. Use
+   * `warning` or `danger` to tint an alert that must not be overlooked.
    */
   surface?: AlertSurface
   /**
@@ -81,6 +82,33 @@ export interface AlertProps {
    */
   actions?: ButtonGroupActions
 }
+
+const tintedSurface = {
+  descriptionColor: 'default',
+  descriptionOpacity: 0.7,
+} as const
+
+const surfaceStyles = {
+  secondary: {
+    borderColor: 'border-secondary',
+    descriptionColor: 'muted',
+    descriptionOpacity: 1,
+  },
+  primary: {
+    borderColor: 'border-secondary',
+    descriptionColor: 'muted',
+    descriptionOpacity: 1,
+  },
+  warning: { borderColor: 'border-warning', ...tintedSurface },
+  danger: { borderColor: 'border-danger', ...tintedSurface },
+} as const satisfies Record<
+  AlertSurface,
+  {
+    borderColor: string
+    descriptionColor: TextColor
+    descriptionOpacity: number
+  }
+>
 
 // A button has no Box equivalent, so the dismiss control is a native button
 // with its chrome reset; the grid places it and the Box inside carries the
@@ -122,7 +150,7 @@ export const Alert = ({
       backgroundColor={`background-${surface}`}
       borderWidth={1}
       borderStyle="solid"
-      borderColor="border-secondary"
+      borderColor={surfaceStyles[surface].borderColor}
       borderRadius="m"
       paddingVertical="l"
       paddingHorizontal="xl"
@@ -159,8 +187,13 @@ export const Alert = ({
         </button>
       )}
       {description && (
-        <GridItem colStart={2}>
-          <Text color="muted">{description}</Text>
+        <GridItem
+          colStart={2}
+          opacity={surfaceStyles[surface].descriptionOpacity}
+        >
+          <Text color={surfaceStyles[surface].descriptionColor}>
+            {description}
+          </Text>
         </GridItem>
       )}
       {actions && (

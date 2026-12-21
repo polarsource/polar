@@ -631,6 +631,53 @@ class TestDetail:
         assert "Ops action" not in detail.text
         assert "No migrations in this view." in needs_ops.text
 
+    async def test_lists_failed_records_when_refused_files_fill_the_limit(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        mocker.patch(
+            "polar.backoffice.merchant_migrations.endpoints.FAILED_RECORDS_LIMIT", 1
+        )
+        migration = await _create_migration(save_fixture, organization)
+        record_repository = MerchantMigrationRecordRepository.from_session(session)
+        for canonical, error in (
+            (
+                CanonicalBenefit(
+                    source_id="1:downloadables:10",
+                    kind="downloadables",
+                    description="Sample pack",
+                    product_source_ids=[],
+                ),
+                "Couldn't copy pack.zip from Lemon Squeezy.",
+            ),
+            (
+                CanonicalCustomer(
+                    source_id="cus_1", email="a@example.com", name="A", country="US"
+                ),
+                "Stripe said no",
+            ),
+        ):
+            record = await record_repository.upsert(migration, organization, canonical)
+            await record_repository.update(
+                record,
+                update_dict={
+                    "status": MerchantMigrationRecordStatus.failed,
+                    "error": error,
+                },
+                flush=True,
+            )
+
+        response = await backoffice_client.get(f"/merchant-migrations/{migration.id}")
+
+        assert response.status_code == 200
+        assert "Failed records" in response.text
+        assert "Stripe said no" in response.text
+        assert "Files the merchant uploads" in response.text
+
     async def test_links_the_organization_slug_to_the_organization_page(
         self,
         backoffice_client: httpx2.AsyncClient,

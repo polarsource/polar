@@ -40,6 +40,7 @@ from polar.benefit.strategies.downloadables.schemas import (
     BenefitDownloadablesCreateProperties,
     BenefitDownloadablesUpdate,
 )
+from polar.benefit.strategies.downloadables.service import get_active_file_ids
 from polar.benefit.strategies.license_keys.properties import (
     BenefitGrantLicenseKeysProperties,
     BenefitLicenseKeysProperties,
@@ -106,19 +107,28 @@ def benefit_external_id(benefit: CanonicalBenefit) -> str:
     return f"{EXTERNAL_ID_PREFIX}{benefit.source_id}"
 
 
+async def staged_records(
+    session: AsyncReadSession, migration: MerchantMigration
+) -> Sequence[MerchantMigrationRecord]:
+    """The store's benefit records, as precheck staged them."""
+    store_id = migration.source_credentials.get("store_id")
+    if store_id is None:
+        return []
+    return await MerchantMigrationRecordRepository.from_session(session).list_benefits(
+        migration.organization_id, str(store_id)
+    )
+
+
+def benefit_source(record: MerchantMigrationRecord) -> CanonicalBenefit:
+    return cast(CanonicalBenefit, deserialize(record.type, record.canonical))
+
+
 async def staged_sources(
     session: AsyncReadSession, migration: MerchantMigration
 ) -> list[CanonicalBenefit]:
     """What the store gives buyers, as precheck staged it."""
-    store_id = migration.source_credentials.get("store_id")
-    if store_id is None:
-        return []
-    records = await MerchantMigrationRecordRepository.from_session(
-        session
-    ).list_benefits(migration.organization_id, str(store_id))
     return [
-        cast(CanonicalBenefit, deserialize(record.type, record.canonical))
-        for record in records
+        benefit_source(record) for record in await staged_records(session, migration)
     ]
 
 
@@ -179,19 +189,20 @@ async def missing_files(
     failed_source_ids: Collection[str],
 ) -> dict[str, list[str]]:
     """Per benefit whose files the source refused, the source files its Polar
-    benefit still lacks by name, so one the merchant uploads drops out. A
-    benefit that couldn't be created lacks them all."""
-    file_ids = {
-        proposal.source.source_id: [
-            UUID(str(file_id))
-            for file_id in (
-                cast(list[str], proposal.created.properties.get("files", []))
-                if proposal.created is not None
-                else []
-            )
-        ]
+    benefit still doesn't give buyers, by name, so one the merchant uploads
+    drops out. A benefit that couldn't be created lacks them all."""
+    failed = [
+        proposal
         for proposal in proposals
         if proposal.source.source_id in failed_source_ids
+    ]
+    file_ids = {
+        proposal.source.source_id: get_active_file_ids(
+            cast(BenefitDownloadablesProperties, proposal.created.properties)
+        )
+        if proposal.created is not None
+        else []
+        for proposal in failed
     }
     all_file_ids = {file_id for ids in file_ids.values() for file_id in ids}
     names = (
@@ -202,11 +213,12 @@ async def missing_files(
         else {}
     )
     missing: dict[str, list[str]] = {}
-    for proposal in proposals:
-        ids = file_ids.get(proposal.source.source_id)
-        if ids is None:
-            continue
-        uploaded = {names[file_id] for file_id in ids if file_id in names}
+    for proposal in failed:
+        uploaded = {
+            names[file_id]
+            for file_id in file_ids[proposal.source.source_id]
+            if file_id in names
+        }
         lacking = [
             file.name for file in proposal.source.files if file.name not in uploaded
         ]
@@ -370,7 +382,9 @@ class MigrationBenefits:
                 )
             else:
                 for product_id in proposal.product_ids:
-                    await self._attach(product_id, benefit)
+                    await _attach_to_product(
+                        self.session, self.auth_subject, product_id, benefit
+                    )
                 await self._mark_created(record, benefit, failed_files)
             if proposal.created is None:
                 self._proposals = None
@@ -527,9 +541,6 @@ class MigrationBenefits:
                     "error": None,
                 },
             )
-
-    async def _attach(self, product_id: UUID, benefit: Benefit) -> None:
-        await _attach_to_product(self.session, self.auth_subject, product_id, benefit)
 
     async def _copy_files(
         self, source: CanonicalBenefit

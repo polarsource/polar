@@ -22,7 +22,7 @@ export function MissingFiles({
 }: {
   migration: schemas['MerchantMigration']
 }) {
-  const [added, setAdded] = useState(0)
+  const [added, setAdded] = useState(false)
   const benefits = useMigrationBenefits(
     migration.id,
     migration.operation,
@@ -33,7 +33,7 @@ export function MissingFiles({
     (benefit) => benefit.missing_files.length > 0,
   )
   if (lacking.length === 0) {
-    return added > 0 ? (
+    return added ? (
       <Alert
         variant="success"
         title="All files uploaded"
@@ -75,7 +75,8 @@ export function MissingFiles({
             </Text>
             {!benefit.benefit_id && (
               <Text variant="caption" color="muted">
-                Polar creates this benefit with your first upload
+                Polar creates this benefit with your first upload. Past buyers
+                don&apos;t get it on their own: grant it to them by hand.
               </Text>
             )}
           </Box>
@@ -95,7 +96,7 @@ export function MissingFiles({
                 size={
                   benefit.files.find((file) => file.name === name)?.size ?? null
                 }
-                onAdded={() => setAdded((n) => n + 1)}
+                onAdded={() => setAdded(true)}
               />
             ))}
           </Box>

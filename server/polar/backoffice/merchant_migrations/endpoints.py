@@ -665,25 +665,26 @@ async def get_migration(
         0,
     )
     triage = attention(migration, failed_total)
-    failed = (
+    failed_imports = (
         await record_repository.list_by_migration_and_status(
             migration.id,
             MerchantMigrationRecordStatus.failed,
+            benefits=False,
             limit=FAILED_RECORDS_LIMIT,
         )
-        if failed_total or files_total
+        if failed_total
         else []
     )
-    failed_imports = [
-        record
-        for record in failed
-        if record.type != MerchantMigrationRecordType.benefit
-    ]
-    files_not_copied = [
-        record
-        for record in failed
-        if record.type == MerchantMigrationRecordType.benefit
-    ]
+    files_not_copied = (
+        await record_repository.list_by_migration_and_status(
+            migration.id,
+            MerchantMigrationRecordStatus.failed,
+            benefits=True,
+            limit=FAILED_RECORDS_LIMIT,
+        )
+        if files_total
+        else []
+    )
 
     position, total = step_position(migration)
     organization_url = str(

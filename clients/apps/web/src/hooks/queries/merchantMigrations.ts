@@ -264,10 +264,11 @@ export const useAddMissingMigrationFile = (
         "We couldn't add this file. Please try again.",
       )
     },
-    onSuccess: () =>
-      getQueryClient().invalidateQueries({
-        queryKey: ['merchantMigrationBenefits', { id }],
-      }),
+    onSuccess: (benefits) =>
+      getQueryClient().setQueriesData(
+        { queryKey: ['merchantMigrationBenefits', { id }] },
+        benefits,
+      ),
   })
 
 export const useStartPanTransfer = (id: string) =>

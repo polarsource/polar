@@ -71,12 +71,12 @@ from polar.worker import can_retry, enqueue_job
 from . import card_mapping_import, pan_transfer
 from .adapters import LemonSqueezyAdapter, PaginatedSourceAdapter, StripeAdapter
 from .benefits import (
-    BenefitProposal,
     MigrationBenefits,
     add_missing_file,
+    benefit_source,
     list_proposals,
     missing_files,
-    staged_sources,
+    staged_records,
 )
 from .canonical import (
     CanonicalCustomer,
@@ -1180,12 +1180,22 @@ class MerchantMigrationService:
         migration = await self._get_manageable(session, auth_subject, migration_id)
         if migration.source_platform != MerchantMigrationSourcePlatform.lemon_squeezy:
             raise BenefitsUnavailable()
+        records = await staged_records(session, migration)
         proposals = await list_proposals(
             session,
             migration.organization_id,
-            await staged_sources(session, migration),
+            [benefit_source(record) for record in records],
         )
-        missing = await self._missing_files(session, migration, proposals)
+        missing = await missing_files(
+            session,
+            migration.organization_id,
+            proposals,
+            {
+                record.source_id
+                for record in records
+                if record.status == MerchantMigrationRecordStatus.failed
+            },
+        )
         product_ids = {
             product_id for proposal in proposals for product_id in proposal.product_ids
         }
@@ -1259,26 +1269,29 @@ class MerchantMigrationService:
             and operation.kind == MerchantMigrationOperationKind.benefits
         ):
             raise MigrationOperationInProgress()
-        proposals = await list_proposals(
-            session,
-            migration.organization_id,
-            await staged_sources(session, migration),
-        )
-        missing = await self._missing_files(session, migration, proposals)
-        lacking = missing.get(missing_file_add.benefit_id, [])
-        proposal = next(
+        record = next(
             (
-                proposal
-                for proposal in proposals
-                if proposal.source.source_id == missing_file_add.benefit_id
+                record
+                for record in await staged_records(session, migration)
+                if record.source_id == missing_file_add.benefit_id
             ),
             None,
         )
+        if record is None or record.status != MerchantMigrationRecordStatus.failed:
+            raise MissingFileNotAccepted()
+        proposals = await list_proposals(
+            session, migration.organization_id, [benefit_source(record)]
+        )
+        lacking = (
+            await missing_files(
+                session, migration.organization_id, proposals, {record.source_id}
+            )
+        ).get(record.source_id, [])
         file = await FileRepository.from_session(session).get_by_id(
             missing_file_add.file_id
         )
         if (
-            proposal is None
+            not proposals
             or file is None
             or file.organization_id != migration.organization_id
             or file.service != FileServiceTypes.downloadable
@@ -1287,40 +1300,19 @@ class MerchantMigrationService:
         ):
             raise MissingFileNotAccepted()
 
-        benefit = await add_missing_file(session, redis, auth_subject, proposal, file)
-        record_repository = MerchantMigrationRecordRepository.from_session(session)
-        record = await record_repository.get_by_source(
-            organization_id=migration.organization_id,
-            type=MerchantMigrationRecordType.benefit,
-            source_id=proposal.source.source_id,
+        benefit = await add_missing_file(
+            session, redis, auth_subject, proposals[0], file
         )
-        assert record is not None
         update_dict: dict[str, Any] = {"target_id": benefit.id}
         if lacking == [file.name]:
             update_dict |= {
                 "status": MerchantMigrationRecordStatus.imported,
                 "error": None,
             }
-        await record_repository.update(record, update_dict=update_dict, flush=True)
-        return await self.get_benefits(session, auth_subject, migration_id)
-
-    async def _missing_files(
-        self,
-        session: AsyncReadSession,
-        migration: MerchantMigration,
-        proposals: Sequence[BenefitProposal],
-    ) -> Mapping[str, Sequence[str]]:
-        store_id = migration.source_credentials.get("store_id")
-        if store_id is None:
-            return {}
-        return await missing_files(
-            session,
-            migration.organization_id,
-            proposals,
-            await MerchantMigrationRecordRepository.from_session(
-                session
-            ).get_failed_benefit_source_ids(migration.organization_id, str(store_id)),
+        await MerchantMigrationRecordRepository.from_session(session).update(
+            record, update_dict=update_dict, flush=True
         )
+        return await self.get_benefits(session, auth_subject, migration_id)
 
     async def set_up_benefits(
         self,

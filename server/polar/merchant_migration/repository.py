@@ -431,25 +431,6 @@ class MerchantMigrationRecordRepository(
         )
         return await self.get_all(statement)
 
-    async def get_failed_benefit_source_ids(
-        self, organization_id: UUID, store_id: str
-    ) -> set[str]:
-        """The store's benefits whose files the source refused to serve."""
-        statement = (
-            self.get_base_statement()
-            .with_only_columns(MerchantMigrationRecord.source_id)
-            .where(
-                MerchantMigrationRecord.organization_id == organization_id,
-                MerchantMigrationRecord.type == MerchantMigrationRecordType.benefit,
-                MerchantMigrationRecord.status == MerchantMigrationRecordStatus.failed,
-                MerchantMigrationRecord.source_id.startswith(
-                    f"{store_id}:", autoescape=True
-                ),
-            )
-        )
-        result = await self.session.execute(statement)
-        return set(result.scalars().all())
-
     async def stream_imported_customer_source_ids(
         self, migration_id: UUID
     ) -> AsyncGenerator[str]:
@@ -630,13 +611,16 @@ class MerchantMigrationRecordRepository(
         migration_id: UUID,
         status: MerchantMigrationRecordStatus,
         *,
+        benefits: bool,
         limit: int,
     ) -> Sequence[MerchantMigrationRecord]:
+        is_benefit = MerchantMigrationRecord.type == MerchantMigrationRecordType.benefit
         statement = (
             self.get_base_statement()
             .where(
                 MerchantMigrationRecord.merchant_migration_id == migration_id,
                 MerchantMigrationRecord.status == status,
+                is_benefit if benefits else ~is_benefit,
             )
             .order_by(
                 MerchantMigrationRecord.type,

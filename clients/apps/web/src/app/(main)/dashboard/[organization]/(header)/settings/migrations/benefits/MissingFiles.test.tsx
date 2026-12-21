@@ -84,7 +84,7 @@ describe('MissingFiles', () => {
     expect(screen.getByText('a.zip')).toBeTruthy()
     expect(screen.getAllByRole('button', { name: 'Upload' })).toHaveLength(3)
     expect(
-      screen.getAllByText('Polar creates this benefit with your first upload'),
+      screen.getAllByText(/Polar creates this benefit with your first upload/),
     ).toHaveLength(1)
   })
 

@@ -15,13 +15,14 @@ from polar.enums import PaymentProcessor
 from polar.exceptions import (
     PaymentNotReady,
     PolarRequestValidationError,
+    ResourceNotFound,
     ValidationError,
 )
 from polar.invoice.service import invoice as invoice_service
 from polar.kit.db.postgres import AsyncSession
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
-from polar.models import Order, Product
+from polar.models import Order, PaymentRecoverySession, Product
 from polar.models.order import OrderStatus
 from polar.models.product import ProductBillingType
 from polar.models.subscription import SubscriptionStatus
@@ -183,6 +184,19 @@ class CustomerOrderService:
         self, session: AsyncSession, order: Order, order_update: CustomerOrderUpdate
     ) -> Order:
         return await order_service.update(session, order, order_update)
+
+    async def recover_payment(
+        self,
+        session: AsyncSession,
+        recovery: PaymentRecoverySession,
+        order_id: uuid.UUID,
+    ) -> Order:
+        order = await CustomerOrderRepository.from_session(
+            session
+        ).get_recoverable_order(recovery, order_id)
+        if order is None:
+            raise ResourceNotFound()
+        return order
 
     async def pay(
         self, session: AsyncSession, order: Order, order_pay: CustomerOrderPay

@@ -8,7 +8,7 @@ from polar.kit.db.postgres import AsyncSession
 from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.kit.sorting import Sorting, SortingGetter
 from polar.kit.versioning import version
-from polar.models import Order
+from polar.models import Order, PaymentRecoverySession
 from polar.openapi import APITag, destructive
 from polar.order.schemas import OrderID
 from polar.order.service import (
@@ -32,6 +32,7 @@ from ..schemas.order import (
     CustomerOrderReceipt,
     CustomerOrderUpdate,
     CustomerPortalOrderListParams,
+    PaymentRecoveryOrder,
 )
 from ..service.order import CustomerOrderSortProperty
 from ..service.order import customer_order as customer_order_service
@@ -142,6 +143,28 @@ async def get(
         raise ResourceNotFound()
 
     return order
+
+
+@router.get(
+    "/{id}",
+    name="get",
+    summary="Get Order",
+    response_model=CustomerOrder | PaymentRecoveryOrder,
+    responses={404: OrderNotFound},
+)
+@version(starting_from=V2027_01)
+async def get_order(
+    id: OrderID,
+    auth_subject: auth.CustomerOrderRead,
+    session: AsyncSession = Depends(get_db_session),
+) -> Order | PaymentRecoveryOrder:
+    """Get an order. Payment recovery tokens return only the amount, currency and payment status."""
+    if isinstance(auth_subject, PaymentRecoverySession):
+        recovery_order = await customer_order_service.recover_payment(
+            session, auth_subject, id
+        )
+        return PaymentRecoveryOrder.from_order(recovery_order)
+    return await get(id, auth_subject, session)
 
 
 @router.patch(

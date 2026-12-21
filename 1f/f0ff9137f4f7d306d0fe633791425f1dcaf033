@@ -1,0 +1,16 @@
+server/polar/order/tasks.py
+  h_6aa6f5c50f181e 210
+server/tests/order/test_tasks.py
+  h_6aa6f5c50f181e 195,230
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1ff0ff9137f4f7d306d0fe633791425f1dcaf033",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

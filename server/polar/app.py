@@ -6,6 +6,7 @@ from typing import TypedDict
 
 import structlog
 from fastapi import APIRouter, FastAPI
+from reauth.authentication_session import PolicyChangedException
 
 from polar import worker  # noqa
 from polar.agent.endpoints import auth_md_router
@@ -14,6 +15,7 @@ from polar.auth.exception_handlers import (
     PolarAuthRedirectionError,
     SSORequired,
     auth_redirection_error_exception_handler,
+    policy_changed_exception_handler,
     sso_required_exception_handler,
 )
 from polar.auth.middlewares import AuthSubjectMiddleware
@@ -271,6 +273,7 @@ def create_app(
     app.add_exception_handler(
         PolarAuthRedirectionError, auth_redirection_error_exception_handler
     )
+    app.add_exception_handler(PolicyChangedException, policy_changed_exception_handler)
     app.add_exception_handler(SSORequired, sso_required_exception_handler)
 
     # /.well-known

@@ -21,7 +21,7 @@ from polar.postgres import AsyncSession
 
 from .repository import BackofficeUserSessionRepository
 
-AUTHENTICATION_TOKEN_PREFIX = "polar_backoffice_auth_v2_"
+AUTHENTICATION_TOKEN_PREFIX = "polar_backoffice_auth_v3_"
 USER_SESSION_TOKEN_PREFIX = "polar_backoffice_session_"
 
 
@@ -32,7 +32,7 @@ async def get_authentication_service(
         await session.connection(),
         auth_table(BackofficeAuthenticationSession),
         token_provider=get_token_provider(AUTHENTICATION_TOKEN_PREFIX),
-        factors={factor},
+        policy=factor,
         lifetime=settings.BACKOFFICE_AUTHENTICATION_SESSION_TTL,
     )
 

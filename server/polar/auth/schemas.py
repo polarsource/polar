@@ -1,11 +1,9 @@
 import typing
-from collections.abc import Iterable
 
 from pydantic import UUID4, EmailStr, Field
 from reauth.authentication_session import (
     AuthenticationSession as AuthenticationSessionDataclass,
 )
-from reauth.factors import FactorBase
 
 from polar.kit.http import ReturnTo
 from polar.kit.schemas import Schema
@@ -36,14 +34,16 @@ class SSOFactor(Schema):
 Factor = typing.Annotated[BaseFactor | SSOFactor, Field(discriminator="type")]
 
 
-def _factor_to_schema(factor: FactorBase[typing.Any]) -> BaseFactor | SSOFactor:
-    if isinstance(factor, SSOFactorMixin):
+def _factor_to_schema(
+    identifier: str, sso_factors: dict[str, SSOFactorMixin]
+) -> BaseFactor | SSOFactor:
+    if (factor := sso_factors.get(identifier)) is not None:
         return SSOFactor(
             connection_id=factor.connection_id,
             organization_slug=factor.organization_slug,
             name=factor.name,
         )
-    return BaseFactor.model_validate({"type": factor.identifier})
+    return BaseFactor.model_validate({"type": identifier})
 
 
 class AuthenticationSessionStart(Schema):
@@ -67,11 +67,14 @@ class AuthenticationSession(Schema):
     def from_session_and_factors(
         cls,
         authentication_session: AuthenticationSessionDataclass,
-        factors: Iterable[FactorBase[typing.Any]],
+        sso_factors: dict[str, SSOFactorMixin],
     ) -> typing.Self:
         return cls(
             identity_id=authentication_session.identity_id,
-            available_factors=[_factor_to_schema(factor) for factor in factors],
+            available_factors=[
+                _factor_to_schema(identifier, sso_factors)
+                for identifier in authentication_session.pending_factors or []
+            ],
         )
 
 

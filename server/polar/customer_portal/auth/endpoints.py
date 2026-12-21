@@ -8,7 +8,7 @@ from reauth.factors.email_otp import ExpiredOTPException, InvalidOTPException
 from sqlalchemy.orm import joinedload
 
 from polar.auth.authentication_session import InvalidAuthenticationSession
-from polar.auth.exceptions import UnavailableFactorError
+from polar.auth.helpers import require_factor
 from polar.auth.turnstile import verify_turnstile
 from polar.config import settings
 from polar.customer.repository import CustomerRepository
@@ -89,18 +89,11 @@ async def email_otp_request(
     email_otp_request: CustomerSessionEmailOTPRequest,
     request: Request,
     authentication_session: AuthenticationSession = Depends(get_authentication_session),
-    authentication_session_service: CustomerSessionAuthenticationSessionService = (
-        Depends(get_authentication_session_service)
-    ),
     email_otp_factor: CustomerSessionEmailOTPFactor = Depends(get_email_otp_factor),
 ) -> Response | None:
     await verify_turnstile(email_otp_request.turnstile_token, get_ip_address(request))
 
-    factors = await authentication_session_service.get_available_factors(
-        authentication_session
-    )
-    if email_otp_factor not in factors:
-        raise UnavailableFactorError(email_otp_factor.identifier)
+    require_factor(email_otp_factor, authentication_session)
 
     try:
         await email_otp_factor.request(
@@ -149,11 +142,7 @@ async def email_otp_verify(
     email_otp_factor: CustomerSessionEmailOTPFactor = Depends(get_email_otp_factor),
     session: AsyncSession = Depends(get_db_session),
 ) -> CustomerSessionCodeAuthenticateResponse:
-    factors = await authentication_session_service.get_available_factors(
-        authentication_session
-    )
-    if email_otp_factor not in factors:
-        raise UnavailableFactorError(email_otp_factor.identifier)
+    require_factor(email_otp_factor, authentication_session)
 
     try:
         identity_id, email = await email_otp_factor.consume(

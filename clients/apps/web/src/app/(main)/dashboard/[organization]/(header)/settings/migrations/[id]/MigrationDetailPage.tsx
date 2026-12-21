@@ -9,6 +9,7 @@ import { schemas } from '@polar-sh/client'
 import { Alert, Spinner, Status, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { BenefitsStep } from '../benefits/BenefitsStep'
+import { MissingFiles } from '../benefits/MissingFiles'
 import { useBenefitsOnly } from '../benefitsOnly'
 import { PanTransferPanel } from '../cards/PanTransferPanel'
 import { ImportedStep } from '../ImportedStep'
@@ -106,6 +107,7 @@ function MigrationLoaded({
         panCurrentStepKey={panCurrentStepKey}
         benefitsOnly={benefitsOnly}
       />
+      <MissingFiles migration={migration} />
       <StepContent
         migration={migration}
         panCurrentStepKey={panCurrentStepKey}

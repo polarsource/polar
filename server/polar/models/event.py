@@ -209,7 +209,7 @@ class Event(Model, MetadataMixin):
     )
 
     root_id: Mapped[UUID | None] = mapped_column(
-        Uuid, ForeignKey("events.id"), nullable=True, index=True
+        Uuid, ForeignKey("events.id"), nullable=True
     )
 
     pending_parent_external_id: Mapped[str | None] = mapped_column(

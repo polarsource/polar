@@ -2949,6 +2949,7 @@ async def create_dispute_case(
     payment_processor_id: str | None = "STRIPE_DISPUTE_ID",
     evidence_due_by: datetime | None = None,
     past_due: bool = False,
+    amount: int = 1000,
 ) -> DisputeSupportCase:
     order = await create_order(save_fixture, customer=customer, product=product)
     payment = await create_payment(save_fixture, organization, order=order)
@@ -2960,6 +2961,7 @@ async def create_dispute_case(
         payment_processor_id=payment_processor_id,
         evidence_due_by=evidence_due_by,
         past_due=past_due,
+        amount=amount,
     )
     case = DisputeSupportCase(dispute=dispute, organization=organization)
     await save_fixture(case)

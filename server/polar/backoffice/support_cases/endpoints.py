@@ -288,7 +288,13 @@ def render_cases_table(
                             **filters,
                         )
                     with tag.th():
-                        text("Disputed amount")
+                        _sort_header(
+                            request,
+                            "Disputed amount",
+                            "amount",
+                            sort == "amount",
+                            **filters,
+                        )
                     with tag.th():
                         text("Assignee")
                     with tag.th():
@@ -296,7 +302,7 @@ def render_cases_table(
                             request,
                             "Opened",
                             "recency",
-                            sort not in ("tier", "evidence_due"),
+                            sort not in ("tier", "evidence_due", "amount"),
                             toggle_to="recency" if sort == "oldest" else "oldest",
                             active_icon=(
                                 "icon-arrow-up"

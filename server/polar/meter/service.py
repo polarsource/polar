@@ -72,7 +72,9 @@ from polar.models.catalog import CatalogStatus
 from polar.organization.repository import OrganizationRepository
 from polar.organization.resolver import get_payload_organization
 from polar.postgres import AsyncReadSession, AsyncSession
+from polar.redis import Redis
 from polar.reducer.service import reducer as reducer_service
+from polar.reducer.types import CustomerIdentity
 from polar.worker import enqueue_job
 
 from .repository import MeterRepository
@@ -743,6 +745,55 @@ class MeterService:
             total = row.total
 
         return MeterQuantities(quantities=quantities, total=total)
+
+    async def get_quantities_from_buckets(
+        self,
+        session: AsyncReadSession,
+        redis: Redis,
+        meter: Meter,
+        *,
+        start_timestamp: datetime,
+        end_timestamp: datetime,
+        interval: TimeInterval,
+        timezone: ZoneInfo,
+        customer_id: Sequence[uuid.UUID] | None = None,
+        external_customer_id: Sequence[str] | None = None,
+        customer_aggregation_function: SQLAggregationFunction | None = None,
+    ) -> MeterQuantities:
+        identities: list[CustomerIdentity] | None = None
+        if customer_id is not None or external_customer_id is not None:
+            resolved = await CustomerRepository.from_session(
+                session
+            ).resolve_customer_identifiers(
+                meter.organization_id, customer_id or (), external_customer_id or ()
+            )
+            identities = [
+                identity
+                for cid, ext_id in resolved
+                for identity in (
+                    [(cid, None), (None, ext_id), (cid, ext_id)]
+                    if cid is not None and ext_id is not None
+                    else [(cid, ext_id)]
+                )
+            ]
+
+        rows, total = await reducer_service.get_meter_quantities(
+            session,
+            redis,
+            meter.id,
+            start_timestamp=start_timestamp,
+            end_timestamp=end_timestamp,
+            interval=interval,
+            timezone=timezone,
+            identities=identities,
+            customer_aggregation_function=customer_aggregation_function,
+        )
+        return MeterQuantities(
+            quantities=[
+                MeterQuantity(timestamp=ts, quantity=float(q)) for ts, q in rows
+            ],
+            total=float(total),
+        )
 
     async def get_quantity(
         self,

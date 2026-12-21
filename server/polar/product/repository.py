@@ -147,7 +147,9 @@ class ProductRepository(
         )
 
     @staticmethod
-    def get_asking_for_clause(custom_field_slugs: Sequence[str]) -> ColumnElement[bool]:
+    def get_custom_field_attached_clause(
+        custom_field_slugs: Sequence[str],
+    ) -> ColumnElement[bool]:
         return (
             select(ProductCustomField.product_id)
             .join(CustomField, CustomField.id == ProductCustomField.custom_field_id)

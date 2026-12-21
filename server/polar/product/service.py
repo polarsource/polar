@@ -204,7 +204,7 @@ class ProductService:
 
         if custom_field_slug is not None:
             statement = statement.where(
-                repository.get_asking_for_clause(custom_field_slug)
+                repository.get_custom_field_attached_clause(custom_field_slug)
             )
 
         if metadata is not None:

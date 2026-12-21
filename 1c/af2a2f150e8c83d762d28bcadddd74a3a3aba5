@@ -1,0 +1,24 @@
+server/polar/meter/service.py
+  h_6aa6f5c50f181e 77,752,761,763,780-783,797
+server/polar/reducer/bucket_repository.py
+  h_6aa6f5c50f181e 57,61,63,77,1575,1638,1649-1650,1654,1658-1742,1744-1745,1749,1751,1753-1756,1769,1771,1777,1780,1782-1787,1789-1843,1845-1856,1860-1861,1867,1870-1872,1879-1883,1885-1900
+server/polar/reducer/service.py
+  h_6aa6f5c50f181e 7,18,25,835-910
+server/tests/meter/test_endpoints.py
+  h_6aa6f5c50f181e 494-499,517-575
+server/tests/meter/test_service.py
+  h_6aa6f5c50f181e 11,23,48-52,1697-1702,1738-1742,1755-1757,1772-1774,1789-1791,1806-1808,1823-1825,1855,2252,2288-2293,2364,2367-2373,2430,2436-2441,2459-2649
+server/tests/reducer/test_redis_store.py
+  h_6aa6f5c50f181e 24,307-346
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1caf2a2f150e8c83d762d28bcadddd74a3a3aba5",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

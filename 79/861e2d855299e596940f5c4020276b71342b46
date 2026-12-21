@@ -1,0 +1,16 @@
+server/migrations/versions/2026-12-21-0841_drop_ix_events_external_customer_id.py
+  h_6aa6f5c50f181e 1-51
+server/polar/models/event.py
+  h_6aa6f5c50f181e 197
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "79861e2d855299e596940f5c4020276b71342b46",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

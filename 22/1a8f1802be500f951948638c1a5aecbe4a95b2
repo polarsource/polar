@@ -1,0 +1,16 @@
+server/polar/event/repository.py
+  h_6aa6f5c50f181e 699-700
+server/tests/event/test_repository.py
+  h_6aa6f5c50f181e 809-857
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "221a8f1802be500f951948638c1a5aecbe4a95b2",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

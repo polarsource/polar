@@ -3755,6 +3755,58 @@
     {
       "source": "/api-reference/2026-10/checkouts/create-session",
       "destination": "/api-reference/2026-10/checkouts/create-checkout-session"
+    },
+    {
+      "source": "/api-reference/operations/checkouts_create",
+      "destination": "/api-reference/2026-10/checkouts/create-checkout-session"
+    },
+    {
+      "source": "/api-reference/operations/orders_list",
+      "destination": "/api-reference/2026-10/orders/list-orders"
+    },
+    {
+      "source": "/api-reference/operations/products_list",
+      "destination": "/api-reference/2026-10/products/list-products"
+    },
+    {
+      "source": "/api-reference/customer_portal/validate-license-key",
+      "destination": "/api-reference/2026-10/customer_portal/validate-license-key"
+    },
+    {
+      "source": "/api-reference/customer_portal/update-order",
+      "destination": "/api-reference/2026-10/customer_portal/update-order"
+    },
+    {
+      "source": "/guides/grant-meter-credits-after-purchase",
+      "destination": "/features/usage-based-billing/credits"
+    },
+    {
+      "source": "/migrate/lemon-squeezy",
+      "destination": "/migrate-lemon-squeezy"
+    },
+    {
+      "source": "/finance/fees",
+      "destination": "/merchant-of-record/fees"
+    },
+    {
+      "source": "/merchant-of-record/checklist",
+      "destination": "/merchant-of-record/review-checklist"
+    },
+    {
+      "source": "/features/merchant-of-record",
+      "destination": "/merchant-of-record/introduction"
+    },
+    {
+      "source": "/compliance/supported-countries",
+      "destination": "/merchant-of-record/supported-countries"
+    },
+    {
+      "source": "/merchant-of-record/payment-methods",
+      "destination": "/features/checkout/payment-methods"
+    },
+    {
+      "source": "/features/usage-based-billing/events",
+      "destination": "/features/usage-based-billing/event-ingestion"
     }
   ]
 }

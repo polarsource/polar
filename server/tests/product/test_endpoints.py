@@ -60,6 +60,37 @@ class TestListProducts:
         assert json["pagination"]["total_count"] == 0
 
     @pytest.mark.auth
+    @pytest.mark.api_version(V2027_01)
+    async def test_custom_field_filter(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+        product: Product,
+    ) -> None:
+        custom_field = await create_custom_field(
+            save_fixture,
+            type=CustomFieldType.text,
+            slug="company",
+            organization=organization,
+        )
+        with_field = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=None,
+            attached_custom_fields=[(custom_field, True)],
+        )
+
+        response = await client.get(
+            "/v1/products/", params={"custom_field_slug": custom_field.slug}
+        )
+
+        assert response.status_code == 200
+        json = response.json()
+        assert [item["id"] for item in json["items"]] == [str(with_field.id)]
+
+    @pytest.mark.auth
     async def test_with_benefits(
         self,
         session: AsyncSession,

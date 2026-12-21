@@ -40,6 +40,7 @@ from polar.models import (
     Catalog,
     CatalogProduct,
     CheckoutProduct,
+    CustomField,
     Meter,
     Product,
     ProductBenefit,
@@ -142,6 +143,18 @@ class ProductRepository(
                 price.ProductPriceMeteredUnit.meter_id.in_(meter_ids),
             )
             .correlate(Product)
+            .exists()
+        )
+
+    @staticmethod
+    def get_asking_for_clause(custom_field_slugs: Sequence[str]) -> ColumnElement[bool]:
+        return (
+            select(ProductCustomField.product_id)
+            .join(CustomField, CustomField.id == ProductCustomField.custom_field_id)
+            .where(
+                ProductCustomField.product_id == Product.id,
+                CustomField.slug.in_(custom_field_slugs),
+            )
             .exists()
         )
 

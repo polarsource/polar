@@ -55784,6 +55784,8 @@ export interface operations {
         visibility?: components['schemas']['ProductVisibility'][] | null
         /** @description Filter products with a metered price on one of these meters. */
         meter_id?: string | string[] | null
+        /** @description Filter products with one of these custom fields attached. */
+        custom_field_slug?: string | string[] | null
         /** @description Page number, defaults to 1. */
         page?: number
         /** @description Size of a page, defaults to 10. Maximum is 100. */
@@ -56896,6 +56898,13 @@ export interface operations {
           | components['schemas']['OrderStatus']
           | components['schemas']['OrderStatus'][]
           | null
+        /** @description Filter by billing reason. */
+        billing_reason?:
+          | components['schemas']['OrderBillingReason']
+          | components['schemas']['OrderBillingReason'][]
+          | null
+        /** @description Only include orders with a value for one of these custom fields. */
+        custom_field_slug?: string | string[] | null
         /** @description Filter by customer name, email or external ID, invoice number, or an order, customer, subscription or checkout ID. */
         query?: string | null
         /** @description Only include orders created after this date */

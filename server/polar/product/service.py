@@ -136,6 +136,7 @@ class ProductService:
         visibility: Sequence[ProductVisibility] | None = None,
         benefit_id: Sequence[uuid.UUID] | None = None,
         meter_id: Sequence[uuid.UUID] | None = None,
+        custom_field_slug: Sequence[str] | None = None,
         metadata: MetadataQuery | None = None,
         pagination: PaginationParams,
         sorting: Sequence[Sorting[ProductSortProperty]] = (
@@ -200,6 +201,11 @@ class ProductService:
 
         if meter_id is not None:
             statement = statement.where(repository.get_metered_by_clause(meter_id))
+
+        if custom_field_slug is not None:
+            statement = statement.where(
+                repository.get_asking_for_clause(custom_field_slug)
+            )
 
         if metadata is not None:
             statement = apply_metadata_clause(Product, statement, metadata)

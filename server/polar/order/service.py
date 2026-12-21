@@ -91,7 +91,11 @@ from polar.models import (
     User,
 )
 from polar.models.discount import DiscountDuration, DiscountType
-from polar.models.order import OrderBillingReasonInternal, OrderStatus
+from polar.models.order import (
+    OrderBillingReason,
+    OrderBillingReasonInternal,
+    OrderStatus,
+)
 from polar.models.payment import PaymentTrigger
 from polar.models.product import ProductBillingType
 from polar.models.subscription import SubscriptionStatus
@@ -435,6 +439,8 @@ class OrderService:
         checkout_id: Sequence[uuid.UUID] | None = None,
         subscription_id: Sequence[uuid.UUID] | None = None,
         status: Sequence[OrderStatus] | None = None,
+        billing_reason: Sequence[OrderBillingReason] | None = None,
+        custom_field_slug: Sequence[str] | None = None,
         query: str | None = None,
         created_after: datetime | None = None,
         created_before: datetime | None = None,
@@ -495,6 +501,16 @@ class OrderService:
 
         if status is not None:
             statement = statement.where(Order.status.in_(status))
+
+        if billing_reason is not None:
+            statement = statement.where(
+                repository.get_billing_reason_clause(billing_reason)
+            )
+
+        if custom_field_slug is not None:
+            statement = statement.where(
+                repository.get_custom_field_answered_clause(custom_field_slug)
+            )
 
         if query is not None:
             if (query_id := _parse_uuid(query)) is not None:

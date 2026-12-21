@@ -264,6 +264,7 @@ class TestCustomerSubscriptionProductUpdate:
         product: Product,
         product_second: Product,
     ) -> None:
+        await create_payment_method(save_fixture, customer)
         subscription = await create_active_subscription(
             save_fixture,
             product=product,
@@ -277,6 +278,27 @@ class TestCustomerSubscriptionProductUpdate:
         assert response.status_code == 200
         updated_subscription = response.json()
         assert updated_subscription["product"]["id"] == str(product_second.id)
+
+    @pytest.mark.auth(CUSTOMER_AUTH_SUBJECT)
+    async def test_paid_product_without_payment_method(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        customer: Customer,
+        product_recurring_free_price: Product,
+        product_second: Product,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product_recurring_free_price, customer=customer
+        )
+
+        response = await client.patch(
+            f"/v1/customer-portal/subscriptions/{subscription.id}",
+            json={"product_id": str(product_second.id)},
+        )
+
+        assert response.status_code == 409
+        assert response.json()["error"] == "PaymentMethodRequired"
 
     @pytest.mark.auth(CUSTOMER_AUTH_SUBJECT)
     async def test_update_plan_not_allowed(
@@ -343,6 +365,7 @@ class TestCustomerSubscriptionProductUpdate:
         new_seat_product.prices.append(new_seat_price)
         await save_fixture(new_seat_product)
 
+        await create_payment_method(save_fixture, customer)
         subscription = await create_subscription_with_seats(
             save_fixture, product=old_seat_product, customer=customer, seats=3
         )

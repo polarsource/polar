@@ -2669,7 +2669,7 @@ class SubscriptionService:
             if isinstance(trial_end, datetime):
                 new_trial_end = trial_end
             else:
-                new_trial_end = self._resolve_trial_end(subscription, product)
+                new_trial_end = self.resolve_trial_end(subscription, product)
             ends_trial = new_trial_end is None
 
         # Add event for the subscription plan change
@@ -4255,7 +4255,7 @@ class SubscriptionService:
             # bills nothing today. Either way, a trial has no proration to surface.
             if (
                 product is not None
-                and self._resolve_trial_end(subscription, product) is None
+                and self.resolve_trial_end(subscription, product) is None
             ):
                 subscription_update.apply_update()
                 items = [
@@ -4397,7 +4397,7 @@ class SubscriptionService:
 
         subscription.units = unit_price.get_minimum_purchasable_units()
 
-    def _resolve_trial_end(
+    def resolve_trial_end(
         self, subscription: Subscription, product: Product
     ) -> datetime | None:
         """The trial's end under `product`, or None when it ends immediately."""

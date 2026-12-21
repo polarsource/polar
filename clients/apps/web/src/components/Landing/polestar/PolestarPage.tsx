@@ -48,12 +48,9 @@ const Loop = () => (
 /** Where Polar is heading: the levels of autonomy, the loop behind them, and the one at the end. */
 export const PolestarPage = () => (
   <article className="flex w-full flex-col font-[430] [&_:is(h2,h3,p,span)]:font-[430]!">
-    <Ground
-      ruled={false}
-      className="flex flex-col items-center gap-12 pt-12 pb-16 text-center md:pt-32 md:pb-24"
-    >
+    <Ground className="flex flex-col items-center gap-12 pt-12 pb-20 text-center md:pt-32 md:pb-36">
       <DisplayTitle size="clamp(2.5rem, 5vw, 4.5rem)">
-        <span className="block text-[#8a8b8d]">Our Polestar</span>{' '}
+        <span className="block text-[#8a8b8d]">Our Polestar.</span>{' '}
         <span className="block">A business that runs itself.</span>
       </DisplayTitle>
       <div className="mt-8 w-full md:mt-16">
@@ -78,8 +75,6 @@ export const PolestarPage = () => (
     </Ground>
     <TitledGround
       id="levels"
-      ruled={false}
-      className="pt-0 md:pt-0"
       title={
         <>
           Six levels{' '}

@@ -1,7 +1,12 @@
-import { ChevronDown } from '@polar-sh/orbit/icons'
+import { Apple, Banknote, ChevronDown, CreditCard } from '@polar-sh/orbit/icons'
+import { twMerge } from 'tailwind-merge'
 import { Control, Headline, Label, Row, State, Window } from './Window'
 
-const METHODS = ['iDEAL', 'Card', 'Apple Pay']
+const METHODS = [
+  { method: 'iDEAL', Icon: Banknote },
+  { method: 'Card', Icon: CreditCard },
+  { method: 'Apple Pay', Icon: Apple },
+]
 
 const FIELD =
   'flex h-11 items-center justify-between rounded-xl bg-white px-4 shadow-[0_1px_2px_rgba(17,17,18,0.04)] ring-1 ring-[#111112]/8'
@@ -37,28 +42,29 @@ export const CheckoutPreview = () => (
       </div>
       <div className="flex flex-1 flex-col gap-6 border-[#ececec] p-6 max-md:border-t md:border-l md:p-10">
         <Field name="Email" value="sanne@example.com" />
-        <div className="flex flex-col gap-2">
-          <Label muted>Payment method</Label>
-          <div className="flex flex-col overflow-hidden rounded-xl bg-white shadow-[0_1px_2px_rgba(17,17,18,0.04)] ring-1 ring-[#111112]/8">
-            {METHODS.map((method, index) => (
-              <div
-                key={method}
-                className="flex h-11 items-center gap-3 border-[#ececec] px-4 not-first:border-t"
+        <div className="grid grid-cols-3 gap-2">
+          {METHODS.map(({ method, Icon }, index) => (
+            <div
+              key={method}
+              className={twMerge(
+                'flex h-16 flex-col justify-between rounded-xl bg-white p-3 shadow-[0_1px_2px_rgba(17,17,18,0.04)] ring-1 ring-[#111112]/8',
+                index === 0 && 'ring-[1.5px] ring-[#111112]',
+              )}
+            >
+              <span
+                className={twMerge(
+                  'flex size-4 *:size-4!',
+                  index !== 0 && 'text-[#8a8b8d]',
+                )}
               >
-                <span
-                  className={
-                    index === 0
-                      ? 'size-4 rounded-full border-[5px] border-[#111112]'
-                      : 'size-4 rounded-full border border-[#cfcfcf]'
-                  }
-                />
-                <Label muted={index !== 0}>{method}</Label>
-              </div>
-            ))}
-          </div>
+                <Icon size={16} strokeWidth={1.75} />
+              </span>
+              <Label muted={index !== 0}>{method}</Label>
+            </div>
+          ))}
         </div>
         <div className="flex flex-col gap-2">
-          <Label muted>Country</Label>
+          <Label muted>Billing address</Label>
           <div className={FIELD}>
             <Label>Netherlands</Label>
             <span className="text-[#8a8b8d]">
@@ -66,8 +72,12 @@ export const CheckoutPreview = () => (
             </span>
           </div>
         </div>
+        <div className="flex items-center gap-2.5">
+          <span className="size-4 rounded-[5px] bg-white ring-1 ring-[#111112]/15" />
+          <Label muted>I&apos;m purchasing as a business</Label>
+        </div>
         <Control tone="solid" className="mt-2 h-11">
-          Pay €49.00
+          Pay now
         </Control>
       </div>
     </div>

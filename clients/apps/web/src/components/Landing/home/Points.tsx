@@ -22,7 +22,10 @@ export const Points = ({
     className={`grid gap-x-3 gap-y-8 pt-8 max-md:grid-cols-1 ${COLUMNS[columns]}`}
   >
     {points.map(({ name, body }) => (
-      <li key={name} className="flex flex-col gap-1 md:pr-6">
+      <li
+        key={name}
+        className="flex flex-col gap-1 border-l-2 border-[#e4e4e4] pl-4 md:pr-6 [&>h3:is(h3)]:font-medium!"
+      >
         <Text variant="body" as="h3" color="inherit">
           {name}
         </Text>

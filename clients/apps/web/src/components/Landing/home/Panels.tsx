@@ -15,8 +15,8 @@ interface PanelBase {
 }
 
 interface PreviewPanel extends PanelBase {
-  /** The backdrop, by file name. */
-  light: string
+  /** The backdrop, by file name. Left out, the panel is a flat gray. */
+  light?: string
   /** The piece of the product it shows over its light. */
   Preview: ComponentType
 }
@@ -127,12 +127,19 @@ const PanelLink = (panel: Panel) =>
     <li className="flex min-w-0">
       <PageLink
         href={panel.href}
-        className={`group flex min-h-[26rem] w-full rounded-lg text-white md:min-h-[30rem] ${FOCUS}`}
+        className={`group flex min-h-[26rem] w-full rounded-lg md:min-h-[30rem] ${panel.light ? 'text-white' : 'bg-[#f4f4f4] text-[#111112]'} ${FOCUS}`}
       >
         {/* Clipped as one, so the light does not show through along the edges of the window. */}
         <div className="relative flex w-full min-w-0 flex-col justify-between [mask-image:linear-gradient(#000,#000)] [clip-path:inset(0_round_var(--radius-lg))]">
-          <Light name={panel.light} sizes="(min-width: 768px) 50vw, 100vw" />
-          <div className="relative flex grow pl-6">
+          {panel.light ? (
+            <Light name={panel.light} sizes="(min-width: 768px) 50vw, 100vw" />
+          ) : null}
+          <div
+            className={twMerge(
+              'relative flex grow pl-6',
+              !panel.light && '*:bg-white!',
+            )}
+          >
             <panel.Preview />
           </div>
           <Caption {...panel} />

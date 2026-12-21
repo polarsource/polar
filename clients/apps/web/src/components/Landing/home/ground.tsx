@@ -8,18 +8,16 @@ import { DisplayTitle } from '../DisplayTitle'
 /** A narrow column for what a section says, and the rest of the width for what it shows. */
 export const SPLIT = 'grid grid-cols-1 gap-x-3 gap-y-10 lg:grid-cols-[1fr_3fr]'
 
-/** A section of the page, opened by a hairline unless it follows a full card. */
+/** A section of the page, with air under it. */
 export const Ground = ({
   id,
-  ruled = true,
   className,
   children,
-}: PropsWithChildren<{ id?: string; ruled?: boolean; className?: string }>) => (
+}: PropsWithChildren<{ id?: string; className?: string }>) => (
   <section
     id={id}
     className={twMerge(
-      'w-full scroll-mt-16 py-16 text-[#111112] md:py-24',
-      ruled && 'border-t border-[#ececec]',
+      'w-full scroll-mt-16 pb-20 text-[#111112] md:pb-36',
       className,
     )}
   >
@@ -32,17 +30,15 @@ export const TitledGround = ({
   id,
   title,
   body,
-  ruled,
   className,
   children,
 }: PropsWithChildren<{
   id?: string
   title: ReactNode
   body?: ReactNode
-  ruled?: boolean
   className?: string
 }>) => (
-  <Ground id={id} ruled={ruled} className={className}>
+  <Ground id={id} className={className}>
     <div className={SPLIT}>
       <div className="flex flex-col items-start gap-6 self-start lg:sticky lg:top-24 lg:pr-6">
         <DisplayTitle as="h2" size="clamp(1.5rem, 1.9vw, 1.75rem)">

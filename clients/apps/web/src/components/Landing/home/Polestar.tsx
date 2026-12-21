@@ -4,7 +4,7 @@ import { Showcase } from './Showcase'
 
 /** Where all of this is heading, and the way to the whole of it. */
 export const Polestar = () => (
-  <Ground id="polestar" ruled={false} className="py-0 md:py-0">
+  <Ground id="polestar">
     <Showcase
       tone="dark"
       title="Our Polestar"

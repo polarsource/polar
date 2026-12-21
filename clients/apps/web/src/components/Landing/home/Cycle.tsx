@@ -53,7 +53,7 @@ export const STEPS: { name: string; body: string; glyph: ReactNode }[] = [
 
 /** Where Polar is heading: the loop a business will run by itself, as four steps side by side. */
 export const Cycle = () => (
-  <Ground id="vision" ruled={false}>
+  <Ground id="vision">
     <div className="flex flex-col gap-12 md:gap-16">
       <DisplayTitle as="h2" size="clamp(1.5rem, 1.9vw, 1.75rem)">
         Our Vision{' '}

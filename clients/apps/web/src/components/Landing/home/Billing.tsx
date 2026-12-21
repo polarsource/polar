@@ -12,28 +12,24 @@ const MODELS: Panel[] = [
   {
     name: 'Subscriptions',
     body: 'Renewals, proration and payment recovery.',
-    light: 'silver-subscriptions',
     Preview: SubscriptionPreview,
     href: '/features/subscriptions',
   },
   {
     name: 'Trials',
     body: 'Free for a set time, then billed without a second checkout.',
-    light: 'silver-trials',
     Preview: TrialPreview,
     href: '/features/trials',
   },
   {
     name: 'Credits',
     body: 'Paid up front, drawn down with every event.',
-    light: 'silver-credits',
     Preview: CreditsPreview,
     href: '/features/credits',
   },
   {
     name: 'Seats',
     body: 'One billing manager, as many seats as the team needs.',
-    light: 'silver-seats',
     Preview: SeatsPreview,
     href: '/features/seats',
   },
@@ -43,7 +39,6 @@ const MODELS: Panel[] = [
 export const Billing = () => (
   <TitledGround
     id="billing"
-    ruled={false}
     title="Charge the way you deliver"
     body={
       <>

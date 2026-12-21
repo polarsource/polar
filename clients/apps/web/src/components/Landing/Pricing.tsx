@@ -54,7 +54,7 @@ export const TIERS: Tier[] = [
 
 /** The plans and what each costs. */
 export const Pricing = () => (
-  <Ground id="pricing" ruled={false}>
+  <Ground id="pricing">
     <Plans tiers={TIERS} />
   </Ground>
 )

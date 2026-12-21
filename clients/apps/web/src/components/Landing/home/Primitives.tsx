@@ -54,8 +54,6 @@ const PRIMITIVES: Panel[] = [
 export const Primitives = () => (
   <TitledGround
     id="primitives"
-    ruled={false}
-    className="pt-0 md:pt-0"
     title={
       <>
         Financial primitives{' '}

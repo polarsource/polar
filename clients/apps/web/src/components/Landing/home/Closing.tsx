@@ -11,13 +11,13 @@ const WAYS_IN = [
 
 /** The last word and the ways in, beside the mark. */
 export const Closing = () => (
-  <Ground ruled={false} className="pt-0 md:pt-0">
+  <Ground>
     <div className="grid gap-3 lg:grid-cols-2">
       <div className="flex flex-col justify-between gap-24 rounded-lg bg-[#f4f4f4] p-8 md:p-14">
         <div className="flex flex-col items-start gap-8">
           <div className="text-[clamp(1.75rem,2.7vw,2.5rem)] [&_span]:leading-[1.15]">
             <DisplayTitle as="h2" size="1em">
-              <span className="block">Get paid for what you build.</span>{' '}
+              <span className="block">From first customer to scale.</span>{' '}
               <span className="block text-[#8a8b8d]">Start for free.</span>
             </DisplayTitle>
           </div>

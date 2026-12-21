@@ -42,7 +42,7 @@ const getMultipleTitle = (
   return `${count} disputes need a response, the first ${getTimeLeft(daysLeft)}`
 }
 
-interface DisputesAlertProps {
+interface Props {
   organization: schemas['Organization']
   count: number
   dispute: schemas['Dispute'] | undefined
@@ -54,7 +54,7 @@ export const DisputesAlert = ({
   count,
   dispute,
   deadline,
-}: DisputesAlertProps) => {
+}: Props) => {
   const router = useRouter()
   const disputesPath = `/dashboard/${organization.slug}/sales/disputes`
   const { title, actionText, actionPath } = dispute

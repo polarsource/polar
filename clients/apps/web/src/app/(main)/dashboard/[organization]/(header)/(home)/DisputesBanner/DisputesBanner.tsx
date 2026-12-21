@@ -7,11 +7,11 @@ import { schemas } from '@polar-sh/client'
 import { useState } from 'react'
 import { ACTION_REQUIRED_STATUS, DisputesAlert } from './DisputesAlert'
 
-interface DisputesBannerProps {
+interface Props {
   organization: schemas['Organization']
 }
 
-export const DisputesBanner = ({ organization }: DisputesBannerProps) => {
+export const DisputesBanner = ({ organization }: Props) => {
   const [now] = useState(() => new Date())
   // Support cases are gated on `organization:manage` server-side, so only
   // admins can act on a dispute.

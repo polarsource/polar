@@ -83,27 +83,35 @@ export interface AlertProps {
   actions?: ButtonGroupActions
 }
 
-const tintedSurface = {
-  descriptionColor: 'default',
-  descriptionOpacity: 0.7,
-} as const
-
 const surfaceStyles = {
   secondary: {
+    backgroundColor: 'background-secondary',
     borderColor: 'border-secondary',
     descriptionColor: 'muted',
     descriptionOpacity: 1,
   },
   primary: {
+    backgroundColor: 'background-primary',
     borderColor: 'border-secondary',
     descriptionColor: 'muted',
     descriptionOpacity: 1,
   },
-  warning: { borderColor: 'border-warning', ...tintedSurface },
-  danger: { borderColor: 'border-danger', ...tintedSurface },
+  warning: {
+    backgroundColor: 'background-warning',
+    borderColor: 'border-warning',
+    descriptionColor: 'default',
+    descriptionOpacity: 0.7,
+  },
+  danger: {
+    backgroundColor: 'background-danger',
+    borderColor: 'border-danger',
+    descriptionColor: 'default',
+    descriptionOpacity: 0.7,
+  },
 } as const satisfies Record<
   AlertSurface,
   {
+    backgroundColor: string
     borderColor: string
     descriptionColor: TextColor
     descriptionOpacity: number
@@ -128,7 +136,8 @@ const dismissResetStyle: CSSProperties = {
 const iconBoxStyle: CSSProperties = { display: 'flex' }
 
 // Styling is intentionally closed: no `className` escape hatch. The variant
-// picks the icon and accent color, the surface picks the background.
+// picks the icon and accent color, the surface picks the background, border
+// and description color.
 export const Alert = ({
   variant = 'info',
   surface = 'secondary',
@@ -140,6 +149,8 @@ export const Alert = ({
 }: AlertProps) => {
   const { icon: VariantIcon, accentColor } = variantStyles[variant]
   const Icon = loading ? LoaderCircle : VariantIcon
+  const { backgroundColor, borderColor, descriptionColor, descriptionOpacity } =
+    surfaceStyles[surface]
 
   return (
     <Grid
@@ -147,10 +158,10 @@ export const Alert = ({
       columnGap="m"
       rowGap="xs"
       alignItems="center"
-      backgroundColor={`background-${surface}`}
+      backgroundColor={backgroundColor}
       borderWidth={1}
       borderStyle="solid"
-      borderColor={surfaceStyles[surface].borderColor}
+      borderColor={borderColor}
       borderRadius="m"
       paddingVertical="l"
       paddingHorizontal="xl"
@@ -187,13 +198,8 @@ export const Alert = ({
         </button>
       )}
       {description && (
-        <GridItem
-          colStart={2}
-          opacity={surfaceStyles[surface].descriptionOpacity}
-        >
-          <Text color={surfaceStyles[surface].descriptionColor}>
-            {description}
-          </Text>
+        <GridItem colStart={2} opacity={descriptionOpacity}>
+          <Text color={descriptionColor}>{description}</Text>
         </GridItem>
       )}
       {actions && (

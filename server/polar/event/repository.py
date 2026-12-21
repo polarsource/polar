@@ -696,14 +696,8 @@ class EventRepository(RepositoryBase[Event], RepositoryIDMixin[Event, UUID]):
         self, customer: Customer, meter_id: UUID, ingested_after: datetime
     ) -> bool:
         statement = select(
-            self.get_base_statement()
-            .where(
-                Event.customer_id == customer.id,
-                Event.source == EventSource.system,
-                Event.name == SystemEvent.meter_reset,
-                Event.user_metadata["meter_id"].as_string() == str(meter_id),
-                Event.ingested_at > ingested_after,
-            )
+            self.get_meter_resets_statement(customer, meter_id)
+            .where(Event.ingested_at > ingested_after)
             .exists()
         )
         result = await self.session.execute(statement)

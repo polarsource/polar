@@ -13,6 +13,7 @@ from polar.discount.service import DiscountNotRedeemableError
 from polar.discount.service import discount as discount_service
 from polar.enums import PaymentProcessor
 from polar.exceptions import (
+    NotPermitted,
     PaymentNotReady,
     PolarRequestValidationError,
     ResourceNotFound,
@@ -32,6 +33,7 @@ from polar.order.service import (
     InvoiceDoesNotExist,
     NotExistingPaymentMethod,
     OrderNotEligibleForRetry,
+    PaymentAlreadyInProgress,
     PaymentError,
     ReceiptNotAllocated,
 )
@@ -190,13 +192,27 @@ class CustomerOrderService:
         session: AsyncSession,
         recovery: PaymentRecovery,
         order_id: uuid.UUID,
+        order_pay: CustomerOrderPay | None = None,
     ) -> Order:
-        order = await CustomerOrderRepository.from_session(
+        result = await CustomerOrderRepository.from_session(
             session
-        ).get_recoverable_order(recovery, order_id)
-        if order is None:
+        ).get_recoverable_order(recovery, order_id, for_update=order_pay is not None)
+        if result is None:
             raise ResourceNotFound()
-        return order
+        order, current_token_id = result
+        if order_pay is None:
+            return order
+        if (
+            not isinstance(order_pay, CustomerOrderPaySharedPaymentToken)
+            or order_pay.model_fields_set != {"shared_payment_token_id"}
+            or order_pay.shared_payment_token_id == current_token_id
+        ):
+            raise NotPermitted(
+                "Payment recovery requires only a replacement shared payment token."
+            )
+        if order.payment_lock_acquired_at is not None:
+            raise PaymentAlreadyInProgress(order)
+        return await self._submit_payment(session, order, order_pay)
 
     async def pay(
         self, session: AsyncSession, order: Order, order_pay: CustomerOrderPay
@@ -210,8 +226,6 @@ class CustomerOrderService:
                 is_payable = order.organization.can_accept_payments
             if not is_payable:
                 raise PaymentNotReady()
-        original_status = order.status
-
         try:
             order = await order_service.update(
                 session, order, order_pay, strict_tax=True
@@ -239,6 +253,21 @@ class CustomerOrderService:
                 ]
             ) from e
 
+        order = await self._submit_payment(session, order, order_pay)
+        await CustomerRepository.from_session(session).update(
+            order.customer,
+            update_dict={
+                "billing_name": order.billing_name,
+                "billing_address": order.billing_address,
+                "tax_id": order.tax_id,
+            },
+        )
+        return order
+
+    async def _submit_payment(
+        self, session: AsyncSession, order: Order, order_pay: CustomerOrderPay
+    ) -> Order:
+        original_status = order.status
         is_payment_required = order.is_payment_required
         needs_intent = is_payment_required or order.is_payment_setup_required
         if needs_intent and order.billing_address is None:
@@ -337,16 +366,6 @@ class CustomerOrderService:
         except PaymentError, PolarRequestValidationError:
             order.status = original_status
             raise
-
-        # Update the customer's billing information
-        await CustomerRepository.from_session(session).update(
-            order.customer,
-            update_dict={
-                "billing_name": order.billing_name,
-                "billing_address": order.billing_address,
-                "tax_id": order.tax_id,
-            },
-        )
 
         return order
 

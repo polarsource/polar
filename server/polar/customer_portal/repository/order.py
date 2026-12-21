@@ -46,10 +46,11 @@ class CustomerOrderRepository(
         )
 
     async def get_recoverable_order(
-        self, recovery: PaymentRecovery, order_id: UUID
-    ) -> Order | None:
+        self, recovery: PaymentRecovery, order_id: UUID, *, for_update: bool
+    ) -> tuple[Order, str] | None:
         statement = (
             self.get_base_statement()
+            .add_columns(PaymentMethod.processor_id)
             .join(Subscription, Order.subscription_id == Subscription.id)
             .join(PaymentMethod, Subscription.payment_method_id == PaymentMethod.id)
             .join(Customer, Order.customer_id == Customer.id)
@@ -69,7 +70,12 @@ class CustomerOrderRepository(
                 ~PaymentMethod.is_deleted,
             )
         )
-        return await self.get_one_or_none(statement)
+        if for_update:
+            statement = statement.options(*self.get_eager_options()).with_for_update(
+                of=(Order, Subscription, PaymentMethod)
+            )
+        row = (await self.session.execute(statement)).unique().one_or_none()
+        return row.tuple() if row is not None else None
 
     def get_eager_options(
         self, *, product_load: "_AbstractLoad | None" = None

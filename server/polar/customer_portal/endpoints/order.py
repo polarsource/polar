@@ -192,7 +192,7 @@ async def update(
     "/{id}/pay",
     status_code=202,
     summary="Pay Order",
-    response_model=CustomerOrder,
+    response_model=CustomerOrder | PaymentRecoveryOrder,
     responses={
         402: {"description": "Payment failed.", "model": PaymentError.schema()},
         403: {
@@ -216,10 +216,20 @@ async def update(
 async def pay(
     id: OrderID,
     order_pay: CustomerOrderPay,
-    auth_subject: auth.CustomerPortalUnionBillingWrite,
+    auth_subject: auth.CustomerOrderPay,
     session: AsyncSession = Depends(get_db_session),
-) -> Order:
-    """Submit payment for an order for asynchronous settlement."""
+) -> Order | PaymentRecoveryOrder:
+    """Submit payment for asynchronous settlement.
+
+    A payment recovery token accepts only a replacement shared_payment_token_id
+    and returns the same limited fields as the recovery order lookup.
+    """
+    if isinstance(auth_subject, PaymentRecovery):
+        recovery_order = await customer_order_service.recover_payment(
+            session, auth_subject, id, order_pay
+        )
+        return PaymentRecoveryOrder.from_order(recovery_order)
+
     order = await customer_order_service.get_by_id(
         session, auth_subject, id, for_update=True
     )

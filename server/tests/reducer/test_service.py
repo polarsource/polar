@@ -6,14 +6,17 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from itertools import chain
 from typing import Any, Literal, cast
+from zoneinfo import ZoneInfo
 
 import dramatiq
 import pytest
 from logfire.testing import CaptureLogfire
 from pytest_mock import MockerFixture
+from redis.exceptions import RedisError
 from sqlalchemy import select
 
 from polar.event.system import SystemEvent
+from polar.kit.time_queries import TimeInterval
 from polar.kit.utils import utc_now
 from polar.meter.aggregation import (
     Aggregation,
@@ -21,6 +24,7 @@ from polar.meter.aggregation import (
     CountAggregation,
     LastAggregation,
     PropertyAggregation,
+    SQLAggregationFunction,
     UniqueAggregation,
     hash_unique_value,
 )
@@ -66,6 +70,7 @@ from tests.fixtures.random_objects import (
     create_meter,
     create_order,
     create_reducer,
+    create_reducer_bucket,
 )
 
 BUCKET_START = datetime(2026, 10, 7, 12, 5, tzinfo=UTC)
@@ -3881,3 +3886,800 @@ class TestLastReducerLifecycle:
             None,
         )
         assert bucket.last == recomputed.last == 20
+
+
+@pytest.mark.anyio
+class TestGetMeterQuantities:
+    async def test_no_reducer_and_empty_identities(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        organization: Organization,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture, organization=organization, aggregation=CountAggregation()
+        )
+        day1 = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+        day2 = datetime(2026, 1, 2, 12, 0, tzinfo=UTC)
+
+        rows, total = await reducer_service.get_meter_quantities(
+            session,
+            redis,
+            meter.id,
+            start_timestamp=day1,
+            end_timestamp=day2,
+            interval=TimeInterval.day,
+            timezone=ZoneInfo("UTC"),
+        )
+        assert [q for _, q in rows] == [Decimal(0), Decimal(0)]
+        assert total == Decimal(0)
+
+        await create_reducer(save_fixture, organization=organization, meters=[meter])
+        rows, total = await reducer_service.get_meter_quantities(
+            session,
+            redis,
+            meter.id,
+            start_timestamp=day1,
+            end_timestamp=day2,
+            interval=TimeInterval.day,
+            timezone=ZoneInfo("UTC"),
+            identities=[],
+        )
+        assert [q for _, q in rows] == [Decimal(0), Decimal(0)]
+        assert total == Decimal(0)
+
+    @pytest.mark.parametrize(
+        ("aggregation", "expected_daily", "expected_total"),
+        [
+            pytest.param(CountAggregation(), [3.0, 0.0, 1.0], 4.0, id="count"),
+            pytest.param(
+                PropertyAggregation(func=AggregationFunction.sum, property="tokens"),
+                [30.0, 0.0, 50.0],
+                80.0,
+                id="sum",
+            ),
+            pytest.param(
+                PropertyAggregation(func=AggregationFunction.max, property="tokens"),
+                [15.0, 0.0, 50.0],
+                50.0,
+                id="max",
+            ),
+            pytest.param(
+                PropertyAggregation(func=AggregationFunction.min, property="tokens"),
+                [5.0, 0.0, 50.0],
+                5.0,
+                id="min",
+            ),
+            pytest.param(
+                PropertyAggregation(func=AggregationFunction.avg, property="tokens"),
+                [10.0, 0.0, 50.0],
+                20.0,
+                id="avg",
+            ),
+            pytest.param(
+                UniqueAggregation(property="user_id"),
+                [3.0, 0.0, 2.0],
+                4.0,
+                id="unique",
+            ),
+            pytest.param(
+                LastAggregation(property="seats"),
+                [10.0, 0.0, 50.0],
+                50.0,
+                id="last",
+            ),
+        ],
+    )
+    async def test_aggregations(
+        self,
+        aggregation: Aggregation,
+        expected_daily: list[float],
+        expected_total: float,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        customer: Customer,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture, organization=customer.organization, aggregation=aggregation
+        )
+        reducer = await create_reducer(
+            save_fixture, organization=customer.organization, meters=[meter]
+        )
+
+        hash_a = hash_unique_value("a")
+        hash_b = hash_unique_value("b")
+        hash_c = hash_unique_value("c")
+        hash_d = hash_unique_value("d")
+        assert hash_a is not None
+        assert hash_b is not None
+        assert hash_c is not None
+        assert hash_d is not None
+
+        day1 = datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
+        day2 = datetime(2026, 1, 2, 10, 0, tzinfo=UTC)
+        day3 = datetime(2026, 1, 3, 10, 0, tzinfo=UTC)
+        out_of_range = datetime(2026, 1, 10, 10, 0, tzinfo=UTC)
+        is_unique = isinstance(aggregation, UniqueAggregation)
+        is_last = isinstance(aggregation, LastAggregation)
+
+        # Day 1: two generations in the same slot; gen 1 has later last_at than gen 2.
+        await create_reducer_bucket(
+            save_fixture,
+            reducer=reducer,
+            customer=customer,
+            bucket_start=day1,
+            generation=1,
+            count=2,
+            sum=Decimal(15),
+            min=Decimal(5),
+            max=Decimal(10),
+            hashes=[hash_a, hash_b] if is_unique else None,
+            last=10 if is_last else None,
+            last_at=day1 + timedelta(minutes=2) if is_last else None,
+        )
+        await create_reducer_bucket(
+            save_fixture,
+            reducer=reducer,
+            customer=customer,
+            bucket_start=day1,
+            generation=2,
+            count=1,
+            sum=Decimal(15),
+            min=Decimal(15),
+            max=Decimal(15),
+            hashes=[hash_b, hash_c] if is_unique else None,
+            last=15 if is_last else None,
+            last_at=day1 + timedelta(minutes=1) if is_last else None,
+        )
+        # Day 2: empty bucket (count=0) must be ignored.
+        await create_reducer_bucket(
+            save_fixture,
+            reducer=reducer,
+            customer=customer,
+            bucket_start=day2,
+            count=0,
+            min=Decimal(0),
+            max=Decimal(0),
+            hashes=[] if is_unique else None,
+            last=99 if is_last else None,
+            last_at=None,
+        )
+        # Day 3: overlaps unique hash_c with day 1.
+        await create_reducer_bucket(
+            save_fixture,
+            reducer=reducer,
+            customer=customer,
+            bucket_start=day3,
+            count=1,
+            sum=Decimal(50),
+            min=Decimal(50),
+            max=Decimal(50),
+            hashes=[hash_c, hash_d] if is_unique else None,
+            last=50 if is_last else None,
+            last_at=day3 + timedelta(minutes=1) if is_last else None,
+        )
+        # Out-of-range bucket must be excluded.
+        await create_reducer_bucket(
+            save_fixture,
+            reducer=reducer,
+            customer=customer,
+            bucket_start=out_of_range,
+            count=10,
+            sum=Decimal(9999),
+            min=Decimal(1),
+            max=Decimal(9999),
+            hashes=[uuid.uuid4()] if is_unique else None,
+            last=9999 if is_last else None,
+            last_at=out_of_range + timedelta(minutes=1) if is_last else None,
+        )
+
+        rows, total = await reducer_service.get_meter_quantities(
+            session,
+            redis,
+            meter.id,
+            start_timestamp=day1,
+            end_timestamp=day3,
+            interval=TimeInterval.day,
+            timezone=ZoneInfo("UTC"),
+        )
+        assert [float(q) for _, q in rows] == expected_daily
+        assert float(total) == expected_total
+
+    @pytest.mark.parametrize(
+        ("customer_aggregation_function", "expected_daily", "expected_total"),
+        [
+            pytest.param(AggregationFunction.cnt, [2.0, 2.0], 2.0, id="count"),
+            pytest.param(AggregationFunction.sum, [30.0, 45.0], 50.0, id="sum"),
+            pytest.param(AggregationFunction.max, [20.0, 30.0], 30.0, id="max"),
+            pytest.param(AggregationFunction.min, [10.0, 15.0], 20.0, id="min"),
+            pytest.param(AggregationFunction.avg, [15.0, 22.5], 25.0, id="avg"),
+            pytest.param(AggregationFunction.unique, [2.0, 2.0], 2.0, id="unique"),
+        ],
+    )
+    async def test_customer_aggregation_function(
+        self,
+        customer_aggregation_function: SQLAggregationFunction,
+        expected_daily: list[float],
+        expected_total: float,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        customer_external_id: Customer,
+        customer_second: Customer,
+    ) -> None:
+        assert customer_external_id.external_id is not None
+        meter = await create_meter(
+            save_fixture,
+            organization=customer_external_id.organization,
+            aggregation=PropertyAggregation(
+                func=AggregationFunction.max, property="tokens"
+            ),
+        )
+        reducer = await create_reducer(
+            save_fixture,
+            organization=customer_external_id.organization,
+            meters=[meter],
+        )
+
+        day1 = datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
+        day2 = datetime(2026, 1, 2, 10, 0, tzinfo=UTC)
+
+        # Customer 1 split across customer_id and external_customer_id: day1=20, day2=15, range=20
+        await create_reducer_bucket(
+            save_fixture,
+            reducer=reducer,
+            customer=customer_external_id,
+            bucket_start=day1,
+            sum=Decimal(10),
+            min=Decimal(10),
+            max=Decimal(10),
+        )
+        await create_reducer_bucket(
+            save_fixture,
+            reducer=reducer,
+            external_customer_id=customer_external_id.external_id,
+            bucket_start=day1 + REDUCER_BUCKET_SIZE,
+            sum=Decimal(20),
+            min=Decimal(20),
+            max=Decimal(20),
+        )
+        await create_reducer_bucket(
+            save_fixture,
+            reducer=reducer,
+            customer=customer_external_id,
+            bucket_start=day2,
+            sum=Decimal(15),
+            min=Decimal(15),
+            max=Decimal(15),
+        )
+        # Customer 2: day1=10, day2=30, range=30
+        await create_reducer_bucket(
+            save_fixture,
+            reducer=reducer,
+            customer=customer_second,
+            bucket_start=day1,
+            sum=Decimal(10),
+            min=Decimal(10),
+            max=Decimal(10),
+        )
+        await create_reducer_bucket(
+            save_fixture,
+            reducer=reducer,
+            customer=customer_second,
+            bucket_start=day2,
+            sum=Decimal(30),
+            min=Decimal(30),
+            max=Decimal(30),
+        )
+
+        rows, total = await reducer_service.get_meter_quantities(
+            session,
+            redis,
+            meter.id,
+            start_timestamp=day1,
+            end_timestamp=day2,
+            interval=TimeInterval.day,
+            timezone=ZoneInfo("UTC"),
+            customer_aggregation_function=customer_aggregation_function,
+        )
+        assert [float(q) for _, q in rows] == expected_daily
+        assert float(total) == expected_total
+
+    async def test_unique_with_customer_aggregation_function(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        customer_external_id: Customer,
+        customer_second: Customer,
+    ) -> None:
+        assert customer_external_id.external_id is not None
+        meter = await create_meter(
+            save_fixture,
+            organization=customer_external_id.organization,
+            aggregation=UniqueAggregation(property="user_id"),
+        )
+        reducer = await create_reducer(
+            save_fixture,
+            organization=customer_external_id.organization,
+            meters=[meter],
+        )
+
+        hash_a = hash_unique_value("a")
+        hash_b = hash_unique_value("b")
+        assert hash_a is not None
+        assert hash_b is not None
+        day1 = datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
+        day2 = datetime(2026, 1, 2, 10, 0, tzinfo=UTC)
+
+        await create_reducer_bucket(
+            save_fixture,
+            reducer=reducer,
+            customer=customer_external_id,
+            bucket_start=day1,
+            hashes=[hash_a],
+        )
+        await create_reducer_bucket(
+            save_fixture,
+            reducer=reducer,
+            external_customer_id=customer_external_id.external_id,
+            bucket_start=day2,
+            hashes=[hash_a, hash_b],
+        )
+        await create_reducer_bucket(
+            save_fixture,
+            reducer=reducer,
+            customer=customer_second,
+            bucket_start=day1,
+            hashes=[hash_a],
+        )
+
+        rows, total = await reducer_service.get_meter_quantities(
+            session,
+            redis,
+            meter.id,
+            start_timestamp=day1,
+            end_timestamp=day2,
+            interval=TimeInterval.day,
+            timezone=ZoneInfo("UTC"),
+            customer_aggregation_function=AggregationFunction.sum,
+        )
+        assert [float(q) for _, q in rows] == [2.0, 2.0]
+        assert float(total) == 3.0
+
+    async def test_timezone_bucketing(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        customer: Customer,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture,
+            organization=customer.organization,
+            aggregation=CountAggregation(),
+        )
+        reducer = await create_reducer(
+            save_fixture, organization=customer.organization, meters=[meter]
+        )
+
+        # 2026-01-01 23:30 UTC is 2026-01-02 08:30 in Asia/Tokyo (+09:00).
+        await create_reducer_bucket(
+            save_fixture,
+            reducer=reducer,
+            customer=customer,
+            bucket_start=datetime(2026, 1, 1, 23, 30, tzinfo=UTC),
+            count=7,
+        )
+
+        utc_rows, _ = await reducer_service.get_meter_quantities(
+            session,
+            redis,
+            meter.id,
+            start_timestamp=datetime(2026, 1, 1, 0, 0, tzinfo=UTC),
+            end_timestamp=datetime(2026, 1, 2, 0, 0, tzinfo=UTC),
+            interval=TimeInterval.day,
+            timezone=ZoneInfo("UTC"),
+        )
+        assert [float(q) for _, q in utc_rows] == [7.0, 0.0]
+
+        tokyo = ZoneInfo("Asia/Tokyo")
+        tokyo_rows, _ = await reducer_service.get_meter_quantities(
+            session,
+            redis,
+            meter.id,
+            start_timestamp=datetime(2026, 1, 1, 0, 0, tzinfo=tokyo),
+            end_timestamp=datetime(2026, 1, 2, 0, 0, tzinfo=tokyo),
+            interval=TimeInterval.day,
+            timezone=tokyo,
+        )
+        assert [float(q) for _, q in tokyo_rows] == [0.0, 7.0]
+
+    async def test_hot_redis_buckets_merged_for_identities(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        customer: Customer,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture,
+            organization=customer.organization,
+            aggregation=PropertyAggregation(
+                func=AggregationFunction.avg, property="tokens"
+            ),
+        )
+        reducer = await create_reducer(
+            save_fixture, organization=customer.organization, meters=[meter]
+        )
+
+        now = datetime(2026, 1, 2, 12, 3, tzinfo=UTC)
+        mocker.patch("polar.reducer.service.utc_now", return_value=now)
+        current_start = get_reducer_bucket_start(now)
+        previous_start = current_start - REDUCER_BUCKET_SIZE
+        cold_start = current_start - timedelta(days=1)
+
+        await create_reducer_bucket(
+            save_fixture,
+            reducer=reducer,
+            customer=customer,
+            bucket_start=cold_start,
+            count=3,
+            sum=Decimal(30),
+            min=Decimal(10),
+            max=Decimal(10),
+        )
+        # Present in both Postgres and Redis: must not be double-counted when filtered.
+        await create_reducer_bucket(
+            save_fixture,
+            reducer=reducer,
+            customer=customer,
+            bucket_start=previous_start,
+            count=1,
+            sum=Decimal(50),
+            min=Decimal(50),
+            max=Decimal(50),
+        )
+        await add_to_buckets(
+            redis,
+            {
+                (reducer, previous_start, customer.id, None): [
+                    (previous_start, Decimal(50))
+                ],
+                (reducer, current_start, customer.id, None): [
+                    (current_start, Decimal(70))
+                ],
+            },
+        )
+
+        filtered_rows, filtered_total = await reducer_service.get_meter_quantities(
+            session,
+            redis,
+            meter.id,
+            start_timestamp=cold_start,
+            end_timestamp=current_start,
+            interval=TimeInterval.day,
+            timezone=ZoneInfo("UTC"),
+            identities=get_customer_identities(customer),
+        )
+        assert [float(q) for _, q in filtered_rows] == [10.0, 60.0]
+        assert float(filtered_total) == 30.0
+
+        unfiltered_rows, unfiltered_total = await reducer_service.get_meter_quantities(
+            session,
+            redis,
+            meter.id,
+            start_timestamp=cold_start,
+            end_timestamp=current_start,
+            interval=TimeInterval.day,
+            timezone=ZoneInfo("UTC"),
+        )
+        assert [float(q) for _, q in unfiltered_rows] == [10.0, 50.0]
+        assert float(unfiltered_total) == 20.0
+
+    async def test_hot_redis_unique_deduplicates_with_cold_postgres(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        customer: Customer,
+        customer_second: Customer,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture,
+            organization=customer.organization,
+            aggregation=UniqueAggregation(property="user_id"),
+        )
+        reducer = await create_reducer(
+            save_fixture, organization=customer.organization, meters=[meter]
+        )
+
+        hash_a = hash_unique_value("a")
+        hash_b = hash_unique_value("b")
+        hash_c = hash_unique_value("c")
+        assert hash_a is not None
+        assert hash_b is not None
+        assert hash_c is not None
+
+        current_start = get_reducer_bucket_start(utc_now())
+        cold_start = current_start - timedelta(days=1)
+
+        await create_reducer_bucket(
+            save_fixture,
+            reducer=reducer,
+            customer=customer,
+            bucket_start=cold_start,
+            count=2,
+            hashes=[hash_a, hash_b],
+        )
+        await add_to_buckets(
+            redis,
+            {
+                (reducer, current_start, customer.id, None): [
+                    (current_start, hash_b),
+                    (current_start, hash_c),
+                ],
+                (reducer, current_start, customer_second.id, None): [
+                    (current_start, hash_a)
+                ],
+            },
+        )
+
+        single_rows, single_total = await reducer_service.get_meter_quantities(
+            session,
+            redis,
+            meter.id,
+            start_timestamp=cold_start,
+            end_timestamp=current_start,
+            interval=TimeInterval.day,
+            timezone=ZoneInfo("UTC"),
+            identities=get_customer_identities(customer),
+        )
+        assert [float(q) for _, q in single_rows] == [2.0, 2.0]
+        assert float(single_total) == 3.0
+
+        per_rows, per_total = await reducer_service.get_meter_quantities(
+            session,
+            redis,
+            meter.id,
+            start_timestamp=cold_start,
+            end_timestamp=current_start,
+            interval=TimeInterval.day,
+            timezone=ZoneInfo("UTC"),
+            identities=[
+                *get_customer_identities(customer),
+                *get_customer_identities(customer_second),
+            ],
+            customer_aggregation_function=AggregationFunction.sum,
+        )
+        assert [float(q) for _, q in per_rows] == [2.0, 3.0]
+        assert float(per_total) == 4.0
+
+    async def test_hot_redis_zero_sum_preserved_for_customer_aggregation(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        customer: Customer,
+        customer_second: Customer,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture,
+            organization=customer.organization,
+            aggregation=PropertyAggregation(
+                func=AggregationFunction.sum, property="tokens"
+            ),
+        )
+        reducer = await create_reducer(
+            save_fixture, organization=customer.organization, meters=[meter]
+        )
+
+        now = datetime(2026, 1, 2, 12, 3, tzinfo=UTC)
+        mocker.patch("polar.reducer.service.utc_now", return_value=now)
+        current_start = get_reducer_bucket_start(now)
+
+        await add_to_buckets(
+            redis,
+            {
+                (reducer, current_start, customer.id, None): [
+                    (current_start, Decimal(0))
+                ],
+                (reducer, current_start, customer_second.id, None): [
+                    (current_start, Decimal(10))
+                ],
+            },
+        )
+
+        rows, total = await reducer_service.get_meter_quantities(
+            session,
+            redis,
+            meter.id,
+            start_timestamp=current_start,
+            end_timestamp=current_start,
+            interval=TimeInterval.day,
+            timezone=ZoneInfo("UTC"),
+            identities=[
+                *get_customer_identities(customer),
+                *get_customer_identities(customer_second),
+            ],
+            customer_aggregation_function=AggregationFunction.cnt,
+        )
+        assert [float(q) for _, q in rows] == [2.0]
+        assert float(total) == 2.0
+
+    async def test_last_with_customer_aggregation_and_hot_buckets(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        customer_external_id: Customer,
+        customer_second: Customer,
+    ) -> None:
+        assert customer_external_id.external_id is not None
+        meter = await create_meter(
+            save_fixture,
+            organization=customer_external_id.organization,
+            aggregation=LastAggregation(property="seats"),
+        )
+        reducer = await create_reducer(
+            save_fixture,
+            organization=customer_external_id.organization,
+            meters=[meter],
+        )
+
+        now = datetime(2026, 1, 2, 12, 3, tzinfo=UTC)
+        mocker.patch("polar.reducer.service.utc_now", return_value=now)
+        current_start = get_reducer_bucket_start(now)
+        day1 = current_start - timedelta(days=1)
+        day2_cold = current_start - timedelta(hours=1)
+
+        await create_reducer_bucket(
+            save_fixture,
+            reducer=reducer,
+            customer=customer_external_id,
+            bucket_start=day1,
+            last=10,
+            last_at=day1 + timedelta(minutes=1),
+        )
+        await create_reducer_bucket(
+            save_fixture,
+            reducer=reducer,
+            external_customer_id=customer_external_id.external_id,
+            bucket_start=day1 + REDUCER_BUCKET_SIZE,
+            last=15,
+            last_at=day1 + REDUCER_BUCKET_SIZE + timedelta(minutes=1),
+        )
+        await create_reducer_bucket(
+            save_fixture,
+            reducer=reducer,
+            customer=customer_external_id,
+            bucket_start=day2_cold,
+            last=20,
+            last_at=day2_cold + timedelta(minutes=1),
+        )
+        await create_reducer_bucket(
+            save_fixture,
+            reducer=reducer,
+            customer=customer_second,
+            bucket_start=day1,
+            last=5,
+            last_at=day1 + timedelta(minutes=2),
+        )
+        await add_to_buckets(
+            redis,
+            {
+                (reducer, current_start, customer_external_id.id, None): [
+                    (current_start + timedelta(seconds=30), 0)
+                ],
+                (reducer, current_start, customer_second.id, None): [
+                    (current_start + timedelta(seconds=10), 12)
+                ],
+            },
+        )
+
+        both_identities = [
+            *get_customer_identities(customer_external_id),
+            *get_customer_identities(customer_second),
+        ]
+        sum_rows, sum_total = await reducer_service.get_meter_quantities(
+            session,
+            redis,
+            meter.id,
+            start_timestamp=day1,
+            end_timestamp=current_start,
+            interval=TimeInterval.day,
+            timezone=ZoneInfo("UTC"),
+            identities=both_identities,
+            customer_aggregation_function=AggregationFunction.sum,
+        )
+        assert [float(q) for _, q in sum_rows] == [20.0, 12.0]
+        assert float(sum_total) == 12.0
+
+        cnt_rows, cnt_total = await reducer_service.get_meter_quantities(
+            session,
+            redis,
+            meter.id,
+            start_timestamp=day1,
+            end_timestamp=current_start,
+            interval=TimeInterval.day,
+            timezone=ZoneInfo("UTC"),
+            identities=both_identities,
+            customer_aggregation_function=AggregationFunction.cnt,
+        )
+        assert [float(q) for _, q in cnt_rows] == [2.0, 2.0]
+        assert float(cnt_total) == 2.0
+
+        unfiltered_rows, unfiltered_total = await reducer_service.get_meter_quantities(
+            session,
+            redis,
+            meter.id,
+            start_timestamp=day1,
+            end_timestamp=current_start,
+            interval=TimeInterval.day,
+            timezone=ZoneInfo("UTC"),
+            customer_aggregation_function=AggregationFunction.sum,
+        )
+        assert [float(q) for _, q in unfiltered_rows] == [20.0, 20.0]
+        assert float(unfiltered_total) == 25.0
+
+    async def test_redis_error_falls_back_to_events_for_hot_slots(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        customer: Customer,
+    ) -> None:
+        now = datetime(2026, 1, 2, 12, 3, tzinfo=UTC)
+        mocker.patch("polar.reducer.service.utc_now", return_value=now)
+        current_start = get_reducer_bucket_start(now)
+        cold_start = current_start - timedelta(days=1)
+
+        meter = await create_meter(
+            save_fixture,
+            organization=customer.organization,
+            aggregation=LastAggregation(property="seats"),
+        )
+        await reducer_service.sync_meter(session, meter)
+
+        events = [
+            await create_event(
+                save_fixture,
+                organization=customer.organization,
+                customer=customer,
+                timestamp=cold_start + timedelta(minutes=1),
+                ingested_at=cold_start + timedelta(minutes=1),
+                metadata={"seats": 10},
+            ),
+            await create_event(
+                save_fixture,
+                organization=customer.organization,
+                customer=customer,
+                timestamp=current_start + timedelta(seconds=30),
+                ingested_at=current_start + timedelta(seconds=30),
+                metadata={"seats": 25},
+            ),
+        ]
+        await reducer_service.rollup(session, redis, customer.organization_id, events)
+        mocker.patch(
+            "polar.reducer.redis_store.get_existing_bucket_totals",
+            side_effect=RedisError("unavailable"),
+        )
+
+        rows, total = await reducer_service.get_meter_quantities(
+            session,
+            redis,
+            meter.id,
+            start_timestamp=cold_start,
+            end_timestamp=current_start,
+            interval=TimeInterval.day,
+            timezone=ZoneInfo("UTC"),
+            identities=get_customer_identities(customer),
+        )
+        assert [float(q) for _, q in rows] == [10.0, 25.0]
+        assert float(total) == 25.0

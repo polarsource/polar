@@ -7689,6 +7689,36 @@ class TestAddMissingFile:
             )
 
     @pytest.mark.auth
+    async def test_refuses_a_file_buyers_cant_download(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        await self._failed_file_benefit(session, migration, organization, "pack.zip")
+        pack = await _uploaded_file(save_fixture, organization, "pack.zip")
+        pack.flagged_malicious_at = utc_now()
+        await save_fixture(pack)
+
+        with pytest.raises(MissingFileNotAccepted):
+            await service.add_missing_file(
+                session,
+                redis,
+                auth_subject,
+                migration.id,
+                MerchantMigrationMissingFileAdd(
+                    benefit_id="1:downloadables:10", file_id=pack.id
+                ),
+            )
+
+    @pytest.mark.auth
     async def test_refuses_a_benefit_a_created_sibling_already_covers(
         self,
         mocker: MockerFixture,

@@ -258,8 +258,11 @@ async def add_missing_file(
             BenefitDownloadablesUpdate(
                 type=BenefitType.downloadables,
                 properties=BenefitDownloadablesCreateProperties(
-                    archived=properties["archived"],
-                    files=[*properties["files"], file.id],
+                    archived={**properties["archived"], file.id: False},
+                    files=[
+                        *(id for id in properties["files"] if str(id) != str(file.id)),
+                        file.id,
+                    ],
                 ),
             ),
             auth_subject,

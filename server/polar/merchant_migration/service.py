@@ -1296,6 +1296,8 @@ class MerchantMigrationService:
             or file.organization_id != migration.organization_id
             or file.service != FileServiceTypes.downloadable
             or not file.is_uploaded
+            or not file.is_enabled
+            or file.flagged_malicious_at is not None
             or file.name not in lacking
         ):
             raise MissingFileNotAccepted()

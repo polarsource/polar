@@ -5,6 +5,7 @@ import {
   type CondensedTableColumn,
   CondensedTableHeader,
   CondensedTableSkeleton,
+  condensedTableMinWidth,
   useCondensedTable,
 } from '@/components/Shared/CondensedTable'
 import { Text } from '@polar-sh/orbit'
@@ -78,6 +79,7 @@ export const SectionTable = <T extends RowData>({
   }
 }) => {
   const table = useCondensedTable({ columns, rows, getRowId })
+  const hasLines = isLoading || rows.length > 0
   return (
     <Box flexDirection="column" rowGap="m">
       <SectionHeader
@@ -86,23 +88,26 @@ export const SectionTable = <T extends RowData>({
         viewAll={viewAll}
         aside={aside}
       />
-      <Box flexDirection="column">
-        {(isLoading || rows.length > 0) && (
-          <CondensedTableHeader table={table} inset="m" />
-        )}
-        {isLoading ? (
-          <CondensedTableSkeleton table={table} inset="m" />
-        ) : rows.length === 0 ? (
-          empty
-        ) : (
-          <CondensedTable
-            table={table}
-            inset="m"
-            navigable={false}
-            onSelect={onSelect}
-            selectedId={selectedId}
-          />
-        )}
+      <Box flexDirection="column" overflowX="auto">
+        <Box
+          flexDirection="column"
+          minWidth={hasLines ? condensedTableMinWidth(columns) : undefined}
+        >
+          {hasLines && <CondensedTableHeader table={table} inset="m" />}
+          {isLoading ? (
+            <CondensedTableSkeleton table={table} inset="m" />
+          ) : rows.length === 0 ? (
+            empty
+          ) : (
+            <CondensedTable
+              table={table}
+              inset="m"
+              navigable={false}
+              onSelect={onSelect}
+              selectedId={selectedId}
+            />
+          )}
+        </Box>
       </Box>
       {pagination && pagination.totalPages > 1 && (
         <Box justifyContent="end" paddingHorizontal="m">

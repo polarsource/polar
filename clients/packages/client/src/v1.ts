@@ -7480,6 +7480,40 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/organizations/{id}/revenuecat': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get
+     * @description Get the RevenueCat integration of an organization.
+     *
+     *     **Scopes**: `organizations:read` `organizations:write`
+     */
+    get: operations['integrations_revenuecat:get']
+    /**
+     * Connect
+     * @description Connect RevenueCat, or replace the API key of the existing integration.
+     *
+     *     **Scopes**: `organizations:write`
+     */
+    put: operations['integrations_revenuecat:connect']
+    post?: never
+    /**
+     * Disconnect
+     * @description Disconnect RevenueCat and delete its API key.
+     *
+     *     **Scopes**: `organizations:write`
+     */
+    delete: operations['integrations_revenuecat:disconnect']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/integrations/slack': {
     parameters: {
       query?: never
@@ -35166,6 +35200,12 @@ export interface components {
        */
       merchant_migration_enabled: boolean
       /**
+       * Revenuecat Enabled
+       * @description If this organization can send its subscriptions and purchases to RevenueCat.
+       * @default false
+       */
+      revenuecat_enabled: boolean
+      /**
        * Config As Code Enabled
        * @description If this organization can manage its configuration from a declarative config document.
        * @default false
@@ -40578,6 +40618,46 @@ export interface components {
       /** Detail */
       detail: string
     }
+    /** RevenueCatIntegration */
+    RevenueCatIntegration: {
+      /**
+       * Created At
+       * Format: date-time
+       * @description Creation timestamp of the object.
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      created_at: string
+      /**
+       * Modified At
+       * @description Last modification timestamp of the object.
+       */
+      modified_at: string | null
+      /** @description `invalid_credentials` when RevenueCat rejected the API key. Nothing is sent until a new one is set. */
+      status: components['schemas']['RevenueCatIntegrationStatus']
+      /**
+       * Last Error
+       * @description The last error returned by RevenueCat, if any.
+       */
+      last_error: string | null
+      /**
+       * Last Error At
+       * @description When the last error happened.
+       */
+      last_error_at: string | null
+    }
+    /** RevenueCatIntegrationConnect */
+    RevenueCatIntegrationConnect: {
+      /**
+       * Api Key
+       * @description Secret API key of the RevenueCat custom billing provider.
+       */
+      api_key: string
+    }
+    /**
+     * RevenueCatIntegrationStatus
+     * @enum {string}
+     */
+    RevenueCatIntegrationStatus: 'active' | 'invalid_credentials'
     /** ReviewAppealSupportCaseListItem */
     ReviewAppealSupportCaseListItem: {
       /**
@@ -72030,6 +72110,128 @@ export interface operations {
       }
     }
   }
+  'integrations_revenuecat:get': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['RevenueCatIntegration']
+        }
+      }
+      /** @description Organization not found, or RevenueCat not enabled or connected. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'integrations_revenuecat:connect': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RevenueCatIntegrationConnect']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['RevenueCatIntegration']
+        }
+      }
+      /** @description Organization not found, or RevenueCat not enabled or connected. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'integrations_revenuecat:disconnect': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Organization not found, or RevenueCat not enabled or connected. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   'integrations_slack:list_integrations': {
     parameters: {
       query: {
@@ -83247,6 +83449,9 @@ export const removedCatalogItemResourceValues: ReadonlyArray<
 export const removedCatalogItemStatusValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['RemovedCatalogItemStatus']
 > = ['deprecated', 'removed']
+export const revenueCatIntegrationStatusValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['RevenueCatIntegrationStatus']
+> = ['active', 'invalid_credentials']
 export const reviewAppealSupportCaseListItemTypeValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['ReviewAppealSupportCaseListItem']['type']
 > = ['review_appeal']

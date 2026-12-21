@@ -25,6 +25,7 @@ import {
   Users,
   Wallet,
   Bell,
+  Smartphone,
 } from '@polar-sh/orbit/icons'
 import { useMemo } from 'react'
 import { Route, RouteWithActive, useResolveRoutes } from './navigation'
@@ -110,6 +111,7 @@ const settingsGroupsList = (
       routes: [
         section('access-tokens', <Key size="1em" />),
         section('workload-identity', <Cloud size="1em" />),
+        section('revenuecat', <Smartphone size="1em" />),
         {
           id: 'settings-webhooks',
           title: 'Webhooks',

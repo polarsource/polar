@@ -11,6 +11,7 @@ import OrganizationDisputeSettings from '@/components/Settings/OrganizationDispu
 import OrganizationDomainsSettings from '@/components/Settings/OrganizationDomainsSettings'
 import OrganizationEmbedSettings from '@/components/Settings/OrganizationEmbedSettings'
 import OrganizationPaymentSettings from '@/components/Settings/OrganizationPaymentSettings'
+import OrganizationRevenueCatSettings from '@/components/Settings/OrganizationRevenueCatSettings'
 import OrganizationSubscriptionSettings from '@/components/Settings/OrganizationSubscriptionSettings'
 import {
   SETTINGS_SECTIONS,
@@ -115,6 +116,12 @@ const SectionContent = ({
         <AccessRestricted message="You don't have permission to manage domains for this organization." />
       ) : (
         <OrganizationDomainsSettings organization={organization} />
+      )
+    case 'revenuecat':
+      return readOnly ? (
+        <AccessRestricted message="You don't have permission to manage integrations for this organization." />
+      ) : (
+        <OrganizationRevenueCatSettings organization={organization} />
       )
     case 'access-tokens':
       return readOnly ? (

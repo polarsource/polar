@@ -321,6 +321,16 @@ class OrganizationFeatureSettings(Schema):
             "provider (e.g. Stripe) to Polar."
         ),
     )
+    revenuecat_enabled: Annotated[
+        bool,
+        Version(starting_from=V2027_01),
+        Field(
+            description=(
+                "If this organization can send its subscriptions and purchases "
+                "to RevenueCat."
+            ),
+        ),
+    ] = False
     config_as_code_enabled: Annotated[
         bool,
         Version(starting_from=V2027_01),

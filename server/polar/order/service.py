@@ -55,6 +55,7 @@ from polar.event.system import (
 from polar.eventstream.service import publish as eventstream_publish
 from polar.exceptions import PolarError, PolarRequestValidationError, ValidationError
 from polar.file.s3 import S3_SERVICES
+from polar.integrations.revenuecat.service import revenuecat as revenuecat_service
 from polar.integrations.stripe.service import (
     STRIPE_METADATA_PAYMENT_TRIGGER,
     STRIPE_METADATA_SHARED_PAYMENT_TOKEN,
@@ -3548,6 +3549,7 @@ class OrderService:
         await receipt_service.allocate(session, order)
 
         await self.send_webhook(session, order, WebhookEventType.order_paid)
+        await revenuecat_service.enqueue_order(session, order)
 
         metadata = OrderPaidMetadata(
             order_id=str(order.id),

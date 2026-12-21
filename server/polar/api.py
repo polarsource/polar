@@ -47,6 +47,7 @@ from polar.integrations.payment_retry_alert.endpoints import (
 from polar.integrations.plain.endpoints import router as plain_router
 from polar.integrations.polar.endpoints import router as polar_self_router
 from polar.integrations.resend.endpoints import router as resend_router
+from polar.integrations.revenuecat.endpoints import router as revenuecat_router
 from polar.integrations.slack.endpoints import router as slack_router
 from polar.integrations.stripe.endpoints import router as stripe_router
 from polar.license_key.endpoints import router as license_key_router
@@ -218,6 +219,8 @@ router.include_router(catalog_router)
 router.include_router(declarative_config_router)
 # /agent
 router.include_router(agent_router)
+# /organizations/{id}/revenuecat
+router.include_router(revenuecat_router)
 # /integrations/slack
 router.include_router(slack_router)
 # /organizations/{id}/sso-connections

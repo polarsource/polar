@@ -80,6 +80,7 @@ from polar.exceptions import (
     ResourceUnavailable,
     ValidationError,
 )
+from polar.integrations.revenuecat.service import revenuecat as revenuecat_service
 from polar.invoice.generator import format_date
 from polar.kit.db.postgres import AsyncReadSession, AsyncSession
 from polar.kit.metadata import MetadataQuery, apply_metadata_clause
@@ -2226,6 +2227,7 @@ class SubscriptionService:
         await self._send_webhook(
             session, subscription, WebhookEventType.subscription_created
         )
+        await revenuecat_service.enqueue_subscription(session, subscription)
 
         await event_service.create_event(
             session,
@@ -4624,6 +4626,8 @@ class SubscriptionService:
         *,
         previous_product: Product | None = None,
     ) -> None:
+        await revenuecat_service.enqueue_subscription(session, subscription)
+
         if previous_product is None:
             await self._send_webhook(
                 session, subscription, WebhookEventType.subscription_updated

@@ -94,6 +94,7 @@ export {
   ShoppingCart,
   Sigma,
   SlidersHorizontal,
+  Smartphone,
   Sparkles,
   Tag,
   TextCursorInput,

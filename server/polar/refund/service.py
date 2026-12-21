@@ -17,6 +17,7 @@ from polar.enums import PaymentProcessor
 from polar.event.service import event as event_service
 from polar.event.system import OrderRefundedMetadata, SystemEvent, build_system_event
 from polar.exceptions import PolarError, PolarRequestValidationError, ResourceNotFound
+from polar.integrations.revenuecat.service import revenuecat as revenuecat_service
 from polar.integrations.stripe.service import stripe as stripe_service
 from polar.integrations.stripe.utils import get_expandable_id
 from polar.kit.db.postgres import AsyncSession
@@ -582,6 +583,7 @@ class RefundService:
                 refunded_amount=refund.amount,
                 refunded_tax_amount=refund.tax_amount,
             )
+            await revenuecat_service.enqueue_refund(session, refund, order)
 
             # Revert the tax transaction in the tax processor ledger
             if (

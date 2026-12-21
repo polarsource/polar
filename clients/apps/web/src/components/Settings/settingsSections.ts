@@ -17,6 +17,11 @@ export const SETTINGS_SECTIONS = {
   'customer-notifications': { title: 'Customer Notifications' },
   embedding: { title: 'Embedding' },
   domains: { title: 'Domains' },
+  revenuecat: {
+    title: 'RevenueCat',
+    isAvailable: (organization) =>
+      !!organization.feature_settings?.revenuecat_enabled,
+  },
   'access-tokens': { title: 'Access Tokens' },
   'workload-identity': { title: 'Workload Identity' },
   features: { title: 'Preview Features' },

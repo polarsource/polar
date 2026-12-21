@@ -3,12 +3,10 @@ import { ConfirmModal } from '@/components/Modal/ConfirmModal'
 import { useModal } from '@/components/Modal/useModal'
 import { CondensedTableEmpty } from '@/components/Shared/CondensedTable'
 import { LIMIT, SectionTable } from '@/components/Shared/SectionTable'
-import { SkeletonBar } from '@/components/Shared/SkeletonBar'
 import { ToolbarActionsMenu } from '@/components/Shared/Toolbar/ToolbarActionsMenu'
 import { useToast } from '@/components/Toast/use-toast'
 import { useSafeCopy } from '@/hooks/clipboard'
 import { useCustomFields, useDeleteCustomField } from '@/hooks/queries'
-import { useProducts } from '@/hooks/queries/products'
 import { extractApiErrorMessage } from '@/utils/api/errors'
 import { schemas } from '@polar-sh/client'
 import { InlineModal, Text } from '@polar-sh/orbit'
@@ -26,27 +24,6 @@ import CustomFieldTypeLabel from './CustomFieldTypeLabel'
 import UpdateCustomFieldModalContent from './UpdateCustomFieldModalContent'
 
 type CustomField = schemas['CustomField']
-
-const PRODUCTS_NAMED = 2
-
-const Products = ({
-  names,
-  isError,
-}: {
-  names: string[] | undefined
-  isError: boolean
-}) => {
-  if (isError) return <Text color="muted">Failed to load</Text>
-  if (!names) return <SkeletonBar width={120} height={14} />
-  if (names.length === 0) return <Text color="muted">None</Text>
-  const more = names.length - PRODUCTS_NAMED
-  return (
-    <Text truncate>
-      {names.slice(0, PRODUCTS_NAMED).join(', ')}
-      {more > 0 && ` +${more}`}
-    </Text>
-  )
-}
 
 export const CustomFieldsTable = ({
   organization,
@@ -67,25 +44,6 @@ export const CustomFieldsTable = ({
     limit: LIMIT,
   })
   const rows = data?.items ?? []
-  const products = useProducts(
-    organization.id,
-    {
-      custom_field_slug: rows.map((customField) => customField.slug),
-      sorting: ['name'],
-      limit: 100,
-    },
-    { enabled: rows.length > 0 },
-  )
-  const productNames = (slug: string) =>
-    products.isPlaceholderData
-      ? undefined
-      : products.data?.items
-          .filter((product) =>
-            product.attached_custom_fields.some(
-              (attached) => attached.custom_field.slug === slug,
-            ),
-          )
-          .map((product) => product.name)
 
   const drawer = useModal()
   const [editingId, setEditingId] = useState<string>()
@@ -185,17 +143,6 @@ export const CustomFieldsTable = ({
             meta: { width: 128, skeleton: [64, 80] },
             cell: ({ row }) => (
               <CustomFieldTypeLabel type={row.original.type} />
-            ),
-          },
-          {
-            id: 'products',
-            header: 'Asked on',
-            meta: { grow: 2, minWidth: 140, skeleton: [120, 64] },
-            cell: ({ row }) => (
-              <Products
-                names={productNames(row.original.slug)}
-                isError={products.isError}
-              />
             ),
           },
           {

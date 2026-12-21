@@ -12,6 +12,8 @@ Every request is signed with the endpoint's secret. The TypeScript and Python SD
   Build against the [sandbox](/integrate/sandbox) first. Test purchases, renewals, cancellations and refunds there trigger the same events without real money.
 </Info>
 
+If you manage multiple merchants through the Platform API, you can [receive events for all of them at one platform endpoint](/integrate/platform/overview#receive-webhooks-for-all-merchants).
+
 ## Create an endpoint
 
 The URL must use `https://` and be publicly reachable. Polar rejects `localhost` and private IP addresses. To receive events on your machine, use [`polar webhook listen`](#test-locally) instead.

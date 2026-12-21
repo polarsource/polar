@@ -46209,7 +46209,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -46250,7 +46250,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -46292,7 +46292,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -46333,7 +46333,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -46374,7 +46374,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -46415,7 +46415,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -46456,7 +46456,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -46499,7 +46499,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -46539,7 +46539,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -46584,7 +46584,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -46624,7 +46624,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -46665,7 +46665,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -46705,7 +46705,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -46745,7 +46745,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -46791,7 +46791,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -46835,7 +46835,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -46916,7 +46916,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -46957,7 +46957,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -46998,7 +46998,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -47039,7 +47039,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -47079,7 +47079,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -47465,7 +47465,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -47508,7 +47508,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -47551,7 +47551,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -47601,7 +47601,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -47643,7 +47643,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -47683,7 +47683,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -47728,7 +47728,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -47768,7 +47768,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -47808,7 +47808,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -47848,7 +47848,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -47888,7 +47888,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -47928,7 +47928,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -47969,7 +47969,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -48010,7 +48010,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -48052,7 +48052,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -48100,7 +48100,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -48144,7 +48144,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -48201,7 +48201,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -48244,7 +48244,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -48286,7 +48286,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -48329,7 +48329,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -48373,7 +48373,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */
@@ -48417,7 +48417,7 @@ export interface components {
       organization_id: string
       /**
        * External Organization Id
-       * @description The external ID of the organization when the event occurred.
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
        */
       external_organization_id: string | null
       /** Api Version */

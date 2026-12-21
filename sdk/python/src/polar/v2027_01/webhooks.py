@@ -45,7 +45,7 @@ class WebhookBenefitCreatedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -69,7 +69,7 @@ class WebhookBenefitGrantCreatedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -94,7 +94,7 @@ class WebhookBenefitGrantCycledPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -118,7 +118,7 @@ class WebhookBenefitGrantRevokedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -142,7 +142,7 @@ class WebhookBenefitGrantUpdatedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -166,7 +166,7 @@ class WebhookBenefitUpdatedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -190,7 +190,7 @@ class WebhookCheckoutCreatedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -217,7 +217,7 @@ class WebhookCheckoutExpiredPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -241,7 +241,7 @@ class WebhookCheckoutUpdatedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -270,7 +270,7 @@ class WebhookCustomerCreatedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -294,7 +294,7 @@ class WebhookCustomerDeletedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -319,7 +319,7 @@ class WebhookCustomerSeatAssignedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -343,7 +343,7 @@ class WebhookCustomerSeatClaimedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -367,7 +367,7 @@ class WebhookCustomerSeatRevokedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -397,7 +397,7 @@ class WebhookCustomerStateChangedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -425,7 +425,7 @@ class WebhookCustomerUpdatedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -449,7 +449,7 @@ class WebhookDiscountCreatedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -473,7 +473,7 @@ class WebhookDiscountDeletedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -497,7 +497,7 @@ class WebhookDiscountUpdatedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -521,7 +521,7 @@ class WebhookDisputeCreatedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -545,7 +545,7 @@ class WebhookDisputeUpdatedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -574,7 +574,7 @@ class WebhookMemberCreatedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -601,7 +601,7 @@ class WebhookMemberDeletedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -628,7 +628,7 @@ class WebhookMemberUpdatedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -662,7 +662,7 @@ class WebhookOrderCreatedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -688,7 +688,7 @@ class WebhookOrderPaidPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -712,7 +712,7 @@ class WebhookOrderRefundedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -741,7 +741,7 @@ class WebhookOrderUpdatedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -765,7 +765,7 @@ class WebhookOrganizationUpdatedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -789,7 +789,7 @@ class WebhookProductCreatedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -813,7 +813,7 @@ class WebhookProductUpdatedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -837,7 +837,7 @@ class WebhookRefundCreatedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -861,7 +861,7 @@ class WebhookRefundUpdatedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -886,7 +886,7 @@ class WebhookSubscriptionActivePayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -911,7 +911,7 @@ class WebhookSubscriptionCanceledPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -937,7 +937,7 @@ class WebhookSubscriptionCreatedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -969,7 +969,7 @@ class WebhookSubscriptionCycledPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -997,7 +997,7 @@ class WebhookSubscriptionMigratedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -1032,7 +1032,7 @@ class WebhookSubscriptionPastDuePayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -1059,7 +1059,7 @@ class WebhookSubscriptionPausedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -1085,7 +1085,7 @@ class WebhookSubscriptionResumedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -1112,7 +1112,7 @@ class WebhookSubscriptionRevokedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -1140,7 +1140,7 @@ class WebhookSubscriptionUncanceledPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -1168,7 +1168,7 @@ class WebhookSubscriptionUpdatedPayload:
     """The ID of the organization that triggered the event."""
 
     external_organization_id: str | None
-    """The external ID of the organization when the event occurred."""
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 

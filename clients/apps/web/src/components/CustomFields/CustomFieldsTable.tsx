@@ -3,6 +3,7 @@ import { ConfirmModal } from '@/components/Modal/ConfirmModal'
 import { useModal } from '@/components/Modal/useModal'
 import { CondensedTableEmpty } from '@/components/Shared/CondensedTable'
 import { LIMIT, SectionTable } from '@/components/Shared/SectionTable'
+import { SkeletonBar } from '@/components/Shared/SkeletonBar'
 import { ToolbarActionsMenu } from '@/components/Shared/Toolbar/ToolbarActionsMenu'
 import { useToast } from '@/components/Toast/use-toast'
 import { useSafeCopy } from '@/hooks/clipboard'
@@ -29,25 +30,19 @@ type CustomField = schemas['CustomField']
 const PRODUCTS_NAMED = 2
 
 const Products = ({
-  organization,
-  customField,
+  names,
+  isError,
 }: {
-  organization: schemas['Organization']
-  customField: CustomField
+  names: string[] | undefined
+  isError: boolean
 }) => {
-  const { data, isError } = useProducts(organization.id, {
-    custom_field_slug: customField.slug,
-    is_archived: false,
-    sorting: ['name'],
-    limit: PRODUCTS_NAMED,
-  })
   if (isError) return <Text color="muted">Failed to load</Text>
-  if (!data) return <Text color="muted">—</Text>
-  if (data.items.length === 0) return <Text color="muted">None</Text>
-  const more = data.pagination.total_count - data.items.length
+  if (!names) return <SkeletonBar width={120} height={14} />
+  if (names.length === 0) return <Text color="muted">None</Text>
+  const more = names.length - PRODUCTS_NAMED
   return (
     <Text truncate>
-      {data.items.map((product) => product.name).join(', ')}
+      {names.slice(0, PRODUCTS_NAMED).join(', ')}
       {more > 0 && ` +${more}`}
     </Text>
   )
@@ -72,6 +67,25 @@ export const CustomFieldsTable = ({
     limit: LIMIT,
   })
   const rows = data?.items ?? []
+  const products = useProducts(
+    organization.id,
+    {
+      custom_field_slug: rows.map((customField) => customField.slug),
+      sorting: ['name'],
+      limit: 100,
+    },
+    { enabled: rows.length > 0 },
+  )
+  const productNames = (slug: string) =>
+    products.isPlaceholderData
+      ? undefined
+      : products.data?.items
+          .filter((product) =>
+            product.attached_custom_fields.some(
+              (attached) => attached.custom_field.slug === slug,
+            ),
+          )
+          .map((product) => product.name)
 
   const drawer = useModal()
   const [editingId, setEditingId] = useState<string>()
@@ -179,8 +193,8 @@ export const CustomFieldsTable = ({
             meta: { grow: 2, minWidth: 140, skeleton: [120, 64] },
             cell: ({ row }) => (
               <Products
-                organization={organization}
-                customField={row.original}
+                names={productNames(row.original.slug)}
+                isError={products.isError}
               />
             ),
           },

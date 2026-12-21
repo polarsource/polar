@@ -184,7 +184,6 @@ class TestCreateMeterCycleOrder:
         self, mocker: MockerFixture
     ) -> None:
         subscription_id = uuid.uuid4()
-        price_ids = [uuid.uuid4()]
         product_id = uuid.uuid4()
         cutoff = utc_now() - timedelta(minutes=5)
         settle_mock = mocker.patch.object(
@@ -193,7 +192,7 @@ class TestCreateMeterCycleOrder:
         enqueue_job_mock = mocker.patch("polar.order.tasks.enqueue_job")
 
         await create_meter_cycle_order(
-            subscription_id, cutoff.isoformat(), price_ids, product_id
+            subscription_id, cutoff.isoformat(), product_id=product_id
         )
 
         settle_mock.assert_not_awaited()
@@ -220,7 +219,6 @@ class TestCreateMeterCycleOrder:
             customer=customer,
             status=SubscriptionStatus.active,
         )
-        price_ids = [uuid.uuid4()]
         cutoff = (
             utc_now() - settings.SUBSCRIPTION_ORDER_GRACE_PERIOD - timedelta(minutes=1)
         )
@@ -229,7 +227,7 @@ class TestCreateMeterCycleOrder:
         )
 
         await create_meter_cycle_order(
-            subscription.id, cutoff.isoformat(), price_ids, product.id
+            subscription.id, cutoff.isoformat(), product_id=product.id
         )
 
         settle_mock.assert_awaited_once_with(

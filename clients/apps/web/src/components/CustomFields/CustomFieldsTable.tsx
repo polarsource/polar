@@ -67,25 +67,18 @@ export const CustomFieldsTable = ({
     limit: LIMIT,
   })
   const rows = data?.items ?? []
-  const products = useProducts(
-    organization.id,
-    {
-      custom_field_slug: rows.map((customField) => customField.slug),
-      sorting: ['name'],
-      limit: 100,
-    },
-    { enabled: rows.length > 0 },
-  )
+  const products = useProducts(organization.id, {
+    sorting: ['name'],
+    limit: 100,
+  })
   const productNames = (slug: string) =>
-    products.isPlaceholderData
-      ? undefined
-      : products.data?.items
-          .filter((product) =>
-            product.attached_custom_fields.some(
-              (attached) => attached.custom_field.slug === slug,
-            ),
-          )
-          .map((product) => product.name)
+    products.data?.items
+      .filter((product) =>
+        product.attached_custom_fields.some(
+          (attached) => attached.custom_field.slug === slug,
+        ),
+      )
+      .map((product) => product.name)
 
   const drawer = useModal()
   const [editingId, setEditingId] = useState<string>()

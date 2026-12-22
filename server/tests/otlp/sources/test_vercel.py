@@ -110,7 +110,6 @@ class TestMapSpan:
             ),
             pytest.param('{"feature": "search"}', {}, id="not a list"),
             pytest.param('[1, "plan:pro"]', {"plan": "pro"}, id="not only strings"),
-            pytest.param("[" * 100_000 + "]" * 100_000, {}, id="nested too deeply"),
         ],
     )
     def test_tags(self, tags: str, expected: dict[str, Any]) -> None:

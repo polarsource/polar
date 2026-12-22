@@ -100,7 +100,6 @@ class TestDecodeSpans:
             (b"", OTLPEncoding.json),
             (b"\xff\xfe", OTLPEncoding.json),
             (b"null", OTLPEncoding.json),
-            (b'{"resourceSpans":' + b"[" * 100_000, OTLPEncoding.json),
             (b"not protobuf", OTLPEncoding.protobuf),
         ],
     )

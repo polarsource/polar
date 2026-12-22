@@ -456,7 +456,10 @@ class ProductService:
                     ]
                 )
 
-        kept = {} if live is None else self._kept_from_live(live, create_schema)
+        inherited: dict[str, Any] = {}
+        if live is not None:
+            self._validate_same_cycles(live, create_schema)
+            inherited = self._inherited_values(live, create_schema)
 
         errors: list[ValidationError] = []
         prices, _, _, prices_errors = await self.get_validated_prices(
@@ -489,7 +492,7 @@ class ProductService:
                         },
                         by_alias=True,
                     ),
-                    **kept,
+                    **inherited,
                 },
             ),
             flush=True,
@@ -551,12 +554,10 @@ class ProductService:
 
         return product
 
-    def _kept_from_live(
+    def _validate_same_cycles(
         self, live: Product, create_schema: ProductCreate
-    ) -> dict[str, Any]:
-        """What the next version of `live` takes from it: its benefits, its tax
-        settings, its billing and meter cycles, which can't change between
-        versions, and every field the request leaves out."""
+    ) -> None:
+        """The billing and meter cycles can't change between versions."""
         sent = create_schema.model_fields_set
         compared = ["recurring_interval"]
         if "recurring_interval_count" in sent:
@@ -578,9 +579,16 @@ class ProductService:
                     ]
                 )
 
+    def _inherited_values(
+        self, live: Product, create_schema: ProductCreate
+    ) -> dict[str, Any]:
+        """What the next version of `live` takes from it: its benefits, its tax
+        settings, its billing and meter cycles, and every field the request
+        leaves out."""
+        sent = create_schema.model_fields_set
         # An interval and its count are only valid together.
         trial = {"trial_interval", "trial_interval_count"}
-        kept = {
+        inherited = {
             **omitted_columns(
                 live,
                 create_schema,
@@ -599,12 +607,12 @@ class ProductService:
             ],
         }
         if "medias" not in sent:
-            kept["product_medias"] = [
+            inherited["product_medias"] = [
                 ProductMedia(file=media.file, order=media.order)
                 for media in live.product_medias
             ]
         if "attached_custom_fields" not in sent:
-            kept["attached_custom_fields"] = [
+            inherited["attached_custom_fields"] = [
                 ProductCustomField(
                     custom_field=attached.custom_field,
                     order=attached.order,
@@ -612,7 +620,7 @@ class ProductService:
                 )
                 for attached in live.attached_custom_fields
             ]
-        return kept
+        return inherited
 
     async def update(
         self,

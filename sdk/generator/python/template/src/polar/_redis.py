@@ -38,6 +38,8 @@ class RedisReconnectBackoff(EqualJitterBackoff):
 def is_read_only(error: BaseException) -> bool:
     """A failover left the connection on the old primary, now a replica. Before Redis 7, a
     script wraps the error."""
+    if isinstance(error, BaseExceptionGroup):
+        return any(map(is_read_only, error.exceptions))
     return isinstance(error, ReadOnlyError) or "-READONLY" in str(error)
 
 
@@ -70,8 +72,6 @@ async def connect_redis(
         max_connections=REDIS_CONNECTIONS,
         timeout=timeout,
         retry=Retry(NoBackoff(), 0),
-        # Without a retry, this only closes the connection.
-        retry_on_error=[ReadOnlyError],
         socket_timeout=timeout,
         socket_connect_timeout=timeout,
     )

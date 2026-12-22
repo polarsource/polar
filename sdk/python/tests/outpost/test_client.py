@@ -4269,6 +4269,22 @@ async def test_follows_a_failover(
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("error", READ_ONLY_ERRORS)
+async def test_reconnects_after_a_failover_a_task_group_runs_into(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    error: ResponseError,
+) -> None:
+    url, _ = redis_connection
+    async with Outpost(url, client=polar_client) as outpost:
+        outpost._fail_unless_transient(ExceptionGroup("snapshots", [error]))
+        assert not outpost.connected
+        with anyio.fail_after(2):
+            while not outpost.connected:
+                await anyio.sleep(0.01)
+
+
+@pytest.mark.anyio
 async def test_starts_once_redis_accepts_the_connection_it_first_closed(
     redis_connection: tuple[str, Redis],
     polar_client: httpx2.AsyncClient,

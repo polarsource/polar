@@ -21,6 +21,7 @@ from polar_sdk._redis import (
     RedisReconnectBackoff,
     back_off,
     connect_redis,
+    is_read_only,
     release_lock,
     take_lock,
 )
@@ -302,9 +303,11 @@ class RedisEventQueue:
                 await self._drain_queue()
         # Whatever a drain raises, it must not end the task group, and with it the
         # task that started the queue.
-        except* Exception:
+        except* Exception as error:
             self._undrained = True
             log.exception("Redis queue drain failed")
+            if self._redis is not None and is_read_only(error):
+                await self._redis.connection_pool.disconnect(inuse_connections=False)
         finally:
             self._draining = None
             self._drain_until = math.inf

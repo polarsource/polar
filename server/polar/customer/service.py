@@ -38,11 +38,13 @@ from polar.kit.utils import utc_now
 from polar.kit.versioning import all_api_versions
 from polar.member.repository import MemberRepository
 from polar.member.service import AmbiguousExternalCustomerID, member_service
+from polar.member_session.repository import MemberSessionRepository
 from polar.member_session.service import member_session as member_session_service
 from polar.models import (
     BenefitGrant,
     Customer,
     CustomerMeter,
+    Member,
     Order,
     Organization,
     PaymentMethod,
@@ -673,6 +675,47 @@ class CustomerService:
             customer = await self.anonymize(session, customer)
 
         return customer
+
+    async def get_restorable_owner(
+        self, session: AsyncReadSession, customer: Customer
+    ) -> Member | None:
+        owner = await MemberRepository.from_session(session).get_owner_by_customer_id(
+            customer.id, include_deleted=True
+        )
+        if owner is not None and self.can_restore_owner(customer, owner):
+            return owner
+        return None
+
+    def can_restore_owner(self, customer: Customer, owner: Member) -> bool:
+        return (
+            owner.is_deleted
+            and owner.role == MemberRole.owner
+            and owner.customer_id == customer.id
+            and owner.organization_id == customer.organization_id
+            and not self._is_anonymized(customer)
+            and (
+                customer.type == CustomerType.team
+                or (
+                    customer.email is not None
+                    and owner.email.lower() == customer.email.lower()
+                )
+            )
+        )
+
+    async def restore_owner(
+        self, session: AsyncSession, customer: Customer, owner: Member
+    ) -> None:
+        sessions = MemberSessionRepository.from_session(session)
+        await sessions.revoke_by_member_id(owner.id)
+        members = MemberRepository.from_session(session)
+        customer.owner = await members.update(owner, update_dict={"deleted_at": None})
+
+    async def restore(self, session: AsyncSession, customer: Customer) -> Customer:
+        owner = await self.get_restorable_owner(session, customer)
+        if owner is not None:
+            await self.restore_owner(session, customer, owner)
+        repository = CustomerRepository.from_session(session)
+        return await repository.update(customer, update_dict={"deleted_at": None})
 
     async def anonymize(
         self,

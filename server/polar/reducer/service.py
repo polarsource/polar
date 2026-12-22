@@ -676,13 +676,24 @@ class ReducerService:
         event_slices: list[
             tuple[int, Reducer, datetime, datetime, Sequence[CustomerIdentity]]
         ] = []
+        hot_by_item: dict[int, Sequence[UsageSummary]] | None = None
         if redis is not None and cutoff is None:
-            hot_by_item = await self._get_hot_bucket_summaries(
-                redis,
-                customer_meters,
-                totals_by_item,
-                hot_slots=(previous_bucket_start, current_bucket_start),
-            )
+            try:
+                hot_by_item = await self._get_hot_bucket_summaries(
+                    redis,
+                    customer_meters,
+                    totals_by_item,
+                    hot_slots=(previous_bucket_start, current_bucket_start),
+                )
+            except RedisError:
+                logfire.warn(
+                    "Could not read hot reducer buckets from Redis, falling back to Postgres",
+                    customer_meters=[
+                        f"{customer.id}:{meter_id}"
+                        for customer, meter_id in customer_meters
+                    ],
+                )
+        if hot_by_item is not None:
             post_reset_before: datetime | None = None
         else:
             hot_by_item = {}

@@ -1,5 +1,5 @@
 server/polar/customer/service.py
-  h_6aa6f5c50f181e 60,1049-1052,1054,1076-1077,1079-1080
+  h_6aa6f5c50f181e 60,1049-1052,1054,1076-1077,1076,1079-1080
 server/polar/customer_meter/repository.py
   h_6aa6f5c50f181e 468,483
 server/polar/customer_portal/repository/customer_meter.py
@@ -7,9 +7,11 @@ server/polar/customer_portal/repository/customer_meter.py
 server/polar/customer_portal/service/customer_meter.py
   h_6aa6f5c50f181e 33-35,64-67
 server/tests/catalog_migration/test_endpoints.py
-  h_6aa6f5c50f181e 19,25-29,389,401-405,449-450,457-471
+  h_6aa6f5c50f181e 19,25-29,389,401-405,401,402-405,449-450,457-471,457-462,464-471
 server/tests/customer_portal/service/test_customer_meter.py
-  h_6aa6f5c50f181e 2,11-14,17-26,28-30,33-37,275-360
+  h_6aa6f5c50f181e 2,11-14,17-26,28-30,33-37,275-360,275-305,306-321,323-340,342-360
+server/tests/customer_meter/test_service.py
+  h_6aa6f5c50f181e 2221,2237
 ---
 {
   "schema_version": "authorship/3.0.0",

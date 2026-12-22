@@ -9,6 +9,7 @@ import { Payments } from './home/Payments'
 import { Polestar } from './home/Polestar'
 import { Primitives } from './home/Primitives'
 import { PricingAsCode } from './home/PricingAsCode'
+import { Story } from './home/Story'
 import { Pricing } from './Pricing'
 
 /** The homepage, one section after another. */
@@ -16,6 +17,7 @@ export default function Page() {
   return (
     <div className="flex w-full flex-col font-[430] [&_:is(h2,h3,p,span)]:font-[430]!">
       <Hero />
+      <Story />
       <Primitives />
       <Cycle />
       <Billing />

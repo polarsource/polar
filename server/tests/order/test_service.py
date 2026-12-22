@@ -4259,6 +4259,46 @@ class TestHandlePayment:
         assert result is order
         assert result.status == OrderStatus.paid
 
+    async def test_draft_order_with_succeeded_charge(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+        organization: Organization,
+    ) -> None:
+        order = await create_order(
+            save_fixture, product=product, customer=customer, status=OrderStatus.draft
+        )
+        order.invoice_number = None
+        await save_fixture(order)
+        payment = await create_payment(
+            save_fixture, organization, order=order, amount=order.due_amount
+        )
+
+        result = await order_service.handle_payment(session, order, payment)
+
+        assert result.status == OrderStatus.paid
+        assert result.invoice_number is not None
+
+    async def test_draft_order_with_different_charge_amount(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+        organization: Organization,
+    ) -> None:
+        order = await create_order(
+            save_fixture, product=product, customer=customer, status=OrderStatus.draft
+        )
+        payment = await create_payment(
+            save_fixture, organization, order=order, amount=order.due_amount - 1
+        )
+
+        with pytest.raises(OrderNotPending):
+            await order_service.handle_payment(session, order, payment)
+
     async def test_drops_next_action_type(
         self,
         session: AsyncSession,

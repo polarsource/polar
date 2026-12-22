@@ -1,3 +1,4 @@
+import contextlib
 import uuid
 from collections.abc import Sequence
 
@@ -22,6 +23,7 @@ from polar.kit.db.postgres import AsyncReadSession, AsyncSession
 from polar.kit.metadata import MetadataQuery, apply_metadata_clause
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
+from polar.kit.versioning import all_api_versions
 from polar.kit.visibility import Visibility
 from polar.models import Benefit, Organization, Platform, ProductBenefit, User
 from polar.models.benefit import BenefitType
@@ -241,10 +243,12 @@ class BenefitService:
             is_tax_applicable = create_schema.type.is_tax_applicable()
 
         benefit_strategy = get_benefit_strategy(create_schema.type, session, redis)
+        with all_api_versions() if declarative_config else contextlib.nullcontext():
+            properties_dict = create_schema.properties.model_dump(
+                mode="json", by_alias=True
+            )
         properties = await benefit_strategy.validate_properties(
-            auth_subject,
-            organization,
-            create_schema.properties.model_dump(mode="json", by_alias=True),
+            auth_subject, organization, properties_dict
         )
         if (
             not create_schema.type.is_visibility_configurable()
@@ -380,7 +384,8 @@ class BenefitService:
         properties_update: BaseModel | MISSING = benefit_update.properties
         if properties_update is not MISSING:
             benefit_strategy = get_benefit_strategy(benefit.type, session, redis)
-            properties = properties_update.model_dump(mode="json", by_alias=True)
+            with all_api_versions() if declarative_config else contextlib.nullcontext():
+                properties = properties_update.model_dump(mode="json", by_alias=True)
             if (
                 benefit.type == BenefitType.downloadables
                 and "archived" not in properties_update.model_fields_set

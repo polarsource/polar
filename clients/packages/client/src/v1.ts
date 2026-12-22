@@ -37725,6 +37725,11 @@ export interface components {
      * @description Unpaid order details available with a payment recovery token.
      */
     PaymentRecoveryOrder: {
+      /**
+       * Type
+       * @constant
+       */
+      type: 'payment_recovery_order'
       /** Due Amount */
       due_amount: number
       /** Currency */

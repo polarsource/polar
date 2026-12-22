@@ -2990,20 +2990,21 @@ class CheckoutService:
         seat_price = price_set.get_seat_price()
         seats: int | None = None
         if seat_price is not None:
-            is_seat_count_locked = (
-                checkout.min_seats is not None or checkout.max_seats is not None
-            )
             if checkout_update.seats is not MISSING:
                 seats = checkout_update.seats
-            elif previous_seats is not None and not is_seat_count_locked:
-                # Preserve the existing seat count across a product switch,
-                # clamped to the new product's own bounds.
-                seats = max(previous_seats, seat_price.get_minimum_seats())
-                maximum_seats = seat_price.get_maximum_seats()
-                if maximum_seats is not None:
-                    seats = min(seats, maximum_seats)
             else:
-                seats = previous_seats or seat_price.get_minimum_seats()
+                # Preserve the existing seat count across a product switch,
+                # clamped to both the new product's and the checkout's bounds.
+                minimum_seats = max(
+                    seat_price.get_minimum_seats(), checkout.min_seats or 0
+                )
+                seats = max(previous_seats or minimum_seats, minimum_seats)
+                for maximum_seats in (
+                    seat_price.get_maximum_seats(),
+                    checkout.max_seats,
+                ):
+                    if maximum_seats is not None:
+                        seats = min(seats, maximum_seats)
             self._validate_seat_limits(
                 seat_price,
                 seats,
@@ -3016,20 +3017,21 @@ class CheckoutService:
         unit_price = price_set.get_unit_price()
         units: int | None = None
         if unit_price is not None:
-            is_unit_count_locked = (
-                checkout.min_units is not None or checkout.max_units is not None
-            )
             if checkout_update.units is not MISSING:
                 units = checkout_update.units
-            elif previous_units is not None and not is_unit_count_locked:
-                # Preserve the existing unit count across a product switch,
-                # clamped to the new product's own bounds.
-                units = max(previous_units, unit_price.get_minimum_purchasable_units())
-                maximum_units = unit_price.get_maximum_units()
-                if maximum_units is not None:
-                    units = min(units, maximum_units)
             else:
-                units = previous_units or unit_price.get_minimum_purchasable_units()
+                # Preserve the existing unit count across a product switch,
+                # clamped to both the new product's and the checkout's bounds.
+                minimum_units = max(
+                    unit_price.get_minimum_purchasable_units(), checkout.min_units or 0
+                )
+                units = max(previous_units or minimum_units, minimum_units)
+                for maximum_units in (
+                    unit_price.get_maximum_units(),
+                    checkout.max_units,
+                ):
+                    if maximum_units is not None:
+                        units = min(units, maximum_units)
             validate_unit_limits(
                 unit_price,
                 units,

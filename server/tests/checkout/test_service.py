@@ -3324,30 +3324,36 @@ class TestCheckoutLinkCreate:
         assert checkout.amount == 7 * 2900
 
     @pytest.mark.parametrize(
-        ("query", "expected"),
+        ("query_prefill", "expected"),
         [
-            pytest.param({"min": "5", "max": "5"}, (5, 5, 5), id="lock"),
+            pytest.param({"min_seats": "5", "max_seats": "5"}, (5, 5, 5), id="lock"),
             pytest.param(
-                {"": "8", "min": "6", "max": "10"}, (8, 6, 10), id="quantity in range"
+                {"seats": "8", "min_seats": "6", "max_seats": "10"},
+                (8, 6, 10),
+                id="quantity in range",
             ),
-            pytest.param({"min": "6"}, (6, 6, None), id="minimum only"),
-            pytest.param({"max": "10"}, (2, None, 10), id="maximum only"),
+            pytest.param({"min_seats": "6"}, (6, 6, None), id="minimum only"),
+            pytest.param({"max_seats": "10"}, (2, None, 10), id="maximum only"),
             pytest.param(
-                {"": "12", "min": "6", "max": "10"},
+                {"seats": "12", "min_seats": "6", "max_seats": "10"},
                 (6, 6, 10),
                 id="quantity out of range",
             ),
             pytest.param(
-                {"min": "10", "max": "6"}, (2, None, None), id="inverted range"
+                {"min_seats": "10", "max_seats": "6"},
+                (2, None, None),
+                id="inverted range",
             ),
             pytest.param(
-                {"min": "1", "max": "101"}, (2, None, None), id="outside price bounds"
+                {"min_seats": "1", "max_seats": "101"},
+                (2, None, None),
+                id="outside price bounds",
             ),
         ],
     )
     async def test_query_seats_bounds(
         self,
-        query: dict[str, str],
+        query_prefill: dict[str, str | uuid.UUID | dict[str, str] | None],
         expected: tuple[int, int | None, int | None],
         save_fixture: SaveFixture,
         session: AsyncSession,
@@ -3358,31 +3364,13 @@ class TestCheckoutLinkCreate:
         )
 
         checkout = await checkout_service.checkout_link_create(
-            session,
-            checkout_link,
-            query_prefill={
-                f"{bound}_seats" if bound else "seats": value
-                for bound, value in query.items()
-            },
+            session, checkout_link, query_prefill=query_prefill
         )
 
         assert (checkout.seats, checkout.min_seats, checkout.max_seats) == expected
 
-    @pytest.mark.parametrize(
-        ("query", "expected"),
-        [
-            pytest.param(
-                {"": "8", "min": "6", "max": "10"}, (8, 6, 10), id="quantity in range"
-            ),
-            pytest.param(
-                {"min": "1", "max": "101"}, (5, None, None), id="outside price bounds"
-            ),
-        ],
-    )
-    async def test_query_units_bounds(
+    async def test_query_units_bounds_outside_price(
         self,
-        query: dict[str, str],
-        expected: tuple[int, int | None, int | None],
         save_fixture: SaveFixture,
         session: AsyncSession,
         product_unit_based_with_min: Product,
@@ -3394,13 +3382,14 @@ class TestCheckoutLinkCreate:
         checkout = await checkout_service.checkout_link_create(
             session,
             checkout_link,
-            query_prefill={
-                f"{bound}_units" if bound else "units": value
-                for bound, value in query.items()
-            },
+            query_prefill={"min_units": "1", "max_units": "101"},
         )
 
-        assert (checkout.units, checkout.min_units, checkout.max_units) == expected
+        assert (checkout.units, checkout.min_units, checkout.max_units) == (
+            5,
+            None,
+            None,
+        )
 
     async def test_valid_with_discount(
         self,
@@ -5331,6 +5320,53 @@ class TestUpdate:
 
         assert updated_checkout.seats == 15
         assert updated_checkout.amount == price.calculate_amount(15)
+
+    async def test_seats_lock_survives_switch_to_product_without_seats(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product_seat_based: Product,
+        product_one_time: Product,
+    ) -> None:
+        checkout = await create_checkout(
+            save_fixture,
+            products=[product_seat_based, product_one_time],
+            seats=5,
+            min_seats=5,
+            max_seats=5,
+        )
+
+        checkout = await checkout_service.update(
+            session, checkout, CheckoutUpdatePublic(product_id=product_one_time.id)
+        )
+        assert checkout.seats is None
+
+        checkout = await checkout_service.update(
+            session, checkout, CheckoutUpdatePublic(product_id=product_seat_based.id)
+        )
+        assert checkout.seats == 5
+
+    async def test_units_maximum_allows_switch_to_overlapping_product(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product_unit_based: Product,
+        product_unit_based_with_min: Product,
+    ) -> None:
+        checkout = await create_checkout(
+            save_fixture,
+            products=[product_unit_based, product_unit_based_with_min],
+            units=1,
+            max_units=10,
+        )
+
+        checkout = await checkout_service.update(
+            session,
+            checkout,
+            CheckoutUpdatePublic(product_id=product_unit_based_with_min.id),
+        )
+
+        assert checkout.units == 5
 
     async def test_update_seats_respects_checkout_min_max_seats(
         self,

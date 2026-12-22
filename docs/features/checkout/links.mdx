@@ -134,7 +134,7 @@ The quantity parameters work like the [Checkout Session](/features/checkout/sess
 
 Use `units`, `min_units` and `max_units` for unit-based prices. Unlike a Checkout Session, a link ignores values it can't use instead of returning an error: numbers the price doesn't allow, or a minimum above the maximum. If the link itself locks the quantity, all of these parameters are ignored.
 
-On a link with several products, the parameters apply to the preselected product. The customer can't switch to a product that doesn't allow the range you set, so use a separate link for each product when their limits differ.
+On a link with several products, the parameters apply to the preselected product. If the customer switches products, the range still applies, so they can't switch to a product that allows no quantity within it.
 
 <Note>
   A lock stops the customer from changing the quantity on the checkout page, but they can still edit the link URL before opening it. The price follows the new quantity. To fulfill the purchase, read the quantity from the order or subscription, not from your link.

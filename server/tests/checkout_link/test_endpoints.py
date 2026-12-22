@@ -1,5 +1,4 @@
 import uuid
-from typing import Literal
 
 import httpx2
 import pytest
@@ -451,31 +450,24 @@ class TestRedirect:
         assert response.status_code == 307
         assert CHECKOUT_CLIENT_SECRET_PREFIX in response.headers["location"]
 
-    @pytest.mark.parametrize("key", ["seat", "unit"])
-    async def test_quantity(
+    async def test_seats(
         self,
-        key: Literal["seat", "unit"],
         save_fixture: SaveFixture,
         session: AsyncSession,
         client: AsyncClient,
         organization: Organization,
     ) -> None:
-        if key == "seat":
-            product = await create_product(
-                save_fixture,
-                organization=organization,
-                recurring_interval=SubscriptionRecurringInterval.month,
-                prices=[("seat", 1000, "usd")],
-            )
-        else:
-            product = await create_product_unit_based(
-                save_fixture, organization=organization
-            )
+        product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            prices=[("seat", 1000, "usd")],
+        )
         checkout_link = await create_checkout_link(save_fixture, products=[product])
 
         response = await client.get(
             f"/v1/checkout-links/{checkout_link.client_secret}/redirect",
-            params={f"{key}s": "7", f"min_{key}s": "5", f"max_{key}s": "10"},
+            params={"seats": "7", "min_seats": "5", "max_seats": "10"},
         )
 
         assert response.status_code == 307
@@ -486,9 +478,34 @@ class TestRedirect:
             location.path.rsplit("/", 1)[-1]
         )
         assert checkout is not None
-        assert getattr(checkout, f"{key}s") == 7
-        assert getattr(checkout, f"min_{key}s") == 5
-        assert getattr(checkout, f"max_{key}s") == 10
+        assert (checkout.seats, checkout.min_seats, checkout.max_seats) == (7, 5, 10)
+
+    async def test_units(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        client: AsyncClient,
+        organization: Organization,
+    ) -> None:
+        product = await create_product_unit_based(
+            save_fixture, organization=organization
+        )
+        checkout_link = await create_checkout_link(save_fixture, products=[product])
+
+        response = await client.get(
+            f"/v1/checkout-links/{checkout_link.client_secret}/redirect",
+            params={"units": "7", "min_units": "5", "max_units": "10"},
+        )
+
+        assert response.status_code == 307
+        location = httpx2.URL(response.headers["location"])
+        assert not location.params
+
+        checkout = await CheckoutRepository.from_session(session).get_by_client_secret(
+            location.path.rsplit("/", 1)[-1]
+        )
+        assert checkout is not None
+        assert (checkout.units, checkout.min_units, checkout.max_units) == (7, 5, 10)
 
     @pytest.mark.parametrize("product_id", ["", "   "])
     async def test_empty_product_id(

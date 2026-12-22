@@ -1031,7 +1031,7 @@ class TestIngest:
         )
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
-    @pytest.mark.parametrize("member_of", ["owner", "workspace"])
+    @pytest.mark.parametrize("member_of", ["original", "routed"])
     async def test_usage_routing_metadata_key_member_id(
         self,
         member_of: str,
@@ -1047,14 +1047,14 @@ class TestIngest:
         }
         await save_fixture(organization)
         customers = {
-            "owner": await create_customer(
-                save_fixture, organization=organization, external_id="owner"
+            "original": await create_customer(
+                save_fixture, organization=organization, external_id="original"
             ),
-            "workspace": await create_customer(
+            "routed": await create_customer(
                 save_fixture,
                 organization=organization,
-                external_id="workspace",
-                email="workspace@example.com",
+                external_id="routed",
+                email="routed@example.com",
             ),
         }
         member = await create_member(
@@ -1065,15 +1065,15 @@ class TestIngest:
                 EventCreateCustomer.model_validate(
                     {
                         "name": "test",
-                        "customer_id": customers["owner"].id,
+                        "customer_id": customers["original"].id,
                         "member_id": member.id,
-                        "metadata": {"workspace_id": "workspace"},
+                        "metadata": {"workspace_id": "routed"},
                     }
                 ),
             ]
         )
 
-        if member_of == "owner":
+        if member_of == "original":
             with pytest.raises(PolarRequestValidationError) as e:
                 await event_service.ingest(session, auth_subject, ingest)
             assert e.value.errors()[0]["loc"] == ("body", "events", 0, "member_id")
@@ -1084,7 +1084,7 @@ class TestIngest:
 
         events = await get_all_by_organization(session, organization.id)
         assert len(events) == 1
-        assert events[0].external_customer_id == "workspace"
+        assert events[0].external_customer_id == "routed"
         assert events[0].member_id == member.id
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))

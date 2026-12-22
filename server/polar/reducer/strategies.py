@@ -1,3 +1,4 @@
+import math
 from collections.abc import Sequence
 from datetime import datetime
 from decimal import Decimal
@@ -5,12 +6,15 @@ from enum import StrEnum
 from typing import Any, Protocol, assert_never
 from uuid import UUID
 
+from polar.kit.metadata import get_nested_metadata_value
 from polar.meter.aggregation import (
     Aggregation,
     AggregationFunction,
+    LastAggregation,
     PropertyAggregation,
     UniqueAggregation,
 )
+from polar.meter.property import PropertyPath
 from polar.models import Event, ReducerBucket
 
 from .types import UsageSummary
@@ -18,9 +22,27 @@ from .types import UsageSummary
 ONE = Decimal(1)
 
 
+def _extract_numeric_value(event: Event, prop: PropertyPath) -> int | float | None:
+    if prop == "timestamp":
+        return int(event.timestamp.timestamp())
+    if prop in ("name", "source"):
+        return None
+    value = get_nested_metadata_value(event.user_metadata, prop)
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, Decimal):
+        return float(value) if value.is_finite() else None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    return None
+
+
 class AggregationMode(StrEnum):
     numeric = "numeric"
     unique = "unique"
+    last = "last"
 
 
 class BucketStrategy(Protocol):
@@ -51,6 +73,8 @@ class NumericStrategy:
             "min": summary.minimum,
             "max": summary.maximum,
             "hashes": None,
+            "last": None,
+            "last_at": None,
         }
 
 
@@ -73,7 +97,7 @@ class CountStrategy(NumericStrategy):
 class PropertyStrategy(NumericStrategy):
     def extract(self, aggregation: Aggregation, event: Event) -> Decimal | None:
         assert isinstance(aggregation, PropertyAggregation)
-        value = aggregation.get_value(event)
+        value = _extract_numeric_value(event, aggregation.property)
         return None if value is None else Decimal(str(value))
 
     def reduce_entries(self, entries: Sequence[tuple[datetime, Any]]) -> UsageSummary:
@@ -142,6 +166,8 @@ class UniqueStrategy:
             "min": None,
             "max": None,
             "hashes": sorted(summary.unique_hashes),
+            "last": None,
+            "last_at": None,
         }
 
     def merge_into_bucket(
@@ -159,12 +185,65 @@ class UniqueStrategy:
         return Decimal(len(summary.unique_hashes))
 
 
+class LastStrategy:
+    """Keep the value with the latest timestamp, and the greatest one on a tie.
+
+    Nothing orders two events that share a timestamp, so the greatest value is an
+    arbitrary choice. It makes the rollup, Redis and the recompute from events agree
+    whatever order they read the events in, without storing anything to break the tie.
+    """
+
+    mode = AggregationMode.last
+
+    def extract(self, aggregation: Aggregation, event: Event) -> Any:
+        assert isinstance(aggregation, LastAggregation)
+        return _extract_numeric_value(event, aggregation.property)
+
+    def reduce_entries(self, entries: Sequence[tuple[datetime, Any]]) -> UsageSummary:
+        latest_at, latest_value = max(entries)
+        return UsageSummary(count=len(entries), last=latest_value, last_at=latest_at)
+
+    def new_bucket_columns(self, summary: UsageSummary) -> dict[str, Any]:
+        return {
+            "count": summary.count,
+            "sum": Decimal(0),
+            "min": None,
+            "max": None,
+            "hashes": None,
+            "last": summary.last,
+            "last_at": summary.last_at,
+        }
+
+    def merge_into_bucket(
+        self, bucket: ReducerBucket, delta: UsageSummary
+    ) -> dict[str, Any]:
+        updates: dict[str, Any] = {"count": bucket.count + delta.count}
+        if delta.last_at is not None and (
+            bucket.last_at is None
+            or (delta.last_at, delta.last) > (bucket.last_at, bucket.last)
+        ):
+            updates["last"] = delta.last
+            updates["last_at"] = delta.last_at
+        return updates
+
+    def finalize(self, summary: UsageSummary) -> Decimal:
+        if (
+            summary.last_at is None
+            or isinstance(summary.last, bool)
+            or not isinstance(summary.last, int | float | Decimal)
+        ):
+            return Decimal(0)
+        value = Decimal(str(summary.last))
+        return value if value.is_finite() else Decimal(0)
+
+
 COUNT_STRATEGY = CountStrategy()
 SUM_STRATEGY = SumStrategy()
 AVG_STRATEGY = AvgStrategy()
 MIN_STRATEGY = MinStrategy()
 MAX_STRATEGY = MaxStrategy()
 UNIQUE_STRATEGY = UniqueStrategy()
+LAST_STRATEGY = LastStrategy()
 
 
 def get_strategy(
@@ -188,5 +267,7 @@ def get_strategy(
             return MAX_STRATEGY
         case AggregationFunction.unique:
             return UNIQUE_STRATEGY
+        case AggregationFunction.last:
+            return LAST_STRATEGY
         case _:
             assert_never(func)

@@ -273,6 +273,7 @@ export default function SpanDetailPage({
             <CostsEventsTable
               organization={organization}
               spanId={spanId}
+              customerIds={customerIds}
               events={events}
               eventTypes={eventTypes}
               hasNextPage={hasNextPage}

@@ -1,8 +1,15 @@
 import type { schemas } from '@polar-sh/client'
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { Wallet } from '@polar-sh/orbit/icons'
-import CreditCardBrandIcon from './CreditCardBrandIcon'
+import { CreditCard, Wallet } from '@polar-sh/orbit/icons'
+import CreditCardBrandIcon, {
+  hasCreditCardBrandIcon,
+} from './CreditCardBrandIcon'
+import {
+  PaymentMethodBrandTile,
+  PaymentMethodFallbackTile,
+  getPaymentMethodBrand,
+} from './PaymentMethodBrandIcon'
 import WalletBrandIcon, { hasWalletBrandIcon } from './WalletBrandIcon'
 
 export interface PaymentMethodCardInfo {
@@ -42,20 +49,42 @@ export const getPaymentMethodCardInfo = (paymentMethod: {
 interface PaymentMethodDisplayProps {
   type: string
   card?: PaymentMethodCardInfo | null
+  compact?: boolean
 }
 
 const PAYMENT_METHOD_TYPE_LABELS: Record<string, string> = {
   link: 'Link',
   paypal: 'PayPal',
   amazon_pay: 'Amazon Pay',
+  cashapp: 'Cash App',
+  alipay: 'Alipay',
+  wechat_pay: 'WeChat Pay',
+  upi: 'UPI',
+  bancontact: 'Bancontact',
+  eps: 'EPS',
+  ideal: 'iDEAL | Wero',
   kr_card: 'Korean card',
   kakao_pay: 'Kakao Pay',
   naver_pay: 'Naver Pay',
   samsung_pay: 'Samsung Pay',
+  apple_pay: 'Apple Pay',
+  google_pay: 'Google Pay',
+  amex_express_checkout: 'Amex Express Checkout',
+  masterpass: 'Masterpass',
+  visa_checkout: 'Visa Checkout',
   payco: 'PAYCO',
   sepa_debit: 'SEPA Debit',
   us_bank_account: 'ACH Debit',
   bacs_debit: 'Bacs Debit',
+}
+
+const CARD_BRAND_LABELS: Record<string, string> = {
+  cartes_bancaires: 'Cartes Bancaires',
+  diners: 'Diners Club',
+  jcb: 'JCB',
+  unionpay: 'UnionPay',
+  eftpos_au: 'eftpos',
+  interac: 'Interac',
 }
 
 const capitalize = (value: string): string =>
@@ -64,35 +93,96 @@ const capitalize = (value: string): string =>
 export const getPaymentMethodTypeLabel = (type: string): string =>
   PAYMENT_METHOD_TYPE_LABELS[type] ?? capitalize(type.split('_').join(' '))
 
+const MaskDots = () => (
+  <svg
+    viewBox="0 0 38.4 6"
+    width="1.6em"
+    height="0.25em"
+    fill="currentColor"
+    opacity={0.7}
+    aria-hidden
+    style={{
+      display: 'inline-block',
+      verticalAlign: 'middle',
+      position: 'relative',
+      top: '-0.1em',
+      marginInline: '0.4em',
+    }}
+  >
+    {[3, 13.8, 24.6, 35.4].map((cx) => (
+      <circle key={cx} cx={cx} cy={3} r={3} />
+    ))}
+  </svg>
+)
+
 export const PaymentMethodDisplay = ({
   type,
   card,
+  compact = false,
 }: PaymentMethodDisplayProps) => {
+  const logoWidth = compact ? 2.5 : 3.5
+  const gap = compact ? 's' : 'm'
   if (card) {
     const label = card.brand
-      ? capitalize(card.brand)
+      ? (CARD_BRAND_LABELS[card.brand] ?? capitalize(card.brand))
       : getPaymentMethodTypeLabel(type)
-    const walletLabel =
-      card.wallet && !hasWalletBrandIcon(card.wallet)
-        ? ` · ${getPaymentMethodTypeLabel(card.wallet)}`
-        : ''
+    const walletBrand = card.wallet
+      ? getPaymentMethodBrand(card.wallet)
+      : undefined
+    const walletLabel = card.wallet
+      ? ` via ${getPaymentMethodTypeLabel(card.wallet)}`
+      : ''
     return (
-      <Box alignItems="center" columnGap="m" flexGrow={1}>
-        <Box alignItems="center" columnGap="xs">
-          {card.wallet && (
-            <WalletBrandIcon wallet={card.wallet} height="2.333em" />
+      <Box alignItems="center" columnGap={gap} flexGrow={1} minWidth={0}>
+        <Box position="relative" flexShrink={0}>
+          {hasCreditCardBrandIcon(card.brand ?? 'unknown') ? (
+            <CreditCardBrandIcon
+              width={`${logoWidth}em`}
+              brand={card.brand ?? 'unknown'}
+              className="rounded-sm"
+            />
+          ) : (
+            <Box color="text-secondary">
+              <PaymentMethodFallbackTile icon={CreditCard} width={logoWidth} />
+            </Box>
           )}
-          <CreditCardBrandIcon
-            width="3.5em"
-            brand={card.brand ?? 'unknown'}
-            className="dark:border-polar-700 rounded-lg border border-gray-200"
-          />
+          {card.wallet && (hasWalletBrandIcon(card.wallet) || walletBrand) && (
+            <Box
+              position="absolute"
+              right={compact ? '-0.2em' : '-0.25em'}
+              bottom={compact ? '-0.2em' : '-0.25em'}
+            >
+              {hasWalletBrandIcon(card.wallet) ? (
+                <WalletBrandIcon
+                  wallet={card.wallet}
+                  height={compact ? '1.05em' : '1.47em'}
+                />
+              ) : (
+                walletBrand && (
+                  <PaymentMethodBrandTile
+                    brand={walletBrand}
+                    width={compact ? 1.6 : 2.2}
+                  />
+                )
+              )}
+            </Box>
+          )}
         </Box>
-        <Box flexDirection="column">
-          <Text>{`${label}${card.last4 ? ` •••• ${card.last4}` : ''}${walletLabel}`}</Text>
+        <Box flexDirection="column" minWidth={0}>
+          <Text tabularNums truncate>
+            {label}
+            {card.last4 && (
+              <>
+                <MaskDots />
+                {card.last4}
+              </>
+            )}
+            {walletLabel}
+          </Text>
           {card.exp_month !== undefined && card.exp_year !== undefined && (
-            <Text color="muted" variant="caption">
-              Expires {card.exp_month}/{card.exp_year}
+            <Text color="muted" variant="caption" tabularNums>
+              Expires {String(card.exp_month).padStart(2, '0')}/
+              {String(card.exp_year % 100).padStart(2, '0')}
             </Text>
           )}
         </Box>
@@ -100,21 +190,18 @@ export const PaymentMethodDisplay = ({
     )
   }
 
+  const brand = getPaymentMethodBrand(type)
+
   return (
-    <Box alignItems="center" columnGap="m" flexGrow={1}>
-      <Box
-        alignItems="center"
-        justifyContent="center"
-        width="3.5em"
-        aspectRatio="3 / 2"
-        borderRadius="m"
-        borderWidth={1}
-        borderStyle="solid"
-        borderColor="border-primary"
-      >
-        <Wallet className="h-5 w-5" />
-      </Box>
-      <Text>{getPaymentMethodTypeLabel(type)}</Text>
+    <Box alignItems="center" columnGap={gap} flexGrow={1} minWidth={0}>
+      {brand ? (
+        <PaymentMethodBrandTile brand={brand} width={logoWidth} />
+      ) : (
+        <Box color="text-secondary">
+          <PaymentMethodFallbackTile icon={Wallet} width={logoWidth} />
+        </Box>
+      )}
+      <Text truncate>{getPaymentMethodTypeLabel(type)}</Text>
     </Box>
   )
 }

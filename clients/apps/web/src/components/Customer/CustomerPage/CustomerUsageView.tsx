@@ -6,7 +6,7 @@ import { getOverage } from '@/components/Customer/CustomerMeter/overage'
 import { findMeterSubscription } from '@/components/Customer/CustomerMeter/useCustomerMeterState'
 import { getUnitLabel } from '@/components/Meter/meterDefinition'
 import { MeterQuantity } from '@/components/Meter/MeterQuantity'
-import { MeterSectionHeader } from '@/components/Meter/MeterSectionHeader'
+import { SectionHeader } from '@/components/Shared/SectionHeader'
 import { MeterUsageChart } from '@/components/Meter/MeterUsageChart'
 import { ProductEntityLink } from '@/components/Products/ProductEntityLink'
 import {
@@ -192,12 +192,12 @@ export const CustomerUsageView = ({
     <Box flexDirection="column" rowGap="3xl">
       {selected && (
         <Box flexDirection="column" rowGap="m">
-          <MeterSectionHeader title={selected.meter.name} />
+          <SectionHeader title={selected.meter.name} />
           <MeterUsageChart meter={selected.meter} customerId={customer.id} />
         </Box>
       )}
       <Box flexDirection="column" rowGap="m">
-        <MeterSectionHeader title="Meters" />
+        <SectionHeader title="Meters" />
         <Box flexDirection="column">
           {(isLoading || rows.length > 0) && (
             <CondensedTableHeader table={table} inset="m" />

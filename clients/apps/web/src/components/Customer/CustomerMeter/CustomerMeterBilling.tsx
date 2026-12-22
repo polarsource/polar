@@ -2,7 +2,7 @@
 
 import { CondensedTableEmpty } from '@/components/Shared/CondensedTable'
 import { FileText } from '@polar-sh/orbit/icons'
-import { MeterSectionHeader } from '@/components/Meter/MeterSectionHeader'
+import { SectionHeader } from '@/components/Shared/SectionHeader'
 import { BillingIntervalsTable } from '@/components/Subscriptions/SubscriptionBillingIntervals'
 import { useSubscriptionBillingIntervals } from '@/hooks/queries/subscriptions'
 import { schemas } from '@polar-sh/client'
@@ -25,7 +25,7 @@ export const CustomerMeterBilling = ({
   if (!subscription) {
     return (
       <Box flexDirection="column" rowGap="m">
-        <MeterSectionHeader title="Billing" />
+        <SectionHeader title="Billing" />
         <CondensedTableEmpty
           icon={FileText}
           title="Not on a plan"
@@ -40,7 +40,7 @@ export const CustomerMeterBilling = ({
 
   return (
     <Box flexDirection="column" rowGap="m">
-      <MeterSectionHeader
+      <SectionHeader
         title="Billing"
         viewAll={{
           href: `/dashboard/${organization.slug}/sales/subscriptions/${subscription.id}`,

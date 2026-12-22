@@ -3,7 +3,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
-from typing import Any, assert_never
+from typing import Any, Literal, assert_never
 from uuid import UUID
 
 from sqlalchemy import (
@@ -40,7 +40,7 @@ from sqlalchemy import (
     update,
     values,
 )
-from sqlalchemy.dialects.postgresql import JSONB, insert
+from sqlalchemy.dialects.postgresql import JSONB, distinct_on, insert
 from sqlalchemy.orm import InstrumentedAttribute, aliased
 from sqlalchemy.orm.attributes import set_committed_value
 
@@ -52,6 +52,7 @@ from polar.kit.utils import utc_now
 from polar.meter.aggregation import (
     Aggregation,
     CountAggregation,
+    LastAggregation,
     PropertyAggregation,
     UniqueAggregation,
 )
@@ -96,6 +97,8 @@ def _summary_from_row(row: RowMapping) -> UsageSummary:
         minimum=row.get("min"),
         maximum=row.get("max"),
         unique_hashes=frozenset(row.get("hashes") or ()),
+        last=row.get("last"),
+        last_at=row.get("last_at"),
     )
 
 
@@ -187,8 +190,8 @@ def _is_among_customers(
 def _event_clauses(
     model: type[Event | StagedEvent],
     reducer: Reducer,
-    bucket_start: datetime | InstrumentedAttribute[datetime],
-    bucket_end: datetime | InstrumentedAttribute[datetime],
+    bucket_start: datetime | ColumnElement[Any] | InstrumentedAttribute[datetime],
+    bucket_end: datetime | ColumnElement[Any] | InstrumentedAttribute[datetime],
 ) -> tuple[ColumnExpressionArgument[bool], ...]:
     """The reducer's events in the range: system events for a credit reducer, user
     events otherwise."""
@@ -225,6 +228,11 @@ def _event_columns(
             return (aggregation.get_sql_value(model).label("value"),)
         case UniqueAggregation():
             return (aggregation.get_sql_hash(model).label("hash"),)
+        case LastAggregation():
+            return (
+                aggregation.get_sql_jsonb_value(model).label("last"),
+                model.timestamp.label("timestamp"),
+            )
         case _:
             assert_never(aggregation)
 
@@ -248,6 +256,22 @@ def _aggregate_matched_events(
             columns = (
                 func.count().label("count"),
                 func.array_agg(distinct(matched.c.hash)).label("hashes"),
+            )
+        case LastAggregation():
+            return (
+                select(
+                    group_col,
+                    func.count().over(partition_by=group_col).label("count"),
+                    matched.c.last.label("last"),
+                    matched.c.timestamp.label("last_at"),
+                )
+                .select_from(matched)
+                .ext(distinct_on(group_col))
+                .order_by(
+                    group_col,
+                    matched.c.timestamp.desc(),
+                    matched.c.last.desc(),
+                )
             )
         case _:
             assert_never(aggregation)
@@ -306,10 +330,39 @@ def _with_distinct_hashes(statement: Select[Any]) -> Select[Any]:
     )
 
 
+def _latest_last_lateral(
+    *clauses: ColumnElement[bool], single_identity: bool = False
+) -> Any:
+    order_by: tuple[Any, ...] = (
+        (
+            ReducerBucket.bucket_start.desc(),
+            ReducerBucket.last_at.desc(),
+            ReducerBucket.last.desc(),
+        )
+        if single_identity
+        else (
+            ReducerBucket.last_at.desc(),
+            ReducerBucket.last.desc(),
+        )
+    )
+    return (
+        select(
+            ReducerBucket.last.label("last"),
+            ReducerBucket.last_at.label("last_at"),
+        )
+        .where(*clauses, ReducerBucket.last_at.is_not(None))
+        .order_by(*order_by)
+        .limit(1)
+        .correlate_except(ReducerBucket)
+        .lateral("latest_last")
+    )
+
+
 def _bucket_summary_select(
     mode: AggregationMode,
     clauses: Sequence[ColumnElement[bool]],
     *extra_columns: Any,
+    single_identity: bool = False,
 ) -> Select[Any]:
     """Ungrouped summary query over `ReducerBucket` matching `clauses`."""
     count_col = func.coalesce(func.sum(ReducerBucket.count), 0).label("count")
@@ -328,11 +381,25 @@ def _bucket_summary_select(
                 count_col,
                 _distinct_hashes(*clauses).label("hashes"),
             ).where(*clauses)
+        case AggregationMode.last:
+            agg = (
+                select(*extra_columns, count_col)
+                .select_from(ReducerBucket)
+                .where(*clauses)
+                .correlate_except(ReducerBucket)
+                .lateral("agg")
+            )
+            latest = _latest_last_lateral(*clauses, single_identity=single_identity)
+            return select(*agg.c, latest.c.last, latest.c.last_at).select_from(
+                agg.outerjoin(latest, true())
+            )
         case _:
             assert_never(mode)
 
 
-def _grouped_summary_columns(mode: AggregationMode) -> tuple[Any, ...]:
+def _grouped_summary_columns(
+    mode: Literal[AggregationMode.numeric, AggregationMode.unique],
+) -> tuple[Any, ...]:
     count_col = func.coalesce(func.sum(ReducerBucket.count), 0).label("count")
     match mode:
         case AggregationMode.numeric:
@@ -347,6 +414,60 @@ def _grouped_summary_columns(mode: AggregationMode) -> tuple[Any, ...]:
                 count_col,
                 func.array_agg(ReducerBucket.id).label("bucket_ids"),
             )
+        case _:
+            assert_never(mode)
+
+
+def _unsealed_group_statement(
+    mode: AggregationMode,
+    index: int,
+    clauses: Sequence[ColumnElement[bool]],
+) -> Select[Any]:
+    identity_cols = (
+        ReducerBucket.reducer_id,
+        ReducerBucket.customer_id,
+        ReducerBucket.external_customer_id,
+    )
+    match mode:
+        case AggregationMode.numeric | AggregationMode.unique:
+            statement = (
+                select(
+                    literal(index).label("group_index"),
+                    *identity_cols,
+                    *_grouped_summary_columns(mode),
+                )
+                .where(*clauses)
+                .group_by(*identity_cols)
+            )
+            return (
+                _with_distinct_hashes(statement)
+                if mode == AggregationMode.unique
+                else statement
+            )
+        case AggregationMode.last:
+            last_subq = (
+                select(
+                    literal(index).label("group_index"),
+                    *identity_cols,
+                    func.coalesce(
+                        func.sum(ReducerBucket.count).over(partition_by=identity_cols),
+                        0,
+                    ).label("count"),
+                    ReducerBucket.last.label("last"),
+                    ReducerBucket.last_at.label("last_at"),
+                )
+                .where(*clauses)
+                .ext(distinct_on(*identity_cols))
+                .order_by(
+                    *identity_cols,
+                    ReducerBucket.last_at.is_(None),
+                    ReducerBucket.bucket_start.desc(),
+                    ReducerBucket.last_at.desc(),
+                    ReducerBucket.last.desc(),
+                )
+                .subquery()
+            )
+            return select(*last_subq.c)
         case _:
             assert_never(mode)
 
@@ -389,6 +510,8 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
     async def aggregate_events_batch(
         self,
         requests: Sequence[_EventBatchRequest],
+        *,
+        include_sealed: bool = False,
     ) -> dict[int, UsageSummary]:
         """Usage summary of each request's stored and staged events, keyed by
         request index. Requests with no matching events are omitted."""
@@ -411,19 +534,27 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                 customer_id,
                 external_customer_id,
             ) in group:
-                sealed_at = self._latest_sealed_at_subquery(
-                    reducer, bucket_start, customer_id, external_customer_id
+                sealed_at = (
+                    None
+                    if include_sealed
+                    else self._latest_sealed_at_subquery(
+                        reducer, bucket_start, customer_id, external_customer_id
+                    )
                 )
                 for model in (Event, StagedEvent):
+                    clauses: list[ColumnExpressionArgument[bool]] = [
+                        *_event_clauses(model, reducer, bucket_start, bucket_end),
+                        _is_customer(model, customer_id, external_customer_id),
+                    ]
+                    if sealed_at is not None:
+                        clauses.append(
+                            or_(sealed_at.is_(None), model.ingested_at > sealed_at)
+                        )
                     branches.append(
                         select(
                             literal(index).label("group_key"),
                             *_event_columns(model, reducer.aggregation),
-                        ).where(
-                            *_event_clauses(model, reducer, bucket_start, bucket_end),
-                            _is_customer(model, customer_id, external_customer_id),
-                            or_(sealed_at.is_(None), model.ingested_at > sealed_at),
-                        )
+                        ).where(*clauses)
                     )
             matched = union_all(*branches).subquery("matched_events")
             statement = _aggregate_matched_events(
@@ -545,22 +676,84 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             ReducerBucket.order_id,
         )
         mode = get_strategy(reducer.aggregation).mode
-        statement = (
-            select(
-                *keys,
-                *_grouped_summary_columns(mode),
-                func.min(ReducerBucket.bucket_start).label("bucket_start"),
-                func.max(ReducerBucket.bucket_end).label("bucket_end"),
-                func.bool_or(ReducerBucket.sealed_at.is_(None)).label("has_open"),
-                func.bool_or(ReducerBucket.billed_at.is_(None)).label("has_unbilled"),
-            )
-            .select_from(ReducerBucket)
-            .outerjoin(root, root_join)
-            .where(*where_clauses)
-            .group_by(*keys)
-        )
-        if mode == AggregationMode.unique:
-            statement = _with_distinct_hashes(statement)
+        match mode:
+            case AggregationMode.numeric | AggregationMode.unique:
+                statement = (
+                    select(
+                        *keys,
+                        *_grouped_summary_columns(mode),
+                        func.min(ReducerBucket.bucket_start).label("bucket_start"),
+                        func.max(ReducerBucket.bucket_end).label("bucket_end"),
+                        func.bool_or(ReducerBucket.sealed_at.is_(None)).label(
+                            "has_open"
+                        ),
+                        func.bool_or(ReducerBucket.billed_at.is_(None)).label(
+                            "has_unbilled"
+                        ),
+                    )
+                    .select_from(ReducerBucket)
+                    .outerjoin(root, root_join)
+                    .where(*where_clauses)
+                    .group_by(*keys)
+                )
+                if mode == AggregationMode.unique:
+                    statement = _with_distinct_hashes(statement)
+            case AggregationMode.last:
+                base = (
+                    select(
+                        *keys,
+                        ReducerBucket.count.label("count"),
+                        ReducerBucket.last.label("last"),
+                        ReducerBucket.last_at.label("last_at"),
+                        ReducerBucket.bucket_start.label("bucket_start"),
+                        ReducerBucket.bucket_end.label("bucket_end"),
+                        ReducerBucket.sealed_at.label("sealed_at"),
+                        ReducerBucket.billed_at.label("billed_at"),
+                    )
+                    .select_from(ReducerBucket)
+                    .outerjoin(root, root_join)
+                    .where(*where_clauses)
+                    .subquery("window_buckets")
+                )
+                partition = (
+                    base.c.window,
+                    base.c.root_order_id,
+                    base.c.root_open,
+                    base.c.generation,
+                    base.c.order_id,
+                )
+                statement = (
+                    select(
+                        *partition,
+                        func.sum(base.c.count)
+                        .over(partition_by=partition)
+                        .label("count"),
+                        base.c.last.label("last"),
+                        base.c.last_at.label("last_at"),
+                        func.min(base.c.bucket_start)
+                        .over(partition_by=partition)
+                        .label("bucket_start"),
+                        func.max(base.c.bucket_end)
+                        .over(partition_by=partition)
+                        .label("bucket_end"),
+                        func.bool_or(base.c.sealed_at.is_(None))
+                        .over(partition_by=partition)
+                        .label("has_open"),
+                        func.bool_or(base.c.billed_at.is_(None))
+                        .over(partition_by=partition)
+                        .label("has_unbilled"),
+                    )
+                    .select_from(base)
+                    .ext(distinct_on(*partition))
+                    .order_by(
+                        *partition,
+                        base.c.last_at.is_(None),
+                        base.c.last_at.desc(),
+                        base.c.last.desc(),
+                    )
+                )
+            case _:
+                assert_never(mode)
         return {
             (
                 row["window"],
@@ -709,26 +902,7 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                     else true(),
                     ReducerBucket.bucket_start < end if end is not None else true(),
                 )
-                statement = (
-                    select(
-                        literal(index).label("group_index"),
-                        ReducerBucket.reducer_id,
-                        ReducerBucket.customer_id,
-                        ReducerBucket.external_customer_id,
-                        *_grouped_summary_columns(mode),
-                    )
-                    .where(*clauses)
-                    .group_by(
-                        ReducerBucket.reducer_id,
-                        ReducerBucket.customer_id,
-                        ReducerBucket.external_customer_id,
-                    )
-                )
-                statements.append(
-                    _with_distinct_hashes(statement)
-                    if mode == AggregationMode.unique
-                    else statement
-                )
+                statements.append(_unsealed_group_statement(mode, index, clauses))
             result = await self.session.execute(
                 statements[0] if len(statements) == 1 else union_all(*statements)
             )
@@ -747,10 +921,12 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         customer_meters: Sequence[tuple[Customer, UUID]],
         *,
         usage_closed_before: datetime,
+        cutoff: datetime | None = None,
     ) -> list[CustomerMeterTotals]:
         """For each customer and meter id: the cold usage summary across all
-        identities before `usage_closed_before` since the latest reset, any
-        unsplit identities in the reset slot, and credited units."""
+        identities before `usage_closed_before` since the latest reset before
+        `cutoff`, any unsplit identities in the reset slot, and credited units
+        (omitted when `cutoff` is set)."""
         if not customer_meters:
             return []
 
@@ -766,7 +942,9 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
 
         latest_resets = await EventRepository.from_session(
             self.session
-        ).get_latest_meter_reset_timestamps_by_customer_meter(customer_meters)
+        ).get_latest_meter_reset_timestamps_by_customer_meter(
+            customer_meters, cutoff=cutoff
+        )
 
         targets_by_mode: dict[AggregationMode, list[_CustomerMeterTarget]] = (
             defaultdict(list)
@@ -793,7 +971,7 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                                 reducer,
                             )
                         )
-                    case ReducerKind.credit:
+                    case ReducerKind.credit if cutoff is None:
                         credit_reducer_ids.add(reducer.id)
                         targets_by_mode[AggregationMode.numeric].append(
                             (index, customer.id, None, since, None, reducer)
@@ -922,7 +1100,9 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             False,
         ).label("split_at_reset")
         # Lateral, the target's values bound the bucket index scan, `since` included.
-        totals = _bucket_summary_select(mode, bucket_clauses, split_at_reset).lateral()
+        totals = _bucket_summary_select(
+            mode, bucket_clauses, split_at_reset, single_identity=True
+        ).lateral()
         statement = select(
             targets.c.index,
             targets.c.reducer_id,
@@ -1121,17 +1301,65 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         sealed_at: datetime,
     ) -> int:
         """Seals the identities' unsealed buckets ending by `until`, after `since`
-        if given, and returns how many."""
+        if given, and returns how many. `sealed_at` is advanced past any event
+        already stored for the identities with a later `ingested_at` so no
+        included event is recounted."""
         open_ids = self._get_open_ids_for_update_statement(
             reducer, identities, until=until, since=since
+        )
+        future_ingested = [
+            select(func.max(model.ingested_at))
+            .where(
+                model.organization_id == reducer.organization_id,
+                _is_customer(model, customer_id, external_customer_id),
+                model.ingested_at > sealed_at,
+                model.timestamp < until,
+            )
+            .scalar_subquery()
+            for customer_id, external_customer_id in identities
+            for model in (Event, StagedEvent)
+        ]
+        effective_sealed_at = func.greatest(
+            sealed_at,
+            *(func.coalesce(branch, sealed_at) for branch in future_ingested),
         )
         result = await self.session.execute(
             update(ReducerBucket)
             .where(ReducerBucket.id.in_(open_ids))
-            .values(sealed_at=sealed_at, modified_at=sealed_at)
+            .values(sealed_at=effective_sealed_at, modified_at=sealed_at)
             .returning(ReducerBucket.id)
         )
         return len(result.all())
+
+    async def advance_events_ingested_at(
+        self, min_sealed_at_by_event_id: Mapping[UUID, datetime]
+    ) -> None:
+        """Advances `ingested_at` of newly ingested closed-slot events past the
+        latest `sealed_at` of their interval in batched single-statement updates."""
+        if not min_sealed_at_by_event_id:
+            return
+        rows = [
+            (event_id, sealed_at, sealed_at + timedelta(microseconds=1))
+            for event_id, sealed_at in min_sealed_at_by_event_id.items()
+        ]
+        for offset in range(0, len(rows), _UPDATE_BATCH_SIZE):
+            batch = rows[offset : offset + _UPDATE_BATCH_SIZE]
+            bumped = values(
+                column("id", Uuid),
+                column("sealed_at", TIMESTAMP(timezone=True)),
+                column("bumped", TIMESTAMP(timezone=True)),
+                name="bumped",
+            ).data(batch)
+            for model in (StagedEvent, Event):
+                await self.session.execute(
+                    update(model)
+                    .where(
+                        model.id == bumped.c.id,
+                        model.ingested_at <= bumped.c.sealed_at,
+                    )
+                    .values(ingested_at=bumped.c.bumped)
+                    .execution_options(synchronize_session=False)
+                )
 
     async def get_unsynced_for_seal(
         self,
@@ -1142,8 +1370,7 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         since: datetime | None = None,
     ) -> Sequence[ReducerBucket]:
         """Locks the buckets `mark_as_sealed` would seal, in the same order, and
-        returns those sync never recomputed, of the first generation: no earlier
-        seal bounds their events."""
+        returns those sync never recomputed."""
         open_ids = self._get_open_ids_for_update_statement(
             reducer, identities, until=until, since=since
         )
@@ -1152,7 +1379,6 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             .where(
                 ReducerBucket.id.in_(open_ids),
                 ReducerBucket.synced_at.is_(None),
-                ReducerBucket.generation == 1,
             )
             .order_by(ReducerBucket.bucket_start)
         )
@@ -1165,8 +1391,8 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         until: datetime,
         since: datetime | None = None,
     ) -> dict[UUID, UsageSummary]:
-        """Usage summary of the stored and staged events of the buckets
-        `get_unsynced_for_seal` returns, keyed by bucket id."""
+        """Usage summary of the stored and staged events of the first-generation
+        buckets `get_unsynced_for_seal` returns, keyed by bucket id."""
         open_ids = self._get_open_ids_for_update_statement(
             reducer, identities, until=until, since=since
         )
@@ -1198,6 +1424,85 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                 for model in (Event, StagedEvent)
             )
         ).subquery("unsynced_events")
+        statement = _aggregate_matched_events(
+            reducer.aggregation, matched, matched.c.group_key
+        )
+        return {
+            row["group_key"]: _summary_from_row(row)
+            for row in (await self.session.execute(statement)).mappings()
+        }
+
+    async def aggregate_unsynced_later_generations_for_seal(
+        self,
+        reducer: Reducer,
+        identities: Sequence[tuple[UUID | None, str | None]],
+        bucket_ids: Sequence[UUID],
+    ) -> dict[UUID, UsageSummary]:
+        """Usage summary of the stored and staged events of unsynced
+        `generation > 1` buckets being sealed, bounded by the latest sealed
+        generation of each bucket start."""
+        if not bucket_ids:
+            return {}
+        sealed_bucket = aliased(ReducerBucket)
+        bucket_ids_param = bindparam("bucket_ids", bucket_ids, type_=ARRAY(Uuid()))
+        watermarks = union_all(
+            *(
+                select(
+                    ReducerBucket.id.label("bucket_id"),
+                    ReducerBucket.bucket_start.label("bucket_start"),
+                    ReducerBucket.bucket_end.label("bucket_end"),
+                    ReducerBucket.customer_id.label("customer_id"),
+                    ReducerBucket.external_customer_id.label("external_customer_id"),
+                    func.max(sealed_bucket.sealed_at).label("latest_sealed_at"),
+                )
+                .outerjoin(
+                    sealed_bucket,
+                    and_(
+                        sealed_bucket.organization_id == reducer.organization_id,
+                        sealed_bucket.reducer_id == reducer.id,
+                        sealed_bucket.bucket_start == ReducerBucket.bucket_start,
+                        _is_customer(sealed_bucket, customer_id, external_customer_id),
+                        sealed_bucket.sealed_at.is_not(None),
+                    ),
+                )
+                .where(
+                    ReducerBucket.id == any_(bucket_ids_param),
+                    _is_customer(ReducerBucket, customer_id, external_customer_id),
+                )
+                .group_by(ReducerBucket.id)
+                for customer_id, external_customer_id in identities
+            )
+        ).cte("sealed_watermarks")
+        matched = union_all(
+            *(
+                select(
+                    watermarks.c.bucket_id.label("group_key"),
+                    *_event_columns(model, reducer.aggregation),
+                )
+                .join(
+                    model,
+                    and_(
+                        *_event_clauses(
+                            model,
+                            reducer,
+                            watermarks.c.bucket_start,
+                            watermarks.c.bucket_end,
+                        ),
+                        or_(
+                            watermarks.c.latest_sealed_at.is_(None),
+                            model.ingested_at > watermarks.c.latest_sealed_at,
+                        ),
+                        _is_customer(model, customer_id, external_customer_id),
+                    ),
+                )
+                .where(
+                    watermarks.c.customer_id == customer_id,
+                    watermarks.c.external_customer_id == external_customer_id,
+                )
+                for customer_id, external_customer_id in identities
+                for model in (Event, StagedEvent)
+            )
+        ).subquery("unsynced_later_events")
         statement = _aggregate_matched_events(
             reducer.aggregation, matched, matched.c.group_key
         )

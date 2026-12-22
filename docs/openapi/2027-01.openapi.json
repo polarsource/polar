@@ -4054,7 +4054,7 @@
           "public"
         ],
         "summary": "Get Order",
-        "description": "Get an order by ID for the authenticated customer.",
+        "description": "Get an order. Payment recovery tokens return only the amount, currency and payment status.",
         "operationId": "customer_portal:orders:get",
         "security": [
           {
@@ -4067,6 +4067,11 @@
             "member_session": [
               "customer_portal:read",
               "customer_portal:write"
+            ]
+          },
+          {
+            "payment_recovery": [
+              "payment_recovery"
             ]
           }
         ],
@@ -4090,7 +4095,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CustomerOrder"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CustomerOrder"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PaymentRecoveryOrder"
+                    }
+                  ],
+                  "title": "Response Customer Portal:Orders:Get"
                 }
               }
             }
@@ -4224,7 +4237,7 @@
           "public"
         ],
         "summary": "Pay Order",
-        "description": "Submit payment for an order for asynchronous settlement.",
+        "description": "Submit payment for asynchronous settlement.\n\nA payment recovery token accepts only a replacement shared_payment_token_id\nand returns the same limited fields as the recovery order lookup.",
         "operationId": "customer_portal:orders:pay",
         "security": [
           {
@@ -4235,6 +4248,11 @@
           {
             "member_session": [
               "customer_portal:write"
+            ]
+          },
+          {
+            "payment_recovery": [
+              "payment_recovery"
             ]
           }
         ],
@@ -4268,7 +4286,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CustomerOrder"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CustomerOrder"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PaymentRecoveryOrder"
+                    }
+                  ],
+                  "title": "Response Customer Portal:Orders:Pay"
                 }
               }
             }
@@ -20134,7 +20160,7 @@
           "cli"
         ],
         "summary": "Create Webhook Endpoint",
-        "description": "Create a webhook endpoint.\n\n**Scopes**: `webhooks:write`",
+        "description": "Create a webhook endpoint.\n\nSave the signing secret now. You can only retrieve it when creating the endpoint or rotating the secret.\n\n**Scopes**: `webhooks:write`",
         "operationId": "webhooks:create_webhook_endpoint",
         "security": [
           {
@@ -20169,7 +20195,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WebhookEndpoint"
+                  "$ref": "#/components/schemas/WebhookEndpointWithSecret"
                 }
               }
             }
@@ -20187,7 +20213,7 @@
         },
         "x-tool-name": "webhooks_create_webhook_endpoint",
         "x-tool-title": "Create Webhook Endpoint",
-        "x-tool-description": "Create a webhook endpoint.",
+        "x-tool-description": "Create a webhook endpoint.\n\nSave the signing secret now. You can only retrieve it when creating the endpoint or rotating the secret.",
         "x-tool-annotations": [
           "open_world"
         ],
@@ -20533,7 +20559,7 @@
           "cli"
         ],
         "summary": "Reset Webhook Endpoint Secret",
-        "description": "Regenerate a webhook endpoint secret.\n\n**Scopes**: `webhooks:write`",
+        "description": "Regenerate a webhook endpoint secret.\n\nSave the new signing secret now. You cannot retrieve it again.\n\n**Scopes**: `webhooks:write`",
         "operationId": "webhooks:reset_webhook_endpoint_secret",
         "security": [
           {
@@ -20572,7 +20598,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WebhookEndpoint"
+                  "$ref": "#/components/schemas/WebhookEndpointWithSecret"
                 }
               }
             }
@@ -20600,7 +20626,7 @@
         },
         "x-tool-name": "webhooks_reset_webhook_endpoint_secret",
         "x-tool-title": "Reset Webhook Endpoint Secret",
-        "x-tool-description": "Regenerate a webhook endpoint secret.",
+        "x-tool-description": "Regenerate a webhook endpoint secret.\n\nSave the new signing secret now. You cannot retrieve it again.",
         "x-tool-annotations": [
           "destructive"
         ],
@@ -39006,7 +39032,7 @@
             "maxLength": 80,
             "minLength": 1,
             "title": "Channel Name Template",
-            "description": "Template for the channel name. Supports placeholders: {customer_name}, {customer_email_local}, and {metadata.<key>} for any value stored in customer user metadata."
+            "description": "The channel name template supports {customer_name}, {customer_email_local}, {customer_email_domain} (acme for admin@acme.com), and {metadata.<key>} for any value stored in customer user metadata."
           },
           "private": {
             "type": "boolean",
@@ -51352,7 +51378,7 @@
               }
             ],
             "title": "Return Url",
-            "description": "Where to send the customer back after authorizing the payment with their bank. Defaults to the order's payment page in the customer portal."
+            "description": "Where to send the customer back after authorizing the payment with their bank. Defaults to the order's payment confirmation page in the customer portal."
           }
         },
         "additionalProperties": false,
@@ -51420,7 +51446,7 @@
               }
             ],
             "title": "Return Url",
-            "description": "Where to send the customer back after authorizing the payment with their bank. Defaults to the order's payment page in the customer portal."
+            "description": "Where to send the customer back after authorizing the payment with their bank. Defaults to the order's payment confirmation page in the customer portal."
           }
         },
         "additionalProperties": false,
@@ -72523,11 +72549,6 @@
             "description": "If changes to this organization's products, benefits and meters create new versions, published as catalogs. Config as code implies it.",
             "default": false
           },
-          "reducer_billing_enabled": {
-            "type": "boolean",
-            "title": "Reducer Billing Enabled",
-            "default": false
-          },
           "reducer_unique_meters_enabled": {
             "type": "boolean",
             "title": "Reducer Unique Meters Enabled",
@@ -73622,6 +73643,37 @@
           "stripe"
         ],
         "title": "PaymentProcessor"
+      },
+      "PaymentRecoveryOrder": {
+        "properties": {
+          "due_amount": {
+            "type": "integer",
+            "title": "Due Amount"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          },
+          "payment_processor_metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Payment Processor Metadata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "due_amount",
+          "currency",
+          "status",
+          "payment_processor_metadata"
+        ],
+        "title": "PaymentRecoveryOrder",
+        "description": "Unpaid order details available with a payment recovery token."
       },
       "PaymentSortProperty": {
         "type": "string",
@@ -80279,6 +80331,15 @@
         ],
         "title": "SubscriptionPausedMetadata"
       },
+      "SubscriptionPendingUpdateScope": {
+        "type": "string",
+        "enum": [
+          "all",
+          "migration",
+          "changes"
+        ],
+        "title": "SubscriptionPendingUpdateScope"
+      },
       "SubscriptionProductUpdatedEvent": {
         "properties": {
           "id": {
@@ -81937,6 +81998,11 @@
             "type": "null",
             "title": "Pending Update",
             "description": "Clear the pending subscription update. Set to null to remove scheduled changes."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/SubscriptionPendingUpdateScope",
+            "description": "Which part of the pending update to clear.\n\n* `all`: Clear the whole pending update.\n* `migration`: Clear only the product change a catalog migration scheduled. Seat, unit and discount changes stay scheduled.\n* `changes`: Clear the seat, unit and discount changes, and keep the product change a catalog migration scheduled.",
+            "default": "all"
           }
         },
         "additionalProperties": false,
@@ -83833,7 +83899,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -83896,7 +83962,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -83959,7 +84025,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -84022,7 +84088,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -84085,7 +84151,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -84148,7 +84214,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -84211,7 +84277,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -84273,7 +84339,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -84335,7 +84401,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -84397,7 +84463,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -84459,7 +84525,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -84521,7 +84587,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -84583,7 +84649,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -84645,7 +84711,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -84707,7 +84773,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -84769,7 +84835,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -84911,7 +84977,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -84974,7 +85040,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -85037,7 +85103,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -85100,7 +85166,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -85162,7 +85228,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -85261,14 +85327,6 @@
             "$ref": "#/components/schemas/WebhookFormat",
             "description": "The format of the webhook payload."
           },
-          "secret": {
-            "type": "string",
-            "title": "Secret",
-            "description": "The secret used to sign the webhook events.",
-            "examples": [
-              "whsec_ovyN6cPrTv56AApvzCaJno08SSmGJmgbWilb33N2JuK"
-            ]
-          },
           "organization_id": {
             "type": "string",
             "format": "uuid4",
@@ -85304,7 +85362,6 @@
           "url",
           "api_version",
           "format",
-          "secret",
           "organization_id",
           "events",
           "enabled",
@@ -85459,6 +85516,135 @@
         "type": "object",
         "title": "WebhookEndpointUpdate",
         "description": "Schema to update a webhook endpoint."
+      },
+      "WebhookEndpointWithSecret": {
+        "properties": {
+          "external_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Id",
+            "description": "An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.",
+            "examples": [
+              "ext_1337"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "Creation timestamp of the object.",
+            "examples": [
+              "2026-01-01T00:00:00.000000Z"
+            ]
+          },
+          "modified_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "examples": [
+                  "2026-01-01T00:00:00.000000Z"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modified At",
+            "description": "Last modification timestamp of the object."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Id",
+            "description": "The ID of the object."
+          },
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "The URL where the webhook events will be sent.",
+            "examples": [
+              "https://webhook.site/cb791d80-f26e-4f8c-be88-6e56054192b0"
+            ]
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "An optional name for the webhook endpoint to help organize and identify it."
+          },
+          "api_version": {
+            "type": "string",
+            "title": "Api Version",
+            "description": "The API version that'll be used in event payloads."
+          },
+          "format": {
+            "$ref": "#/components/schemas/WebhookFormat",
+            "description": "The format of the webhook payload."
+          },
+          "secret": {
+            "type": "string",
+            "title": "Secret",
+            "description": "The secret used to sign the webhook events.",
+            "examples": [
+              "whsec_ovyN6cPrTv56AApvzCaJno08SSmGJmgbWilb33N2JuK"
+            ]
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Organization Id",
+            "description": "The organization ID associated with the webhook endpoint."
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/WebhookEventType"
+            },
+            "type": "array",
+            "title": "Events",
+            "description": "The events that will trigger the webhook."
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "Whether the webhook endpoint is enabled and will receive events."
+          },
+          "uses_standard_webhook_signature": {
+            "type": "boolean",
+            "title": "Uses Standard Webhook Signature",
+            "description": "Whether Polar signs deliveries to this endpoint with Standard Webhooks. False means Polar's original HMAC over the UTF-8 bytes of the full secret.",
+            "readOnly": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "external_id",
+          "created_at",
+          "modified_at",
+          "id",
+          "url",
+          "api_version",
+          "format",
+          "secret",
+          "organization_id",
+          "events",
+          "enabled",
+          "uses_standard_webhook_signature"
+        ],
+        "title": "WebhookEndpointWithSecret",
+        "description": "A webhook endpoint with its newly issued signing secret."
       },
       "WebhookEvent": {
         "properties": {
@@ -85663,7 +85849,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -85725,7 +85911,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -85787,7 +85973,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -85849,7 +86035,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -85911,7 +86097,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -85973,7 +86159,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -86035,7 +86221,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -86097,7 +86283,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -86159,7 +86345,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -86221,7 +86407,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -86283,7 +86469,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -86345,7 +86531,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -86407,7 +86593,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -86469,7 +86655,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -86531,7 +86717,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -86593,7 +86779,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -86655,7 +86841,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -86735,7 +86921,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -86797,7 +86983,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -86859,7 +87045,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -86921,7 +87107,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -86983,7 +87169,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -87045,7 +87231,7 @@
               }
             ],
             "title": "External Organization Id",
-            "description": "The external ID of the organization when the event occurred."
+            "description": "The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."
           },
           "api_version": {
             "type": "string",
@@ -87338,6 +87524,11 @@
       "member_session": {
         "type": "http",
         "description": "Member session tokens are specific tokens that are used to authenticate members on your organization. You can create those sessions programmatically using the [Create Member Session endpoint](/api-reference/customer-sessions/create-customer-session).",
+        "scheme": "bearer"
+      },
+      "payment_recovery": {
+        "type": "http",
+        "description": "A payment recovery token exchanged for a shared payment token proof.",
         "scheme": "bearer"
       }
     }

@@ -13,6 +13,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import FastAPI
 from sqlalchemy import select
 
+from polar.auth.factors import get_backup_codes_factor
 from polar.kit.utils import utc_now
 from polar.models import (
     OAuth2State,
@@ -327,8 +328,8 @@ class TestSSOLoginFlow:
         user_organization: UserOrganization,
         idp_key: rsa.RSAPrivateKey,
     ) -> None:
-        # Completing through the global /complete (as the shared TOTP/backup-codes
-        # pages do) must still mint an org-scoped session for an SSO login.
+        backup_codes = await get_backup_codes_factor(session)
+        await backup_codes.enroll(user.id)
         connection = await create_sso_connection(save_fixture, organization)
 
         callback = await drive_to_callback(
@@ -342,6 +343,8 @@ class TestSSOLoginFlow:
         )
         assert callback.status_code == 303
 
+        status = await sso_client.get("/v1/auth/status")
+        assert status.json()["available_factors"] == []
         await sso_client.get("/v1/auth/complete")
 
         user_session = (

@@ -180,6 +180,15 @@ interface OrganizationProfileSettingsProps {
   readOnly: boolean
 }
 
+const toProfileFormValues = (
+  organization: schemas['Organization'],
+): schemas['OrganizationUpdate'] => ({
+  country: organization.country as schemas['CountryAlpha2Input'] | undefined,
+  website: organization.website,
+  email: organization.email,
+  avatar_url: organization.avatar_url,
+})
+
 const OrganizationProfileSettings: React.FC<
   OrganizationProfileSettingsProps
 > = ({ organization: _organization, readOnly }) => {
@@ -189,11 +198,7 @@ const OrganizationProfileSettings: React.FC<
   }
 
   const form = useForm<schemas['OrganizationUpdate']>({
-    defaultValues: {
-      ...organization,
-      name: organization.name ?? undefined,
-      feature_settings: undefined,
-    },
+    defaultValues: toProfileFormValues(organization),
   })
   const { setError } = form
 
@@ -202,7 +207,6 @@ const OrganizationProfileSettings: React.FC<
   const onSave = async (body: schemas['OrganizationUpdate']) => {
     const cleanedBody = {
       ...body,
-      name: undefined,
       details: body.details
         ? {
             ...body.details,
@@ -239,14 +243,7 @@ const OrganizationProfileSettings: React.FC<
       return
     }
 
-    return {
-      ...data,
-      name: data.name ?? undefined,
-      feature_settings: undefined,
-      default_presentment_currency:
-        data.default_presentment_currency as schemas['PresentmentCurrency'],
-      country: data.country as schemas['CountryAlpha2Input'] | undefined,
-    }
+    return toProfileFormValues(data)
   }
 
   useAutoSave({

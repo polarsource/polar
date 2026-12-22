@@ -206,3 +206,64 @@ curl -fsS https://sandbox-api.polar.sh/v1/products/ \
 The header limits each request. The token still has platform access, so keep it on your server and verify which merchant the caller can act for.
 
 To restrict the token itself to one organization, set `organizationExternalId` on `workloadIdentity()` in TypeScript or `organization_external_id` on `WorkloadIdentity` in Python alongside the platform ID. Omit the organization option on the client.
+
+## Receive webhooks for all merchants
+
+A **platform webhook endpoint** receives the events you select from every organization your platform manages, including organizations you add later. Each merchant can still manage their own endpoints. They can't view your platform's endpoints or delivery history.
+
+Ask the Polar team to add `platform:webhooks:write` to your platform's federation policy. It lets you manage endpoints, inspect deliveries and replay events. For read-only access to endpoints and deliveries, request `platform:webhooks:read`.
+
+### Subscribe to paid orders
+
+Use the `platform` client from [Authenticate as a platform](#authenticate-as-a-platform). Send a platform token and omit the `Polar-Organization` header. Replace the example URL with a public HTTPS URL on your server.
+
+<CodeGroup>
+```typescript TypeScript
+const endpoint = await platform.platformWebhooks.createEndpoint({
+  url: "https://example.com/webhooks/polar",
+  format: "raw",
+  events: ["order.paid"],
+});
+```
+
+```python Python
+endpoint = platform.platform_webhooks.create_endpoint(
+    url="https://example.com/webhooks/polar",
+    format="raw",
+    events=["order.paid"],
+)
+```
+
+```bash cURL
+ENDPOINT=$(curl -fsS https://sandbox-api.polar.sh/v1/platforms/webhooks/endpoints \
+  -H "Authorization: Bearer $POLAR_ACCESS_TOKEN" \
+  -H "Polar-Version: 2027-01" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://example.com/webhooks/polar",
+    "format": "raw",
+    "events": ["order.paid"]
+  }')
+ENDPOINT_ID=$(jq -er .id <<< "$ENDPOINT")
+POLAR_WEBHOOK_SECRET=$(jq -er .secret <<< "$ENDPOINT")
+unset ENDPOINT
+```
+</CodeGroup>
+
+Save `endpoint.secret` in your secret manager. Polar returns it only when you create the endpoint or rotate its signing secret. To rotate it, send `PATCH /v1/platforms/webhooks/endpoints/{id}/secret` and update your handler with the new secret.
+
+### Route each event to the right merchant
+
+Platform endpoints receive raw JSON in API version `2027-01`. [Verify the signature](/integrate/webhooks/delivery#validate-and-parse-webhooks) against the original request body with the platform endpoint's secret. Use `webhooks.validateEvent` from `@polar-sh/sdk/2027-01` or `validate_event` from `polar.v2027_01.webhooks`.
+
+Read these fields from the verified event, alongside `type` and `data`.
+
+- `organization_id` identifies the Polar organization that triggered the event.
+- `external_organization_id` is the `external_id` you set when you created the organization, such as `merchant_123` for Acme. You can't change it later. If you omitted `external_id`, this field is `null`. Use `organization_id` instead.
+- `event_id` stays the same across retries and replays. Use it to avoid processing a delivery twice.
+
+To test the integration, complete a sandbox purchase for Acme. Check that you receive `order.paid` with `external_organization_id` set to `merchant_123`.
+
+### Inspect and replay deliveries
+
+List attempts with `GET /v1/platforms/webhooks/deliveries`. Filter by `endpoint_id` to check one endpoint. To retry an unarchived event, use the delivery's `webhook_event.id` in `POST /v1/platforms/webhooks/events/{id}/redeliver`. Polar queues another attempt with the original payload.

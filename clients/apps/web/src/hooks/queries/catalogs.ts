@@ -310,6 +310,9 @@ export const useStartCatalogMigration = (organizationId: string) =>
     onSuccess: (result) => {
       const queryClient = getQueryClient()
       const latestKey = ['catalogs', 'migrations', 'latest', { organizationId }]
+      queryClient.invalidateQueries({
+        queryKey: ['catalogs', 'migrations', { organizationId }],
+      })
       if (result.error) {
         // Most likely one is already running, e.g. started from the CLI
         queryClient.invalidateQueries({ queryKey: latestKey })

@@ -123,10 +123,9 @@ async def create_deletable_records(
         token_identifier="a" * 16,
         token_verifier="verifier",
         expires_at=epoch_deletable_at,
-        step=0,
-        authentication_method_references=[],
-        used_factors=[],
-        context=None,
+        verified_factors=[],
+        pending_factors=["email_otp"],
+        context={},
         identity_id=None,
     )
     await save_fixture(authentication_session)
@@ -158,10 +157,9 @@ async def create_deletable_records(
         token_identifier="a" * 16,
         token_verifier="verifier",
         expires_at=epoch_deletable_at,
-        step=0,
-        authentication_method_references=[],
-        used_factors=[],
-        context=None,
+        verified_factors=[],
+        pending_factors=["email_otp"],
+        context={},
         identity_id=None,
     )
     await save_fixture(customer_session_authentication_session)
@@ -343,10 +341,9 @@ class TestCheck:
                 token_identifier="a" * 16,
                 token_verifier="verifier",
                 expires_at=int((utc_now() - OVERDUE).timestamp()),
-                step=0,
-                authentication_method_references=[],
-                used_factors=[],
-                context=None,
+                verified_factors=[],
+                pending_factors=["email_otp"],
+                context={},
                 identity_id=None,
             )
         )

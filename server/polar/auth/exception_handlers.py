@@ -2,8 +2,10 @@ from fastapi import Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from polar.config import settings
+from polar.exception_handlers import polar_exception_handler
 from polar.kit.http import add_query_parameters
 
+from .authentication_session import InvalidAuthenticationSession
 from .exceptions import PolarAuthRedirectionError, SSORequired
 from .helpers import set_apple_session_cookie
 
@@ -17,6 +19,14 @@ async def auth_redirection_error_exception_handler(
     if settings.AUTHENTICATION_SESSION_APPLE_COOKIE_KEY in request.cookies:
         set_apple_session_cookie(request, response, "", 0)
     return response
+
+
+async def policy_changed_exception_handler(
+    request: Request, exc: Exception
+) -> Response:
+    # Initial validation deleted the stale session. Let the middleware commit it.
+    request.state.transaction_failed = False
+    return await polar_exception_handler(request, InvalidAuthenticationSession())
 
 
 async def sso_required_exception_handler(request: Request, exc: Exception) -> Response:
@@ -35,5 +45,6 @@ __all__ = [
     "PolarAuthRedirectionError",
     "SSORequired",
     "auth_redirection_error_exception_handler",
+    "policy_changed_exception_handler",
     "sso_required_exception_handler",
 ]

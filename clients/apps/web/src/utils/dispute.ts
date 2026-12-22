@@ -1,5 +1,6 @@
 import { schemas } from '@polar-sh/client'
-import type { StatusColor } from '@polar-sh/orbit'
+import type { AlertVariant, StatusColor } from '@polar-sh/orbit'
+import { differenceInCalendarDays, min } from 'date-fns'
 
 export const DisputeStatusDisplayTitle: Record<
   schemas['DisputeStatus'],
@@ -142,3 +143,34 @@ export const getDisputeCounterMessageId = (
   thread: schemas['SupportCaseThread'] | undefined,
 ): string | undefined =>
   thread?.messages.find(({ author_kind }) => author_kind === 'merchant')?.id
+
+const RESPONSE_WARNING_DAYS = 7
+const RESPONSE_DANGER_DAYS = 3
+
+export interface DisputeResponseDeadline {
+  urgency: AlertVariant
+  dueBy: Date | null
+  daysLeft: number | null
+  overdue: boolean
+}
+
+export const getDisputeResponseDeadline = (
+  disputes: Pick<schemas['Dispute'], 'evidence_due_by' | 'past_due'>[],
+  now: Date,
+): DisputeResponseDeadline => {
+  const dueDates = disputes.flatMap(({ evidence_due_by }) =>
+    evidence_due_by ? [new Date(evidence_due_by)] : [],
+  )
+  const dueBy = dueDates.length > 0 ? min(dueDates) : null
+  const daysLeft = dueBy ? differenceInCalendarDays(dueBy, now) : null
+  const overdue =
+    disputes.some(({ past_due }) => past_due) || (dueBy !== null && dueBy < now)
+
+  if (overdue || (daysLeft !== null && daysLeft <= RESPONSE_DANGER_DAYS)) {
+    return { urgency: 'danger', dueBy, daysLeft, overdue }
+  }
+  if (daysLeft !== null && daysLeft <= RESPONSE_WARNING_DAYS) {
+    return { urgency: 'warning', dueBy, daysLeft, overdue }
+  }
+  return { urgency: 'info', dueBy, daysLeft, overdue }
+}

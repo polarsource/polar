@@ -27,6 +27,8 @@ const preview = (subscriptions_count: number, customers_count = 0) => ({
   scheduled_subscriptions_count: 0,
   canceling_subscriptions_count: 0,
   changing_subscriptions_count: 0,
+  past_due_subscriptions_count: 3,
+  paused_subscriptions_count: 2,
   customers_count,
   items: [],
 })
@@ -88,6 +90,7 @@ describe('catalogMigrationView', () => {
       migration: completed,
       leftover: 6,
       leftoverCustomers: 2,
+      notMigrating: 5,
     })
   })
 

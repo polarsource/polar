@@ -7,6 +7,7 @@ from babel.dates import format_timedelta
 from fastapi import Request
 from tagflow import tag, text
 
+from polar.config import settings
 from polar.models import Organization
 from polar.models.organization import CAPABILITY_METADATA, STATUS_CAPABILITIES
 
@@ -133,11 +134,38 @@ class SettingsSection:
                 with tag.div(classes="flex items-center justify-between mb-4"):
                     with tag.h2(classes="text-lg font-bold"):
                         text("Dispute Settings")
+                    with button(
+                        variant="secondary",
+                        size="sm",
+                        ghost=True,
+                        hx_get=str(
+                            request.url_for(
+                                "organizations:edit_dispute_settings",
+                                organization_id=self.org.id,
+                            )
+                        ),
+                        hx_target="#modal",
+                    ):
+                        text("Edit")
+
+                refund_limit = self.org.prevention_refund_threshold
+                with tag.div(classes="mb-2"):
+                    with tag.div(classes="text-sm text-base-content/60 mb-1"):
+                        text("Before a chargeback: refund ChargebackStop alerts up to")
+                    with tag.div(classes="text-sm"):
+                        if refund_limit is None:
+                            text(
+                                f"{formatters.currency(settings.CHARGEBACK_STOP_ALERT_REFUND_UP_TO, 'usd')} (global)"
+                            )
+                        else:
+                            text(formatters.currency(refund_limit, "usd"))
 
                 threshold = self.org.dispute_auto_accept_below_amount
                 with tag.div():
                     with tag.div(classes="text-sm text-base-content/60 mb-1"):
-                        text("Auto-accept below")
+                        text(
+                            "After a chargeback: accept disputes without fighting below"
+                        )
                     with tag.div(classes="text-sm"):
                         if threshold is None:
                             text("Off")

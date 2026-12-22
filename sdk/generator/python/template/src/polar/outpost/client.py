@@ -72,6 +72,7 @@ from {{ module_name }}.outpost.reducer import (
     get_bucket_start,
     is_reducible,
     match_event,
+    last_entry,
     unique_values,
     with_matchers,
 )
@@ -79,7 +80,7 @@ from {{ module_name }}.outpost.state import (
     ReducerState,
     _decode,
     _is_ready,
-    _number,
+    _statistic,
     _statistics_of,
     consumed_units,
     decode_state,
@@ -94,6 +95,11 @@ from {{ module_name }}.outpost.telemetry import (
 
 # The reset count of a state whose snapshot Polar did not confirm.
 UNCONFIRMED = -1
+
+
+def _last_of(snapshot: "Snapshot") -> tuple[int, int | float] | None:
+    last, last_at = snapshot.get("last"), snapshot.get("last_at")
+    return None if last is None or last_at is None else (last_at, last)
 
 
 def _report_local_value(
@@ -118,7 +124,7 @@ def _report_local_value(
     )
     for field, value in source.items():
         if field.startswith("cold:"):
-            setattr(local, field.removeprefix("cold:"), _number(value))
+            setattr(local, field.removeprefix("cold:"), _statistic(value))
             continue
         kind, _, rest = field.partition(":")
         if kind not in ("bucket", "pending"):
@@ -127,7 +133,7 @@ def _report_local_value(
         if int(start) >= snapshot["cold_until"]:
             continue
         group = buckets if kind == "bucket" else pending
-        setattr(group.setdefault(start, BucketStatistics()), statistic, _number(value))
+        setattr(group.setdefault(start, BucketStatistics()), statistic, _statistic(value))
     # A bucket already cold before this snapshot was read by its pending part only.
     for start, bucket in buckets.items():
         local.add(
@@ -143,7 +149,8 @@ def _report_local_value(
             "outpost.snapshot.delta": local.count != snapshot["count"]
             or not math.isclose(local.sum, snapshot["sum"])
             or local.min != snapshot["min"]
-            or local.max != snapshot["max"],
+            or local.max != snapshot["max"]
+            or local.last != _last_of(snapshot),
         }
     )
     for statistic in ("min", "max"):
@@ -334,6 +341,9 @@ class Snapshot(typing.TypedDict):
     max: int | float | None
     # A unique reducer's values: their 16-byte hashes in base64.
     unique_hashes: typing.NotRequired[str | None]
+    # A last reducer's latest value, and its event's timestamp in microseconds.
+    last: typing.NotRequired[int | float | None]
+    last_at: typing.NotRequired[int | None]
 
 
 class Confirmed(typing.TypedDict):
@@ -1766,7 +1776,13 @@ class Outpost:
                 self._missing_key(identity), int(2 * MAX_PULL_RETRY_DELAY * 1000)
             )
             return False
-        statistics = [snapshot["count"], snapshot["sum"], snapshot["min"], snapshot["max"]]
+        statistics = [
+            snapshot["count"],
+            snapshot["sum"],
+            snapshot["min"],
+            snapshot["max"],
+            snapshot.get("last"),
+        ]
         if any(
             isinstance(value, float) and not math.isfinite(value) for value in statistics
         ):
@@ -1884,6 +1900,8 @@ class Outpost:
         unique_hashes = snapshot.get("unique_hashes")
         if unique_hashes is not None:
             snapshot_arguments += ["u", *unique_values(unique_hashes)]
+        if (last := _last_of(snapshot)) is not None:
+            snapshot_arguments.append(last_entry(*last))
         confirmed = {
             bucket_start: ids
             for bucket_start, ids in (

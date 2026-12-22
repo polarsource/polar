@@ -2507,7 +2507,7 @@ class OrderService:
                     "metadata": metadata,
                     "return_url": return_url
                     or settings.generate_frontend_url(
-                        f"/{organization.slug}/portal/orders/{order.id}/pay"
+                        f"/{organization.slug}/portal/orders/{order.id}/confirmation"
                     ),
                 }
                 if saved_payment_method is not None:
@@ -3016,59 +3016,24 @@ class OrderService:
             case OrderBillingReasonInternal.purchase:
                 template_name = "order_confirmation"
                 subject_template = "Your {description} order confirmation"
-                url_params = {
-                    "customer_session_token": "{token}",
-                    "id": "{order}",
-                    "email": "{email}",
-                }
             case OrderBillingReasonInternal.subscription_create:
                 template_name = "subscription_confirmation"
                 subject_template = "Your {description} subscription"
-                url_params = {
-                    "customer_session_token": "{token}",
-                    "id": "{subscription}",
-                    "email": "{email}",
-                }
             case OrderBillingReasonInternal.subscription_cycle:
                 template_name = "subscription_cycled"
                 subject_template = "Your {description} subscription has been renewed"
-                url_params = {
-                    "customer_session_token": "{token}",
-                    "id": "{subscription}",
-                    "email": "{email}",
-                }
             case OrderBillingReasonInternal.subscription_cycle_after_trial:
                 template_name = "subscription_cycled_after_trial"
                 subject_template = "Your {description} subscription is now active"
-                url_params = {
-                    "customer_session_token": "{token}",
-                    "id": "{subscription}",
-                    "email": "{email}",
-                }
             case OrderBillingReasonInternal.subscription_cancel:
                 template_name = "subscription_final_invoice"
                 subject_template = "Your {description} final invoice"
-                url_params = {
-                    "customer_session_token": "{token}",
-                    "id": "{subscription}",
-                    "email": "{email}",
-                }
             case OrderBillingReasonInternal.subscription_update:
                 template_name = "subscription_updated"
                 subject_template = "Your subscription has changed to {description}"
-                url_params = {
-                    "customer_session_token": "{token}",
-                    "id": "{subscription}",
-                    "email": "{email}",
-                }
             case OrderBillingReasonInternal.subscription_meter_cycle:
                 template_name = "subscription_usage_invoice"
                 subject_template = "Your {description} usage invoice"
-                url_params = {
-                    "customer_session_token": "{token}",
-                    "id": "{subscription}",
-                    "email": "{email}",
-                }
 
         # Final and usage invoices use the same email setting as subscription_cycled
         email_setting_name: Literal[
@@ -3142,31 +3107,23 @@ class OrderService:
                 session, subscription, EmailTemplate(template_name)
             )
 
+        override_url = settings.get_customer_portal_url_override(
+            str(organization.id), str(product.id) if product is not None else None
+        )
+        resource_id = (
+            order.id if template_name == "order_confirmation" else order.subscription_id
+        )
         for recipient_email in recipients:
-            token = await customer_service.create_session_token_for_recipient(
-                session, customer, recipient_email
-            )
-            if token is None:
-                continue
-
-            # Build query parameters with per-recipient email
-            params = {
-                key: value.format(
-                    token=token,
-                    order=order.id,
-                    subscription=subscription.id if subscription else "",
-                    email=recipient_email,
-                )
-                for key, value in url_params.items()
-            }
-            override_url = settings.get_customer_portal_url_override(
-                str(organization.id), str(product.id) if product is not None else None
-            )
             if override_url is not None:
                 url = f"{override_url}?{urlencode({'email': recipient_email})}"
             else:
-                query_string = urlencode(params)
-                url = f"{organization.hosted_portal_url}?{query_string}"
+                url = await customer_service.create_portal_url_for_recipient(
+                    session,
+                    customer,
+                    recipient_email,
+                    organization=organization,
+                    resource_id=resource_id,
+                )
             props: dict[str, Any] = {
                 "email": recipient_email,
                 "organization": organization,

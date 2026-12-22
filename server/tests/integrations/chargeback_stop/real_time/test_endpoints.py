@@ -5,7 +5,7 @@ import json
 import time
 from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from httpx2 import AsyncClient, Response
@@ -17,6 +17,7 @@ from polar.integrations.chargeback_stop.real_time.repository import (
     ChargebackStopAlertDecisionRepository,
 )
 from polar.models import ChargebackStopAlertDecision, Organization
+from polar.models.organization import OrganizationDisputeSettings
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_payment, create_payment_transaction
@@ -167,6 +168,31 @@ class TestAlertDecision:
         )
 
         assert response.json()["action"] == "ACCEPT_DISPUTE"
+
+    async def test_organization_refund_limit(
+        self,
+        post_real_time: PostRealTime,
+        alert_request: AlertRequest,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        organization.dispute_settings = cast(
+            OrganizationDisputeSettings,
+            {**organization.dispute_settings, "prevention_refund_threshold": 20_000},
+        )
+        await save_fixture(organization)
+        await create_payment(
+            save_fixture, organization, processor_id="ch_usd", amount=15_000
+        )
+
+        response = await post_real_time(
+            alert_request(
+                transaction_amount_in_cents=15_000,
+                integration_transaction_id="ch_usd",
+            )
+        )
+
+        assert response.json()["action"] == "REFUND"
 
     async def test_slow_decision_falls_back(
         self,

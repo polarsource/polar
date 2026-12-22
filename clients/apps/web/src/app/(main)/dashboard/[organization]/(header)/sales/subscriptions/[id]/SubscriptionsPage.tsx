@@ -44,6 +44,15 @@ const ClientPage: React.FC<ClientPageProps> = ({
     return null
   }
 
+  const actions = (
+    <>
+      <Button type="button" size="sm" onClick={showUpdateModal}>
+        Update subscription
+      </Button>
+      <SubscriptionActionsMenu subscription={subscription} />
+    </>
+  )
+
   return (
     <DashboardBody
       title={
@@ -52,12 +61,14 @@ const ClientPage: React.FC<ClientPageProps> = ({
         </Text>
       }
       className="gap-y-16"
+      titleActions={actions}
       header={
-        <Box alignItems="center" columnGap="xs">
-          <Button type="button" size="sm" onClick={showUpdateModal}>
-            Update subscription
-          </Button>
-          <SubscriptionActionsMenu subscription={subscription} />
+        <Box
+          display={{ base: 'none', md: 'flex' }}
+          alignItems="center"
+          columnGap="xs"
+        >
+          {actions}
         </Box>
       }
       detailView={

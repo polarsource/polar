@@ -1,9 +1,9 @@
 import typing
-from collections.abc import Iterable
 from datetime import UTC, datetime
 from urllib.parse import urlencode
 
 from fastapi import Request, Response
+from reauth.authentication_session import AuthenticationSession
 from reauth.factors import FactorBase
 
 from polar.config import settings
@@ -12,7 +12,7 @@ from polar.kit.http import is_localhost
 from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncSession
 
-from .exceptions import PolarAuthRedirectionError
+from .exceptions import PolarAuthRedirectionError, UnavailableFactorError
 
 OIDC_ERROR_MESSAGE = "An authentication error occurred. Please try again."
 
@@ -62,20 +62,22 @@ def set_state_cookie(
     )
 
 
-def check_factor(
+def require_factor(
     factor: FactorBase[typing.Any],
-    available_factors: Iterable[FactorBase[typing.Any]],
+    authentication_session: AuthenticationSession,
+    *,
+    redirect: bool = False,
 ) -> None:
-    for available_factor in available_factors:
-        if available_factor.identifier == factor.identifier:
-            return
-    raise PolarAuthRedirectionError("Factor not available for this session")
+    if factor.identifier in (authentication_session.pending_factors or []):
+        return
+    if redirect:
+        raise PolarAuthRedirectionError("Factor not available for this session")
+    raise UnavailableFactorError(factor.identifier)
 
 
 async def get_sso_redirect_url(
-    session: AsyncSession, email: str, context: dict[str, typing.Any] | None
+    session: AsyncSession, email: str, context: dict[str, typing.Any]
 ) -> str | None:
-    context = context or {}
     if context.get("sso_discovery") is False:
         return None
     domain = validate_email_syntax(email).domain

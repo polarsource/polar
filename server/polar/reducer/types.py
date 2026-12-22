@@ -29,6 +29,8 @@ class UsageSummary:
     minimum: Decimal | None = None
     maximum: Decimal | None = None
     unique_hashes: frozenset[UUID] = frozenset()
+    last: Any = None
+    last_at: datetime | None = None
 
     @classmethod
     def from_bucket(cls, bucket: ReducerBucket) -> Self:
@@ -38,12 +40,18 @@ class UsageSummary:
             minimum=bucket.min,
             maximum=bucket.max,
             unique_hashes=frozenset(h for h in (bucket.hashes or ()) if h is not None),
+            last=bucket.last,
+            last_at=bucket.last_at,
         )
 
     @classmethod
     def merge(cls, summaries: Sequence[Self]) -> Self:
         minimums = [s.minimum for s in summaries if s.minimum is not None]
         maximums = [s.maximum for s in summaries if s.maximum is not None]
+        last_at, last = max(
+            ((s.last_at, s.last) for s in summaries if s.last_at is not None),
+            default=(None, None),
+        )
         return cls(
             count=sum(s.count for s in summaries),
             total=sum((s.total for s in summaries), Decimal(0)),
@@ -52,6 +60,8 @@ class UsageSummary:
             unique_hashes=frozenset[UUID]().union(
                 *(s.unique_hashes for s in summaries)
             ),
+            last=last,
+            last_at=last_at,
         )
 
 

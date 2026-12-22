@@ -342,10 +342,6 @@ class OrganizationFeatureSettings(Schema):
             ),
         ),
     ] = False
-    reducer_billing_enabled: Annotated[
-        bool,
-        Version(starting_from=V2027_01),
-    ] = False
     reducer_unique_meters_enabled: Annotated[
         bool,
         Version(starting_from=V2027_01),

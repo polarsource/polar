@@ -205,6 +205,59 @@ def expect_visitors(
     )
 
 
+SEATS: Reducer = {
+    "id": "seats",
+    "kind": "usage",
+    "meters": [meter("seats")],
+    "filter": {"conjunction": "and", "clauses": []},
+    "aggregation": {"func": "last", "property": "seats"},
+}
+
+
+def seats_snapshot(
+    last: float, last_at: int, *, events: int, cold_until: int = BUCKET
+) -> Snapshot:
+    return {
+        **INITIAL,
+        "reducer_id": "seats",
+        "cold_until": cold_until,
+        "version": cold_until + 1,
+        "count": events,
+        "last": last,
+        "last_at": last_at,
+    }
+
+
+def set_seats(at: float, client: str, seats: float, *, timestamp: str) -> IngestStep:
+    return IngestStep(
+        at,
+        client,
+        {
+            "events": [
+                {
+                    **CUSTOMER,
+                    "name": "seats_changed",
+                    "external_id": f"event-{next(_ids)}",
+                    "timestamp": timestamp,
+                    "metadata": {"seats": seats},
+                }
+            ]
+        },
+    )
+
+
+def expect_seats(
+    at: float, client: str, consumed: float, *, within: float = 2
+) -> ReadStep:
+    return ReadStep(
+        at,
+        client,
+        {**CUSTOMER, "meter_id": "seats"},
+        {"consumed_units": consumed, "credited_units": 100, "balance": 100 - consumed},
+        within=within,
+    )
+
+
 # Polar's grants of the customer: `pro` to the whole team, a seat to `bob`.
 GRANTS: GrantsSnapshot = {
     **CUSTOMER,
@@ -612,6 +665,45 @@ SCENARIOS = [
             visit(1.2, "reader", "dan"),
             expect_visitors(1.3, "reader", 4, within=0),
             expect_visitors(1.3, "writer", 4),
+        ],
+    ),
+    Scenario(
+        "last meter",
+        {"reducers": [SEATS, credit_reducer("seats")]},
+        [seats_snapshot(10, BUCKET - 1, events=1), credits(100, meter_id="seats")],
+        [
+            expect_seats(0, "writer", 10),
+            expect_seats(0, "reader", 10),
+            newer := set_seats(
+                0.2, "writer", 4.5, timestamp="2026-10-12T12:05:00.000002Z"
+            ),
+            # Older than the event the other client tracked: it changes nothing.
+            older := set_seats(
+                0.4, "reader", 8, timestamp="2026-10-12T12:05:00.000001Z"
+            ),
+            expect_seats(0.5, "writer", 4.5),
+            expect_seats(0.5, "reader", 4.5),
+            # On a tie, the greatest value counts, whichever client tracked it.
+            greater := set_seats(
+                0.6, "reader", 6, timestamp="2026-10-12T12:05:00.000002Z"
+            ),
+            lower := set_seats(
+                0.7, "writer", 5, timestamp="2026-10-12T12:05:00.000002Z"
+            ),
+            expect_seats(0.8, "writer", 6),
+            expect_seats(0.8, "reader", 6),
+            ingested(0.9, newer, older, greater, lower),
+            SnapshotStep(
+                1,
+                seats_snapshot(
+                    6,
+                    BUCKET + BUCKET_SIZE + 2,
+                    events=5,
+                    cold_until=BUCKET + 2 * BUCKET_SIZE,
+                ),
+            ),
+            expect_seats(1.2, "writer", 6),
+            expect_seats(1.2, "reader", 6),
         ],
     ),
     Scenario(

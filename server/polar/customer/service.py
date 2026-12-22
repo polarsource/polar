@@ -3,6 +3,7 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
+from urllib.parse import urlencode
 
 import structlog
 from pydantic import MISSING, TypeAdapter
@@ -38,11 +39,13 @@ from polar.kit.utils import utc_now
 from polar.kit.versioning import all_api_versions
 from polar.member.repository import MemberRepository
 from polar.member.service import AmbiguousExternalCustomerID, member_service
+from polar.member_session.repository import MemberSessionRepository
 from polar.member_session.service import member_session as member_session_service
 from polar.models import (
     BenefitGrant,
     Customer,
     CustomerMeter,
+    Member,
     Order,
     Organization,
     PaymentMethod,
@@ -674,6 +677,47 @@ class CustomerService:
 
         return customer
 
+    async def get_restorable_owner(
+        self, session: AsyncReadSession, customer: Customer
+    ) -> Member | None:
+        owner = await MemberRepository.from_session(session).get_owner_by_customer_id(
+            customer.id, include_deleted=True
+        )
+        if owner is not None and self.can_restore_owner(customer, owner):
+            return owner
+        return None
+
+    def can_restore_owner(self, customer: Customer, owner: Member) -> bool:
+        return (
+            owner.is_deleted
+            and owner.role == MemberRole.owner
+            and owner.customer_id == customer.id
+            and owner.organization_id == customer.organization_id
+            and not self._is_anonymized(customer)
+            and (
+                customer.type == CustomerType.team
+                or (
+                    customer.email is not None
+                    and owner.email.lower() == customer.email.lower()
+                )
+            )
+        )
+
+    async def restore_owner(
+        self, session: AsyncSession, customer: Customer, owner: Member
+    ) -> None:
+        sessions = MemberSessionRepository.from_session(session)
+        await sessions.revoke_by_member_id(owner.id)
+        members = MemberRepository.from_session(session)
+        customer.owner = await members.update(owner, update_dict={"deleted_at": None})
+
+    async def restore(self, session: AsyncSession, customer: Customer) -> Customer:
+        owner = await self.get_restorable_owner(session, customer)
+        if owner is not None:
+            await self.restore_owner(session, customer, owner)
+        repository = CustomerRepository.from_session(session)
+        return await repository.update(customer, update_dict={"deleted_at": None})
+
     async def anonymize(
         self,
         session: AsyncSession,
@@ -837,31 +881,39 @@ class CustomerService:
 
         return filtered
 
-    async def create_session_token_for_recipient(
+    async def create_portal_url_for_recipient(
         self,
         session: AsyncSession,
         customer: Customer,
         recipient_email: str,
-    ) -> str | None:
-        """Create the appropriate session token for an email recipient.
-
-        Individual customers get a customer session.
-        Team customer members get a member session.
-        """
-        if customer.email is not None and customer.email == recipient_email:
+        *,
+        organization: Organization,
+        path: str = "",
+        resource_id: uuid.UUID | None = None,
+    ) -> str:
+        portal_url = f"{organization.hosted_portal_url}{path}"
+        if (
+            customer.type == CustomerType.individual
+            and customer.email == recipient_email
+        ):
             token, _ = await customer_session_service.create_customer_session(
                 session, customer
             )
-            return token
+        else:
+            member_repository = MemberRepository.from_session(session)
+            member = await member_repository.get_by_customer_and_email(
+                customer, recipient_email
+            )
+            if member is None:
+                return portal_url
+            token, _ = await member_session_service.create_member_session(
+                session, member
+            )
 
-        member_repository = MemberRepository.from_session(session)
-        member = await member_repository.get_by_customer_and_email(
-            customer, recipient_email
-        )
-        if member is None:
-            return None
-        token, _ = await member_session_service.create_member_session(session, member)
-        return token
+        params = {"customer_session_token": token, "email": recipient_email}
+        if resource_id is not None:
+            params["id"] = str(resource_id)
+        return f"{portal_url}?{urlencode(params)}"
 
     async def list_payment_methods(
         self,

@@ -26,6 +26,7 @@ from polar.email.schemas import (
 from polar.enums import (
     PaymentMode,
     PaymentProcessor,
+    SubscriptionPendingUpdateScope,
     SubscriptionProrationBehavior,
     SubscriptionRecurringInterval,
     TaxBehavior,
@@ -9408,6 +9409,28 @@ async def test_send_past_due_email(
 
 
 @pytest.mark.anyio
+async def test_renewal_reminder_for_team_contact_without_membership(
+    enqueue_email_mock: MagicMock,
+    save_fixture: SaveFixture,
+    session: AsyncSession,
+    product: Product,
+    customer: Customer,
+    organization: Organization,
+) -> None:
+    customer.type = CustomerType.team
+    subscription = await create_active_subscription(
+        save_fixture, product=product, customer=customer
+    )
+
+    await subscription_service.send_renewal_reminder_email(session, subscription)
+
+    enqueue_email_mock.assert_called_once()
+    assert enqueue_email_mock.call_args.kwargs["to_email_addr"] == customer.email
+    email = enqueue_email_mock.call_args.args[0]
+    assert email.props.url == organization.hosted_portal_url
+
+
+@pytest.mark.anyio
 async def test_send_renewal_reminder_email_formats_long_date(
     mocker: MockerFixture,
     save_fixture: SaveFixture,
@@ -13252,6 +13275,55 @@ class TestClearPendingUpdate:
 
         # Then: Pending update is cleared
         assert updated_subscription.pending_update is None
+
+    @pytest.mark.parametrize(
+        ("scope", "keeps_migration"),
+        [
+            (SubscriptionPendingUpdateScope.migration, False),
+            (SubscriptionPendingUpdateScope.changes, True),
+        ],
+    )
+    async def test_clear_scope_keeps_the_other_part(
+        self,
+        scope: SubscriptionPendingUpdateScope,
+        keeps_migration: bool,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        subscription: Subscription,
+        product_second: Product,
+    ) -> None:
+        catalog = Catalog(
+            organization=organization,
+            version_hash="a" * 64,
+            status=CatalogStatus.live,
+            published_at=utc_now(),
+        )
+        await save_fixture(catalog)
+        catalog_migration = CatalogMigration(organization=organization, catalog=catalog)
+        await save_fixture(catalog_migration)
+        pending_update, _ = generate_subscription_update(
+            subscription,
+            SubscriptionProrationBehavior.next_period,
+            product=product_second,
+        )
+        pending_update.seats = 10
+        pending_update.catalog_migration_id = catalog_migration.id
+        await save_fixture(pending_update)
+        subscription.pending_update = pending_update
+        await save_fixture(subscription)
+
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            await subscription_service.clear_pending_update(
+                session, ctx, subscription, scope=scope
+            )
+
+        assert pending_update.deleted_at is None
+        assert (pending_update.catalog_migration_id is not None) is keeps_migration
+        assert (pending_update.product_id is not None) is keeps_migration
+        assert (pending_update.seats is None) is keeps_migration
 
 
 @pytest.mark.anyio

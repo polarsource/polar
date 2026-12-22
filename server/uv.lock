@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.14"
 resolution-markers = [
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy'",
@@ -12,8 +12,8 @@ exclude-newer = "0001-01-01T00:00:00Z" # This has no effect and is included for 
 exclude-newer-span = "P1W"
 
 [options.exclude-newer-package]
-reauth = false
 plain-client = false
+reauth = false
 
 [manifest]
 members = [
@@ -3120,7 +3120,7 @@ requires-dist = [
     { name = "python-multipart", specifier = ">=0.0.32" },
     { name = "python-slugify", specifier = ">=8.0.2" },
     { name = "python-stdnum", specifier = ">=2.1" },
-    { name = "reauth", extras = ["sqlalchemy"], specifier = "==0.7.0" },
+    { name = "reauth", extras = ["sqlalchemy"], specifier = "==0.8.0" },
     { name = "redis", extras = ["hiredis"], specifier = ">=5.0.4" },
     { name = "safe-redirect-url", specifier = ">=0.1.1" },
     { name = "sentry-sdk", extras = ["fastapi", "sqlalchemy"], specifier = ">=2.64.0" },
@@ -4028,7 +4028,7 @@ wheels = [
 
 [[package]]
 name = "reauth"
-version = "0.7.0"
+version = "0.8.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
@@ -4036,9 +4036,9 @@ dependencies = [
     { name = "httpx" },
     { name = "pyjwt" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/23/57/55a703698a77c6f0785f9c9d78759dd1ada3c3a3486efec5edfa6afd5949/reauth-0.7.0.tar.gz", hash = "sha256:4a79a92c33ef03db8cde069bcd11d9d0713249e6f31e5ec8323fa3199079f59b", size = 916391, upload-time = "2026-12-18T10:27:44.393Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/35/0d/39ab48c233e19a69ea82dc1a1b6e54f6ee7e80d69b64f8f6c76fe6e43319/reauth-0.8.0.tar.gz", hash = "sha256:d17b3468c97a3342a0b0000053ae334a1040574f9d3fb38dc4925f1fcfeb7bc9", size = 918205, upload-time = "2026-12-21T08:58:16.97Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/36/70/d647f51cb59532813a8638178c909cc15b69945f74fe1665fcb6f0131393/reauth-0.7.0-py3-none-any.whl", hash = "sha256:2be8a728a630b5c0b3e4381ed66da7921b6911c3678aeb3830bc06a2b789cc18", size = 88876, upload-time = "2026-12-18T10:27:43.289Z" },
+    { url = "https://files.pythonhosted.org/packages/eb/80/d15d5bc390d02a4d5cc532e5fb1dd3e5cc819e6f43e6b67bbc75c6837bbf/reauth-0.8.0-py3-none-any.whl", hash = "sha256:04abe66b974985a8b10b2fb15116e2c47e47ee1403c4acb93c225abb4956de37", size = 87956, upload-time = "2026-12-21T08:58:15.733Z" },
 ]
 
 [package.optional-dependencies]

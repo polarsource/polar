@@ -4,7 +4,7 @@ from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, NamedTuple
 from zoneinfo import ZoneInfo
 
 import logfire
@@ -45,7 +45,7 @@ from polar.kit.sorting import Sorting
 from polar.kit.time_queries import TimeInterval
 from polar.kit.utils import generate_uuid
 from polar.logging import Logger
-from polar.meter.aggregation import PropertyAggregation
+from polar.meter.aggregation import LastAggregation, PropertyAggregation
 from polar.meter.filter import Filter
 from polar.meter.repository import MeterRepository
 from polar.models import (
@@ -116,6 +116,11 @@ class EventIngestValidationError(EventError):
     def __init__(self, errors: list[ValidationError]) -> None:
         self.errors = errors
         super().__init__("Event ingest validation failed.")
+
+
+class MemberOwner(NamedTuple):
+    organization_id: uuid.UUID
+    customer_id: uuid.UUID
 
 
 class EventService:
@@ -1034,7 +1039,7 @@ class EventService:
                     ]
                 )
             query_filters.append(meter.filter)
-            if isinstance(meter.aggregation, PropertyAggregation):
+            if isinstance(meter.aggregation, PropertyAggregation | LastAggregation):
                 prop = meter.aggregation.property
                 if prop not in Event._filterable_fields:
                     numeric_metadata_property = prop
@@ -1080,7 +1085,9 @@ class EventService:
                     )
                     if event_create.member_id is not None:
                         validate_member_id(
-                            index, event_create.member_id, organization_id
+                            index,
+                            event_create.member_id,
+                            MemberOwner(organization_id, event_create.customer_id),
                         )
             except EventIngestValidationError as e:
                 errors.extend(e.errors)
@@ -1467,11 +1474,13 @@ class EventService:
         session: AsyncSession,
         auth_subject: AuthSubject[Platform | User | Organization | Agent],
         member_ids: set[uuid.UUID],
-    ) -> Callable[[int, uuid.UUID, uuid.UUID], uuid.UUID]:
+    ) -> Callable[[int, uuid.UUID, MemberOwner], uuid.UUID]:
         if not member_ids:
-            allowed_members: dict[uuid.UUID, uuid.UUID] = {}
+            allowed_members: dict[uuid.UUID, MemberOwner] = {}
         else:
-            statement = select(Member.id, Member.organization_id).where(
+            statement = select(
+                Member.id, Member.organization_id, Member.customer_id
+            ).where(
                 ~Member.is_deleted,
                 Member.id.in_(member_ids),
             )
@@ -1489,14 +1498,14 @@ class EventService:
                 )
             result = await session.execute(statement)
             allowed_members = {
-                member_id: organization_id
-                for member_id, organization_id in result.tuples().all()
+                member_id: MemberOwner(organization_id, customer_id)
+                for member_id, organization_id, customer_id in result.tuples().all()
             }
 
         def _validate_member_id(
-            index: int, member_id: uuid.UUID, organization_id: uuid.UUID
+            index: int, member_id: uuid.UUID, owner: MemberOwner
         ) -> uuid.UUID:
-            if allowed_members.get(member_id) != organization_id:
+            if allowed_members.get(member_id) != owner:
                 raise EventIngestValidationError(
                     [
                         {

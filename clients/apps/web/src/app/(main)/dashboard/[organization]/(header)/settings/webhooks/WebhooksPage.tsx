@@ -5,7 +5,7 @@ import { useModal } from '@/components/Modal/useModal'
 import NewWebhookModal from '@/components/Settings/Webhook/NewWebhookModal'
 import WebhookSettings from '@/components/Settings/Webhook/WebhookSettings'
 import { schemas } from '@polar-sh/client'
-import { Button, InlineModal } from '@polar-sh/orbit'
+import { Button } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ArrowUpRight } from '@polar-sh/orbit/icons'
 
@@ -37,10 +37,11 @@ export default function ClientPage({
       }
     >
       <WebhookSettings org={org} />
-      <InlineModal
+      <NewWebhookModal
+        key={org.id}
         isShown={isShown}
         hide={hide}
-        modalContent={<NewWebhookModal hide={hide} organization={org} />}
+        organization={org}
       />
     </DashboardBody>
   )

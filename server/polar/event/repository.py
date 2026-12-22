@@ -532,7 +532,10 @@ class EventRepository(RepositoryBase[Event], RepositoryIDMixin[Event, UUID]):
         )
 
     async def get_latest_meter_reset_timestamps_by_customer_meter(
-        self, customer_meters: Sequence[tuple[Customer, UUID]]
+        self,
+        customer_meters: Sequence[tuple[Customer, UUID]],
+        *,
+        cutoff: datetime | None = None,
     ) -> dict[tuple[UUID, str], datetime]:
         """The timestamp of each customer's latest reset of each meter, by customer
         id and meter id."""
@@ -568,6 +571,8 @@ class EventRepository(RepositoryBase[Event], RepositoryIDMixin[Event, UUID]):
             )
             .group_by(Event.customer_id, meter_id)
         )
+        if cutoff is not None:
+            statement = statement.where(Event.timestamp < cutoff)
         result = await self.session.execute(statement)
         return {
             (customer_id, reset_meter_id): timestamp
@@ -691,14 +696,8 @@ class EventRepository(RepositoryBase[Event], RepositoryIDMixin[Event, UUID]):
         self, customer: Customer, meter_id: UUID, ingested_after: datetime
     ) -> bool:
         statement = select(
-            self.get_base_statement()
-            .where(
-                Event.customer_id == customer.id,
-                Event.source == EventSource.system,
-                Event.name == SystemEvent.meter_reset,
-                Event.user_metadata["meter_id"].as_string() == str(meter_id),
-                Event.ingested_at > ingested_after,
-            )
+            self.get_meter_resets_statement(customer, meter_id)
+            .where(Event.ingested_at > ingested_after)
             .exists()
         )
         result = await self.session.execute(statement)
@@ -756,39 +755,6 @@ class EventRepository(RepositoryBase[Event], RepositoryIDMixin[Event, UUID]):
             Event.organization_id == meter.organization_id,
             self.get_meter_clause(meter),
         )
-
-    def get_staged_meter_statement(
-        self,
-        customer: Customer,
-        meter: Meter,
-        meter_reset_event: Event | None = None,
-        cutoff: datetime | None = None,
-    ) -> Select[StagedEvent]:
-        statement = select(StagedEvent).where(
-            StagedEvent.organization_id == meter.organization_id,
-            StagedEvent.source == EventSource.user,
-            self.get_meter_clause(meter, StagedEvent),
-        )
-        if customer.external_id is not None:
-            statement = statement.where(
-                or_(
-                    StagedEvent.customer_id == customer.id,
-                    StagedEvent.external_customer_id == customer.external_id,
-                )
-            )
-        else:
-            statement = statement.where(StagedEvent.customer_id == customer.id)
-
-        if meter_reset_event is not None:
-            statement = statement.where(
-                StagedEvent.ingested_at
-                >= min(meter_reset_event.timestamp, meter_reset_event.ingested_at)
-            )
-
-        if cutoff is not None:
-            statement = statement.where(StagedEvent.timestamp < cutoff)
-
-        return statement
 
     async def get_meters_matching_customers(
         self,

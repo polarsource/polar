@@ -223,12 +223,12 @@ class MerchantMigrationRepository(
         )
         return await self.get_all(statement)
 
-    async def list_open_before_stripe_copy(self) -> Sequence[MerchantMigration]:
-        """Open migrations whose Stripe copy hasn't completed, including those
-        that haven't started their card-transfer checklist."""
+    async def list_before_stripe_copy(self) -> Sequence[MerchantMigration]:
+        """Migrations whose Stripe copy hasn't completed, including those that
+        haven't started their card-transfer checklist and those finished
+        without it."""
         steps = type_coerce(MerchantMigration.pan_transfer_steps, JSONB)
         statement = self.get_base_statement().where(
-            MerchantMigration.step.not_in(MERCHANT_MIGRATION_FINISHED_STEPS),
             ~steps.contains(
                 [{"key": STEP_STRIPE_COPY, "status": PanStepStatus.completed}]
             ),

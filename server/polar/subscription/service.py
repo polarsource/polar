@@ -6,7 +6,6 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from types import TracebackType
 from typing import Any, Literal, Self, Unpack, cast, overload
-from urllib.parse import urlencode
 
 import structlog
 from pydantic import MISSING
@@ -50,6 +49,7 @@ from polar.email.sender import enqueue_email_template
 from polar.enums import (
     PaymentMode,
     ProrationBehaviorSetting,
+    SubscriptionPendingUpdateScope,
     SubscriptionProrationBehavior,
     TaxBehavior,
 )
@@ -2400,7 +2400,9 @@ class SubscriptionService:
             subscription = await self.resume(session, ctx, subscription)
 
         if isinstance(update, SubscriptionUpdateClear):
-            subscription = await self.clear_pending_update(session, ctx, subscription)
+            subscription = await self.clear_pending_update(
+                session, ctx, subscription, scope=update.scope
+            )
 
         return subscription
 
@@ -2666,7 +2668,7 @@ class SubscriptionService:
             if isinstance(trial_end, datetime):
                 new_trial_end = trial_end
             else:
-                new_trial_end = self._resolve_trial_end(subscription, product)
+                new_trial_end = self.resolve_trial_end(subscription, product)
             ends_trial = new_trial_end is None
 
         # Add event for the subscription plan change
@@ -2828,9 +2830,30 @@ class SubscriptionService:
         session: AsyncSession,
         ctx: SubscriptionUpdateContext,
         subscription: Subscription,
+        *,
+        scope: SubscriptionPendingUpdateScope = SubscriptionPendingUpdateScope.all,
     ) -> Subscription:
-        """Clear the pending update for a subscription."""
-        if subscription.pending_update is None:
+        """Clear the pending update for a subscription, or the part `scope` names."""
+        pending_update = subscription.pending_update
+        is_migration = (
+            pending_update is not None
+            and pending_update.catalog_migration_id is not None
+        )
+        has_other_changes = pending_update is not None and (
+            pending_update.seats is not None
+            or pending_update.units is not None
+            or pending_update.discount_id is not None
+            or pending_update.discount_unset
+        )
+        if (
+            pending_update is None
+            or (scope == SubscriptionPendingUpdateScope.migration and not is_migration)
+            or (
+                scope == SubscriptionPendingUpdateScope.changes
+                and is_migration
+                and not has_other_changes
+            )
+        ):
             raise PolarRequestValidationError(
                 [
                     {
@@ -2845,13 +2868,40 @@ class SubscriptionService:
         subscription_update_repository = SubscriptionUpdateRepository.from_session(
             session
         )
-        await subscription_update_repository.soft_delete_unapplied_by_subscription_id(
-            subscription.id
-        )
-        repository = SubscriptionRepository.from_session(session)
-        subscription = await repository.update(
-            subscription, update_dict={"pending_update": None}
-        )
+        # With both parts scheduled, a scope naming one of them leaves the other.
+        has_both_parts = is_migration and has_other_changes
+        if has_both_parts and scope == SubscriptionPendingUpdateScope.migration:
+            await subscription_update_repository.update(
+                pending_update,
+                update_dict={
+                    "product": None,
+                    "catalog_migration_id": None,
+                    "new_cycle_start": None,
+                    "new_cycle_end": None,
+                },
+                flush=True,
+            )
+        elif has_both_parts and scope == SubscriptionPendingUpdateScope.changes:
+            await subscription_update_repository.update(
+                pending_update,
+                update_dict={
+                    "seats": None,
+                    "units": None,
+                    "discount": None,
+                    "discount_unset": False,
+                },
+                flush=True,
+            )
+        else:
+            await (
+                subscription_update_repository.soft_delete_unapplied_by_subscription_id(
+                    subscription.id
+                )
+            )
+            repository = SubscriptionRepository.from_session(session)
+            subscription = await repository.update(
+                subscription, update_dict={"pending_update": None}
+            )
 
         await event_service.create_event(
             session,
@@ -4204,7 +4254,7 @@ class SubscriptionService:
             # bills nothing today. Either way, a trial has no proration to surface.
             if (
                 product is not None
-                and self._resolve_trial_end(subscription, product) is None
+                and self.resolve_trial_end(subscription, product) is None
             ):
                 subscription_update.apply_update()
                 items = [
@@ -4346,7 +4396,7 @@ class SubscriptionService:
 
         subscription.units = unit_price.get_minimum_purchasable_units()
 
-    def _resolve_trial_end(
+    def resolve_trial_end(
         self, subscription: Subscription, product: Product
     ) -> datetime | None:
         """The trial's end under `product`, or None when it ends immediately."""
@@ -5369,20 +5419,13 @@ class SubscriptionService:
 
         async def send_to_recipients(recipients: Sequence[str]) -> None:
             for recipient_email in recipients:
-                token = await customer_service.create_session_token_for_recipient(
-                    session, customer, recipient_email
+                portal_url = await customer_service.create_portal_url_for_recipient(
+                    session,
+                    customer,
+                    recipient_email,
+                    organization=organization,
+                    resource_id=subscription.id,
                 )
-                if token is None:
-                    continue
-
-                query_string = urlencode(
-                    {
-                        "customer_session_token": token,
-                        "id": str(subscription.id),
-                        "email": recipient_email,
-                    }
-                )
-                portal_url = f"{organization.hosted_portal_url}?{query_string}"
 
                 email = EmailAdapter.validate_python(
                     {

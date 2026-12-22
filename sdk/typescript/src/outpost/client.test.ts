@@ -3202,6 +3202,103 @@ describe("a unique reducer's state", () => {
   });
 });
 
+describe("a last reducer's state", () => {
+  const identity = "external:alice:seats";
+  const key = `outpost:v1:org-1:state:${identity}`;
+  const pending = `outpost:v1:org-1:pending:${identity}:${bucket}`;
+  const settled = `outpost:v1:org-1:settled:${identity}:${bucket}`;
+  const entry = (offset: number, value: number) => `l:${bucket + offset}:${value}`;
+  const write = (value: string, externalId: string) =>
+    redis.eval(WRITE_BUCKET_SCRIPT, 3, key, pending, settled, bucket, value, externalId);
+  const settle = (mode: "ack" | "reject", ...ids: string[]) =>
+    redis.eval(CONFIRM_SCRIPT, 3, key, pending, settled, mode, bucket, ids.length, ...ids);
+  const applySnapshot = (version: number, ...last: string[]) =>
+    redis.eval(APPLY_SNAPSHOT_SCRIPT, 1, key, bucket, version, 1, 0, "", "", "", "", ...last);
+  const last = (group: "bucket" | "pending") => redis.hget(key, `${group}:${bucket}:last`);
+
+  it.each([
+    ["the latest timestamp", [entry(2, 5), entry(1, 9), entry(10, 3)], entry(10, 3)],
+    ["the greatest value on a tie", [entry(1, 9), entry(1, 10), entry(1, 5)], entry(1, 10)],
+    ["a negative value over a lower one on a tie", [entry(1, -5), entry(1, -3)], entry(1, -3)],
+  ])("keeps %s, whatever the order of the events", async (_, entries, expected) => {
+    for (const ordered of [entries, [...entries].reverse()]) {
+      await redis.del(key, pending);
+      for (const [index, value] of ordered.entries()) await write(value, `event-${index}`);
+      expect([await last("bucket"), await last("pending")]).toEqual([expected, expected]);
+    }
+  });
+
+  it("falls back to the previous event once Polar rejects the latest", async () => {
+    await write(entry(1, 5), "acknowledged");
+    await write(entry(2, 6), "pending");
+    await write(entry(3, 7), "rejected");
+    await settle("ack", "acknowledged");
+    await settle("reject", "rejected");
+    expect([await last("bucket"), await last("pending")]).toEqual([entry(2, 6), entry(2, 6)]);
+    await settle("reject", "pending");
+    expect([await last("bucket"), await last("pending")]).toEqual([entry(1, 5), null]);
+  });
+
+  it("holds the last value of Polar's newest snapshot", async () => {
+    await applySnapshot(1, entry(-2, 5));
+    expect(await redis.hget(key, "cold:last")).toBe(entry(-2, 5));
+    // Python spells the same value differently: nothing changed.
+    expect(await applySnapshot(2, `${entry(-2, 5)}.0`)).toEqual([]);
+    expect(await applySnapshot(3, entry(-1, 4))).toContain(entry(-2, 5));
+    expect(await redis.hget(key, "cold:last")).toBe(entry(-1, 4));
+    await applySnapshot(4);
+    expect(await redis.hget(key, "cold:last")).toBeNull();
+  });
+});
+
+describe("a last meter", () => {
+  const seats = (id: string, value: number, at: string) => ({
+    ...customer,
+    external_id: id,
+    name: "seats_changed",
+    timestamp: at,
+    metadata: { seats: value },
+  });
+  const read = async (outpost: Outpost) =>
+    (await outpost.meter({ ...customer, meter_id: "seats" }))?.consumed_units;
+
+  beforeEach(() => {
+    reducers = [
+      ...reducers,
+      {
+        ...reducers[0],
+        id: "seats",
+        meters: [meterVersion("seats")],
+        aggregation: { func: "last", property: "seats" },
+      },
+    ];
+    snapshot = aliceSnapshot;
+  });
+
+  it("reads the value of the latest event, Polar's or its own", async () => {
+    reducerSnapshots = {
+      seats: { count: 1, sum: 0, min: null, max: null, last: 10, last_at: bucket - 1 },
+    };
+    const outpost = await start();
+    expect(await read(outpost)).toBe(10);
+    // Older than Polar's last event: it changes nothing.
+    await outpost.track(seats("late", 99, "2026-10-12T11:50:00Z"));
+    expect(await read(outpost)).toBe(10);
+    await outpost.track(seats("new", 4, "2026-10-12T12:00:00.000002Z"));
+    await outpost.track(seats("before", 8, "2026-10-12T12:00:00.000001Z"));
+    expect(await read(outpost)).toBe(4);
+    await outpost.track(seats("tied", 6, "2026-10-12T12:00:00.000002Z"));
+    expect(await read(outpost)).toBe(6);
+  });
+
+  it("reads zero before any event", async () => {
+    reducerSnapshots = {
+      seats: { count: 0, sum: 0, min: null, max: null, last: null, last_at: null },
+    };
+    expect(await read(await start())).toBe(0);
+  });
+});
+
 describe("a benefit check", () => {
   const granted = (id: string, fields: Record<string, unknown> = {}) => ({
     id,

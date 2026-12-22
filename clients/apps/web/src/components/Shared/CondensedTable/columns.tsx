@@ -9,6 +9,20 @@ interface CondensedTableCellProps {
   children?: ReactNode
 }
 
+const LINE_GAP = 16
+const LINE_INSET = { m: 12, l: 16 }
+
+// The narrowest a line can be before its cells spill out of it: its fixed and
+// minimum column widths, plus the gaps and insets CondensedTableLine adds.
+export const condensedTableMinWidth = (
+  columns: { meta?: CondensedTableColumnMeta }[],
+  inset: CondensedTableInset = 'm',
+) =>
+  columns.reduce(
+    (sum, { meta }) => sum + (meta?.width ?? meta?.minWidth ?? 0),
+    (columns.length - 1) * LINE_GAP + 2 * LINE_INSET[inset],
+  )
+
 export const CondensedTableCell = ({
   column: { width, grow = 1, minWidth = 0, align } = {},
   children,

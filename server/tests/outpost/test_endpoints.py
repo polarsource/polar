@@ -22,7 +22,11 @@ from polar.auth.scope import Scope
 from polar.enums import SubscriptionRecurringInterval
 from polar.event.system import SystemEvent
 from polar.kit.utils import utc_now
-from polar.meter.aggregation import UniqueAggregation, hash_unique_value
+from polar.meter.aggregation import (
+    LastAggregation,
+    UniqueAggregation,
+    hash_unique_value,
+)
 from polar.models import (
     Customer,
     Meter,
@@ -185,6 +189,8 @@ class TestChanges:
             "min": 4.0,
             "max": 4.0,
             "unique_hashes": None,
+            "last": None,
+            "last_at": None,
         }
         assert changes["has_more"] is False
         assert (await _get_changes(client, changes["cursor"]))["changes"] == []
@@ -266,6 +272,8 @@ class TestChanges:
             "min": 3.0,
             "max": 4.0,
             "unique_hashes": None,
+            "last": None,
+            "last_at": None,
         }
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
@@ -374,6 +382,8 @@ class TestChanges:
             "min": None,
             "max": None,
             "unique_hashes": encode_unique_hashes(sorted([h_alice, h_bob, h_carol])),
+            "last": None,
+            "last_at": None,
         }
 
         change_b = changes_by_customer[customer_b.external_id]
@@ -390,6 +400,8 @@ class TestChanges:
             "min": None,
             "max": None,
             "unique_hashes": encode_unique_hashes([h_dave]),
+            "last": None,
+            "last_at": None,
         }
         assert (await _get_changes(client, response["cursor"]))["changes"] == []
 
@@ -1065,6 +1077,38 @@ class TestRequests:
         assert {r["id"] for r in configuration["reducers"]} == {
             str(reducer.id),
             str(unique_reducer.id),
+        }
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_configuration_includes_last_reducers(
+        self,
+        save_fixture: SaveFixture,
+        client: httpx2.AsyncClient,
+        organization: Organization,
+        meter: Meter,
+    ) -> None:
+        reducer = await create_reducer(
+            save_fixture, organization=organization, meters=[meter]
+        )
+        seats = await create_meter(
+            save_fixture,
+            organization=organization,
+            id=uuid.uuid4(),
+            name="Seats",
+            aggregation=LastAggregation(property="seats"),
+        )
+        last_reducer = await create_reducer(
+            save_fixture, organization=organization, meters=[seats]
+        )
+
+        response = await client.get("/v1/outpost/configuration")
+
+        assert response.status_code == 200
+        aggregations = {r["id"]: r["aggregation"] for r in response.json()["reducers"]}
+        assert set(aggregations) == {str(reducer.id), str(last_reducer.id)}
+        assert aggregations[str(last_reducer.id)] == {
+            "func": "last",
+            "property": "seats",
         }
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
@@ -1817,6 +1861,8 @@ class TestRequests:
                 "min": 1.0,
                 "max": 1.0,
                 "unique_hashes": None,
+                "last": None,
+                "last_at": None,
             },
         }
 
@@ -1847,6 +1893,60 @@ class TestRequests:
         assert response.status_code == 200
         snapshot = response.json()["snapshot"]
         assert (snapshot["customer_exists"], snapshot["is_billed"]) == (True, False)
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_last_meter_usage(
+        self,
+        save_fixture: SaveFixture,
+        client: httpx2.AsyncClient,
+        organization: Organization,
+    ) -> None:
+        seats = await create_meter(
+            save_fixture,
+            organization=organization,
+            id=uuid.uuid4(),
+            name="Seats",
+            aggregation=LastAggregation(property="seats"),
+        )
+        reducer = await create_reducer(
+            save_fixture, organization=organization, meters=[seats]
+        )
+        bucket_start = get_reducer_bucket_start(utc_now()) - timedelta(minutes=30)
+        last_at = bucket_start + timedelta(minutes=6, microseconds=123456)
+        for start, last, at in (
+            (bucket_start, 20, bucket_start + timedelta(minutes=1)),
+            (bucket_start + timedelta(minutes=5), 7, last_at),
+        ):
+            end = start + timedelta(minutes=5)
+            await save_fixture(
+                ReducerBucket(
+                    organization=organization,
+                    reducer=reducer,
+                    external_customer_id="ext-1",
+                    bucket_start=start,
+                    bucket_end=end,
+                    count=1,
+                    sum=Decimal(0),
+                    last=last,
+                    last_at=at,
+                    synced_at=end,
+                )
+            )
+
+        response = await client.post(
+            "/v1/outpost/meter-usage",
+            json={
+                "identities": [
+                    {"reducer_id": str(reducer.id), "external_customer_id": "ext-1"}
+                ]
+            },
+        )
+
+        assert response.status_code == 200
+        [snapshot] = response.json()
+        assert snapshot["count"] == 2
+        assert snapshot["last"] == 7
+        assert snapshot["last_at"] == to_epoch_microseconds(last_at)
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_unique_meter_usage_and_confirm(

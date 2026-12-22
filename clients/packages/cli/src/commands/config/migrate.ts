@@ -85,14 +85,15 @@ const cancelingRow = ({ preview, canceling_ends }: MigrationReview): Row[] => {
 
 const notMigratingRows = (review: MigrationReview): Row[] => [
   ...cancelingRow(review),
-  ...(review.preview.changing_subscriptions_count > 0
-    ? [
-        [
-          'Scheduled changes',
-          subscriptions(review.preview.changing_subscriptions_count),
-        ] as const,
-      ]
-    : []),
+  ...(
+    [
+      ['Scheduled changes', review.preview.changing_subscriptions_count],
+      ['Past due', review.preview.past_due_subscriptions_count],
+      ['Paused', review.preview.paused_subscriptions_count],
+    ] as const
+  ).flatMap(([label, count]): Row[] =>
+    count > 0 ? [[label, subscriptions(count)]] : [],
+  ),
 ]
 
 const changes = (review: MigrationReview) => {
@@ -210,7 +211,7 @@ export const migrate = Command.make('migrate', {
   customers,
 }).pipe(
   Command.withDescription(
-    'Move customers on older catalog versions to the live one. Each subscription switches to the live version of its product at its next renewal, without an email to the customer, and credits outside a subscription move right away. Canceling subscriptions and those with a pending change stay as they are. The migration is queued and runs in the background: run polar config migrations to check its progress',
+    'Move customers on older catalog versions to the live one. Each subscription switches to the live version of its product at its next renewal, without an email to the customer, and credits outside a subscription move right away. Subscriptions that are canceling, past due or paused, and those with a pending change, stay as they are. The migration is queued and runs in the background: run polar config migrations to check its progress',
   ),
   Command.withExamples([
     {

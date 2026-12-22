@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any, cast
 from unittest.mock import ANY, AsyncMock, MagicMock, call
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import stripe as stripe_lib
@@ -21,6 +22,7 @@ from polar.billing_entry.repository import BillingEntryRepository
 from polar.checkout.eventstream import CheckoutEvent
 from polar.checkout.repository import CheckoutRepository
 from polar.config import settings
+from polar.customer_session.service import customer_session as customer_session_service
 from polar.email.react import serialize_email_props
 from polar.email.schemas import (
     EMAIL_MAX_BENEFITS,
@@ -57,6 +59,7 @@ from polar.kit.math import polar_round
 from polar.kit.pagination import PaginationParams
 from polar.kit.utils import utc_now
 from polar.kit.visibility import Visibility
+from polar.member_session.service import member_session as member_session_service
 from polar.models import (
     Account,
     BillingInterval,
@@ -82,6 +85,7 @@ from polar.models.customer import CustomerType
 from polar.models.discount import DiscountDuration, DiscountType
 from polar.models.discount_redemption import DiscountRedemption
 from polar.models.dispute import DisputeStatus
+from polar.models.member import MemberRole
 from polar.models.merchant_migration_record import MerchantMigrationCutoverStatus
 from polar.models.order import OrderBillingReasonInternal, OrderStatus
 from polar.models.organization import Organization, OrganizationStatus
@@ -156,6 +160,7 @@ from tests.fixtures.random_objects import (
     create_customer,
     create_discount,
     create_dispute,
+    create_member,
     create_meter,
     create_order,
     create_payment,
@@ -3380,6 +3385,96 @@ class TestCreateOrderBalance:
 
 @pytest.mark.anyio
 class TestSendConfirmationEmail:
+    @pytest.mark.parametrize("revoked", [False, True])
+    async def test_team_contact_without_membership(
+        self,
+        enqueue_email_mock: MagicMock,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product: Product,
+        customer: Customer,
+        organization: Organization,
+        revoked: bool,
+    ) -> None:
+        customer.type = CustomerType.team
+        if revoked:
+            former_member = await create_member(
+                save_fixture, customer=customer, organization=organization
+            )
+            former_member.deleted_at = utc_now()
+
+        owner = await create_member(
+            save_fixture,
+            customer=customer,
+            organization=organization,
+            role=MemberRole.owner,
+            email="owner@example.com",
+        )
+        order = await create_order(save_fixture, product=product, customer=customer)
+
+        await order_service.send_confirmation_email(session, order)
+
+        urls = {
+            call.kwargs["to_email_addr"]: call.args[0].props.url
+            for call in enqueue_email_mock.call_args_list
+        }
+        assert set(urls) == {customer.email, owner.email}
+        assert urls[customer.email] == organization.hosted_portal_url
+        params = parse_qs(urlsplit(urls[owner.email]).query)
+        assert params["id"] == [str(order.id)]
+        token = params["customer_session_token"][0]
+        member_session = await member_session_service.get_by_token(session, token)
+        assert member_session is not None
+        assert member_session.member_id == owner.id
+
+    @pytest.mark.parametrize("role", list(MemberRole))
+    async def test_team_contact_uses_own_member_session(
+        self,
+        enqueue_email_mock: MagicMock,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product: Product,
+        customer: Customer,
+        organization: Organization,
+        role: MemberRole,
+    ) -> None:
+        customer.type = CustomerType.team
+        member = await create_member(
+            save_fixture, customer=customer, organization=organization, role=role
+        )
+        order = await create_order(save_fixture, product=product, customer=customer)
+
+        await order_service.send_confirmation_email(session, order)
+
+        enqueue_email_mock.assert_called_once()
+        url = enqueue_email_mock.call_args.args[0].props.url
+        token = parse_qs(urlsplit(url).query)["customer_session_token"][0]
+        member_session = await member_session_service.get_by_token(session, token)
+        assert member_session is not None
+        assert member_session.member_id == member.id
+
+    async def test_individual_customer_session(
+        self,
+        enqueue_email_mock: MagicMock,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        order = await create_order(save_fixture, product=product, customer=customer)
+
+        await order_service.send_confirmation_email(session, order)
+
+        enqueue_email_mock.assert_called_once()
+        url = enqueue_email_mock.call_args.args[0].props.url
+        params = parse_qs(urlsplit(url).query)
+        assert params["email"] == [customer.email]
+        assert params["id"] == [str(order.id)]
+        token = params["customer_session_token"][0]
+        customer_session = await customer_session_service.get_by_token(session, token)
+        assert customer_session is not None
+        assert customer_session.customer_id == customer.id
+
     async def test_billing_not_set(
         self,
         mocker: MockerFixture,
@@ -3614,6 +3709,8 @@ class TestSendConfirmationEmail:
             enqueue_email_mock.call_args[0][0], SubscriptionUsageInvoiceEmail
         )
         assert enqueue_email_mock.call_args[1]["subject"].endswith("usage invoice")
+        url = enqueue_email_mock.call_args.args[0].props.url
+        assert parse_qs(urlsplit(url).query)["id"] == [str(subscription.id)]
 
     async def test_meter_cycle_respects_subscription_cycled_setting(
         self,
@@ -7479,7 +7576,7 @@ class TestHandleOnSessionPayment:
         assert params["setup_future_usage"] == "off_session"
         assert params["use_stripe_sdk"] is True
         assert params["return_url"] == settings.generate_frontend_url(
-            f"/{organization.slug}/portal/orders/{order.id}/pay"
+            f"/{organization.slug}/portal/orders/{order.id}/confirmation"
         )
         assert "automatic_payment_methods" not in params
 

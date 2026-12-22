@@ -552,12 +552,12 @@ class OutpostService:
         requested: Mapping[Reducer, Mapping[Identity, Customer | None]],
     ) -> list[Snapshot]:
         """Each reducer's snapshots of its customers, every reducer read at once."""
-        if not organization.is_reducer_unique_meters_enabled:
-            requested = {
-                reducer: customers
-                for reducer, customers in requested.items()
-                if not isinstance(reducer.aggregation, UniqueAggregation)
-            }
+        requested = {
+            reducer: customers
+            for reducer, customers in requested.items()
+            if not isinstance(reducer.aggregation, UniqueAggregation)
+            or organization.is_reducer_unique_meters_enabled
+        }
         if not requested:
             return []
 
@@ -662,6 +662,8 @@ class OutpostService:
                         min=None if summary.minimum is None else float(summary.minimum),
                         max=None if summary.maximum is None else float(summary.maximum),
                         unique_hashes=unique_hashes,
+                        last=None if summary.last is None else float(summary.last),
+                        last_at=summary.last_at,
                     )
                 )
         return payloads

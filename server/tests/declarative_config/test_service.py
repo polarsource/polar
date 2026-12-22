@@ -1315,7 +1315,8 @@ class TestApply:
                     {
                         **CREDITS_BENEFIT,
                         "properties": {
-                            **CREDITS_BENEFIT["properties"],
+                            "meter": "sdk-tool-calls",
+                            "units": 1000,
                             "prorate": True,
                         },
                     }
@@ -1330,7 +1331,7 @@ class TestApply:
         [benefit] = await BenefitRepository.from_session(
             session
         ).get_all_by_external_ids(organization.id, ["tool-call-credits"])
-        assert benefit.properties["prorate"] is True
+        assert cast(BenefitMeterCreditProperties, benefit.properties)["prorate"] is True
         assert all(change.action == ConfigAction.unchanged for change in plan.changes)
 
     @pytest.mark.usefixtures("config_as_code_enabled")

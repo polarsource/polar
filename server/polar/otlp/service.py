@@ -51,13 +51,13 @@ class OTLPService:
 
         encoding, gzipped = self._get_encoding(content_type, content_encoding)
         try:
-            # The endpoint isn't versioned, but the default version would still drop the
-            # newer token counts from the events.
-            with all_api_versions():
-                mapped = await anyio.to_thread.run_sync(
-                    self._map_body, body, encoding, gzipped
-                )
-                if mapped.events:
+            mapped = await anyio.to_thread.run_sync(
+                self._map_body, body, encoding, gzipped
+            )
+            if mapped.events:
+                # The endpoint isn't versioned, but the default version would still drop
+                # the newer token counts from the events.
+                with all_api_versions():
                     await event_service.ingest(
                         session,
                         auth_subject,

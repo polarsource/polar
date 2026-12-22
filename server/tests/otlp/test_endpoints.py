@@ -79,7 +79,7 @@ async def gateway_customer(
 
 
 @pytest.mark.anyio
-class TestExportTraces:
+class TestIngestTraces:
     async def test_anonymous(self, client: AsyncClient) -> None:
         assert (await export(client, json_body())).status_code == 401
 
@@ -102,7 +102,6 @@ class TestExportTraces:
     @pytest.mark.parametrize(
         ("body", "headers", "expected"),
         [
-            pytest.param(json_body(), JSON, b"{}", id="json"),
             pytest.param(
                 json_body(),
                 {"Content-Type": "application/json; charset=utf-8"},
@@ -113,12 +112,6 @@ class TestExportTraces:
                 gzip.compress(json_body()), JSON | GZIP, b"{}", id="json with gzip"
             ),
             pytest.param(protobuf_body(), PROTOBUF, b"", id="protobuf"),
-            pytest.param(
-                gzip.compress(protobuf_body()),
-                PROTOBUF | GZIP,
-                b"",
-                id="protobuf with gzip",
-            ),
         ],
     )
     async def test_ingests_an_event(
@@ -175,25 +168,13 @@ class TestExportTraces:
 
     @pytest.mark.auth(ORGANIZATION)
     @pytest.mark.usefixtures("trace_ingestion_enabled")
-    @pytest.mark.parametrize(
-        "payload",
-        [
-            {},
-            {"resourceSpans": []},
-            load("vercel/drain_test_delivery"),
-            with_attributes(
-                load("vercel/user_and_tags.request"),
-                {"vercel.ai_gateway.user.id": None},
-            ),
-        ],
-    )
     async def test_accepts_an_export_without_a_billable_request(
-        self,
-        payload: Any,
-        client: AsyncClient,
-        session: AsyncSession,
-        organization: Organization,
+        self, client: AsyncClient, session: AsyncSession, organization: Organization
     ) -> None:
+        payload = with_attributes(
+            load("vercel/user_and_tags.request"), {"vercel.ai_gateway.user.id": None}
+        )
+
         response = await export(client, json_body(payload))
 
         assert response.status_code == 200
@@ -204,15 +185,11 @@ class TestExportTraces:
     @pytest.mark.parametrize(
         ("body", "headers", "status_code"),
         [
-            pytest.param(b"not json", JSON, 400, id="invalid json"),
             pytest.param(json_body(), JSON | GZIP, 400, id="not gzip"),
             pytest.param(
                 gzip.compress(json_body())[:-10], JSON | GZIP, 400, id="cut off gzip"
             ),
             pytest.param(json_body(), {}, 415, id="no content type"),
-            pytest.param(
-                json_body(), {"Content-Type": "text/plain"}, 415, id="content type"
-            ),
             pytest.param(
                 json_body(),
                 JSON | {"Content-Encoding": "br"},

@@ -71,6 +71,8 @@ _PII_KEYS = frozenset(
         "refresh_token",
         "reply_to_email_addr",
         "reply_to_name",
+        # OTLP exports can hold prompts and customer data. The spec requires camelCase,
+        # but our parser accepts snake_case too.
         "resourceSpans",
         "resource_spans",
         "secret",

@@ -12,7 +12,7 @@ router = APIRouter(prefix="/otlp/v1", tags=["otlp", APITag.private])
 
 
 @router.post("/traces", include_in_schema=False)
-async def export_traces(
+async def ingest_traces(
     request: Request,
     auth_subject: auth.OTLPWrite,
     session: AsyncSession = Depends(get_db_session),

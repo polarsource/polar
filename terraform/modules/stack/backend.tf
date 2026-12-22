@@ -1,32 +1,16 @@
 locals {
-  backend_config = {
-    database_statement_cache_size               = 0
-    database_prepared_statement_cache_size      = 0
-    organization_access_token_cache_ttl_seconds = 60
-    linear_team_id                              = var.linear_team_id
-    linear_payout_amount_mismatch_template_id   = var.linear_payout_amount_mismatch_template_id
-
-    environment                          = "test"
-    base_url                             = "https://test-api.polar.sh"
-    backoffice_host                      = local.private_backoffice_hostname
-    user_session_cookie_domain           = "polar.sh"
-    user_session_cookie_key              = "polar_test_session"
-    authentication_session_cookie_domain = "polar.sh"
-    oauth2_session_state_cookie_domain   = "polar.sh"
-    email_sender                         = "resend"
-    email_from_name                      = "[TEST] Polar"
-    email_from_domain                    = "notifications.test.polar.sh"
-    frontend_base_url                    = "https://test.polar.sh"
-    checkout_base_url                    = "https://test-api.polar.sh/v1/checkout-links/{client_secret}/redirect"
-    log_level                            = "INFO"
-    testing                              = "0"
-    tax_processors                       = "[\"numeral\",\"stripe\"]"
-    tax_record_processor                 = "numeral"
-    customer_portal_url_overrides        = var.customer_portal_url_overrides
-    protected_oauth2_client_ids          = var.protected_oauth2_client_ids
-    plain_default_tier_external_id       = var.plain_default_tier_external_id
-    tasks_outbox_enabled                 = true
-  }
+  backend_config = merge(var.backend_config, {
+    backoffice_host                                  = var.private_backoffice_hostname
+    base_url                                         = "https://${var.api_host}"
+    frontend_base_url                                = "https://${var.frontend_host}"
+    linear_team_id                                   = var.linear_team_id
+    linear_payout_amount_mismatch_template_id        = var.linear_payout_amount_mismatch_template_id
+    customer_portal_url_overrides                    = var.customer_portal_url_overrides
+    protected_oauth2_client_ids                      = var.protected_oauth2_client_ids
+    plain_default_tier_external_id                   = var.plain_default_tier_external_id
+    merchant_migration_destination_stripe_account_id = var.merchant_migration_destination_stripe_account_id
+    stripe_business_profile_id                       = var.stripe_business_profile_id
+  })
 
   backend_secrets = {
     linear_api_key                     = var.linear_api_key
@@ -35,6 +19,7 @@ locals {
     discord_client_id                  = var.backend_discord_client_id
     discord_client_secret              = var.backend_discord_client_secret
     discord_proxy_url                  = var.backend_discord_proxy_url
+    posthog_project_api_key            = var.backend_posthog_project_api_key
     resend_api_key                     = var.backend_resend_api_key
     resend_active_users_segment_id     = var.resend_active_users_segment_id
     resend_webhook_secret              = var.backend_resend_webhook_secret
@@ -43,6 +28,12 @@ locals {
     firecrawl_api_key                  = var.firecrawl_api_key
     logo_dev_publishable_key           = var.backend_logo_dev_publishable_key
     sentry_dsn                         = var.backend_sentry_dsn
+    plain_request_signing_secret       = var.backend_plain_request_signing_secret
+    plain_token                        = var.backend_plain_token
+    plain_chat_secret                  = var.backend_plain_chat_secret
+    app_review_email                   = var.backend_app_review_email
+    app_review_otp_code                = var.backend_app_review_otp_code
+    chargeback_stop_webhook_secret     = var.backend_chargebackstop_webhook_secret
     numeral_api_key                    = var.numeral_api_key
     turnstile_secret                   = var.turnstile_secret
   }
@@ -57,17 +48,6 @@ locals {
   }
 
   pydantic_ai_gateway_secrets = { api_key = var.pydantic_ai_gateway_api_key }
-
-  aws_s3_config = {
-    region                        = "us-east-2"
-    signature_version             = "v4"
-    files_presign_ttl             = "600"
-    files_public_bucket_name      = local.files_public_bucket_name
-    customer_invoices_bucket_name = "polar-test-customer-invoices"
-    customer_receipts_bucket_name = "polar-test-customer-receipts"
-    payout_invoices_bucket_name   = "polar-test-payout-invoices"
-    logs_bucket_name              = "polar-test-logs"
-  }
 
   aws_s3_secrets = {
     access_key_id         = var.aws_access_key_id
@@ -103,9 +83,10 @@ locals {
   }
 
   prometheus_config = {
-    url      = var.grafana_cloud_prometheus_url
-    username = var.grafana_cloud_prometheus_username
-    password = var.grafana_cloud_prometheus_password
+    url       = var.grafana_cloud_prometheus_url
+    username  = var.grafana_cloud_prometheus_username
+    password  = var.grafana_cloud_prometheus_password
+    query_key = var.grafana_cloud_prometheus_query_key
   }
 
   polar_self_config = {
@@ -113,7 +94,7 @@ locals {
     webhook_secret   = var.polar_webhook_secret
     organization_id  = var.polar_organization_id
     scale_product_id = var.polar_scale_product_id
-    api_url          = "https://test-api.polar.sh"
+    api_url          = "https://${var.api_host}"
   }
 
   tinybird_config = {
@@ -128,24 +109,23 @@ locals {
 }
 
 module "backend_environment" {
-  count  = local.test_enabled ? 1 : 0
-  source = "../modules/backend_environment"
+  source = "../backend_environment"
 
-  environment                 = "test"
+  environment                 = var.name
   backend_config              = local.backend_config
   backend_secrets             = local.backend_secrets
   google_secrets              = local.google_secrets
   pydantic_ai_gateway_secrets = local.pydantic_ai_gateway_secrets
-  aws_s3_config               = local.aws_s3_config
+  aws_s3_config               = var.aws_s3_config
   aws_s3_secrets              = local.aws_s3_secrets
   aws_kms_config = {
-    key_id                 = one(module.secrets_kms[*].key_arn)
-    jwks_key_id            = one(module.jwks_signing_key[*].current_key_arn)
-    jwks_published_key_ids = one(module.jwks_signing_key[*].published_key_arns)
-    jwks_signing_key_ids   = one(module.jwks_signing_key[*].signing_key_arns)
-    role_arn               = one(module.secrets_kms[*].role_arn)
+    key_id                 = module.secrets_kms.key_arn
+    jwks_key_id            = module.jwks_signing_key.current_key_arn
+    jwks_published_key_ids = module.jwks_signing_key.published_key_arns
+    jwks_signing_key_ids   = module.jwks_signing_key.signing_key_arns
+    role_arn               = module.secrets_kms.role_arn
   }
-  hash_secret_arn = one(module.hash_secret[*].secret_arn)
+  hash_secret_arn = module.hash_secret.secret_arn
   worker_sqs_config = {
     enabled      = "true"
     actors       = var.worker_sqs_actors
@@ -158,4 +138,10 @@ module "backend_environment" {
   prometheus_config = local.prometheus_config
   polar_self_config = local.polar_self_config
   tinybird_config   = local.tinybird_config
+
+  # Without a channel, invariant failures don't post to Slack.
+  slo_report_config = var.slo_report_slack_bot_token != "" ? {
+    slack_bot_token = var.slo_report_slack_bot_token
+    slack_channel   = var.slo_report_slack_channel
+  } : null
 }

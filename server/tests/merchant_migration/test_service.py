@@ -7571,9 +7571,7 @@ class TestAddMissingFile:
             redis,
             auth_subject,
             migration.id,
-            MerchantMigrationMissingFileAdd(
-                benefit_id="1:downloadables:10", file_id=pack.id
-            ),
+            MerchantMigrationMissingFileAdd(id="1:downloadables:10", file_id=pack.id),
         )
         assert first.items[1].missing_files == ["bonus.mp3"]
 
@@ -7582,9 +7580,7 @@ class TestAddMissingFile:
             redis,
             auth_subject,
             migration.id,
-            MerchantMigrationMissingFileAdd(
-                benefit_id="1:downloadables:10", file_id=bonus.id
-            ),
+            MerchantMigrationMissingFileAdd(id="1:downloadables:10", file_id=bonus.id),
         )
 
         assert last.items[1].missing_files == []
@@ -7623,9 +7619,7 @@ class TestAddMissingFile:
             redis,
             auth_subject,
             migration.id,
-            MerchantMigrationMissingFileAdd(
-                benefit_id="1:downloadables:10", file_id=pack.id
-            ),
+            MerchantMigrationMissingFileAdd(id="1:downloadables:10", file_id=pack.id),
         )
 
         benefit = await BenefitRepository.from_session(
@@ -7684,7 +7678,7 @@ class TestAddMissingFile:
                 auth_subject,
                 migration.id,
                 MerchantMigrationMissingFileAdd(
-                    benefit_id="1:downloadables:10", file_id=upload.id
+                    id="1:downloadables:10", file_id=upload.id
                 ),
             )
 
@@ -7714,7 +7708,7 @@ class TestAddMissingFile:
                 auth_subject,
                 migration.id,
                 MerchantMigrationMissingFileAdd(
-                    benefit_id="1:downloadables:10", file_id=pack.id
+                    id="1:downloadables:10", file_id=pack.id
                 ),
             )
 
@@ -7757,11 +7751,12 @@ class TestAddMissingFile:
                 auth_subject,
                 migration.id,
                 MerchantMigrationMissingFileAdd(
-                    benefit_id="1:downloadables:10", file_id=pack.id
+                    id="1:downloadables:10", file_id=pack.id
                 ),
             )
 
 
+@pytest.mark.anyio
 class TestGetBenefits:
     @pytest.mark.auth
     async def test_lists_what_precheck_staged(

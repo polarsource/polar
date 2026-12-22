@@ -344,7 +344,7 @@ class MissingFileNotAccepted(MerchantMigrationError):
         super().__init__(
             "This file isn't one the benefit is missing. Upload it under the "
             "missing file's name.",
-            422,
+            409,
         )
 
 
@@ -1270,9 +1270,7 @@ class MerchantMigrationService:
         ):
             raise MigrationOperationInProgress()
         records = await staged_records(session, migration)
-        record = next(
-            (r for r in records if r.source_id == missing_file_add.benefit_id), None
-        )
+        record = next((r for r in records if r.source_id == missing_file_add.id), None)
         if record is None or record.status != MerchantMigrationRecordStatus.failed:
             raise MissingFileNotAccepted()
         proposals = [

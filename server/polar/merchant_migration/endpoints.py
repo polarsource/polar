@@ -394,13 +394,11 @@ async def set_up_benefits(
         },
         409: {
             "description": "Only Lemon Squeezy migrations bring benefits over, "
-            "or benefits are still being set up.",
+            "benefits are still being set up, "
+            "or the file isn't one the benefit is missing.",
             "model": BenefitsUnavailable.schema()
-            | MigrationOperationInProgress.schema(),
-        },
-        422: {
-            "description": "The file isn't one the benefit is missing.",
-            "model": MissingFileNotAccepted.schema(),
+            | MigrationOperationInProgress.schema()
+            | MissingFileNotAccepted.schema(),
         },
     },
 )

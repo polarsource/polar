@@ -30614,10 +30614,10 @@ export interface components {
     /** MerchantMigrationMissingFileAdd */
     MerchantMigrationMissingFileAdd: {
       /**
-       * Benefit Id
+       * Id
        * @description `id` of the benefit in the list.
        */
-      benefit_id: string
+      id: string
       /**
        * File Id
        * Format: uuid4
@@ -69807,7 +69807,7 @@ export interface operations {
           'application/json': components['schemas']['MerchantMigrationNotFound']
         }
       }
-      /** @description Only Lemon Squeezy migrations bring benefits over, or benefits are still being set up. */
+      /** @description Only Lemon Squeezy migrations bring benefits over, benefits are still being set up, or the file isn't one the benefit is missing. */
       409: {
         headers: {
           [name: string]: unknown
@@ -69816,15 +69816,16 @@ export interface operations {
           'application/json':
             | components['schemas']['BenefitsUnavailable']
             | components['schemas']['MigrationOperationInProgress']
+            | components['schemas']['MissingFileNotAccepted']
         }
       }
-      /** @description The file isn't one the benefit is missing. */
+      /** @description Validation Error */
       422: {
         headers: {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['MissingFileNotAccepted']
+          'application/json': components['schemas']['HTTPValidationError']
         }
       }
     }

@@ -41,7 +41,7 @@ class FileRepository(
             File.organization_id == organization_id,
             File.id.in_(ids),
             File.deleted_at.is_(None),
-            File.is_enabled.is_(True),
+            File.is_enabled,
             File.flagged_malicious_at.is_(None),
         )
         result = await self.session.execute(statement)

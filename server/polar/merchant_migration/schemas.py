@@ -631,7 +631,7 @@ class MerchantMigrationBenefitsCreate(Schema):
 
 
 class MerchantMigrationMissingFileAdd(Schema):
-    benefit_id: str = Field(description="`id` of the benefit in the list.")
+    id: str = Field(description="`id` of the benefit in the list.")
     file_id: UUID4 = Field(
         description=(
             "An uploaded downloadable file named like one of the benefit's "

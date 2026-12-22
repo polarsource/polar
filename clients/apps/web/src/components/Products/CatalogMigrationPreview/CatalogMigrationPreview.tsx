@@ -50,6 +50,20 @@ const rowsFor = (summary: schemas['CatalogOutdatedSummary']): Row[] =>
         value: `${plural(summary.changing_subscriptions_count, 'subscription')} with scheduled changes`,
         migrating: false,
       },
+      {
+        outcome: 'past_due',
+        label: 'Past due',
+        count: summary.past_due_subscriptions_count,
+        value: `${plural(summary.past_due_subscriptions_count, 'subscription')} with a failed payment`,
+        migrating: false,
+      },
+      {
+        outcome: 'paused',
+        label: 'Paused',
+        count: summary.paused_subscriptions_count,
+        value: `${plural(summary.paused_subscriptions_count, 'subscription')} on pause`,
+        migrating: false,
+      },
     ] satisfies Row[]
   ).filter((row) => row.count > 0)
 

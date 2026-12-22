@@ -1,12 +1,10 @@
-import { ArticleLayout } from '@/components/Layout/Public/ArticleLayout'
-
 export const dynamic = 'force-static'
 export const dynamicParams = false
 
-export default function BlogLayout({
+export default function LegalLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
-  return <ArticleLayout>{children}</ArticleLayout>
+  return <div className="w-full">{children}</div>
 }

@@ -17,8 +17,8 @@ const Title = ({ lead, children }: PropsWithChildren<{ lead: string }>) => (
 export const PricingPage = () => (
   <article className="flex w-full flex-col font-[430] [&_:is(h2,h3,p,span,dt,dd,td,th)]:font-[430]!">
     <PageHero
-      lead="Pricing."
-      title="Start free, upgrade as you grow."
+      lead="Pricing"
+      title="Start free, upgrade as you grow"
       actions={<GetStartedButton size="lg" text="Get Started" />}
     >
       <PlanCards tiers={TIERS} />

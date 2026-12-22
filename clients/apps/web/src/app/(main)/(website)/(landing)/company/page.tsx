@@ -27,8 +27,8 @@ export default function CompanyPage() {
   return (
     <article className="flex w-full flex-col font-[430] [&_:is(h2,h3,p,span)]:font-[430]!">
       <PageHero
-        lead="Our company."
-        title="The people behind Polar."
+        lead="Our company"
+        title="The people behind Polar"
         actions={
           <a href="#open-roles">
             <Button size="lg">Join us</Button>

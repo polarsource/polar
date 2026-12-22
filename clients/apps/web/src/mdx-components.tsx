@@ -1,6 +1,7 @@
 import { BlogHero } from '@/components/Blog/BlogHero'
 import { DesignPartnerSignup } from '@/components/Blog/DesignPartnerSignup'
 import { StaticImage } from '@/components/Image/StaticImage'
+import { LegalDocument } from '@/components/Landing/legal/LegalDocument'
 import ProseWrapper from '@/components/MDX/ProseWrapper'
 import { Table } from '@polar-sh/orbit/ui/table'
 import type { MDXComponents } from 'mdx/types'
@@ -19,6 +20,7 @@ export function useMDXComponents(components: MDXComponents): MDXComponents {
   return {
     ...components,
     BlogHero,
+    LegalDocument,
     BodyWrapper(props) {
       return (
         <ProseWrapper className="flex w-full flex-col items-center md:max-w-7xl!">

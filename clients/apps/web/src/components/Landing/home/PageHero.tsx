@@ -10,7 +10,7 @@ interface PageHeroProps {
   actions?: ReactNode
 }
 
-/** How a page opens: two centred lines, the way in, and a wide card under them. The card is its children. */
+/** How a page opens: two centred lines, the way in, and a wide card under them when it has children. */
 export const PageHero = ({
   lead,
   title,
@@ -27,6 +27,6 @@ export const PageHero = ({
         {actions}
       </div>
     ) : null}
-    <div className="mt-8 w-full md:mt-16">{children}</div>
+    {children ? <div className="mt-8 w-full md:mt-16">{children}</div> : null}
   </Ground>
 )

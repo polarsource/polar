@@ -85,7 +85,7 @@ export default function BlogPage() {
 
   return (
     <article className="flex w-full flex-col font-[430] [&_:is(h2,h3,p,span)]:font-[430]!">
-      <PageHero lead="Blog." title="Thinking out loud.">
+      <PageHero lead="Blog" title="Thinking out loud">
         {featured ? <FeaturedPost post={featured} /> : null}
       </PageHero>
       <Ground>

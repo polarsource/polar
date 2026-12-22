@@ -39,20 +39,9 @@ const resourceLinks = [
     target: '_blank',
   },
   {
-    title: 'Why Polar',
-    description:
-      'Learn why Polar is the best choice for monetizing your business',
-    href: '/resources/why',
-  },
-  {
     title: 'Pricing',
     href: '/pricing',
     description: 'The cheapest & most transparent Merchant of Record',
-  },
-  {
-    title: 'Merchant of Record',
-    href: '/resources/merchant-of-record',
-    description: 'Learn the differences between PSPs and Merchant of Records',
   },
 ]
 

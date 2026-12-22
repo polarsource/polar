@@ -49,7 +49,7 @@ const Loop = () => (
 /** Where Polar is heading: the levels of autonomy, the loop behind them, and the one at the end. */
 export const PolestarPage = () => (
   <article className="flex w-full flex-col font-[430] [&_:is(h2,h3,p,span)]:font-[430]!">
-    <PageHero lead="Our Polestar." title="A business that runs itself.">
+    <PageHero lead="Our Polestar" title="A business that runs itself">
       <Showcase
         tone="dark"
         title="Autonomy"

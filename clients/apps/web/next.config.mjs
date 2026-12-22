@@ -378,6 +378,21 @@ const nextConfig = {
         destination: '/pricing',
         permanent: true,
       },
+      {
+        source: '/resources/why',
+        destination: '/',
+        permanent: false,
+      },
+      {
+        source: '/resources/merchant-of-record',
+        destination: '/features/merchant-of-record',
+        permanent: false,
+      },
+      {
+        source: '/downloads/:path*',
+        destination: '/',
+        permanent: false,
+      },
 
       // Old blog redirects
       {

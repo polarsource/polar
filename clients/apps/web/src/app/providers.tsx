@@ -12,7 +12,13 @@ import { usePathname, useSearchParams } from 'next/navigation'
 import { NuqsAdapter } from 'nuqs/adapters/next/app'
 import posthog from 'posthog-js'
 import { PostHogProvider } from 'posthog-js/react'
-import { PropsWithChildren } from 'react'
+import {
+  createContext,
+  PropsWithChildren,
+  useContext,
+  useEffect,
+  useState,
+} from 'react'
 
 if (typeof window !== 'undefined' && CONFIG.POSTHOG_TOKEN) {
   const distinctId = document.cookie
@@ -55,7 +61,6 @@ const FORCED_LIGHT_PREFIXES = [
   '/company',
   '/brand',
   '/startup-program',
-  '/downloads',
   '/legal',
   '/midday/portal',
   '/field-guide',
@@ -66,6 +71,18 @@ const isForcedLightPath = (pathname: string): boolean =>
   FORCED_LIGHT_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   )
+
+const ForceLightContext = createContext<(forced: boolean) => void>(() => {})
+
+/** Forces the light theme while it is on the page, for pages whose path is not enough to tell. */
+export const ForceLightTheme = () => {
+  const setForced = useContext(ForceLightContext)
+  useEffect(() => {
+    setForced(true)
+    return () => setForced(false)
+  }, [setForced])
+  return null
+}
 
 export function PolarThemeProvider({
   children,
@@ -78,7 +95,10 @@ export function PolarThemeProvider({
   const searchParams = useSearchParams()
   const theme = searchParams.get('theme')
 
-  const forcedTheme = isForcedLightPath(pathname) ? 'light' : forceTheme
+  const [forcedByPage, setForcedByPage] = useState(false)
+
+  const forcedTheme =
+    forcedByPage || isForcedLightPath(pathname) ? 'light' : forceTheme
 
   return (
     <ThemeProvider
@@ -87,7 +107,7 @@ export function PolarThemeProvider({
       attribute="class"
       forcedTheme={theme ?? forcedTheme}
     >
-      {children}
+      <ForceLightContext value={setForcedByPage}>{children}</ForceLightContext>
     </ThemeProvider>
   )
 }

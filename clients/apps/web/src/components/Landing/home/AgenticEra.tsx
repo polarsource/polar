@@ -116,28 +116,45 @@ export const AgenticEra = () => {
                     aria-controls={PANEL}
                     onClick={() => choose(index)}
                     className={twMerge(
-                      'flex cursor-pointer items-start gap-5 rounded-lg pr-3 transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a3cff]',
+                      'flex cursor-pointer items-start gap-5 rounded-lg pr-3 lg:items-center transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a3cff]',
                       index === current
                         ? 'text-[#111112]'
                         : 'text-[#767779] hover:text-[#111112]',
                     )}
                   >
-                    <span className="flex h-12 shrink-0 items-center">
+                    <span
+                      className={twMerge(
+                        'flex size-12 shrink-0 items-center justify-center rounded-2xl transition-colors duration-300',
+                        index === current ? 'bg-[#ececec]' : 'bg-[#f4f4f4]',
+                      )}
+                    >
                       <AgentGlyph name={glyph} />
                     </span>
-                    <span className="flex flex-col text-left">
-                      <Text variant="heading-xxs" as="span" color="inherit">
-                        {name}
-                      </Text>
+                    <span className="flex flex-col text-left max-lg:py-2.5">
                       <span
                         className={twMerge(
-                          'transition-colors duration-300',
-                          index === current && 'text-[#6b6c6e]',
+                          'transition-[translate] duration-300 motion-reduce:transition-none',
+                          index !== current && 'lg:translate-y-3',
                         )}
                       >
-                        <Text variant="body" as="span" color="inherit">
-                          {body}
+                        <Text variant="heading-xxs" as="span" color="inherit">
+                          {name}
                         </Text>
+                      </span>
+                      <span
+                        aria-hidden={index !== current}
+                        className={twMerge(
+                          'grid text-[#6b6c6e] transition-[grid-template-rows,opacity] duration-300 motion-reduce:transition-none',
+                          index === current
+                            ? 'grid-rows-[1fr] opacity-100'
+                            : 'grid-rows-[0fr] opacity-0 lg:grid-rows-[1fr]',
+                        )}
+                      >
+                        <span className="overflow-hidden">
+                          <Text variant="body" as="span" color="inherit">
+                            {body}
+                          </Text>
+                        </span>
                       </span>
                     </span>
                   </button>

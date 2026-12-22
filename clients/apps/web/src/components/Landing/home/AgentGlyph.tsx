@@ -32,8 +32,7 @@ export const AgentGlyph = ({ name }: { name: AgentGlyphName }) => {
   return (
     <svg
       aria-hidden
-      width={36}
-      height={36}
+      className="size-8"
       viewBox="0 0 36 36"
       fill="none"
       stroke="currentColor"

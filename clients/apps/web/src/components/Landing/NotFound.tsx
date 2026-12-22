@@ -1,3 +1,4 @@
+import { ForceLightTheme } from '@/app/providers'
 import { Button, Grid, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import Link from 'next/link'
@@ -86,6 +87,7 @@ export const NotFound = () => {
       paddingTop={{ base: 'm', md: '5xl' }}
       paddingBottom={{ base: '3xl', md: '5xl' }}
     >
+      <ForceLightTheme />
       <Grid
         templateColumns={{ base: '1fr', lg: 'repeat(2, 1fr)' }}
         gap={{ base: '2xl', lg: 'l' }}

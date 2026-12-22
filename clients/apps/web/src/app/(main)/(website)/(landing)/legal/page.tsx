@@ -1,9 +1,6 @@
-import {
-  FeatureChapter,
-  SectionTitle,
-} from '@/components/Landing/features/FeatureChapter'
-import { Grid, Text } from '@polar-sh/orbit'
-import { Box } from '@polar-sh/orbit/Box'
+import { TitledGround } from '@/components/Landing/home/ground'
+import { PageHero } from '@/components/Landing/home/PageHero'
+import { Text } from '@polar-sh/orbit'
 import { ArrowRight } from '@polar-sh/orbit/icons'
 import { Metadata } from 'next'
 import Link from 'next/link'
@@ -102,72 +99,43 @@ const GROUPS: LegalGroup[] = [
   },
 ]
 
-const DocumentRow = ({ title, description, href }: LegalDocument) => (
-  <Link href={href} prefetch>
-    <Box
-      alignItems="start"
-      justifyContent="between"
-      columnGap="2xl"
-      paddingVertical="xl"
-      borderTopWidth={1}
-      borderStyle="solid"
-      borderColor="border-primary"
-      color={{ base: 'text-primary', hover: 'text-secondary' }}
-      transitionProperty="colors"
-      transitionDuration="fast"
+const DocumentCard = ({ title, description, href }: LegalDocument) => (
+  <li className="flex min-w-0">
+    <Link
+      href={href}
+      prefetch
+      className="group flex min-h-44 w-full flex-col justify-between gap-10 rounded-lg bg-[#f4f4f4] p-6 text-[#111112] outline-offset-2 transition-colors hover:bg-[#ebebeb] focus-visible:outline-2 focus-visible:outline-[#0a3cff]"
     >
-      <Box flexDirection="column">
+      <span className="flex items-start justify-between gap-6">
         <Text variant="heading-xxs" as="h3" color="inherit">
           {title}
         </Text>
-        <Text variant="heading-xxs" as="p" color="muted" wrap="pretty">
+        <span className="pt-1 transition-[translate] group-hover:translate-x-0.5 motion-reduce:transition-none">
+          <ArrowRight size={16} />
+        </span>
+      </span>
+      <span className="text-[#6b6c6e]">
+        <Text variant="body" as="span" color="inherit" wrap="pretty">
           {description}
         </Text>
-      </Box>
-      <Box flexShrink={0} paddingTop="xs">
-        <ArrowRight size={16} />
-      </Box>
-    </Box>
-  </Link>
+      </span>
+    </Link>
+  </li>
 )
 
 export default function Legal() {
   return (
-    <Box width="100%" flexDirection="column">
-      <Box
-        as="section"
-        width="100%"
-        paddingTop={{ base: 'm', md: '3xl' }}
-        paddingBottom={{ base: '3xl', md: '5xl' }}
-      >
-        <Grid
-          templateColumns={{ base: '1fr', lg: 'repeat(2, 1fr)' }}
-          gap={{ base: '2xl', lg: 'l' }}
-        >
-          <Box flexDirection="column">
-            <Text variant="heading-m" as="h1" wrap="balance">
-              Legal
-            </Text>
-            <Text variant="heading-m" as="p" color="muted" wrap="balance">
-              The terms and policies behind Polar
-            </Text>
-          </Box>
-        </Grid>
-      </Box>
-
+    <article className="flex w-full flex-col font-[430] [&_:is(h2,h3,p,span)]:font-[430]!">
+      <PageHero lead="Legal" title="Terms and policies" />
       {GROUPS.map((group) => (
-        <FeatureChapter
-          key={group.title}
-          aside={<SectionTitle>{group.title}</SectionTitle>}
-          content={
-            <Box flexDirection="column">
-              {group.documents.map((document) => (
-                <DocumentRow key={document.href} {...document} />
-              ))}
-            </Box>
-          }
-        />
+        <TitledGround key={group.title} title={group.title}>
+          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {group.documents.map((document) => (
+              <DocumentCard key={document.href} {...document} />
+            ))}
+          </ul>
+        </TitledGround>
       ))}
-    </Box>
+    </article>
   )
 }

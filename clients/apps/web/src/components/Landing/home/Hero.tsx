@@ -8,8 +8,8 @@ import { Showcase } from './Showcase'
 /** The headline, the way in and the vision behind it, above a picture of what Polar does. */
 export const Hero = () => (
   <PageHero
-    lead="You build the product."
-    title="Polar runs your business."
+    lead="You build the product"
+    title="Polar runs your business"
     actions={
       <>
         <GetStartedButton size="lg" text="Get Started" />

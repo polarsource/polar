@@ -89,12 +89,10 @@ const Footer = () => {
 
           <FooterSection title="Resources">
             <FooterLink href="/integrate">Integrate</FooterLink>
-            <FooterLink href="/resources/why">Why Polar</FooterLink>
-            <FooterLink href="/resources/merchant-of-record">
-              Merchant of Record
-            </FooterLink>
             <FooterLink href="/pricing">Pricing</FooterLink>
-            <FooterLink href="/downloads">Downloads</FooterLink>
+            <FooterLink href="https://polar.sh/docs/security">
+              Security
+            </FooterLink>
           </FooterSection>
 
           <FooterSection title="Company">

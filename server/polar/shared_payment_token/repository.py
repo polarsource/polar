@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import and_, delete, func, select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from polar.enums import PaymentProcessor
@@ -20,28 +20,28 @@ from polar.models.subscription import SubscriptionStatus
 def get_recovery_payment_method_id(
     session: Session, shared_payment_token_id: str
 ) -> UUID | None:
-    statement = (
-        select(
-            PaymentMethod.id,
-            func.bool_or(
-                and_(
-                    Subscription.ended_at.is_(None),
-                    Subscription.status.in_(SubscriptionStatus.billable_statuses()),
-                )
-            ),
-        )
-        .join(Subscription, Subscription.payment_method_id == PaymentMethod.id)
+    eligible_subscription = (
+        select(Subscription.id)
         .join(Customer, Customer.id == Subscription.customer_id)
+        .where(
+            Subscription.payment_method_id == PaymentMethod.id,
+            Subscription.customer_id == PaymentMethod.customer_id,
+            ~Subscription.is_deleted,
+            Subscription.ended_at.is_(None),
+            Subscription.status.in_(SubscriptionStatus.billable_statuses()),
+            Customer.can_authenticate,
+        )
+        .correlate(PaymentMethod)
+        .exists()
+    )
+    statement = (
+        select(PaymentMethod.id, eligible_subscription)
         .where(
             PaymentMethod.processor == PaymentProcessor.stripe,
             PaymentMethod.processor_id == shared_payment_token_id,
             PaymentMethod.type == SHARED_PAYMENT_TOKEN_TYPE,
-            PaymentMethod.customer_id == Subscription.customer_id,
             ~PaymentMethod.is_deleted,
-            ~Subscription.is_deleted,
-            Customer.can_authenticate,
         )
-        .group_by(PaymentMethod.id)
         .limit(2)
     )
     rows = session.execute(statement).all()

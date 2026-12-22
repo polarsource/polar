@@ -201,7 +201,7 @@ async def webhook(request: Request) -> None:
 ```
 </CodeGroup>
 
-`validateEvent()` (`validate_event()` in Python) checks the signature, updates your Redis and returns the event. If you already validate webhooks with the imported function, switch to this one. Both the client and the [endpoint's API version](/integrate/webhooks/endpoints#api-version) must be `2027-01`. See [Validate and parse webhooks](/integrate/webhooks/delivery#validate-and-parse-webhooks) for the errors to handle.
+`validateEvent()` (`validate_event()` in Python) checks the signature, updates your Redis and returns the event. If you already use `webhooks.validateEvent()` (the imported `validate_event()` in Python), switch to this one. Both the client and the [endpoint's API version](/integrate/webhooks/endpoints#api-version) must be `2027-01`. See [Validate and parse webhooks](/integrate/webhooks/delivery#validate-and-parse-webhooks) for the errors to handle.
 
 If a webhook is late or lost, the next sync catches up.
 

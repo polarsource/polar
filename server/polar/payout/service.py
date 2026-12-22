@@ -887,10 +887,7 @@ class PayoutService:
         ):
             stripe_reversal = await stripe_service.reverse_transfer(
                 payout_transaction.transfer_id,
-                metadata={
-                    "payout_id": str(payout.id),
-                    "payout_reversal_transaction": str(payout_reversal_transaction.id),
-                },
+                metadata={"payout_id": str(payout.id)},
             )
             payout_reversal_transaction_repository = (
                 PayoutReversalTransactionRepository.from_session(session)

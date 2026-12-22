@@ -10,7 +10,6 @@ import {
 } from '@/utils/checkout'
 import { getResizedImage } from '@/utils/getResizedImage'
 import { loadCheckoutStripe } from '@/utils/stripe'
-import { reportNextActionFailure } from '@/utils/stripeNextAction'
 import { ArrowLeft } from '@polar-sh/orbit/icons'
 import {
   CheckoutForm,
@@ -39,6 +38,7 @@ import { Alert, Avatar } from '@polar-sh/orbit'
 import ShadowBox from '@polar-sh/ui/components/atoms/ShadowBox'
 import { getThemePreset } from '@polar-sh/ui/hooks/theming'
 import type { Stripe, StripeElements } from '@stripe/stripe-js'
+import * as Sentry from '@sentry/nextjs'
 import { useTheme } from 'next-themes'
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -196,11 +196,21 @@ const Checkout = ({
         confirmedCheckout = await _confirm(data, stripe, elements)
       } catch (error) {
         if (error instanceof NextActionError) {
-          reportNextActionFailure({
-            source: 'checkout_form',
-            checkoutId: error.checkoutId,
-            intentStatus: error.intentStatus,
-            stripeError: error.stripeError,
+          // Only codes and IDs: the intent's payment method carries billing details
+          const { type, code, decline_code, payment_intent } = error.stripeError
+          Sentry.captureMessage(`Stripe next action failed: ${code}`, {
+            level: 'warning',
+            tags: {
+              stripe_error_code: code,
+              stripe_decline_code: decline_code,
+            },
+            extra: {
+              checkout_id: checkout.id,
+              error_type: type,
+              payment_intent_id: payment_intent?.id,
+              payment_intent_status: payment_intent?.status,
+              last_payment_error_code: payment_intent?.last_payment_error?.code,
+            },
           })
         }
         if (isExpiredCheckoutError(error)) {
@@ -217,7 +227,7 @@ const Checkout = ({
 
       return confirmedCheckout
     },
-    [_confirm, checkoutConfirmedRedirect],
+    [_confirm, checkoutConfirmedRedirect, checkout.id],
   )
 
   if (embed) {

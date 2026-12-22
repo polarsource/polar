@@ -52,13 +52,8 @@ export const isShownToBuyer = (error: unknown) =>
   errorsShownToBuyer.has(error as object)
 
 export class NextActionError extends Error {
-  constructor(
-    message: string,
-    readonly checkoutId: string,
-    readonly intentStatus: string | undefined,
-    readonly stripeError?: StripeError,
-  ) {
-    super(message)
+  constructor(readonly stripeError: StripeError) {
+    super(stripeError.message)
     this.name = 'NextActionError'
   }
 }
@@ -374,15 +369,7 @@ export const CheckoutFormProvider = ({
         if (nextActionError) {
           setLoading(false)
           setError('root', { message: nextActionError.message })
-          throw shownToBuyer(
-            new NextActionError(
-              nextActionError.message ?? '',
-              checkout.id,
-              nextActionError.payment_intent?.status ??
-                nextActionError.setup_intent?.status,
-              nextActionError,
-            ),
-          )
+          throw shownToBuyer(new NextActionError(nextActionError))
         }
 
         // Buyer dismissed the action (e.g. closed the Cash App Pay QR code): cancel the intent and reopen the checkout, unless they completed it first
@@ -393,9 +380,7 @@ export const CheckoutFormProvider = ({
             const message = t('checkout.loading.paymentNotCompleted')
             setLoading(false)
             setError('root', { message })
-            throw shownToBuyer(
-              new NextActionError(message, checkout.id, status),
-            )
+            throw shownToBuyer(new Error(message))
           }
         }
       }

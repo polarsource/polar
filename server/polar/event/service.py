@@ -1091,10 +1091,12 @@ class EventService:
                         validate_member_id(
                             index,
                             event_create.member_id,
-                            organization_id,
-                            routed_customer.id
-                            if routed_customer is not None
-                            else event_create.customer_id,
+                            MemberOwner(
+                                organization_id,
+                                routed_customer.id
+                                if routed_customer is not None
+                                else event_create.customer_id,
+                            ),
                         )
             except EventIngestValidationError as e:
                 errors.extend(e.errors)
@@ -1485,7 +1487,7 @@ class EventService:
         session: AsyncSession,
         auth_subject: AuthSubject[Platform | User | Organization | Agent],
         member_ids: set[uuid.UUID],
-    ) -> Callable[[int, uuid.UUID, uuid.UUID, uuid.UUID], uuid.UUID]:
+    ) -> Callable[[int, uuid.UUID, MemberOwner], uuid.UUID]:
         if not member_ids:
             allowed_members: dict[uuid.UUID, MemberOwner] = {}
         else:
@@ -1514,14 +1516,9 @@ class EventService:
             }
 
         def _validate_member_id(
-            index: int,
-            member_id: uuid.UUID,
-            organization_id: uuid.UUID,
-            customer_id: uuid.UUID,
+            index: int, member_id: uuid.UUID, owner: MemberOwner
         ) -> uuid.UUID:
-            if allowed_members.get(member_id) != MemberOwner(
-                organization_id, customer_id
-            ):
+            if allowed_members.get(member_id) != owner:
                 raise EventIngestValidationError(
                     [
                         {

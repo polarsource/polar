@@ -77,7 +77,7 @@ def _is_byok(attributes: dict[str, AttributeValue]) -> bool:
         responses: Any = json.loads(
             str(attributes.get(f"{_METADATA_PREFIX}{_PROVIDER_RESPONSES}"))
         )
-    except ValueError:
+    except ValueError, RecursionError:
         return False
     return (
         isinstance(responses, list)

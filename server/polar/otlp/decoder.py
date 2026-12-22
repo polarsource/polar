@@ -1,4 +1,6 @@
 import base64
+import gzip
+import io
 import zlib
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -48,15 +50,13 @@ class Span:
 
 def decompress(body: bytes) -> bytes:
     limit = settings.API_MAX_REQUEST_BODY_SIZE
-    decompressor = zlib.decompressobj(wbits=zlib.MAX_WBITS | 16)
     try:
-        decompressed = decompressor.decompress(body, limit + 1)
-    except zlib.error as e:
+        with gzip.GzipFile(fileobj=io.BytesIO(body)) as file:
+            decompressed = file.read(limit + 1)
+    except (gzip.BadGzipFile, EOFError, zlib.error) as e:
         raise BadRequest("Invalid gzip body.") from e
     if len(decompressed) > limit:
         raise OTLPExportTooLarge()
-    if not decompressor.eof:
-        raise BadRequest("Invalid gzip body.")
     return decompressed
 
 

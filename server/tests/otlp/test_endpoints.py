@@ -109,7 +109,10 @@ class TestIngestTraces:
                 id="json with a charset",
             ),
             pytest.param(
-                gzip.compress(json_body()), JSON | GZIP, b"{}", id="json with gzip"
+                gzip.compress(json_body()[:100]) + gzip.compress(json_body()[100:]),
+                JSON | GZIP,
+                b"{}",
+                id="json with gzip in two members",
             ),
             pytest.param(protobuf_body(), PROTOBUF, b"", id="protobuf"),
         ],

@@ -9,6 +9,7 @@ from sqlalchemy import (
     Numeric,
     UniqueConstraint,
     Uuid,
+    text,
 )
 from sqlalchemy.ext.associationproxy import AssociationProxy, association_proxy
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
@@ -39,13 +40,17 @@ class CustomerMeter(RecordModel):
         TIMESTAMP(timezone=True), nullable=True, default=None, index=True
     )
     consumed_units: Mapped[Decimal] = mapped_column(
-        Numeric, nullable=False, default=0, index=True
+        Numeric, nullable=False, default=0, server_default=text("0"), index=True
     )
     credited_units: Mapped[Decimal] = mapped_column(
-        Numeric, nullable=False, default=0, index=True
+        Numeric, nullable=False, default=0, server_default=text("0"), index=True
     )
     balance: Mapped[Decimal] = mapped_column(
-        Numeric, nullable=False, default=Decimal(0), index=True
+        Numeric,
+        nullable=False,
+        default=Decimal(0),
+        server_default=text("0"),
+        index=True,
     )
 
     @declared_attr

@@ -43,6 +43,7 @@ terraform/modules/vars/outputs.tf
   s_470e192b9359e5::t_16eaaccf352e49 8-14
 terraform/modules/stack/vercel.tf
   s_470e192b9359e5::t_9ded957f1327b2 2,6,8,11-12,14,17-18,24,27-28,33,38
+  s_470e192b9359e5::t_015359d492526e 1,3-5,7,9-10,13,15-16,19-23,25-26,29-32,34-37,39-40
 terraform/modules/stack_vars/outputs.tf
   s_470e192b9359e5::t_d46afd64ab8fe0 1-4
   s_470e192b9359e5::t_16eaaccf352e49 5-11
@@ -95,14 +96,18 @@ terraform/modules/stack/aws.tf
   s_470e192b9359e5::t_3f745fab2747c3 6,8,10,15,17-18,28,30-37,41,43-47,52-55,60-63,68-77,83-110,115-117,119,121-123,132,136,142,148-149,154,159,161,165,173-175,179,184-185,187,191-197,203-205,209,214-216,248-250,257,268-269,285,292-294,304,323,331,340-341,345,347,352,362,364,367-370,374,376
 terraform/modules/stack/ecs.tf
   s_470e192b9359e5::t_adb81d225cbc9d 2,4
+  s_470e192b9359e5::t_015359d492526e 1,3,5
 terraform/modules/stack/network.tf
   s_470e192b9359e5::t_3e777fabe52e60 6,8,12-19,23-25,36-39
+  s_470e192b9359e5::t_015359d492526e 1-5,7,9-11,20-22,26-35,40
 terraform/modules/stack/outputs.tf
   s_470e192b9359e5::t_4a77b326abd27d 1-146
 terraform/modules/stack/planetscale.tf
   s_470e192b9359e5::t_ce3d1cdfc0e695 2,4-9,11-15,36,38-40,42,45,51,54,56,62,64,66,68-70
+  s_470e192b9359e5::t_015359d492526e 1,3,10,16-35,37,41,43-44,46-50,52-53,55,57-61,63,65,67,71-78
 terraform/modules/stack/tailscale.tf
   s_470e192b9359e5::t_6ea6e86625b79a 2-3,6,12,17,19-20,22-25,30
+  s_470e192b9359e5::t_015359d492526e 1,4-5,7-11,13-16,18,21,26-29,31-33
 terraform/modules/stack/terraform.tf
   s_470e192b9359e5::t_2308350e32de10 1-20
 terraform/modules/tfstate/terraform.tf

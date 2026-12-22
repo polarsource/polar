@@ -30,23 +30,16 @@ resource "vercel_project" "this" {
   }
 
   lifecycle {
-    # Environment variables are owned by vercel_project_environment_variable resources.
+    # Dedicated resources and native integrations manage environment variables.
     ignore_changes = [environment]
   }
 }
 
 locals {
-  # Identical across all environments (same key, value and target everywhere).
-  shared_environment_variables = [
-    { key = "SENTRY_ORG", value = "polar-sh", target = ["production", "preview"] },
-    { key = "SENTRY_PROJECT", value = "dashboard", target = ["production", "preview"] },
-  ]
-
   # Non-secret config present in every environment, applied to all targets.
   config_environment_variables = [
     { key = "NEXT_PUBLIC_API_URL", value = var.config.next_public_api_url },
     { key = "NEXT_PUBLIC_BACKOFFICE_URL", value = var.config.next_public_backoffice_url },
-    { key = "NEXT_PUBLIC_SENTRY_DSN", value = var.config.next_public_sentry_dsn },
     { key = "NEXT_PUBLIC_POSTHOG_TOKEN", value = var.config.next_public_posthog_token },
     { key = "NEXT_PUBLIC_APPLE_DOMAIN_ASSOCIATION", value = var.config.next_public_apple_domain_association },
     { key = "NEXT_PUBLIC_CHECKOUT_EMBED_SCRIPT_SRC", value = var.config.next_public_checkout_embed_script_src },
@@ -65,16 +58,9 @@ locals {
     { key = "PYDANTIC_AI_GATEWAY_API_KEY", value = var.secrets.pydantic_ai_gateway_api_key, target = ["production", "preview"], sensitive = true },
     { key = "MINTLIFY_ASSISTANT_API_KEY", value = var.secrets.mintlify_assistant_api_key, target = ["production", "preview"], sensitive = true },
     { key = "GRAM_API_KEY", value = var.secrets.gram_api_key, target = ["production", "preview"], sensitive = true },
-    { key = "SENTRY_AUTH_TOKEN", value = var.secrets.sentry_auth_token, target = ["production", "preview"], sensitive = true },
   ]
 
   managed_environment_variables = concat(
-    [for env in local.shared_environment_variables : {
-      key       = env.key
-      value     = env.value
-      target    = toset(env.target)
-      sensitive = false
-    }],
     [for env in local.config_environment_variables : {
       key       = env.key
       value     = env.value
@@ -98,7 +84,7 @@ locals {
   environment_variables = [for env in local.managed_environment_variables : env if env.value != null]
 }
 
-resource "vercel_project_environment_variable" "this" {
+resource "vercel_project_environment_variable" "managed" {
   count = length(local.environment_variables)
 
   project_id = vercel_project.this.id

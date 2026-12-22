@@ -502,18 +502,6 @@ variable "mcp_oauth2_client_secret" {
   sensitive   = true
 }
 
-variable "sentry_auth_token" {
-  description = "Sentry auth token for the Vercel frontend build"
-  type        = string
-  sensitive   = true
-}
-
-variable "next_public_sentry_dsn" {
-  description = "Sentry DSN for the Vercel frontend"
-  type        = string
-  sensitive   = true
-}
-
 variable "next_public_posthog_token" {
   description = "PostHog token for the Vercel frontend"
   type        = string

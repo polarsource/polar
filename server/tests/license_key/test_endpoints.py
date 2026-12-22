@@ -7,6 +7,7 @@ from httpx2 import AsyncClient
 
 from polar.auth.models import AuthSubject
 from polar.auth.permission import PERMISSION_DENIED_MESSAGE, OrganizationPermission
+from polar.auth.scope import Scope
 from polar.benefit.grant.repository import BenefitGrantRepository
 from polar.benefit.strategies.license_keys.schemas import (
     BenefitLicenseKeyActivationCreateProperties,
@@ -939,8 +940,18 @@ class TestValidateLicenseKey:
 
         assert response.status_code == 422
 
-    @pytest.mark.auth
-    async def test_omitted_increment_usage(
+    @pytest.mark.auth(AuthSubjectFixture(scopes={Scope.license_keys_write}))
+    @pytest.mark.parametrize(
+        ("role", "usage_params", "expected_status", "expected_usage"),
+        [
+            (OrganizationRole.owner, {}, 200, 0),
+            (OrganizationRole.finance, {}, 200, 0),
+            (OrganizationRole.finance, {"increment_usage": 0}, 200, 0),
+            (OrganizationRole.finance, {"increment_usage": 1}, 403, 0),
+            (OrganizationRole.member, {"increment_usage": 1}, 200, 1),
+        ],
+    )
+    async def test_increment_usage_by_role(
         self,
         session: AsyncSession,
         redis: Redis,
@@ -950,7 +961,14 @@ class TestValidateLicenseKey:
         organization: Organization,
         product: Product,
         customer: Customer,
+        role: OrganizationRole,
+        usage_params: dict[str, int],
+        expected_status: int,
+        expected_usage: int,
     ) -> None:
+        user_organization.role = role
+        await save_fixture(user_organization)
+
         _, granted = await TestLicenseKey.create_benefit_and_grant(
             session,
             redis,
@@ -972,12 +990,22 @@ class TestValidateLicenseKey:
             json={
                 "key": lk.key,
                 "organization_id": str(lk.organization_id),
+                **usage_params,
             },
         )
 
-        assert response.status_code == 200
-        data = response.json()
-        assert data["usage"] == 0
+        assert response.status_code == expected_status
+        if expected_status == 403:
+            assert (
+                response.json()["detail"]
+                == PERMISSION_DENIED_MESSAGE[OrganizationPermission.products_manage]
+            )
+        else:
+            assert response.json()["usage"] == expected_usage
+
+        refreshed = await repository.get_by_id(lk.id)
+        assert refreshed is not None
+        assert refreshed.usage == expected_usage
 
     @pytest.mark.auth
     async def test_records_validation_once_per_interval(

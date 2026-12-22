@@ -21,6 +21,7 @@ export const dataCollection: BrowserOptions['dataCollection'] = {
 
 const INJECTED_SCRIPTS = [
   /^app:\/\/\/executors\//,
+  /^app:\/\/\/frame_ant\//,
   /^app:\/\/\/inpage\.js/,
   /^app:\/\/\/userscript\.html/,
   /^app:\/\/\/scripts\/injectedScript\.js/,
@@ -58,6 +59,39 @@ export const isInjectedScriptError = (event: ErrorEvent): boolean => {
       INJECTED_SCRIPTS.some((pattern) => filename && pattern.test(filename)),
     )
   )
+}
+
+// PostHog and Next.js RSC requests. Both libraries catch their own failures.
+const LIBRARY_REQUEST = /^https?:\/\/[^/]+\/ingest\/|[?&]_rsc=/
+
+// Extensions that wrap window.fetch can leave a second promise unhandled when a
+// request fails, even though the caller caught the failure. The stack still
+// starts in our bundle, so isInjectedScriptError keeps it. Drop it only for
+// library requests: our own API calls and server actions may really be unhandled.
+export const isInjectedFetchWrapperRejection = (event: ErrorEvent): boolean => {
+  const exception = event.exception?.values?.[0]
+  const isWrapped = exception?.stacktrace?.frames?.some(({ filename }) =>
+    INJECTED_SCRIPTS.some((pattern) => filename && pattern.test(filename)),
+  )
+  if (
+    !isWrapped ||
+    exception?.mechanism?.type !==
+      'auto.browser.global_handlers.onunhandledrejection'
+  ) {
+    return false
+  }
+
+  const url: unknown = event.breadcrumbs?.findLast(
+    ({ category, level }) => category === 'fetch' && level === 'error',
+  )?.data?.url
+  if (typeof url !== 'string' || !LIBRARY_REQUEST.test(url)) {
+    return false
+  }
+
+  // Sentry appends the request host to the message. Requests can fail together,
+  // so check that the breadcrumb is for the same host.
+  const host = url.split('/')[2]
+  return exception.value === `Failed to fetch (${host})`
 }
 
 // Firebase/Google API error rejected by the Coupert browser extension's own

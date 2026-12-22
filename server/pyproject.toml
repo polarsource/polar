@@ -107,6 +107,7 @@ dev = [
   "openapi-kit>=0.3.1",
   "pytest-codspeed>=5.0.3",
   "time-machine>=3.6.0",
+  "hypothesis>=6.173.4",
 ]
 
 [tool.taskipy.tasks]

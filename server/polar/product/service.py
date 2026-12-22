@@ -841,6 +841,13 @@ class ProductService:
 
         await session.refresh(product, {"prices", "all_prices"})
 
+        if (
+            not declarative_config
+            and product.organization.is_catalog_versioning_enabled
+        ):
+            # The draft's products ask for its own versions of their custom fields.
+            await catalog_service.add_to_draft(session, product.organization, product)
+
         await self.notify_updated(session, product)
         self._enqueue_organization_review(product)
 

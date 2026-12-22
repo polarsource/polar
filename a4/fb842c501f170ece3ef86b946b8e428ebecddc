@@ -1,0 +1,29 @@
+server/polar/models/authentication_session.py
+  s_27afefd50109bd::t_a260e75718f0cf 17,19
+server/polar/models/backoffice_authentication_session.py
+  s_27afefd50109bd::t_a260e75718f0cf 17,19
+server/migrations/env.py
+  s_27afefd50109bd::t_a260e75718f0cf 12
+server/polar/models/customer_session_authentication_session.py
+  s_27afefd50109bd::t_a260e75718f0cf 17,19
+server/migrations/versions/2026-12-21-1010_retire_legacy_authentication_session_.py
+  s_27afefd50109bd::t_54a7c0937d0a5d 22-41,57-62
+  s_27afefd50109bd::t_49ce7ccd13e03f 44-51
+  s_27afefd50109bd::t_22ff2566af1f5b 1-21,42-43,52-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a4fb842c501f170ece3ef86b946b8e428ebecddc",
+  "prompts": {},
+  "sessions": {
+    "s_27afefd50109bd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a297d4-946d-74a0-9619-4c263cbc3106",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

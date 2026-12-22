@@ -1,0 +1,105 @@
+server/polar/models/authentication_session.py
+  s_27afefd50109bd::t_11565b705717ff 4
+server/tests/observability/invariants/rules/test_expired_records_not_deleted.py
+  s_27afefd50109bd::t_162405093978f2 126-128,160-162,344-346
+server/polar/auth/helpers.py
+  s_27afefd50109bd::t_f2a31f4d870de6 15,65,79
+  s_27afefd50109bd::t_d21b62760f44ca 6,67,74
+  s_27afefd50109bd::t_f71335a2769b19 68-69,71-73,75
+server/polar/models/customer_session_authentication_session.py
+  s_27afefd50109bd::t_11565b705717ff 4
+server/migrations/env.py
+  s_27afefd50109bd::t_162405093978f2 12-23
+server/polar/auth/endpoints.py
+  s_27afefd50109bd::t_11565b705717ff 3
+  s_27afefd50109bd::t_f2a31f4d870de6 50,178,210,330,387
+  s_27afefd50109bd::t_94a1919a733983 112,130,150-151
+server/polar/auth/oauth2/router.py
+  s_27afefd50109bd::t_f71335a2769b19 70,134
+  s_27afefd50109bd::t_f2a31f4d870de6 47
+  s_27afefd50109bd::t_68fca6b018a21d 10,143
+  s_27afefd50109bd::t_772e96a6e52d5d 144-145
+  s_27afefd50109bd::t_146e56d12759a7 40
+  s_27afefd50109bd::t_0acad71115617c 146
+server/tests/auth/sso/test_endpoints.py
+  s_27afefd50109bd::t_e2327251635e08 76-77,83-85,90-93,97,102-104,109-115,119-121,133,138-155,162-169,173
+  s_27afefd50109bd::t_f71335a2769b19 122,127-132
+  s_27afefd50109bd::t_146e56d12759a7 123-126
+  s_27afefd50109bd::t_0f8ffa11140214 78-82,86-89,94-96,98-101,105-108,116-118,134-137,156-161,170-172
+server/tests/auth/test_authentication_session.py
+  s_27afefd50109bd::t_0f8ffa11140214 3,10-11,18-22,27-29,37-40
+  s_27afefd50109bd::t_1f4e4e78877285 16-17,23-24,30,46,49,54,61,65
+server/polar/customer_portal/auth/endpoints.py
+  s_27afefd50109bd::t_f2a31f4d870de6 11,96,145
+server/tests/auth/oauth2/test_router.py
+  s_27afefd50109bd::t_772e96a6e52d5d 107-109
+  s_27afefd50109bd::t_5990085afb9a78 15,97-106,110-113
+server/polar/auth/sso/factor.py
+  s_27afefd50109bd::t_162405093978f2 120
+server/polar/app.py
+  s_27afefd50109bd::t_68fca6b018a21d 9,18,276
+server/tests/auth/test_factors.py
+  s_27afefd50109bd::t_e2327251635e08 8
+server/polar/auth/exception_handlers.py
+  s_27afefd50109bd::t_772e96a6e52d5d 8,24-26
+  s_27afefd50109bd::t_68fca6b018a21d 5,27-31,48
+server/polar/auth/sso/endpoints.py
+  s_27afefd50109bd::t_a7a23c8aa9add3 265-269
+  s_27afefd50109bd::t_94a1919a733983 36,66,94,107,123,126-128,142,163,174,178-180,217,235,241,261,270-271
+  s_27afefd50109bd::t_0f8ffa11140214 16,22
+  s_27afefd50109bd::t_f71335a2769b19 39,129,181
+  s_27afefd50109bd::t_f2a31f4d870de6 9,97-103
+server/polar/auth/factors.py
+  s_27afefd50109bd::t_0f8ffa11140214 237-239,245-247
+  s_27afefd50109bd::t_87ede304eeea23 7-14,44,204,211-215,219-231,233-236,240-244,248-260
+  s_27afefd50109bd::t_f2a31f4d870de6 232
+server/polar/auth/schemas.py
+  s_27afefd50109bd::t_87ede304eeea23 40,46,70
+  s_27afefd50109bd::t_0f8ffa11140214 37-39,74-77
+server/polar/backoffice/auth/service.py
+  s_27afefd50109bd::t_162405093978f2 24,35
+server/polar/auth/authentication_session.py
+  s_27afefd50109bd::t_87ede304eeea23 33,38,50-51,78,134,138,144,150
+  s_27afefd50109bd::t_e2327251635e08 90
+  s_27afefd50109bd::t_0f8ffa11140214 3,6,35-36,106-112,115-117
+  s_27afefd50109bd::t_94a1919a733983 29-30,32,79-89,91-105,113-114,118-132
+server/tests/auth/sso/test_flow.py
+  s_27afefd50109bd::t_5990085afb9a78 16,331-332,346-347
+server/tests/auth/test_endpoints.py
+  s_27afefd50109bd::t_162405093978f2 48-50
+  s_27afefd50109bd::t_772e96a6e52d5d 373-375,397-398,400-402,407-409
+  s_27afefd50109bd::t_5d538af5382c04 361-364,369-371
+  s_27afefd50109bd::t_75ad484d0e44b9 358-360
+  s_27afefd50109bd::t_a7a23c8aa9add3 349-357,365-368,372
+  s_27afefd50109bd::t_835bc3e79ec3c1 380,385
+  s_27afefd50109bd::t_5990085afb9a78 11,376-379,381-384,386-396,399,403-406,410-413
+  s_27afefd50109bd::t_27c3442206d5c6 247,252-260
+server/polar/models/backoffice_authentication_session.py
+  s_27afefd50109bd::t_11565b705717ff 4
+server/polar/customer_portal/auth/authentication_session.py
+  s_27afefd50109bd::t_162405093978f2 23,25,49,55
+server/tests/scripts/test_dev_login_code.py
+  s_27afefd50109bd::t_162405093978f2 19-21
+server/tests/auth/test_repository.py
+  s_27afefd50109bd::t_162405093978f2 32-34
+server/pyproject.toml
+  s_27afefd50109bd::t_ace8cdcbc1f41a 70
+server/uv.lock
+  s_27afefd50109bd::t_087cc7303f3427 2,16,3123,4031,4039,4041
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3f4af53509fe1d4ce04c128e4974695d6d072c9b",
+  "prompts": {},
+  "sessions": {
+    "s_27afefd50109bd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a297d4-946d-74a0-9619-4c263cbc3106",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

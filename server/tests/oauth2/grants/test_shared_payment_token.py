@@ -288,6 +288,13 @@ class TestSharedPaymentTokenProofGrant:
             PAYMENT_RECOVERY_SESSION_TOKEN_PREFIX
         )
 
+    @pytest.mark.parametrize(
+        "second_customer_has_subscription",
+        [
+            pytest.param(True, id="both_with_subscriptions"),
+            pytest.param(False, id="second_without_subscription"),
+        ],
+    )
     async def test_token_of_two_customers(
         self,
         client: AsyncClient,
@@ -295,6 +302,7 @@ class TestSharedPaymentTokenProofGrant:
         product: Product,
         customer_second: Customer,
         subscription: Subscription,
+        second_customer_has_subscription: bool,
         current_token_mock: MagicMock,
     ) -> None:
         payment_method = await create_payment_method(
@@ -303,12 +311,13 @@ class TestSharedPaymentTokenProofGrant:
             processor_id="spt_current",
             type=SHARED_PAYMENT_TOKEN_TYPE,
         )
-        await create_subscription(
-            save_fixture,
-            customer=customer_second,
-            product=product,
-            payment_method=payment_method,
-        )
+        if second_customer_has_subscription:
+            await create_subscription(
+                save_fixture,
+                customer=customer_second,
+                product=product,
+                payment_method=payment_method,
+            )
 
         response = await client.post("/v1/oauth2/token", data=_data())
 

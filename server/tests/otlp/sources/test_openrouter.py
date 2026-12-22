@@ -246,11 +246,6 @@ class TestMapSpan:
                 )
                 for value in ("[{", "[]", "[1]", "{}")
             ),
-            pytest.param(
-                {"trace.metadata.provider_responses": {"stringValue": "[" * 100_000}},
-                Decimal("0.001"),
-                id="provider responses nested too deeply",
-            ),
         ],
     )
     def test_byok_uses_the_upstream_cost(

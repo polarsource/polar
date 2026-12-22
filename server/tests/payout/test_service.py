@@ -731,6 +731,22 @@ class TestTriggerStripePayout:
         assert original.kwargs["idempotency_key"] == f"polar:payout:{payout_id}:initial"
         assert original == retry
 
+    async def test_equal_partial_payouts_have_distinct_keys(
+        self,
+        session: AsyncSession,
+        pending_payout: Payout,
+        stripe_service_mock: MagicMock,
+    ) -> None:
+        first = await payout_service.trigger_stripe_payout(
+            session, pending_payout, account_amount=500
+        )
+        stripe_service_mock.create_payout.return_value = SimpleNamespace(id="po_second")
+        await payout_service.trigger_stripe_payout(
+            session, pending_payout, account_amount=500, previous_attempt_id=first.id
+        )
+        original, second = stripe_service_mock.create_payout.await_args_list
+        assert original.kwargs["idempotency_key"] != second.kwargs["idempotency_key"]
+
     async def test_canceled_raises(
         self,
         stripe_service_mock: MagicMock,

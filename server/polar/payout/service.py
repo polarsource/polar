@@ -736,11 +736,16 @@ class PayoutService:
             enqueue_job("payout.trigger_stripe_payout", payout_id=payout.id)
 
     async def trigger_stripe_payout(
-        self, session: AsyncSession, payout: Payout, account_amount: int | None = None
+        self,
+        session: AsyncSession,
+        payout: Payout,
+        account_amount: int | None = None,
+        *,
+        previous_attempt_id: uuid.UUID | None = None,
     ) -> PayoutAttempt:
         """
         Trigger a Stripe payout for the given payout.
-        Creates a new payout attempt if none exists yet.
+        Only proceed if no attempt has been recorded since the job was enqueued.
 
         If account_amount is provided, only this amount will be attempted to be paid out,
         instead of the full payout.account_amount.
@@ -752,6 +757,10 @@ class PayoutService:
 
         if payout.status == PayoutStatus.held:
             raise PayoutHeld(payout)
+
+        latest_attempt = payout.latest_attempt
+        if (latest_attempt.id if latest_attempt else None) != previous_attempt_id:
+            raise PayoutAlreadyTriggered(payout)
 
         payout_account = payout.payout_account
         assert payout_account.stripe_id is not None
@@ -788,16 +797,14 @@ class PayoutService:
             flush=True,
         )
 
-        # Trigger a payout on the Stripe Connect account
+        # A rollback regenerates attempt.id, but Stripe requires identical retry parameters.
         try:
             stripe_payout = await stripe_service.create_payout(
                 stripe_account=payout_account.stripe_id,
                 amount=account_amount,
                 currency=payout.account_currency,
-                metadata={
-                    "payout_id": str(payout.id),
-                    "payout_attempt_id": str(attempt.id),
-                },
+                idempotency_key=f"polar:payout:{payout.id}:{previous_attempt_id or 'initial'}",
+                metadata={"payout_id": str(payout.id)},
             )
         except stripe_lib.InvalidRequestError as e:
             # Capture exception in Sentry for debugging purposes

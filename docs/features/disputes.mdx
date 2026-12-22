@@ -63,10 +63,6 @@ Under **Settings → Disputes**, turn on **Accept small disputes** and set **Up 
 
 ## List and get disputes over the API
 
-<Note>
-  API only. Not available from the CLI or MCP server.
-</Note>
-
 <CodeGroup>
 ```typescript TypeScript
 const disputes = await polar.disputes.list({ status: "needs_response" });
@@ -115,8 +111,17 @@ curl -X POST "https://sandbox-api.polar.sh/v1/disputes/$DISPUTE_ID/accept" \
 
 Accepting needs the `disputes:write` scope.
 
+## From the CLI or your agent
+
+| Task | CLI | MCP operation |
+| --- | --- | --- |
+| List or get disputes | `polar disputes list`, `polar disputes get <id>` | `disputes_list`, `disputes_get` |
+| Accept a dispute | `polar disputes accept <id>` | `disputes_accept` |
+
+See [`polar disputes`](/integrate/cli/reference/disputes) for every flag.
+
 <Visibility for="agents">
-  Accepting a dispute is irreversible and costs the merchant the disputed amount plus the dispute fee. Confirm with the user before calling `POST /v1/disputes/{id}/accept`. There is no CLI command or MCP operation for disputes. The `dispute.created` and `dispute.updated` [webhooks](/integrate/webhooks/events#disputes) report each status change.
+  Accepting a dispute is irreversible and costs the merchant the disputed amount plus the dispute fee. Confirm with the user before calling `disputes_accept`, `polar disputes accept` or `POST /v1/disputes/{id}/accept`. The `dispute.created` and `dispute.updated` [webhooks](/integrate/webhooks/events#disputes) report each status change.
 </Visibility>
 
 ## Learn more

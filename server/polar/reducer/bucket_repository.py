@@ -30,6 +30,7 @@ from sqlalchemy import (
     cast,
     column,
     distinct,
+    exists,
     false,
     func,
     literal,
@@ -1710,6 +1711,41 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             .exists()
         )
         return bool(await self.session.scalar(statement))
+
+    async def get_reducer_ids_with_buckets(
+        self,
+        organization_id: UUID,
+        reducer_ids: Sequence[UUID],
+        identities: Sequence[CustomerIdentity],
+    ) -> set[UUID]:
+        """The subset of `reducer_ids` that have at least one bucket for any of
+        `identities`."""
+        if not reducer_ids or not identities:
+            return set()
+        reducer_ids_param = bindparam(
+            "reducer_ids", list(reducer_ids), type_=ARRAY(Uuid)
+        )
+        r = (
+            func.unnest(reducer_ids_param)
+            .table_valued(column("reducer_id", Uuid))
+            .render_derived("r")
+        )
+        branches = [
+            select(r.c.reducer_id)
+            .select_from(r)
+            .where(
+                exists()
+                .where(
+                    ReducerBucket.organization_id == organization_id,
+                    ReducerBucket.reducer_id == r.c.reducer_id,
+                    _is_customer(ReducerBucket, customer_id, external_customer_id),
+                )
+                .correlate(r)
+            )
+            for customer_id, external_customer_id in identities
+        ]
+        statement = branches[0] if len(branches) == 1 else union(*branches)
+        return set((await self.session.scalars(statement)).all())
 
     async def get_meter_quantities(
         self,

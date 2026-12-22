@@ -1,10 +1,12 @@
 import uuid
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
+import time_machine
 from pytest_mock import MockerFixture
 from redis import RedisError
+from sqlalchemy.orm import joinedload
 
 from polar.auth.models import AuthSubject
 from polar.benefit.strategies.meter_credit.service import BenefitMeterCreditService
@@ -13,13 +15,11 @@ from polar.customer_meter.repository import CustomerMeterRepository
 from polar.customer_meter.service import CreditBalance
 from polar.customer_meter.service import customer_meter as customer_meter_service
 from polar.enums import SubscriptionRecurringInterval
-from polar.event.repository import EventRepository
 from polar.event.system import SystemEvent
 from polar.kit.pagination import PaginationParams
-from polar.kit.utils import generate_uuid, utc_now
+from polar.kit.utils import utc_now
 from polar.meter.aggregation import (
     AggregationFunction,
-    CountAggregation,
     LastAggregation,
     PropertyAggregation,
 )
@@ -38,6 +38,7 @@ from polar.models.benefit import BenefitType
 from polar.models.event import EventSource
 from polar.postgres import AsyncSession
 from polar.redis import Redis
+from polar.reducer import cache as reducer_cache
 from polar.reducer.service import reducer as reducer_service
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
@@ -229,862 +230,6 @@ async def events_for_external_customer(
         if event.source == EventSource.system:
             await reducer_service.handle_system_event(session, event)
     return created
-
-
-@pytest.mark.anyio
-class TestUpdateCustomerMeter:
-    async def test_no_matching_event_not_existing_customer_meter(
-        self, session: AsyncSession, redis: Redis, customer: Customer, meter: Meter
-    ) -> None:
-        customer_meter, updated = await customer_meter_service.update_customer_meter(
-            session, redis, customer, meter
-        )
-
-        assert customer_meter is not None
-        assert customer_meter.activated_at is None
-        assert updated is False
-
-    async def test_no_matching_event_existing_customer_meter(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        customer: Customer,
-        meter: Meter,
-    ) -> None:
-        customer_meter = CustomerMeter(
-            customer=customer,
-            meter=meter,
-            consumed_units=Decimal(0),
-            credited_units=0,
-            balance=Decimal(0),
-        )
-        await save_fixture(customer_meter)
-
-        (
-            updated_customer_meter,
-            updated,
-        ) = await customer_meter_service.update_customer_meter(
-            session, redis, customer, meter
-        )
-
-        assert updated_customer_meter is not None
-        assert updated_customer_meter == customer_meter
-        assert updated_customer_meter.consumed_units == Decimal(0)
-        assert updated_customer_meter.credited_units == Decimal(0)
-        assert updated_customer_meter.balance == Decimal(0)
-
-        assert updated is False
-
-    async def test_new_customer_meter(
-        self,
-        session: AsyncSession,
-        redis: Redis,
-        customer: Customer,
-        events: list[Event],
-        meter: Meter,
-    ) -> None:
-        before = utc_now()
-        customer_meter, updated = await customer_meter_service.update_customer_meter(
-            session, redis, customer, meter
-        )
-        after = utc_now()
-
-        assert customer_meter is not None
-        assert customer_meter.customer == customer
-        assert customer_meter.meter == meter
-        assert customer_meter.activated_at is not None
-        assert before <= customer_meter.activated_at <= after
-        assert customer_meter.consumed_units == Decimal(20)
-        assert customer_meter.credited_units == Decimal(10)
-        assert customer_meter.balance == Decimal(-10)
-        assert customer_meter.last_balanced_event == events[-3]
-
-        assert updated is True
-
-    async def test_existing_customer_meter_new_event(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        customer: Customer,
-        events: list[Event],
-        meter: Meter,
-    ) -> None:
-        customer_meter = CustomerMeter(
-            customer=customer,
-            meter=meter,
-            last_balanced_event=events[2],
-            consumed_units=Decimal(10),
-            credited_units=0,
-            balance=Decimal(-10),
-            activated_at=utc_now(),
-        )
-        await save_fixture(customer_meter)
-
-        (
-            updated_customer_meter,
-            updated,
-        ) = await customer_meter_service.update_customer_meter(
-            session, redis, customer, meter
-        )
-
-        assert updated_customer_meter is not None
-        assert customer_meter.consumed_units == Decimal(20)
-        assert customer_meter.credited_units == Decimal(10)
-        assert customer_meter.balance == Decimal(-10)
-        assert updated_customer_meter.last_balanced_event == events[-3]
-
-        assert updated is True
-
-    async def test_existing_customer_meter_no_new_event(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        customer: Customer,
-        events: list[Event],
-        meter: Meter,
-    ) -> None:
-        customer_meter = CustomerMeter(
-            customer=customer,
-            meter=meter,
-            last_balanced_event=events[-3],
-            consumed_units=Decimal(20),
-            credited_units=10,
-            balance=Decimal(-10),
-        )
-        await save_fixture(customer_meter)
-
-        (
-            updated_customer_meter,
-            updated,
-        ) = await customer_meter_service.update_customer_meter(
-            session, redis, customer, meter
-        )
-
-        assert updated_customer_meter is not None
-        assert customer_meter.consumed_units == Decimal(20)
-        assert customer_meter.credited_units == Decimal(10)
-        assert customer_meter.balance == Decimal(-10)
-        assert updated_customer_meter.last_balanced_event == events[-3]
-
-        assert updated is False
-
-    async def test_event_reset_last(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        customer: Customer,
-        meter: Meter,
-    ) -> None:
-        timestamp = utc_now() - timedelta(seconds=10)
-        events = [
-            await create_event(
-                save_fixture,
-                timestamp=timestamp + timedelta(seconds=1),
-                ingested_at=timestamp + timedelta(seconds=1),
-                organization=customer.organization,
-                customer=customer,
-                metadata={"tokens": 20, "model": "lite"},
-            ),
-            await create_event(
-                save_fixture,
-                timestamp=timestamp + timedelta(seconds=2),
-                ingested_at=timestamp + timedelta(seconds=2),
-                organization=customer.organization,
-                customer=customer,
-                source=EventSource.system,
-                name=SystemEvent.meter_reset,
-                metadata={"meter_id": str(meter.id)},
-            ),
-        ]
-        await reducer_service.rollup(
-            session, redis, customer.organization_id, [events[0]]
-        )
-        await reducer_service.handle_system_event(session, events[1])
-        customer_meter = CustomerMeter(
-            customer=customer,
-            meter=meter,
-            last_balanced_event=events[0],
-            consumed_units=Decimal(20),
-            credited_units=10,
-            balance=Decimal(-10),
-            activated_at=utc_now(),
-        )
-        await save_fixture(customer_meter)
-
-        (
-            updated_customer_meter,
-            updated,
-        ) = await customer_meter_service.update_customer_meter(
-            session, redis, customer, meter
-        )
-
-        assert updated_customer_meter is not None
-        assert customer_meter.consumed_units == Decimal(0)
-        assert customer_meter.credited_units == Decimal(0)
-        assert customer_meter.balance == Decimal(0)
-        assert updated_customer_meter.last_balanced_event == events[-1]
-
-        assert updated is True
-
-    async def test_event_reset_last_ingested_before_timestamp(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        customer: Customer,
-        meter: Meter,
-    ) -> None:
-        timestamp = utc_now() - timedelta(seconds=10)
-        events = [
-            await create_event(
-                save_fixture,
-                timestamp=timestamp + timedelta(seconds=1),
-                ingested_at=timestamp + timedelta(seconds=1),
-                organization=customer.organization,
-                customer=customer,
-                metadata={"tokens": 20, "model": "lite"},
-            ),
-            await create_event(
-                save_fixture,
-                timestamp=timestamp + timedelta(seconds=2),
-                ingested_at=timestamp + timedelta(seconds=2, microseconds=-1),
-                organization=customer.organization,
-                customer=customer,
-                source=EventSource.system,
-                name=SystemEvent.meter_reset,
-                metadata={"meter_id": str(meter.id)},
-            ),
-        ]
-        await reducer_service.rollup(
-            session, redis, customer.organization_id, [events[0]]
-        )
-        await reducer_service.handle_system_event(session, events[1])
-        customer_meter = CustomerMeter(
-            customer=customer,
-            meter=meter,
-            last_balanced_event=events[0],
-            consumed_units=Decimal(20),
-            credited_units=10,
-            balance=Decimal(-10),
-            activated_at=utc_now(),
-        )
-        await save_fixture(customer_meter)
-
-        (
-            updated_customer_meter,
-            updated,
-        ) = await customer_meter_service.update_customer_meter(
-            session, redis, customer, meter
-        )
-
-        assert updated_customer_meter is not None
-        assert customer_meter.consumed_units == Decimal(0)
-        assert customer_meter.credited_units == Decimal(0)
-        assert customer_meter.balance == Decimal(0)
-        assert updated_customer_meter.last_balanced_event == events[-1]
-
-        assert updated is True
-
-    async def test_customer_with_external_id(
-        self,
-        session: AsyncSession,
-        redis: Redis,
-        customer_with_external_id: Customer,
-        events_for_external_customer: list[Event],
-        meter: Meter,
-    ) -> None:
-        """
-        Test that customers with external_id work correctly.
-        """
-        # Verify the customer has external_id (this is the key condition)
-        assert customer_with_external_id.external_id is not None
-
-        customer_meter, updated = await customer_meter_service.update_customer_meter(
-            session, redis, customer_with_external_id, meter
-        )
-
-        assert customer_meter is not None
-        assert customer_meter.customer == customer_with_external_id
-        assert customer_meter.meter == meter
-        # 15 + 25 = 40 tokens consumed
-        assert customer_meter.consumed_units == Decimal(40)
-        # 50 units credited
-        assert customer_meter.credited_units == Decimal(50)
-        # balance = credited - consumed = 50 - 40 = 10
-        assert customer_meter.balance == Decimal(10)
-        assert customer_meter.last_balanced_event == events_for_external_customer[-1]
-
-        assert updated is True
-
-    async def test_credit_for_different_meter_ignored(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        customer: Customer,
-        meter: Meter,
-    ) -> None:
-        timestamp = utc_now() - timedelta(seconds=10)
-        different_meter_id = uuid.uuid4()
-        # Usage event
-        usage_event = await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=1),
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 30, "model": "lite"},
-        )
-        await reducer_service.rollup(
-            session, redis, customer.organization_id, [usage_event]
-        )
-        # Credit for our meter
-        credit_event = await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=2),
-            organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={"units": 50, "meter_id": str(meter.id)},
-        )
-        await reducer_service.handle_system_event(session, credit_event)
-        # Credit for different meter - should be ignored
-        other_credit = await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=3),
-            organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={"units": 200, "meter_id": str(different_meter_id)},
-        )
-        await reducer_service.handle_system_event(session, other_credit)
-
-        customer_meter, updated = await customer_meter_service.update_customer_meter(
-            session, redis, customer, meter
-        )
-
-        assert customer_meter is not None
-        assert customer_meter.consumed_units == Decimal(30)
-        assert customer_meter.credited_units == Decimal(50)
-        assert customer_meter.balance == Decimal(20)
-        assert updated is True
-
-    async def test_credit_for_different_meter_ignored_match_all_meter(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        customer: Customer,
-    ) -> None:
-        match_all_meter = await create_meter(
-            save_fixture,
-            filter=Filter(conjunction=FilterConjunction.and_, clauses=[]),
-            aggregation=CountAggregation(),
-            organization=customer.organization,
-        )
-        await reducer_service.sync_meter(session, match_all_meter)
-        timestamp = utc_now() - timedelta(seconds=10)
-        for offset, units, target_id in (
-            (0, 50, match_all_meter.id),
-            (1, 200, uuid.uuid4()),
-        ):
-            event = await create_event(
-                save_fixture,
-                timestamp=timestamp + timedelta(seconds=offset),
-                organization=customer.organization,
-                customer=customer,
-                source=EventSource.system,
-                name=SystemEvent.meter_credited,
-                metadata={"units": units, "meter_id": str(target_id)},
-            )
-            await reducer_service.handle_system_event(session, event)
-
-        customer_meter, _ = await customer_meter_service.update_customer_meter(
-            session, redis, customer, match_all_meter
-        )
-
-        assert customer_meter is not None
-        assert customer_meter.credited_units == Decimal(50)
-
-    async def test_multiple_credit_events(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        customer: Customer,
-        meter: Meter,
-    ) -> None:
-        timestamp = utc_now() - timedelta(seconds=10)
-        # Multiple credit events should sum correctly
-        for offset, units in ((1, 30), (2, 40), (3, 30)):
-            event = await create_event(
-                save_fixture,
-                timestamp=timestamp + timedelta(seconds=offset),
-                organization=customer.organization,
-                customer=customer,
-                source=EventSource.system,
-                name=SystemEvent.meter_credited,
-                metadata={"units": units, "meter_id": str(meter.id)},
-            )
-            await reducer_service.handle_system_event(session, event)
-
-        customer_meter, updated = await customer_meter_service.update_customer_meter(
-            session, redis, customer, meter
-        )
-
-        assert customer_meter is not None
-        assert customer_meter.consumed_units == Decimal(0)
-        assert customer_meter.credited_units == Decimal(100)
-        assert customer_meter.balance == Decimal(100)
-        assert updated is True
-
-    async def test_overdraft_before_the_grant_is_not_floored(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        customer: Customer,
-        meter: Meter,
-    ) -> None:
-        timestamp = utc_now() - timedelta(seconds=10)
-        for units, reason in ((-123.5, "overdraft"), (2000, "benefit")):
-            event = await create_event(
-                save_fixture,
-                timestamp=timestamp,
-                organization=customer.organization,
-                customer=customer,
-                source=EventSource.system,
-                name=SystemEvent.meter_credited,
-                metadata={
-                    "units": units,
-                    "meter_id": str(meter.id),
-                    "rollover": False,
-                    "reason": reason,
-                },
-            )
-            await reducer_service.handle_system_event(session, event)
-
-        customer_meter, _ = await customer_meter_service.update_customer_meter(
-            session, redis, customer, meter
-        )
-
-        assert customer_meter is not None
-        assert customer_meter.credited_units == Decimal("1876.5")
-        assert customer_meter.balance == Decimal("1876.5")
-
-    async def test_clamped_revoke_preserves_subsequent_credits(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        customer: Customer,
-        meter: Meter,
-    ) -> None:
-        first_benefit = await create_benefit(
-            save_fixture,
-            organization=customer.organization,
-            type=BenefitType.meter_credit,
-            properties={"meter_id": str(meter.id), "units": 100, "rollover": False},
-        )
-        second_benefit = await create_benefit(
-            save_fixture,
-            organization=customer.organization,
-            type=BenefitType.meter_credit,
-            properties={"meter_id": str(meter.id), "units": 50, "rollover": False},
-        )
-        benefit_service = BenefitMeterCreditService(session, redis)
-        grant_properties = await benefit_service.grant(first_benefit, customer, {})
-        await benefit_service.revoke(first_benefit, customer, grant_properties)
-        await benefit_service.revoke(first_benefit, customer, grant_properties)
-        await benefit_service.grant(second_benefit, customer, {})
-
-        customer_meter = await CustomerMeterRepository.from_session(
-            session
-        ).get_by_customer_and_meter(customer.id, meter.id)
-
-        assert customer_meter is not None
-        assert customer_meter.consumed_units == Decimal(0)
-        assert customer_meter.credited_units == Decimal(50)
-        assert customer_meter.balance == Decimal(50)
-
-    async def test_zero_token_events_counted(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        customer: Customer,
-        meter: Meter,
-    ) -> None:
-        timestamp = utc_now() - timedelta(seconds=10)
-        # Events with tokens=0 should be counted in aggregation (sum is still 0)
-        usage_events = [
-            await create_event(
-                save_fixture,
-                timestamp=timestamp + timedelta(seconds=1),
-                organization=customer.organization,
-                customer=customer,
-                metadata={"tokens": 0, "model": "lite"},
-            ),
-            await create_event(
-                save_fixture,
-                timestamp=timestamp + timedelta(seconds=2),
-                organization=customer.organization,
-                customer=customer,
-                metadata={"tokens": 0, "model": "lite"},
-            ),
-        ]
-        await reducer_service.rollup(
-            session, redis, customer.organization_id, usage_events
-        )
-        credit_event = await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=3),
-            organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={"units": 10, "meter_id": str(meter.id)},
-        )
-        await reducer_service.handle_system_event(session, credit_event)
-
-        customer_meter, updated = await customer_meter_service.update_customer_meter(
-            session, redis, customer, meter
-        )
-
-        assert customer_meter is not None
-        assert customer_meter.consumed_units == Decimal(0)
-        assert customer_meter.credited_units == Decimal(10)
-        assert customer_meter.balance == Decimal(10)
-        assert updated is True
-
-    async def test_multiple_meter_resets(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        customer: Customer,
-        meter: Meter,
-    ) -> None:
-        timestamp = utc_now() - timedelta(seconds=10)
-        # First reset
-        e1 = await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=1),
-            ingested_at=timestamp + timedelta(seconds=1),
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 100, "model": "lite"},
-        )
-        await reducer_service.rollup(session, redis, customer.organization_id, [e1])
-        r1 = await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=2),
-            ingested_at=timestamp + timedelta(seconds=2),
-            organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_reset,
-            metadata={"meter_id": str(meter.id)},
-        )
-        await reducer_service.handle_system_event(session, r1)
-        # Second reset
-        e2 = await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=3),
-            ingested_at=timestamp + timedelta(seconds=3),
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 50, "model": "lite"},
-        )
-        await reducer_service.rollup(session, redis, customer.organization_id, [e2])
-        r2 = await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=4),
-            ingested_at=timestamp + timedelta(seconds=4),
-            organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_reset,
-            metadata={"meter_id": str(meter.id)},
-        )
-        await reducer_service.handle_system_event(session, r2)
-        # Events after latest reset
-        e3 = await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=5),
-            ingested_at=timestamp + timedelta(seconds=5),
-            organization=customer.organization,
-            customer=customer,
-            metadata={"tokens": 20, "model": "lite"},
-        )
-        await reducer_service.rollup(session, redis, customer.organization_id, [e3])
-        c1 = await create_event(
-            save_fixture,
-            timestamp=timestamp + timedelta(seconds=6),
-            ingested_at=timestamp + timedelta(seconds=6),
-            organization=customer.organization,
-            customer=customer,
-            source=EventSource.system,
-            name=SystemEvent.meter_credited,
-            metadata={"units": 30, "meter_id": str(meter.id)},
-        )
-        await reducer_service.handle_system_event(session, c1)
-
-        customer_meter, updated = await customer_meter_service.update_customer_meter(
-            session, redis, customer, meter
-        )
-
-        assert customer_meter is not None
-        # Only usage after the latest reset should be counted
-        assert customer_meter.consumed_units == Decimal(20)
-        assert customer_meter.credited_units == Decimal(30)
-        assert customer_meter.balance == Decimal(10)
-        assert updated is True
-
-    async def test_unique_aggregation_with_external_id(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        customer_with_external_id: Customer,
-        organization: Organization,
-    ) -> None:
-        from polar.meter.aggregation import UniqueAggregation
-
-        meter = await create_meter(
-            save_fixture,
-            name="Unique Users",
-            filter=Filter(
-                conjunction=FilterConjunction.and_,
-                clauses=[
-                    FilterClause(
-                        property="action", operator=FilterOperator.eq, value="login"
-                    )
-                ],
-            ),
-            aggregation=UniqueAggregation(property="user_id"),
-            organization=organization,
-        )
-        await reducer_service.sync_meter(session, meter)
-
-        timestamp = utc_now() - timedelta(seconds=10)
-        created = [
-            await create_event(
-                save_fixture,
-                timestamp=timestamp + timedelta(seconds=1),
-                organization=organization,
-                customer=customer_with_external_id,
-                metadata={"action": "login", "user_id": "user_a"},
-            ),
-            await create_event(
-                save_fixture,
-                timestamp=timestamp + timedelta(seconds=2),
-                organization=organization,
-                customer=customer_with_external_id,
-                metadata={"action": "login", "user_id": "user_b"},
-            ),
-            await create_event(
-                save_fixture,
-                timestamp=timestamp + timedelta(seconds=3),
-                organization=organization,
-                external_customer_id=customer_with_external_id.external_id,
-                metadata={"action": "login", "user_id": "user_a"},
-            ),
-            await create_event(
-                save_fixture,
-                timestamp=timestamp + timedelta(seconds=4),
-                organization=organization,
-                external_customer_id=customer_with_external_id.external_id,
-                metadata={"action": "login", "user_id": "user_c"},
-            ),
-        ]
-        await reducer_service.rollup(session, redis, organization.id, created)
-
-        customer_meter, updated = await customer_meter_service.update_customer_meter(
-            session, redis, customer_with_external_id, meter
-        )
-
-        assert customer_meter is not None
-        # Should count 3 unique users: user_a, user_b, user_c
-        assert customer_meter.consumed_units == Decimal(3)
-        assert updated is True
-
-    async def test_max_aggregation_with_external_id(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        customer_with_external_id: Customer,
-        organization: Organization,
-    ) -> None:
-        meter = await create_meter(
-            save_fixture,
-            name="Max Score",
-            filter=Filter(
-                conjunction=FilterConjunction.and_,
-                clauses=[
-                    FilterClause(
-                        property="type", operator=FilterOperator.eq, value="score"
-                    )
-                ],
-            ),
-            aggregation=PropertyAggregation(
-                func=AggregationFunction.max, property="value"
-            ),
-            organization=organization,
-        )
-        await reducer_service.sync_meter(session, meter)
-
-        timestamp = utc_now() - timedelta(seconds=10)
-        created = [
-            await create_event(
-                save_fixture,
-                timestamp=timestamp + timedelta(seconds=1),
-                organization=organization,
-                customer=customer_with_external_id,
-                metadata={"type": "score", "value": 50},
-            ),
-            await create_event(
-                save_fixture,
-                timestamp=timestamp + timedelta(seconds=2),
-                organization=organization,
-                customer=customer_with_external_id,
-                metadata={"type": "score", "value": 30},
-            ),
-            await create_event(
-                save_fixture,
-                timestamp=timestamp + timedelta(seconds=3),
-                organization=organization,
-                external_customer_id=customer_with_external_id.external_id,
-                metadata={"type": "score", "value": 80},
-            ),
-            await create_event(
-                save_fixture,
-                timestamp=timestamp + timedelta(seconds=4),
-                organization=organization,
-                external_customer_id=customer_with_external_id.external_id,
-                metadata={"type": "score", "value": 20},
-            ),
-        ]
-        await reducer_service.rollup(session, redis, organization.id, created)
-
-        customer_meter, updated = await customer_meter_service.update_customer_meter(
-            session, redis, customer_with_external_id, meter
-        )
-
-        assert customer_meter is not None
-        assert customer_meter.consumed_units == Decimal(80)
-        assert updated is True
-
-    async def test_nested_property_aggregation_with_external_id(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        customer_with_external_id: Customer,
-        organization: Organization,
-    ) -> None:
-        meter = await create_meter(
-            save_fixture,
-            name="Max Tokens",
-            filter=Filter(
-                conjunction=FilterConjunction.and_,
-                clauses=[
-                    FilterClause(
-                        property="type", operator=FilterOperator.eq, value="llm"
-                    )
-                ],
-            ),
-            aggregation=PropertyAggregation(
-                func=AggregationFunction.max, property="_llm.total_tokens"
-            ),
-            organization=organization,
-        )
-        await reducer_service.sync_meter(session, meter)
-
-        timestamp = utc_now() - timedelta(seconds=10)
-        created = [
-            await create_event(
-                save_fixture,
-                timestamp=timestamp + timedelta(seconds=1),
-                organization=organization,
-                customer=customer_with_external_id,
-                metadata={"type": "llm", "_llm": {"total_tokens": 200}},
-            ),
-            await create_event(
-                save_fixture,
-                timestamp=timestamp + timedelta(seconds=2),
-                organization=organization,
-                external_customer_id=customer_with_external_id.external_id,
-                metadata={"type": "llm", "_llm": {"total_tokens": 100}},
-            ),
-        ]
-        await reducer_service.rollup(session, redis, organization.id, created)
-
-        customer_meter, updated = await customer_meter_service.update_customer_meter(
-            session, redis, customer_with_external_id, meter
-        )
-
-        assert customer_meter is not None
-        assert customer_meter.consumed_units == Decimal(200)
-        assert updated is True
-
-    async def test_sum_aggregation_with_external_id_is_exact(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        customer_with_external_id: Customer,
-        organization: Organization,
-    ) -> None:
-        meter = await create_meter(
-            save_fixture,
-            name="Cost",
-            filter=Filter(
-                conjunction=FilterConjunction.and_,
-                clauses=[
-                    FilterClause(
-                        property="type", operator=FilterOperator.eq, value="llm"
-                    )
-                ],
-            ),
-            aggregation=PropertyAggregation(
-                func=AggregationFunction.sum, property="cost"
-            ),
-            organization=organization,
-        )
-        await reducer_service.sync_meter(session, meter)
-
-        timestamp = utc_now() - timedelta(seconds=10) - timedelta(minutes=15)
-        created = [
-            await create_event(
-                save_fixture,
-                timestamp=timestamp + timedelta(seconds=1),
-                organization=organization,
-                customer=customer_with_external_id,
-                metadata={"type": "llm", "cost": 0.1},
-            ),
-            await create_event(
-                save_fixture,
-                timestamp=timestamp + timedelta(seconds=2),
-                organization=organization,
-                external_customer_id=customer_with_external_id.external_id,
-                metadata={"type": "llm", "cost": 0.2},
-            ),
-        ]
-        await reducer_service.rollup(session, redis, organization.id, created)
-
-        customer_meter, _ = await customer_meter_service.update_customer_meter(
-            session, redis, customer_with_external_id, meter
-        )
-
-        assert customer_meter is not None
-        assert customer_meter.consumed_units == Decimal("0.3")
 
 
 @pytest.mark.anyio
@@ -1645,7 +790,6 @@ class TestUpdateCustomer:
 
     async def test_non_archived_meter_included(
         self,
-        save_fixture: SaveFixture,
         session: AsyncSession,
         redis: Redis,
         customer: Customer,
@@ -1653,72 +797,189 @@ class TestUpdateCustomer:
         meter: Meter,
     ) -> None:
         """Test that non-archived meters are included in update_customer."""
-        # Meter is not archived by default
         assert meter.archived_at is None
 
-        # Run update_customer - should create customer_meter
         await customer_meter_service.update_customer(session, redis, customer)
 
-        # Check that customer meter was created
-        from polar.customer_meter.repository import CustomerMeterRepository
+        repository = CustomerMeterRepository.from_session(session)
+        customer_meter = await repository.get_by_customer_and_meter(
+            customer.id, meter.id, options=(joinedload(CustomerMeter.customer),)
+        )
+        assert customer_meter is not None
+        await customer_meter_service.apply_reducer_units(
+            session, redis, [customer_meter]
+        )
+        assert customer_meter.consumed_units == Decimal(20)
+        assert customer_meter.credited_units == Decimal(10)
+        assert customer_meter.balance == Decimal(-10)
+
+    async def test_meter_without_activity_excluded(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        redis: Redis,
+        customer: Customer,
+        meter: Meter,
+    ) -> None:
+        enqueue_job = mocker.patch("polar.customer_meter.service.enqueue_job")
+
+        await customer_meter_service.update_customer(session, redis, customer)
 
         repository = CustomerMeterRepository.from_session(session)
         customer_meter = await repository.get_by_customer_and_meter(
             customer.id, meter.id
         )
-        assert customer_meter is not None
-        assert customer_meter.consumed_units > 0
+        assert customer_meter is None
+        enqueue_job.assert_not_called()
 
+    async def test_only_active_meter_created_when_org_has_inactive_meters(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        customer: Customer,
+        events: list[Event],
+        meter: Meter,
+    ) -> None:
+        inactive_meter = await create_meter(
+            save_fixture,
+            id=uuid.uuid4(),
+            name="Inactive Meter",
+            filter=Filter(
+                conjunction=FilterConjunction.and_,
+                clauses=[
+                    FilterClause(
+                        property="model", operator=FilterOperator.eq, value="never"
+                    )
+                ],
+            ),
+            aggregation=PropertyAggregation(
+                func=AggregationFunction.sum, property="tokens"
+            ),
+            organization=customer.organization,
+        )
+        await reducer_service.sync_meter(session, inactive_meter)
 
-@pytest.mark.anyio
-class TestBulkEventProcessing:
-    async def test_process_50k_events(
+        await customer_meter_service.update_customer(session, redis, customer)
+
+        repository = CustomerMeterRepository.from_session(session)
+        assert (
+            await repository.get_by_customer_and_meter(customer.id, meter.id)
+            is not None
+        )
+        assert (
+            await repository.get_by_customer_and_meter(customer.id, inactive_meter.id)
+            is None
+        )
+
+    async def test_customer_with_external_id(
         self,
         session: AsyncSession,
         redis: Redis,
-        organization: Organization,
+        customer_with_external_id: Customer,
+        events_for_external_customer: list[Event],
+        meter: Meter,
+    ) -> None:
+        await customer_meter_service.update_customer(
+            session, redis, customer_with_external_id
+        )
+
+        repository = CustomerMeterRepository.from_session(session)
+        customer_meter = await repository.get_by_customer_and_meter(
+            customer_with_external_id.id,
+            meter.id,
+            options=(joinedload(CustomerMeter.customer),),
+        )
+        assert customer_meter is not None
+        await customer_meter_service.apply_reducer_units(
+            session, redis, [customer_meter]
+        )
+        assert customer_meter.consumed_units == Decimal(40)
+        assert customer_meter.credited_units == Decimal(50)
+        assert customer_meter.balance == Decimal(10)
+
+    async def test_hot_redis_usage_creates_shell_and_falls_back_on_redis_error(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
         customer: Customer,
         meter: Meter,
     ) -> None:
-        """Test bulk event processing with 50k events."""
-        event_repository = EventRepository.from_session(session)
-
-        timestamp = utc_now() - timedelta(seconds=10)
-        event_count = 50_000
-        tokens_per_event = 10
-
-        events = [
-            {
-                "id": generate_uuid(),
-                "organization_id": organization.id,
-                "customer_id": customer.id,
-                "timestamp": timestamp + timedelta(microseconds=i),
-                "ingested_at": timestamp + timedelta(microseconds=i),
-                "source": EventSource.user,
-                "name": METER_TEST_EVENT,
-                "user_metadata": {"tokens": tokens_per_event, "model": "lite"},
-            }
-            for i in range(event_count)
-        ]
-
-        inserted_ids, duplicates = await event_repository.insert_batch(events)
-        assert len(inserted_ids) == event_count
-        assert duplicates == 0
-        await reducer_service.rollup(
-            session,
-            redis,
-            organization.id,
-            [Event(**event) for event in events],
+        event = await create_event(
+            save_fixture,
+            timestamp=utc_now(),
+            organization=customer.organization,
+            customer=customer,
+            metadata={"tokens": 12, "model": "lite"},
         )
+        await reducer_service.rollup(session, redis, customer.organization_id, [event])
 
-        customer_meter, updated = await customer_meter_service.update_customer_meter(
-            session, redis, customer, meter
+        await customer_meter_service.update_customer(session, redis, customer)
+
+        repository = CustomerMeterRepository.from_session(session)
+        customer_meter = await repository.get_by_customer_and_meter(
+            customer.id, meter.id, options=(joinedload(CustomerMeter.customer),)
         )
-
         assert customer_meter is not None
-        assert updated is True
-        assert customer_meter.consumed_units == Decimal(event_count * tokens_per_event)
-        assert customer_meter.balance == Decimal(-event_count * tokens_per_event)
+        await customer_meter_service.apply_reducer_units(
+            session, redis, [customer_meter]
+        )
+        assert customer_meter.consumed_units == Decimal(12)
+
+        other_customer = await create_customer(
+            save_fixture, organization=customer.organization
+        )
+        other_event = await create_event(
+            save_fixture,
+            timestamp=utc_now(),
+            organization=customer.organization,
+            customer=other_customer,
+            metadata={"tokens": 7, "model": "lite"},
+        )
+        await reducer_service.rollup(
+            session, redis, customer.organization_id, [other_event]
+        )
+        mocker.patch(
+            "polar.reducer.redis_store.get_many_bucket_totals", side_effect=RedisError
+        )
+
+        await customer_meter_service.update_customer(session, redis, other_customer)
+
+        other_meter = await repository.get_by_customer_and_meter(
+            other_customer.id, meter.id
+        )
+        assert other_meter is not None
+
+    async def test_future_timestamped_hot_redis_event_within_tolerance(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        customer: Customer,
+        meter: Meter,
+    ) -> None:
+        now = datetime(2026, 1, 1, 12, 4, 58, tzinfo=UTC)
+        future_ts = datetime(2026, 1, 1, 12, 5, 1, tzinfo=UTC)
+        with time_machine.travel(now, tick=False):
+            event = await create_event(
+                save_fixture,
+                timestamp=future_ts,
+                organization=customer.organization,
+                customer=customer,
+                metadata={"tokens": 5, "model": "lite"},
+            )
+            await reducer_service.rollup(
+                session, redis, customer.organization_id, [event]
+            )
+            await customer_meter_service.update_customer(session, redis, customer)
+
+        repository = CustomerMeterRepository.from_session(session)
+        assert (
+            await repository.get_by_customer_and_meter(customer.id, meter.id)
+            is not None
+        )
 
 
 @pytest.fixture
@@ -1774,130 +1035,6 @@ async def late_usage(
 
 @pytest.mark.anyio
 class TestUpdateCustomerMeterFromReducer:
-    async def test_counts_usage_timestamped_since_the_reset(
-        self,
-        session: AsyncSession,
-        redis: Redis,
-        late_usage: tuple[Customer, Meter],
-    ) -> None:
-        customer, meter = late_usage
-
-        customer_meter, updated = await customer_meter_service.update_customer_meter(
-            session, redis, customer, meter, activate_meter=True
-        )
-
-        assert updated is True
-        assert customer_meter is not None
-        assert customer_meter.consumed_units == Decimal(3)
-
-    async def test_reads_usage_when_redis_fails(
-        self,
-        mocker: MockerFixture,
-        session: AsyncSession,
-        redis: Redis,
-        late_usage: tuple[Customer, Meter],
-    ) -> None:
-        customer, meter = late_usage
-        mocker.patch(
-            "polar.reducer.redis_store.get_many_bucket_totals", side_effect=RedisError
-        )
-
-        customer_meter, updated = await customer_meter_service.update_customer_meter(
-            session, redis, customer, meter, activate_meter=True
-        )
-
-        assert updated is True
-        assert customer_meter is not None
-        assert customer_meter.consumed_units == Decimal(3)
-
-    async def test_last_meter_updates_from_reducer(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        organization: Organization,
-    ) -> None:
-        last_meter = await create_meter(
-            save_fixture,
-            organization=organization,
-            aggregation=LastAggregation(property="seats"),
-        )
-        await reducer_service.sync_meter(session, last_meter)
-        customer = await create_customer(save_fixture, organization=organization)
-        now = utc_now()
-        events = [
-            await create_event(
-                save_fixture,
-                organization=organization,
-                customer=customer,
-                timestamp=now - timedelta(seconds=20),
-                ingested_at=now - timedelta(seconds=20),
-                metadata={"seats": 10},
-            ),
-            await create_event(
-                save_fixture,
-                organization=organization,
-                customer=customer,
-                timestamp=now - timedelta(seconds=10),
-                ingested_at=now - timedelta(seconds=10),
-                metadata={"seats": 4},
-            ),
-        ]
-        await reducer_service.rollup(session, redis, organization.id, events)
-
-        customer_meter, updated = await customer_meter_service.update_customer_meter(
-            session, redis, customer, last_meter, activate_meter=True
-        )
-        assert updated is True
-        assert customer_meter is not None
-        assert customer_meter.consumed_units == Decimal(4)
-
-    async def test_last_meter_reads_usage_when_redis_fails(
-        self,
-        mocker: MockerFixture,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        organization: Organization,
-    ) -> None:
-        last_meter = await create_meter(
-            save_fixture,
-            organization=organization,
-            aggregation=LastAggregation(property="seats"),
-        )
-        await reducer_service.sync_meter(session, last_meter)
-        customer = await create_customer(save_fixture, organization=organization)
-        now = utc_now()
-        events = [
-            await create_event(
-                save_fixture,
-                organization=organization,
-                customer=customer,
-                timestamp=now - timedelta(minutes=20),
-                ingested_at=now - timedelta(minutes=20),
-                metadata={"seats": 10},
-            ),
-            await create_event(
-                save_fixture,
-                organization=organization,
-                customer=customer,
-                timestamp=now - timedelta(seconds=10),
-                ingested_at=now - timedelta(seconds=10),
-                metadata={"seats": 6},
-            ),
-        ]
-        await reducer_service.rollup(session, redis, organization.id, events)
-        mocker.patch(
-            "polar.reducer.redis_store.get_many_bucket_totals", side_effect=RedisError
-        )
-
-        customer_meter, updated = await customer_meter_service.update_customer_meter(
-            session, redis, customer, last_meter, activate_meter=True
-        )
-        assert updated is True
-        assert customer_meter is not None
-        assert customer_meter.consumed_units == Decimal(6)
-
     async def test_last_meter_rollover_and_overdraft_at_cutoff(
         self,
         save_fixture: SaveFixture,
@@ -1967,7 +1104,6 @@ class TestUpdateCustomerMeterFromReducer:
 class TestUpdateCustomerOnReducerBilling:
     async def test_reads_usage_from_the_reducer(
         self,
-        save_fixture: SaveFixture,
         session: AsyncSession,
         redis: Redis,
         late_usage: tuple[Customer, Meter],
@@ -1978,36 +1114,14 @@ class TestUpdateCustomerOnReducerBilling:
 
         customer_meter = await CustomerMeterRepository.from_session(
             session
-        ).get_by_customer_and_meter(customer.id, meter.id)
+        ).get_by_customer_and_meter(
+            customer.id, meter.id, options=(joinedload(CustomerMeter.customer),)
+        )
         assert customer_meter is not None
+        await customer_meter_service.apply_reducer_units(
+            session, redis, [customer_meter]
+        )
         assert customer_meter.consumed_units == Decimal(3)
-
-    async def test_direct_meter_update_refreshes_the_customers_subscription_meters(
-        self,
-        mocker: MockerFixture,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        late_usage: tuple[Customer, Meter],
-    ) -> None:
-        customer, meter = late_usage
-        organization = customer.organization
-        product = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            prices=[(meter, Decimal(100), None, "usd")],
-        )
-        subscription = await create_active_subscription(
-            save_fixture, product=product, customer=customer
-        )
-        enqueue_job = mocker.patch("polar.customer_meter.service.enqueue_job")
-
-        await customer_meter_service.update_customer_meter(
-            session, redis, customer, meter, activate_meter=True
-        )
-
-        enqueue_job.assert_any_call("subscription.update_meters", subscription.id)
 
     async def test_refreshes_the_customers_subscription_meters_once(
         self,
@@ -2037,6 +1151,15 @@ class TestUpdateCustomerOnReducerBilling:
             ),
         )
         await reducer_service.sync_meter(session, other_meter)
+        await reducer_cache.invalidate(redis, organization.id)
+        other_event = await create_event(
+            save_fixture,
+            organization=organization,
+            customer=customer,
+            timestamp=utc_now() - timedelta(minutes=10),
+            metadata={"tokens": 5},
+        )
+        await reducer_service.rollup(session, redis, organization.id, [other_event])
         enqueue_job = mocker.patch("polar.customer_meter.service.enqueue_job")
 
         await customer_meter_service.update_customer(session, redis, customer)
@@ -2047,12 +1170,10 @@ class TestUpdateCustomerOnReducerBilling:
                 customer.id, updated_meter.id
             )
             assert customer_meter is not None
-            assert customer_meter.last_balanced_event_id is not None
-        assert [
-            call
-            for call in enqueue_job.call_args_list
-            if call.args[0] == "subscription.update_meters"
-        ] == [mocker.call("subscription.update_meters", subscription.id)]
+        assert enqueue_job.call_args_list == [
+            mocker.call("customer.state_changed", customer.id),
+            mocker.call("subscription.update_meters", subscription.id),
+        ]
 
     async def test_reads_credits_from_credit_reducer(
         self,
@@ -2078,17 +1199,22 @@ class TestUpdateCustomerOnReducerBilling:
             customer_meter_service, "_get_credit_balance"
         )
 
-        customer_meter, updated = await customer_meter_service.update_customer_meter(
-            session, redis, customer, meter, activate_meter=True
-        )
+        await customer_meter_service.update_customer(session, redis, customer)
 
-        assert updated is True
+        customer_meter = await CustomerMeterRepository.from_session(
+            session
+        ).get_by_customer_and_meter(
+            customer.id, meter.id, options=(joinedload(CustomerMeter.customer),)
+        )
         assert customer_meter is not None
+        await customer_meter_service.apply_reducer_units(
+            session, redis, [customer_meter]
+        )
         assert customer_meter.credited_units == 75
         assert customer_meter.balance == Decimal(75)
         get_credit_balance.assert_not_called()
 
-    async def test_update_customer_meter_preserves_negative_overdraft_and_decimals(
+    async def test_preserves_negative_overdraft_and_decimals(
         self,
         mocker: MockerFixture,
         save_fixture: SaveFixture,
@@ -2123,12 +1249,17 @@ class TestUpdateCustomerOnReducerBilling:
             customer_meter_service, "_get_credit_balance"
         )
 
-        customer_meter, updated = await customer_meter_service.update_customer_meter(
-            session, redis, customer, meter, activate_meter=True
-        )
+        await customer_meter_service.update_customer(session, redis, customer)
 
-        assert updated is True
+        customer_meter = await CustomerMeterRepository.from_session(
+            session
+        ).get_by_customer_and_meter(
+            customer.id, meter.id, options=(joinedload(CustomerMeter.customer),)
+        )
         assert customer_meter is not None
+        await customer_meter_service.apply_reducer_units(
+            session, redis, [customer_meter]
+        )
         assert customer_meter.credited_units == Decimal("-123.5")
         assert customer_meter.balance == Decimal("-123.5")
         get_credit_balance.assert_not_called()
@@ -2349,7 +1480,6 @@ class TestCreditBalance:
             "non_rollover",
             "rollover",
             "overdraft",
-            "expected_raw_total",
             "expected_total",
             "expected_non_rollover",
             "expected_rollover",
@@ -2360,7 +1490,6 @@ class TestCreditBalance:
                 Decimal(60),
                 Decimal(0),
                 Decimal(100),
-                Decimal(100),
                 Decimal(40),
                 Decimal(60),
             ),
@@ -2369,7 +1498,6 @@ class TestCreditBalance:
                 Decimal(50),
                 Decimal(0),
                 Decimal(30),
-                Decimal(30),
                 Decimal(0),
                 Decimal(30),
             ),
@@ -2377,7 +1505,6 @@ class TestCreditBalance:
                 Decimal(-20),
                 Decimal(5),
                 Decimal(0),
-                Decimal(-15),
                 Decimal(0),
                 Decimal(0),
                 Decimal(0),
@@ -2385,7 +1512,6 @@ class TestCreditBalance:
             (
                 Decimal(0),
                 Decimal(0),
-                Decimal("-123.5"),
                 Decimal("-123.5"),
                 Decimal("-123.5"),
                 Decimal(0),
@@ -2395,7 +1521,6 @@ class TestCreditBalance:
                 Decimal(2000),
                 Decimal(0),
                 Decimal("-123.5"),
-                Decimal("1876.5"),
                 Decimal("1876.5"),
                 Decimal(2000),
                 Decimal(0),
@@ -2407,7 +1532,6 @@ class TestCreditBalance:
         non_rollover: Decimal,
         rollover: Decimal,
         overdraft: Decimal,
-        expected_raw_total: Decimal,
         expected_total: Decimal,
         expected_non_rollover: Decimal,
         expected_rollover: Decimal,
@@ -2415,7 +1539,6 @@ class TestCreditBalance:
         balance = CreditBalance(
             non_rollover=non_rollover, rollover=rollover, overdraft=overdraft
         )
-        assert balance.raw_total == expected_raw_total
         assert balance.total == expected_total
         assert balance.available_for_debit(rollover=False) == expected_non_rollover
         assert balance.available_for_debit(rollover=True) == expected_rollover

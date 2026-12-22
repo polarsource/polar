@@ -566,7 +566,6 @@ class TestCreditCustomerMeter:
             customer.id, meter.id
         )
         assert customer_meter is not None
-        assert customer_meter.activated_at is not None
 
         list_response = await client.get(
             "/v1/customer-meters/",

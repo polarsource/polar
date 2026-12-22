@@ -2060,6 +2060,13 @@ class SubscriptionService:
                 event.root_id = reset_event.root_id
             await event_service.create_event(session, event)
 
+        if to_meter is not None and (
+            (include_non_rollover and non_rollover_units > 0) or rollover_units > 0
+        ):
+            await CustomerMeterRepository.from_session(session).ensure_exists(
+                customer.id, to_meter.id
+            )
+
         if overdraft_units > 0:
             overdraft_metadata: MeterCreditedMetadata = {
                 "meter_id": str(meter.id),

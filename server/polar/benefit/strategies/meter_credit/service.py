@@ -5,6 +5,7 @@ from typing import Any, Unpack, cast
 
 from polar.auth.models import Agent, AuthSubject
 from polar.authz.types import AccessibleOrganizationID
+from polar.customer_meter.repository import CustomerMeterRepository
 from polar.customer_meter.service import customer_meter as customer_meter_service
 from polar.event.repository import EventRepository
 from polar.event.service import event as event_service
@@ -200,11 +201,15 @@ class BenefitMeterCreditService(
             ),
         )
 
-        meter_repository = MeterRepository.from_session(self.session)
-        meter = await meter_repository.get_by_id(meter_id)
-        if meter is not None:
-            await customer_meter_service.update_customer_meter(
-                self.session, self.redis, customer, meter, activate_meter=True
+        if (
+            await MeterRepository.from_session(self.session).get_by_id(meter_id)
+            is not None
+        ):
+            await CustomerMeterRepository.from_session(self.session).ensure_exists(
+                customer.id, meter_id
+            )
+            await customer_meter_service.refresh_subscription_meters(
+                self.session, customer
             )
 
         return {

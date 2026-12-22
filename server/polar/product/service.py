@@ -436,7 +436,7 @@ class ProductService:
         live: Product | None = None
         if create_schema.external_id is not MISSING:
             if in_draft:
-                await catalog_service.assert_no_draft_version(
+                await catalog_service.assert_not_in_draft(
                     session, organization, create_schema.external_id
                 )
             live = await repository.get_by_external_id_and_organization(
@@ -639,7 +639,7 @@ class ProductService:
             if product.organization.is_catalog_versioning_enabled:
                 if update_schema.is_archived is True:
                     raise CatalogArchiveNotSupported()
-                await catalog_service.assert_draft_version(
+                await catalog_service.assert_in_draft(
                     session, product.organization, product
                 )
 
@@ -872,7 +872,7 @@ class ProductService:
         if not declarative_config:
             await assert_catalog_editable(session, product.organization_id)
             if product.organization.is_catalog_versioning_enabled:
-                await catalog_service.assert_draft_version(
+                await catalog_service.assert_in_draft(
                     session, product.organization, product
                 )
 

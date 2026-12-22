@@ -1146,7 +1146,7 @@ class CatalogService:
                 )
             )
 
-    async def assert_draft_version(
+    async def assert_in_draft(
         self, session: AsyncSession, organization: Organization, product: Product
     ) -> None:
         """Reject an API change to a live product: it goes to its draft version."""
@@ -1154,7 +1154,7 @@ class CatalogService:
         if draft is None or product.catalog_id != draft.id:
             raise CatalogLiveVersionNotEditable()
 
-    async def assert_no_draft_version(
+    async def assert_not_in_draft(
         self, session: AsyncReadSession, organization: Organization, external_id: str
     ) -> None:
         """Reject creating a product the draft already has its own version of:

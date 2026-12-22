@@ -119,13 +119,14 @@ async def assign_seat(
     container = await customer_seat_service.resolve_assign_container(
         session, auth_subject, seat_assign
     )
+    email = customer_seat_service.resolve_recipient_email(
+        container.customer, seat_assign
+    )
 
     return await seat_service.assign_seat(
         session,
         container,
-        email=seat_assign.email,
-        external_customer_id=seat_assign.external_customer_id,
-        customer_id=seat_assign.customer_id,
+        email=email,
         external_member_id=seat_assign.external_member_id,
         member_id=seat_assign.member_id,
         metadata=seat_assign.metadata,

@@ -339,3 +339,73 @@ export const useUpdateCatalog = (id: string) =>
       getQueryClient().invalidateQueries({ queryKey: ['catalogs'] })
     },
   })
+
+const fetchAllPages = async <T>(
+  fetchPage: (
+    page: number,
+  ) => Promise<{ items: T[]; pagination: { max_page: number } }>,
+) => {
+  const items: T[] = []
+  for (let page = 1; ; page++) {
+    const data = await fetchPage(page)
+    items.push(...data.items)
+    if (page >= data.pagination.max_page) return items
+  }
+}
+
+// What the first catalog version is made of: archived products are left out.
+export const useCatalogSetupResources = (
+  organizationId: string,
+  enabled: boolean,
+) =>
+  useQuery({
+    queryKey: ['catalogs', 'setup', { organizationId }],
+    queryFn: async () => {
+      const query = { organization_id: organizationId, limit: 100 }
+      const [meters, benefits, products] = await Promise.all([
+        fetchAllPages((page) =>
+          unwrap(
+            api.GET('/v1/meters/', { params: { query: { ...query, page } } }),
+          ),
+        ),
+        fetchAllPages((page) =>
+          unwrap(
+            api.GET('/v1/benefits/', { params: { query: { ...query, page } } }),
+          ),
+        ),
+        fetchAllPages((page) =>
+          unwrap(
+            api.GET('/v1/products/', {
+              params: { query: { ...query, is_archived: false, page } },
+            }),
+          ),
+        ),
+      ])
+      return { meters, benefits, products }
+    },
+    retry: defaultRetry,
+    staleTime: 0,
+    enabled,
+  })
+
+export const useEnableCatalogVersioning = () =>
+  useMutation({
+    mutationFn: (body: schemas['CatalogEnable']) =>
+      api.POST('/v1/catalogs/enable', { body }),
+    onSuccess: (result) => {
+      if (result.error) {
+        return
+      }
+      const queryClient = getQueryClient()
+      for (const queryKey of [
+        ['catalogs'],
+        ['products'],
+        ['benefits'],
+        ['meters'],
+        ['infinite', 'benefits'],
+        ['infinite', 'meters'],
+      ]) {
+        queryClient.invalidateQueries({ queryKey })
+      }
+    },
+  })

@@ -8,6 +8,9 @@ import { Switch } from '@polar-sh/orbit'
 import { Form, FormField } from '@polar-sh/ui/components/ui/form'
 import { useForm } from 'react-hook-form'
 import { toast } from '../Toast/use-toast'
+import CatalogVersioningSetting, {
+  hasCatalogVersioningSetting,
+} from './CatalogVersioningSetting'
 import { SettingsGroup, SettingsGroupItem } from './SettingsGroup'
 
 type FeatureSettingsForm = Pick<
@@ -108,6 +111,12 @@ export default function FeatureSettings({
               }}
             />
           </SettingsGroupItem>
+          {hasCatalogVersioningSetting(organization) && (
+            <CatalogVersioningSetting
+              organization={organization}
+              readOnly={readOnly}
+            />
+          )}
         </SettingsGroup>
       </form>
     </Form>

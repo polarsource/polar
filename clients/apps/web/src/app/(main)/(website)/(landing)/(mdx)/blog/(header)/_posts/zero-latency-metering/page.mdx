@@ -150,6 +150,10 @@ No. It means zero round trips to Polar. Reads cost one call to your own Redis.
 
 Zero latency metering is already part of the SDK. You just enable it by providing the Polar SDK your Redis URL. If you already have a Redis running, you don’t need to deploy any new service. If you don’t have one running already, setting one up is a requirement.
 
+#### Does it work on Vercel and other serverless platforms?
+
+Yes. All state lives in your Redis, so any instance can serve any customer. If an instance is unavailable, another one picks up its events.
+
 #### What if Polar goes down?
 
 Balance checks keep working from your Redis, events queue there, and they're delivered when Polar recovers.

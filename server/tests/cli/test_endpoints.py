@@ -11,11 +11,14 @@ from pytest_mock import MockerFixture
 
 from polar.auth.models import AuthSubject
 from polar.auth.scope import Scope
-from polar.cli.listener import LISTENER_KEY_PREFIX, has_active_listener
-from polar.models import OAuth2Token, PersonalAccessToken, User
+from polar.cli.listener import LISTENER_KEY_PREFIX, has_active_listener, mark_active
+from polar.models import OAuth2Token, Organization, PersonalAccessToken, User
+from polar.models.organization import OrganizationStatus
+from polar.models.user_organization import OrganizationRole, UserOrganization
 from polar.oauth2.constants import CLI_CLIENT_IDS
 from polar.redis import Redis
 from tests.fixtures.auth import AuthSubjectFixture
+from tests.fixtures.database import SaveFixture
 
 
 @pytest.mark.anyio
@@ -113,6 +116,109 @@ def mock_subscribe(mocker: MockerFixture) -> MagicMock:
         "polar.cli.endpoints.subscribe",
         side_effect=fake_subscribe,
     )
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("role", "expected_status"),
+    [
+        (OrganizationRole.member, 403),
+        (OrganizationRole.finance, 403),
+        (OrganizationRole.admin, 200),
+        (OrganizationRole.owner, 200),
+    ],
+)
+class TestCLIWebhookPermissions:
+    @pytest.mark.auth(AuthSubjectFixture(scopes={Scope.webhooks_read}))
+    async def test_listen(
+        self,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        save_fixture: SaveFixture,
+        mock_subscribe: MagicMock,
+        role: OrganizationRole,
+        expected_status: int,
+    ) -> None:
+        user_organization.role = role
+        await save_fixture(user_organization)
+
+        response = await client.get(
+            f"/v1/cli/listen/{user_organization.organization_id}"
+        )
+
+        assert response.status_code == expected_status
+        assert mock_subscribe.called is (expected_status == 200)
+
+    @pytest.mark.auth(AuthSubjectFixture(scopes={Scope.webhooks_write}))
+    async def test_trigger(
+        self,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        save_fixture: SaveFixture,
+        redis: Redis,
+        mocker: MockerFixture,
+        role: OrganizationRole,
+        expected_status: int,
+    ) -> None:
+        user_organization.role = role
+        await save_fixture(user_organization)
+        await mark_active(redis, user_organization.organization_id)
+        publish = mocker.patch("polar.cli.service.publish_webhook_event")
+
+        response = await client.post(
+            f"/v1/cli/trigger/{user_organization.organization_id}",
+            json={"event": "order.paid"},
+        )
+
+        assert response.status_code == expected_status
+        assert publish.called is (expected_status == 200)
+
+
+@pytest.mark.anyio
+@pytest.mark.auth(AuthSubjectFixture(scopes={Scope.webhooks_write}))
+@pytest.mark.parametrize("role", [OrganizationRole.admin, OrganizationRole.owner])
+async def test_cli_webhooks_hide_blocked_organization_with_api_access(
+    client: AsyncClient,
+    organization: Organization,
+    user_organization: UserOrganization,
+    save_fixture: SaveFixture,
+    redis: Redis,
+    mock_subscribe: MagicMock,
+    mocker: MockerFixture,
+    role: OrganizationRole,
+) -> None:
+    user_organization.role = role
+    await save_fixture(user_organization)
+    organization.set_status(OrganizationStatus.BLOCKED)
+    organization.capabilities = {**organization.capabilities, "api_access": True}
+    await save_fixture(organization)
+
+    listen = await client.get(f"/v1/cli/listen/{organization.id}")
+    assert listen.status_code == 404
+    mock_subscribe.assert_not_called()
+    assert not await has_active_listener(redis, organization.id)
+
+    await mark_active(redis, organization.id)
+    publish = mocker.patch("polar.cli.service.publish_webhook_event")
+    trigger = await client.post(
+        f"/v1/cli/trigger/{organization.id}", json={"event": "order.paid"}
+    )
+    assert trigger.status_code == 404
+    publish.assert_not_called()
+
+
+@pytest.mark.anyio
+@pytest.mark.auth(AuthSubjectFixture(scopes={Scope.webhooks_read}))
+async def test_cli_webhooks_hide_inaccessible_organization(
+    client: AsyncClient, organization: Organization, mock_subscribe: MagicMock
+) -> None:
+    listen = await client.get(f"/v1/cli/listen/{organization.id}")
+    trigger = await client.post(
+        f"/v1/cli/trigger/{organization.id}", json={"event": "order.paid"}
+    )
+
+    assert listen.status_code == 404
+    assert trigger.status_code == 404
 
 
 @pytest.fixture

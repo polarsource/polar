@@ -11,6 +11,7 @@ from typing import cast
 from unittest.mock import MagicMock
 
 import pytest
+import stripe as stripe_lib
 from pytest_mock import MockerFixture
 
 from polar.config import settings
@@ -730,6 +731,31 @@ class TestTriggerStripePayout:
         original, retry = stripe_service_mock.create_payout.await_args_list
         assert original.kwargs["idempotency_key"] == f"polar:payout:{payout_id}:initial"
         assert original == retry
+
+    async def test_webhook_records_attempt_lost_in_rollback(
+        self, session: AsyncSession, pending_payout: Payout
+    ) -> None:
+        for stripe_status in ("in_transit", "paid"):
+            attempt = await payout_service.update_from_stripe(
+                session,
+                stripe_lib.Payout.construct_from(
+                    {
+                        "id": "po_first",
+                        "status": stripe_status,
+                        "amount": 1000,
+                        "currency": "usd",
+                        "arrival_date": 1798000000,
+                        "metadata": {"payout_id": str(pending_payout.id)},
+                    },
+                    None,
+                ),
+            )
+
+        await session.refresh(pending_payout)
+        assert pending_payout.attempts == [attempt]
+        assert attempt.processor_id == "po_first"
+        assert attempt.amount == 1000
+        assert pending_payout.status == PayoutStatus.succeeded
 
     async def test_equal_partial_payouts_have_distinct_keys(
         self,

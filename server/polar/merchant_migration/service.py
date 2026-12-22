@@ -2006,6 +2006,38 @@ class MerchantMigrationService:
                 ),
             )
             return
+        if not await card_mapping_import.claim_migration(
+            redis, file.migration_id, import_id
+        ):
+            await card_mapping_import.save_file(
+                redis,
+                import_id,
+                index,
+                file.with_status(
+                    card_mapping_import.CardMappingImportStatus.failed,
+                    "Another import of this migration's card mapping is running. "
+                    "Check the migration once it finishes.",
+                ),
+            )
+            await card_mapping_import.delete_contents(redis, import_id, index)
+            return
+        try:
+            await self._run_claimed_card_mapping_import(
+                redis, import_id, index, file, contents, transaction=transaction
+            )
+        finally:
+            await card_mapping_import.release_migration(redis, file.migration_id)
+
+    async def _run_claimed_card_mapping_import(
+        self,
+        redis: Redis,
+        import_id: UUID,
+        index: int,
+        file: card_mapping_import.CardMappingImportFile,
+        contents: bytes,
+        *,
+        transaction: SnapshotSession,
+    ) -> None:
         await card_mapping_import.save_file(
             redis,
             import_id,

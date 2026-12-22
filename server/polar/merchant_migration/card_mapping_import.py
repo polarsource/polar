@@ -14,6 +14,8 @@ from uuid import UUID, uuid4
 from polar.redis import Redis
 
 KEY_TTL = timedelta(days=1)
+# Outlives the import job's time limit, so a killed job can't hold it forever.
+CLAIM_TTL = timedelta(minutes=15)
 
 
 class CardMappingImportStatus(StrEnum):
@@ -89,8 +91,6 @@ async def create(
 ) -> UUID:
     import_id = uuid4()
     async with redis.pipeline(transaction=True) as pipeline:
-        for file, _ in files:
-            pipeline.set(_migration_key(file.migration_id), str(import_id), ex=KEY_TTL)
         pipeline.hset(
             _files_key(import_id),
             mapping={str(index): file.dump() for index, (file, _) in enumerate(files)},
@@ -140,15 +140,15 @@ async def delete_contents(redis: Redis, import_id: UUID, index: int) -> None:
     await redis.delete(_contents_key(import_id, index))
 
 
-async def get_running_import(redis: Redis, migration_id: UUID) -> UUID | None:
-    """The import still working on this migration's mapping, if any."""
-    value = await redis.get(_migration_key(migration_id))
-    if value is None:
-        return None
-    import_id = UUID(value.decode() if isinstance(value, bytes) else value)
-    files = await get_files(redis, import_id)
-    if files is None or all(
-        file.status.finished for file in files if file.migration_id == migration_id
-    ):
-        return None
-    return import_id
+async def claim_migration(redis: Redis, migration_id: UUID, import_id: UUID) -> bool:
+    """Only one import works on a migration at a time: two would check the same
+    cards with Stripe and move the same customers."""
+    return bool(
+        await redis.set(
+            _migration_key(migration_id), str(import_id), nx=True, ex=CLAIM_TTL
+        )
+    )
+
+
+async def release_migration(redis: Redis, migration_id: UUID) -> None:
+    await redis.delete(_migration_key(migration_id))

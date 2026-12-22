@@ -1,0 +1,30 @@
+.github/workflows/specs.yaml
+  h_6aa6f5c50f181e 1-36
+server/justfile
+  h_6aa6f5c50f181e 25-27
+server/specs/README.md
+  h_6aa6f5c50f181e 1-54
+server/specs/reducer_billing/ReducerBilling.cfg
+  h_6aa6f5c50f181e 1-20
+server/specs/reducer_billing/ReducerBilling.tla
+  h_6aa6f5c50f181e 1-509
+server/specs/reducer_billing/scenarios/ClockSkew.cfg
+  h_6aa6f5c50f181e 1-22
+server/specs/reducer_billing/scenarios/NonAtomicIngest.cfg
+  h_6aa6f5c50f181e 1-23
+server/specs/reducer_billing/scenarios/PaidOnCreation.cfg
+  h_6aa6f5c50f181e 1-25
+server/specs/run.sh
+  h_6aa6f5c50f181e 1-104
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "14cacb71f9886031d8338841ab0a4b088b537c64",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

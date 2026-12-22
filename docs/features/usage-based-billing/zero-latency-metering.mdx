@@ -167,6 +167,44 @@ if pro is not None:
 
 The external ID stays the same across catalog versions, and each customer is checked against the version they're billed on.
 
+### Update credits and benefits from a webhook
+
+<Note>Available from API version 2027-01.</Note>
+
+Credits and benefits granted in Polar reach your Redis at the next sync, up to 30 seconds later. To apply them as soon as Polar notifies you, subscribe a [webhook endpoint](/integrate/webhooks/endpoints) to `customer.state_changed` and validate its requests with your Polar client:
+
+<CodeGroup>
+```typescript TypeScript
+export async function POST(request: Request) {
+  await polar.validateEvent(
+    await request.text(),
+    Object.fromEntries(request.headers),
+    process.env.POLAR_WEBHOOK_SECRET!,
+  );
+  return new Response(null, { status: 202 });
+}
+```
+
+```python Python
+from fastapi import FastAPI, Request
+
+app = FastAPI()
+
+
+@app.post("/api/webhooks", status_code=202)
+async def webhook(request: Request) -> None:
+    await polar.validate_event(
+        await request.body(),
+        dict(request.headers),
+        os.environ["POLAR_WEBHOOK_SECRET"],
+    )
+```
+</CodeGroup>
+
+`validateEvent()` (`validate_event()` in Python) checks the signature, updates your Redis and returns the event. Call it on the client, not on the `webhooks` module, which only checks and parses. Both the client and the [endpoint's API version](/integrate/webhooks/endpoints#api-version) must be `2027-01`. See [Validate and parse webhooks](/integrate/webhooks/delivery#validate-and-parse-webhooks) for the errors to handle.
+
+If a webhook is late or lost, the next sync catches up.
+
 ## When something fails
 
 | Situation | What happens |

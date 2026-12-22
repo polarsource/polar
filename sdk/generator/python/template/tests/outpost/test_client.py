@@ -63,7 +63,7 @@ from polar.outpost.errors import (
     PolarOutpostError,
     UnavailableRedisError,
 )
-from polar.outpost.reducer import BUCKET_SIZE, get_bucket_start, hash_unique_value
+from polar.outpost.reducer import BUCKET_SIZE, EPOCH, get_bucket_start, hash_unique_value
 from polar.outpost.state import _number, consumed_units, decode_state
 from polar.outpost.telemetry import SAMPLE_RATE_ATTRIBUTE, TELEMETRY_ENV
 from polar.{{ ir.versions[0] | format_version }} import PolarAsync
@@ -928,6 +928,63 @@ async def test_reduces_a_meter_polar_aggregates_by_unique_values(
             )
         meter = await outpost.meter(external_customer_id="alice", meter_id="visitors")
         assert meter is not None and meter.consumed_units == 3
+
+
+@pytest.mark.anyio
+async def test_reads_a_last_meter_as_the_value_of_its_latest_event(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    configuration: dict[str, typing.Any],
+    snapshots: dict[str, dict[str, typing.Any]],
+) -> None:
+    url, _ = redis_connection
+    configuration["reducers"].append(
+        {
+            **configuration["reducers"][0],
+            "id": "seats",
+            "meters": [_meter("seats")],
+            "aggregation": {"func": "last", "property": "seats"},
+        }
+    )
+    snapshots["external:alice:seats"] = {
+        **ALICE_SNAPSHOT,
+        "count": 1,
+        "sum": 0,
+        "min": None,
+        "max": None,
+        "last": 10,
+        "last_at": BUCKET - 1,
+    }
+    async with Outpost(url, client=polar_client) as outpost:
+
+        async def track(seats: float, offset: int) -> None:
+            at = EPOCH + datetime.timedelta(microseconds=BUCKET + offset)
+            await outpost.track(
+                {
+                    "name": "seats_changed",
+                    "external_id": f"event-{next(_ids)}",
+                    "external_customer_id": "alice",
+                    "timestamp": at.isoformat(),
+                    "metadata": {"seats": seats},
+                }
+            )
+
+        async def read() -> float:
+            meter = await outpost.meter(external_customer_id="alice", meter_id="seats")
+            assert meter is not None
+            return meter.consumed_units
+
+        assert await read() == 10
+        # Older than Polar's last event: it changes nothing.
+        await track(99, -600_000_000)
+        assert await read() == 10
+        await track(4.5, 2)
+        await track(8, 1)
+        assert await read() == 4.5
+        # On a tie, the greatest value counts, as on Polar.
+        await track(6, 2)
+        await track(5, 2)
+        assert await read() == 6
 
 
 @pytest.mark.anyio

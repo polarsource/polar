@@ -15,6 +15,13 @@ def _number(value: str) -> int | float:
     return number
 
 
+def _statistic(value: str) -> int | float | tuple[int, int | float]:
+    if value.startswith("l:"):
+        _, at, last = value.split(":")
+        return int(at), _number(last)
+    return _number(value)
+
+
 def _decode(value: str | bytes) -> str:
     return value.decode() if isinstance(value, bytes) else value
 
@@ -76,7 +83,9 @@ def decode_state(values: collections.abc.Sequence[str | bytes]) -> ReducerState:
                 groups[group] = bucket
             else:
                 continue
-        setattr(bucket, statistic, int(value) if value.isdecimal() else _number(value))
+        setattr(
+            bucket, statistic, int(value) if value.isdecimal() else _statistic(value)
+        )
     return ReducerState(
         cold_until=cold_until,
         cold=cold,
@@ -97,6 +106,7 @@ def consumed_units(state: ReducerState, func: str) -> int | float:
     assert cold_until is not None
     cold = state.cold
     count, total, low, high = cold.count, cold.sum, cold.min, cold.max
+    last = cold.last
     parts = [s for start, s in state.pending.items() if start < cold_until]
     parts += [s for start, s in state.buckets.items() if start >= cold_until]
     for statistics in parts:
@@ -106,9 +116,11 @@ def consumed_units(state: ReducerState, func: str) -> int | float:
             low = statistics.min
         if statistics.max is not None and (high is None or statistics.max > high):
             high = statistics.max
+        if statistics.last is not None and (last is None or statistics.last > last):
+            last = statistics.last
     if isinstance(total, float) and not math.isfinite(total):
         raise ValueError("Aggregation values must be finite")
-    return BucketStatistics(count, total, low, high).quantity(func)
+    return BucketStatistics(count, total, low, high, last).quantity(func)
 
 
 # The statistics a reducer's quantity adds up: all a read needs of its state.

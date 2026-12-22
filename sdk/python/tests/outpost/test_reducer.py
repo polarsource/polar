@@ -59,6 +59,26 @@ def test_empty_statistics(func: str) -> None:
     assert BucketStatistics().quantity(func) == 0
 
 
+def test_matches_an_event_to_a_last_reducer_with_its_timestamp_and_value() -> None:
+    reducer: Reducer = {
+        "id": "seats",
+        "kind": "usage",
+        "filter": {"conjunction": "and", "clauses": []},
+        "aggregation": {"func": "last", "property": "seats"},
+    }
+    matchers = with_matchers([reducer])
+    timestamp = TIMESTAMP.replace(microsecond=123456)
+    event = Event("seats_changed", "customer", timestamp, {"seats": 0})
+    assert match_event(matchers, event) == [("seats", "l:1791806699123456:0")]
+    for seats in (None, "3", True):
+        event = Event("seats_changed", "customer", timestamp, {"seats": seats})
+        assert match_event(matchers, event) == []
+    with pytest.raises(ValueError):
+        match_event(
+            matchers, Event("seats_changed", "customer", timestamp, {"seats": math.nan})
+        )
+
+
 def test_matches_an_event_to_a_unique_reducer_with_its_values_hash() -> None:
     reducer: Reducer = {
         "id": "visitors",

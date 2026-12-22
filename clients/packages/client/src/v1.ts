@@ -41499,6 +41499,9 @@ export interface components {
       max: number | null
       /** Unique Hashes */
       unique_hashes: string | null
+      /** Last */
+      last: number | null
+      last_at: components['schemas']['EpochMicroseconds-Output'] | null
     }
     /** SourceAccountAlreadyMigrated */
     SourceAccountAlreadyMigrated: {

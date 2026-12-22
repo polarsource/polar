@@ -36,6 +36,17 @@ export const number = (value: string): number => {
   return parsed;
 };
 
+export const setStatistic = (
+  statistics: BucketStatistics,
+  statistic: string,
+  value: string,
+): void => {
+  if (statistic === "last") {
+    const [, at, last] = value.split(":");
+    statistics.last = { at: number(at), value: number(last) };
+  } else statistics[statistic as "count" | "sum" | "min" | "max"] = number(value);
+};
+
 export const isReady = (read: Read): boolean => read === "missing" || read.coldUntil !== undefined;
 
 export const decodeState = (value: string[]): State => {
@@ -61,9 +72,9 @@ export const decodeState = (value: string[]): State => {
       const start = Number(field.slice(prefix.length, separator));
       let bucket = buckets.get(start);
       if (!bucket) buckets.set(start, (bucket = emptyStatistics()));
-      bucket[field.slice(separator + 1) as keyof BucketStatistics] = number(raw);
+      setStatistic(bucket, field.slice(separator + 1), raw);
     } else if (field.startsWith(COLD_PREFIX))
-      state.cold[field.slice(COLD_PREFIX.length) as keyof BucketStatistics] = number(raw);
+      setStatistic(state.cold, field.slice(COLD_PREFIX.length), raw);
     else if (field === "cold_until") state.coldUntil = number(raw);
     else if (field === "reset") state.confirmedAfterResets = number(raw);
     else if (field === "is_billed") state.is_billed = raw === "1";

@@ -37,7 +37,7 @@ import {
   consumedUnits,
   decodeState,
   isReady,
-  number,
+  setStatistic,
   statisticsOf,
   type Read,
   type State,
@@ -54,6 +54,7 @@ import {
   type BucketStatistics,
   emptyStatistics,
   addStatistics,
+  lastEntry,
   uniqueValues,
 } from "./reducer";
 import {
@@ -112,6 +113,9 @@ interface Snapshot {
   max: number | null;
   // A unique reducer's values: their 16-byte hashes in base64.
   unique_hashes?: string | null;
+  // A last reducer's latest value, and its event's timestamp in microseconds.
+  last?: number | null;
+  last_at?: number | null;
 }
 interface Confirmed {
   ids: string[];
@@ -306,14 +310,14 @@ const reportLocalValue = (
   const pending = new Map<string, BucketStatistics>();
   for (const [field, value] of Object.entries(before ?? fields)) {
     if (field.startsWith(COLD_PREFIX)) {
-      local[field.slice(COLD_PREFIX.length) as keyof BucketStatistics] = number(value);
+      setStatistic(local, field.slice(COLD_PREFIX.length), value);
       continue;
     }
     const [kind, start, statistic] = field.split(":");
     if ((kind !== "bucket" && kind !== "pending") || Number(start) >= snapshot.cold_until) continue;
     const group = kind === "bucket" ? buckets : pending;
     const statistics = group.get(start) ?? emptyStatistics();
-    statistics[statistic as keyof BucketStatistics] = number(value);
+    setStatistic(statistics, statistic, value);
     group.set(start, statistics);
   }
   // A bucket already cold before this snapshot was read by its pending part only.
@@ -332,7 +336,9 @@ const reportLocalValue = (
       local.count !== snapshot.count ||
       !isClose(local.sum, snapshot.sum) ||
       local.min !== snapshot.min ||
-      local.max !== snapshot.max,
+      local.max !== snapshot.max ||
+      (local.last?.at ?? null) !== (snapshot.last_at ?? null) ||
+      (local.last?.value ?? null) !== (snapshot.last ?? null),
   });
   for (const statistic of ["min", "max"] as const) {
     const localValue = local[statistic];
@@ -1439,8 +1445,15 @@ export class Outpost {
     }
     if (!Number.isSafeInteger(snapshot.version) || !Number.isSafeInteger(snapshot.cold_until))
       throw new TypeError("Snapshot timestamps must be safe integer microseconds");
-    for (const value of [snapshot.count, snapshot.sum, snapshot.min, snapshot.max])
-      if (value !== null && !Number.isFinite(value))
+    for (const value of [
+      snapshot.count,
+      snapshot.sum,
+      snapshot.min,
+      snapshot.max,
+      snapshot.last,
+      snapshot.last_at,
+    ])
+      if (value != null && !Number.isFinite(value))
         throw new TypeError("Snapshot values must be finite");
     const sealed = await this.requireRedis()
       .outpostPrepareSnapshot(key, this.missingKey(identity), pulled ? "1" : "", snapshot.cold_until)
@@ -1545,6 +1558,9 @@ export class Outpost {
       snapshot.is_billed ? "1" : "",
       // A unique reducer's snapshot, even with no value, carries its hashes, as "" at least.
       ...(snapshot.unique_hashes == null ? [] : ["u", ...uniqueValues(snapshot.unique_hashes)]),
+      ...(snapshot.last == null || snapshot.last_at == null
+        ? []
+        : [lastEntry({ at: snapshot.last_at, value: snapshot.last })]),
     ];
     await this.trace(
       "outpost.snapshot.received",

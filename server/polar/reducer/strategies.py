@@ -186,6 +186,13 @@ class UniqueStrategy:
 
 
 class LastStrategy:
+    """Keep the value with the latest timestamp, and the greatest one on a tie.
+
+    Nothing orders two events that share a timestamp, so the greatest value is an
+    arbitrary choice. It makes the rollup, Redis and the recompute from events agree
+    whatever order they read the events in, without storing anything to break the tie.
+    """
+
     mode = AggregationMode.last
 
     def extract(self, aggregation: Aggregation, event: Event) -> Any:
@@ -193,10 +200,7 @@ class LastStrategy:
         return _extract_numeric_value(event, aggregation.property)
 
     def reduce_entries(self, entries: Sequence[tuple[datetime, Any]]) -> UsageSummary:
-        latest_at, latest_value = entries[0]
-        for timestamp, value in entries[1:]:
-            if timestamp >= latest_at:
-                latest_at, latest_value = timestamp, value
+        latest_at, latest_value = max(entries)
         return UsageSummary(count=len(entries), last=latest_value, last_at=latest_at)
 
     def new_bucket_columns(self, summary: UsageSummary) -> dict[str, Any]:
@@ -215,7 +219,8 @@ class LastStrategy:
     ) -> dict[str, Any]:
         updates: dict[str, Any] = {"count": bucket.count + delta.count}
         if delta.last_at is not None and (
-            bucket.last_at is None or delta.last_at >= bucket.last_at
+            bucket.last_at is None
+            or (delta.last_at, delta.last) > (bucket.last_at, bucket.last)
         ):
             updates["last"] = delta.last
             updates["last_at"] = delta.last_at

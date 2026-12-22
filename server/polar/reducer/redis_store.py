@@ -57,7 +57,10 @@ local key = KEYS[1]
 local ttl = tonumber(ARGV[1])
 local incoming_at = tonumber(ARGV[2])
 local current_at = redis.call('HGET', key, 'last_at')
-if not current_at or incoming_at >= tonumber(current_at) then
+if not current_at
+    or incoming_at > tonumber(current_at)
+    or (incoming_at == tonumber(current_at)
+        and tonumber(ARGV[3]) > tonumber(redis.call('HGET', key, 'last'))) then
     redis.call('HSET', key, 'last_at', ARGV[2], 'last', ARGV[3])
 end
 redis.call('HINCRBY', key, 'count', tonumber(ARGV[4]))
@@ -145,10 +148,7 @@ async def add_to_buckets(
                         *deduped[:max_unique_hashes],
                     )
                 case AggregationFunction.last:
-                    latest_at, latest_value = entries[0]
-                    for timestamp, value in entries[1:]:
-                        if timestamp >= latest_at:
-                            latest_at, latest_value = timestamp, value
+                    latest_at, latest_value = max(entries)
                     await pipe.eval(
                         _SET_LAST_BUCKET_SCRIPT,
                         1,

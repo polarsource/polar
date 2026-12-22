@@ -232,8 +232,6 @@ def _event_columns(
             return (
                 aggregation.get_sql_jsonb_value(model).label("last"),
                 model.timestamp.label("timestamp"),
-                model.ingested_at.label("ingested_at"),
-                model.id.label("id"),
             )
         case _:
             assert_never(aggregation)
@@ -272,8 +270,7 @@ def _aggregate_matched_events(
                 .order_by(
                     group_col,
                     matched.c.timestamp.desc(),
-                    matched.c.ingested_at.desc(),
-                    matched.c.id.desc(),
+                    matched.c.last.desc(),
                 )
             )
         case _:
@@ -340,14 +337,12 @@ def _latest_last_lateral(
         (
             ReducerBucket.bucket_start.desc(),
             ReducerBucket.last_at.desc(),
-            ReducerBucket.generation.desc(),
-            ReducerBucket.id.desc(),
+            ReducerBucket.last.desc(),
         )
         if single_identity
         else (
             ReducerBucket.last_at.desc(),
-            ReducerBucket.generation.desc(),
-            ReducerBucket.id.desc(),
+            ReducerBucket.last.desc(),
         )
     )
     return (
@@ -468,8 +463,7 @@ def _unsealed_group_statement(
                     ReducerBucket.last_at.is_(None),
                     ReducerBucket.bucket_start.desc(),
                     ReducerBucket.last_at.desc(),
-                    ReducerBucket.generation.desc(),
-                    ReducerBucket.id.desc(),
+                    ReducerBucket.last.desc(),
                 )
                 .subquery()
             )
@@ -715,7 +709,6 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                         ReducerBucket.bucket_end.label("bucket_end"),
                         ReducerBucket.sealed_at.label("sealed_at"),
                         ReducerBucket.billed_at.label("billed_at"),
-                        ReducerBucket.id.label("id"),
                     )
                     .select_from(ReducerBucket)
                     .outerjoin(root, root_join)
@@ -756,7 +749,7 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                         *partition,
                         base.c.last_at.is_(None),
                         base.c.last_at.desc(),
-                        base.c.id.desc(),
+                        base.c.last.desc(),
                     )
                 )
             case _:

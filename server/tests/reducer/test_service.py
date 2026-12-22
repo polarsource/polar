@@ -3549,7 +3549,7 @@ class TestFinalizeQuantity:
                 UsageSummary(count=1, last=0, last_at=t),
             ]
         )
-        assert merged == UsageSummary(count=2, last=0, last_at=t)
+        assert merged == UsageSummary(count=2, last=10, last_at=t)
 
     @pytest.mark.parametrize(
         "function",
@@ -3781,15 +3781,13 @@ class TestLastReducerLifecycle:
                 organization=organization,
                 customer=customer,
                 timestamp=tied_at,
-                ingested_at=tied_at,
+                ingested_at=tied_at + timedelta(seconds=delay),
                 metadata={"seats": seats},
             )
-            for seats in (10, 20)
+            for delay, seats in enumerate((20, 10))
         ]
-        # Recompute keeps the highest id among tied events; rollup keeps the last
-        # event it processes. Process the highest id first.
-        events.sort(key=lambda event: event.id, reverse=True)
-        await reducer_service.rollup(session, redis, organization.id, events)
+        for event in events:
+            await reducer_service.rollup(session, redis, organization.id, [event])
 
         bucket = (
             await session.execute(
@@ -3805,4 +3803,4 @@ class TestLastReducerLifecycle:
             customer.id,
             None,
         )
-        assert bucket.last == recomputed.last
+        assert bucket.last == recomputed.last == 20

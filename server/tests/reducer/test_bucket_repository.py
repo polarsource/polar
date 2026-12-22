@@ -807,7 +807,7 @@ class TestLastBuckets:
             ingested_at=t2 + timedelta(seconds=10),
             metadata={"seats": "invalid"},
         )
-        # StagedEvent at same timestamp t2 with later ingested_at wins.
+        # StagedEvent at same timestamp t2 with a greater value wins.
         await save_fixture(
             StagedEvent(
                 organization_id=organization.id,
@@ -815,17 +815,17 @@ class TestLastBuckets:
                 source=EventSource.user,
                 customer_id=customer.id,
                 timestamp=t2,
-                ingested_at=t2 + timedelta(seconds=5),
-                user_metadata={"seats": 0},
+                ingested_at=t2 - timedelta(seconds=5),
+                user_metadata={"seats": 12},
             )
         )
 
         summary = await ReducerBucketRepository.from_session(session).aggregate_events(
             reducer, BUCKET_START, BUCKET_END, customer.id, None
         )
-        assert summary == UsageSummary(count=3, last=0, last_at=t2)
+        assert summary == UsageSummary(count=3, last=12, last_at=t2)
 
-    async def test_add_to_closed_buckets_respects_timestamp_and_overwrites_tie(
+    async def test_add_to_closed_buckets_respects_timestamp_and_keeps_greatest_on_tie(
         self,
         session: AsyncSession,
         save_fixture: SaveFixture,
@@ -868,7 +868,66 @@ class TestLastBuckets:
             aggregations={reducer.id: reducer.aggregation},
         )
         assert totals[(reducer.id, (customer.id, None))] == UsageSummary(
-            count=5, last=0, last_at=t2
+            count=5, last=25, last_at=t2
+        )
+
+    async def test_totals_keep_greatest_value_on_tied_buckets(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer_external_id: Customer,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=LastAggregation(property="seats"),
+        )
+        reducer = await reducer_service.sync_meter(session, meter)
+        by_id = (customer_external_id.id, None)
+        by_external_id = (None, customer_external_id.external_id)
+        tied_at = BUCKET_START + timedelta(seconds=10)
+        for (customer_id, external_id), generation, last in (
+            (by_id, 1, 12),
+            (by_id, 2, 5),
+            (by_external_id, 1, 9),
+        ):
+            await save_fixture(
+                ReducerBucket(
+                    organization=organization,
+                    reducer=reducer,
+                    customer_id=customer_id,
+                    external_customer_id=external_id,
+                    bucket_start=BUCKET_START,
+                    bucket_end=BUCKET_END,
+                    generation=generation,
+                    count=1,
+                    sum=Decimal(0),
+                    last=last,
+                    last_at=tied_at,
+                )
+            )
+
+        repo = ReducerBucketRepository.from_session(session)
+        for identities, count in (([by_id], 2), ([by_id, by_external_id], 3)):
+            assert await repo.get_pending_totals(
+                reducer, identities, start=BUCKET_START, end=BUCKET_END
+            ) == UsageSummary(count=count, last=12, last_at=tied_at)
+
+        unsealed = await repo.get_unsealed_totals_by_identity(
+            organization.id,
+            {(reducer.id, by_id): None},
+            aggregations={reducer.id: reducer.aggregation},
+        )
+        assert unsealed[(reducer.id, by_id)] == UsageSummary(
+            count=2, last=12, last_at=tied_at
+        )
+
+        windows = await repo.get_window_totals(
+            reducer, [by_id, by_external_id], [(BUCKET_START, BUCKET_END)]
+        )
+        assert windows[(0, None, True, 1, None)].summary == UsageSummary(
+            count=2, last=12, last_at=tied_at
         )
 
     async def test_multi_identity_orders_by_last_at_not_bucket_start(

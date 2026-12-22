@@ -1,0 +1,20 @@
+terraform/modules/vars/main.tf
+  s_470e192b9359e5::t_182bc67c5e3cd1 53-54,61-64,73
+  s_470e192b9359e5::t_b3d2ee1b0349af 21-52,55-60,65-66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8f45b203e2020951cf73826ee2a0374ac17b4f2c",
+  "prompts": {},
+  "sessions": {
+    "s_470e192b9359e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d0c7b554-49e6-4284-bf1c-df040c7e63bb",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

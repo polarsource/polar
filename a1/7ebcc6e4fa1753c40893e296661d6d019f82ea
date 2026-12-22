@@ -1,0 +1,139 @@
+terraform/organization/main.tf
+  s_470e192b9359e5::t_5b37a156f08a9b 64,70,76
+  s_470e192b9359e5::t_64a0ea2832479c 7-8
+  s_470e192b9359e5::t_9b378cba4cad63 1-4,10-22
+  s_470e192b9359e5::t_986b9b32443078 9
+terraform/production/providers.tf
+  s_470e192b9359e5::t_16eaaccf352e49 6,11,15,19-20
+  s_470e192b9359e5::t_d97b744815e60e 1-5,7-10,12-14,16-18,21
+terraform/identity/terraform.tf
+  s_470e192b9359e5::t_c5c120b06a312e 2,4-7,17
+  s_470e192b9359e5::t_0a6ef0db7684e1 3
+terraform/security/tailscale_network_log.tf
+  s_470e192b9359e5::t_5b37a156f08a9b 53,59
+terraform/sandbox/outputs.tf
+  s_470e192b9359e5::t_505b8589a41efd 3,8,13,18,23,28,33,38,43
+  s_470e192b9359e5::t_d46afd64ab8fe0 22
+  s_470e192b9359e5::t_fc933431a7807a 39-41
+  s_470e192b9359e5::t_5cbb77b8dfe755 42
+terraform/README.md
+  s_470e192b9359e5::t_505b8589a41efd 63,65,78,80
+  s_470e192b9359e5::t_3e1630dfc93417 67,81
+  s_470e192b9359e5::t_56d2d96321fd37 28
+  s_470e192b9359e5::t_33cfc8d5dfc4d4 59,62,68
+  s_470e192b9359e5::t_a3b96f9fcffbc6 5-6,14,16-23,25,58,91,107
+  s_470e192b9359e5::t_df0fa148cedafe 51-52,60-61,70,79
+  s_470e192b9359e5::t_7119b086cfc792 43-44,47-48,84-88
+  s_470e192b9359e5::t_d97b744815e60e 69
+  s_470e192b9359e5::t_6491d15b81a654 46,49-50,53
+  s_470e192b9359e5::t_9633f6b81dd27a 41,83
+  s_470e192b9359e5::t_8f5360a4075daa 36-40
+  s_470e192b9359e5::t_16eaaccf352e49 54-57
+  s_470e192b9359e5::t_0a6ef0db7684e1 27
+  s_470e192b9359e5::t_22eb54fcdcf959 32,42,45
+  s_470e192b9359e5::t_d46afd64ab8fe0 82
+  s_470e192b9359e5::t_94ee4c2d2a598d 35
+  s_470e192b9359e5::t_077ad08e31f88d 30,33-34,64,66
+  s_470e192b9359e5::t_cf95f912317bfb 31
+terraform/production/outputs.tf
+  s_470e192b9359e5::t_fc933431a7807a 29-31
+  s_470e192b9359e5::t_505b8589a41efd 18,23,28,33
+  s_470e192b9359e5::t_5cbb77b8dfe755 32
+terraform/organization/providers.tf
+  s_470e192b9359e5::t_08888e513f640d 1,11-12,14-15,19-25,28-51
+  s_470e192b9359e5::t_9b378cba4cad63 2,5-10
+  s_470e192b9359e5::t_29cc9403bee8d7 3
+terraform/sandbox/terraform.tf
+  s_470e192b9359e5::t_0a6ef0db7684e1 3
+  s_470e192b9359e5::t_c5c120b06a312e 2,4-7,37
+terraform/security/main.tf
+  s_470e192b9359e5::t_64a0ea2832479c 7-8
+  s_470e192b9359e5::t_9b378cba4cad63 1-4,10-20,22
+  s_470e192b9359e5::t_e4308491ba75c4 9
+terraform/organization/security_account.tf
+  s_470e192b9359e5::t_5b37a156f08a9b 10
+terraform/security/terraform.tf
+  s_470e192b9359e5::t_c5c120b06a312e 2,4-7,17
+  s_470e192b9359e5::t_0a6ef0db7684e1 3
+.agents/skills/render-env/SKILL.md
+  s_470e192b9359e5::t_4dad54cad8c2d9 10,16,20-21,44,49,59,70
+  s_470e192b9359e5::t_3ab9a0f0dbb329 69
+  s_470e192b9359e5::t_7119b086cfc792 23,25,27-29,31,33,35,38-39,42
+  s_470e192b9359e5::t_300d4a26f80c05 48
+  s_470e192b9359e5::t_077ad08e31f88d 61,64
+  s_470e192b9359e5::t_6e62849630aea3 14,18
+  s_470e192b9359e5::t_d97b744815e60e 63
+  s_470e192b9359e5::t_505b8589a41efd 3,58
+  s_470e192b9359e5::t_22eb54fcdcf959 68
+terraform/organization/billing.tf
+  s_470e192b9359e5::t_5b37a156f08a9b 5
+terraform/organization/identity_account.tf
+  s_470e192b9359e5::t_5b37a156f08a9b 15
+terraform/production/main.tf
+  s_470e192b9359e5::t_cc56e72fbd6334 3
+  s_470e192b9359e5::t_768a831da8464c 19,26,28-29,35-38,41,43-46
+  s_470e192b9359e5::t_505b8589a41efd 8,64-65,407
+  s_470e192b9359e5::t_36be560c950c95 311
+  s_470e192b9359e5::t_e045515a3ac2a3 7,304-308,409
+  s_470e192b9359e5::t_d46afd64ab8fe0 12
+  s_470e192b9359e5::t_d97b744815e60e 1-2,4,10-11,13-18,20-23,25,27,33,42,51,53-54,57-61,66-303,309,406,408,410-413
+  s_470e192b9359e5::t_3baa969f033857 24,30-32,34,39-40,47-50,52,55-56,312-403
+  s_470e192b9359e5::t_9d0f020b4a2dde 9,310
+terraform/production/terraform.tf
+  s_470e192b9359e5::t_0a6ef0db7684e1 3
+  s_470e192b9359e5::t_c5c120b06a312e 2,4-7,37
+terraform/security/inspector.tf
+  s_470e192b9359e5::t_5b37a156f08a9b 15-16,26-27
+terraform/organization/README.md
+  s_470e192b9359e5::t_a3b96f9fcffbc6 101
+  s_470e192b9359e5::t_d46afd64ab8fe0 87,105-106
+terraform/sandbox/providers.tf
+  s_470e192b9359e5::t_d97b744815e60e 1-5,7-10,12-14,16-18,21
+  s_470e192b9359e5::t_16eaaccf352e49 6,11,15,19-20
+terraform/sandbox/main.tf
+  s_470e192b9359e5::t_768a831da8464c 13,16-18,24-27,30-34
+  s_470e192b9359e5::t_d46afd64ab8fe0 12
+  s_470e192b9359e5::t_3baa969f033857 14,19-21,23,28-29,35-38,40-42
+  s_470e192b9359e5::t_36be560c950c95 188
+  s_470e192b9359e5::t_e045515a3ac2a3 7,183-185
+  s_470e192b9359e5::t_d97b744815e60e 1-2,4,10-11,15,22,39,43-46,51,63-182,186
+  s_470e192b9359e5::t_7dd07bfc959c52 52-62,189-270
+  s_470e192b9359e5::t_505b8589a41efd 8,49-50
+  s_470e192b9359e5::t_1fe923b35948dd 9,187
+terraform/identity/main.tf
+  s_470e192b9359e5::t_9b378cba4cad63 1-4,6,9-21
+  s_470e192b9359e5::t_64a0ea2832479c 7-8
+terraform/identity/ssosync.tf
+  s_470e192b9359e5::t_5b37a156f08a9b 11,20,29,38
+terraform/organization/guardduty.tf
+  s_470e192b9359e5::t_5b37a156f08a9b 92
+terraform/security/providers.tf
+  s_470e192b9359e5::t_9b378cba4cad63 1-8
+terraform/organization/terraform.tf
+  s_470e192b9359e5::t_0a6ef0db7684e1 3
+  s_470e192b9359e5::t_c5c120b06a312e 2,4-7,17
+terraform/production/render.tf
+  s_470e192b9359e5::t_e045515a3ac2a3 39-40,66,75-76
+  s_470e192b9359e5::t_505b8589a41efd 38,52
+  s_470e192b9359e5::t_fc933431a7807a 1-2,7,70-74,77-94
+terraform/identity/providers.tf
+  s_470e192b9359e5::t_9b378cba4cad63 1-3
+terraform/security/alerting.tf
+  s_470e192b9359e5::t_5b37a156f08a9b 86,94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a17ebcc6e4fa1753c40893e296661d6d019f82ea",
+  "prompts": {},
+  "sessions": {
+    "s_470e192b9359e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d0c7b554-49e6-4284-bf1c-df040c7e63bb",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

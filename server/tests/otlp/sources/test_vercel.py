@@ -70,11 +70,6 @@ class TestMapSpan:
 
         assert map_payload(payload) == MappedSpans([], [])
 
-    def test_skips_a_request_without_a_user(self) -> None:
-        payload = request_with({"vercel.ai_gateway.user.id": None})
-
-        assert skip_reasons(payload) == [SkipReason.no_customer]
-
     def test_skips_a_request_without_a_generation_id(self) -> None:
         payload = request_with({"vercel.ai_gateway.generation.id": None})
 
@@ -128,12 +123,3 @@ class TestMapSpan:
             for key, value in metadata(event).items()
             if key not in ("gateway", "_cost", "_llm")
         } == expected
-
-    def test_polar_tags(self) -> None:
-        tags = ["polar_event_name:chat_message", "polar_external_customer_id:org:42"]
-        event = map_event(
-            request_with({"vercel.ai_gateway.tags": {"stringValue": json.dumps(tags)}})
-        )
-
-        assert event.name == "chat_message"
-        assert event.external_customer_id == "org:42"

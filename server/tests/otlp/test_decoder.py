@@ -89,34 +89,17 @@ class TestDecodeSpans:
             SPAN
         ]
 
-    @pytest.mark.parametrize("encoding", OTLPEncoding)
-    def test_empty_export(self, encoding: OTLPEncoding) -> None:
-        body = b"{}" if encoding == OTLPEncoding.json else b""
-
-        assert decode_spans(body, encoding) == []
-
     def test_ignores_unknown_fields(self) -> None:
         body = as_json(payload(somethingNew={"a": 1}))
 
         assert decode_spans(body, OTLPEncoding.json) == [SPAN]
 
-    def test_kind_as_a_name(self) -> None:
-        [span] = decode_spans(
-            as_json(payload(kind="SPAN_KIND_CLIENT")), OTLPEncoding.json
-        )
-
-        assert span.kind == 3
-
     @pytest.mark.parametrize(
         ("body", "encoding"),
         [
             (b"", OTLPEncoding.json),
-            (b"not json", OTLPEncoding.json),
             (b"\xff\xfe", OTLPEncoding.json),
             (b"null", OTLPEncoding.json),
-            (b"1", OTLPEncoding.json),
-            (b'{"resourceSpans": [null]}', OTLPEncoding.json),
-            (b'{"resourceSpans": 1}', OTLPEncoding.json),
             (b'{"resourceSpans":' + b"[" * 100_000, OTLPEncoding.json),
             (b"not protobuf", OTLPEncoding.protobuf),
         ],

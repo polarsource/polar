@@ -8,7 +8,7 @@ import { PlanGlyph } from './PlanGlyph'
 const Plan = ({ tier, circles }: { tier: Tier; circles: number }) => (
   <li className="flex min-w-0">
     <PageLink
-      href="/resources/pricing"
+      href="/pricing"
       className="group relative flex min-h-52 w-full flex-col justify-between gap-6 rounded-lg bg-[#f4f4f4] p-6 text-[#111112] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a3cff] md:min-h-[24rem]"
     >
       <span className="relative">

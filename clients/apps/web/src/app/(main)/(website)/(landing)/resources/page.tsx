@@ -46,7 +46,7 @@ const resourceLinks = [
   },
   {
     title: 'Pricing',
-    href: '/resources/pricing',
+    href: '/pricing',
     description: 'The cheapest & most transparent Merchant of Record',
   },
   {

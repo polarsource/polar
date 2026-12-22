@@ -192,7 +192,7 @@ export const PolarVsPaddlePage = () => {
         <p className="dark:text-polar-300 text-sm text-gray-500">
           On paid plans, Polar&apos;s lower variable rates can save you
           significantly compared to Paddle as your revenue grows. See our{' '}
-          <Link href="/resources/pricing" className="underline">
+          <Link href="/pricing" className="underline">
             pricing guide
           </Link>{' '}
           for a full breakdown.

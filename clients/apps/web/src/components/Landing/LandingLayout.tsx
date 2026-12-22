@@ -65,7 +65,7 @@ const mobileNavigationItems: NavigationItem[] = [
   },
   {
     title: 'Pricing',
-    href: '/#pricing',
+    href: '/pricing',
   },
   {
     title: 'Security',

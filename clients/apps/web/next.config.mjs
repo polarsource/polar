@@ -373,6 +373,12 @@ const nextConfig = {
         permanent: false,
       },
 
+      {
+        source: '/resources/pricing',
+        destination: '/pricing',
+        permanent: true,
+      },
+
       // Old blog redirects
       {
         source: '/polarsource/posts',

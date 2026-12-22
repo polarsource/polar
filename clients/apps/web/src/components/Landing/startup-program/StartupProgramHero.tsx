@@ -101,7 +101,7 @@ export const StartupProgramHero = () => {
         </Box>
       </Box>
 
-      <Link href="/resources/pricing">
+      <Link href="/pricing">
         <Box
           display="inline-flex"
           flexDirection="row"

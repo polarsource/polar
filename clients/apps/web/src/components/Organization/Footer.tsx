@@ -93,7 +93,7 @@ const Footer = () => {
             <FooterLink href="/resources/merchant-of-record">
               Merchant of Record
             </FooterLink>
-            <FooterLink href="/resources/pricing">Pricing</FooterLink>
+            <FooterLink href="/pricing">Pricing</FooterLink>
             <FooterLink href="/downloads">Downloads</FooterLink>
           </FooterSection>
 

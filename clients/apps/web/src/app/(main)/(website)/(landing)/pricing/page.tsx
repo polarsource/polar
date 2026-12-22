@@ -1,4 +1,4 @@
-import { PricingPage } from '@/components/Landing/resources/PricingPage'
+import { PricingPage } from '@/components/Landing/pricing/PricingPage'
 import { Metadata } from 'next'
 
 export const metadata: Metadata = {

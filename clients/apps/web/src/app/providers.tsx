@@ -46,6 +46,7 @@ export function PolarPostHogProvider({
 
 const FORCED_LIGHT_PREFIXES = [
   '/polestar',
+  '/pricing',
   '/features',
   '/integrate',
   '/customers',

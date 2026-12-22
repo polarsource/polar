@@ -5,6 +5,10 @@ import Link from 'next/link'
 const DOCS = '/docs/features/usage-based-billing/zero-latency-metering'
 const POST = '/blog/zero-latency-metering'
 
+/** With asChild the pill is a plain box around the link, so the link is stretched to fill it and carries the focus ring. */
+const FILL =
+  'outline-none after:absolute after:inset-0 after:rounded-full focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-offset-2 focus-visible:after:ring-offset-background'
+
 const FACTS = [
   [
     'Inside your app',
@@ -35,12 +39,16 @@ export const ZeroLatency = () => (
           </Text>
         </div>
         <div className="flex items-center gap-3">
-          <Link href={POST}>
-            <Button>Read the announcement</Button>
-          </Link>
-          <a href={DOCS}>
-            <Button variant="ghost">Documentation</Button>
-          </a>
+          <Button asChild>
+            <Link href={POST} className={FILL}>
+              Read the announcement
+            </Link>
+          </Button>
+          <Button asChild variant="ghost">
+            <a href={DOCS} className={FILL}>
+              Documentation
+            </a>
+          </Button>
         </div>
       </div>
       <dl className="flex flex-col">

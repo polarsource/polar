@@ -26,7 +26,7 @@ const PRIMITIVES: Panel[] = [
   },
   {
     name: 'Versioning',
-    body: 'Change your pricing. Existing customers keep theirs.',
+    body: 'Every pricing change, kept as a version you can review.',
     render: '/assets/landing/renders/versions.webp',
     position: '50% 12%',
     busy: true,

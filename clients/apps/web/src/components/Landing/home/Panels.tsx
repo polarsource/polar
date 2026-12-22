@@ -156,7 +156,7 @@ export const Panels = ({
   panels: Panel[]
   columns: keyof typeof COLUMNS
 }) => (
-  <ul className={`grid gap-3 ${COLUMNS[columns]}`}>
+  <ul className={`grid gap-6 ${COLUMNS[columns]}`}>
     {panels.map((panel) => (
       <PanelLink key={panel.name} {...panel} />
     ))}

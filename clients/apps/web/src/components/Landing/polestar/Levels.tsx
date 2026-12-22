@@ -28,29 +28,33 @@ const LEVELS = [
 
 const LAST = LEVELS.length - 1
 
-/** A ring, closed as far as the level has come. */
-const Dial = ({ level }: { level: number }) => (
-  <svg
-    aria-hidden
-    viewBox="0 0 120 120"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth={1}
-    className="size-30 md:size-36"
-  >
-    <circle cx={60} cy={60} r={48} strokeOpacity={0.2} />
-    {level > 0 ? (
-      <circle
-        cx={60}
-        cy={60}
-        r={48}
-        pathLength={100}
-        strokeDasharray={`${(level / LAST) * 100} 100`}
-        transform="rotate(-90 60 60)"
-      />
-    ) : null}
-  </svg>
-)
+/** One drawing per level, in order: a circle and the lines that say how far it has come. */
+const GLYPHS = [
+  { inner: 0, path: 'M45 60h30' },
+  { inner: 0, path: 'M60 7v20M7 60h20M93 60h20M60 60l15-15' },
+  { inner: 0, path: 'M7 60h106M60 7v106' },
+  { inner: 0, path: 'M7 60h106M95.2 30.4a46 46 0 0 1 0 59.2' },
+  { inner: 0, path: 'M7 16h106M7 104h106M45 60h30' },
+  { inner: 12, path: 'M60 7v20M60 93v20M7 60h20M93 60h20' },
+]
+
+const Glyph = ({ level }: { level: number }) => {
+  const { inner, path } = GLYPHS[level]
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 120 120"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1}
+      className="size-30 md:size-36"
+    >
+      <circle cx={60} cy={60} r={33} />
+      {inner ? <circle cx={60} cy={60} r={inner} /> : null}
+      <path d={path} />
+    </svg>
+  )
+}
 
 /** The levels of business autonomy, from manual to self-driving, with the last one lit. */
 export const Levels = () => (
@@ -77,7 +81,7 @@ export const Levels = () => (
           </span>
         </span>
         <div className="relative flex justify-center">
-          <Dial level={index} />
+          <Glyph level={index} />
         </div>
         <div className="relative opacity-70 md:min-h-[4.5rem]">
           <Text variant="body" as="p" color="inherit" wrap="pretty">

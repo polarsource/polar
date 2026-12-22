@@ -1,0 +1,32 @@
+.github/VULNERABILITY_REPORT.yml
+  s_f1b87e79d1c303::t_ede00fb5a25501 1-42,44-68
+  s_f1b87e79d1c303::t_6f32836f2e13b8 43
+SECURITY.md
+  s_f1b87e79d1c303::t_7e434a4fa074a6 30-35
+  s_f1b87e79d1c303::t_f926010cdce425 5,43,49-55,64,66
+  s_f1b87e79d1c303::t_302ba6435d44c7 9,11,28
+  s_f1b87e79d1c303::t_2446718b26292d 3,6-8,10,12-24,37-39,45,47,57,59-62,65,67-70,72,76,79-80,82-83
+  s_f1b87e79d1c303::t_7947494be998ac 4
+docs/security.mdx
+  s_f1b87e79d1c303::t_7e434a4fa074a6 34-39
+  s_f1b87e79d1c303::t_f926010cdce425 4,9,51,57-63,72,74
+  s_f1b87e79d1c303::t_2446718b26292d 7,10-12,14,16-28,41-43,53,55,65,67-70,73,75-78,80,84,87-88,90-91
+  s_f1b87e79d1c303::t_302ba6435d44c7 13,15,32
+  s_f1b87e79d1c303::t_ea0fe879a47010 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "177b3e409693b1c1073efb661bd165cc65390385",
+  "prompts": {},
+  "sessions": {
+    "s_f1b87e79d1c303": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a288e2-14cd-7060-94ee-34c0243a4dbf",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

@@ -1,0 +1,25 @@
+server/polar/meter/aggregation.py
+  s_b69b3504c5c71c::t_72810a904e383d 4,27,29,79-107,146,178,210-242
+server/polar/meter/schemas.py
+  s_b69b3504c5c71c::t_3ee658d7cf0c81 18-24,27,224-229,250
+clients/packages/client/src/v1.ts
+  s_b69b3504c5c71c::t_364f78bd77e387 9688,19179,19221,20094,28687-28696,31018,31115,31391,81174-81176
+server/polar/meter/service.py
+  s_b69b3504c5c71c::t_cf9f92bffde684 42-47,53-59,566,568-573,621-627,634,642-643,648,650,659,690,696,698,707,750,754-755
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cca9ce0cb43c52a4ac25a8ff8db87876ef88c698",
+  "prompts": {},
+  "sessions": {
+    "s_b69b3504c5c71c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "724c3cf1-c8de-4229-9730-9b41984baf4c",
+        "model": "unknown"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

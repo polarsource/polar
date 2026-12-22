@@ -1,0 +1,14 @@
+server/migrations/versions/2026-12-21-0843_drop_ix_events_organization_id_source_id.py
+  h_6aa6f5c50f181e 1-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e80edcd0e2a277c4d51d4f0fab994f99cbf2c996",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

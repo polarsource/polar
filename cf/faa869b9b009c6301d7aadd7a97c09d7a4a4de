@@ -1,0 +1,18 @@
+server/pyproject.toml
+  h_6aa6f5c50f181e 110
+server/tests/billing_interval/test_properties.py
+  h_6aa6f5c50f181e 1-607
+server/uv.lock
+  h_6aa6f5c50f181e 1820-1881,3111,3214
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cffaa869b9b009c6301d7aadd7a97c09d7a4a4de",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

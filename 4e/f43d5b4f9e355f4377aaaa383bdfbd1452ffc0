@@ -1,0 +1,23 @@
+docs/security.mdx
+  s_f1b87e79d1c303::t_5e957f2861b613 44
+.github/VULNERABILITY_REPORT.yml
+  s_f1b87e79d1c303::t_9ed9000268d29f 33
+SECURITY.md
+  s_f1b87e79d1c303::t_5e957f2861b613 40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4ef43d5b4f9e355f4377aaaa383bdfbd1452ffc0",
+  "prompts": {},
+  "sessions": {
+    "s_f1b87e79d1c303": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a288e2-14cd-7060-94ee-34c0243a4dbf",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

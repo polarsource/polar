@@ -1,0 +1,20 @@
+server/migrations/versions/2026-12-18-0900_drop_meter_events.py
+  s_d9b7075c61dae6::t_173d773ef1f2b6 31
+  s_d9b7075c61dae6::t_66576065e50566 22-29,32-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "409db0eed1d12434b1ee3f9022e8ffdcea4506ce",
+  "prompts": {},
+  "sessions": {
+    "s_d9b7075c61dae6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b56283f9-a43b-43a3-85d2-cb3b961c761e",
+        "model": "unknown"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

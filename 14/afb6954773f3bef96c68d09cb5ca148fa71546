@@ -1,0 +1,21 @@
+server/migrations/env.py
+  s_223758022129fc::t_903b0bef41c71c 15
+server/migrations/versions/2026-12-18-0900_drop_meter_events.py
+  s_223758022129fc::t_d3a7f764925436 1-106
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "14afb6954773f3bef96c68d09cb5ca148fa71546",
+  "prompts": {},
+  "sessions": {
+    "s_223758022129fc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9867e63f-0c46-4965-8230-a68c7cc217c4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+docs/features/usage-based-billing/meters.mdx
+  s_71af6dc325a11b::t_7976a1661642d6 6
+  s_71af6dc325a11b::t_125f79eb9b5b2e 147
+  s_71af6dc325a11b::t_15b3292d0c7880 162-165,177
+docs/concepts/usage.mdx
+  s_71af6dc325a11b::t_7976a1661642d6 48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "96d745feb4e860fe03b4c1ae0e34313d3bc45304",
+  "prompts": {},
+  "sessions": {
+    "s_71af6dc325a11b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e88263ca-038e-43a9-a664-87563d9f7c67",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

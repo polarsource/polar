@@ -1,0 +1,19 @@
+clients/apps/app/targets/widget/widgets.swift
+  s_7eb52fe65acda0::t_f5ad41bd161ec8 78-84,117,138
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5e9763296390aeb2e0961f9435b423904ddef707",
+  "prompts": {},
+  "sessions": {
+    "s_7eb52fe65acda0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27e1c-217c-7181-9887-17113a691dd7",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

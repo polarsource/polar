@@ -71,6 +71,7 @@ from polar_sdk.outpost.reducer import (
     ReducerMeter,
     get_bucket_start,
     is_reducible,
+    last_entry,
     match_event,
     unique_values,
     with_matchers,
@@ -79,7 +80,7 @@ from polar_sdk.outpost.state import (
     ReducerState,
     _decode,
     _is_ready,
-    _number,
+    _statistic,
     _statistics_of,
     consumed_units,
     decode_state,
@@ -94,6 +95,11 @@ from polar_sdk.outpost.telemetry import (
 
 # The reset count of a state whose snapshot Polar did not confirm.
 UNCONFIRMED = -1
+
+
+def _last_of(snapshot: "Snapshot") -> tuple[int, int | float] | None:
+    last, last_at = snapshot.get("last"), snapshot.get("last_at")
+    return None if last is None or last_at is None else (last_at, last)
 
 
 def _report_local_value(
@@ -118,7 +124,7 @@ def _report_local_value(
     )
     for field, value in source.items():
         if field.startswith("cold:"):
-            setattr(local, field.removeprefix("cold:"), _number(value))
+            setattr(local, field.removeprefix("cold:"), _statistic(value))
             continue
         kind, _, rest = field.partition(":")
         if kind not in ("bucket", "pending"):
@@ -127,7 +133,9 @@ def _report_local_value(
         if int(start) >= snapshot["cold_until"]:
             continue
         group = buckets if kind == "bucket" else pending
-        setattr(group.setdefault(start, BucketStatistics()), statistic, _number(value))
+        setattr(
+            group.setdefault(start, BucketStatistics()), statistic, _statistic(value)
+        )
     # A bucket already cold before this snapshot was read by its pending part only.
     for start, bucket in buckets.items():
         local.add(
@@ -143,7 +151,8 @@ def _report_local_value(
             "outpost.snapshot.delta": local.count != snapshot["count"]
             or not math.isclose(local.sum, snapshot["sum"])
             or local.min != snapshot["min"]
-            or local.max != snapshot["max"],
+            or local.max != snapshot["max"]
+            or local.last != _last_of(snapshot),
         }
     )
     for statistic in ("min", "max"):
@@ -350,13 +359,23 @@ return 1
 PUSH_TELEMETRY_SHA = hashlib.sha1(PUSH_TELEMETRY_SCRIPT.encode()).hexdigest()
 
 WRITE_BUCKET_SCRIPT = """
+-- A last reducer's entry is 'l:', the event's timestamp and its value: the latest counts, the
+-- greatest value on a tie, as on Polar.
+local function is_after(entry, other)
+    if not other then return true end
+    local at, value = string.match(entry, '^l:(%-?%d+):(.+)$')
+    local other_at, other_value = string.match(other, '^l:(%-?%d+):(.+)$')
+    at, other_at = tonumber(at), tonumber(other_at)
+    return at > other_at or (at == other_at and tonumber(value) > tonumber(other_value))
+end
 local bucket = 'bucket:' .. ARGV[1] .. ':'
 local pending = 'pending:' .. ARGV[1] .. ':'
--- ARGV[2] is the event's value: a number, 'u:' and the hash of a unique value, or nothing
--- when it only counts.
+-- ARGV[2] is the event's value: a number, 'u:' and the hash of a unique value, a last reducer's
+-- entry, or nothing when it only counts.
 local unique = string.sub(ARGV[2], 1, 2) == 'u:'
-local value = not unique and ARGV[2] ~= '' and tonumber(ARGV[2]) or nil
-assert(unique or ARGV[2] == '' or (value and value == value and math.abs(value) ~= math.huge),
+local last = string.sub(ARGV[2], 1, 2) == 'l:'
+local value = ARGV[2] ~= '' and tonumber(ARGV[2]) or nil
+assert(unique or last or ARGV[2] == '' or (value and value == value and math.abs(value) ~= math.huge),
     'Invalid value')
 -- An event Polar already settled, KEYS[3], counts nothing tracked again.
 if redis.call('HEXISTS', KEYS[3], ARGV[3]) == 1 then
@@ -388,6 +407,9 @@ for _, prefix in ipairs({bucket, pending}) do
             end
         end
     end
+    if last and is_after(ARGV[2], redis.call('HGET', KEYS[1], prefix .. 'last')) then
+        redis.call('HSET', KEYS[1], prefix .. 'last', ARGV[2])
+    end
 end
 -- Events nobody confirms are forgotten an hour after the last write to their bucket. A state
 -- nobody reads, writes or snapshots for a day is forgotten too: the next read rebuilds it from
@@ -406,9 +428,18 @@ CONFIRM_SCRIPT = """
 local BATCH = 1000
 local mode = ARGV[1]
 -- An entry is the event's value, or nothing when it only counts. A unique value's entry, 'u:'
--- and its hash, is no number.
+-- and its hash, is no number, nor is a last reducer's.
 local function value_of(entry)
     return entry ~= '' and tonumber(entry) or nil
+end
+-- A last reducer's entry is 'l:', the event's timestamp and its value: the latest counts, the
+-- greatest value on a tie, as on Polar.
+local function is_after(entry, other)
+    if not other then return true end
+    local at, value = string.match(entry, '^l:(%-?%d+):(.+)$')
+    local other_at, other_value = string.match(other, '^l:(%-?%d+):(.+)$')
+    at, other_at = tonumber(at), tonumber(other_at)
+    return at > other_at or (at == other_at and tonumber(value) > tonumber(other_value))
 end
 -- Each event of a unique value counts under it: the settled ones come off.
 local function take_off(state, prefix, uniques)
@@ -464,10 +495,10 @@ local function settle(state, pending_key, start, ids, settled_key)
     local gone, seen, uniques = {}, {}, {}
     local removed, sum = 0, 0
     local unique = false
-    local current = redis.call('HMGET', state, pending .. 'min', pending .. 'max')
-    local min, max = tonumber(current[1]), tonumber(current[2])
+    local current = redis.call('HMGET', state, pending .. 'min', pending .. 'max', pending .. 'last')
+    local min, max, latest = tonumber(current[1]), tonumber(current[2]), current[3]
     local extremum = false
-    local removed_min, removed_max
+    local removed_min, removed_max, removed_last
     for offset = 1, #ids, BATCH do
         local last = math.min(offset + BATCH - 1, #ids)
         local entries = redis.call('HMGET', pending_key, unpack(ids, offset, last))
@@ -481,6 +512,9 @@ local function settle(state, pending_key, start, ids, settled_key)
                 if string.sub(entry, 1, 2) == 'u:' then
                     unique = true
                     uniques[entry] = (uniques[entry] or 0) + 1
+                elseif string.sub(entry, 1, 2) == 'l:' then
+                    if is_after(entry, removed_last) then removed_last = entry end
+                    if entry == latest then extremum = true end
                 elseif value then
                     sum = sum + value
                     removed_min = not removed_min and value or math.min(removed_min, value)
@@ -503,28 +537,33 @@ local function settle(state, pending_key, start, ids, settled_key)
         redis.call('HINCRBYFLOAT', state, pending .. 'sum', -sum)
     end
     if count <= 0 then
-        redis.call('HDEL', state, pending .. 'count', pending .. 'sum', pending .. 'min', pending .. 'max')
+        redis.call('HDEL', state, pending .. 'count', pending .. 'sum', pending .. 'min', pending .. 'max',
+            pending .. 'last')
         local cutoff = redis.call('HGET', state, 'cold_until')
         -- Polar counts the whole bucket once it is cold: the local copy has nothing left to add.
         if cutoff and tonumber(start) < tonumber(cutoff) then
-            redis.call('HDEL', state, bucket .. 'count', bucket .. 'sum', bucket .. 'min', bucket .. 'max')
+            redis.call('HDEL', state, bucket .. 'count', bucket .. 'sum', bucket .. 'min', bucket .. 'max',
+                bucket .. 'last')
             if unique then drop_uniques(state, bucket) end
         end
     elseif extremum then
         -- Extrema cannot be decremented: read them off the events still pending.
-        min, max = nil, nil
+        min, max, latest = nil, nil, nil
         for _, entry in ipairs(redis.call('HVALS', pending_key)) do
             local value = value_of(entry)
             if value then
                 if not min or value < min then min = value end
                 if not max or value > max then max = value end
+            elseif string.sub(entry, 1, 2) == 'l:' and is_after(entry, latest) then
+                latest = entry
             end
         end
-        for func, value in pairs({min = min, max = max}) do
+        for func, value in pairs({min = min, max = max, last = latest}) do
             redis.call('HSET', state, pending .. func, tostring(value))
         end
         if not min then redis.call('HDEL', state, pending .. 'min') end
         if not max then redis.call('HDEL', state, pending .. 'max') end
+        if not latest then redis.call('HDEL', state, pending .. 'last') end
     end
     if mode == 'ack' then
         redis.call('HINCRBY', state, confirmed .. 'count', removed)
@@ -535,25 +574,31 @@ local function settle(state, pending_key, start, ids, settled_key)
                 confirmed .. 'min', low and math.min(low, removed_min) or removed_min,
                 confirmed .. 'max', high and math.max(high, removed_max) or removed_max)
         end
+        if removed_last and is_after(removed_last, redis.call('HGET', state, confirmed .. 'last')) then
+            redis.call('HSET', state, confirmed .. 'last', removed_last)
+        end
     elseif mode == 'reject' and hot then
         local remaining = tonumber(redis.call('HINCRBY', state, bucket .. 'count', -removed))
         if unique then take_off(state, bucket, uniques) end
         if remaining <= 0 then
-            redis.call('HDEL', state, bucket .. 'count', bucket .. 'sum', bucket .. 'min', bucket .. 'max')
+            redis.call('HDEL', state, bucket .. 'count', bucket .. 'sum', bucket .. 'min', bucket .. 'max',
+                bucket .. 'last')
         elseif not unique then
             redis.call('HINCRBYFLOAT', state, bucket .. 'sum', -sum)
             local legacy = remaining - count > tonumber(redis.call('HGET', state, confirmed .. 'count') or '0')
-            for _, func in ipairs({'min', 'max'}) do
-                local removed_edge = func == 'min' and removed_min or removed_max
-                if removed_edge and removed_edge == tonumber(redis.call('HGET', state, bucket .. func)) then
+            for func, removed_edge in pairs({min = removed_min, max = removed_max, last = removed_last}) do
+                local stored = redis.call('HGET', state, bucket .. func)
+                if removed_edge == (tonumber(stored) or stored) then
                     if legacy then
                         -- Older SDKs did not keep confirmed extrema. Let the read fall back until the bucket seals.
                         redis.call('HSET', state, invalid .. func, '1')
                     else
                         local edges = redis.call('HMGET', state, confirmed .. func, pending .. func)
-                        local a, b = tonumber(edges[1]), tonumber(edges[2])
+                        local a, b = tonumber(edges[1]) or edges[1], tonumber(edges[2]) or edges[2]
                         local edge
-                        if a and b then
+                        if a and b and func == 'last' then
+                            edge = is_after(a, b) and a or b
+                        elseif a and b then
                             edge = func == 'min' and math.min(a, b) or math.max(a, b)
                         else
                             edge = a or b
@@ -627,6 +672,9 @@ end
 -- hash. They stay out of what goes back to the client: there can be many. Other reducers pay
 -- for none of it.
 local unique_reducer = ARGV[9] == 'u'
+-- A last reducer's snapshot carries its last entry instead, 'l:', its timestamp and its value,
+-- or nothing before any event.
+local last = not unique_reducer and ARGV[9] or nil
 local values, value_count = {}, unique_reducer and #ARGV - 9 or 0
 for i = 10, #ARGV do values['cold:' .. ARGV[i]] = true end
 local stored_values, kept_values = 0, 0
@@ -665,10 +713,17 @@ local function stored(field, value)
     if value == '' then return fields[field] == nil end
     return fields[field] ~= nil and tonumber(fields[field]) == tonumber(value)
 end
+local function stored_last()
+    local previous_last = fields['cold:last']
+    if not last or not previous_last then return not last and not previous_last end
+    local at, value = string.match(last, '^l:(%-?%d+):(.+)$')
+    local previous_at, previous_value = string.match(previous_last, '^l:(%-?%d+):(.+)$')
+    return tonumber(at) == tonumber(previous_at) and tonumber(value) == tonumber(previous_value)
+end
 -- The snapshot another instance applied: nothing to write.
 if not seals and stored('cold_until', ARGV[1]) and stored('cold:count', ARGV[3])
     and stored('cold:sum', ARGV[4]) and stored('cold:min', ARGV[5])
-    and stored('cold:max', ARGV[6])
+    and stored('cold:max', ARGV[6]) and stored_last()
     and stored_values == value_count and kept_values == value_count then
     redis.call('HSET', KEYS[1], 'snapshot_version', ARGV[2])
     redis.call('EXPIRE', KEYS[1], 86400)
@@ -681,6 +736,7 @@ redis.call('HSET', KEYS[1], 'cold_until', ARGV[1], 'snapshot_version', ARGV[2],
     'cold:count', ARGV[3], 'cold:sum', ARGV[4])
 if ARGV[5] ~= '' then redis.call('HSET', KEYS[1], 'cold:min', ARGV[5]) end
 if ARGV[6] ~= '' then redis.call('HSET', KEYS[1], 'cold:max', ARGV[6]) end
+if last then redis.call('HSET', KEYS[1], 'cold:last', last) end
 for i = 10, #ARGV, 1000 do
     local batch = {}
     for j = i, math.min(i + 999, #ARGV) do
@@ -828,6 +884,9 @@ class Snapshot(typing.TypedDict):
     max: int | float | None
     # A unique reducer's values: their 16-byte hashes in base64.
     unique_hashes: typing.NotRequired[str | None]
+    # A last reducer's latest value, and its event's timestamp in microseconds.
+    last: typing.NotRequired[int | float | None]
+    last_at: typing.NotRequired[int | None]
 
 
 class Confirmed(typing.TypedDict):
@@ -2296,6 +2355,7 @@ class Outpost:
             snapshot["sum"],
             snapshot["min"],
             snapshot["max"],
+            snapshot.get("last"),
         ]
         if any(
             isinstance(value, float) and not math.isfinite(value)
@@ -2416,6 +2476,8 @@ class Outpost:
         unique_hashes = snapshot.get("unique_hashes")
         if unique_hashes is not None:
             snapshot_arguments += ["u", *unique_values(unique_hashes)]
+        if (last := _last_of(snapshot)) is not None:
+            snapshot_arguments.append(last_entry(*last))
         confirmed = {
             bucket_start: ids
             for bucket_start, ids in (

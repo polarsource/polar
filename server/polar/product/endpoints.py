@@ -1,14 +1,8 @@
 from typing import Annotated
 
-from fastapi import Depends, Query, Response
+from fastapi import Depends, Query
 
 from polar.authz.dependencies import AuthorizeWebUserRead, AuthorizeWebUserWrite
-from polar.catalog.service import (
-    CatalogArchiveNotSupported,
-    CatalogExternalIDRequired,
-    CatalogLiveVersionNotEditable,
-    CatalogVersionNotEditable,
-)
 from polar.exceptions import NotPermitted, ResourceNotFound
 from polar.kit.metadata import MetadataQuery, get_metadata_query_openapi_schema
 from polar.kit.pagination import ListResource, PaginationParamsQuery
@@ -280,18 +274,6 @@ async def update(
             "model": NotPermitted.schema(),
         },
         404: ProductNotFound,
-        409: {
-            "description": (
-                "The organization versions its catalog, and this is the live "
-                "version of the product: create its draft version and update "
-                "that one instead. Or the product has no external ID, is an "
-                "earlier version, or the update archives it."
-            ),
-            "model": CatalogLiveVersionNotEditable.schema()
-            | CatalogExternalIDRequired.schema()
-            | CatalogVersionNotEditable.schema()
-            | CatalogArchiveNotSupported.schema(),
-        },
     },
 )
 @version(starting_from=V2027_01)
@@ -308,64 +290,6 @@ async def update_v2027_01(
         raise ResourceNotFound()
 
     return await product_service.update(session, product, product_update, auth_subject)
-
-
-@router.post(
-    "/{id}/draft",
-    response_model=ProductSchema,
-    status_code=201,
-    summary="Create Product Draft",
-    openapi_extra=open_world(),
-    responses={
-        200: {
-            "description": "The draft catalog already had a version of the product.",
-            "model": ProductSchema,
-        },
-        201: {"description": "Draft version of the product created."},
-        403: {
-            "description": (
-                "You don't have the permission to update this product, or "
-                "catalog versioning isn't enabled for its organization."
-            ),
-            "model": NotPermitted.schema(),
-        },
-        404: ProductNotFound,
-        409: {
-            "description": "The product has no external ID or is an earlier version.",
-            "model": CatalogExternalIDRequired.schema()
-            | CatalogVersionNotEditable.schema(),
-        },
-    },
-)
-@version(starting_from=V2027_01)
-async def create_draft(
-    id: ProductID,
-    response: Response,
-    auth_subject: auth.CreatorProductsWrite,
-    session: AsyncSession = Depends(get_db_session),
-) -> Product:
-    """
-    Create the draft version of a product.
-
-    When catalog versioning is enabled, a live product can't be changed
-    directly. This adds a copy of it to the draft catalog, which is created
-    when there is none yet. The copy has its own ID: update it like any other
-    product, and it replaces the live one when the draft catalog is published.
-
-    When the draft catalog already has a version of the product, that one is
-    returned.
-    """
-    product = await product_service.get(session, auth_subject, id)
-
-    if product is None:
-        raise ResourceNotFound()
-
-    version, created = await product_service.create_draft(
-        session, product, auth_subject
-    )
-    if not created:
-        response.status_code = 200
-    return version
 
 
 @router.post(

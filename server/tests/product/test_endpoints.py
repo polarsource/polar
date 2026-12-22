@@ -7,6 +7,7 @@ from pytest_mock import MockerFixture
 
 from polar.catalog.repository import CatalogRepository
 from polar.enums import SubscriptionRecurringInterval
+from polar.kit.trial import TrialInterval
 from polar.kit.utils import utc_now
 from polar.models import (
     Benefit,
@@ -25,11 +26,13 @@ from polar.models.file import FileServiceTypes, ProductMediaFile
 from polar.models.webhook_endpoint import WebhookEventType
 from polar.organization_review.repository import OrganizationRiskSignalRepository
 from polar.postgres import AsyncSession
+from polar.tax.calculation import TaxCode
 from polar.version import V2026_04, V2026_10, V2027_01
 from polar.webhook.service import webhook as webhook_service
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
+    create_benefit,
     create_custom_field,
     create_order,
     create_product,
@@ -1563,47 +1566,111 @@ class TestReportFlaggedName:
         assert await repository.list_by_organization(organization.id) == []
 
 
+def next_version_payload(product: Product) -> dict[str, Any]:
+    return {
+        "external_id": product.external_id,
+        "name": product.name,
+        "organization_id": str(product.organization_id),
+        "recurring_interval": product.recurring_interval,
+        "prices": [
+            {"amount_type": "fixed", "price_amount": 1000, "price_currency": "usd"}
+        ],
+    }
+
+
 @pytest.mark.anyio
 @pytest.mark.api_version(V2027_01)
 @pytest.mark.auth
 @pytest.mark.usefixtures("catalog_versioning_enabled")
 class TestCatalogVersioning:
-    async def test_draft_version_is_created_then_updated(
+    async def test_create_with_live_external_id_adds_next_version_to_draft(
         self,
         client: AsyncClient,
         session: AsyncSession,
         save_fixture: SaveFixture,
         organization: Organization,
-        product: Product,
         user_organization: UserOrganization,
     ) -> None:
-        product.external_id = "pro"
+        text_field = await create_custom_field(
+            save_fixture,
+            type=CustomFieldType.text,
+            slug="company",
+            organization=organization,
+        )
+        product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.year,
+            recurring_interval_count=2,
+            meter_interval=SubscriptionRecurringInterval.month,
+            trial_interval=TrialInterval.day,
+            trial_interval_count=7,
+            trial_payment_setup_required=False,
+            attached_custom_fields=[(text_field, True)],
+            external_id="pro",
+        )
+        product.user_metadata = {"tier": "pro"}
+        product.tax_code = TaxCode.live_online_seminar
         await save_fixture(product)
-        price = product.prices[0]
+        benefit = await create_benefit(save_fixture, organization=organization)
+        await set_product_benefits(save_fixture, product=product, benefits=[benefit])
+        live = (await client.get(f"/v1/products/{product.id}")).json()
 
-        response = await client.post(f"/v1/products/{product.id}/draft")
+        payload = {
+            "external_id": "pro",
+            "name": "Renamed",
+            "organization_id": str(organization.id),
+            "recurring_interval": "year",
+            "prices": [
+                {
+                    "amount_type": "fixed",
+                    "price_amount": 2000,
+                    "price_currency": "usd",
+                }
+            ],
+        }
+        response = await client.post(
+            "/v1/products/", json={**payload, "meter_interval": None}
+        )
+
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"] == ["body", "meter_interval"]
+
+        response = await client.post("/v1/products/", json=payload)
 
         assert response.status_code == 201
         version = response.json()
-        assert version["id"] != str(product.id)
+        assert version["id"] != live["id"]
         assert version["is_current"] is False
-        assert version["name"] == product.name
-        assert version["prices"][0]["id"] != str(price.id)
+        assert version["name"] == "Renamed"
+        assert version["prices"][0]["price_amount"] == 2000
+        for field in (
+            "description",
+            "visibility",
+            "metadata",
+            "recurring_interval",
+            "recurring_interval_count",
+            "meter_interval",
+            "meter_interval_count",
+            "trial_interval",
+            "trial_interval_count",
+            "trial_payment_setup_required",
+        ):
+            assert version[field] == live[field], field
+        assert [benefit["id"] for benefit in version["benefits"]] == [str(benefit.id)]
+        assert [
+            (field["custom_field_id"], field["required"])
+            for field in version["attached_custom_fields"]
+        ] == [(str(text_field.id), True)]
+        next_version = await session.get(Product, uuid.UUID(version["id"]))
+        assert next_version is not None
+        assert next_version.tax_code == product.tax_code
 
-        for id in (product.id, version["id"]):
-            response = await client.post(f"/v1/products/{id}/draft")
+        response = await client.post("/v1/products/", json=payload)
 
-            assert response.status_code == 200
-            assert response.json()["id"] == version["id"]
-
-        response = await client.patch(
-            f"/v1/products/{version['id']}",
-            json={"name": "Renamed", "prices": [{"id": version["prices"][0]["id"]}]},
-        )
-
-        assert response.status_code == 200
-        assert response.json()["id"] == version["id"]
-        assert response.json()["name"] == "Renamed"
+        assert response.status_code == 409
+        assert response.json()["error"] == "CatalogDraftVersionExists"
+        assert version["id"] in response.json()["detail"]
 
         response = await client.get(f"/v1/products/{product.id}")
         assert response.json()["name"] == product.name
@@ -1617,6 +1684,73 @@ class TestCatalogVersioning:
         assert response.json()["is_current"] is True
         response = await client.get(f"/v1/products/{product.id}")
         assert response.json()["is_current"] is False
+
+    async def test_next_version_clears_sent_fields(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        text_field = await create_custom_field(
+            save_fixture,
+            type=CustomFieldType.text,
+            slug="company",
+            organization=organization,
+        )
+        product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            trial_interval=TrialInterval.day,
+            trial_interval_count=7,
+            attached_custom_fields=[(text_field, True)],
+            external_id="pro",
+        )
+
+        response = await client.post(
+            "/v1/products/",
+            json={
+                **next_version_payload(product),
+                "description": None,
+                "trial_interval": None,
+                "attached_custom_fields": [],
+            },
+        )
+
+        assert response.status_code == 201
+        version = response.json()
+        assert version["description"] is None
+        assert version["trial_interval"] is None
+        assert version["trial_interval_count"] is None
+        assert version["attached_custom_fields"] == []
+
+    @pytest.mark.parametrize(
+        ("change", "field"),
+        [
+            ({"recurring_interval": "year"}, "recurring_interval"),
+            ({"recurring_interval": None}, "recurring_interval"),
+            ({"recurring_interval_count": 3}, "recurring_interval_count"),
+        ],
+    )
+    async def test_next_version_cycle_change_rejected(
+        self,
+        change: dict[str, Any],
+        field: str,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        product: Product,
+        user_organization: UserOrganization,
+    ) -> None:
+        product.external_id = "pro"
+        await save_fixture(product)
+
+        response = await client.post(
+            "/v1/products/", json={**next_version_payload(product), **change}
+        )
+
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"][-1] == field
 
     async def test_update_live_version_rejected(
         self,
@@ -1642,20 +1776,24 @@ class TestCatalogVersioning:
         assert response.status_code == 409
         assert response.json()["error"] == "CatalogLiveVersionNotEditable"
 
-        response = await client.post(f"/v1/products/{product.id}/draft")
+        response = await client.post(
+            "/v1/products/", json=next_version_payload(product)
+        )
         response = await client.post(
             f"/v1/products/{response.json()['id']}/benefits", json={"benefits": []}
         )
 
         assert response.status_code == 200
 
-    async def test_draft_without_external_id_rejected(
+    async def test_update_without_external_id_rejected(
         self,
         client: AsyncClient,
         product: Product,
         user_organization: UserOrganization,
     ) -> None:
-        response = await client.post(f"/v1/products/{product.id}/draft")
+        response = await client.patch(
+            f"/v1/products/{product.id}", json={"name": "Renamed"}
+        )
 
         assert response.status_code == 409
         assert response.json()["error"] == "CatalogExternalIDRequired"
@@ -1670,7 +1808,9 @@ class TestCatalogVersioning:
         product.external_id = "pro"
         await save_fixture(product)
 
-        response = await client.post(f"/v1/products/{product.id}/draft")
+        response = await client.post(
+            "/v1/products/", json=next_version_payload(product)
+        )
         response = await client.patch(
             f"/v1/products/{response.json()['id']}", json={"is_archived": True}
         )
@@ -1690,8 +1830,9 @@ class TestCatalogVersioning:
         await save_fixture(product)
         send = mocker.spy(webhook_service, "send")
 
-        response = await client.post(f"/v1/products/{product.id}/draft")
-        await client.post(f"/v1/products/{product.id}/draft")
+        response = await client.post(
+            "/v1/products/", json=next_version_payload(product)
+        )
         await client.patch(
             f"/v1/products/{response.json()['id']}", json={"name": "Pro v2"}
         )
@@ -1730,8 +1871,8 @@ class TestCatalogVersioning:
             "/v1/products/", json={**payload, "external_id": "starter"}
         )
 
-        assert response.status_code == 422
-        assert response.json()["detail"][0]["loc"] == ["body", "external_id"]
+        assert response.status_code == 409
+        assert response.json()["error"] == "CatalogDraftVersionExists"
 
     async def test_delete_removes_from_draft(
         self,
@@ -1758,14 +1899,3 @@ class TestCatalogVersioning:
         response = await client.get(f"/v1/products/{product.id}")
         assert response.status_code == 200
         assert response.json()["is_current"] is False
-
-
-@pytest.mark.anyio
-@pytest.mark.api_version(V2027_01)
-@pytest.mark.auth
-async def test_create_draft_without_catalog_versioning_rejected(
-    client: AsyncClient, product: Product, user_organization: UserOrganization
-) -> None:
-    response = await client.post(f"/v1/products/{product.id}/draft")
-
-    assert response.status_code == 403

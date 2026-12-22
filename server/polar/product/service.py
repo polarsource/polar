@@ -2,7 +2,7 @@ import builtins
 import uuid
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import MISSING
 from sqlalchemy import select
@@ -18,6 +18,7 @@ from polar.authz.service import (
 )
 from polar.authz.types import AccessibleOrganizationID
 from polar.benefit.service import benefit as benefit_service
+from polar.catalog.copy import omitted_columns
 from polar.catalog.repository import CatalogRepository
 from polar.catalog.service import CatalogArchiveNotSupported
 from polar.catalog.service import catalog as catalog_service
@@ -432,18 +433,18 @@ class ProductService:
                 f"Organization has reached its limit of {organization.products_limit} products."
             )
 
+        live: Product | None = None
         if create_schema.external_id is not MISSING:
-            taken = (
-                await repository.get_by_external_id_and_organization(
-                    create_schema.external_id, organization.id
-                )
-                is not None
-            )
-            if in_draft and not taken:
-                taken = await catalog_service.draft_has_product(
+            if in_draft:
+                await catalog_service.assert_no_draft_version(
                     session, organization, create_schema.external_id
                 )
-            if taken:
+            live = await repository.get_by_external_id_and_organization(
+                create_schema.external_id,
+                organization.id,
+                options=repository.get_eager_options(),
+            )
+            if live is not None and (not in_draft or live.is_archived):
                 raise PolarRequestValidationError(
                     [
                         {
@@ -454,6 +455,8 @@ class ProductService:
                         }
                     ]
                 )
+
+        kept = {} if live is None else self._kept_from_live(live, create_schema)
 
         errors: list[ValidationError] = []
         prices, _, _, prices_errors = await self.get_validated_prices(
@@ -472,19 +475,22 @@ class ProductService:
                 organization=organization,
                 prices=prices,
                 all_prices=prices,
-                product_benefits=[],
-                product_medias=[],
-                attached_custom_fields=[],
                 is_current=not in_draft,
-                **create_schema.model_dump(
-                    exclude={
-                        "organization_id",
-                        "prices",
-                        "medias",
-                        "attached_custom_fields",
-                    },
-                    by_alias=True,
-                ),
+                **{
+                    "product_benefits": [],
+                    "product_medias": [],
+                    "attached_custom_fields": [],
+                    **create_schema.model_dump(
+                        exclude={
+                            "organization_id",
+                            "prices",
+                            "medias",
+                            "attached_custom_fields",
+                        },
+                        by_alias=True,
+                    ),
+                    **kept,
+                },
             ),
             flush=True,
         )
@@ -544,6 +550,69 @@ class ProductService:
             await self.notify_created(session, product)
 
         return product
+
+    def _kept_from_live(
+        self, live: Product, create_schema: ProductCreate
+    ) -> dict[str, Any]:
+        """What the next version of `live` takes from it: its benefits, its tax
+        settings, its billing and meter cycles, which can't change between
+        versions, and every field the request leaves out."""
+        sent = create_schema.model_fields_set
+        compared = ["recurring_interval"]
+        if "recurring_interval_count" in sent:
+            compared.append("recurring_interval_count")
+        if "meter_interval" in sent:
+            compared.extend(("meter_interval", "meter_interval_count"))
+        for name in compared:
+            value = getattr(create_schema, name)
+            if value != getattr(live, name):
+                cycle = "meter cycle" if "meter" in name else "billing interval"
+                raise PolarRequestValidationError(
+                    [
+                        {
+                            "type": "value_error",
+                            "loc": ("body", name),
+                            "msg": f"The {cycle} of an existing product can't be changed.",
+                            "input": value,
+                        }
+                    ]
+                )
+
+        # An interval and its count are only valid together.
+        trial = {"trial_interval", "trial_interval_count"}
+        kept = {
+            **omitted_columns(
+                live,
+                create_schema,
+                exclude={"organization_id", *(trial if trial & sent else ())},
+            ),
+            "recurring_interval_count": live.recurring_interval_count,
+            "meter_interval": live.meter_interval,
+            "meter_interval_count": live.meter_interval_count,
+            "is_tax_applicable": live.is_tax_applicable,
+            "tax_code": live.tax_code,
+            "product_benefits": [
+                ProductBenefit(
+                    benefit=product_benefit.benefit, order=product_benefit.order
+                )
+                for product_benefit in live.product_benefits
+            ],
+        }
+        if "medias" not in sent:
+            kept["product_medias"] = [
+                ProductMedia(file=media.file, order=media.order)
+                for media in live.product_medias
+            ]
+        if "attached_custom_fields" not in sent:
+            kept["attached_custom_fields"] = [
+                ProductCustomField(
+                    custom_field=attached.custom_field,
+                    order=attached.order,
+                    required=attached.required,
+                )
+                for attached in live.attached_custom_fields
+            ]
+        return kept
 
     async def update(
         self,
@@ -783,8 +852,9 @@ class ProductService:
         product: Product,
         auth_subject: AuthSubject[Platform | User | Organization | Agent],
     ) -> tuple[Product, bool]:
-        """The draft version of `product`, and whether it was created: a copy
-        of the live product, added to the draft catalog."""
+        """The draft version of `product`, for internal writes that only add to
+        a live product, and whether it was created: a copy of the live product,
+        added to the draft catalog."""
         await assert_resource_permission(
             session, auth_subject, product, OrganizationPermission.products_manage
         )

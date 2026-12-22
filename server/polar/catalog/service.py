@@ -370,8 +370,17 @@ class CatalogLiveVersionNotEditable(PolarError):
     def __init__(self) -> None:
         super().__init__(
             "This is the live version of the product, which can't be changed "
-            "directly. Create its draft version with POST "
-            "/v1/products/{id}/draft and change that one instead.",
+            "directly. Create its next version with POST /v1/products/ and the "
+            "same external ID instead.",
+            409,
+        )
+
+
+class CatalogDraftVersionExists(PolarError):
+    def __init__(self, id: uuid.UUID) -> None:
+        super().__init__(
+            "The draft catalog already has its own version of this product. "
+            f"Update the one with ID {id} instead.",
             409,
         )
 
@@ -1172,16 +1181,19 @@ class CatalogService:
         await session.flush()
         return copy
 
-    async def draft_has_product(
+    async def assert_no_draft_version(
         self, session: AsyncReadSession, organization: Organization, external_id: str
-    ) -> bool:
+    ) -> None:
+        """Reject creating a product the draft already has its own version of:
+        that one is updated instead."""
         draft = await CatalogRepository.from_session(session).get_draft(organization.id)
         if draft is None:
-            return False
+            return
         products = await CatalogProductRepository.from_session(
             session
         ).get_products_by_external_ids(draft.id, [external_id], options=())
-        return len(products) > 0
+        if products and products[0].catalog_id == draft.id:
+            raise CatalogDraftVersionExists(products[0].id)
 
     async def add_to_draft(
         self, session: AsyncSession, organization: Organization, product: Product

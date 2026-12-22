@@ -5,7 +5,6 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 import logfire
-from redis import RedisError
 from sqlalchemy import (
     Select,
     or_,
@@ -213,28 +212,6 @@ class CustomerMeterService:
         await pg_advisory_xact_lock(
             session, "customer_meter.credit", f"{customer_id}:{meter_id}"
         )
-
-    async def get_reducer_units(
-        self,
-        session: AsyncReadSession,
-        redis: Redis,
-        customer_meters: Sequence[tuple[Customer, uuid.UUID]],
-    ) -> Sequence[tuple[Decimal | None, Decimal | None]] | None:
-        """Each customer and meter's consumed and credited units read live from the
-        reducer, or `None` if Redis can't be read."""
-        try:
-            return await reducer_service.get_customer_meter_units(
-                session, redis, customer_meters
-            )
-        except RedisError:
-            logfire.warn(
-                "Could not read customer meter units from the reducer",
-                customer_meters=[
-                    f"{customer.id}:{meter_id}"
-                    for customer, meter_id in customer_meters
-                ],
-            )
-            return None
 
     async def update_customer(
         self, session: AsyncSession, redis: Redis, customer: Customer

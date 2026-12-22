@@ -488,7 +488,7 @@ class CustomerMeterRepository(
         a positive balance."""
         statement = self._get_retired_meter_customers_statement(
             organization_id, customer_ids=customer_ids
-        ).where(CustomerMeter.balance > 0)
+        ).where(balance_expr() > 0)
         count = await self.session.scalar(
             select(func.count()).select_from(statement.subquery())
         )
@@ -503,7 +503,7 @@ class CustomerMeterRepository(
             self._get_retired_meter_customers_statement(
                 organization_id, customer_ids=customer_ids
             )
-            .where(CustomerMeter.balance > 0)
+            .where(balance_expr() > 0)
             .join(live_meter, and_(*self._live_meter_clauses(live_meter)))
             .with_only_columns(
                 live_meter.id,

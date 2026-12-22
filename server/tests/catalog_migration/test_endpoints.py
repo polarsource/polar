@@ -16,12 +16,18 @@ from polar.models import (
     Customer,
     CustomerMeter,
     Organization,
+    ReducerBucket,
     SubscriptionUpdate,
     User,
 )
 from polar.models.benefit import BenefitType
 from polar.models.catalog import CatalogStatus
+from polar.models.reducer import ReducerKind
 from polar.models.subscription import SubscriptionStatus
+from polar.postgres import AsyncSession
+from polar.reducer.repository import ReducerRepository
+from polar.reducer.service import REDUCER_BUCKET_SIZE, get_reducer_bucket_start
+from polar.reducer.service import reducer as reducer_service
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
@@ -448,6 +454,7 @@ class TestOutdated:
     @pytest.mark.usefixtures("user_organization")
     async def test_customers_with_credits_to_move(
         self,
+        session: AsyncSession,
         client: AsyncClient,
         save_fixture: SaveFixture,
         organization: Organization,
@@ -459,6 +466,11 @@ class TestOutdated:
             external_id="tokens",
             is_current=False,
         )
+        await reducer_service.sync_meter(session, retired)
+        credit_reducer = await ReducerRepository.from_session(
+            session
+        ).get_by_meter_and_kind(retired.id, ReducerKind.credit)
+        assert credit_reducer is not None
         await create_meter(
             save_fixture,
             organization=organization,
@@ -502,15 +514,29 @@ class TestOutdated:
             granted=True,
             subscription=granted_subscription,
         )
+        bucket_start = get_reducer_bucket_start(utc_now() - timedelta(hours=2))
+        bucket_end = bucket_start + REDUCER_BUCKET_SIZE
         for customer, balance in (
             (with_credits, 300),
             (moved, 0),
             (subscribed, 100),
             (granted, 100),
         ):
-            await save_fixture(
-                CustomerMeter(customer=customer, meter=retired, balance=balance)
-            )
+            await save_fixture(CustomerMeter(customer=customer, meter=retired))
+            if balance > 0:
+                await save_fixture(
+                    ReducerBucket(
+                        organization=organization,
+                        reducer=credit_reducer,
+                        customer=customer,
+                        bucket_start=bucket_start,
+                        bucket_end=bucket_end,
+                        count=1,
+                        sum=Decimal(balance),
+                        min=Decimal(balance),
+                        max=Decimal(balance),
+                    )
+                )
 
         response = await client.get(
             "/v1/catalogs/outdated",

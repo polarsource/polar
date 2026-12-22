@@ -3,10 +3,10 @@ import typing
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from uuid import UUID
 
 import jwt
 import stripe as stripe_lib
-import structlog
 from authlib.oauth2.rfc6749 import OAuth2Request
 from authlib.oauth2.rfc6749.errors import InvalidRequestError
 from authlib.oauth2.rfc6749.grants import BaseGrant, TokenEndpointMixin
@@ -16,15 +16,15 @@ from sqlalchemy.exc import IntegrityError
 from polar.config import settings
 from polar.integrations.stripe.service import stripe as stripe_service
 from polar.kit.crypto import generate_token_hash_pair
-from polar.logging import Logger
-from polar.models import Member, MemberSession
-from polar.models.member_session import MEMBER_SESSION_TOKEN_PREFIX
+from polar.kit.utils import utc_now
+from polar.models import PaymentRecoverySession
+from polar.models.payment_recovery_session import PAYMENT_RECOVERY_SESSION_TOKEN_PREFIX
 from polar.oauth2.constants import (
     ACCESS_TOKEN_TYPE,
     JWT_TOKEN_TYPE,
     TOKEN_EXCHANGE_GRANT_TYPE,
 )
-from polar.shared_payment_token.repository import get_token_customer_and_owner
+from polar.shared_payment_token.repository import get_recovery_payment_method_id
 from polar.shared_payment_token.service import (
     SharedPaymentTokenGrantError,
     get_public_key,
@@ -33,7 +33,6 @@ from polar.shared_payment_token.service import (
 if typing.TYPE_CHECKING:
     from polar.oauth2.authorization_server import AuthorizationServer
 
-log: Logger = structlog.get_logger()
 
 PROOF_MAX_LIFETIME = timedelta(minutes=5)
 PROOF_LEEWAY = timedelta(seconds=30)
@@ -47,14 +46,13 @@ class UnverifiedProofError(InvalidRequestError):
 
 class SharedPaymentTokenProofGrant(BaseGrant, TokenEndpointMixin):
     """Trades a proof, signed with the key of the shared payment token it names,
-    for a session of the owner member of the customer that token pays for
-    (RFC 8693).
+    for a recovery token bound to that payment method (RFC 8693).
     """
 
     GRANT_TYPE = TOKEN_EXCHANGE_GRANT_TYPE
 
     server: "AuthorizationServer"
-    member: Member
+    payment_method_id: UUID
     proof_nonce: str
     proof_expires_at: datetime
 
@@ -82,15 +80,18 @@ class SharedPaymentTokenProofGrant(BaseGrant, TokenEndpointMixin):
 
     @hooked
     def create_token_response(self) -> tuple[int, Any, Iterable[tuple[str, str]]]:
-        token, token_hash = generate_token_hash_pair(prefix=MEMBER_SESSION_TOKEN_PREFIX)
+        token, token_hash = generate_token_hash_pair(
+            prefix=PAYMENT_RECOVERY_SESSION_TOKEN_PREFIX
+        )
         # `proof_nonce` is unique: a second exchange of the same proof fails here,
         # concurrent ones included.
         try:
             with self.server.session.begin_nested():
                 self.server.session.add(
-                    MemberSession(
+                    PaymentRecoverySession(
                         token=token_hash,
-                        member=self.member,
+                        payment_method_id=self.payment_method_id,
+                        expires_at=utc_now() + settings.CUSTOMER_SESSION_TTL,
                         proof_nonce=self.proof_nonce,
                         proof_expires_at=self.proof_expires_at,
                     )
@@ -123,12 +124,11 @@ class SharedPaymentTokenProofGrant(BaseGrant, TokenEndpointMixin):
         if not isinstance(shared_payment_token_id, str):
             return False
 
-        customer_and_owner = get_token_customer_and_owner(
+        payment_method_id = get_recovery_payment_method_id(
             self.server.session, shared_payment_token_id
         )
-        if customer_and_owner is None:
+        if payment_method_id is None:
             return False
-        customer_id, owner = customer_and_owner
 
         # The key lives on Stripe, so each attempt costs a Stripe read before
         # the proof can be checked. Nothing limits the rate of attempts.
@@ -163,18 +163,11 @@ class SharedPaymentTokenProofGrant(BaseGrant, TokenEndpointMixin):
         ):
             return False
 
-        if owner is None:
-            log.warning(
-                "oauth2.shared_payment_token_proof.customer_without_owner",
-                customer_id=customer_id,
-            )
-            return False
-
         # Scoped to the key: two agents can use the same `jti`.
         key_bytes: bytes = public_key.key.public_bytes_raw()
         self.proof_nonce = hashlib.sha256(key_bytes + jti.encode()).hexdigest()
         self.proof_expires_at = (
             datetime.fromtimestamp(expires_at, tz=UTC) + PROOF_LEEWAY
         )
-        self.member = owner
+        self.payment_method_id = payment_method_id
         return True

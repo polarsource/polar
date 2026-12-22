@@ -717,8 +717,8 @@ async def create_tokens_event(
     *,
     timestamp: datetime = CLOSED,
     ingested_at: datetime | None = None,
-) -> None:
-    await create_event(
+) -> Event:
+    return await create_event(
         save_fixture,
         organization=organization,
         timestamp=timestamp,
@@ -1534,6 +1534,109 @@ class TestSealBuckets:
         assert await get_intervals(session) == [
             (BUCKET_START, CUTOFF, 1, 1, Decimal(10), True),
             (BUCKET_START, CUTOFF, 2, 2, Decimal(5), True),
+            (CUTOFF, NEXT_BUCKET_START, 1, 0, None, False),
+        ]
+
+    @pytest.mark.parametrize(
+        "offset",
+        [timedelta(0), timedelta(seconds=-1)],
+        ids=["same_timestamp", "earlier_ingested_at"],
+    )
+    async def test_closed_slot_ingest_at_or_before_seal_timestamp_survives_sync(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        max_reducer: Reducer,
+        external_customer: Customer,
+        organization: Organization,
+        offset: timedelta,
+    ) -> None:
+        mocker.patch("polar.reducer.buckets.utc_now", return_value=NEXT_BUCKET_START)
+        mocker.patch("polar.reducer.service.utc_now", return_value=NEXT_BUCKET_START)
+        await reducer_service._seal_buckets(
+            session,
+            [max_reducer],
+            external_customer,
+            until=CUTOFF,
+        )
+
+        event_1 = await create_tokens_event(
+            save_fixture,
+            organization,
+            5,
+            timestamp=CLOSED,
+            ingested_at=NEXT_BUCKET_START + offset,
+        )
+        await reducer_service.rollup(session, redis, organization.id, [event_1])
+
+        later = NEXT_BUCKET_START + timedelta(seconds=1)
+        mocker.patch("polar.reducer.service.utc_now", return_value=later)
+        event_2 = await create_tokens_event(
+            save_fixture,
+            organization,
+            3,
+            timestamp=CLOSED,
+            ingested_at=later,
+        )
+        await reducer_service.rollup(session, redis, organization.id, [event_2])
+
+        await reducer_service.sync_bucket(
+            session, max_reducer.id, BUCKET_START, None, "external"
+        )
+
+        assert await get_intervals(session) == [
+            (BUCKET_START, CUTOFF, 1, 0, None, True),
+            (BUCKET_START, CUTOFF, 2, 2, Decimal(5), False),
+            (CUTOFF, NEXT_BUCKET_START, 1, 0, None, False),
+        ]
+
+    async def test_seal_advances_sealed_at_past_later_event_ingested_at(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        max_reducer: Reducer,
+        external_customer: Customer,
+        organization: Organization,
+    ) -> None:
+        mocker.patch("polar.reducer.buckets.utc_now", return_value=NEXT_BUCKET_START)
+        mocker.patch("polar.reducer.service.utc_now", return_value=NEXT_BUCKET_START)
+        await reducer_service._seal_buckets(
+            session,
+            [max_reducer],
+            external_customer,
+            until=CUTOFF,
+        )
+
+        # Event arrives with ingested_at <= gen 1 sealed_at -> bumped to +1us.
+        event = await create_tokens_event(
+            save_fixture,
+            organization,
+            5,
+            timestamp=CLOSED,
+            ingested_at=NEXT_BUCKET_START,
+        )
+        await reducer_service.rollup(session, redis, organization.id, [event])
+
+        # Second seal runs at the same wall-clock timestamp (behind event's bumped ingested_at).
+        await reducer_service._seal_buckets(
+            session,
+            [max_reducer],
+            external_customer,
+            until=CUTOFF,
+        )
+
+        # Subsequent sync must not recount the already-sealed event in generation 3.
+        await reducer_service.sync_bucket(
+            session, max_reducer.id, BUCKET_START, None, "external"
+        )
+
+        assert await get_intervals(session) == [
+            (BUCKET_START, CUTOFF, 1, 0, None, True),
+            (BUCKET_START, CUTOFF, 2, 1, Decimal(5), True),
             (CUTOFF, NEXT_BUCKET_START, 1, 0, None, False),
         ]
 

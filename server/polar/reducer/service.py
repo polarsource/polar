@@ -460,7 +460,7 @@ class ReducerService:
             if bucket_id[1] < current_bucket_start
         }
         if closed:
-            await buckets.add_to_closed_buckets(session, closed)
+            await buckets.add_to_closed_buckets(session, closed, events=events)
 
         # Current buckets are only in Redis: `enqueue_bucket_syncs` persists them
         # once they close.

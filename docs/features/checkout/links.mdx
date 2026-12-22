@@ -112,6 +112,8 @@ Add query parameters to the link URL to change one visit without changing the li
 | `customer_name` | Prefill the name. |
 | `discount_code` | Prefill the discount code field. Only works with discounts that have a code. Unlike a preset discount, the customer sees the code. |
 | `amount` | Prefill the amount of a pay-what-you-want price. |
+| `seats` | Set and lock the seat count of a [seat-based](/features/seat-based-pricing) price, up to 10,000. Ignored if the link already locks the seat count or the price doesn't allow the number. |
+| `units` | Set and lock the unit count of a [unit-based](/features/unit-based-pricing) price. Ignored if the link already locks the unit count or the price doesn't allow the number. |
 | `custom_field_data.{slug}` | Prefill a [custom field](/features/custom-fields) by its slug. |
 | `locale` | Set the checkout language, as a BCP 47 tag like `fr` or `pt-PT`. Only applies when [localization](/features/checkout/localization) is enabled. |
 | `theme` | Force `light` or `dark`. By default, the theme follows the customer's system. |
@@ -119,6 +121,16 @@ Add query parameters to the link URL to change one visit without changing the li
 ```text
 <checkout_link_url>?customer_email=jane@example.com&locale=fr&theme=dark
 ```
+
+### Set the quantity
+
+Add `seats` or `units` to sell any quantity from one link, without an API key:
+
+```text
+<checkout_link_url>?units=5
+```
+
+The customer can't change the quantity on the checkout page. They can still edit the link URL before opening it, and the price then follows the new quantity. To fulfill the purchase, read the quantity from the order or subscription, not from your link.
 
 ### Store attribution and reference metadata
 

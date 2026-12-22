@@ -241,6 +241,7 @@ class StripeService:
         amount: int,
         reason: Literal["duplicate", "requested_by_customer"],
         metadata: dict[str, str] | None = None,
+        idempotency_key: str | None = None,
     ) -> stripe_lib.Refund:
         log.info(
             "stripe.refund.create",
@@ -257,6 +258,7 @@ class StripeService:
             amount=amount,
             reason=reason,
             metadata=stripe_metadata,
+            idempotency_key=idempotency_key,
         )
 
     async def get_charge(

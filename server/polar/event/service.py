@@ -4,7 +4,7 @@ from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, NamedTuple
 from zoneinfo import ZoneInfo
 
 import logfire
@@ -116,6 +116,11 @@ class EventIngestValidationError(EventError):
     def __init__(self, errors: list[ValidationError]) -> None:
         self.errors = errors
         super().__init__("Event ingest validation failed.")
+
+
+class MemberOwner(NamedTuple):
+    organization_id: uuid.UUID
+    customer_id: uuid.UUID
 
 
 class EventService:
@@ -1482,7 +1487,7 @@ class EventService:
         member_ids: set[uuid.UUID],
     ) -> Callable[[int, uuid.UUID, uuid.UUID, uuid.UUID], uuid.UUID]:
         if not member_ids:
-            allowed_members: dict[uuid.UUID, tuple[uuid.UUID, uuid.UUID]] = {}
+            allowed_members: dict[uuid.UUID, MemberOwner] = {}
         else:
             statement = select(
                 Member.id, Member.organization_id, Member.customer_id
@@ -1504,7 +1509,7 @@ class EventService:
                 )
             result = await session.execute(statement)
             allowed_members = {
-                member_id: (organization_id, customer_id)
+                member_id: MemberOwner(organization_id, customer_id)
                 for member_id, organization_id, customer_id in result.tuples().all()
             }
 
@@ -1514,7 +1519,9 @@ class EventService:
             organization_id: uuid.UUID,
             customer_id: uuid.UUID,
         ) -> uuid.UUID:
-            if allowed_members.get(member_id) != (organization_id, customer_id):
+            if allowed_members.get(member_id) != MemberOwner(
+                organization_id, customer_id
+            ):
                 raise EventIngestValidationError(
                     [
                         {

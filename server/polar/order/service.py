@@ -2690,6 +2690,14 @@ class OrderService:
         if order.stripe_invoice_id is None and order.status == OrderStatus.paid:
             return order
 
+        # The request that charged a draft rolled back, but the customer has paid.
+        if (
+            order.status == OrderStatus.draft
+            and payment is not None
+            and payment.amount == order.due_amount
+        ):
+            order.status = OrderStatus.pending
+
         # Stripe invoices may already have been marked as paid, so ignore the check
         if order.stripe_invoice_id is None and order.status != OrderStatus.pending:
             raise OrderNotPending(order)

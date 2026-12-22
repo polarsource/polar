@@ -6,6 +6,7 @@ from sqlalchemy import Column, inspect
 
 from polar.kit.db.models import RecordModel
 from polar.models import (
+    Benefit,
     Product,
     ProductBenefit,
     ProductCustomField,
@@ -79,4 +80,13 @@ def copy_product(product: Product) -> Product:
             )
             for attached in product.attached_custom_fields
         ],
+    )
+
+
+def copy_benefit(benefit: Benefit) -> Benefit:
+    """A new version of `benefit`."""
+    return Benefit(
+        **_copied_columns(benefit),
+        external_id=benefit.external_id,
+        is_current=False,
     )

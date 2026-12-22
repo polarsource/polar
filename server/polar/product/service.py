@@ -845,7 +845,8 @@ class ProductService:
             not declarative_config
             and product.organization.is_catalog_versioning_enabled
         ):
-            # The draft's products ask for its own versions of their custom fields.
+            # The draft's products use its own versions of their custom fields
+            # and meters.
             await catalog_service.add_to_draft(session, product.organization, product)
 
         await self.notify_updated(session, product)

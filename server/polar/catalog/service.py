@@ -6,9 +6,10 @@ from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy.orm import selectinload, undefer
+from sqlalchemy.orm.attributes import set_committed_value
 
 from polar.auth.models import Agent, AuthSubject, User
 from polar.auth.permission import OrganizationPermission
@@ -16,6 +17,9 @@ from polar.authz.service import get_accessible_org_ids
 from polar.authz.types import AccessibleOrganizationID
 from polar.benefit.grant.repository import BenefitGrantRepository
 from polar.benefit.repository import BenefitRepository
+from polar.benefit.strategies.meter_credit.properties import (
+    BenefitMeterCreditProperties,
+)
 from polar.custom_field.repository import CustomFieldRepository
 from polar.exceptions import NotPermitted, PolarError, PolarRequestValidationError
 from polar.kit.pagination import PaginationParams
@@ -35,15 +39,17 @@ from polar.models import (
     Product,
     ProductMedia,
 )
+from polar.models.benefit import BenefitType
 from polar.models.catalog import CatalogStatus
 from polar.models.organization import resolve_default_customer_email_settings
+from polar.models.product_price import MeteredPrice
 from polar.models.webhook_endpoint import WebhookEventType
 from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.product.repository import ProductRepository
 from polar.webhook.service import webhook as webhook_service
 
-from .copy import copy_product
+from .copy import copy_benefit, copy_product
 from .repository import (
     CatalogBenefitRepository,
     CatalogCustomFieldRepository,
@@ -207,20 +213,22 @@ class CatalogMembers:
     custom_fields: dict[str, CustomField] = field(default_factory=dict)
 
 
-def _field(model: type[Product | Benefit | CustomField]) -> str:
+def _field(model: type[Product | Benefit | Meter | CustomField]) -> str:
     """The `CatalogMembers` and `CatalogRemovals` field that holds this model."""
     if issubclass(model, Product):
         return "products"
     if issubclass(model, Benefit):
         return "benefits"
+    if issubclass(model, Meter):
+        return "meters"
     return "custom_fields"
 
 
-def _kind(model: type[Product | Benefit | CustomField]) -> str:
+def _kind(model: type[Product | Benefit | Meter | CustomField]) -> str:
     return _field(model).removesuffix("s").replace("_", " ")
 
 
-def _key(member: Product | Benefit | CustomField) -> str | None:
+def _key(member: Product | Benefit | Meter | CustomField) -> str | None:
     """What identifies a member across its versions."""
     return member.slug if isinstance(member, CustomField) else member.external_id
 
@@ -373,6 +381,15 @@ class CatalogArchiveNotSupported(PolarError):
         super().__init__(
             "This organization versions its catalog, so products aren't "
             "archived. Delete the product to remove it from the next version.",
+            409,
+        )
+
+
+class CatalogMeterInUse(PolarError):
+    def __init__(self) -> None:
+        super().__init__(
+            "A product or benefit still uses this meter, so it can't leave the "
+            "catalog. Change or delete them first.",
             409,
         )
 
@@ -1171,7 +1188,7 @@ class CatalogService:
         self,
         session: AsyncSession,
         organization: Organization,
-        member: Product | Benefit | CustomField,
+        member: Product | Benefit | Meter | CustomField,
     ) -> None:
         """Reject an API change to a live member: it goes to its draft version."""
         draft, _ = await self._draft_key(session, organization, member)
@@ -1185,7 +1202,7 @@ class CatalogService:
         self,
         session: AsyncReadSession,
         organization: Organization,
-        model: type[Product | Benefit | CustomField],
+        model: type[Product | Benefit | Meter | CustomField],
         key: str,
     ) -> None:
         """Reject creating a member the draft already has its own version of:
@@ -1202,11 +1219,12 @@ class CatalogService:
         self,
         session: AsyncSession,
         organization: Organization,
-        member: Product | Benefit | CustomField,
+        member: Product | Benefit | Meter | CustomField,
     ) -> None:
         """Make the organization's draft list this member for its key. The live
-        products using an earlier version of a benefit or custom field get a
-        draft version that uses this one, announced as created."""
+        benefits and products using an earlier version of a meter, benefit or
+        custom field get a draft version that uses this one, announced as
+        created."""
         key = _key(member)
         assert key is not None
         new = CatalogMembers()
@@ -1217,12 +1235,13 @@ class CatalogService:
         self,
         session: AsyncSession,
         organization: Organization,
-        member: Product | Benefit | CustomField,
+        member: Product | Benefit | Meter | CustomField,
     ) -> None:
         """Take this member's key out of the catalog the organization's draft
         publishes, like removing it from the config. The live products using a
         removed benefit or custom field get a draft version without it,
-        announced as created."""
+        announced as created. A meter the catalog would still bill or credit
+        can't be removed."""
         _, key = await self._draft_key(session, organization, member)
         await self._update_draft(
             session,
@@ -1235,7 +1254,7 @@ class CatalogService:
         self,
         session: AsyncSession,
         organization: Organization,
-        member: Product | Benefit | CustomField,
+        member: Product | Benefit | Meter | CustomField,
     ) -> tuple[Catalog | None, str]:
         """Under the catalog lock, the organization's draft and the key an API
         change to `member` goes to: the live version or the draft's own."""
@@ -1248,7 +1267,7 @@ class CatalogService:
         # A publish before the lock may have made the member current.
         await session.refresh(member, {"is_current", "catalog_id"})
         draft = await repository.get_draft(organization.id)
-        kind = _field(type(member)).removesuffix("s").replace("_", " ")
+        kind = _kind(type(member))
         key = _key(member)
         if key is None:
             raise CatalogExternalIDRequired(kind)
@@ -1265,8 +1284,8 @@ class CatalogService:
     ) -> None:
         """Add these new versions and removals to the organization's draft, on top
         of what it already changes. A draft left without changes is discarded.
-        The products that get a new draft version to use the draft's benefits
-        and custom fields are announced as created, as config does."""
+        The benefits and products that get a new draft version to use the
+        draft's versions are announced as created, as config does."""
         live = await self.get_or_create_live(session, organization)
         draft = await CatalogRepository.from_session(session).get_draft(organization.id)
         live_members = await self.get_members(session, organization, live)
@@ -1292,6 +1311,17 @@ class CatalogService:
                 current.custom_fields, new.custom_fields, removed.custom_fields
             ),
         )
+        await self._assert_meters_unused(
+            session,
+            organization,
+            {
+                before.meters[key].id
+                for before in (live_members, current)
+                for key in removed.meters
+                if key in before.meters
+            },
+            members,
+        )
         copies = await self._repoint(
             session, organization, live_members, current, members
         )
@@ -1314,10 +1344,60 @@ class CatalogService:
         await self.save_draft(
             session, organization, live, members, version_hash, removals, settings
         )
-        for product in copies:
+        for benefit in copies.benefits.values():
+            await webhook_service.send(
+                session, organization, WebhookEventType.benefit_created, benefit
+            )
+        for product in copies.products.values():
             await webhook_service.send(
                 session, organization, WebhookEventType.product_created, product
             )
+
+    async def _assert_meters_unused(
+        self,
+        session: AsyncReadSession,
+        organization: Organization,
+        meter_ids: Collection[uuid.UUID],
+        members: CatalogMembers,
+    ) -> None:
+        """Reject removing meters that the draft's catalog, or a product or
+        benefit outside the catalog, would still bill or credit, as config
+        does."""
+        if not meter_ids:
+            return
+        product_repository = ProductRepository.from_session(session)
+        outside = [
+            product.id
+            for product, _ in await product_repository.get_current_by_meters(
+                organization.id, [*meter_ids]
+            )
+            if product.external_id is None
+        ]
+        billed = await product_repository.get_all(
+            product_repository.get_base_statement().where(
+                Product.id.in_(
+                    [*(product.id for product in members.products.values()), *outside]
+                ),
+                ProductRepository.get_metered_by_clause([*meter_ids]),
+            )
+        )
+        credited = {str(meter_id) for meter_id in meter_ids}
+        if (
+            billed
+            or any(
+                benefit.type == BenefitType.meter_credit
+                and cast(BenefitMeterCreditProperties, benefit.properties)["meter_id"]
+                in credited
+                for benefit in members.benefits.values()
+            )
+            or any(
+                benefit.external_id is None
+                for benefit in await BenefitRepository.from_session(
+                    session
+                ).get_current_meter_credits_by_meters(organization.id, [*meter_ids])
+            )
+        ):
+            raise CatalogMeterInUse()
 
     async def _repoint(
         self,
@@ -1326,14 +1406,15 @@ class CatalogService:
         live: CatalogMembers,
         current: CatalogMembers,
         members: CatalogMembers,
-    ) -> builtins.list[Product]:
-        """Make the draft's products grant the draft's benefits and ask for its
-        custom fields, like config does: a live product using a benefit or
-        custom field the draft changes or removes gets a draft version, added
-        to `members`. A removed key drops its live version and the draft's own
-        one. Returns those versions."""
+    ) -> CatalogMembers:
+        """Make the draft's members use each other, like config does: a live
+        benefit crediting a meter the draft changes gets a draft version, and
+        so does a live product using a meter, benefit or custom field the
+        draft changes or removes. They are added to `members`. A removed key
+        drops its live version and the draft's own one. Returns those
+        versions."""
 
-        def changes[M: Benefit | CustomField](
+        def changes[M: Benefit | CustomField | Meter](
             live_rows: Mapping[str, M],
             current_rows: Mapping[str, M],
             rows: Mapping[str, M],
@@ -1351,12 +1432,36 @@ class CatalogService:
             }
             return replaced, removed
 
+        copies = CatalogMembers()
+        replaced_meters, _ = changes(live.meters, current.meters, members.meters)
+        if replaced_meters:
+            for benefit in await BenefitRepository.from_session(
+                session
+            ).get_current_meter_credits_by_meters(organization.id, [*replaced_meters]):
+                key = benefit.external_id
+                # The draft has its own version of the key, or removes it.
+                if key is None or members.benefits.get(key) is not benefit:
+                    continue
+                copy = copy_benefit(benefit)
+                set_committed_value(copy, "organization", organization)
+                session.add(copy)
+                members.benefits[key] = copies.benefits[key] = copy
+            for benefit in members.benefits.values():
+                if benefit.type != BenefitType.meter_credit:
+                    continue
+                properties = cast(BenefitMeterCreditProperties, benefit.properties)
+                meter = replaced_meters.get(uuid.UUID(properties["meter_id"]))
+                if meter is not None:
+                    benefit.properties = {**properties, "meter_id": str(meter.id)}
+
         replaced, removed = changes(live.benefits, current.benefits, members.benefits)
         replaced_fields, removed_fields = changes(
             live.custom_fields, current.custom_fields, members.custom_fields
         )
-        if not (replaced or removed or replaced_fields or removed_fields):
-            return []
+        if not (
+            replaced_meters or replaced or removed or replaced_fields or removed_fields
+        ):
+            return copies
 
         repository = ProductRepository.from_session(session)
         drafted = {
@@ -1373,9 +1478,14 @@ class CatalogService:
                 *await repository.get_current_by_custom_fields(
                     organization.id, [*replaced_fields, *removed_fields]
                 ),
+                *(
+                    product
+                    for product, _ in await repository.get_current_by_meters(
+                        organization.id, [*replaced_meters]
+                    )
+                ),
             )
         }
-        copies: builtins.list[Product] = []
         for product in await repository.get_all(
             repository.get_base_statement()
             .where(Product.id.in_(drafted | using))
@@ -1388,8 +1498,7 @@ class CatalogService:
                     continue
                 product = copy_product(product)
                 session.add(product)
-                members.products[key] = product
-                copies.append(product)
+                members.products[key] = copies.products[key] = product
             product.product_benefits = [
                 product_benefit
                 for product_benefit in product.product_benefits
@@ -1406,6 +1515,12 @@ class CatalogService:
             for attached in product.attached_custom_fields:
                 if attached.custom_field.id in replaced_fields:
                     attached.custom_field = replaced_fields[attached.custom_field.id]
+            for price in product.prices:
+                if (
+                    isinstance(price, MeteredPrice)
+                    and price.meter_id in replaced_meters
+                ):
+                    price.meter = replaced_meters[price.meter_id]
         await session.flush()
         return copies
 

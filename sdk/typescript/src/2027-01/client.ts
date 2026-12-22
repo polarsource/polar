@@ -167,7 +167,7 @@ export function createPolar<Config extends HasCatalogReferences | undefined = un
       events.meter(input),
     benefit: (input: ActorInput & BenefitSelector) => events.benefit(input),
     /**
-     * Verify a raw Polar webhook request and return its typed payload, like `validateEvent`.
+     * Verify a raw Polar webhook request and return its typed payload.
      * With Outpost, a `customer.state_changed` also updates the customer's benefits before the
      * next pull; while Redis is out of reach, the pull catches up.
      *

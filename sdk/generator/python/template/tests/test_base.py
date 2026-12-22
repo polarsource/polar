@@ -798,7 +798,7 @@ def test_validate_event_on_the_synchronous_client(
 def test_the_imported_validate_event_is_deprecated(
     signed_state_webhook: tuple[str, dict[str, str]],
 ) -> None:
-    from polar.v2027_01.webhooks import validate_event
+    from polar.v2027_01.webhooks import validate_event  # ty: ignore[deprecated]
 
     with pytest.warns(DeprecationWarning, match="client"):
         event = validate_event(*signed_state_webhook, "secret")  # ty: ignore[deprecated]

@@ -7,7 +7,8 @@ from {{ module_name }}.metering.meter import CustomerMeter
 from {{ module_name }}.base import OutpostOptions, PolarAsyncBase, PolarSyncBase, RequestTimeout, _DefaultEventQueue, resolve_base_url, resolve_organization
 from {{ module_name }}.metering.queue import EventQueue, OnAck, OnRejected
 {% if state_webhooks %}
-from {{ module_name }}.{{ version }}.webhooks import WebhookPayload, validate_event
+from {{ module_name }}.{{ version }}.webhooks import WebhookPayload, _KNOWN_EVENT_TYPES, _load_payload
+from {{ module_name }}.webhooks import validate_event
 {% endif %}
 
 {% for service in api.services %}
@@ -51,6 +52,14 @@ class Polar(PolarSyncBase):
 {% for service in api.services %}
         self.{{ service.name | service_name }} = {{ service.name }}Sync(self._client)
 {% endfor %}
+{% if state_webhooks %}
+
+    def validate_event(
+        self, body: str | bytes, headers: dict[str, str], secret: str
+    ) -> WebhookPayload:
+        """Verify a raw Polar webhook request and load its typed payload."""
+        return validate_event(body, headers, secret, _KNOWN_EVENT_TYPES, _load_payload)
+{% endif %}
 
 
 class Actor(ActorBase):
@@ -199,12 +208,13 @@ class PolarAsync(PolarAsyncBase):
     async def validate_event(
         self, body: str | bytes, headers: dict[str, str], secret: str
     ) -> WebhookPayload:
-        """Verify a raw Polar webhook request and load its typed payload, like
-        `validate_event`. With Outpost, a `customer.state_changed` also updates the
-        customer's benefits before the next pull; while Redis is out of reach, the pull
-        catches up. Raises ValueError for a `customer.state_changed` from an API version
-        before 2027-01."""
-        event = validate_event(body, headers, secret)
+        """Verify a raw Polar webhook request and load its typed payload.
+        With Outpost, a `customer.state_changed` also updates the customer's benefits
+        before the next pull; while Redis is out of reach, the pull catches up. Raises
+        ValueError for a `customer.state_changed` from an API version before 2027-01."""
+        event = validate_event(
+            body, headers, secret, _KNOWN_EVENT_TYPES, _load_payload
+        )
         await self._apply(event)
         return event
 {% endif %}

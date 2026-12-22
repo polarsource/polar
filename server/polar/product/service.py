@@ -846,29 +846,6 @@ class ProductService:
 
         return product
 
-    async def create_draft(
-        self,
-        session: AsyncSession,
-        product: Product,
-        auth_subject: AuthSubject[Platform | User | Organization | Agent],
-    ) -> tuple[Product, bool]:
-        """The draft version of `product`, for internal writes that only add to
-        a live product, and whether it was created: a copy of the live product,
-        added to the draft catalog."""
-        await assert_resource_permission(
-            session, auth_subject, product, OrganizationPermission.products_manage
-        )
-        await assert_catalog_editable(session, product.organization_id)
-        version = await catalog_service.draft_version(
-            session, product.organization, product
-        )
-        created = await catalog_service.add_to_draft(
-            session, product.organization, version
-        )
-        if created:
-            await self.notify_created(session, version)
-        return version, created
-
     async def update_benefits(
         self,
         session: AsyncSession,

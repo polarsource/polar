@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy.orm import selectinload, undefer
+from sqlalchemy.orm import selectinload
 
 from polar.auth.models import Agent, AuthSubject, User
 from polar.auth.permission import OrganizationPermission
@@ -41,7 +41,6 @@ from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.product.repository import ProductRepository
 
-from .copy import copy_product
 from .repository import (
     CatalogBenefitRepository,
     CatalogCustomFieldRepository,
@@ -1155,32 +1154,6 @@ class CatalogService:
         if draft is None or product.catalog_id != draft.id:
             raise CatalogLiveVersionNotEditable()
 
-    async def draft_version(
-        self, session: AsyncSession, organization: Organization, product: Product
-    ) -> Product:
-        """The draft's version of the product's key, or else a new copy of
-        `product` to pass to `add_to_draft`."""
-        draft, key = await self._draft_key(session, organization, product)
-        if draft is not None:
-            if product.catalog_id == draft.id:
-                return product
-            existing = await CatalogProductRepository.from_session(
-                session
-            ).get_products_by_external_ids(
-                draft.id,
-                [key],
-                options=(
-                    undefer(Product.is_deletable),
-                    *ProductRepository.from_session(session).get_eager_options(),
-                ),
-            )
-            if existing and existing[0].catalog_id == draft.id:
-                return existing[0]
-        copy = copy_product(product)
-        session.add(copy)
-        await session.flush()
-        return copy
-
     async def assert_no_draft_version(
         self, session: AsyncReadSession, organization: Organization, external_id: str
     ) -> None:
@@ -1197,18 +1170,15 @@ class CatalogService:
 
     async def add_to_draft(
         self, session: AsyncSession, organization: Organization, product: Product
-    ) -> bool:
-        """Make the organization's draft list this product for its key. True when
-        the draft didn't list this version yet."""
+    ) -> None:
+        """Make the organization's draft list this product for its key."""
         assert product.external_id is not None
-        created = product.catalog_id is None
         await self._update_draft(
             session,
             organization,
             CatalogMembers(products={product.external_id: product}),
             CatalogRemovals(),
         )
-        return created
 
     async def remove_from_draft(
         self, session: AsyncSession, organization: Organization, product: Product

@@ -431,6 +431,13 @@ class PrecheckEngine:
                 ),
                 source_id=None,
             )
+        if organization.is_catalog_versioning_enabled:
+            yield PrecheckIssue(
+                level=PrecheckIssueLevel.blocker,
+                code="catalog_versioning_enabled",
+                message="Products can't be imported once catalog versioning is enabled.",
+                source_id=None,
+            )
 
     def _check_account(self, account: CanonicalAccount) -> Iterable[PrecheckIssue]:
         if account.country == "IN":

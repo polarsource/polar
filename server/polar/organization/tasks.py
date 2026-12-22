@@ -1,7 +1,9 @@
 import uuid
 from typing import Annotated
 
+import stripe as stripe_lib
 import structlog
+from dramatiq import Retry
 from dramatiq.middleware import CurrentMessage
 
 from polar.email.schemas import (
@@ -22,7 +24,9 @@ from polar.worker import (
     SQLAlchemyMiddleware,
     TaskPriority,
     actor,
+    can_retry,
     enqueue_job,
+    get_retries,
 )
 
 from .repository import OrganizationRepository
@@ -255,9 +259,17 @@ async def evaluate_website_risk(
 
     message = CurrentMessage.get_current_message()
     assert message is not None
-    await organization_service.evaluate_website_risk(
-        session, organization, idempotency_key=message.message_id
-    )
+    try:
+        await organization_service.evaluate_website_risk(
+            session, organization, idempotency_key=message.message_id
+        )
+    except stripe_lib.PermissionError as e:
+        # Raised when the Stripe account can't use the signal. Keep retrying: the
+        # queued message is the only trace of a pending evaluation. Only report
+        # the first and last attempts.
+        if get_retries() > 0 and can_retry():
+            raise Retry() from e
+        raise
 
 
 @actor(

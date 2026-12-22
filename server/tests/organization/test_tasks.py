@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, Mock
 import httpx2
 import pytest
 import stripe as stripe_lib
-from dramatiq import Message
+from dramatiq import Message, Retry
 from pytest_mock import MockerFixture
 
 from polar.config import settings
@@ -283,6 +283,50 @@ class TestEvaluateWebsiteRisk:
         )
 
         await evaluate_website_risk(organization.id)
+
+    @pytest.mark.parametrize(
+        ("retries", "expected_exception"),
+        [
+            pytest.param(0, stripe_lib.PermissionError, id="first attempt"),
+            pytest.param(1, Retry, id="retry"),
+            pytest.param(
+                settings.WORKER_MAX_RETRIES,
+                stripe_lib.PermissionError,
+                id="retries exhausted",
+            ),
+        ],
+    )
+    async def test_missing_stripe_access_reports_first_and_last_attempts(
+        self,
+        retries: int,
+        expected_exception: type[Exception],
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        current_message: Message[None],
+        http_mocks: dict[tuple[str, str], Mock],
+    ) -> None:
+        mocker.patch.object(
+            settings, "STRIPE_ACCOUNT_RISK_WEBHOOK_SECRET", "whsec_test"
+        )
+        organization.website = "https://example.com"
+        await save_fixture(organization)
+        current_message.options["retries"] = retries
+        http_mocks["POST", "https://api.stripe.com/v2/signals/account_evaluations"] = (
+            Mock(
+                return_value=httpx2.Response(
+                    403,
+                    json={
+                        "error": {
+                            "message": "Requested signal(s) require access to a product."
+                        }
+                    },
+                )
+            )
+        )
+
+        with pytest.raises(expected_exception):
+            await evaluate_website_risk(organization.id)
 
     async def test_noop_when_secret_unset(
         self,

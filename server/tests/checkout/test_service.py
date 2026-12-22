@@ -8805,6 +8805,68 @@ class TestConfirm:
 
         enqueue_job_mock.assert_not_called()
 
+    async def test_shared_payment_token_trial_max_amount_includes_tax(
+        self,
+        save_fixture: SaveFixture,
+        stripe_service_mock: MagicMock,
+        calculate_tax_mock: AsyncMock,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Anonymous],
+        product: Product,
+    ) -> None:
+        product.trial_payment_setup_required = False
+        await save_fixture(product)
+        checkout = await create_checkout(
+            save_fixture,
+            products=[product],
+            trial_interval=TrialInterval.day,
+            trial_interval_count=7,
+        )
+        assert checkout.trial_end is not None
+        tax_amount = 100
+        calculate_tax_mock.return_value = (
+            {
+                "processor_id": "TAX_PROCESSOR_ID",
+                "amount": tax_amount,
+                "tax_behavior": TaxBehavior.exclusive,
+                "tax_breakdown": [],
+            },
+            TaxProcessor.numeral,
+        )
+        stripe_service_mock.get_shared_payment_granted_token.return_value = {
+            "id": "spt_123",
+            "usage_limits": {
+                "currency": checkout.currency,
+                "max_amount": checkout.net_amount,
+                "expires_at": None,
+                "recurring": {"interval": "month", "interval_count": 1},
+            },
+        }
+
+        with pytest.raises(SharedPaymentTokenError):
+            await checkout_service.confirm(
+                session,
+                auth_subject,
+                checkout,
+                CheckoutConfirmSharedPaymentToken.model_validate(
+                    {
+                        "shared_payment_token_id": "spt_123",
+                        "customer_name": "Customer Name",
+                        "customer_email": "customer@example.com",
+                        "customer_billing_address": {
+                            "country": "US",
+                            "line1": "123 Main St",
+                            "city": "San Francisco",
+                            "state": "US-CA",
+                            "postal_code": "94105",
+                        },
+                    }
+                ),
+            )
+
+        assert checkout.tax_amount == tax_amount
+        calculate_tax_mock.assert_awaited_once()
+
     async def test_shared_payment_token_rejected_by_stripe(
         self,
         stripe_service_mock: MagicMock,

@@ -1152,7 +1152,13 @@ class CheckoutService:
     ) -> Checkout:
         errors: list[ValidationError] = []
         try:
-            checkout = await self._update_checkout_tax(session, checkout)
+            checkout = await self._update_checkout_tax(
+                session,
+                checkout,
+                is_shared_payment_token=isinstance(
+                    checkout_confirm, CheckoutConfirmSharedPaymentToken
+                ),
+            )
         except TaxCalculationLogicalError as e:
             billing_address = checkout.customer_billing_address
             log.warning(
@@ -3018,7 +3024,11 @@ class CheckoutService:
         )
 
     async def _update_checkout_tax(
-        self, session: AsyncSession, checkout: Checkout
+        self,
+        session: AsyncSession,
+        checkout: Checkout,
+        *,
+        is_shared_payment_token: bool = False,
     ) -> Checkout:
         is_tax_applicable = True
         tax_code = TaxCode.general_electronically_supplied_services
@@ -3031,7 +3041,10 @@ class CheckoutService:
 
         checkout.net_amount = checkout.amount - checkout.discount_amount
 
-        if not (checkout.is_payment_form_required and is_tax_applicable):
+        is_tax_required = checkout.is_payment_form_required or (
+            is_shared_payment_token and checkout.has_trial_charge
+        )
+        if not (is_tax_required and is_tax_applicable):
             checkout.tax_amount = 0
             checkout.tax_processor_id = None
             return checkout

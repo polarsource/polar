@@ -36,7 +36,7 @@ const MOMENTS = [
     polar: "The meter they see is the meter they're billed on",
   },
   {
-    moment: 'Your billing provider is down',
+    moment: 'Polar is down',
     without: 'Access checks stall, and their incident becomes yours',
     polar:
       'Checks keep answering from your Redis; events sync when Polar is back',

@@ -409,15 +409,28 @@ async def seal_buckets(
             # sync recomputes it. Recompute the ones sync never reached before
             # sealing them.
             if reducer.kind == ReducerKind.usage and (
-                buckets := await repository.get_unsynced_for_seal(
+                unsynced_buckets := await repository.get_unsynced_for_seal(
                     reducer, identities, since=since, until=until
                 )
             ):
-                summaries = await repository.aggregate_unsynced_for_seal(
-                    reducer, identities, since=since, until=until
-                )
+                summaries: dict[UUID, UsageSummary] = {}
+                if any(bucket.generation == 1 for bucket in unsynced_buckets):
+                    summaries.update(
+                        await repository.aggregate_unsynced_for_seal(
+                            reducer, identities, since=since, until=until
+                        )
+                    )
+                later_bucket_ids = [
+                    bucket.id for bucket in unsynced_buckets if bucket.generation > 1
+                ]
+                if later_bucket_ids:
+                    summaries.update(
+                        await repository.aggregate_unsynced_later_generations_for_seal(
+                            reducer, identities, later_bucket_ids
+                        )
+                    )
                 strategy = get_strategy(reducer.aggregation)
-                for bucket in buckets:
+                for bucket in unsynced_buckets:
                     if (summary := summaries.get(bucket.id)) is not None:
                         await repository.update(
                             bucket,

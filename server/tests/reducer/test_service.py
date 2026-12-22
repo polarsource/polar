@@ -1460,6 +1460,83 @@ class TestSealBuckets:
             (CUTOFF, NEXT_BUCKET_START, 1, 2, Decimal(7), False),
         ]
 
+    async def test_recomputes_unsynced_later_generation_before_sealing(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        max_reducer: Reducer,
+        external_customer: Customer,
+        organization: Organization,
+    ) -> None:
+        mocker.patch("polar.reducer.buckets.utc_now", return_value=CUTOFF)
+        mocker.patch("polar.reducer.service.utc_now", return_value=CUTOFF)
+        await create_tokens_event(
+            save_fixture,
+            organization,
+            10,
+            timestamp=CLOSED,
+            ingested_at=CUTOFF - timedelta(seconds=5),
+        )
+        await reducer_service._seal_buckets(
+            session,
+            [max_reducer],
+            external_customer,
+            until=CUTOFF,
+        )
+
+        active_ingested_at = CUTOFF + timedelta(seconds=5)
+        mocker.patch("polar.reducer.service.utc_now", return_value=active_ingested_at)
+        await create_tokens_event(
+            save_fixture,
+            organization,
+            5,
+            timestamp=CLOSED,
+            ingested_at=active_ingested_at,
+        )
+        await reducer_service.rollup(
+            session,
+            redis,
+            organization.id,
+            [build_event(organization, timestamp=CLOSED, metadata={"tokens": 5})],
+        )
+
+        late_ingested_at = NEXT_BUCKET_START + timedelta(seconds=5)
+        mocker.patch("polar.reducer.service.utc_now", return_value=late_ingested_at)
+        await create_tokens_event(
+            save_fixture,
+            organization,
+            3,
+            timestamp=CLOSED,
+            ingested_at=late_ingested_at,
+        )
+        await reducer_service.rollup(
+            session,
+            redis,
+            organization.id,
+            [build_event(organization, timestamp=CLOSED, metadata={"tokens": 3})],
+        )
+
+        second_seal_at = NEXT_BUCKET_START + timedelta(seconds=10)
+        mocker.patch("polar.reducer.buckets.utc_now", return_value=second_seal_at)
+        await reducer_service._seal_buckets(
+            session,
+            [max_reducer],
+            external_customer,
+            until=CUTOFF,
+        )
+
+        await reducer_service.sync_bucket(
+            session, max_reducer.id, BUCKET_START, None, "external"
+        )
+
+        assert await get_intervals(session) == [
+            (BUCKET_START, CUTOFF, 1, 1, Decimal(10), True),
+            (BUCKET_START, CUTOFF, 2, 2, Decimal(5), True),
+            (CUTOFF, NEXT_BUCKET_START, 1, 0, None, False),
+        ]
+
 
 @pytest.fixture
 async def order(save_fixture: SaveFixture, external_customer: Customer) -> Order:

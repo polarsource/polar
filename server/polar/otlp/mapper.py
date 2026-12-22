@@ -62,8 +62,8 @@ def map_spans(spans: Iterable[Span]) -> MappedSpans:
 
 def _map_span(span: Span) -> EventCreateExternalCustomer | SkipReason | None:
     try:
-        for map_span in _SOURCES:
-            if (request := map_span(span)) is not None:
+        for source in _SOURCES:
+            if (request := source(span)) is not None:
                 return _event(request)
     except ValidationError, ArithmeticError:
         return SkipReason.invalid
@@ -111,7 +111,6 @@ def _text(value: AttributeValue | None) -> str | None:
 
 
 def _metadata(request: GatewayRequest) -> dict[str, Any]:
-    # Not `source`: a meter filter on it reads the event's own source.
     metadata: dict[str, Any] = {"gateway": request.gateway.value}
     if request.cost is not None:
         metadata["_cost"] = {

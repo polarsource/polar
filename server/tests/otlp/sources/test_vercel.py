@@ -15,7 +15,7 @@ from tests.otlp.helpers import (
     with_attributes,
 )
 
-GENERATION_ID = "gen_01M8SVC8MS6ADRV1Y44RSG88HQ"
+GENERATION_ID = "gen_example_1"
 
 
 def request_with(attributes: dict[str, dict[str, Any] | None]) -> Any:
@@ -39,13 +39,13 @@ class TestMapSpan:
                 "model": "openai/gpt-5.4-nano",
                 "prompt": None,
                 "response": None,
-                "input_tokens": 13,
-                "uncached_input_tokens": 13,
-                "cache_read_input_tokens": 0,
-                "cache_write_input_tokens": 0,
-                "output_tokens": 5,
-                "reasoning_output_tokens": 0,
-                "total_tokens": 18,
+                "input_tokens": 2858,
+                "uncached_input_tokens": 130,
+                "cache_read_input_tokens": 2688,
+                "cache_write_input_tokens": 40,
+                "output_tokens": 212,
+                "reasoning_output_tokens": 205,
+                "total_tokens": 3070,
             },
             "feature": "chat",
             "env": "development",
@@ -71,7 +71,9 @@ class TestMapSpan:
         assert map_payload(payload) == MappedSpans([], [])
 
     def test_skips_a_request_without_a_user(self) -> None:
-        assert skip_reasons(load("vercel/plain.request")) == [SkipReason.no_customer]
+        payload = request_with({"vercel.ai_gateway.user.id": None})
+
+        assert skip_reasons(payload) == [SkipReason.no_customer]
 
     def test_skips_a_request_without_a_generation_id(self) -> None:
         payload = request_with({"vercel.ai_gateway.generation.id": None})
@@ -84,26 +86,6 @@ class TestMapSpan:
         )
 
         assert skip_reasons(payload) == [SkipReason.unsupported_currency]
-
-    def test_adds_cached_and_reasoning_tokens_to_the_totals(self) -> None:
-        event = map_event(
-            request_with(
-                {
-                    "gen_ai.usage.input_tokens": {"intValue": 130},
-                    "gen_ai.usage.cache_read.input_tokens": {"intValue": 2688},
-                    "gen_ai.usage.cache_creation.input_tokens": {"intValue": 40},
-                    "gen_ai.usage.output_tokens": {"intValue": 7},
-                    "gen_ai.usage.reasoning.output_tokens": {"intValue": 205},
-                }
-            )
-        )
-
-        llm = metadata(event)["_llm"]
-        assert llm["input_tokens"] == 2858
-        assert llm["uncached_input_tokens"] == 130
-        assert llm["output_tokens"] == 212
-        assert llm["reasoning_output_tokens"] == 205
-        assert llm["total_tokens"] == 3070
 
     def test_byok_uses_the_market_cost(self) -> None:
         event = map_event(

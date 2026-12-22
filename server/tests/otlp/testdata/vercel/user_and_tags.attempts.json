@@ -18,7 +18,7 @@
               "startTimeUnixNano": "1796163904277000000",
               "endTimeUnixNano": "1796163904689000000",
               "attributes": [
-                {"key": "vercel.ai_gateway.generation.id", "value": {"stringValue": "gen_01M8SVC8MS6ADRV1Y44RSG88HQ"}},
+                {"key": "vercel.ai_gateway.generation.id", "value": {"stringValue": "gen_example_1"}},
                 {"key": "gen_ai.provider.name", "value": {"stringValue": "openai"}},
                 {"key": "http.response.status_code", "value": {"intValue": 200}}
               ]

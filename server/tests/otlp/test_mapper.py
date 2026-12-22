@@ -67,7 +67,9 @@ class TestMapSpans:
         assert map_spans([SPAN]) == MappedSpans([], [])
 
     def test_maps_the_other_requests_next_to_a_skipped_one(self) -> None:
-        payload = load("vercel/plain.request")
+        payload = with_attributes(
+            load("vercel/user_and_tags.request"), {"vercel.ai_gateway.user.id": None}
+        )
         payload["resourceSpans"] += with_attributes(
             load("vercel/user_and_tags.request"),
             {"gen_ai.usage.input_tokens": {"stringValue": "many"}},

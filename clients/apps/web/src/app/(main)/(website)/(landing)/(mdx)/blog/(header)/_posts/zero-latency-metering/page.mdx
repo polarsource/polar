@@ -84,13 +84,13 @@ Of course, your numbers depend on where your Redis runs. Every line is open sour
 
 Your product stays reliable because local meters never exceed Polar’s, so any discrepancy halts access instead of enabling unbilled requests.
 
-| Situation                              | What happens                                                                  |
-| -------------------------------------- | ----------------------------------------------------------------------------- |
-| Polar is slow or down                  | Balance checks keep working in your Redis. Events reach Polar once it's back. |
-| Your Redis is down                     | Reads fall back to Polar's API. You never lose tracking.                      |
-| Polar rejects events                   | They're removed from local totals at once and never billed.                   |
-| A duplicate or retried event           | It counts once.                                                               |
-| A serverless instance freezes mid-work | Another instance takes over its lock or its batch within about a minute.      |
+| Situation                              | What happens                                                                                                            |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Polar is slow or down                  | Balance checks keep working in your Redis. Events reach Polar once it's back.                                           |
+| Your Redis is down                     | Reads fall back to Polar's API. `track()` throws until your Redis is back, so your app knows the event wasn't recorded. |
+| Polar rejects events                   | They're removed from local totals at once and never billed.                                                             |
+| A duplicate or retried event           | It counts once.                                                                                                         |
+| A serverless instance freezes mid-work | Another instance takes over its lock or its batch within about a minute.                                                |
 
 ### How to get started
 

@@ -25,11 +25,11 @@ export interface SceneCtx {
 type Tone = 'ink' | 'ether' | 'tint' | 'stone' | 'paper'
 /** Each tone's colours for the canvas, and the same as Tailwind classes for the chip's element. */
 const TONES: Record<Tone, [string, string, string]> = {
-  ink: ['#E6E2D9', '#111111', 'bg-[#E6E2D9] text-[#111111]'],
+  ink: ['#111112', '#ffffff', 'bg-[#111112] text-[#ffffff]'],
   ether: ['#3619CC', '#FBFAF7', 'bg-[#3619CC] text-[#FBFAF7]'],
   tint: ['#CFC8F3', '#111111', 'bg-[#CFC8F3] text-[#111111]'],
-  stone: ['#3A3833', '#E6E2D9', 'bg-[#3A3833] text-[#E6E2D9]'],
-  paper: ['#262626', '#E6E2D9', 'bg-[#262626] text-[#E6E2D9]'],
+  stone: ['#d4d4d4', '#111112', 'bg-[#d4d4d4] text-[#111112]'],
+  paper: ['#ffffff', '#111112', 'bg-[#ffffff] text-[#111112]'],
 }
 
 export interface WorldScene {

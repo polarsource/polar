@@ -99,11 +99,11 @@ export const AgenticEra = () => {
           <div className="flex flex-col gap-12">
             <div className="flex flex-col items-start gap-6">
               <DisplayTitle as="h2" size="clamp(1.5rem, 1.9vw, 1.75rem)">
-                Built for any AI workflow
+                Native to any AI harness
               </DisplayTitle>
               <Text variant="body" as="p" color="inherit" wrap="pretty">
-                Whatever your agents run on, Polar works with it. Over CLI, MCP,
-                SDK and API.
+                Run Polar headless from whatever your agents run on. Over CLI,
+                MCP, SDK and API.
               </Text>
               <PillLink href="/integrate" label="Integrate Polar" />
             </div>

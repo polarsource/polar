@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Ground, SPLIT } from './ground'
+import { StoryFlow } from './StoryFlow'
 
 const STORY =
   'The new unit of business is usage. Every token, agent run and API call is something earned or spent. Polar meters it, prices it and bills on it.'
@@ -51,17 +52,20 @@ export const Story = () => {
     <Ground id="story">
       <div className={SPLIT}>
         <div className="max-lg:hidden" />
-        <div ref={ref}>
-          <p className="font-display max-w-4xl text-[clamp(1.5rem,2.6vw,2.5rem)] leading-[1.2] tracking-[-0.02em] text-pretty">
-            {WORDS.map((word, index) => (
-              <span
-                key={index}
-                className={`transition-colors duration-500 motion-reduce:transition-none ${index < read ? 'text-[#111112]' : 'text-[#c9c9c9]'}`}
-              >
-                {word}{' '}
-              </span>
-            ))}
-          </p>
+        <div className="flex flex-col gap-12 md:gap-16">
+          <div ref={ref}>
+            <p className="font-display max-w-4xl text-[clamp(1.5rem,2.6vw,2.5rem)] leading-[1.2] tracking-[-0.01em] text-pretty">
+              {WORDS.map((word, index) => (
+                <span
+                  key={index}
+                  className={`transition-colors duration-500 motion-reduce:transition-none ${index < read ? 'text-[#111112]' : 'text-[#c9c9c9]'}`}
+                >
+                  {word}{' '}
+                </span>
+              ))}
+            </p>
+          </div>
+          <StoryFlow />
         </div>
       </div>
     </Ground>

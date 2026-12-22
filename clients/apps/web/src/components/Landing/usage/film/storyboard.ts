@@ -48,7 +48,7 @@ const PANEL_A = [
 ]
 
 export const theme = {
-  paper: '#111111',
+  paper: '#f4f4f4',
   grain: { amount: 0.045, size: 1.4, fps: 30, blend: 'normal' as const },
 }
 

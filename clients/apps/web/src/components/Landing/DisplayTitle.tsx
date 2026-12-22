@@ -19,7 +19,7 @@ export const DisplayTitle = ({
       fontSize: size,
       fontWeight: 430,
       lineHeight: Tag === 'h2' ? 1.15 : 1,
-      letterSpacing: '-0.02em',
+      letterSpacing: '-0.01em',
     }}
   >
     {children}

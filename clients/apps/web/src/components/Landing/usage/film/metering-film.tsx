@@ -6,7 +6,7 @@ import { buildStage } from './stage'
 import { storyboard, theme, video } from './storyboard'
 
 /**
- * The Polar Metering film, from the pricing report (components/film), in dark, as a live gsap animation: picture only, no
+ * The Polar Metering film, from the pricing report (components/film), in light, as a live gsap animation: picture only, no
  * sound. The stage is drawn at 1920 × 1080 and scaled to fit its 16:9 box. It plays while on screen and loops with
  * no seam; with reduced motion it holds one frame, the glass over the cloud.
  */
@@ -79,13 +79,13 @@ export function MeteringFilm({ className = '' }: { className?: string }) {
   return (
     <div
       ref={box}
-      className={`relative aspect-video overflow-hidden rounded-xl bg-[#111111] ${className}`}
+      className={`relative aspect-video overflow-hidden rounded-xl bg-[#f4f4f4] ${className}`}
       role="img"
       aria-label="Usage events orbiting as a cloud, each chip decoded through a magnifying glass into what it bills."
     >
       <div
         ref={stageRef}
-        className="absolute top-0 left-0 h-[1080px] w-[1920px] origin-top-left overflow-hidden font-sans leading-[1.2] text-[#E6E2D9] antialiased"
+        className="absolute top-0 left-0 h-[1080px] w-[1920px] origin-top-left overflow-hidden font-sans leading-[1.2] text-[#111112] antialiased"
       />
     </div>
   )

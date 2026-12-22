@@ -5,6 +5,7 @@ import { Closing } from './home/Closing'
 import { Cycle } from './home/Cycle'
 import { Hero } from './home/Hero'
 import { Merchant } from './home/Merchant'
+import { Metering } from './home/Metering'
 import { Payments } from './home/Payments'
 import { Polestar } from './home/Polestar'
 import { Primitives } from './home/Primitives'
@@ -18,6 +19,7 @@ export default function Page() {
     <div className="flex w-full flex-col font-[430] [&_:is(h2,h3,p,span)]:font-[430]!">
       <Hero />
       <Story />
+      <Metering />
       <Primitives />
       <Cycle />
       <Billing />

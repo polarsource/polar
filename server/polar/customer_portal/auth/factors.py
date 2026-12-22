@@ -1,10 +1,8 @@
-import typing
 import uuid
 from math import ceil
 
 from fastapi import Depends
 from reauth.authentication_session import AuthenticationSession
-from reauth.factors import FactorBase
 from reauth.factors.email_otp import EmailOTPEnrollment
 from reauth.integrations.sqlalchemy.email_otp import SQLAlchemyEmailOTPFactor
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -52,7 +50,6 @@ class CustomerSessionEmailOTPFactor(SQLAlchemyEmailOTPFactor):
         customer_id: uuid.UUID | None,
         authentication_session: AuthenticationSession,
     ) -> None:
-        assert authentication_session.context is not None
         organization_id = uuid.UUID(authentication_session.context["organization_id"])
         organization_repository = OrganizationRepository.from_session(self.session)
         organization = await organization_repository.get_by_id(organization_id)
@@ -78,9 +75,3 @@ async def get_email_otp_factor(
     session: AsyncSession = Depends(get_db_session),
 ) -> CustomerSessionEmailOTPFactor:
     return CustomerSessionEmailOTPFactor(session, await session.connection())
-
-
-async def get_factors(
-    email_otp_factor: CustomerSessionEmailOTPFactor = Depends(get_email_otp_factor),
-) -> set[FactorBase[typing.Any]]:
-    return {email_otp_factor}

@@ -29,10 +29,9 @@ async def create_authentication_session(
         token_identifier=token_identifier,
         token_verifier="verifier",
         expires_at=expires_at,
-        step=0,
-        authentication_method_references=[],
-        used_factors=[],
-        context=None,
+        verified_factors=[],
+        pending_factors=["email_otp"],
+        context={},
         identity_id=None,
     )
     await save_fixture(authentication_session)

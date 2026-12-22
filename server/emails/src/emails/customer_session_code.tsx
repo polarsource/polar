@@ -24,9 +24,13 @@ export function CustomerSessionCode({
     >
       <Intro>
         You can use the following code to access your purchases on the{' '}
-        <EmailLink href={url}>
-          {organization.display_name} Customer Portal
-        </EmailLink>
+        {url ? (
+          <EmailLink href={url}>
+            {organization.display_name} Customer Portal
+          </EmailLink>
+        ) : (
+          <>{organization.display_name} Customer Portal</>
+        )}
         .
       </Intro>
       <OTPCode code={code} domain={domain} />

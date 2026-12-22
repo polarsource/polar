@@ -1,6 +1,7 @@
 import uuid
 
 import pytest
+from pytest_mock import MockerFixture
 from sqlalchemy import select
 
 from polar.customer_portal.service.customer_session import (
@@ -480,3 +481,36 @@ class TestGetMemberMemberEnabledOrgGracefulFallback:
             await customer_session_service.get_member(
                 session, "nobody@example.com", organization, None
             )
+
+
+@pytest.mark.anyio
+class TestSendCode:
+    async def test_hosted_portal(
+        self, mocker: MockerFixture, organization: Organization
+    ) -> None:
+        enqueue_email_template_mock = mocker.patch(
+            "polar.customer_portal.service.customer_session.enqueue_email_template"
+        )
+
+        customer_session_service.send_code(
+            organization, "customer@example.com", "ABC123", 30
+        )
+
+        email = enqueue_email_template_mock.call_args.args[0]
+        assert email.props.url == f"{organization.hosted_portal_url}/authenticate"
+
+    async def test_platform_organization(
+        self, mocker: MockerFixture, organization: Organization
+    ) -> None:
+        enqueue_email_template_mock = mocker.patch(
+            "polar.customer_portal.service.customer_session.enqueue_email_template"
+        )
+        organization.platform_id = uuid.uuid4()
+
+        customer_session_service.send_code(
+            organization, "customer@example.com", "ABC123", 30
+        )
+
+        email = enqueue_email_template_mock.call_args.args[0]
+        assert email.props.url is None
+        assert email.props.code == "ABC123"

@@ -320,8 +320,11 @@ Polar returns the same error if no eligible subscription uses the token or if mo
 
 Call `GET /v1/customer-portal/orders/{order_id}` with the order ID from the callback and the recovery token as a bearer token. The amount is in the currency's smallest unit.
 
+When you use a recovery token, both the order lookup and payment responses include `type: "payment_recovery_order"`. Full Customer Portal orders omit `type`.
+
 ```json
 {
+  "type": "payment_recovery_order",
   "due_amount": 1200,
   "currency": "usd",
   "status": "pending",

@@ -1780,7 +1780,7 @@ class MerchantMigrationService:
         migration: MerchantMigration,
         contents: bytes,
     ) -> PaymentMethodMappingImport:
-        mapping_file, customer_ids = await self._owned_payment_method_mapping(
+        mapping_file, customer_ids = await self.check_payment_method_mapping(
             session, migration, contents
         )
         bound = await self._bind_copied_stripe_customers(
@@ -1802,16 +1802,6 @@ class MerchantMigrationService:
         )
 
     async def check_payment_method_mapping(
-        self,
-        session: AsyncReadSession,
-        migration: MerchantMigration,
-        contents: bytes,
-    ) -> None:
-        """Refuse a file that can't be this migration's mapping before queuing
-        its import, so the operator sees the mistake right away."""
-        await self._owned_payment_method_mapping(session, migration, contents)
-
-    async def _owned_payment_method_mapping(
         self,
         session: AsyncReadSession,
         migration: MerchantMigration,

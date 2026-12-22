@@ -569,10 +569,11 @@ async def _start_payment_method_mapping_import(
     organization = await OrganizationRepository.from_session(session).get_by_id(
         migration.organization_id, include_deleted=True, include_blocked=True
     )
+    assert organization is not None
     file = CardMappingImportFile(
         mapping_file.filename or "mapping.csv",
         migration.id,
-        organization.display_name if organization is not None else "",
+        organization.display_name,
     )
     import_id = await merchant_migration_service.start_card_mapping_import(
         redis, [(file, contents)]

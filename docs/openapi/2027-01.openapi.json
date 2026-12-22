@@ -73646,6 +73646,11 @@
       },
       "PaymentRecoveryOrder": {
         "properties": {
+          "type": {
+            "type": "string",
+            "const": "payment_recovery_order",
+            "title": "Type"
+          },
           "due_amount": {
             "type": "integer",
             "title": "Due Amount"
@@ -73667,6 +73672,7 @@
         },
         "type": "object",
         "required": [
+          "type",
           "due_amount",
           "currency",
           "status",

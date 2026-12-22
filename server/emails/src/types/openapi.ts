@@ -1202,7 +1202,7 @@ export interface components {
       /** Code Lifetime Minutes */
       code_lifetime_minutes: number
       /** Url */
-      url: string
+      url: string | null
       /** Domain */
       domain: string
     }

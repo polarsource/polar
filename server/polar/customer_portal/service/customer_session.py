@@ -134,7 +134,9 @@ class CustomerSessionService:
                         "organization": organization,
                         "code": code,
                         "code_lifetime_minutes": code_lifetime_minutes,
-                        "url": f"{organization.hosted_portal_url}/authenticate",
+                        "url": f"{organization.hosted_portal_url}/authenticate"
+                        if organization.has_hosted_portal
+                        else None,
                         "domain": domain,
                     }
                 )

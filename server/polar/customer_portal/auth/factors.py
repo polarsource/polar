@@ -55,6 +55,8 @@ class CustomerSessionEmailOTPFactor(SQLAlchemyEmailOTPFactor):
         organization = await organization_repository.get_by_id(organization_id)
         if organization is None:
             raise OrganizationDoesNotExist(organization_id)
+        if not organization.slug:
+            return
 
         member = await customer_session_service.get_member(
             self.session, email, organization, customer_id

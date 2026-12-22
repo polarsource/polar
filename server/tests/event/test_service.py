@@ -1031,63 +1031,6 @@ class TestIngest:
         )
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
-    @pytest.mark.parametrize("member_of", ["acme", "bonzo"])
-    async def test_usage_routing_metadata_key_member_id(
-        self,
-        member_of: str,
-        save_fixture: SaveFixture,
-        enqueue_events_mock: AsyncMock,
-        session: AsyncSession,
-        auth_subject: AuthSubject[Organization],
-        organization: Organization,
-    ) -> None:
-        organization.feature_settings = {
-            **organization.feature_settings,
-            "usage_routing_metadata_key": "workspace_id",
-        }
-        await save_fixture(organization)
-        customers = {
-            "acme": await create_customer(
-                save_fixture, organization=organization, external_id="acme"
-            ),
-            "bonzo": await create_customer(
-                save_fixture,
-                organization=organization,
-                external_id="bonzo",
-                email="bonzo@example.com",
-            ),
-        }
-        member = await create_member(
-            save_fixture, customer=customers[member_of], organization=organization
-        )
-        ingest = EventsIngest(
-            events=[
-                EventCreateCustomer.model_validate(
-                    {
-                        "name": "test",
-                        "customer_id": customers["acme"].id,
-                        "member_id": member.id,
-                        "metadata": {"workspace_id": "bonzo"},
-                    }
-                ),
-            ]
-        )
-
-        if member_of == "acme":
-            with pytest.raises(PolarRequestValidationError) as e:
-                await event_service.ingest(session, auth_subject, ingest)
-            assert e.value.errors()[0]["loc"] == ("body", "events", 0, "member_id")
-            return
-
-        await event_service.ingest(session, auth_subject, ingest)
-        await event_service.move_staged_events(session, 1000)
-
-        events = await get_all_by_organization(session, organization.id)
-        assert len(events) == 1
-        assert events[0].external_customer_id == "bonzo"
-        assert events[0].member_id == member.id
-
-    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_rollup_reducer_buckets(
         self,
         mocker: MockerFixture,

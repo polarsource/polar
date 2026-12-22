@@ -1,14 +1,20 @@
 import uuid
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
+from decimal import Decimal
+from typing import Any
 
 import pytest
 from httpx2 import AsyncClient
+from pytest_mock import MockerFixture
 
+from polar.catalog.repository import CatalogRepository
+from polar.enums import SubscriptionRecurringInterval
 from polar.kit.utils import utc_now
 from polar.meter.aggregation import LastAggregation
 from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
 from polar.meter.repository import MeterRepository
+from polar.meter.unit import MeterUnit
 from polar.models import (
     Catalog,
     CatalogMeter,
@@ -17,11 +23,20 @@ from polar.models import (
     User,
     UserOrganization,
 )
+from polar.models.benefit import BenefitType
 from polar.models.catalog import CatalogStatus
+from polar.models.webhook_endpoint import WebhookEventType
 from polar.postgres import AsyncSession
 from polar.version import V2026_04, V2026_10, V2027_01
+from polar.webhook.service import webhook as webhook_service
 from tests.fixtures.database import SaveFixture
-from tests.fixtures.random_objects import create_event, create_meter
+from tests.fixtures.random_objects import (
+    create_benefit,
+    create_event,
+    create_meter,
+    create_product,
+    set_product_benefits,
+)
 
 
 @pytest.fixture
@@ -554,3 +569,273 @@ class TestUpdateMeter:
         )
 
         assert response.status_code == 404
+
+
+def next_version_payload(meter: Meter) -> dict[str, Any]:
+    return {
+        "external_id": meter.external_id,
+        "name": meter.name,
+        "organization_id": str(meter.organization_id),
+        "filter": {"conjunction": "and", "clauses": []},
+        "aggregation": {"func": "count"},
+    }
+
+
+@pytest.mark.anyio
+@pytest.mark.api_version(V2027_01)
+@pytest.mark.auth
+@pytest.mark.usefixtures("catalog_versioning_enabled")
+class TestCatalogVersioning:
+    async def test_draft_version_is_created_with_the_benefits_and_products_using_it(
+        self,
+        mocker: MockerFixture,
+        client: AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture, organization=organization, external_id="api-calls"
+        )
+        benefit = await create_benefit(
+            save_fixture,
+            organization=organization,
+            type=BenefitType.meter_credit,
+            properties={"meter_id": str(meter.id), "units": 100, "rollover": False},
+            external_id="credits",
+        )
+        product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            prices=[(meter, Decimal(1), None, "usd")],
+            external_id="pro",
+        )
+        await set_product_benefits(save_fixture, product=product, benefits=[benefit])
+        meter.unit = MeterUnit.custom
+        meter.custom_label = "request"
+        meter.custom_multiplier = 1000
+        meter.user_metadata = {"team": "api"}
+        await save_fixture(meter)
+        send = mocker.spy(webhook_service, "send")
+        payload = next_version_payload(meter)
+
+        response = await client.patch(
+            f"/v1/meters/{meter.id}", json={"name": "API calls"}
+        )
+
+        assert response.status_code == 409
+        assert response.json()["error"] == "CatalogLiveVersionNotEditable"
+
+        response = await client.post("/v1/meters/", json=payload)
+
+        assert response.status_code == 201
+        version = response.json()
+        assert version["unit"] == "custom"
+        assert version["custom_label"] == "request"
+        assert version["custom_multiplier"] == 1000
+        assert version["metadata"] == {"team": "api"}
+        assert version["id"] != str(meter.id)
+        assert version["is_current"] is False
+        assert [call.args[2] for call in send.call_args_list] == [
+            WebhookEventType.benefit_created,
+            WebhookEventType.product_created,
+        ]
+
+        response = await client.post("/v1/meters/", json=payload)
+
+        assert response.status_code == 409
+        assert response.json()["error"] == "CatalogDraftVersionExists"
+        assert version["id"] in response.json()["detail"]
+
+        response = await client.patch(
+            f"/v1/meters/{version['id']}", json={"external_id": "requests"}
+        )
+
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"] == ["body", "external_id"]
+
+        response = await client.patch(
+            f"/v1/meters/{version['id']}", json={"name": "API requests"}
+        )
+
+        assert response.json()["id"] == version["id"]
+
+        draft = await CatalogRepository.from_session(session).get_draft(organization.id)
+        assert draft is not None
+        response = await client.post(f"/v1/catalogs/{draft.id}/publish")
+
+        assert response.status_code == 200
+        response = await client.get(
+            "/v1/products/", params={"organization_id": str(organization.id)}
+        )
+        [current] = [item for item in response.json()["items"] if item["is_current"]]
+        assert current["id"] != str(product.id)
+        assert [price["meter_id"] for price in current["prices"]] == [version["id"]]
+        [credits] = current["benefits"]
+        assert credits["id"] != str(benefit.id)
+        assert credits["properties"]["meter_id"] == version["id"]
+
+    async def test_next_version_with_another_unit_drops_the_custom_label(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture, organization=organization, external_id="api-calls"
+        )
+        meter.unit = MeterUnit.custom
+        meter.custom_label = "request"
+        meter.custom_multiplier = 1000
+        await save_fixture(meter)
+
+        response = await client.post(
+            "/v1/meters/", json={**next_version_payload(meter), "unit": "token"}
+        )
+
+        assert response.status_code == 201
+        assert response.json()["unit"] == "token"
+        assert response.json()["custom_label"] is None
+        assert response.json()["custom_multiplier"] is None
+
+    async def test_draft_benefit_credits_the_draft_version_of_its_meter(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture, organization=organization, external_id="api-calls"
+        )
+        other_meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            id=uuid.uuid4(),
+            external_id="storage",
+        )
+        benefit = await create_benefit(
+            save_fixture,
+            organization=organization,
+            type=BenefitType.meter_credit,
+            properties={
+                "meter_id": str(other_meter.id),
+                "units": 100,
+                "rollover": False,
+            },
+            external_id="credits",
+        )
+
+        response = await client.post("/v1/meters/", json=next_version_payload(meter))
+        version = response.json()
+        credits = {
+            "type": "meter_credit",
+            "properties": {
+                "meter_id": str(meter.id),
+                "units": 100,
+                "rollover": False,
+            },
+        }
+        response = await client.post(
+            "/v1/benefits/",
+            json={
+                **credits,
+                "external_id": benefit.external_id,
+                "description": benefit.description,
+                "organization_id": str(organization.id),
+            },
+        )
+
+        assert response.status_code == 201
+        assert response.json()["properties"]["meter_id"] == version["id"]
+
+        response = await client.patch(
+            f"/v1/benefits/{response.json()['id']}", json=credits
+        )
+
+        assert response.status_code == 200
+        assert response.json()["properties"]["meter_id"] == version["id"]
+
+    async def test_create_goes_to_draft(
+        self,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        payload = {
+            "name": "Meter",
+            "organization_id": str(organization.id),
+            "filter": {"conjunction": "and", "clauses": []},
+            "aggregation": {"func": "count"},
+        }
+
+        response = await client.post("/v1/meters/", json=payload)
+
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"] == ["body", "external_id"]
+
+        response = await client.post(
+            "/v1/meters/", json={**payload, "external_id": "api-calls"}
+        )
+
+        assert response.status_code == 201
+        assert response.json()["is_current"] is False
+
+        response = await client.post(
+            "/v1/meters/", json={**payload, "external_id": "api-calls"}
+        )
+
+        assert response.status_code == 409
+        assert response.json()["error"] == "CatalogDraftVersionExists"
+
+    async def test_archive_removes_an_unused_meter_from_draft(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture, organization=organization, external_id="api-calls"
+        )
+        product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            prices=[(meter, Decimal(1), None, "usd")],
+            external_id="pro",
+        )
+
+        response = await client.patch(
+            f"/v1/meters/{meter.id}", json={"is_archived": True}
+        )
+
+        assert response.status_code == 409
+        assert response.json()["error"] == "CatalogMeterInUse"
+
+        response = await client.delete(f"/v1/products/{product.id}")
+        assert response.status_code == 204
+        response = await client.patch(
+            f"/v1/meters/{meter.id}", json={"is_archived": True, "name": "Renamed"}
+        )
+
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"] == ["body", "is_archived"]
+
+        response = await client.patch(
+            f"/v1/meters/{meter.id}", json={"is_archived": True}
+        )
+
+        assert response.status_code == 200
+        assert response.json()["is_current"] is True
+
+        draft = await CatalogRepository.from_session(session).get_draft(organization.id)
+        assert draft is not None
+        await client.post(f"/v1/catalogs/{draft.id}/publish")
+
+        response = await client.get(f"/v1/meters/{meter.id}")
+        assert response.json()["is_current"] is False

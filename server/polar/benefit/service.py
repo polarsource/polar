@@ -448,6 +448,13 @@ class BenefitService:
         )
         enqueue_outpost_event(benefit.organization_id, {"type": "configuration"})
 
+        if (
+            not declarative_config
+            and benefit.organization.is_catalog_versioning_enabled
+        ):
+            # The draft's benefits credit its own versions of their meters.
+            await catalog_service.add_to_draft(session, benefit.organization, benefit)
+
         await webhook_service.send(
             session,
             benefit.organization,

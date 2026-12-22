@@ -97,6 +97,7 @@ from polar.models.checkout import (
     CheckoutStatus,
 )
 from polar.models.checkout_product import CheckoutProduct
+from polar.models.custom_field import INT32_MAX
 from polar.models.customer import CustomerType
 from polar.models.order import OrderBillingReasonInternal
 from polar.models.organization import OrganizationStatus
@@ -299,7 +300,6 @@ CHECKOUT_CLIENT_SECRET_PREFIX = "polar_c_"
 
 
 MAXIMUM_LINK_SEATS = 10000
-MAXIMUM_LINK_UNITS = 2147483647
 
 
 class LinkQuantity(typing.NamedTuple):
@@ -321,8 +321,8 @@ def _get_link_quantity(
     Resolve the quantity and its bounds for a checkout created from a link.
 
     A quantity saved on the link locks the checkout and takes precedence over the
-    query parameters. Values that don't fit the price are ignored, so the customer
-    is never blocked.
+    query parameters. Values that don't fit the price are ignored, so the link always
+    opens a checkout.
     """
     upper = cap if price_maximum is None else min(price_maximum, cap)
 
@@ -936,7 +936,7 @@ class CheckoutService:
                 query_prefill=query_prefill,
                 price_minimum=unit_price.get_minimum_purchasable_units(),
                 price_maximum=unit_price.get_maximum_units(),
-                cap=MAXIMUM_LINK_UNITS,
+                cap=INT32_MAX,
             )
 
         custom_price = currency_prices.get_custom_price()

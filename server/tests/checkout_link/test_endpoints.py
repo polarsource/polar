@@ -1,5 +1,7 @@
 import uuid
+from typing import Literal
 
+import httpx2
 import pytest
 from httpx2 import AsyncClient
 
@@ -28,6 +30,7 @@ from tests.fixtures.random_objects import (
     create_checkout_link,
     create_organization,
     create_product,
+    create_product_unit_based,
     set_product_benefits,
 )
 
@@ -448,17 +451,44 @@ class TestRedirect:
         assert response.status_code == 307
         assert CHECKOUT_CLIENT_SECRET_PREFIX in response.headers["location"]
 
-    async def test_quantity_not_forwarded(
-        self, client: AsyncClient, checkout_link: CheckoutLink
+    @pytest.mark.parametrize("key", ["seat", "unit"])
+    async def test_quantity(
+        self,
+        key: Literal["seat", "unit"],
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        client: AsyncClient,
+        organization: Organization,
     ) -> None:
+        if key == "seat":
+            product = await create_product(
+                save_fixture,
+                organization=organization,
+                recurring_interval=SubscriptionRecurringInterval.month,
+                prices=[("seat", 1000, "usd")],
+            )
+        else:
+            product = await create_product_unit_based(
+                save_fixture, organization=organization
+            )
+        checkout_link = await create_checkout_link(save_fixture, products=[product])
+
         response = await client.get(
             f"/v1/checkout-links/{checkout_link.client_secret}/redirect",
-            params={"seats": "5", "min_seats": "5", "max_units": "5"},
+            params={f"{key}s": "7", f"min_{key}s": "5", f"max_{key}s": "10"},
         )
 
         assert response.status_code == 307
-        assert "seats" not in response.headers["location"]
-        assert "units" not in response.headers["location"]
+        location = httpx2.URL(response.headers["location"])
+        assert not location.params
+
+        checkout = await CheckoutRepository.from_session(session).get_by_client_secret(
+            location.path.rsplit("/", 1)[-1]
+        )
+        assert checkout is not None
+        assert getattr(checkout, f"{key}s") == 7
+        assert getattr(checkout, f"min_{key}s") == 5
+        assert getattr(checkout, f"max_{key}s") == 10
 
     @pytest.mark.parametrize("product_id", ["", "   "])
     async def test_empty_product_id(

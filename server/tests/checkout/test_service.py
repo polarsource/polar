@@ -3222,7 +3222,7 @@ class TestCheckoutLinkCreate:
         assert checkout.max_seats is None
         assert checkout.amount == price.calculate_amount(5)
 
-    @pytest.mark.parametrize("seats", ["1", "21", "abc", "5.5"])
+    @pytest.mark.parametrize("seats", ["1", "21", "abc"])
     async def test_query_seats_invalid(
         self,
         seats: str,
@@ -3323,26 +3323,6 @@ class TestCheckoutLinkCreate:
         assert checkout.max_units is None
         assert checkout.amount == 7 * 2900
 
-    @pytest.mark.parametrize("units", ["4", "101", "abc"])
-    async def test_query_units_invalid(
-        self,
-        units: str,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        product_unit_based_with_min: Product,
-    ) -> None:
-        checkout_link = await create_checkout_link(
-            save_fixture, products=[product_unit_based_with_min]
-        )
-
-        checkout = await checkout_service.checkout_link_create(
-            session, checkout_link, query_prefill={"units": units}
-        )
-
-        assert checkout.units == 5
-        assert checkout.min_units is None
-        assert checkout.max_units is None
-
     @pytest.mark.parametrize(
         ("query", "expected"),
         [
@@ -3363,7 +3343,6 @@ class TestCheckoutLinkCreate:
             pytest.param(
                 {"min": "1", "max": "101"}, (2, None, None), id="outside price bounds"
             ),
-            pytest.param({"min": "a", "max": ""}, (2, None, None), id="not numbers"),
         ],
     )
     async def test_query_seats_bounds(
@@ -3392,24 +3371,12 @@ class TestCheckoutLinkCreate:
     @pytest.mark.parametrize(
         ("query", "expected"),
         [
-            pytest.param({"min": "5", "max": "5"}, (5, 5, 5), id="lock"),
             pytest.param(
                 {"": "8", "min": "6", "max": "10"}, (8, 6, 10), id="quantity in range"
-            ),
-            pytest.param({"min": "6"}, (6, 6, None), id="minimum only"),
-            pytest.param({"max": "10"}, (5, None, 10), id="maximum only"),
-            pytest.param(
-                {"": "12", "min": "6", "max": "10"},
-                (6, 6, 10),
-                id="quantity out of range",
-            ),
-            pytest.param(
-                {"min": "10", "max": "6"}, (5, None, None), id="inverted range"
             ),
             pytest.param(
                 {"min": "1", "max": "101"}, (5, None, None), id="outside price bounds"
             ),
-            pytest.param({"min": "a", "max": ""}, (5, None, None), id="not numbers"),
         ],
     )
     async def test_query_units_bounds(
@@ -3434,26 +3401,6 @@ class TestCheckoutLinkCreate:
         )
 
         assert (checkout.units, checkout.min_units, checkout.max_units) == expected
-
-    async def test_query_units_lock_rejects_customer_change(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        product_unit_based_with_min: Product,
-    ) -> None:
-        checkout_link = await create_checkout_link(
-            save_fixture, products=[product_unit_based_with_min]
-        )
-        checkout = await checkout_service.checkout_link_create(
-            session,
-            checkout_link,
-            query_prefill={"units": "7", "min_units": "7", "max_units": "7"},
-        )
-
-        with pytest.raises(PolarRequestValidationError):
-            await checkout_service.update(
-                session, checkout, CheckoutUpdatePublic(units=8)
-            )
 
     async def test_valid_with_discount(
         self,

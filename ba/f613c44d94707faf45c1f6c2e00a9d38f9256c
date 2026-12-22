@@ -1,7 +1,7 @@
 server/migrations/env.py
   h_6aa6f5c50f181e 12,26
 server/migrations/versions/2026-12-22-1212_drop_unused_customer_meters_columns.py
-  h_6aa6f5c50f181e 1-149
+  h_6aa6f5c50f181e 1-149,1-25,51-57,58-149
 ---
 {
   "schema_version": "authorship/3.0.0",

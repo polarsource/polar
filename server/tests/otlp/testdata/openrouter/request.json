@@ -1,0 +1,373 @@
+{
+  "resourceSpans": [
+    {
+      "resource": {
+        "attributes": [
+          {
+            "key": "service.name",
+            "value": {
+              "stringValue": "openrouter"
+            }
+          },
+          {
+            "key": "openrouter.trace.id",
+            "value": {
+              "stringValue": "gen-1787971242-AAAAexampleAAAAexamp"
+            }
+          }
+        ]
+      },
+      "scopeSpans": [
+        {
+          "scope": {
+            "name": "openrouter"
+          },
+          "spans": [
+            {
+              "traceId": "81d96f02c2b78ceb4a56baaa763cf386",
+              "spanId": "81d96f02c2b78ceb",
+              "name": "LLM Generation",
+              "kind": 3,
+              "startTimeUnixNano": "1787971242000000000",
+              "endTimeUnixNano": "1787971242900000000",
+              "attributes": [
+                {
+                  "key": "trace.name",
+                  "value": {
+                    "stringValue": "OpenRouter Request"
+                  }
+                },
+                {
+                  "key": "user.id",
+                  "value": {
+                    "stringValue": "cust_ext_123"
+                  }
+                },
+                {
+                  "key": "session.id",
+                  "value": {
+                    "stringValue": "session_abc"
+                  }
+                },
+                {
+                  "key": "span.type",
+                  "value": {
+                    "stringValue": "generation"
+                  }
+                },
+                {
+                  "key": "span.level",
+                  "value": {
+                    "stringValue": "DEFAULT"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.system",
+                  "value": {
+                    "stringValue": "openai"
+                  }
+                },
+                {
+                  "key": "gen_ai.provider.name",
+                  "value": {
+                    "stringValue": "openai"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "openai/gpt-5.4-nano"
+                  }
+                },
+                {
+                  "key": "gen_ai.response.model",
+                  "value": {
+                    "stringValue": "openai/gpt-5.4-nano"
+                  }
+                },
+                {
+                  "key": "gen_ai.response.id",
+                  "value": {
+                    "stringValue": "gen-1787971242-AAAAexampleAAAAexamp"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": 1200
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": 300
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.total_tokens",
+                  "value": {
+                    "intValue": 1500
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens.cached",
+                  "value": {
+                    "intValue": 1000
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens.reasoning",
+                  "value": {
+                    "intValue": 120
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_cost",
+                  "value": {
+                    "doubleValue": 6e-05
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_cost",
+                  "value": {
+                    "doubleValue": 0.000375
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.total_cost",
+                  "value": {
+                    "doubleValue": 0.000435
+                  }
+                },
+                {
+                  "key": "gen_ai.response.finish_reason",
+                  "value": {
+                    "stringValue": "stop"
+                  }
+                },
+                {
+                  "key": "gen_ai.response.finish_reasons",
+                  "value": {
+                    "stringValue": "[\"stop\"]"
+                  }
+                },
+                {
+                  "key": "gen_ai.prompt",
+                  "value": {
+                    "stringValue": "{\"messages\":[{\"role\":\"user\",\"content\":\"Say hello\"}]}"
+                  }
+                },
+                {
+                  "key": "gen_ai.completion",
+                  "value": {
+                    "stringValue": "{\"completion\":\"Hello!\",\"reasoning\":null}"
+                  }
+                },
+                {
+                  "key": "trace.metadata.polar_name",
+                  "value": {
+                    "stringValue": "chat_completion"
+                  }
+                },
+                {
+                  "key": "trace.metadata.feature",
+                  "value": {
+                    "stringValue": "support"
+                  }
+                },
+                {
+                  "key": "trace.metadata.provider_responses",
+                  "value": {
+                    "stringValue": "[{\"id\":\"chatcmpl-example-0\",\"provider_name\":\"OpenAI\",\"status\":200,\"latency\":812,\"is_byok\":false,\"endpoint_id\":\"11111111-1111-4111-8111-111111111111\",\"model_permaslug\":\"openai/gpt-5.4-nano-20260317\"}]"
+                  }
+                },
+                {
+                  "key": "trace.metadata.openrouter.source",
+                  "value": {
+                    "stringValue": "openrouter"
+                  }
+                },
+                {
+                  "key": "trace.metadata.openrouter.user_id",
+                  "value": {
+                    "stringValue": "cust_ext_123"
+                  }
+                },
+                {
+                  "key": "trace.metadata.openrouter.api_key_name",
+                  "value": {
+                    "stringValue": "production"
+                  }
+                },
+                {
+                  "key": "trace.metadata.openrouter.provider_name",
+                  "value": {
+                    "stringValue": "OpenAI"
+                  }
+                },
+                {
+                  "key": "trace.metadata.openrouter.provider_slug",
+                  "value": {
+                    "stringValue": "openai"
+                  }
+                },
+                {
+                  "key": "trace.metadata.openrouter.finish_reason",
+                  "value": {
+                    "stringValue": "completed"
+                  }
+                },
+                {
+                  "key": "trace.metadata.openrouter.first_token_ms",
+                  "value": {
+                    "doubleValue": 640.5
+                  }
+                },
+                {
+                  "key": "trace.metadata.openrouter.input_unit_price",
+                  "value": {
+                    "doubleValue": 2e-07
+                  }
+                },
+                {
+                  "key": "trace.metadata.openrouter.output_unit_price",
+                  "value": {
+                    "doubleValue": 1.25e-06
+                  }
+                },
+                {
+                  "key": "span.metadata.polar_name",
+                  "value": {
+                    "stringValue": "chat_completion"
+                  }
+                },
+                {
+                  "key": "span.metadata.feature",
+                  "value": {
+                    "stringValue": "support"
+                  }
+                },
+                {
+                  "key": "span.metadata.provider_responses",
+                  "value": {
+                    "stringValue": "[{\"id\":\"chatcmpl-example-0\",\"provider_name\":\"OpenAI\",\"status\":200,\"latency\":812,\"is_byok\":false,\"endpoint_id\":\"11111111-1111-4111-8111-111111111111\",\"model_permaslug\":\"openai/gpt-5.4-nano-20260317\"}]"
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resource": {
+        "attributes": [
+          {
+            "key": "service.name",
+            "value": {
+              "stringValue": "openrouter"
+            }
+          },
+          {
+            "key": "openrouter.trace.id",
+            "value": {
+              "stringValue": "gen-1787971242-AAAAexampleAAAAexamp"
+            }
+          }
+        ]
+      },
+      "scopeSpans": [
+        {
+          "scope": {
+            "name": "openrouter"
+          },
+          "spans": [
+            {
+              "traceId": "81d96f02c2b78ceb4a56baaa763cf386",
+              "spanId": "2476d50d4d05c8a0",
+              "parentSpanId": "81d96f02c2b78ceb",
+              "name": "provider attempt 1: OpenAI",
+              "kind": 2,
+              "startTimeUnixNano": "1787971242050000000",
+              "endTimeUnixNano": "1787971242880000000",
+              "attributes": [
+                {
+                  "key": "span.type",
+                  "value": {
+                    "stringValue": "span"
+                  }
+                },
+                {
+                  "key": "span.level",
+                  "value": {
+                    "stringValue": "DEFAULT"
+                  }
+                },
+                {
+                  "key": "span.metadata.attempt_index",
+                  "value": {
+                    "intValue": 0
+                  }
+                },
+                {
+                  "key": "span.metadata.status_code",
+                  "value": {
+                    "intValue": 200
+                  }
+                },
+                {
+                  "key": "span.metadata.is_byok",
+                  "value": {
+                    "boolValue": false
+                  }
+                },
+                {
+                  "key": "span.metadata.endpoint_id",
+                  "value": {
+                    "stringValue": "11111111-1111-4111-8111-111111111111"
+                  }
+                },
+                {
+                  "key": "span.metadata.model_permaslug",
+                  "value": {
+                    "stringValue": "openai/gpt-5.4-nano-20260317"
+                  }
+                },
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "gen_ai.response.id",
+                  "value": {
+                    "stringValue": "gen-1787971242-AAAAexampleAAAAexamp:attempt-0"
+                  }
+                },
+                {
+                  "key": "trace.metadata.openrouter.provider_name",
+                  "value": {
+                    "stringValue": "OpenAI"
+                  }
+                }
+              ],
+              "status": {
+                "code": 1
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

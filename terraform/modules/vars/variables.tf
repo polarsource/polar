@@ -13,6 +13,11 @@ variable "plain" {
   description = "Names of the plain variables, stored as String. Their values show in plans."
   type        = set(string)
   default     = []
+
+  validation {
+    condition     = length(setintersection(var.plain, var.secret)) == 0
+    error_message = "These names are in both secret and plain: ${join(", ", setintersection(var.plain, var.secret))}."
+  }
 }
 
 variable "provider_credentials" {

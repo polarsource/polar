@@ -1,98 +1,74 @@
-import { twMerge } from 'tailwind-merge'
+const COUNT = 64
+/** The plan's share of the invoice and the cost's share of revenue, in percent. */
+const PLAN = 5
+const COST = 32
+const HALF_GAP = '3px'
 
-const MOVE = 'transition-[scale,opacity,width] motion-reduce:transition-none'
-
-/** Events as they come in: small marks at uneven heights. */
-const EVENTS = Array.from({ length: 36 }, (_, index) => ({
-  left: ((index / 35) * 100).toFixed(2),
-  top: (50 + 44 * Math.sin(index * 1.9) * Math.cos(index * 0.7)).toFixed(2),
-}))
-
-export const Events = ({ on }: { on: boolean }) => (
-  <>
-    {EVENTS.map(({ left, top }, index) => (
-      <span
-        key={index}
-        className={twMerge(
-          MOVE,
-          'absolute size-[3px] rounded-full bg-[#111112] duration-300',
-          on ? 'opacity-100' : 'opacity-0',
-        )}
-        style={{
-          left: `${left}%`,
-          top: `${top}%`,
-          transitionDelay: on ? `${index * 35}ms` : '0ms',
-        }}
-      />
-    ))}
-  </>
-)
-
-/** The same events, counted: a share of the tallest bar each. */
-const BARS = Array.from({ length: 36 }, (_, index) => {
-  const climb = 0.12 + 0.88 * (index / 35) ** 1.4
-  const share = Math.min(1, climb * (0.86 + 0.14 * Math.sin(index * 2.4)))
-  return Math.round(share * 100)
+/** One mark for each slice of the month: where its event sits, and how much it counted for. */
+const MARKS = Array.from({ length: COUNT }, (_, index) => {
+  const along = index / (COUNT - 1)
+  const climb = 0.1 + 0.9 * along ** 1.5
+  return {
+    left: `${(along * 100).toFixed(2)}%`,
+    drift: Math.round(50 + 42 * Math.sin(index * 1.9) * Math.cos(index * 0.7)),
+    share: Math.round(
+      Math.min(1, climb * (0.84 + 0.16 * Math.sin(index * 2.4))) * 100,
+    ),
+    plan: along * 100 < PLAN,
+  }
 })
 
-export const Bars = ({ on }: { on: boolean }) => (
-  <span className="absolute inset-0 flex items-end justify-between">
-    {BARS.map((share, index) => (
-      <span
-        key={index}
-        className={twMerge(
-          MOVE,
-          'w-px origin-bottom bg-[#111112] duration-500',
-          on ? 'scale-y-100' : 'scale-y-0',
-        )}
-        style={{
-          height: `${share}%`,
-          transitionDelay: on ? `${index * 25}ms` : '0ms',
-        }}
-      />
-    ))}
-  </span>
-)
+/** Where a mark sits at each step: an event, its metered share, the full charge, then the part kept. */
+const shape = (step: number, { drift, share }: (typeof MARKS)[number]) =>
+  [
+    { bottom: `${drift}%`, height: '3px', width: '3px' },
+    { bottom: '0%', height: `${share}%`, width: '1px' },
+    { bottom: '0%', height: '100%', width: '1px' },
+    {
+      bottom: `calc(${COST}% + ${HALF_GAP})`,
+      height: `calc(${100 - COST}% - ${HALF_GAP})`,
+      width: '1px',
+    },
+  ][step]
 
-/** The charge: one line drawn across. */
-export const Charge = ({ on }: { on: boolean }) => (
-  <span
-    className={twMerge(
-      MOVE,
-      'absolute bottom-0 left-0 h-px bg-[#111112] duration-1000 ease-out',
-    )}
-    style={{ width: on ? '100%' : '0%' }}
-  />
-)
+const PLACE = 'absolute -translate-x-1/2 rounded-full'
+/** Hidden marks move at once and only fade, so the next round can start from the dots unseen. */
+const move = (hidden: boolean, delay: number) =>
+  hidden
+    ? { transition: 'opacity 400ms ease-in-out' }
+    : {
+        transition: `bottom 700ms ease-in-out ${delay}ms, height 700ms ease-in-out ${delay}ms, width 700ms ease-in-out ${delay}ms, background-color 700ms ease-in-out ${delay}ms, opacity 400ms ease-out ${delay}ms`,
+      }
 
-/** What was kept: revenue above, cost below at its share of it, and the distance between them measured. */
-export const Gap = ({ on, share }: { on: boolean; share: number }) => (
+/** The same marks through all four steps, so one drawing turns into the next. The dots come in one by one. */
+export const Marks = ({ step, hidden }: { step: number; hidden: boolean }) => (
   <>
-    <span
-      className={twMerge(
-        MOVE,
-        'absolute top-0 left-0 h-px bg-[#111112] duration-700 ease-out',
-      )}
-      style={{ width: on ? '100%' : '0%' }}
-    />
-    <span
-      className={twMerge(
-        MOVE,
-        'absolute left-0 h-px bg-[#a8a8a8] duration-700 ease-out',
-      )}
-      style={{
-        top: `${share}%`,
-        width: on ? '100%' : '0%',
-        transitionDelay: on ? '250ms' : '0ms',
-      }}
-    />
-    <span
-      className={twMerge(
-        MOVE,
-        'absolute top-0 right-0 w-px origin-top bg-[#111112] duration-500 ease-out',
-        on ? 'scale-y-100' : 'scale-y-0',
-      )}
-      style={{ height: `${share}%`, transitionDelay: on ? '700ms' : '0ms' }}
-    />
+    {MARKS.map((mark, index) => {
+      const delay = index * (step === 0 ? 22 : 8)
+      return (
+        <span
+          key={index}
+          className="absolute inset-y-0 w-0 motion-reduce:*:transition-none!"
+          style={{ left: mark.left }}
+        >
+          <span
+            className={`${PLACE} ${step === 2 && mark.plan ? 'bg-[#a8a8a8]' : 'bg-[#111112]'}`}
+            style={{
+              ...shape(step, mark),
+              ...move(hidden, delay),
+              opacity: hidden ? 0 : 1,
+            }}
+          />
+          <span
+            className={`${PLACE} bottom-0 w-px bg-[#a8a8a8]`}
+            style={{
+              height: `calc(${COST}% - ${HALF_GAP})`,
+              ...move(hidden, delay),
+              opacity: step === 3 && !hidden ? 1 : 0,
+            }}
+          />
+        </span>
+      )
+    })}
   </>
 )

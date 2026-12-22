@@ -2,127 +2,121 @@
 
 import { Text } from '@polar-sh/orbit'
 import { useReducedMotion } from 'motion/react'
-import { type ReactNode, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { useInView } from '@/hooks/useInView'
-import { Bars, Events, Charge, Gap } from './storyFlowFigures'
+import { Marks } from './storyFlowFigures'
 
-const STEPS: {
-  name: string
-  value: string
-  lines: [string, string][]
-  figure: (on: boolean) => ReactNode
-}[] = [
+const STEPS = [
   {
     name: 'Usage',
     value: '12,400 events',
-    lines: [
-      ['llm.completion', '1,840 tokens'],
-      ['agent.run', '12,400 tokens'],
-    ],
-    figure: (on) => <Events on={on} />,
+    detail: ['Sent from your app', 'as it happens'],
   },
   {
     name: 'Metered',
     value: '36.4M tokens',
-    lines: [
-      ['Input', '21.9M'],
-      ['Output', '14.5M'],
-    ],
-    figure: (on) => <Bars on={on} />,
+    detail: ['Counted in real time', 'for every customer'],
   },
   {
     name: 'Invoiced',
     value: '$383.63',
-    lines: [
-      ['Pro', '$20.00'],
-      ['Usage', '$363.63'],
-    ],
-    figure: (on) => <Charge on={on} />,
+    detail: ['Priced and charged', 'every billing cycle'],
   },
   {
     name: 'Margin',
     value: '68%',
-    lines: [
-      ['Revenue', '$383.63'],
-      ['Model cost', '$121.40'],
-    ],
-    figure: (on) => <Gap on={on} share={68} />,
+    detail: ['Revenue against', 'what the models cost'],
   },
 ]
 
-const STEP_MS = 2400
-/** A short blank beat, every step, then a pause with all of them done before it starts again. */
-const BLANK_MS = 500
-const TICKS = STEPS.length + 3
+/** A round: the dots hidden, then each step, then everything fading out before the next round. */
+const BEATS = [
+  { step: 0, hidden: true, ms: 80 },
+  { step: 0, hidden: false, ms: 3600 },
+  { step: 1, hidden: false, ms: 2800 },
+  { step: 2, hidden: false, ms: 2800 },
+  { step: 3, hidden: false, ms: 2800 },
+  { step: 3, hidden: true, ms: 450 },
+]
 
-/** Usage becoming money, one step after another: events, a meter, an invoice and what was kept. */
+/** Usage becoming money in one drawing: events, a meter, an invoice and what was kept. */
 export const StoryFlow = () => {
   const { ref, inView } = useInView('0px')
   const still = useReducedMotion() ?? false
-  const [tick, setTick] = useState(0)
+  const [beat, setBeat] = useState(0)
 
   useEffect(() => {
     if (still || !inView) return
     const timer = setTimeout(
-      () => setTick((tick + 1) % TICKS),
-      tick === 0 ? BLANK_MS : STEP_MS,
+      () => setBeat((beat + 1) % BEATS.length),
+      BEATS[beat].ms,
     )
     return () => clearTimeout(timer)
-  }, [still, inView, tick])
+  }, [still, inView, beat])
 
-  const step = still ? STEPS.length : tick - 1
+  const { step, hidden } = BEATS[still && BEATS[beat].hidden ? 1 : beat]
 
   return (
     <div
       ref={ref}
-      role="img"
-      aria-label="Usage events are metered, invoiced and shown as margin"
-      className="grid gap-3 text-[#111112] sm:grid-cols-2 xl:grid-cols-4"
+      className="flex flex-col gap-10 rounded-lg bg-[#f4f4f4] p-6 text-[#111112] md:gap-14 md:p-12"
     >
-      {STEPS.map(({ name, value, lines, figure }, index) => {
-        const on = step >= index
-        return (
-          <div
+      <div
+        role="img"
+        aria-label="Usage events are metered, invoiced and shown as margin"
+        className="relative mx-1 h-40 md:h-64"
+      >
+        <Marks step={step} hidden={hidden} />
+      </div>
+      <div className="grid grid-cols-2 gap-x-6 gap-y-8 xl:grid-cols-4">
+        {STEPS.map(({ name, value, detail }, index) => (
+          <button
             key={name}
-            className="flex flex-col gap-8 rounded-lg bg-[#f4f4f4] p-6"
+            type="button"
+            aria-pressed={step === index}
+            onClick={() => setBeat(index + 1)}
+            className={twMerge(
+              'group flex cursor-pointer flex-col gap-4 text-left transition-opacity duration-500 outline-none motion-reduce:transition-none',
+              step === index ? 'opacity-100' : 'opacity-40 hover:opacity-70',
+            )}
           >
-            <span className="relative h-24">{figure(on)}</span>
-            <div
-              className={twMerge(
-                'flex flex-col gap-4 whitespace-nowrap tabular-nums transition-opacity duration-500 motion-reduce:transition-none',
-                on ? 'opacity-100' : 'opacity-30',
+            <span className="relative h-px w-full bg-[#c4c4c4] group-focus-visible:bg-[#0a3cff]">
+              {step === index && !hidden && (
+                <span
+                  className="absolute inset-0 origin-left bg-[#111112] motion-reduce:animate-none!"
+                  style={{
+                    animation: `bar-grow-x ${BEATS[index + 1].ms}ms linear both`,
+                  }}
+                />
               )}
-            >
-              <span className="flex flex-col">
-                <span className="text-[#8a8b8d]">
-                  <Text variant="body" as="span" color="inherit">
-                    {name}
-                  </Text>
-                </span>
-                <Text variant="heading-xxs" as="span" color="inherit">
-                  {value}
+            </span>
+            <span className="flex flex-col tabular-nums">
+              <span className="text-[#6b6c6e]">
+                <Text variant="body" as="span" color="inherit">
+                  {name}
                 </Text>
               </span>
-              <span className="flex flex-col text-[#6b6c6e]">
-                {lines.map(([label, amount]) => (
-                  <span
-                    key={label}
-                    className="flex justify-between gap-4 border-t border-[#e4e4e4] py-2"
-                  >
-                    <Text variant="default" as="span" color="inherit">
-                      {label}
-                    </Text>
-                    <Text variant="default" as="span" color="inherit">
-                      {amount}
-                    </Text>
-                  </span>
-                ))}
-              </span>
-            </div>
-          </div>
-        )
-      })}
+              <Text variant="heading-xxs" as="span" color="inherit">
+                {value}
+              </Text>
+            </span>
+            <span className="flex flex-col text-[#6b6c6e]">
+              {detail.map((line) => (
+                <Text
+                  key={line}
+                  variant="default"
+                  as="span"
+                  color="inherit"
+                  leading="snug"
+                >
+                  {line}
+                </Text>
+              ))}
+            </span>
+          </button>
+        ))}
+      </div>
     </div>
   )
 }

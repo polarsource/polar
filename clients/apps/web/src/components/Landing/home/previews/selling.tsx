@@ -49,7 +49,7 @@ export const CheckoutPreview = () => (
               className={twMerge(
                 'flex h-16 flex-col justify-between rounded-xl p-3',
                 index === 0
-                  ? 'bg-white shadow-[0_1px_2px_rgba(17,17,18,0.06),0_6px_16px_-8px_rgba(17,17,18,0.18)] ring-1 ring-[#111112]/10'
+                  ? 'bg-white shadow-[0_1px_2px_rgba(17,17,18,0.06),0_6px_16px_-8px_rgba(17,17,18,0.18)]'
                   : 'bg-[#f0f0f0]',
               )}
             >

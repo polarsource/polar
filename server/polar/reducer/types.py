@@ -48,14 +48,10 @@ class UsageSummary:
     def merge(cls, summaries: Sequence[Self]) -> Self:
         minimums = [s.minimum for s in summaries if s.minimum is not None]
         maximums = [s.maximum for s in summaries if s.maximum is not None]
-        last: Any = None
-        last_at: datetime | None = None
-        for summary in summaries:
-            if summary.last_at is not None and (
-                last_at is None or summary.last_at >= last_at
-            ):
-                last = summary.last
-                last_at = summary.last_at
+        last_at, last = max(
+            ((s.last_at, s.last) for s in summaries if s.last_at is not None),
+            default=(None, None),
+        )
         return cls(
             count=sum(s.count for s in summaries),
             total=sum((s.total for s in summaries), Decimal(0)),

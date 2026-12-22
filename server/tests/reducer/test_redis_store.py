@@ -274,8 +274,9 @@ class TestLastBuckets:
         )
         assert summary == UsageSummary(count=2, last=20, last_at=t2)
 
-        # Older event ignored; equal timestamp overwrites; zero value preserved.
+        # Older event ignored; equal timestamp keeps the greatest value.
         await add_to_buckets(redis, {bucket_id: [(t1, 99), (t2, 0)]})
+        await add_to_buckets(redis, {bucket_id: [(t2, 100), (t2, 30)]})
         [summary] = await get_bucket_totals(
             redis,
             reducer.id,
@@ -283,7 +284,18 @@ class TestLastBuckets:
             [BUCKET_START],
             [(None, "external")],
         )
-        assert summary == UsageSummary(count=4, last=0, last_at=t2)
+        assert summary == UsageSummary(count=6, last=100, last_at=t2)
+
+        t3 = BUCKET_START + timedelta(seconds=40)
+        await add_to_buckets(redis, {bucket_id: [(t3, 0)]})
+        [summary] = await get_bucket_totals(
+            redis,
+            reducer.id,
+            AggregationFunction.last,
+            [BUCKET_START],
+            [(None, "external")],
+        )
+        assert summary == UsageSummary(count=7, last=0, last_at=t3)
 
     async def test_stores_arbitrary_jsonb_values(self, redis: Redis) -> None:
         reducer = _make_reducer(LastAggregation(property="state"))

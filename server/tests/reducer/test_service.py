@@ -3549,7 +3549,7 @@ class TestFinalizeQuantity:
                 UsageSummary(count=1, last=0, last_at=t),
             ]
         )
-        assert merged == UsageSummary(count=2, last=0, last_at=t)
+        assert merged == UsageSummary(count=2, last=10, last_at=t)
 
     @pytest.mark.parametrize(
         "function",
@@ -3747,3 +3747,60 @@ class TestLastReducerLifecycle:
             merge_summaries([w.summary for w in pending[last_meter.id].windows]),
             AggregationFunction.last,
         ) == Decimal(15)
+
+    async def test_tied_timestamps_rollup_matches_recompute(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        now = datetime(2026, 10, 7, 12, 32, tzinfo=UTC)
+        mocker.patch("polar.reducer.buckets.utc_now", return_value=now)
+        mocker.patch("polar.reducer.service.utc_now", return_value=now)
+        mocker.patch("polar.reducer.service.enqueue_job")
+
+        last_meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=LastAggregation(property="seats"),
+        )
+        await reducer_service.sync_meter(session, last_meter)
+        reducer = await ReducerRepository.from_session(session).get_by_meter_and_kind(
+            last_meter.id, ReducerKind.usage
+        )
+        assert reducer is not None
+
+        closed_slot = datetime(2026, 10, 7, 12, 0, tzinfo=UTC)
+        tied_at = closed_slot + timedelta(minutes=1)
+        events = [
+            await create_event(
+                save_fixture,
+                organization=organization,
+                customer=customer,
+                timestamp=tied_at,
+                ingested_at=tied_at + timedelta(seconds=delay),
+                metadata={"seats": seats},
+            )
+            for delay, seats in enumerate((20, 10))
+        ]
+        for event in events:
+            await reducer_service.rollup(session, redis, organization.id, [event])
+
+        bucket = (
+            await session.execute(
+                select(ReducerBucket).where(ReducerBucket.reducer_id == reducer.id)
+            )
+        ).scalar_one()
+        recomputed = await ReducerBucketRepository.from_session(
+            session
+        ).aggregate_events(
+            reducer,
+            closed_slot,
+            closed_slot + REDUCER_BUCKET_SIZE,
+            customer.id,
+            None,
+        )
+        assert bucket.last == recomputed.last == 20

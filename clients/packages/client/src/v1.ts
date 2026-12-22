@@ -15506,6 +15506,16 @@ export interface components {
        */
       changing_subscriptions_count: number
       /**
+       * Past Due Subscriptions Count
+       * @description Subscriptions on an archived product version with a failed renewal payment. They stay on it, and can migrate once they are active again.
+       */
+      past_due_subscriptions_count: number
+      /**
+       * Paused Subscriptions Count
+       * @description Paused subscriptions on an archived product version. They stay on it, and can migrate once they resume.
+       */
+      paused_subscriptions_count: number
+      /**
        * Customers Count
        * @description Customers whose unused credits would move right away: credits on a meter version that has a live version. A customer whose subscription moves to the live version keeps them until its renewal switches it. Counted from each meter's balance, which can trail the latest events by a few seconds.
        */
@@ -15587,6 +15597,16 @@ export interface components {
        * @description Subscriptions on an archived product version with another change pending, such as a different product or seat count. They stay on it, and the change applies as scheduled.
        */
       changing_subscriptions_count: number
+      /**
+       * Past Due Subscriptions Count
+       * @description Subscriptions on an archived product version with a failed renewal payment. They stay on it, and can migrate once they are active again.
+       */
+      past_due_subscriptions_count: number
+      /**
+       * Paused Subscriptions Count
+       * @description Paused subscriptions on an archived product version. They stay on it, and can migrate once they resume.
+       */
+      paused_subscriptions_count: number
       /**
        * Customers Count
        * @description Customers whose unused credits would move right away: credits on a meter version that has a live version. A customer whose subscription moves to the live version keeps them until its renewal switches it. Counted from each meter's balance, which can trail the latest events by a few seconds.
@@ -37208,6 +37228,16 @@ export interface components {
        */
       changing_subscriptions_count: number
       /**
+       * Past Due Subscriptions Count
+       * @description Subscriptions on an archived product version with a failed renewal payment. They stay on it, and can migrate once they are active again.
+       */
+      past_due_subscriptions_count: number
+      /**
+       * Paused Subscriptions Count
+       * @description Paused subscriptions on an archived product version. They stay on it, and can migrate once they resume.
+       */
+      paused_subscriptions_count: number
+      /**
        * Customers Count
        * @description Customers whose unused credits would move right away: credits on a meter version that has a live version. A customer whose subscription moves to the live version keeps them until its renewal switches it. Counted from each meter's balance, which can trail the latest events by a few seconds.
        */
@@ -37246,6 +37276,8 @@ export interface components {
       | 'already_switching'
       | 'canceling'
       | 'changing'
+      | 'past_due'
+      | 'paused'
     /** Pagination */
     Pagination: {
       /** Total Count */
@@ -82894,7 +82926,14 @@ export const outdatedCatalogItemResourceValues: ReadonlyArray<
 > = ['product', 'meter']
 export const outdatedSubscriptionOutcomeValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OutdatedSubscriptionOutcome']
-> = ['switch_at_renewal', 'already_switching', 'canceling', 'changing']
+> = [
+  'switch_at_renewal',
+  'already_switching',
+  'canceling',
+  'changing',
+  'past_due',
+  'paused',
+]
 export const panStepActorValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['PanStepActor']
 > = ['merchant', 'ops', 'system']

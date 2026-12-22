@@ -142,7 +142,7 @@ export const CatalogMigrationStatus = ({
     case 'done': {
       const scheduled = view.migration.subscriptions_count
       const moved = view.migration.customers_count
-      const { leftover, leftoverCustomers } = view
+      const { leftover, leftoverCustomers, notMigrating } = view
       const credits =
         moved > 0 ? ` Meter balances moved for ${customers(moved)}.` : ''
       if (leftover > 0 || leftoverCustomers > 0) {
@@ -185,7 +185,9 @@ export const CatalogMigrationStatus = ({
               ? `${subscriptions(scheduled)} ${scheduled === 1 ? 'switches to the current version at its' : 'switch to the current version at their'} next renewal.${credits}`
               : moved > 0
                 ? undefined
-                : 'Everyone is already on the current version.'
+                : notMigrating > 0
+                  ? `${subscriptions(notMigrating)} can't migrate right now.`
+                  : 'Everyone is already on the current version.'
           }
           onDismiss={onDismiss}
         />

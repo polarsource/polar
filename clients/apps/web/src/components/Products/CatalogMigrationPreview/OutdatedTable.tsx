@@ -67,6 +67,27 @@ const When = ({
       />
     )
   }
+  if (outcome === 'past_due') {
+    return (
+      <StatusLabel
+        shape="alert"
+        tone="yellow"
+        muted
+        label="Past due"
+        description="Can migrate once its payment goes through."
+      />
+    )
+  }
+  if (outcome === 'paused') {
+    return (
+      <StatusLabel
+        shape="paused"
+        muted
+        label="Paused"
+        description="Can migrate once it resumes."
+      />
+    )
+  }
   return (
     <StatusLabel
       shape="empty"

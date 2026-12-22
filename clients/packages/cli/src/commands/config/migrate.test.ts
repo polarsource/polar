@@ -25,6 +25,8 @@ const outdated: MigrationPreview = {
   scheduled_subscriptions_count: 40,
   canceling_subscriptions_count: 2,
   changing_subscriptions_count: 1,
+  past_due_subscriptions_count: 3,
+  paused_subscriptions_count: 2,
   customers_count: 14,
 }
 
@@ -33,6 +35,8 @@ const current: MigrationPreview = {
   scheduled_subscriptions_count: 0,
   canceling_subscriptions_count: 0,
   changing_subscriptions_count: 0,
+  past_due_subscriptions_count: 0,
+  paused_subscriptions_count: 0,
   customers_count: 0,
 }
 
@@ -186,6 +190,8 @@ describe('polar config migrate', () => {
     )
     expect(output).toMatch(/Canceling +2 subscriptions, end 2027-01-04/)
     expect(output).toMatch(/Scheduled changes +1 subscription/)
+    expect(output).toMatch(/Past due +3 subscriptions/)
+    expect(output).toMatch(/Paused +2 subscriptions/)
     expect(output).not.toContain('Already scheduled')
     expect(output).toMatch(
       /02 \/ Review the changes[\s\S]*Migrating[\s\S]*Takes effect[\s\S]*Not migrating/,

@@ -21,6 +21,7 @@ from polar.models import (
 )
 from polar.models.benefit import BenefitType
 from polar.models.catalog import CatalogStatus
+from polar.models.subscription import SubscriptionStatus
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
@@ -30,6 +31,7 @@ from tests.fixtures.random_objects import (
     create_customer,
     create_meter,
     create_product,
+    create_subscription,
 )
 
 WRITERS = (
@@ -161,6 +163,8 @@ class TestCreate:
             "scheduled_subscriptions_count": 0,
             "canceling_subscriptions_count": 0,
             "changing_subscriptions_count": 0,
+            "past_due_subscriptions_count": 0,
+            "paused_subscriptions_count": 0,
             "customers_count": 0,
         }
         enqueue_job.assert_not_called()
@@ -299,6 +303,8 @@ class TestOutdated:
             "scheduled_subscriptions_count": 0,
             "canceling_subscriptions_count": 0,
             "changing_subscriptions_count": 0,
+            "past_due_subscriptions_count": 0,
+            "paused_subscriptions_count": 0,
             "customers_count": 0,
         }
         [item] = json["items"]
@@ -355,6 +361,68 @@ class TestOutdated:
         assert pro["external_id"] == "pro"
         assert pro["subscriptions_count"] == 1
         assert pro["canceling_subscriptions_count"] == 0
+
+    @pytest.mark.auth
+    @pytest.mark.usefixtures("user_organization")
+    async def test_not_migrating(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        archived, live, removed = [
+            await create_product(
+                save_fixture,
+                organization=organization,
+                recurring_interval=SubscriptionRecurringInterval.month,
+                external_id=external_id,
+                is_current=is_current,
+            )
+            for external_id, is_current in (
+                ("pro", False),
+                ("pro", True),
+                ("legacy", False),
+            )
+        ]
+        subscriptions = {
+            (product.id, status): await create_subscription(
+                save_fixture, product=product, customer=customer, status=status
+            )
+            for product in (archived, live, removed)
+            for status in (
+                SubscriptionStatus.past_due,
+                SubscriptionStatus.paused,
+                SubscriptionStatus.canceled,
+            )
+        }
+
+        response = await client.get(
+            "/v1/catalogs/outdated", params={"organization_id": str(organization.id)}
+        )
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["subscriptions_count"] == 0
+        assert json["past_due_subscriptions_count"] == 1
+        assert json["paused_subscriptions_count"] == 1
+        [item] = json["items"]
+        assert item["external_id"] == "pro"
+        assert item["past_due_subscriptions_count"] == 1
+        assert item["paused_subscriptions_count"] == 1
+
+        for outcome, expected in (
+            ("past_due", {(archived.id, SubscriptionStatus.past_due)}),
+            ("paused", {(archived.id, SubscriptionStatus.paused)}),
+            ("switch_at_renewal", set()),
+        ):
+            response = await client.get(
+                "/v1/catalogs/outdated/subscriptions",
+                params={"organization_id": str(organization.id), "outcome": outcome},
+            )
+            assert {item["id"] for item in response.json()["items"]} == {
+                str(subscriptions[key].id) for key in expected
+            }
 
     @pytest.mark.auth
     @pytest.mark.usefixtures("user_organization", "subscription_on_archived_version")

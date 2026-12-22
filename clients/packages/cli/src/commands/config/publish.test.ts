@@ -85,6 +85,8 @@ const run = async (
               scheduled_subscriptions_count: 0,
               canceling_subscriptions_count: 0,
               changing_subscriptions_count: 0,
+              past_due_subscriptions_count: 0,
+              paused_subscriptions_count: 0,
               customers_count: creditsToMigrate,
             }),
           migrate: () => Effect.die('unused'),

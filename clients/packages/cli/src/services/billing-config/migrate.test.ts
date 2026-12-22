@@ -27,6 +27,8 @@ const preview = {
   scheduled_subscriptions_count: 0,
   canceling_subscriptions_count: 1,
   changing_subscriptions_count: 0,
+  past_due_subscriptions_count: 0,
+  paused_subscriptions_count: 0,
   customers_count: 0,
 }
 
@@ -132,6 +134,8 @@ describe('migrations', () => {
         scheduled_subscriptions_count: 0,
         canceling_subscriptions_count: 1,
         changing_subscriptions_count: 0,
+        past_due_subscriptions_count: 0,
+        paused_subscriptions_count: 0,
         customers_count: 0,
       },
       catalogs: catalogs.items,
@@ -191,6 +195,8 @@ describe('reviewMigration', () => {
       scheduled_subscriptions_count: 0,
       canceling_subscriptions_count: 1,
       changing_subscriptions_count: 0,
+      past_due_subscriptions_count: 0,
+      paused_subscriptions_count: 0,
       customers_count: 0,
     }
     api.routes[`GET ${base}/catalogs/outdated`] = Response.json({
@@ -220,6 +226,8 @@ describe('reviewMigration', () => {
         scheduled_subscriptions_count: 0,
         canceling_subscriptions_count: 1,
         changing_subscriptions_count: 0,
+        past_due_subscriptions_count: 0,
+        paused_subscriptions_count: 0,
         customers_count: 0,
       },
       items: [
@@ -231,6 +239,8 @@ describe('reviewMigration', () => {
           scheduled_subscriptions_count: 0,
           canceling_subscriptions_count: 1,
           changing_subscriptions_count: 0,
+          past_due_subscriptions_count: 0,
+          paused_subscriptions_count: 0,
           customers_count: 0,
         },
       ],

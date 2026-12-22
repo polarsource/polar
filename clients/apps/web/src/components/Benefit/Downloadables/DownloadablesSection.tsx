@@ -126,11 +126,10 @@ export const DownloadablesSection = ({
   const activeFileIds = files.filter((id) => !archived[id])
   const archivedCount = files.length - activeFileIds.length
   const [page, setPage] = useState(1)
-  const { data, isLoading, isError } = useBenefitFiles(
-    benefit.id,
-    { page, limit: 20 },
-    activeFileIds.length > 0,
-  )
+  const { data, isLoading, isError } = useBenefitFiles(benefit.id, {
+    page,
+    limit: 20,
+  })
   const activeCount = data?.pagination.total_count ?? activeFileIds.length
 
   return (

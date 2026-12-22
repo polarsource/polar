@@ -130,7 +130,6 @@ describe('isInjectedFetchWrapperRejection', () => {
     } = {},
   ): ErrorEvent => {
     const base = event(filenames, mechanismType)
-    base.exception!.values![0].type = 'TypeError'
     base.exception!.values![0].value = message
     return { ...base, breadcrumbs }
   }

@@ -1,4 +1,9 @@
-import type { BrowserOptions, ErrorEvent, Exception } from '@sentry/nextjs'
+import type {
+  BrowserOptions,
+  ErrorEvent,
+  Exception,
+  StackFrame,
+} from '@sentry/nextjs'
 
 const DENIED_KEYS = ['forwarded', '-ip', 'remote-', 'via', '-user']
 
@@ -29,6 +34,9 @@ const INJECTED_SCRIPTS = [
   /^pptr:/,
 ]
 
+const isInjectedFrame = ({ filename }: StackFrame) =>
+  INJECTED_SCRIPTS.some((pattern) => filename && pattern.test(filename))
+
 // Sentry caps stacks at 50 frames. A capped stack has lost its outermost
 // frames, so its first frame is not the browser API wrapper.
 const SENTRY_STACK_LIMIT = 50
@@ -53,12 +61,7 @@ const stripSentryWrapperFrame = (value: Exception) => {
 export const isInjectedScriptError = (event: ErrorEvent): boolean => {
   const frames = event.exception?.values?.flatMap(stripSentryWrapperFrame) ?? []
 
-  return (
-    frames.length > 0 &&
-    frames.every(({ filename }) =>
-      INJECTED_SCRIPTS.some((pattern) => filename && pattern.test(filename)),
-    )
-  )
+  return frames.length > 0 && frames.every(isInjectedFrame)
 }
 
 // PostHog and Next.js RSC requests. Both libraries catch their own failures.
@@ -70,9 +73,7 @@ const LIBRARY_REQUEST = /^https?:\/\/[^/]+\/ingest\/|[?&]_rsc=/
 // library requests: our own API calls and server actions may really be unhandled.
 export const isInjectedFetchWrapperRejection = (event: ErrorEvent): boolean => {
   const exception = event.exception?.values?.[0]
-  const isWrapped = exception?.stacktrace?.frames?.some(({ filename }) =>
-    INJECTED_SCRIPTS.some((pattern) => filename && pattern.test(filename)),
-  )
+  const isWrapped = exception?.stacktrace?.frames?.some(isInjectedFrame)
   if (
     !isWrapped ||
     exception?.mechanism?.type !==

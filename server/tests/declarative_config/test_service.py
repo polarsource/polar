@@ -67,6 +67,7 @@ from polar.enums import (
 from polar.exceptions import NotPermitted, PolarRequestValidationError
 from polar.kit.trial import TrialInterval
 from polar.kit.utils import utc_now
+from polar.kit.versioning import api_version_context
 from polar.kit.visibility import Visibility
 from polar.meter.aggregation import AggregationFunction
 from polar.meter.repository import MeterRepository
@@ -105,6 +106,7 @@ from polar.product.guard import is_metered_price
 from polar.product.repository import ProductRepository
 from polar.product.tiers import Tiers
 from polar.redis import Redis
+from polar.version import CURRENT_API_VERSION
 from polar.webhook.service import webhook as webhook_service
 from tests.declarative_config.conftest import apply_and_publish
 from tests.fixtures.auth import AuthSubjectFixture
@@ -1295,6 +1297,41 @@ class TestApply:
         assert benefits["beta"].type == BenefitType.feature_flag
         assert benefits["tool-call-credits"].visibility == Visibility.public
         assert benefits["beta"].visibility == Visibility.public
+
+    @pytest.mark.usefixtures("config_as_code_enabled")
+    async def test_meter_credit_prorate_under_current_api_version(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        redis: Redis,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        mocker.patch("polar.meter.service.enqueue_job")
+        config = Config.model_validate(
+            {
+                "meters": [TOOL_CALLS_METER],
+                "benefits": [
+                    {
+                        **CREDITS_BENEFIT,
+                        "properties": {
+                            **CREDITS_BENEFIT["properties"],
+                            "prorate": True,
+                        },
+                    }
+                ],
+            }
+        )
+
+        with api_version_context(CURRENT_API_VERSION):
+            await apply_and_publish(session, redis, auth_subject, config)
+            plan = await declarative_config_service.plan(session, auth_subject, config)
+
+        [benefit] = await BenefitRepository.from_session(
+            session
+        ).get_all_by_external_ids(organization.id, ["tool-call-credits"])
+        assert benefit.properties["prorate"] is True
+        assert all(change.action == ConfigAction.unchanged for change in plan.changes)
 
     @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_custom_benefit(

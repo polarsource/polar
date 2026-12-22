@@ -161,6 +161,15 @@ class TestBeforeSend:
         assert data["members"] == [{"role": "admin"}, {"role": "member"}]
         assert data["prices"] == [[{"amount": 1000}]]
 
+    @pytest.mark.parametrize("key", ["resourceSpans", "resource_spans"])
+    def test_removes_an_otlp_trace_export(self, key: str) -> None:
+        event: dict[str, object] = {"request": {"data": {key: [{"scopeSpans": []}]}}}
+
+        result = before_send(cast(Any, event), {})
+
+        assert result is not None
+        assert cast(dict[str, Any], result["request"])["data"] == {}
+
     def test_leaves_event_without_request(self) -> None:
         event: dict[str, object] = {"message": "failed"}
 

@@ -1,4 +1,5 @@
 import base64
+import zlib
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -11,7 +12,8 @@ from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
 )
 from opentelemetry.proto.common.v1.common_pb2 import KeyValue
 
-from polar.exceptions import BadRequest
+from polar.config import settings
+from polar.exceptions import BadRequest, PolarError
 
 type AttributeValue = str | int | float | bool
 
@@ -21,6 +23,16 @@ _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 class OTLPEncoding(StrEnum):
     json = "application/json"
     protobuf = "application/x-protobuf"
+
+    @property
+    def empty_response(self) -> bytes:
+        return b"{}" if self == OTLPEncoding.json else b""
+
+
+class OTLPExportTooLarge(PolarError):
+    def __init__(self) -> None:
+        limit = settings.API_MAX_REQUEST_BODY_SIZE
+        super().__init__(f"The decompressed export exceeds {limit} bytes.", 413)
 
 
 @dataclass(frozen=True)
@@ -32,6 +44,20 @@ class Span:
     service_name: str | None
     ended_at: datetime
     attributes: dict[str, AttributeValue]
+
+
+def decompress(body: bytes) -> bytes:
+    limit = settings.API_MAX_REQUEST_BODY_SIZE
+    decompressor = zlib.decompressobj(wbits=zlib.MAX_WBITS | 16)
+    try:
+        decompressed = decompressor.decompress(body, limit + 1)
+    except zlib.error as e:
+        raise BadRequest("Invalid gzip body.") from e
+    if len(decompressed) > limit:
+        raise OTLPExportTooLarge()
+    if not decompressor.eof:
+        raise BadRequest("Invalid gzip body.")
+    return decompressed
 
 
 def decode_spans(body: bytes, encoding: OTLPEncoding) -> list[Span]:

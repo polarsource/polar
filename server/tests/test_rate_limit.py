@@ -398,6 +398,22 @@ class TestEndpointRules:
                     "api",
                 ),
                 (
+                    ["/v1/otlp/v1/traces"],
+                    "POST",
+                    [
+                        RateLimitGroup.default,
+                        RateLimitGroup.web,
+                        RateLimitGroup.elevated,
+                    ],
+                    "otlp",
+                ),
+                (
+                    ["/v1/otlp/v1/traces"],
+                    "POST",
+                    [RateLimitGroup.restricted],
+                    "api",
+                ),
+                (
                     ["/v1/email-update/request", "/v1/email-update/verify"],
                     "POST",
                     [RateLimitGroup.default, RateLimitGroup.web],

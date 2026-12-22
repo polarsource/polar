@@ -71,6 +71,8 @@ _PII_KEYS = frozenset(
         "refresh_token",
         "reply_to_email_addr",
         "reply_to_name",
+        "resourceSpans",
+        "resource_spans",
         "secret",
         "session_token",
         "signing_secret",

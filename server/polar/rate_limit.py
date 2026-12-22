@@ -189,6 +189,11 @@ _BASE_RULES: dict[str, Sequence[Rule]] = {
         for group in RateLimitGroup
         if group != RateLimitGroup.restricted
     ],
+    "^/v1/otlp": [
+        Rule(group=group, second=100, zone="otlp")
+        for group in RateLimitGroup
+        if group != RateLimitGroup.restricted
+    ],
 }
 
 _SANDBOX_RULES: dict[str, Sequence[Rule]] = {

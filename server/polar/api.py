@@ -71,6 +71,7 @@ from polar.organization_invitation.endpoints import (
 from polar.organization_invitation.endpoints import (
     router as organization_invitation_router,
 )
+from polar.otlp.endpoints import router as otlp_router
 from polar.outpost.endpoints import router as outpost_router
 from polar.payment.endpoints import router as payment_router
 from polar.payout.endpoints import router as payout_router
@@ -228,5 +229,7 @@ router.include_router(federation_policy_router)
 router.include_router(github_router)
 # /outpost
 router.include_router(outpost_router)
+# /otlp
+router.include_router(otlp_router)
 # /benefits/slack
 router.include_router(slack_shared_channel_benefit_router)

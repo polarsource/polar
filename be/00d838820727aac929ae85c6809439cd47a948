@@ -3,7 +3,7 @@ server/migrations/env.py
 server/polar/customer_meter/service.py
   h_6aa6f5c50f181e 186-191
 server/polar/models/customer_meter.py
-  h_6aa6f5c50f181e 40-58
+  h_6aa6f5c50f181e 40-58,40-41,43-45,47-49,51-53,55-57
 server/tests/customer_meter/test_endpoints.py
   h_6aa6f5c50f181e 202
 server/tests/customer_portal/service/test_customer_meter.py

@@ -1,6 +1,6 @@
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 import stripe as stripe_lib
@@ -884,6 +884,51 @@ class TestBenefits:
             json={"ids": []} if method == "POST" else None,
         )
 
+        assert response.status_code == 409
+
+
+@pytest.mark.anyio
+class TestAddMissingFile:
+    async def test_anonymous(
+        self, client: AsyncClient, save_fixture: SaveFixture, organization: Organization
+    ) -> None:
+        migration = await _create_migration(save_fixture, organization)
+        response = await client.post(
+            f"/v1/merchant-migrations/{migration.id}/benefits/files",
+            json={"id": "1:downloadables:10", "file_id": str(uuid4())},
+        )
+        assert response.status_code == 401
+
+    @pytest.mark.auth(AuthSubjectFixture(scopes={Scope.organizations_write}))
+    async def test_rejects_a_malformed_body(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        migration = await _create_migration(save_fixture, organization)
+        response = await client.post(
+            f"/v1/merchant-migrations/{migration.id}/benefits/files",
+            json={"id": "1:downloadables:10", "file_id": "not-a-uuid"},
+        )
+        assert response.status_code == 422
+
+    @pytest.mark.auth(AuthSubjectFixture(scopes={Scope.organizations_write}))
+    async def test_stripe_migration_has_none(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        migration = await _create_migration(
+            save_fixture, organization, step=MerchantMigrationStep.create_catalog
+        )
+        response = await client.post(
+            f"/v1/merchant-migrations/{migration.id}/benefits/files",
+            json={"id": "1:downloadables:10", "file_id": str(uuid4())},
+        )
         assert response.status_code == 409
 
 

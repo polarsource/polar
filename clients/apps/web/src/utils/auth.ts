@@ -131,6 +131,15 @@ export const checkAuthenticationSession = async (
     redirect(`${getPublicServerURL()}/v1/auth/complete`)
   }
 
+  // The standard login buttons reuse the session they are given. One that only
+  // accepts SSO rejects them all, so they must start a new session instead.
+  if (
+    authenticationSession.available_factors.length > 0 &&
+    authenticationSession.available_factors.every(({ type }) => type === 'sso')
+  ) {
+    return null
+  }
+
   return authenticationSession
 }
 

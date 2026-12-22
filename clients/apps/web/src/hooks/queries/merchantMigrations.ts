@@ -241,7 +241,6 @@ const uploadDownloadable = (
     }).run()
   })
 
-// Uploads the file, then puts it on the benefit the source refused it for.
 export const useAddMissingMigrationFile = (
   id: string,
   organization: schemas['Organization'],

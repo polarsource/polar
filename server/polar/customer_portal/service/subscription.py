@@ -203,6 +203,11 @@ class CustomerSubscriptionService(ResourceServiceReader[Subscription]):
             if not organization.customer_portal_subscription_update_seats:
                 raise UpdateSubscriptionSeatsNotAllowed()
 
+            if updates.seats > (subscription.seats or 0):
+                await self._require_payment_method_unless_trial(
+                    session, subscription, "adding seats to"
+                )
+
             async with SubscriptionUpdateContext(
                 session, subscription, subscription_service
             ) as ctx:
@@ -216,6 +221,11 @@ class CustomerSubscriptionService(ResourceServiceReader[Subscription]):
         if isinstance(updates, CustomerSubscriptionUpdateUnits):
             if not organization.customer_portal_subscription_update_units:
                 raise UpdateSubscriptionUnitsNotAllowed()
+
+            if updates.units > (subscription.units or 0):
+                await self._require_payment_method_unless_trial(
+                    session, subscription, "adding units to"
+                )
 
             async with SubscriptionUpdateContext(
                 session, subscription, subscription_service
@@ -443,6 +453,15 @@ class CustomerSubscriptionService(ResourceServiceReader[Subscription]):
             and subscription_service.resolve_trial_end(subscription, product)
             is not None
         )
+
+    async def _require_payment_method_unless_trial(
+        self, session: AsyncSession, subscription: Subscription, action: str
+    ) -> None:
+        if self._continues_trial_without_payment_setup(
+            subscription, subscription.product
+        ):
+            return
+        await self._require_payment_method(session, subscription, action)
 
     async def _require_payment_method(
         self,

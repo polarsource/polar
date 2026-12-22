@@ -260,7 +260,7 @@ export const useAddMissingMigrationFile = (
       return dataOrThrow(
         api.POST('/v1/merchant-migrations/{id}/benefits/files', {
           params: { path: { id } },
-          body: { benefit_id: benefitId, file_id: uploaded.id },
+          body: { id: benefitId, file_id: uploaded.id },
         }),
         "We couldn't add this file. Please try again.",
       )

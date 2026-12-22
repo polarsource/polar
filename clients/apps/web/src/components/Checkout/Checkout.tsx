@@ -10,6 +10,7 @@ import {
 } from '@/utils/checkout'
 import { getResizedImage } from '@/utils/getResizedImage'
 import { loadCheckoutStripe } from '@/utils/stripe'
+import { reportNextActionFailure } from '@/utils/stripeNextAction'
 import { ArrowLeft } from '@polar-sh/orbit/icons'
 import {
   CheckoutForm,
@@ -27,7 +28,11 @@ import {
   type ProductCheckoutPublic,
 } from '@polar-sh/checkout/guards'
 import { useCheckoutFulfillmentListener } from '@polar-sh/checkout/hooks'
-import { useCheckout, useCheckoutForm } from '@polar-sh/checkout/providers'
+import {
+  NextActionError,
+  useCheckout,
+  useCheckoutForm,
+} from '@polar-sh/checkout/providers'
 import type { schemas } from '@polar-sh/client'
 import { AcceptedLocale } from '@polar-sh/i18n'
 import { Alert, Avatar } from '@polar-sh/orbit'
@@ -190,6 +195,14 @@ const Checkout = ({
       try {
         confirmedCheckout = await _confirm(data, stripe, elements)
       } catch (error) {
+        if (error instanceof NextActionError) {
+          reportNextActionFailure({
+            source: 'checkout_form',
+            checkoutId: error.checkoutId,
+            intentStatus: error.intentStatus,
+            stripeError: error.stripeError,
+          })
+        }
         if (isExpiredCheckoutError(error)) {
           window.location.reload()
         }

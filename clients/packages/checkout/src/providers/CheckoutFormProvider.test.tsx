@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithCheckout } from '../test-utils/renderWithCheckout'
 import {
   isShownToBuyer,
+  NextActionError,
   type CheckoutFormContextProps,
 } from './CheckoutFormProvider'
 import type { CheckoutContextProps } from './CheckoutProvider'
@@ -798,6 +799,9 @@ describe('CheckoutFormProvider', () => {
           .confirm({ customer_email: 'a@b.com' }, stripe, elements)
           .catch((e) => e)
         expect(isShownToBuyer(error)).toBe(true)
+        expect(error).toBeInstanceOf(NextActionError)
+        expect(error.intentStatus).toBe('requires_action')
+        expect(error.stripeError).toBeUndefined()
       })
 
       expect(handleNextAction).toHaveBeenCalledTimes(1)
@@ -805,6 +809,38 @@ describe('CheckoutFormProvider', () => {
       expect(getCtx().loadingLabel).toBe('Processing payment')
       expect(getCtx().loading).toBe(false)
       expect(getCtx().errors.root?.message).toBeDefined()
+    })
+
+    it('rejects with the Stripe error when authentication fails', async () => {
+      const stripeError = {
+        type: 'invalid_request_error',
+        code: 'payment_intent_authentication_failure',
+        message: 'We are unable to authenticate your payment method.',
+        payment_intent: { id: 'pi_1', status: 'requires_payment_method' },
+      }
+      const stripe = makeStripe(vi.fn(async () => ({ error: stripeError })))
+      const cancelPayment = makeCancelPayment('open')
+
+      const getCtx = renderWithCheckout({
+        checkout: paidCheckout,
+        update: vi.fn(),
+        confirm: makeConfirm(),
+        cancelPayment,
+      })
+
+      await act(async () => {
+        const error = await getCtx()
+          .confirm({ customer_email: 'a@b.com' }, stripe, elements)
+          .catch((e) => e)
+        expect(error).toBeInstanceOf(NextActionError)
+        expect(isShownToBuyer(error)).toBe(true)
+        expect(error.checkoutId).toBe(getCtx().checkout.id)
+        expect(error.intentStatus).toBe('requires_payment_method')
+        expect(error.stripeError).toBe(stripeError)
+      })
+
+      expect(cancelPayment).not.toHaveBeenCalled()
+      expect(getCtx().errors.root?.message).toBe(stripeError.message)
     })
 
     it('resolves with the confirmed checkout when the payment went through before the dismissal', async () => {

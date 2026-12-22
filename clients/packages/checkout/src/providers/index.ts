@@ -3,6 +3,7 @@
 export {
   CheckoutFormContext,
   CheckoutFormProvider,
+  NextActionError,
   useCheckoutForm,
 } from './CheckoutFormProvider'
 export {

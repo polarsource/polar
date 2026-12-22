@@ -23,6 +23,7 @@ import { SpinnerNoMargin } from '@polar-sh/orbit'
 import CheckoutBenefits from './CheckoutBenefits'
 import CheckoutSeatInvitations from './CheckoutSeatInvitations'
 import { loadPolarStripe } from '@/utils/stripe'
+import { reportNextActionFailure } from '@/utils/stripeNextAction'
 
 const stripePromise = loadPolarStripe()
 
@@ -35,11 +36,21 @@ const isIntegrationError = (
 const confirmNextAction = async (
   stripe: Stripe,
   clientSecret: string,
+  checkoutId: string,
 ): Promise<boolean> => {
   try {
-    const { paymentIntent, setupIntent } = await stripe.handleNextAction({
-      clientSecret,
-    })
+    const { error, paymentIntent, setupIntent } = await stripe.handleNextAction(
+      { clientSecret },
+    )
+    if (error) {
+      reportNextActionFailure({
+        source: 'checkout_confirmation',
+        checkoutId,
+        intentStatus:
+          error.payment_intent?.status ?? error.setup_intent?.status,
+        stripeError: error,
+      })
+    }
     const currentIntentStatus = paymentIntent?.status || setupIntent?.status
     return currentIntentStatus === 'succeeded'
   } catch (err) {
@@ -77,15 +88,25 @@ const StripeRequiresAction = ({
       return
     }
     setPendingHandling(true)
-    confirmNextAction(stripe, intent_client_secret).then(onNextActionResult)
+    confirmNextAction(stripe, intent_client_secret, checkout.id).then(
+      onNextActionResult,
+    )
   }
 
   useEffect(() => {
     if (!stripe || intent_status !== 'requires_action') {
       return
     }
-    confirmNextAction(stripe, intent_client_secret).then(onNextActionResult)
-  }, [stripe, intent_status, intent_client_secret, onNextActionResult])
+    confirmNextAction(stripe, intent_client_secret, checkout.id).then(
+      onNextActionResult,
+    )
+  }, [
+    stripe,
+    intent_status,
+    intent_client_secret,
+    checkout.id,
+    onNextActionResult,
+  ])
 
   if (!stripe) {
     return null

@@ -1,0 +1,28 @@
+{
+  "resourceSpans": [
+    {
+      "resource": {
+        "attributes": [
+          {"key": "service.name", "value": {"stringValue": "ai-gateway"}}
+        ]
+      },
+      "scopeSpans": [
+        {
+          "spans": [
+            {
+              "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+              "spanId": "c1d2e3f4a5b6c7d8",
+              "name": "ai_gateway.request",
+              "kind": 2,
+              "startTimeUnixNano": "1796163904277000000",
+              "endTimeUnixNano": "1796163904689000000",
+              "attributes": [
+                {"key": "vercel.ai_gateway.generation.id", "value": {"stringValue": "test-generation-id"}}
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

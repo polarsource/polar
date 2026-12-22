@@ -886,14 +886,14 @@ class TinybirdEventsQuery:
             count_statement = count_statement.where(f)
 
         order = (
-            events_table.c.timestamp.desc()
+            (events_table.c.timestamp.desc(), events_table.c.id.desc())
             if descending
-            else events_table.c.timestamp.asc()
+            else (events_table.c.timestamp.asc(), events_table.c.id.asc())
         )
         ids_statement = (
             select(events_table.c.id)
             .where(base_filter)
-            .order_by(order)
+            .order_by(*order)
             .limit(limit)
             .offset(offset)
         )

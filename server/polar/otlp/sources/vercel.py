@@ -78,6 +78,8 @@ def _parse_tags(value: AttributeValue | None) -> list[str]:
         return []
     try:
         tags: Any = json.loads(value)
+    except RecursionError:
+        return []
     except ValueError:
         tags = value.split(",")
     if not isinstance(tags, list):

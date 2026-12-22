@@ -288,6 +288,10 @@ Outpost and `RedisEventQueue` need one Redis primary, version 6.2 or later. Redi
 supported. Turn on AOF persistence and set `maxmemory-policy` to `noeviction`, so that a restart
 or a full Redis does not drop events Polar hasn't received.
 
+After a failover, the SDK reconnects at the same address. Redis replicates asynchronously: an event
+tracked just before the primary fails can be lost if the replica had not copied it and Polar had not
+received it.
+
 Call `await actor.warmup()` inside the client context to warm the customer's state
 across all configured Outpost reducers before reading a meter.
 

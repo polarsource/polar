@@ -582,9 +582,8 @@ class ProductService:
     def _inherited_values(
         self, live: Product, create_schema: ProductCreate
     ) -> dict[str, Any]:
-        """What the next version of `live` takes from it: its benefits, its tax
-        settings, its billing and meter cycles, and every field the request
-        leaves out."""
+        """What the next version of `live` takes from it: its benefits, its
+        billing and meter cycles, and everything the request doesn't set."""
         sent = create_schema.model_fields_set
         # An interval and its count are only valid together.
         trial = {"trial_interval", "trial_interval_count"}
@@ -592,13 +591,11 @@ class ProductService:
             **omitted_columns(
                 live,
                 create_schema,
-                exclude={"organization_id", *(trial if trial & sent else ())},
+                exclude=trial if trial & sent else (),
             ),
             "recurring_interval_count": live.recurring_interval_count,
             "meter_interval": live.meter_interval,
             "meter_interval_count": live.meter_interval_count,
-            "is_tax_applicable": live.is_tax_applicable,
-            "tax_code": live.tax_code,
             "product_benefits": [
                 ProductBenefit(
                     benefit=product_benefit.benefit, order=product_benefit.order

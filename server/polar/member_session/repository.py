@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import contains_eager
 
 from polar.kit.crypto import get_token_hash_candidates
@@ -52,6 +52,13 @@ class MemberSessionRepository(
         if member_session is None:
             return None
         return await self.rehash_token(member_session, candidates)
+
+    async def revoke_by_member_id(self, member_id: UUID) -> None:
+        await self.session.execute(
+            update(MemberSession)
+            .where(MemberSession.member_id == member_id, ~MemberSession.is_deleted)
+            .values(deleted_at=utc_now())
+        )
 
     async def delete_expired(self) -> None:
         statement = delete(MemberSession).where(MemberSession.expires_at < utc_now())

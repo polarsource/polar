@@ -925,7 +925,7 @@ async def restore_customer(
         raise HTTPException(status_code=400, detail="Customer is not deleted")
 
     if request.method == "POST":
-        await customer_repository.update(customer, update_dict={"deleted_at": None})
+        await customer_service.restore(session, customer)
 
         await add_toast(
             request,
@@ -937,14 +937,17 @@ async def restore_customer(
             request, str(request.url_for("customers:get", id=customer.id))
         )
 
+    owner = await customer_service.get_restorable_owner(session, customer)
     with modal("Restore Customer", open=True):
         with tag.div(classes="flex flex-col gap-4"):
             with tag.p():
-                text(
-                    f"Are you sure you want to restore {customer.display_name}? "
-                    "This will re-activate the customer. "
-                    "Benefits will NOT be automatically re-granted."
-                )
+                text(f"Are you sure you want to restore {customer.display_name}? ")
+                if owner is not None:
+                    text("The owner will be restored and will need to sign in again. ")
+                    text("Other members will stay inactive. ")
+                elif customer.owner is None:
+                    text("This customer will be restored without an owner. ")
+                text("Benefits will NOT be automatically re-granted.")
 
             with tag.div(classes="modal-action"):
                 with tag.form(method="dialog"):

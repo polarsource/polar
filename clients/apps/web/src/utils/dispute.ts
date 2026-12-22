@@ -82,48 +82,92 @@ export const getDisputeReasonExplanation = (reason: string | null): string =>
 
 type DisputeEvidenceField = schemas['DisputeEvidenceField']
 
-export const DisputeEvidenceCopy: Partial<
-  Record<DisputeEvidenceField, { title: string; description: string }>
+export type DisputeEvidenceSection =
+  | 'messages'
+  | 'usage'
+  | 'refund'
+  | 'cancellation'
+  | 'duplicate'
+
+export const DisputeEvidenceSectionTitle: Record<
+  DisputeEvidenceSection,
+  string
 > = {
+  messages: 'Messages with the customer',
+  usage: 'Product usage',
+  refund: 'Refund policy',
+  cancellation: 'Cancellation policy',
+  duplicate: 'The other payment',
+}
+
+// Reasons where Stripe marks customer communication as high impact.
+export const HIGH_IMPACT_MESSAGES_REASONS: (string | null)[] = [
+  'credit_not_processed',
+  'fraudulent',
+  'product_unacceptable',
+  'subscription_canceled',
+]
+
+export const DisputeEvidenceCopy: Partial<
+  Record<
+    DisputeEvidenceField,
+    { section: DisputeEvidenceSection; title: string; description: string }
+  >
+> = {
+  customer_communication: {
+    section: 'messages',
+    title: 'Emails or chats with the customer',
+    description:
+      'Show what the customer told you about this purchase. Combine several screenshots into one PDF.',
+  },
   access_activity_log: {
+    section: 'usage',
     title: 'Access and usage logs',
     description:
       'Logs showing the customer signed in to, downloaded or used the product after paying. Include dates, times and IP addresses if you have them.',
   },
   cancellation_policy: {
+    section: 'cancellation',
     title: 'Cancellation policy',
     description:
       'Your cancellation policy as the customer saw it, as a PDF or screenshot.',
   },
   cancellation_policy_disclosure: {
+    section: 'cancellation',
     title: 'How the customer saw the cancellation policy',
     description: 'Where and when the policy was shown before the purchase.',
   },
   cancellation_rebuttal: {
+    section: 'cancellation',
     title: 'Why the subscription was still active',
     description:
-      "Explain why the subscription wasn't canceled or, if it was, why this payment is still valid.",
+      'Tell us if the customer never canceled, canceled too late, or kept using the product after canceling.',
   },
   refund_policy: {
+    section: 'refund',
     title: 'Refund policy',
     description:
       'Your refund policy as the customer saw it, as a PDF or screenshot.',
   },
   refund_policy_disclosure: {
+    section: 'refund',
     title: 'How the customer saw the refund policy',
     description: 'Where and when the policy was shown before the purchase.',
   },
   refund_refusal_explanation: {
+    section: 'refund',
     title: "Why the customer isn't owed a refund",
     description:
-      "Explain why a refund doesn't apply, or that you already issued it.",
+      'Tell us if the purchase was non-refundable, the refund window had passed, or you already refunded it.',
   },
   duplicate_charge_explanation: {
+    section: 'duplicate',
     title: 'How the two payments differ',
     description:
       'Explain what each payment was for, and include the ID of the other order.',
   },
   duplicate_charge_documentation: {
+    section: 'duplicate',
     title: 'Proof of the other payment',
     description:
       'A receipt or invoice for the other payment, showing it was a separate purchase.',

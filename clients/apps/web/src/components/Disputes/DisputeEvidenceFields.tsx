@@ -1,10 +1,19 @@
 'use client'
 
-import { DisputeEvidenceCopy, DisputePolarEvidenceLabel } from '@/utils/dispute'
+import {
+  DisputeEvidenceCopy,
+  DisputeEvidenceSection,
+  DisputeEvidenceSectionTitle,
+  DisputePolarEvidenceLabel,
+  HIGH_IMPACT_MESSAGES_REASONS,
+} from '@/utils/dispute'
 import { schemas } from '@polar-sh/client'
 import { Textarea } from '@polar-sh/orbit/ui/textarea'
 import { DisputeEvidenceUpload } from './DisputeEvidenceUpload'
-import { DisputeFormField } from './DisputeFormSection'
+import {
+  DisputeFormAccordionItem,
+  DisputeFormField,
+} from './DisputeFormSection'
 
 type DisputeEvidenceField = schemas['DisputeEvidenceField']
 
@@ -54,7 +63,7 @@ export const getPolarEvidenceNote = (
 
 interface Props {
   organization: schemas['Organization']
-  requirements: schemas['DisputeEvidenceRequirement'][]
+  dispute: schemas['Dispute']
   values: DisputeEvidenceValues
   onChange: (
     update: (previous: DisputeEvidenceValues) => DisputeEvidenceValues,
@@ -63,46 +72,63 @@ interface Props {
 
 export const DisputeEvidenceFields = ({
   organization,
-  requirements,
+  dispute,
   values,
   onChange,
 }: Props) => {
-  const merchantRequirements = requirements.filter(
-    ({ field, source }) => source === 'merchant' && DisputeEvidenceCopy[field],
-  )
-
   const setValue = (field: DisputeEvidenceField, value: DisputeEvidenceValue) =>
     onChange((previous) => ({ ...previous, [field]: value }))
 
-  return (
-    <>
-      {merchantRequirements.map(({ field, kind }) => (
-        <DisputeFormField
-          key={field}
-          label={DisputeEvidenceCopy[field]?.title ?? field}
-          description={DisputeEvidenceCopy[field]?.description}
-        >
-          {kind === 'file' ? (
-            <DisputeEvidenceUpload
-              organization={organization}
-              single
-              onChange={({ fileIds, isUploading }) =>
-                setValue(field, { fileId: fileIds[0], isUploading })
-              }
-            />
-          ) : (
-            <Textarea
-              aria-label={DisputeEvidenceCopy[field]?.title}
-              value={values[field]?.text ?? ''}
-              onChange={(event) =>
-                setValue(field, { text: event.target.value })
-              }
-              className="min-h-24"
-              maxLength={20000}
-            />
-          )}
-        </DisputeFormField>
-      ))}
-    </>
-  )
+  const sections = Object.keys(
+    DisputeEvidenceSectionTitle,
+  ) as DisputeEvidenceSection[]
+
+  return sections.map((section) => {
+    const requirements = dispute.evidence_requirements.filter(
+      ({ field, source }) =>
+        source === 'merchant' &&
+        DisputeEvidenceCopy[field]?.section === section,
+    )
+    if (requirements.length === 0) return null
+
+    return (
+      <DisputeFormAccordionItem
+        key={section}
+        value={section}
+        title={DisputeEvidenceSectionTitle[section]}
+        highImpact={
+          section === 'messages' &&
+          HIGH_IMPACT_MESSAGES_REASONS.includes(dispute.reason)
+        }
+      >
+        {requirements.map(({ field, kind }) => (
+          <DisputeFormField
+            key={field}
+            label={DisputeEvidenceCopy[field]?.title ?? field}
+            description={DisputeEvidenceCopy[field]?.description}
+          >
+            {kind === 'file' ? (
+              <DisputeEvidenceUpload
+                organization={organization}
+                single
+                onChange={({ fileIds, isUploading }) =>
+                  setValue(field, { fileId: fileIds[0], isUploading })
+                }
+              />
+            ) : (
+              <Textarea
+                aria-label={DisputeEvidenceCopy[field]?.title}
+                value={values[field]?.text ?? ''}
+                onChange={(event) =>
+                  setValue(field, { text: event.target.value })
+                }
+                className="min-h-24"
+                maxLength={20000}
+              />
+            )}
+          </DisputeFormField>
+        ))}
+      </DisputeFormAccordionItem>
+    )
+  })
 }

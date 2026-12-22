@@ -1301,17 +1301,65 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         sealed_at: datetime,
     ) -> int:
         """Seals the identities' unsealed buckets ending by `until`, after `since`
-        if given, and returns how many."""
+        if given, and returns how many. `sealed_at` is advanced past any event
+        already stored for the identities with a later `ingested_at` so no
+        included event is recounted."""
         open_ids = self._get_open_ids_for_update_statement(
             reducer, identities, until=until, since=since
+        )
+        future_ingested = [
+            select(func.max(model.ingested_at))
+            .where(
+                model.organization_id == reducer.organization_id,
+                _is_customer(model, customer_id, external_customer_id),
+                model.ingested_at > sealed_at,
+                model.timestamp < until,
+            )
+            .scalar_subquery()
+            for customer_id, external_customer_id in identities
+            for model in (Event, StagedEvent)
+        ]
+        effective_sealed_at = func.greatest(
+            sealed_at,
+            *(func.coalesce(branch, sealed_at) for branch in future_ingested),
         )
         result = await self.session.execute(
             update(ReducerBucket)
             .where(ReducerBucket.id.in_(open_ids))
-            .values(sealed_at=sealed_at, modified_at=sealed_at)
+            .values(sealed_at=effective_sealed_at, modified_at=sealed_at)
             .returning(ReducerBucket.id)
         )
         return len(result.all())
+
+    async def advance_events_ingested_at(
+        self, min_sealed_at_by_event_id: Mapping[UUID, datetime]
+    ) -> None:
+        """Advances `ingested_at` of newly ingested closed-slot events past the
+        latest `sealed_at` of their interval in batched single-statement updates."""
+        if not min_sealed_at_by_event_id:
+            return
+        rows = [
+            (event_id, sealed_at, sealed_at + timedelta(microseconds=1))
+            for event_id, sealed_at in min_sealed_at_by_event_id.items()
+        ]
+        for offset in range(0, len(rows), _UPDATE_BATCH_SIZE):
+            batch = rows[offset : offset + _UPDATE_BATCH_SIZE]
+            bumped = values(
+                column("id", Uuid),
+                column("sealed_at", TIMESTAMP(timezone=True)),
+                column("bumped", TIMESTAMP(timezone=True)),
+                name="bumped",
+            ).data(batch)
+            for model in (StagedEvent, Event):
+                await self.session.execute(
+                    update(model)
+                    .where(
+                        model.id == bumped.c.id,
+                        model.ingested_at <= bumped.c.sealed_at,
+                    )
+                    .values(ingested_at=bumped.c.bumped)
+                    .execution_options(synchronize_session=False)
+                )
 
     async def get_unsynced_for_seal(
         self,

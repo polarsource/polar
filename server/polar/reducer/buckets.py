@@ -271,6 +271,8 @@ async def split_at_boundaries(
 async def add_to_closed_buckets(
     session: AsyncSession,
     contributions: Contributions,
+    *,
+    events: Sequence[Event] = (),
 ) -> None:
     """Adds the contributions in a fixed number of statements, whatever the
     number of buckets."""
@@ -303,14 +305,29 @@ async def add_to_closed_buckets(
             )
         ].append(bucket)
 
+    events_by_slot: dict[tuple[datetime, UUID | None, str | None], list[Event]] = (
+        defaultdict(list)
+    )
+    for event in events:
+        if event.id is not None:
+            events_by_slot[
+                (
+                    get_reducer_bucket_start(event.timestamp),
+                    event.customer_id,
+                    event.external_customer_id,
+                )
+            ].append(event)
+
     updated_buckets: list[BucketUpdate] = []
     new_buckets: list[dict[str, Any]] = []
+    min_sealed_at_by_event_id: dict[UUID, datetime] = {}
     for bucket_id in bucket_ids:
         reducer, bucket_start, customer_id, external_customer_id = bucket_id
         strategy = get_strategy(reducer.aggregation)
         slot_buckets = buckets_by_slot[
             (reducer.id, bucket_start, customer_id, external_customer_id)
         ]
+        slot_events = events_by_slot[(bucket_start, customer_id, external_customer_id)]
         for start, end in get_slot_intervals(slot_buckets, bucket_start):
             entries = [
                 (timestamp, value)
@@ -319,9 +336,30 @@ async def add_to_closed_buckets(
             ]
             if not entries:
                 continue
+            interval_buckets = [
+                bucket for bucket in slot_buckets if bucket.bucket_start == start
+            ]
+            latest_sealed_at = max(
+                (
+                    bucket.sealed_at
+                    for bucket in interval_buckets
+                    if bucket.sealed_at is not None
+                ),
+                default=None,
+            )
+            if latest_sealed_at is not None and slot_events:
+                for event in slot_events:
+                    if (
+                        start <= event.timestamp < end
+                        and reducer.filter.matches(event)
+                        and strategy.extract(reducer.aggregation, event) is not None
+                    ):
+                        existing = min_sealed_at_by_event_id.get(event.id)
+                        if existing is None or latest_sealed_at > existing:
+                            min_sealed_at_by_event_id[event.id] = latest_sealed_at
             delta = strategy.reduce_entries(entries)
             latest = max(
-                (bucket for bucket in slot_buckets if bucket.bucket_start == start),
+                interval_buckets,
                 key=lambda bucket: bucket.generation,
                 default=None,
             )
@@ -345,6 +383,7 @@ async def add_to_closed_buckets(
                     }
                 )
         enqueue_bucket_outpost_event(reducer, customer_id, external_customer_id)
+    await repository.advance_events_ingested_at(min_sealed_at_by_event_id)
     await repository.update_all(updated_buckets)
     await repository.insert_all(new_buckets)
 

@@ -28,6 +28,7 @@ class CreditReducerService:
         await buckets.add_to_closed_buckets(
             session,
             buckets.reduce_events_to_bucket_contributions([reducer], [event]),
+            events=[event],
         )
 
     async def seal_at(

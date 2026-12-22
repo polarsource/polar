@@ -64,7 +64,7 @@ const RevenueWidgetContent = ({ className }: RevenueWidgetProps) => {
       headline={
         <Box alignItems="baseline" columnGap="m">
           <Text variant="heading-m" weight="book">
-            {data
+            {data && !isError
               ? formatCurrency('statistics')(currentMonth?.revenue ?? 0, 'usd')
               : '–'}
           </Text>

@@ -147,7 +147,7 @@ class TestMapSpan:
         } == expected
 
     def test_polar_tags(self) -> None:
-        tags = ["polar_name:chat_message", "polar_external_customer_id:org:42"]
+        tags = ["polar_event_name:chat_message", "polar_external_customer_id:org:42"]
         event = map_event(
             request_with({"vercel.ai_gateway.tags": {"stringValue": json.dumps(tags)}})
         )

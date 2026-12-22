@@ -103,7 +103,7 @@ class TestMapSpans:
         assert metadata(event)["_llm"]["total_tokens"] == 120
 
     @pytest.mark.parametrize(
-        "cost", ["not a number", "NaN", "Infinity", "1000", "1e400"]
+        "cost", ["not a number", "NaN", "Infinity", "1000", "1e400", "-0.01"]
     )
     def test_skips_a_cost_polar_cannot_store(self, cost: str, map_request: Any) -> None:
         assert map_request(cost=cost) == skipped(SkipReason.invalid)
@@ -175,7 +175,7 @@ class TestMapSpans:
     def test_polar_keys(self, map_request: Any) -> None:
         event = one(
             map_request(
-                metadata={"polar_name": "chat", "polar_external_customer_id": 42}
+                metadata={"polar_event_name": "chat", "polar_external_customer_id": 42}
             )
         )
 
@@ -186,17 +186,28 @@ class TestMapSpans:
 
     @pytest.mark.parametrize("name", ["", "  ", "x" * 129, True, 1.5])
     def test_invalid_name(self, name: Any, map_request: Any) -> None:
-        event = one(map_request(metadata={"polar_name": name}))
+        event = one(map_request(metadata={"polar_event_name": name}))
 
         assert event.name == DEFAULT_EVENT_NAME
-        assert "polar_name" not in metadata(event)
+        assert "polar_event_name" not in metadata(event)
 
-    @pytest.mark.parametrize("customer", ["", True])
+    @pytest.mark.parametrize("customer", [42, " 42 "])
+    def test_reads_the_gateway_customer_as_text(
+        self, customer: Any, map_request: Any
+    ) -> None:
+        event = one(map_request(external_customer_id=customer))
+
+        assert event.external_customer_id == "42"
+
+    @pytest.mark.parametrize("customer", ["", "  ", True])
     def test_invalid_customer(self, customer: Any, map_request: Any) -> None:
         metadata = {"polar_external_customer_id": customer}
 
         event = one(map_request(metadata=metadata))
         assert event.external_customer_id == "customer_123"
 
-        result = map_request(metadata=metadata, external_customer_id=None)
-        assert result == skipped(SkipReason.no_customer)
+        for gateway_customer in (None, customer):
+            result = map_request(
+                metadata=metadata, external_customer_id=gateway_customer
+            )
+            assert result == skipped(SkipReason.no_customer)

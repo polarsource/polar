@@ -2,8 +2,9 @@ from collections.abc import Mapping
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
+from typing import Annotated
 
-from pydantic import NonNegativeInt
+from pydantic import Field, NonNegativeInt
 
 from polar.kit.schemas import Schema
 
@@ -18,8 +19,8 @@ class GatewayRequest(Schema):
     gateway: Gateway
     id: str | None
     timestamp: datetime
-    external_customer_id: str | None
-    cost: Decimal | None
+    external_customer_id: AttributeValue | None
+    cost: Annotated[Decimal, Field(ge=0)] | None
     cost_currency: str = "usd"
     vendor: str | None
     model: str | None

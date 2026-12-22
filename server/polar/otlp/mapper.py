@@ -18,7 +18,7 @@ from .sources.base import GatewayRequest
 log: Logger = structlog.get_logger()
 
 DEFAULT_EVENT_NAME = "ai_gateway_usage"
-NAME_KEY = "polar_name"
+NAME_KEY = "polar_event_name"
 EXTERNAL_CUSTOMER_ID_KEY = "polar_external_customer_id"
 
 _MAXIMUM_EVENT_NAME_LENGTH = 128
@@ -77,10 +77,9 @@ def _event(request: GatewayRequest) -> EventCreateExternalCustomer | SkipReason:
         return SkipReason.no_usage
     if request.cost is not None and request.cost_currency.lower() != "usd":
         return SkipReason.unsupported_currency
-    external_customer_id = (
-        _text(request.metadata.get(EXTERNAL_CUSTOMER_ID_KEY))
-        or request.external_customer_id
-    )
+    external_customer_id = _text(
+        request.metadata.get(EXTERNAL_CUSTOMER_ID_KEY)
+    ) or _text(request.external_customer_id)
     if not external_customer_id:
         return SkipReason.no_customer
     return EventCreateExternalCustomer.model_validate(

@@ -1351,17 +1351,11 @@ class CheckoutService:
                 # prevention *before* creating any payment intent, so we never charge
                 # or set up a customer we're about to reject. The card fingerprint is
                 # read from the confirmation token's payment method preview.
-                payment_method_fingerprint: str | None = None
-                if (
-                    confirmation_token is not None
-                    and confirmation_token.payment_method_preview is not None
-                ):
-                    payment_method_fingerprint = get_fingerprint(
-                        typing.cast(
-                            stripe_lib.PaymentMethod,
-                            confirmation_token.payment_method_preview,
-                        )
-                    )
+                payment_method_fingerprint = (
+                    get_fingerprint(confirmation_token.payment_method_preview)
+                    if confirmation_token is not None
+                    else None
+                )
 
                 if (
                     checkout.discount is not None

@@ -190,8 +190,8 @@ def _is_among_customers(
 def _event_clauses(
     model: type[Event | StagedEvent],
     reducer: Reducer,
-    bucket_start: datetime | InstrumentedAttribute[datetime],
-    bucket_end: datetime | InstrumentedAttribute[datetime],
+    bucket_start: datetime | ColumnElement[Any] | InstrumentedAttribute[datetime],
+    bucket_end: datetime | ColumnElement[Any] | InstrumentedAttribute[datetime],
 ) -> tuple[ColumnExpressionArgument[bool], ...]:
     """The reducer's events in the range: system events for a credit reducer, user
     events otherwise."""
@@ -1322,8 +1322,7 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         since: datetime | None = None,
     ) -> Sequence[ReducerBucket]:
         """Locks the buckets `mark_as_sealed` would seal, in the same order, and
-        returns those sync never recomputed, of the first generation: no earlier
-        seal bounds their events."""
+        returns those sync never recomputed."""
         open_ids = self._get_open_ids_for_update_statement(
             reducer, identities, until=until, since=since
         )
@@ -1332,7 +1331,6 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             .where(
                 ReducerBucket.id.in_(open_ids),
                 ReducerBucket.synced_at.is_(None),
-                ReducerBucket.generation == 1,
             )
             .order_by(ReducerBucket.bucket_start)
         )
@@ -1345,8 +1343,8 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         until: datetime,
         since: datetime | None = None,
     ) -> dict[UUID, UsageSummary]:
-        """Usage summary of the stored and staged events of the buckets
-        `get_unsynced_for_seal` returns, keyed by bucket id."""
+        """Usage summary of the stored and staged events of the first-generation
+        buckets `get_unsynced_for_seal` returns, keyed by bucket id."""
         open_ids = self._get_open_ids_for_update_statement(
             reducer, identities, until=until, since=since
         )
@@ -1378,6 +1376,85 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                 for model in (Event, StagedEvent)
             )
         ).subquery("unsynced_events")
+        statement = _aggregate_matched_events(
+            reducer.aggregation, matched, matched.c.group_key
+        )
+        return {
+            row["group_key"]: _summary_from_row(row)
+            for row in (await self.session.execute(statement)).mappings()
+        }
+
+    async def aggregate_unsynced_later_generations_for_seal(
+        self,
+        reducer: Reducer,
+        identities: Sequence[tuple[UUID | None, str | None]],
+        bucket_ids: Sequence[UUID],
+    ) -> dict[UUID, UsageSummary]:
+        """Usage summary of the stored and staged events of unsynced
+        `generation > 1` buckets being sealed, bounded by the latest sealed
+        generation of each bucket start."""
+        if not bucket_ids:
+            return {}
+        sealed_bucket = aliased(ReducerBucket)
+        bucket_ids_param = bindparam("bucket_ids", bucket_ids, type_=ARRAY(Uuid()))
+        watermarks = union_all(
+            *(
+                select(
+                    ReducerBucket.id.label("bucket_id"),
+                    ReducerBucket.bucket_start.label("bucket_start"),
+                    ReducerBucket.bucket_end.label("bucket_end"),
+                    ReducerBucket.customer_id.label("customer_id"),
+                    ReducerBucket.external_customer_id.label("external_customer_id"),
+                    func.max(sealed_bucket.sealed_at).label("latest_sealed_at"),
+                )
+                .outerjoin(
+                    sealed_bucket,
+                    and_(
+                        sealed_bucket.organization_id == reducer.organization_id,
+                        sealed_bucket.reducer_id == reducer.id,
+                        sealed_bucket.bucket_start == ReducerBucket.bucket_start,
+                        _is_customer(sealed_bucket, customer_id, external_customer_id),
+                        sealed_bucket.sealed_at.is_not(None),
+                    ),
+                )
+                .where(
+                    ReducerBucket.id == any_(bucket_ids_param),
+                    _is_customer(ReducerBucket, customer_id, external_customer_id),
+                )
+                .group_by(ReducerBucket.id)
+                for customer_id, external_customer_id in identities
+            )
+        ).cte("sealed_watermarks")
+        matched = union_all(
+            *(
+                select(
+                    watermarks.c.bucket_id.label("group_key"),
+                    *_event_columns(model, reducer.aggregation),
+                )
+                .join(
+                    model,
+                    and_(
+                        *_event_clauses(
+                            model,
+                            reducer,
+                            watermarks.c.bucket_start,
+                            watermarks.c.bucket_end,
+                        ),
+                        or_(
+                            watermarks.c.latest_sealed_at.is_(None),
+                            model.ingested_at > watermarks.c.latest_sealed_at,
+                        ),
+                        _is_customer(model, customer_id, external_customer_id),
+                    ),
+                )
+                .where(
+                    watermarks.c.customer_id == customer_id,
+                    watermarks.c.external_customer_id == external_customer_id,
+                )
+                for customer_id, external_customer_id in identities
+                for model in (Event, StagedEvent)
+            )
+        ).subquery("unsynced_later_events")
         statement = _aggregate_matched_events(
             reducer.aggregation, matched, matched.c.group_key
         )

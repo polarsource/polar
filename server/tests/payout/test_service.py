@@ -688,6 +688,49 @@ class TestTriggerStripePayouts:
 
 @pytest.mark.anyio
 class TestTriggerStripePayout:
+    @pytest.fixture
+    async def pending_payout(
+        self,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        account: Account,
+        user: User,
+        stripe_service_mock: MagicMock,
+    ) -> Payout:
+        payout_account = await create_payout_account(save_fixture, organization, user)
+        stripe_service_mock.retrieve_balance.return_value = ("usd", 2000)
+        stripe_service_mock.create_payout.return_value = SimpleNamespace(id="po_first")
+        return await create_payout(
+            save_fixture,
+            account=account,
+            payout_account=payout_account,
+            status=PayoutStatus.pending,
+        )
+
+    async def test_retry_after_rollback(
+        self,
+        session: AsyncSession,
+        pending_payout: Payout,
+        stripe_service_mock: MagicMock,
+    ) -> None:
+        payout_id = pending_payout.id
+        transaction = await session.begin_nested()
+        first = await payout_service.trigger_stripe_payout(session, pending_payout)
+        first_id = first.id
+        await transaction.rollback()
+
+        repository = PayoutRepository.from_session(session)
+        payout = await repository.get_by_id(
+            payout_id, options=repository.get_eager_options()
+        )
+        assert payout is not None
+        retried = await payout_service.trigger_stripe_payout(session, payout)
+
+        assert retried.id != first_id
+        original, retry = stripe_service_mock.create_payout.await_args_list
+        assert original.kwargs["idempotency_key"] == f"polar:payout:{payout_id}:initial"
+        assert original == retry
+
     async def test_canceled_raises(
         self,
         stripe_service_mock: MagicMock,

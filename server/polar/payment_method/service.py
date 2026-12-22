@@ -313,7 +313,8 @@ class PaymentMethodService:
                 session,
                 customer,
                 recipient_email,
-                portal_url=f"{organization.hosted_portal_url}/settings",
+                organization=organization,
+                path="/settings",
             )
 
             email = EmailAdapter.validate_python(

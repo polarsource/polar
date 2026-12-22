@@ -5423,7 +5423,7 @@ class SubscriptionService:
                     session,
                     customer,
                     recipient_email,
-                    portal_url=organization.hosted_portal_url,
+                    organization=organization,
                     resource_id=subscription.id,
                 )
 

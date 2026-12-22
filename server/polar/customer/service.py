@@ -844,9 +844,11 @@ class CustomerService:
         customer: Customer,
         recipient_email: str,
         *,
-        portal_url: str,
+        organization: Organization,
+        path: str = "",
         resource_id: uuid.UUID | None = None,
     ) -> str:
+        portal_url = f"{organization.hosted_portal_url}{path}"
         if (
             customer.type == CustomerType.individual
             and customer.email == recipient_email

@@ -3121,7 +3121,7 @@ class OrderService:
                     session,
                     customer,
                     recipient_email,
-                    portal_url=organization.hosted_portal_url,
+                    organization=organization,
                     resource_id=resource_id,
                 )
             props: dict[str, Any] = {

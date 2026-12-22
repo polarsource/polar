@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import Depends, Query
 
+from polar.catalog.service import CatalogDraftVersionExists
 from polar.exceptions import PolarRequestValidationError, ResourceNotFound
 from polar.kit.metadata import MetadataQuery, get_metadata_query_openapi_schema
 from polar.kit.pagination import ListResource, PaginationParamsQuery
@@ -216,6 +217,43 @@ async def create(
     session: AsyncSession = Depends(get_db_session),
 ) -> Meter:
     """Create a meter."""
+    return await meter_service.create(session, meter_create, auth_subject)
+
+
+@router.post(
+    "/",
+    name="create",
+    response_model=MeterSchema,
+    status_code=201,
+    summary="Create Meter",
+    openapi_extra=cli_api_version(V2027_01),
+    responses={
+        201: {"description": "Meter created."},
+        409: {
+            "description": (
+                "The organization versions its catalog, and the draft already "
+                "has its own version of the meter: update that one instead."
+            ),
+            "model": CatalogDraftVersionExists.schema(),
+        },
+    },
+)
+@version(starting_from=V2027_01)
+async def create_v2027_01(
+    meter_create: MeterCreate,
+    auth_subject: auth.MeterWrite,
+    session: AsyncSession = Depends(get_db_session),
+) -> Meter:
+    """
+    Create a meter.
+
+    When catalog versioning is enabled, the meter is added to the draft catalog
+    and goes live when that is published. With the external ID of a live meter,
+    this creates its next version, which replaces the live one on publish. The
+    next version keeps the live one's value of every optional field you leave
+    out. The live benefits and products using the meter get a draft version
+    that uses the new one.
+    """
     return await meter_service.create(session, meter_create, auth_subject)
 
 

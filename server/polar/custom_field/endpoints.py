@@ -3,8 +3,10 @@ from typing import Annotated
 from fastapi import Depends, Path, Query
 from pydantic import UUID4
 
+from polar.catalog.service import CatalogDraftVersionExists
 from polar.exceptions import ResourceNotFound
 from polar.kit.pagination import ListResource, PaginationParamsQuery
+from polar.kit.versioning import version
 from polar.models import CustomField
 from polar.openapi import APITag, cli_preview
 from polar.postgres import (
@@ -14,6 +16,7 @@ from polar.postgres import (
     get_db_session,
 )
 from polar.routing import APIRouter
+from polar.version import V2027_01
 
 from . import auth, sorting
 from .schemas import CustomField as CustomFieldSchema
@@ -104,6 +107,43 @@ async def create(
     session: AsyncSession = Depends(get_db_session),
 ) -> CustomField:
     """Create a custom field."""
+    return await custom_field_service.create(session, custom_field_create, auth_subject)
+
+
+@router.post(
+    "/",
+    name="create",
+    response_model=CustomFieldSchema,
+    status_code=201,
+    summary="Create Custom Field",
+    responses={
+        201: {"description": "Custom field created."},
+        409: {
+            "description": (
+                "The organization versions its catalog, and the draft already "
+                "has its own version of the custom field: update that one "
+                "instead."
+            ),
+            "model": CatalogDraftVersionExists.schema(),
+        },
+    },
+)
+@version(starting_from=V2027_01)
+async def create_v2027_01(
+    custom_field_create: CustomFieldCreate,
+    auth_subject: auth.CustomFieldWrite,
+    session: AsyncSession = Depends(get_db_session),
+) -> CustomField:
+    """
+    Create a custom field.
+
+    When catalog versioning is enabled, the custom field is added to the draft
+    catalog and goes live when that is published. With the slug of a live
+    custom field, this creates its next version, which replaces the live one on
+    publish. The next version keeps the live one's metadata if you leave it
+    out, and its type can't change. The live products asking for the custom
+    field get a draft version that asks for the new one.
+    """
     return await custom_field_service.create(session, custom_field_create, auth_subject)
 
 

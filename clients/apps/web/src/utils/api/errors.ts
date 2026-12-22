@@ -136,10 +136,7 @@ export const extractApiErrorMessage = (
 }
 
 export const apiErrorToast = (
-  error:
-    | schemas['HTTPValidationError']
-    | schemas['ResourceNotFound']
-    | schemas['NotPermitted'],
+  error: Parameters<typeof extractApiErrorMessage>[0],
   toast: ReturnType<typeof useToast>['toast'],
   options: Parameters<ReturnType<typeof useToast>['toast']>[0] = {},
 ): void => {

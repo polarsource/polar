@@ -1932,6 +1932,12 @@ export interface paths {
      * Create Product
      * @description Create a product.
      *
+     *     When catalog versioning is enabled, the product is added to the draft
+     *     catalog and goes live when that is published. With the external ID of a live
+     *     product, this creates its next version, which replaces the live one on
+     *     publish. The next version keeps the live one's benefits and the value of
+     *     every optional field you leave out. Its billing interval can't change.
+     *
      *     **Scopes**: `products:write`
      */
     post: operations['products:create']
@@ -3962,6 +3968,13 @@ export interface paths {
      * Create Meter
      * @description Create a meter.
      *
+     *     When catalog versioning is enabled, the meter is added to the draft catalog
+     *     and goes live when that is published. With the external ID of a live meter,
+     *     this creates its next version, which replaces the live one on publish. The
+     *     next version keeps the live one's value of every optional field you leave
+     *     out. The live benefits and products using the meter get a draft version
+     *     that uses the new one.
+     *
      *     **Scopes**: `meters:write`
      */
     post: operations['meters:create']
@@ -4061,6 +4074,13 @@ export interface paths {
     /**
      * Create Benefit
      * @description Create a benefit, for example license keys, file downloads or Discord access.
+     *
+     *     When catalog versioning is enabled, the benefit is added to the draft
+     *     catalog and goes live when that is published. With the external ID of a live
+     *     benefit, this creates its next version, which replaces the live one on
+     *     publish. The next version keeps the live one's value of every optional field
+     *     you leave out, and its type can't change. The live products granting the
+     *     benefit get a draft version that grants the new one.
      *
      *     **Scopes**: `benefits:write`
      */
@@ -5858,6 +5878,13 @@ export interface paths {
     /**
      * Create Custom Field
      * @description Create a custom field.
+     *
+     *     When catalog versioning is enabled, the custom field is added to the draft
+     *     catalog and goes live when that is published. With the slug of a live
+     *     custom field, this creates its next version, which replaces the live one on
+     *     publish. The next version keeps the live one's metadata if you leave it
+     *     out, and its type can't change. The live products asking for the custom
+     *     field get a draft version that asks for the new one.
      *
      *     **Scopes**: `custom_fields:write`
      */
@@ -15011,6 +15038,17 @@ export interface components {
      * @enum {string}
      */
     BenefitVisibility: 'draft' | 'private' | 'public'
+    /** BenefitsCatalogVersioned */
+    BenefitsCatalogVersioned: {
+      /**
+       * Error
+       * @example BenefitsCatalogVersioned
+       * @constant
+       */
+      error: 'BenefitsCatalogVersioned'
+      /** Detail */
+      detail: string
+    }
     /** BenefitsNotReady */
     BenefitsNotReady: {
       /**
@@ -15329,6 +15367,17 @@ export interface components {
       /** @description What changed since the parent catalog. The first one adds everything it lists. */
       changes: components['schemas']['CatalogChanges']
     }
+    /** CatalogArchiveNotSupported */
+    CatalogArchiveNotSupported: {
+      /**
+       * Error
+       * @example CatalogArchiveNotSupported
+       * @constant
+       */
+      error: 'CatalogArchiveNotSupported'
+      /** Detail */
+      detail: string
+    }
     /** CatalogBenefit */
     CatalogBenefit: {
       /**
@@ -15388,6 +15437,17 @@ export interface components {
       /** @description Changes to meters. */
       meters: components['schemas']['CatalogChangeCounts']
     }
+    /** CatalogDraftVersionExists */
+    CatalogDraftVersionExists: {
+      /**
+       * Error
+       * @example CatalogDraftVersionExists
+       * @constant
+       */
+      error: 'CatalogDraftVersionExists'
+      /** Detail */
+      detail: string
+    }
     /** CatalogEnable */
     CatalogEnable: {
       /**
@@ -15432,6 +15492,17 @@ export interface components {
       /** Detail */
       detail: string
     }
+    /** CatalogExternalIDRequired */
+    CatalogExternalIDRequired: {
+      /**
+       * Error
+       * @example CatalogExternalIDRequired
+       * @constant
+       */
+      error: 'CatalogExternalIDRequired'
+      /** Detail */
+      detail: string
+    }
     /** CatalogImportBlocked */
     CatalogImportBlocked: {
       /**
@@ -15451,6 +15522,17 @@ export interface components {
        * @constant
        */
       error: 'CatalogImportNotReady'
+      /** Detail */
+      detail: string
+    }
+    /** CatalogLiveVersionNotEditable */
+    CatalogLiveVersionNotEditable: {
+      /**
+       * Error
+       * @example CatalogLiveVersionNotEditable
+       * @constant
+       */
+      error: 'CatalogLiveVersionNotEditable'
       /** Detail */
       detail: string
     }
@@ -15813,6 +15895,17 @@ export interface components {
        * @description The meters in this version, ordered by key.
        */
       meters: components['schemas']['CatalogMeter'][]
+    }
+    /** CatalogVersionNotEditable */
+    CatalogVersionNotEditable: {
+      /**
+       * Error
+       * @example CatalogVersionNotEditable
+       * @constant
+       */
+      error: 'CatalogVersionNotEditable'
+      /** Detail */
+      detail: string
     }
     /** Changes */
     Changes: {
@@ -55922,6 +56015,15 @@ export interface operations {
           'application/json': components['schemas']['NotPermitted']
         }
       }
+      /** @description The organization versions its catalog, and the draft already has its own version of the product: update that one instead. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CatalogDraftVersionExists']
+        }
+      }
       /** @description Validation Error */
       422: {
         headers: {
@@ -56118,6 +56220,19 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description The organization versions its catalog, and this is the live version of the product: create its next version with the same external ID instead. Or the product has no external ID, is an earlier version, or the update archives it. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            | components['schemas']['CatalogLiveVersionNotEditable']
+            | components['schemas']['CatalogExternalIDRequired']
+            | components['schemas']['CatalogVersionNotEditable']
+            | components['schemas']['CatalogArchiveNotSupported']
         }
       }
       /** @description Validation Error */
@@ -61916,6 +62031,15 @@ export interface operations {
           'application/json': components['schemas']['Meter']
         }
       }
+      /** @description The organization versions its catalog, and the draft already has its own version of the meter: update that one instead. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CatalogDraftVersionExists']
+        }
+      }
       /** @description Validation Error */
       422: {
         headers: {
@@ -62809,6 +62933,15 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['NotPermitted']
+        }
+      }
+      /** @description The organization versions its catalog, and the draft already has its own version of the benefit: update that one instead. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CatalogDraftVersionExists']
         }
       }
       /** @description Validation Error */
@@ -67938,6 +68071,15 @@ export interface operations {
           'application/json': components['schemas']['CustomField']
         }
       }
+      /** @description The organization versions its catalog, and the draft already has its own version of the custom field: update that one instead. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CatalogDraftVersionExists']
+        }
+      }
       /** @description Validation Error */
       422: {
         headers: {
@@ -69821,7 +69963,7 @@ export interface operations {
           'application/json': components['schemas']['MerchantMigrationNotFound']
         }
       }
-      /** @description Only Lemon Squeezy migrations bring benefits over, the catalog isn't imported yet, or another operation is still running. */
+      /** @description Only Lemon Squeezy migrations bring benefits over, the catalog isn't imported yet, catalog versioning is enabled, or another operation is still running. */
       409: {
         headers: {
           [name: string]: unknown
@@ -69830,6 +69972,7 @@ export interface operations {
           'application/json':
             | components['schemas']['BenefitsUnavailable']
             | components['schemas']['BenefitsNotReady']
+            | components['schemas']['BenefitsCatalogVersioned']
             | components['schemas']['MigrationOperationInProgress']
         }
       }

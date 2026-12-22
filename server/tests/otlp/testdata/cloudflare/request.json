@@ -27,7 +27,7 @@
                 {"key": "gen_ai.output.messages", "value": {"stringValue": "{\"choices\": [{\"index\": 0, \"message\": {\"role\": \"assistant\", \"content\": \"Teal\"}}]}"}},
                 {"key": "gen_ai.usage.cost", "value": {"doubleValue": 2.5e-05}},
                 {"key": "polar_external_customer_id", "value": {"stringValue": "customer_123"}},
-                {"key": "polar_name", "value": {"stringValue": "chat_message"}},
+                {"key": "polar_event_name", "value": {"stringValue": "chat_message"}},
                 {"key": "feature", "value": {"stringValue": "chat"}}
               ],
               "events": [],

@@ -3,6 +3,7 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
+from urllib.parse import urlencode
 
 import structlog
 from pydantic import MISSING, TypeAdapter
@@ -837,31 +838,39 @@ class CustomerService:
 
         return filtered
 
-    async def create_session_token_for_recipient(
+    async def create_portal_url_for_recipient(
         self,
         session: AsyncSession,
         customer: Customer,
         recipient_email: str,
-    ) -> str | None:
-        """Create the appropriate session token for an email recipient.
-
-        Individual customers get a customer session.
-        Team customer members get a member session.
-        """
-        if customer.email is not None and customer.email == recipient_email:
+        *,
+        organization: Organization,
+        path: str = "",
+        resource_id: uuid.UUID | None = None,
+    ) -> str:
+        portal_url = f"{organization.hosted_portal_url}{path}"
+        if (
+            customer.type == CustomerType.individual
+            and customer.email == recipient_email
+        ):
             token, _ = await customer_session_service.create_customer_session(
                 session, customer
             )
-            return token
+        else:
+            member_repository = MemberRepository.from_session(session)
+            member = await member_repository.get_by_customer_and_email(
+                customer, recipient_email
+            )
+            if member is None:
+                return portal_url
+            token, _ = await member_session_service.create_member_session(
+                session, member
+            )
 
-        member_repository = MemberRepository.from_session(session)
-        member = await member_repository.get_by_customer_and_email(
-            customer, recipient_email
-        )
-        if member is None:
-            return None
-        token, _ = await member_session_service.create_member_session(session, member)
-        return token
+        params = {"customer_session_token": token, "email": recipient_email}
+        if resource_id is not None:
+            params["id"] = str(resource_id)
+        return f"{portal_url}?{urlencode(params)}"
 
     async def list_payment_methods(
         self,

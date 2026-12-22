@@ -85,8 +85,8 @@ class TestRevokeLeaked:
         )
         assert result is True
 
-        assert oauth2_token.access_token_revoked_at is not None
-        assert oauth2_token.refresh_token_revoked_at is not None
+        assert oauth2_token.access_token_revoked_at
+        assert oauth2_token.refresh_token_revoked_at
 
         enqueue_email_mock.assert_called_once()
         assert isinstance(enqueue_email_mock.call_args[0][0], OAuth2LeakedTokenEmail)
@@ -123,8 +123,8 @@ class TestRevokeLeaked:
         )
         assert result is True
 
-        assert oauth2_token.access_token_revoked_at is not None
-        assert oauth2_token.refresh_token_revoked_at is not None
+        assert oauth2_token.access_token_revoked_at
+        assert oauth2_token.refresh_token_revoked_at
 
         enqueue_email_mock.assert_called_once()
         assert isinstance(enqueue_email_mock.call_args[0][0], OAuth2LeakedTokenEmail)
@@ -157,6 +157,57 @@ class TestRevokeLeaked:
         assert oauth2_token.access_token_revoked_at is not None
 
         enqueue_email_mock.assert_not_called()
+
+    async def test_rotated_refresh_token_revokes_only_its_family(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        oauth2_client: OAuth2Client,
+        user: User,
+        enqueue_email_mock: MagicMock,
+    ) -> None:
+        parent = await create_oauth2_token(
+            save_fixture,
+            client=oauth2_client,
+            access_token="polar_at_u_parent",
+            refresh_token="polar_rt_u_parent",
+            scopes=["openid"],
+            user=user,
+            refresh_token_revoked_at=1,
+        )
+        successor = await create_oauth2_token(
+            save_fixture,
+            client=oauth2_client,
+            access_token="polar_at_u_successor",
+            refresh_token="polar_rt_u_successor",
+            scopes=["openid"],
+            user=user,
+        )
+        parent.refresh_token_family_id = successor.refresh_token_family_id = parent.id
+        await save_fixture(parent)
+        await save_fixture(successor)
+        independent = await create_oauth2_token(
+            save_fixture,
+            client=oauth2_client,
+            access_token="polar_at_u_independent",
+            refresh_token="polar_rt_u_independent",
+            scopes=["openid"],
+            user=user,
+        )
+
+        for _ in range(2):
+            result = await oauth2_token_service.revoke_leaked(
+                session, "polar_rt_u_parent", TokenType.refresh_token, notifier="github"
+            )
+            assert result is True
+
+        await session.refresh(successor)
+        assert successor.access_token_revoked_at
+        assert successor.refresh_token_revoked_at
+        await session.refresh(independent)
+        assert not independent.is_revoked()
+        enqueue_email_mock.assert_called_once()
+        assert enqueue_email_mock.call_args.kwargs["to_email_addr"] == user.email
 
     async def test_already_revoked(
         self,

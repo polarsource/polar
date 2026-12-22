@@ -2,7 +2,17 @@ import time
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, delete, false, func, or_, select, update
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    and_,
+    delete,
+    false,
+    func,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy.orm import Session, aliased, joinedload
 
 from polar.config import settings
@@ -71,6 +81,12 @@ class OAuth2ClientRepository(RepositoryBase[OAuth2Client]):
         return len((await self.session.scalars(statement)).all())
 
 
+def _refresh_token_family_lock() -> Select[tuple[None]]:
+    family_id = func.coalesce(OAuth2Token.refresh_token_family_id, OAuth2Token.id)
+    lock_key = func.hashtextextended(func.concat("oauth2.refresh:", family_id), 0)
+    return select(func.pg_advisory_xact_lock(lock_key))
+
+
 def lock_refresh_token(
     session: Session, client_id: str, refresh_token: str
 ) -> OAuth2Token | None:
@@ -80,10 +96,8 @@ def lock_refresh_token(
             get_token_hash_candidates(refresh_token).values()
         ),
     )
-    family_id = func.coalesce(OAuth2Token.refresh_token_family_id, OAuth2Token.id)
-    lock_key = func.hashtextextended(func.concat("oauth2.refresh:", family_id), 0)
     # An ancestor's reuse must wait for a concurrent descendant rotation to commit.
-    lock = select(func.pg_advisory_xact_lock(lock_key)).where(matches)
+    lock = _refresh_token_family_lock().where(matches)
     if session.execute(lock).one_or_none() is None:
         return None
     result = session.execute(
@@ -94,9 +108,9 @@ def lock_refresh_token(
 
 def revoke_refresh_token_family(
     session: Session, family_id: UUID, client_id: str
-) -> None:
+) -> bool:
     now = int(time.time())
-    session.execute(
+    result = session.execute(
         update(OAuth2Token)
         .where(
             OAuth2Token.refresh_token_family_id == family_id,
@@ -104,7 +118,9 @@ def revoke_refresh_token_family(
             OAuth2Token.access_token_revoked_at == 0,
         )
         .values(access_token_revoked_at=now, refresh_token_revoked_at=now)
+        .returning(OAuth2Token.id)
     )
+    return result.first() is not None
 
 
 def lock_unused_subject_token(session: Session, nonce: str) -> bool:
@@ -177,8 +193,13 @@ class OAuth2TokenRepository(
         if token_type == TokenType.access_token:
             statement = statement.where(self.token_hash_clause(candidates))
         elif token_type == TokenType.refresh_token:
-            statement = statement.where(
-                self.token_hash_clause(candidates, attribute="refresh_token")
+            matches = self.token_hash_clause(candidates, attribute="refresh_token")
+            # The first rotation can assign the family ID while we wait.
+            lock = _refresh_token_family_lock().where(matches)
+            if (await self.session.execute(lock)).one_or_none() is None:
+                return None
+            statement = statement.where(matches).execution_options(
+                populate_existing=True
             )
         else:
             raise ValueError(f"Unsupported token type: {token_type}")

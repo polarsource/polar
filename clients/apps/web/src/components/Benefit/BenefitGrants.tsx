@@ -76,7 +76,9 @@ export const BenefitGrants = ({
     organization.id,
     'customers:manage',
   )
-  const { pagination, setPagination, resetPage } = useDataTableQueryState()
+  const { pagination, setPagination, resetPage } = useDataTableQueryState({
+    urlKeyPrefix: 'grants',
+  })
   const [{ grant_status: grantStatus }, setFilters] =
     useQueryStates(filterParsers)
   const { data, isLoading, isError } = useGrantsForBenefit({

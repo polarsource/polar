@@ -112,8 +112,8 @@ Add query parameters to the link URL to change one visit without changing the li
 | `customer_name` | Prefill the name. |
 | `discount_code` | Prefill the discount code field. Only works with discounts that have a code. Unlike a preset discount, the customer sees the code. |
 | `amount` | Prefill the amount of a pay-what-you-want price. |
-| `seats` | Set and lock the seat count of a [seat-based](/features/seat-based-pricing) price, up to 10,000. Ignored if the link already locks the seat count or the price doesn't allow the number. |
-| `units` | Set and lock the unit count of a [unit-based](/features/unit-based-pricing) price. Ignored if the link already locks the unit count or the price doesn't allow the number. |
+| `seats`, `min_seats`, `max_seats` | Set the seat count of a [seat-based](/features/seat-based-pricing) price, and the range the customer can pick from. See [Set the quantity](#set-the-quantity). |
+| `units`, `min_units`, `max_units` | The same for a [unit-based](/features/unit-based-pricing) price. |
 | `custom_field_data.{slug}` | Prefill a [custom field](/features/custom-fields) by its slug. |
 | `locale` | Set the checkout language, as a BCP 47 tag like `fr` or `pt-PT`. Only applies when [localization](/features/checkout/localization) is enabled. |
 | `theme` | Force `light` or `dark`. By default, the theme follows the customer's system. |
@@ -124,13 +124,19 @@ Add query parameters to the link URL to change one visit without changing the li
 
 ### Set the quantity
 
-Add `seats` or `units` to sell any quantity from one link, without an API key:
+The quantity parameters work like the [Checkout Session](/features/checkout/session) fields of the same name:
 
-```text
-<checkout_link_url>?units=5
-```
+| Goal | Parameters |
+| --- | --- |
+| Start at 5, the customer can change it | `?seats=5` |
+| Lock to 5 | `?min_seats=5&max_seats=5` |
+| Let the customer pick between 5 and 20 | `?min_seats=5&max_seats=20` |
 
-The customer can't change the quantity on the checkout page. They can still edit the link URL before opening it, and the price then follows the new quantity. To fulfill the purchase, read the quantity from the order or subscription, not from your link.
+Use `units`, `min_units` and `max_units` for unit-based prices. Numbers the price doesn't allow are ignored. If the link itself locks the quantity, all of these parameters are ignored.
+
+<Note>
+  A lock stops the customer from changing the quantity on the checkout page, but they can still edit the link URL before opening it. The price follows the new quantity. To fulfill the purchase, read the quantity from the order or subscription, not from your link.
+</Note>
 
 ### Store attribution and reference metadata
 

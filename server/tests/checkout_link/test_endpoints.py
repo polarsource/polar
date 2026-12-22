@@ -453,7 +453,7 @@ class TestRedirect:
     ) -> None:
         response = await client.get(
             f"/v1/checkout-links/{checkout_link.client_secret}/redirect",
-            params={"seats": "5", "units": "5"},
+            params={"seats": "5", "min_seats": "5", "max_units": "5"},
         )
 
         assert response.status_code == 307

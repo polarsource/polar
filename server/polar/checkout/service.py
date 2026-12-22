@@ -298,24 +298,60 @@ class EmbedHostNotAllowed(CheckoutError):
 CHECKOUT_CLIENT_SECRET_PREFIX = "polar_c_"
 
 
-MAXIMUM_QUERY_SEATS = 10000
-MAXIMUM_QUERY_UNITS = 2147483647
+MAXIMUM_LINK_SEATS = 10000
+MAXIMUM_LINK_UNITS = 2147483647
 
 
-def _parse_query_quantity(
-    query_prefill: dict[str, str | UUID4 | dict[str, str] | None] | None,
-    key: str,
+class LinkQuantity(typing.NamedTuple):
+    quantity: int
+    minimum: int | None = None
+    maximum: int | None = None
+
+
+def _get_link_quantity(
+    key: typing.Literal["seats", "units"],
     *,
-    maximum: int,
-) -> int | None:
-    value = query_prefill.get(key) if query_prefill else None
-    if not isinstance(value, str):
-        return None
-    try:
-        quantity = int(value)
-    except ValueError:
-        return None
-    return quantity if quantity <= maximum else None
+    link_quantity: int | None,
+    query_prefill: dict[str, str | UUID4 | dict[str, str] | None] | None,
+    price_minimum: int,
+    price_maximum: int | None,
+    cap: int,
+) -> LinkQuantity:
+    """
+    Resolve the quantity and its bounds for a checkout created from a link.
+
+    A quantity saved on the link locks the checkout and takes precedence over the
+    query parameters. Values that don't fit the price are ignored, so the customer
+    is never blocked.
+    """
+    upper = cap if price_maximum is None else min(price_maximum, cap)
+
+    if link_quantity is not None:
+        if price_minimum <= link_quantity <= upper:
+            return LinkQuantity(link_quantity, link_quantity, link_quantity)
+        return LinkQuantity(price_minimum)
+
+    def parse(parameter: str) -> int | None:
+        value = query_prefill.get(parameter) if query_prefill else None
+        if not isinstance(value, str):
+            return None
+        try:
+            parsed = int(value)
+        except ValueError:
+            return None
+        return parsed if price_minimum <= parsed <= upper else None
+
+    minimum = parse(f"min_{key}")
+    maximum = parse(f"max_{key}")
+    if minimum is not None and maximum is not None and minimum > maximum:
+        minimum = maximum = None
+
+    lowest = price_minimum if minimum is None else minimum
+    highest = upper if maximum is None else maximum
+    quantity = parse(key)
+    if quantity is None or not lowest <= quantity <= highest:
+        quantity = lowest
+    return LinkQuantity(quantity, minimum, maximum)
 
 
 class CheckoutService:
@@ -880,50 +916,28 @@ class CheckoutService:
         min_seats: int | None = None
         max_seats: int | None = None
         if seat_price is not None:
-            seats = seat_price.get_minimum_seats()
-            # Honor a seat lock preconfigured on the checkout link, or else set in
-            # its URL, but only if it fits the product's current seat tiers.
-            # Otherwise (tiers changed since the link was created, a different
-            # product was selected, or the URL value is out of range), fall back to
-            # the tier minimum so the customer is never blocked.
-            locked_seats = checkout_link.seats
-            if locked_seats is None:
-                locked_seats = _parse_query_quantity(
-                    query_prefill, "seats", maximum=MAXIMUM_QUERY_SEATS
-                )
-            if locked_seats is not None:
-                tier_minimum = seat_price.get_minimum_seats()
-                tier_maximum = seat_price.get_maximum_seats()
-                if locked_seats >= tier_minimum and (
-                    tier_maximum is None or locked_seats <= tier_maximum
-                ):
-                    seats = locked_seats
-                    min_seats = locked_seats
-                    max_seats = locked_seats
+            seats, min_seats, max_seats = _get_link_quantity(
+                "seats",
+                link_quantity=checkout_link.seats,
+                query_prefill=query_prefill,
+                price_minimum=seat_price.get_minimum_seats(),
+                price_maximum=seat_price.get_maximum_seats(),
+                cap=MAXIMUM_LINK_SEATS,
+            )
 
         unit_price = currency_prices.get_unit_price()
         units = None
         min_units: int | None = None
         max_units: int | None = None
         if unit_price is not None:
-            units = unit_price.get_minimum_purchasable_units()
-            # Honor a unit lock preconfigured on the checkout link, or else set in
-            # its URL, but only if it fits the product's current bounds. Otherwise,
-            # fall back to the minimum so the customer is never blocked.
-            locked_units = checkout_link.units
-            if locked_units is None:
-                locked_units = _parse_query_quantity(
-                    query_prefill, "units", maximum=MAXIMUM_QUERY_UNITS
-                )
-            if locked_units is not None:
-                price_minimum = unit_price.get_minimum_purchasable_units()
-                price_maximum = unit_price.get_maximum_units()
-                if locked_units >= price_minimum and (
-                    price_maximum is None or locked_units <= price_maximum
-                ):
-                    units = locked_units
-                    min_units = locked_units
-                    max_units = locked_units
+            units, min_units, max_units = _get_link_quantity(
+                "units",
+                link_quantity=checkout_link.units,
+                query_prefill=query_prefill,
+                price_minimum=unit_price.get_minimum_purchasable_units(),
+                price_maximum=unit_price.get_maximum_units(),
+                cap=MAXIMUM_LINK_UNITS,
+            )
 
         custom_price = currency_prices.get_custom_price()
         custom_amount: int | None = None

@@ -1066,14 +1066,18 @@ class EventService:
         validate_member_id = await self._get_member_validation_function(
             session, auth_subject, member_ids_in_batch
         )
+        route_customer = await self._get_usage_routing_function(
+            session, auth_subject, ingest.events
+        )
 
-        valid_events: list[tuple[EventCreate, uuid.UUID]] = []
+        valid_events: list[tuple[EventCreate, uuid.UUID, Customer | None]] = []
         errors: list[ValidationError] = []
         for index, event_create in enumerate(ingest.events):
             try:
                 organization_id = validate_organization_id(
                     index, event_create.organization_id
                 )
+                routed_customer = route_customer(event_create)
                 if isinstance(event_create, EventCreateCustomer):
                     validate_customer_id(
                         index, event_create.customer_id, organization_id
@@ -1083,17 +1087,19 @@ class EventService:
                             index,
                             event_create.member_id,
                             organization_id,
-                            event_create.customer_id,
+                            routed_customer.id
+                            if routed_customer is not None
+                            else event_create.customer_id,
                         )
             except EventIngestValidationError as e:
                 errors.extend(e.errors)
                 continue
-            valid_events.append((event_create, organization_id))
+            valid_events.append((event_create, organization_id, routed_customer))
 
         event_type_repository = EventTypeRepository.from_session(session)
         event_type_keys = {
             (organization_id, event_create.name)
-            for event_create, organization_id in valid_events
+            for event_create, organization_id, _ in valid_events
         }
         event_type_ids = {
             key: self._event_type_ids[key]
@@ -1113,7 +1119,7 @@ class EventService:
             event_type_ids[(organization_id, name)] = event_type.id
 
         events: list[dict[str, Any]] = []
-        for event_create, organization_id in valid_events:
+        for event_create, organization_id, routed_customer in valid_events:
             event_dict = event_create.model_dump(
                 exclude={"organization_id", "parent_id"}, by_alias=True
             )
@@ -1126,13 +1132,14 @@ class EventService:
             if event_create.parent_id is not None:
                 event_dict["pending_parent_external_id"] = event_create.parent_id
 
+            if routed_customer is not None:
+                event_dict["customer_id"] = None
+                event_dict["external_customer_id"] = routed_customer.external_id
+
             events.append(event_dict)
 
         if len(errors) > 0:
             raise PolarRequestValidationError(errors)
-
-        if is_organization(auth_subject):
-            await self._route_by_metadata_key(session, auth_subject.subject, events)
 
         repository = EventRepository.from_session(session)
         event_ids, duplicates_count = await repository.insert_staged_batch(events)
@@ -1315,34 +1322,37 @@ class EventService:
             if matched:
                 await customer_meter_repository.activate(meter.id, matched)
 
-    async def _route_by_metadata_key(
+    async def _get_usage_routing_function(
         self,
         session: AsyncSession,
-        organization: Organization,
-        events: Sequence[dict[str, Any]],
-    ) -> None:
-        key = organization.usage_routing_metadata_key
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
+        events: Sequence[EventCreate],
+    ) -> Callable[[EventCreate], Customer | None]:
+        key = (
+            auth_subject.subject.usage_routing_metadata_key
+            if is_organization(auth_subject)
+            else None
+        )
         if key is None:
-            return
+            return lambda _: None
         targets = {
             target
             for event in events
-            if isinstance(target := event["user_metadata"].get(key), str)
+            if isinstance(target := event.metadata.get(key), str)
         }
-        if not targets:
-            return
-        customer_repository = CustomerRepository.from_session(session)
-        customers = (
-            await customer_repository.get_all_by_organization_and_ids_or_external_ids(
-                organization.id, [], targets
+        routed: dict[str | None, Customer] = {}
+        if targets:
+            customer_repository = CustomerRepository.from_session(session)
+            customers = await customer_repository.get_all_by_organization_and_ids_or_external_ids(
+                auth_subject.subject.id, [], targets
             )
-        )
-        routed = {customer.external_id for customer in customers}
-        for event in events:
-            target = event["user_metadata"].get(key)
-            if target in routed:
-                event["customer_id"] = None
-                event["external_customer_id"] = target
+            routed = {customer.external_id: customer for customer in customers}
+
+        def _route_customer(event: EventCreate) -> Customer | None:
+            target = event.metadata.get(key)
+            return routed.get(target) if isinstance(target, str) else None
+
+        return _route_customer
 
     async def _get_organization_validation_function(
         self,

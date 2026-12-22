@@ -1,6 +1,10 @@
 import { schemas } from '@polar-sh/client'
 import { describe, expect, it } from 'vitest'
-import { canRetryOrderPayment, isReactivationOrder } from './order'
+import {
+  canRetryOrderPayment,
+  isCustomerOrder,
+  isReactivationOrder,
+} from './order'
 
 const order = (
   subscription: Partial<schemas['CustomerOrderSubscription']> | null,
@@ -11,6 +15,24 @@ const order = (
     subscription:
       subscription === null ? null : { ended_at: null, ...subscription },
   }) as schemas['CustomerOrder']
+
+describe('isCustomerOrder', () => {
+  it('accepts a full customer order', () => {
+    expect(isCustomerOrder({ ...order(null), items: [] })).toBe(true)
+  })
+
+  it('rejects a recovery order even if it includes line items', () => {
+    const recovery: schemas['PaymentRecoveryOrder'] = {
+      type: 'payment_recovery_order',
+      status: 'pending',
+      currency: 'usd',
+      due_amount: 1200,
+      payment_processor_metadata: {},
+    }
+    const withItems = { ...recovery, items: [] }
+    expect(isCustomerOrder(withItems)).toBe(false)
+  })
+})
 
 describe('canRetryOrderPayment', () => {
   it('allows a pending order of an active subscription', () => {

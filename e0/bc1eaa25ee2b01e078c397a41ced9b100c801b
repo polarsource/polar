@@ -1,0 +1,30 @@
+server/polar/models/backoffice_authentication_session.py
+  s_27afefd50109bd::t_835bc3e79ec3c1 18,20,22-23
+  s_27afefd50109bd::t_162405093978f2 24
+server/polar/models/customer_session_authentication_session.py
+  s_27afefd50109bd::t_835bc3e79ec3c1 18,20,22-23
+  s_27afefd50109bd::t_162405093978f2 24
+server/polar/models/authentication_session.py
+  s_27afefd50109bd::t_162405093978f2 24
+  s_27afefd50109bd::t_835bc3e79ec3c1 18,20,22-23
+server/migrations/versions/2026-12-21-1003_add_reauth_policy_to_authentication_.py
+  s_27afefd50109bd::t_835bc3e79ec3c1 33-34
+  s_27afefd50109bd::t_d21b62760f44ca 22-29,32,35-36,41-46
+  s_27afefd50109bd::t_e5e3daca4cd3eb 1-21,30-31,37-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e0bc1eaa25ee2b01e078c397a41ced9b100c801b",
+  "prompts": {},
+  "sessions": {
+    "s_27afefd50109bd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a297d4-946d-74a0-9619-4c263cbc3106",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

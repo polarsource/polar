@@ -2,7 +2,7 @@ import builtins
 import uuid
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import MISSING
 from sqlalchemy import select
@@ -18,7 +18,10 @@ from polar.authz.service import (
 )
 from polar.authz.types import AccessibleOrganizationID
 from polar.benefit.service import benefit as benefit_service
+from polar.catalog.copy import omitted_columns
 from polar.catalog.repository import CatalogRepository
+from polar.catalog.service import CatalogArchiveNotSupported
+from polar.catalog.service import catalog as catalog_service
 from polar.checkout_link.repository import CheckoutLinkRepository
 from polar.custom_field.service import custom_field as custom_field_service
 from polar.customer_meter.repository import CustomerMeterRepository
@@ -408,6 +411,18 @@ class ProductService:
         )
         if not declarative_config and organization.is_config_as_code_enabled:
             raise DeclarativeConfigManaged()
+        in_draft = not declarative_config and organization.is_catalog_versioning_enabled
+        if in_draft and not isinstance(create_schema.external_id, str):
+            raise PolarRequestValidationError(
+                [
+                    {
+                        "type": "missing",
+                        "loc": ("body", "external_id"),
+                        "msg": "An external ID is required when catalog versioning is enabled.",
+                        "input": None,
+                    }
+                ]
+            )
 
         await CatalogRepository.from_session(session).lock(organization.id)
         if (
@@ -418,22 +433,33 @@ class ProductService:
                 f"Organization has reached its limit of {organization.products_limit} products."
             )
 
-        if (
-            create_schema.external_id is not MISSING
-            and await repository.get_by_external_id_and_organization(
-                create_schema.external_id, organization.id
+        live: Product | None = None
+        if create_schema.external_id is not MISSING:
+            if in_draft:
+                await catalog_service.assert_no_draft_version(
+                    session, organization, create_schema.external_id
+                )
+            live = await repository.get_by_external_id_and_organization(
+                create_schema.external_id,
+                organization.id,
+                options=repository.get_eager_options(),
             )
-        ):
-            raise PolarRequestValidationError(
-                [
-                    {
-                        "type": "value_error",
-                        "loc": ("body", "external_id"),
-                        "msg": "A product with this external ID already exists.",
-                        "input": create_schema.external_id,
-                    }
-                ]
-            )
+            if live is not None and (not in_draft or live.is_archived):
+                raise PolarRequestValidationError(
+                    [
+                        {
+                            "type": "value_error",
+                            "loc": ("body", "external_id"),
+                            "msg": "A product with this external ID already exists.",
+                            "input": create_schema.external_id,
+                        }
+                    ]
+                )
+
+        inherited: dict[str, Any] = {}
+        if live is not None:
+            self._validate_same_cycles(live, create_schema)
+            inherited = self._inherited_values(live, create_schema)
 
         errors: list[ValidationError] = []
         prices, _, _, prices_errors = await self.get_validated_prices(
@@ -452,18 +478,22 @@ class ProductService:
                 organization=organization,
                 prices=prices,
                 all_prices=prices,
-                product_benefits=[],
-                product_medias=[],
-                attached_custom_fields=[],
-                **create_schema.model_dump(
-                    exclude={
-                        "organization_id",
-                        "prices",
-                        "medias",
-                        "attached_custom_fields",
-                    },
-                    by_alias=True,
-                ),
+                is_current=not in_draft,
+                **{
+                    "product_benefits": [],
+                    "product_medias": [],
+                    "attached_custom_fields": [],
+                    **create_schema.model_dump(
+                        exclude={
+                            "organization_id",
+                            "prices",
+                            "medias",
+                            "attached_custom_fields",
+                        },
+                        by_alias=True,
+                    ),
+                    **inherited,
+                },
             ),
             flush=True,
         )
@@ -517,10 +547,80 @@ class ProductService:
 
         await session.flush()
 
+        if in_draft:
+            await catalog_service.add_to_draft(session, organization, product)
         if notify:
             await self.notify_created(session, product)
 
         return product
+
+    def _validate_same_cycles(
+        self, live: Product, create_schema: ProductCreate
+    ) -> None:
+        """The billing and meter cycles can't change between versions."""
+        sent = create_schema.model_fields_set
+        compared = ["recurring_interval"]
+        if "recurring_interval_count" in sent:
+            compared.append("recurring_interval_count")
+        if "meter_interval" in sent:
+            compared.extend(("meter_interval", "meter_interval_count"))
+        for name in compared:
+            value = getattr(create_schema, name)
+            if value != getattr(live, name):
+                cycle = "meter cycle" if "meter" in name else "billing interval"
+                raise PolarRequestValidationError(
+                    [
+                        {
+                            "type": "value_error",
+                            "loc": ("body", name),
+                            "msg": f"The {cycle} of an existing product can't be changed.",
+                            "input": value,
+                        }
+                    ]
+                )
+
+    def _inherited_values(
+        self, live: Product, create_schema: ProductCreate
+    ) -> dict[str, Any]:
+        """What the next version of `live` takes from it: its benefits, its tax
+        settings, its billing and meter cycles, and every field the request
+        leaves out."""
+        sent = create_schema.model_fields_set
+        # An interval and its count are only valid together.
+        trial = {"trial_interval", "trial_interval_count"}
+        inherited = {
+            **omitted_columns(
+                live,
+                create_schema,
+                exclude={"organization_id", *(trial if trial & sent else ())},
+            ),
+            "recurring_interval_count": live.recurring_interval_count,
+            "meter_interval": live.meter_interval,
+            "meter_interval_count": live.meter_interval_count,
+            "is_tax_applicable": live.is_tax_applicable,
+            "tax_code": live.tax_code,
+            "product_benefits": [
+                ProductBenefit(
+                    benefit=product_benefit.benefit, order=product_benefit.order
+                )
+                for product_benefit in live.product_benefits
+            ],
+        }
+        if "medias" not in sent:
+            inherited["product_medias"] = [
+                ProductMedia(file=media.file, order=media.order)
+                for media in live.product_medias
+            ]
+        if "attached_custom_fields" not in sent:
+            inherited["attached_custom_fields"] = [
+                ProductCustomField(
+                    custom_field=attached.custom_field,
+                    order=attached.order,
+                    required=attached.required,
+                )
+                for attached in live.attached_custom_fields
+            ]
+        return inherited
 
     async def update(
         self,
@@ -536,6 +636,12 @@ class ProductService:
         )
         if not declarative_config:
             await assert_catalog_editable(session, product.organization_id)
+            if product.organization.is_catalog_versioning_enabled:
+                if update_schema.is_archived is True:
+                    raise CatalogArchiveNotSupported()
+                await catalog_service.assert_draft_version(
+                    session, product.organization, product
+                )
 
         errors: list[ValidationError] = []
 
@@ -765,6 +871,10 @@ class ProductService:
         )
         if not declarative_config:
             await assert_catalog_editable(session, product.organization_id)
+            if product.organization.is_catalog_versioning_enabled:
+                await catalog_service.assert_draft_version(
+                    session, product.organization, product
+                )
 
         previous_benefits = set(product.benefits)
         new_benefits: set[Benefit] = set()
@@ -862,6 +972,11 @@ class ProductService:
             session, auth_subject, product, OrganizationPermission.products_manage
         )
         await assert_catalog_editable(session, product.organization_id)
+        if product.organization.is_catalog_versioning_enabled:
+            await catalog_service.remove_from_draft(
+                session, product.organization, product
+            )
+            return product
 
         if not product.is_deletable:
             raise ProductNotDeletable(product.id)

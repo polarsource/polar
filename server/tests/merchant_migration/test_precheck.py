@@ -57,9 +57,12 @@ def build_organization(
     status: OrganizationStatus = OrganizationStatus.ACTIVE,
     *,
     default_presentment_currency: str = "usd",
+    feature_settings: dict[str, bool] | None = None,
 ) -> Organization:
     return Organization(
-        status=status, default_presentment_currency=default_presentment_currency
+        status=status,
+        default_presentment_currency=default_presentment_currency,
+        feature_settings=feature_settings or {},
     )
 
 
@@ -249,6 +252,15 @@ class TestPrecheckEngine:
         assert "organization_not_renewal_enabled" in codes(
             report, PrecheckIssueLevel.blocker
         )
+
+    async def test_catalog_versioning_blocks(self) -> None:
+        report = await run(
+            [build_product()],
+            organization=build_organization(
+                feature_settings={"catalog_versioning_enabled": True}
+            ),
+        )
+        assert "catalog_versioning_enabled" in codes(report, PrecheckIssueLevel.blocker)
 
     async def test_india_account_blocks(self) -> None:
         report = await run([build_product()], account=build_account(country="IN"))

@@ -17,7 +17,7 @@ from polar.authz.types import AccessibleOrganizationID
 from polar.benefit.grant.repository import BenefitGrantRepository
 from polar.benefit.repository import BenefitRepository
 from polar.custom_field.repository import CustomFieldRepository
-from polar.exceptions import PolarError, PolarRequestValidationError
+from polar.exceptions import NotPermitted, PolarError, PolarRequestValidationError
 from polar.kit.pagination import PaginationParams
 from polar.kit.utils import utc_now
 from polar.meter.repository import MeterRepository
@@ -204,6 +204,17 @@ class CatalogMembers:
     custom_fields: dict[str, CustomField] = field(default_factory=dict)
 
 
+def _entries(members: CatalogMembers) -> CatalogEntries:
+    return CatalogEntries(
+        products={key: str(member.id) for key, member in members.products.items()},
+        benefits={key: str(member.id) for key, member in members.benefits.items()},
+        meters={key: str(member.id) for key, member in members.meters.items()},
+        custom_fields={
+            key: str(member.id) for key, member in members.custom_fields.items()
+        },
+    )
+
+
 @dataclass
 class _RemovedMembership:
     first: int
@@ -323,6 +334,52 @@ class CatalogUniqueAggregationUnsupported(PolarError):
     def __init__(self, meter: Meter) -> None:
         super().__init__(
             f"The meter {meter.name} uses a unique aggregation, which isn't supported.",
+            409,
+        )
+
+
+class CatalogExternalIDRequired(PolarError):
+    def __init__(self) -> None:
+        super().__init__(
+            "This organization versions its catalog, and this product has no "
+            "external ID, so it can't be changed.",
+            409,
+        )
+
+
+class CatalogArchiveNotSupported(PolarError):
+    def __init__(self) -> None:
+        super().__init__(
+            "This organization versions its catalog, so products aren't "
+            "archived. Delete the product to remove it from the next version.",
+            409,
+        )
+
+
+class CatalogVersionNotEditable(PolarError):
+    def __init__(self) -> None:
+        super().__init__(
+            "This is an earlier version of the product. Change its current "
+            "version instead.",
+            409,
+        )
+
+
+class CatalogLiveVersionNotEditable(PolarError):
+    def __init__(self) -> None:
+        super().__init__(
+            "This is the live version of the product, which can't be changed "
+            "directly. Create its next version with POST /v1/products/ and the "
+            "same external ID instead.",
+            409,
+        )
+
+
+class CatalogDraftVersionExists(PolarError):
+    def __init__(self, id: uuid.UUID) -> None:
+        super().__init__(
+            "The draft catalog already has its own version of this product. "
+            f"Update the one with ID {id} instead.",
             409,
         )
 
@@ -1088,6 +1145,124 @@ class CatalogService:
                     catalog=catalog, custom_field=custom_field, slug=slug
                 )
             )
+
+    async def assert_draft_version(
+        self, session: AsyncSession, organization: Organization, product: Product
+    ) -> None:
+        """Reject an API change to a live product: it goes to its draft version."""
+        draft, _ = await self._draft_key(session, organization, product)
+        if draft is None or product.catalog_id != draft.id:
+            raise CatalogLiveVersionNotEditable()
+
+    async def assert_no_draft_version(
+        self, session: AsyncReadSession, organization: Organization, external_id: str
+    ) -> None:
+        """Reject creating a product the draft already has its own version of:
+        that one is updated instead."""
+        draft = await CatalogRepository.from_session(session).get_draft(organization.id)
+        if draft is None:
+            return
+        products = await CatalogProductRepository.from_session(
+            session
+        ).get_products_by_external_ids(draft.id, [external_id], options=())
+        if products and products[0].catalog_id == draft.id:
+            raise CatalogDraftVersionExists(products[0].id)
+
+    async def add_to_draft(
+        self, session: AsyncSession, organization: Organization, product: Product
+    ) -> None:
+        """Make the organization's draft list this product for its key."""
+        assert product.external_id is not None
+        await self._update_draft(
+            session,
+            organization,
+            CatalogMembers(products={product.external_id: product}),
+            CatalogRemovals(),
+        )
+
+    async def remove_from_draft(
+        self, session: AsyncSession, organization: Organization, product: Product
+    ) -> None:
+        """Take this product's key out of the catalog the organization's draft
+        publishes, like removing it from the config."""
+        _, key = await self._draft_key(session, organization, product)
+        await self._update_draft(
+            session, organization, CatalogMembers(), CatalogRemovals(products=[key])
+        )
+
+    async def _draft_key(
+        self, session: AsyncSession, organization: Organization, product: Product
+    ) -> tuple[Catalog | None, str]:
+        """Under the catalog lock, the organization's draft and the key an API
+        change to `product` goes to: the live version or the draft's own."""
+        if not organization.is_catalog_versioning_enabled:
+            raise NotPermitted(
+                "Catalog versioning isn't enabled for this organization."
+            )
+        repository = CatalogRepository.from_session(session)
+        await repository.lock(organization.id)
+        # A publish before the lock may have made the product current.
+        await session.refresh(product, {"is_current", "catalog_id"})
+        draft = await repository.get_draft(organization.id)
+        if product.external_id is None:
+            raise CatalogExternalIDRequired()
+        if not product.is_current and (draft is None or product.catalog_id != draft.id):
+            raise CatalogVersionNotEditable()
+        return draft, product.external_id
+
+    async def _update_draft(
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        new: CatalogMembers,
+        removed: CatalogRemovals,
+    ) -> None:
+        """Add these new versions and removals to the organization's draft, on top
+        of what it already changes. A draft left without changes is discarded."""
+        live = await self.get_or_create_live(session, organization)
+        draft = await CatalogRepository.from_session(session).get_draft(organization.id)
+        live_members = await self.get_members(session, organization, live)
+        current = (
+            live_members
+            if draft is None
+            else await self.get_members(session, organization, draft)
+        )
+        settings = {} if draft is None else (draft.settings or {})
+
+        def apply[M: Product | Benefit | Meter | CustomField](
+            members: Mapping[str, M], added: Mapping[str, M], dropped: Collection[str]
+        ) -> dict[str, M]:
+            return {
+                key: member for key, member in members.items() if key not in dropped
+            } | dict(added)
+
+        members = CatalogMembers(
+            products=apply(current.products, new.products, removed.products),
+            benefits=apply(current.benefits, new.benefits, removed.benefits),
+            meters=apply(current.meters, new.meters, removed.meters),
+            custom_fields=apply(
+                current.custom_fields, new.custom_fields, removed.custom_fields
+            ),
+        )
+        removals = CatalogRemovals(
+            products=live_members.products.keys() - members.products.keys(),
+            benefits=live_members.benefits.keys() - members.benefits.keys(),
+            meters=live_members.meters.keys() - members.meters.keys(),
+            custom_fields=live_members.custom_fields.keys()
+            - members.custom_fields.keys(),
+        )
+        entries = _entries(members)
+        if entries == _entries(live_members) and not settings:
+            if draft is not None:
+                await self.discard_draft(session, draft)
+            return
+        _, version_hash = await self.get_next_version_hash(
+            session, organization, live, entries, removals, settings
+        )
+        assert version_hash is not None
+        await self.save_draft(
+            session, organization, live, members, version_hash, removals, settings
+        )
 
     def copy_product_settings(self, product: Product, new_product: Product) -> None:
         """Copy what config doesn't describe onto a product's new version."""

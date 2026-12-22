@@ -38,6 +38,7 @@ from polar.exceptions import (
 )
 from polar.file.service import file as file_service
 from polar.kit.db.postgres import AsyncReadSession, AsyncSession
+from polar.kit.external_id import require_external_id
 from polar.kit.metadata import MetadataQuery, apply_metadata_clause
 from polar.kit.pagination import PaginationParams
 from polar.kit.repository import Options
@@ -418,17 +419,8 @@ class ProductService:
         if not declarative_config and organization.is_config_as_code_enabled:
             raise DeclarativeConfigManaged()
         in_draft = not declarative_config and organization.is_catalog_versioning_enabled
-        if in_draft and not isinstance(create_schema.external_id, str):
-            raise PolarRequestValidationError(
-                [
-                    {
-                        "type": "missing",
-                        "loc": ("body", "external_id"),
-                        "msg": "An external ID is required when catalog versioning is enabled.",
-                        "input": None,
-                    }
-                ]
-            )
+        if in_draft:
+            require_external_id(create_schema.external_id)
 
         await CatalogRepository.from_session(session).lock(organization.id)
         if (
@@ -443,7 +435,7 @@ class ProductService:
         if create_schema.external_id is not MISSING:
             if in_draft:
                 await catalog_service.assert_not_in_draft(
-                    session, organization, create_schema.external_id
+                    session, organization, Product, create_schema.external_id
                 )
             live = await repository.get_by_external_id_and_organization(
                 create_schema.external_id,
@@ -959,6 +951,13 @@ class ProductService:
             # A pure reorder (no added/deleted benefits) does not change the
             # risk profile, so it does not warrant a review.
             self._enqueue_organization_review(product)
+
+        if (
+            not declarative_config
+            and product.organization.is_catalog_versioning_enabled
+        ):
+            # The draft's products grant its own versions of their benefits.
+            await catalog_service.add_to_draft(session, product.organization, product)
 
         if notify:
             await self.notify_updated(session, product)

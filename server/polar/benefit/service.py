@@ -1,6 +1,7 @@
 import contextlib
 import uuid
 from collections.abc import Sequence
+from typing import Any
 
 from pydantic import MISSING, BaseModel
 from sqlalchemy import case, delete
@@ -13,13 +14,16 @@ from polar.authz.service import (
     assert_resource_permission,
     get_accessible_org_ids,
 )
+from polar.catalog.copy import omitted_columns
 from polar.catalog.repository import CatalogRepository
+from polar.catalog.service import catalog as catalog_service
 from polar.declarative_config.guard import (
     DeclarativeConfigManaged,
     assert_catalog_editable,
 )
 from polar.exceptions import NotPermitted, PolarError, PolarRequestValidationError
 from polar.kit.db.postgres import AsyncReadSession, AsyncSession
+from polar.kit.external_id import require_external_id
 from polar.kit.metadata import MetadataQuery, apply_metadata_clause
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
@@ -194,6 +198,10 @@ class BenefitService:
         )
         if not declarative_config and organization.is_config_as_code_enabled:
             raise DeclarativeConfigManaged()
+        in_draft = not declarative_config and organization.is_catalog_versioning_enabled
+        if in_draft:
+            require_external_id(create_schema.external_id)
+            await CatalogRepository.from_session(session).lock(organization.id)
 
         if (
             create_schema.type == BenefitType.slack_shared_channel
@@ -220,22 +228,41 @@ class BenefitService:
                 f"Organization has reached its limit of {organization.benefits_limit} benefits."
             )
 
-        if (
-            create_schema.external_id is not MISSING
-            and await repository.get_by_external_id_and_organization(
+        live: Benefit | None = None
+        if create_schema.external_id is not MISSING:
+            if in_draft:
+                await catalog_service.assert_not_in_draft(
+                    session, organization, Benefit, create_schema.external_id
+                )
+            live = await repository.get_by_external_id_and_organization(
                 create_schema.external_id, organization.id
             )
-        ):
-            raise PolarRequestValidationError(
-                [
-                    {
-                        "type": "value_error",
-                        "loc": ("body", "external_id"),
-                        "msg": "A benefit with this external ID already exists.",
-                        "input": create_schema.external_id,
-                    }
-                ]
-            )
+            if live is not None and not in_draft:
+                raise PolarRequestValidationError(
+                    [
+                        {
+                            "type": "value_error",
+                            "loc": ("body", "external_id"),
+                            "msg": "A benefit with this external ID already exists.",
+                            "input": create_schema.external_id,
+                        }
+                    ]
+                )
+
+        inherited: dict[str, Any] = {}
+        if live is not None:
+            if live.type != create_schema.type:
+                raise PolarRequestValidationError(
+                    [
+                        {
+                            "type": "value_error",
+                            "loc": ("body", "type"),
+                            "msg": "The type of an existing benefit can't be changed.",
+                            "input": create_schema.type,
+                        }
+                    ]
+                )
+            inherited = omitted_columns(live, create_schema)
 
         try:
             is_tax_applicable = getattr(create_schema, "is_tax_applicable")
@@ -273,23 +300,29 @@ class BenefitService:
 
         benefit = Benefit(
             organization=organization,
-            is_tax_applicable=is_tax_applicable,
-            properties=properties,
-            visibility=visibility,
-            **create_schema.model_dump(
-                by_alias=True,
-                exclude={
-                    "organization_id",
-                    "is_tax_applicable",
-                    "properties",
-                    "visibility",
-                },
-            ),
+            is_current=not in_draft,
+            **{
+                "is_tax_applicable": is_tax_applicable,
+                "properties": properties,
+                "visibility": visibility,
+                **create_schema.model_dump(
+                    by_alias=True,
+                    exclude={
+                        "organization_id",
+                        "is_tax_applicable",
+                        "properties",
+                        "visibility",
+                    },
+                ),
+                **inherited,
+            },
         )
         session.add(benefit)
         await session.flush()
         enqueue_outpost_event(organization.id, {"type": "configuration"})
 
+        if in_draft:
+            await catalog_service.add_to_draft(session, organization, benefit)
         if notify:
             await webhook_service.send(
                 session, organization, WebhookEventType.benefit_created, benefit
@@ -312,6 +345,10 @@ class BenefitService:
         )
         if not declarative_config:
             await assert_catalog_editable(session, benefit.organization_id)
+            if benefit.organization.is_catalog_versioning_enabled:
+                await catalog_service.assert_in_draft(
+                    session, benefit.organization, benefit
+                )
 
         if benefit_update.type != benefit.type:
             raise PolarRequestValidationError(
@@ -412,7 +449,10 @@ class BenefitService:
         enqueue_outpost_event(benefit.organization_id, {"type": "configuration"})
 
         await webhook_service.send(
-            session, benefit.organization, WebhookEventType.benefit_updated, benefit
+            session,
+            benefit.organization,
+            WebhookEventType.benefit_updated,
+            benefit,
         )
 
         return benefit
@@ -430,6 +470,12 @@ class BenefitService:
 
         if not benefit.deletable:
             raise NotPermitted()
+
+        if benefit.organization.is_catalog_versioning_enabled:
+            await catalog_service.remove_from_draft(
+                session, benefit.organization, benefit
+            )
+            return benefit
 
         repository = BenefitRepository.from_session(session)
         await repository.soft_delete(benefit)

@@ -108,7 +108,7 @@ export const PolestarPage = () => (
       <DisplayTitle as="h2" size="clamp(2rem, 4vw, 3.5rem)">
         <span className="block">Level 5 is our Polestar.</span>{' '}
         <span className="block text-[#8a8b8d]">
-          A business that runs itself. You set the direction.
+          A business that runs itself.
         </span>
       </DisplayTitle>
       <GetStartedButton size="lg" text="Get Started" />

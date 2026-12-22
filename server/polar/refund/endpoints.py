@@ -11,7 +11,11 @@ from polar.routing import APIRouter
 from . import auth
 from .schemas import Refund as RefundSchema
 from .schemas import RefundCreate, RefundListParams
-from .service import RefundedAlready, RefundPaymentAlreadyRefundedByStripe
+from .service import (
+    RefundedAlready,
+    RefundPaymentAlreadyRefundedByStripe,
+    RefundPendingCreation,
+)
 from .service import refund as refund_service
 from .sorting import RefundListSorting
 
@@ -62,8 +66,12 @@ async def list(
             "model": RefundedAlready.schema(),
         },
         409: {
-            "description": "Stripe already refunded the payment at its own expense.",
-            "model": RefundPaymentAlreadyRefundedByStripe.schema(),
+            "description": (
+                "Stripe already refunded the payment at its own expense, "
+                "or a refund of the same amount is pending creation."
+            ),
+            "model": RefundPaymentAlreadyRefundedByStripe.schema()
+            | RefundPendingCreation.schema(),
         },
     },
 )

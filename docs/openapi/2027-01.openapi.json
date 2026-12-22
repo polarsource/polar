@@ -19941,11 +19941,19 @@
             }
           },
           "409": {
-            "description": "Stripe already refunded the payment at its own expense.",
+            "description": "Stripe already refunded the payment at its own expense, or a refund of the same amount is pending creation.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RefundPaymentAlreadyRefundedByStripe"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RefundPaymentAlreadyRefundedByStripe"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RefundPendingCreation"
+                    }
+                  ],
+                  "title": "Response 409 Refunds:Create"
                 }
               }
             }
@@ -77007,6 +77015,28 @@
           "detail"
         ],
         "title": "RefundPaymentAlreadyRefundedByStripe"
+      },
+      "RefundPendingCreation": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "const": "RefundPendingCreation",
+            "title": "Error",
+            "examples": [
+              "RefundPendingCreation"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error",
+          "detail"
+        ],
+        "title": "RefundPendingCreation"
       },
       "RefundReason": {
         "type": "string",

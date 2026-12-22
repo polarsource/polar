@@ -40514,6 +40514,17 @@ export interface components {
       /** Detail */
       detail: string
     }
+    /** RefundPendingCreation */
+    RefundPendingCreation: {
+      /**
+       * Error
+       * @example RefundPendingCreation
+       * @constant
+       */
+      error: 'RefundPendingCreation'
+      /** Detail */
+      detail: string
+    }
     /**
      * RefundReason
      * @enum {string}
@@ -63498,13 +63509,15 @@ export interface operations {
           'application/json': components['schemas']['RefundedAlready']
         }
       }
-      /** @description Stripe already refunded the payment at its own expense. */
+      /** @description Stripe already refunded the payment at its own expense, or a refund of the same amount is pending creation. */
       409: {
         headers: {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['RefundPaymentAlreadyRefundedByStripe']
+          'application/json':
+            | components['schemas']['RefundPaymentAlreadyRefundedByStripe']
+            | components['schemas']['RefundPendingCreation']
         }
       }
       /** @description Validation Error */

@@ -308,13 +308,13 @@ export RECOVERY_TOKEN=$(curl -s -X POST https://sandbox-api.polar.sh/v1/oauth2/t
 ```
 </CodeGroup>
 
-The `access_token` lasts one hour. You can use it to read and pay pending orders with an amount due across all of the customer's subscriptions that still use the same shared payment token. It gives you no access to the customer's profile or stored payment methods.
+The `access_token` lasts one hour. You can use it to read and pay pending orders with an outstanding balance. It gives you no access to the customer's profile or stored payment methods.
 
-Use `Polar-Version: 2027-01` for both order requests. On every `GET` and `PATCH`, Polar checks that the order's subscription still uses the shared payment token named in the proof.
+Use `Polar-Version: 2027-01` for both order requests. On every `GET` and `PATCH`, Polar checks that the subscription still uses the shared payment token named in the proof. The subscription must have no `ended_at` timestamp and its status must be `active`, `trialing`, or `past_due`. Otherwise, Polar returns `404`.
 
-Polar answers `400` with `invalid_request` when it can't verify the proof: wrong key, wrong `typ`, wrong audience, already used, expired, `exp` more than 5 minutes after `iat`, a token that pays no subscription, or no `polar_public_key` on the token. The answer doesn't say which.
+Polar returns `400` with `invalid_request` if the signature, `typ`, or audience is invalid, the proof has expired or was already used, `exp` is more than 5 minutes after `iat`, or the token has no `polar_public_key`.
 
-Polar also rejects the exchange if the shared payment token pays for subscriptions belonging to different customers.
+Polar returns the same error if no eligible subscription uses the token or if more than one customer has it saved as a payment method, even if only one of them has a subscription. The response doesn't say which check failed.
 
 ### Check the amount due
 

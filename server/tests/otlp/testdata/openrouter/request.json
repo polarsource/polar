@@ -170,7 +170,7 @@
                   }
                 },
                 {
-                  "key": "trace.metadata.polar_name",
+                  "key": "trace.metadata.polar_event_name",
                   "value": {
                     "stringValue": "chat_completion"
                   }
@@ -242,7 +242,7 @@
                   }
                 },
                 {
-                  "key": "span.metadata.polar_name",
+                  "key": "span.metadata.polar_event_name",
                   "value": {
                     "stringValue": "chat_completion"
                   }

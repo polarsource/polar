@@ -125,7 +125,7 @@ class TestMapSpan:
         event = map_event(
             request_with(
                 {
-                    "trace.metadata.polar_name": {"stringValue": "agent_step"},
+                    "trace.metadata.polar_event_name": {"stringValue": "agent_step"},
                     "trace.metadata.polar_external_customer_id": {
                         "stringValue": "org:42"
                     },

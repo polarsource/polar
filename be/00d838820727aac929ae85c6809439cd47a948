@@ -1,0 +1,22 @@
+server/migrations/env.py
+  h_6aa6f5c50f181e 12-19,33
+server/polar/customer_meter/service.py
+  h_6aa6f5c50f181e 186-191
+server/polar/models/customer_meter.py
+  h_6aa6f5c50f181e 40-58,40-41,43-45,47-49,51-53,55-57
+server/tests/customer_meter/test_endpoints.py
+  h_6aa6f5c50f181e 202
+server/tests/customer_portal/service/test_customer_meter.py
+  h_6aa6f5c50f181e 299-301
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "be00d838820727aac929ae85c6809439cd47a948",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

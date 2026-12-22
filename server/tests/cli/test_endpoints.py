@@ -11,6 +11,7 @@ from pytest_mock import MockerFixture
 
 from polar.auth.models import AuthSubject
 from polar.auth.scope import Scope
+from polar.cli import endpoints
 from polar.cli.listener import LISTENER_KEY_PREFIX, has_active_listener, mark_active
 from polar.models import OAuth2Token, Organization, PersonalAccessToken, User
 from polar.models.organization import OrganizationStatus
@@ -84,17 +85,6 @@ class TestCLIIdentityToken:
 @pytest.fixture
 def org_id() -> uuid.UUID:
     return uuid.uuid4()
-
-
-@pytest.fixture
-def mock_organization_service(mocker: MockerFixture, org_id: uuid.UUID) -> MagicMock:
-    """Mock organization_service.get to return an org with the test org_id."""
-    mock_org = MagicMock()
-    mock_org.id = org_id
-    return mocker.patch(
-        "polar.cli.endpoints.organization_service.get",
-        return_value=mock_org,
-    )
 
 
 @pytest.fixture
@@ -222,12 +212,6 @@ async def test_cli_webhooks_hide_inaccessible_organization(
 
 
 @pytest.fixture
-def mock_auth_subject() -> AsyncMock:
-    subject = AsyncMock()
-    return subject
-
-
-@pytest.fixture
 def mock_request() -> AsyncMock:
     return AsyncMock()
 
@@ -238,18 +222,13 @@ class TestListenEndpoint:
         self,
         redis: Redis,
         org_id: uuid.UUID,
-        mock_organization_service: MagicMock,
         mock_subscribe: MagicMock,
-        mock_auth_subject: AsyncMock,
         mock_request: AsyncMock,
     ) -> None:
         """mark_active is called immediately when listen() is invoked."""
-        from polar.cli.endpoints import listen
-
-        response = await listen(
-            id=org_id,
+        response = await endpoints.listen(
             request=mock_request,
-            auth_subject=mock_auth_subject,
+            org=Organization(id=org_id),
             redis=redis,
             session=AsyncMock(),
         )
@@ -265,18 +244,13 @@ class TestListenEndpoint:
         self,
         redis: Redis,
         org_id: uuid.UUID,
-        mock_organization_service: MagicMock,
         mock_subscribe: MagicMock,
-        mock_auth_subject: AsyncMock,
         mock_request: AsyncMock,
     ) -> None:
         """mark_inactive is called when the stream generator finishes."""
-        from polar.cli.endpoints import listen
-
-        response = await listen(
-            id=org_id,
+        response = await endpoints.listen(
             request=mock_request,
-            auth_subject=mock_auth_subject,
+            org=Organization(id=org_id),
             redis=redis,
             session=AsyncMock(),
         )
@@ -292,8 +266,6 @@ class TestListenEndpoint:
         self,
         redis: Redis,
         org_id: uuid.UUID,
-        mock_organization_service: MagicMock,
-        mock_auth_subject: AsyncMock,
         mock_request: AsyncMock,
         mocker: MockerFixture,
     ) -> None:
@@ -313,12 +285,9 @@ class TestListenEndpoint:
             side_effect=error_subscribe,
         )
 
-        from polar.cli.endpoints import listen
-
-        response = await listen(
-            id=org_id,
+        response = await endpoints.listen(
             request=mock_request,
-            auth_subject=mock_auth_subject,
+            org=Organization(id=org_id),
             redis=redis,
             session=AsyncMock(),
         )
@@ -336,8 +305,6 @@ class TestListenEndpoint:
         self,
         redis: Redis,
         org_id: uuid.UUID,
-        mock_organization_service: MagicMock,
-        mock_auth_subject: AsyncMock,
         mock_request: AsyncMock,
         mocker: MockerFixture,
     ) -> None:
@@ -360,12 +327,9 @@ class TestListenEndpoint:
             side_effect=capturing_subscribe,
         )
 
-        from polar.cli.endpoints import listen
-
-        response = await listen(
-            id=org_id,
+        response = await endpoints.listen(
             request=mock_request,
-            auth_subject=mock_auth_subject,
+            org=Organization(id=org_id),
             redis=redis,
             session=AsyncMock(),
         )
@@ -390,18 +354,13 @@ class TestListenEndpoint:
         self,
         redis: Redis,
         org_id: uuid.UUID,
-        mock_organization_service: MagicMock,
         mock_subscribe: MagicMock,
-        mock_auth_subject: AsyncMock,
         mock_request: AsyncMock,
     ) -> None:
         """First SSE event is a 'connected' event with the secret."""
-        from polar.cli.endpoints import listen
-
-        response = await listen(
-            id=org_id,
+        response = await endpoints.listen(
             request=mock_request,
-            auth_subject=mock_auth_subject,
+            org=Organization(id=org_id),
             redis=redis,
             session=AsyncMock(),
         )

@@ -27,8 +27,6 @@ from polar.eventstream.service import Receivers
 from polar.exceptions import ResourceNotFound
 from polar.kit.utils import utc_now
 from polar.openapi import APITag
-from polar.organization.schemas import OrganizationID
-from polar.organization.service import organization as organization_service
 from polar.postgres import AsyncSession, get_db_session
 from polar.redis import Redis, get_redis
 from polar.routing import APIRouter
@@ -94,17 +92,11 @@ async def transform_webhook_events(
 
 @router.get("/listen/{id}")
 async def listen(
-    id: OrganizationID,
     request: Request,
-    auth_subject: auth.CLIRead,
+    org: auth.CLIWebhookOrganization,
     redis: Redis = Depends(get_redis),
     session: AsyncSession = Depends(get_db_session),
 ) -> EventSourceResponse:
-    org = await organization_service.get(session, auth_subject, id)
-
-    if org is None:
-        raise ResourceNotFound()
-
     await mark_active(redis, org.id)
 
     async def refresh_listener() -> None:
@@ -160,13 +152,8 @@ ListenerNotActive = {
     responses={404: OrganizationNotFound, 409: ListenerNotActive},
 )
 async def trigger(
-    id: OrganizationID,
     trigger_request: TriggerRequest,
-    auth_subject: auth.CLIRead,
+    organization: auth.CLIWebhookOrganization,
     redis: Redis = Depends(get_redis),
-    session: AsyncSession = Depends(get_db_session),
 ) -> TriggerResponse:
-    organization = await organization_service.get(session, auth_subject, id)
-    if organization is None:
-        raise ResourceNotFound()
     return await trigger_event(redis, organization, trigger_request)

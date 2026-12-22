@@ -1,6 +1,5 @@
 import uuid
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
 
 import pytest
 from httpx2 import AsyncClient
@@ -1183,9 +1182,6 @@ class TestGetState:
             CustomerMeter(
                 customer=customer,
                 meter=meter,
-                consumed_units=Decimal(0),
-                credited_units=0,
-                balance=Decimal(0),
             )
         )
         session.expunge_all()
@@ -1265,9 +1261,6 @@ class TestGetState:
             CustomerMeter(
                 customer=customer,
                 meter=meter,
-                consumed_units=Decimal(0),
-                credited_units=0,
-                balance=Decimal(0),
             )
         )
         session.expunge_all()

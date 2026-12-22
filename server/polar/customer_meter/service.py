@@ -6,7 +6,6 @@ from decimal import Decimal
 
 from sqlalchemy.exc import IntegrityError, MultipleResultsFound
 from sqlalchemy.orm import joinedload
-from sqlalchemy.orm.attributes import set_committed_value
 from sqlalchemy.orm.strategy_options import contains_eager
 
 from polar.auth.models import AuthSubject, Organization, User
@@ -184,11 +183,12 @@ class CustomerMeterService:
         for customer_meter, (consumed_units, credited_units) in zip(
             customer_meters, units, strict=True
         ):
-            consumed = Decimal(0) if consumed_units is None else consumed_units
-            credited = Decimal(0) if credited_units is None else credited_units
-            set_committed_value(customer_meter, "consumed_units", consumed)
-            set_committed_value(customer_meter, "credited_units", credited)
-            set_committed_value(customer_meter, "balance", credited - consumed)
+            customer_meter.consumed_units = (
+                Decimal(0) if consumed_units is None else consumed_units
+            )
+            customer_meter.credited_units = (
+                Decimal(0) if credited_units is None else credited_units
+            )
 
     async def lock_credit(
         self, session: AsyncSession, customer_id: uuid.UUID, meter_id: uuid.UUID
@@ -387,7 +387,6 @@ class CustomerMeterService:
                 "These credits have already been reversed."
             )
 
-        # customer_meter.balance can be stale, it only refreshes when a recent event arrives.
         credit_balance = await self._get_credit_balance(session, customer, meter)
         usage_units = await self._get_usage_units(session, customer, meter, redis=redis)
         unused_rollover, unused_non_rollover = credit_balance.unused_after(usage_units)

@@ -1273,9 +1273,6 @@ async def stale_customer_meter(
     customer_meter = CustomerMeter(
         customer=customer,
         meter=meter,
-        consumed_units=Decimal(0),
-        credited_units=0,
-        balance=Decimal(0),
     )
     await save_fixture(customer_meter)
     return customer_meter

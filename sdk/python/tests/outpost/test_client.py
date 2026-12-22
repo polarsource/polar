@@ -4147,7 +4147,7 @@ async def test_unknown_customer_reads_its_value_once_created(
     url, _ = redis_connection
     snapshots["external:alice:tokens"] = {**ALICE_SNAPSHOT, "customer_exists": False}
     snapshots["external:alice:credits"] = {**ALICE_CREDITS, "customer_exists": False}
-    async with Outpost(url, client=polar_client) as outpost:
+    async with Outpost(url, client=polar_client, snapshot_timeout=2) as outpost:
         read = functools.partial(
             outpost.meter, meter_id="meter", external_customer_id="alice"
         )
@@ -4651,8 +4651,8 @@ async def test_lets_the_readers_of_a_cold_customer_wait_on_its_fetch_then_read_i
             "delay": 0.08,
         }
     async with (
-        Outpost(url, client=polar_client) as first,
-        Outpost(url, client=polar_client) as second,
+        Outpost(url, client=polar_client, snapshot_timeout=2) as first,
+        Outpost(url, client=polar_client, snapshot_timeout=2) as second,
     ):
 
         async def read() -> None:

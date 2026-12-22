@@ -44,7 +44,10 @@ from polar.models.payment_method import SHARED_PAYMENT_TOKEN_TYPE
 from polar.models.subscription import CustomerCancellationReason, SubscriptionStatus
 from polar.notifications.notification import NotificationType
 from polar.postgres import AsyncSession
-from polar.subscription.service import AlreadyCanceledSubscription
+from polar.subscription.service import (
+    AlreadyCanceledSubscription,
+    NotASeatBasedSubscription,
+)
 from polar.subscription.update import generate_subscription_update
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
@@ -590,6 +593,18 @@ class TestUpdateUnits:
 
 @pytest.mark.anyio
 class TestUpdateSeats:
+    async def test_validates_before_payment_method(
+        self,
+        session: AsyncSession,
+        subscription: Subscription,
+    ) -> None:
+        with pytest.raises(NotASeatBasedSubscription):
+            await customer_subscription_service.update(
+                session,
+                subscription,
+                updates=CustomerSubscriptionUpdateSeats(seats=10),
+            )
+
     async def test_increase_without_payment_method(
         self,
         session: AsyncSession,

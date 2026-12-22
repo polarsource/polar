@@ -203,7 +203,10 @@ class CustomerSubscriptionService(ResourceServiceReader[Subscription]):
             if not organization.customer_portal_subscription_update_seats:
                 raise UpdateSubscriptionSeatsNotAllowed()
 
-            if updates.seats > (subscription.seats or 0):
+            await subscription_service.validate_seats_change(
+                session, subscription, seats=updates.seats
+            )
+            if updates.seats > (subscription.seats or 1):
                 await self._require_payment_method_unless_trial(
                     session, subscription, "adding seats to"
                 )
@@ -222,7 +225,10 @@ class CustomerSubscriptionService(ResourceServiceReader[Subscription]):
             if not organization.customer_portal_subscription_update_units:
                 raise UpdateSubscriptionUnitsNotAllowed()
 
-            if updates.units > (subscription.units or 0):
+            await subscription_service.validate_units_change(
+                session, subscription, units=updates.units
+            )
+            if updates.units > (subscription.units or 1):
                 await self._require_payment_method_unless_trial(
                     session, subscription, "adding units to"
                 )

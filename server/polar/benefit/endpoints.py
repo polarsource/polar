@@ -2,6 +2,7 @@ from typing import Annotated
 
 from fastapi import Depends, Query
 
+from polar.catalog.service import CatalogDraftVersionExists
 from polar.exceptions import NotPermitted, ResourceNotFound
 from polar.kit.metadata import MetadataQuery, get_metadata_query_openapi_schema
 from polar.kit.pagination import ListResource, PaginationParamsQuery
@@ -241,6 +242,13 @@ async def create(
             "model": NotPermitted.schema(),
             "description": "Organization benefit limit reached.",
         },
+        409: {
+            "description": (
+                "The organization versions its catalog, and the draft already "
+                "has its own version of the benefit: update that one instead."
+            ),
+            "model": CatalogDraftVersionExists.schema(),
+        },
     },
 )
 @version(starting_from=V2027_01)
@@ -252,6 +260,13 @@ async def create_v2027_01(
 ) -> Benefit:
     """
     Create a benefit, for example license keys, file downloads or Discord access.
+
+    When catalog versioning is enabled, the benefit is added to the draft
+    catalog and goes live when that is published. With the external ID of a live
+    benefit, this creates its next version, which replaces the live one on
+    publish. The next version keeps the live one's value of every optional field
+    you leave out, and its type can't change. The live products granting the
+    benefit get a draft version that grants the new one.
     """
     benefit = await benefit_service.user_create(
         session, redis, benefit_create, auth_subject

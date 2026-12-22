@@ -54,6 +54,7 @@ from .schemas import (
     PrecheckRecordStatus,
 )
 from .service import (
+    BenefitsCatalogVersioned,
     BenefitsNotReady,
     BenefitsUnavailable,
     CatalogImportBlocked,
@@ -358,9 +359,11 @@ async def benefits(
         },
         409: {
             "description": "Only Lemon Squeezy migrations bring benefits over, "
-            "the catalog isn't imported yet, or another operation is still running.",
+            "the catalog isn't imported yet, catalog versioning is enabled, or "
+            "another operation is still running.",
             "model": BenefitsUnavailable.schema()
             | BenefitsNotReady.schema()
+            | BenefitsCatalogVersioned.schema()
             | MigrationOperationInProgress.schema(),
         },
     },

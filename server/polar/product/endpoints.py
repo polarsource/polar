@@ -3,6 +3,13 @@ from typing import Annotated
 from fastapi import Depends, Query
 
 from polar.authz.dependencies import AuthorizeWebUserRead, AuthorizeWebUserWrite
+from polar.catalog.service import (
+    CatalogArchiveNotSupported,
+    CatalogDraftVersionExists,
+    CatalogExternalIDRequired,
+    CatalogLiveVersionNotEditable,
+    CatalogVersionNotEditable,
+)
 from polar.exceptions import NotPermitted, ResourceNotFound
 from polar.kit.metadata import MetadataQuery, get_metadata_query_openapi_schema
 from polar.kit.pagination import ListResource, PaginationParamsQuery
@@ -220,6 +227,13 @@ async def create(
             "model": NotPermitted.schema(),
             "description": "Organization product limit reached.",
         },
+        409: {
+            "description": (
+                "The organization versions its catalog, and the draft already "
+                "has its own version of the product: update that one instead."
+            ),
+            "model": CatalogDraftVersionExists.schema(),
+        },
     },
 )
 @version(starting_from=V2027_01)
@@ -228,7 +242,15 @@ async def create_v2027_01(
     auth_subject: auth.CreatorProductsWrite,
     session: AsyncSession = Depends(get_db_session),
 ) -> Product:
-    """Create a product."""
+    """
+    Create a product.
+
+    When catalog versioning is enabled, the product is added to the draft
+    catalog and goes live when that is published. With the external ID of a live
+    product, this creates its next version, which replaces the live one on
+    publish. The next version keeps the live one's benefits and the value of
+    every optional field you leave out. Its billing interval can't change.
+    """
     return await product_service.create(session, product_create, auth_subject)
 
 
@@ -274,6 +296,18 @@ async def update(
             "model": NotPermitted.schema(),
         },
         404: ProductNotFound,
+        409: {
+            "description": (
+                "The organization versions its catalog, and this is the live "
+                "version of the product: create its next version with the same "
+                "external ID instead. Or the product has no external ID, is an "
+                "earlier version, or the update archives it."
+            ),
+            "model": CatalogLiveVersionNotEditable.schema()
+            | CatalogExternalIDRequired.schema()
+            | CatalogVersionNotEditable.schema()
+            | CatalogArchiveNotSupported.schema(),
+        },
     },
 )
 @version(starting_from=V2027_01)

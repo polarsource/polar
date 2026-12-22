@@ -94,7 +94,7 @@ Your product stays reliable because local meters never exceed Polar’s, so any 
 
 ### How to get started
 
-**Requirements:** a Redis, a Polar organization access token with the `events:write,  customer_meters:read and benefits:read` scopes, meters defined in Polar.
+**Requirements:** a Redis (one primary, version 6.2 or later, with AOF persistence and `maxmemory-policy noeviction`), a Polar organization access token with the `events:write,  customer_meters:read and benefits:read` scopes, meters defined in Polar.
 
 TypeScript example (`ioredis` installed):
 

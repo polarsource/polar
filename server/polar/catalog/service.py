@@ -357,22 +357,8 @@ class CatalogArchiveNotSupported(PolarError):
 
 
 class CatalogVersionNotEditable(PolarError):
-    def __init__(self) -> None:
-        super().__init__(
-            "This is an earlier version of the product. Change its current "
-            "version instead.",
-            409,
-        )
-
-
-class CatalogLiveVersionNotEditable(PolarError):
-    def __init__(self) -> None:
-        super().__init__(
-            "This is the live version of the product, which can't be changed "
-            "directly. Create its next version with POST /v1/products/ and the "
-            "same external ID instead.",
-            409,
-        )
+    def __init__(self, message: str) -> None:
+        super().__init__(message, 409)
 
 
 class CatalogDraftVersionExists(PolarError):
@@ -1149,10 +1135,15 @@ class CatalogService:
     async def assert_in_draft(
         self, session: AsyncSession, organization: Organization, product: Product
     ) -> None:
-        """Reject an API change to a live product: it goes to its draft version."""
+        """Reject an API change to a live or earlier version of a product: it goes
+        to its draft version."""
         draft, _ = await self._draft_key(session, organization, product)
         if draft is None or product.catalog_id != draft.id:
-            raise CatalogLiveVersionNotEditable()
+            raise CatalogVersionNotEditable(
+                "Only the draft version of a product can be changed. Create its "
+                "next version with POST /v1/products/ and the same external ID "
+                "instead."
+            )
 
     async def assert_not_in_draft(
         self, session: AsyncReadSession, organization: Organization, external_id: str
@@ -1185,7 +1176,12 @@ class CatalogService:
     ) -> None:
         """Take this product's key out of the catalog the organization's draft
         publishes, like removing it from the config."""
-        _, key = await self._draft_key(session, organization, product)
+        draft, key = await self._draft_key(session, organization, product)
+        if not product.is_current and (draft is None or product.catalog_id != draft.id):
+            raise CatalogVersionNotEditable(
+                "This is an earlier version of the product. Delete its current "
+                "version instead."
+            )
         await self._update_draft(
             session, organization, CatalogMembers(), CatalogRemovals(products=[key])
         )
@@ -1193,8 +1189,8 @@ class CatalogService:
     async def _draft_key(
         self, session: AsyncSession, organization: Organization, product: Product
     ) -> tuple[Catalog | None, str]:
-        """Under the catalog lock, the organization's draft and the key an API
-        change to `product` goes to: the live version or the draft's own."""
+        """Under the catalog lock, the organization's draft and the key of
+        `product` in it."""
         if not organization.is_catalog_versioning_enabled:
             raise NotPermitted(
                 "Catalog versioning isn't enabled for this organization."
@@ -1206,8 +1202,6 @@ class CatalogService:
         draft = await repository.get_draft(organization.id)
         if product.external_id is None:
             raise CatalogExternalIDRequired()
-        if not product.is_current and (draft is None or product.catalog_id != draft.id):
-            raise CatalogVersionNotEditable()
         return draft, product.external_id
 
     async def _update_draft(

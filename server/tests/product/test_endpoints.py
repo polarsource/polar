@@ -1767,14 +1767,14 @@ class TestCatalogVersioning:
         )
 
         assert response.status_code == 409
-        assert response.json()["error"] == "CatalogLiveVersionNotEditable"
+        assert response.json()["error"] == "CatalogVersionNotEditable"
 
         response = await client.post(
             f"/v1/products/{product.id}/benefits", json={"benefits": []}
         )
 
         assert response.status_code == 409
-        assert response.json()["error"] == "CatalogLiveVersionNotEditable"
+        assert response.json()["error"] == "CatalogVersionNotEditable"
 
         response = await client.post(
             "/v1/products/", json=next_version_payload(product)
@@ -1784,6 +1784,29 @@ class TestCatalogVersioning:
         )
 
         assert response.status_code == 200
+
+    async def test_earlier_version_rejected(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        product: Product,
+        user_organization: UserOrganization,
+    ) -> None:
+        product.external_id = "pro"
+        product.is_current = False
+        await save_fixture(product)
+
+        response = await client.patch(
+            f"/v1/products/{product.id}", json={"name": "Renamed"}
+        )
+
+        assert response.status_code == 409
+        assert response.json()["error"] == "CatalogVersionNotEditable"
+
+        response = await client.delete(f"/v1/products/{product.id}")
+
+        assert response.status_code == 409
+        assert response.json()["error"] == "CatalogVersionNotEditable"
 
     async def test_update_without_external_id_rejected(
         self,

@@ -3,7 +3,7 @@ import hashlib
 import json
 import uuid
 from collections import defaultdict
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -34,6 +34,7 @@ from polar.models import (
     Platform,
     Product,
     ProductBenefit,
+    ProductCustomField,
     ProductMedia,
 )
 from polar.models.catalog import CatalogStatus
@@ -208,11 +209,18 @@ class CatalogMembers:
     custom_fields: dict[str, CustomField] = field(default_factory=dict)
 
 
-def _field(model: type[Product | Benefit]) -> str:
+def _field(model: type[Product | Benefit | CustomField]) -> str:
     """The `CatalogMembers` and `CatalogRemovals` field that holds this model."""
     if issubclass(model, Product):
         return "products"
-    return "benefits"
+    if issubclass(model, Benefit):
+        return "benefits"
+    return "custom_fields"
+
+
+def _key(member: Product | Benefit | CustomField) -> str | None:
+    """What identifies a member across its versions."""
+    return member.slug if isinstance(member, CustomField) else member.external_id
 
 
 def _entries(members: CatalogMembers) -> CatalogEntries:
@@ -1147,23 +1155,24 @@ class CatalogService:
         self,
         session: AsyncSession,
         organization: Organization,
-        member: Product | Benefit,
+        member: Product | Benefit | CustomField,
     ) -> None:
         """Reject an API change to a live or earlier version of a member: it goes
         to its draft version."""
         draft, _ = await self._draft_key(session, organization, member)
         if draft is None or member.catalog_id != draft.id:
             resource = _field(type(member)).replace("_", "-")
+            key = "slug" if isinstance(member, CustomField) else "external ID"
             raise CatalogVersionNotEditable(
                 "Only the draft version can be changed. Create the next version "
-                f"with POST /v1/{resource}/ and the same external ID instead."
+                f"with POST /v1/{resource}/ and the same {key} instead."
             )
 
     async def assert_not_in_draft(
         self,
         session: AsyncReadSession,
         organization: Organization,
-        model: type[Product | Benefit],
+        model: type[Product | Benefit | CustomField],
         key: str,
     ) -> None:
         """Reject creating a member the draft already has its own version of:
@@ -1180,25 +1189,28 @@ class CatalogService:
         self,
         session: AsyncSession,
         organization: Organization,
-        member: Product | Benefit,
+        member: Product | Benefit | CustomField,
     ) -> None:
-        """Make the organization's draft list this member for its key. A benefit
-        is announced as created, then the draft versions of the live products
-        granting its earlier version. A product is announced by the caller."""
-        assert member.external_id is not None
+        """Make the organization's draft list this member for its key, and give
+        the live products using an earlier version of it a draft version. Those
+        products and a benefit are announced as created here; a product passed in
+        is announced by the caller."""
+        key = _key(member)
+        assert key is not None
         new = CatalogMembers()
-        getattr(new, _field(type(member)))[member.external_id] = member
+        getattr(new, _field(type(member)))[key] = member
         await self._update_draft(session, organization, new, CatalogRemovals())
 
     async def remove_from_draft(
         self,
         session: AsyncSession,
         organization: Organization,
-        member: Product | Benefit,
+        member: Product | Benefit | CustomField,
     ) -> None:
         """Take this member's key out of the catalog the organization's draft
-        publishes, like removing it from the config. The live products granting
-        a removed benefit get a draft version without it, announced as created."""
+        publishes, like removing it from the config. The live products using a
+        removed benefit or custom field get a draft version without it,
+        announced as created."""
         draft, key = await self._draft_key(session, organization, member)
         if not member.is_current and (draft is None or member.catalog_id != draft.id):
             raise CatalogVersionNotEditable(
@@ -1215,7 +1227,7 @@ class CatalogService:
         self,
         session: AsyncSession,
         organization: Organization,
-        member: Product | Benefit,
+        member: Product | Benefit | CustomField,
     ) -> tuple[Catalog | None, str]:
         """Under the catalog lock, the organization's draft and the key of
         `member` in it."""
@@ -1228,9 +1240,10 @@ class CatalogService:
         # A publish before the lock may have made the member current.
         await session.refresh(member, {"is_current", "catalog_id"})
         draft = await repository.get_draft(organization.id)
-        if member.external_id is None:
+        key = _key(member)
+        if key is None:
             raise CatalogExternalIDRequired()
-        return draft, member.external_id
+        return draft, key
 
     async def _update_draft(
         self,
@@ -1242,7 +1255,8 @@ class CatalogService:
         """Add these new versions and removals to the organization's draft, on top
         of what it already changes. A draft left without changes is discarded.
         New benefits are announced as created, then the products that get a new
-        draft version to grant them, as config does."""
+        draft version to use the changed benefits and custom fields, as config
+        does."""
         live = await self.get_or_create_live(session, organization)
         draft = await CatalogRepository.from_session(session).get_draft(organization.id)
         live_members = await self.get_members(session, organization, live)
@@ -1268,7 +1282,7 @@ class CatalogService:
                 current.custom_fields, new.custom_fields, removed.custom_fields
             ),
         )
-        copies = await self._repoint_benefits(
+        copies = await self._repoint_products(
             session, live_members, before=current, after=members
         )
         removals = CatalogRemovals(
@@ -1299,30 +1313,44 @@ class CatalogService:
                 session, organization, WebhookEventType.product_created, product
             )
 
-    async def _repoint_benefits(
+    async def _repoint_products(
         self,
         session: AsyncSession,
         live: CatalogMembers,
         before: CatalogMembers,
         after: CatalogMembers,
     ) -> builtins.list[Product]:
-        """Make the draft's products grant its benefits. `before` and `after` are
-        the draft without and with this change. Live products that have to change
-        are replaced in `after` by a draft version. Returns those versions."""
-        removed = (
-            live.benefits.keys() | before.benefits.keys()
-        ) - after.benefits.keys()
+        """Make the draft's products use its benefits and custom fields. `before`
+        and `after` are the draft without and with this change. Live products that
+        have to change are replaced in `after` by a draft version. Returns those
+        versions."""
 
-        def resolve_benefit(benefit: Benefit) -> Benefit | None:
-            key = benefit.external_id
-            if key is None:
-                return benefit
-            return None if key in removed else after.benefits.get(key, benefit)
+        def resolver[M: Benefit | CustomField](
+            live: Mapping[str, M], before: Mapping[str, M], after: Mapping[str, M]
+        ) -> Callable[[M], M | None]:
+            removed = (live.keys() | before.keys()) - after.keys()
+
+            def resolve(member: M) -> M | None:
+                key = _key(member)
+                if key is None:
+                    return member
+                return None if key in removed else after.get(key, member)
+
+            return resolve
+
+        resolve_benefit = resolver(live.benefits, before.benefits, after.benefits)
+        resolve_custom_field = resolver(
+            live.custom_fields, before.custom_fields, after.custom_fields
+        )
 
         outdated = {
             product.id: key
             for key, product in after.products.items()
             if any(resolve_benefit(benefit) != benefit for benefit in product.benefits)
+            or any(
+                resolve_custom_field(attached.custom_field) != attached.custom_field
+                for attached in product.attached_custom_fields
+            )
         }
         if not outdated:
             return []
@@ -1349,6 +1377,13 @@ class CatalogService:
                     product_benefit.benefit = benefit
                     granted[benefit] = product_benefit
             product.product_benefits = list(granted.values())
+            asked: dict[CustomField, ProductCustomField] = {}
+            for attached in product.attached_custom_fields:
+                custom_field = resolve_custom_field(attached.custom_field)
+                if custom_field is not None and custom_field not in asked:
+                    attached.custom_field = custom_field
+                    asked[custom_field] = attached
+            product.attached_custom_fields = list(asked.values())
         await session.flush()
         return copies
 

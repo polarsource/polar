@@ -154,6 +154,8 @@ Zero latency metering is already part of the SDK. You just enable it by providin
 
 Yes. All state lives in your Redis, so any instance can serve any customer. If an instance is unavailable, another one picks up its events.
 
+Call `polar.flush()` after each response so queued events are sent before the instance freezes, for example with `after(() => polar.flush())` in a Next.js Route Handler.
+
 #### What if Polar goes down?
 
 Balance checks keep working from your Redis, events queue there, and they're delivered when Polar recovers.

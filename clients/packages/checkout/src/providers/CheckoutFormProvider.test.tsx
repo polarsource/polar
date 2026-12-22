@@ -471,6 +471,70 @@ describe('CheckoutFormProvider', () => {
       )
     })
 
+    it('maps an error of the payment union to the field it names', async () => {
+      const getCtx = renderWithCheckout({
+        checkout: freeCheckout,
+        update: vi.fn(),
+        confirm: vi.fn<CheckoutContextProps['confirm']>(async () =>
+          confirmErrorResult({
+            error: 'RequestValidationError',
+            detail: [
+              {
+                type: 'value_error',
+                loc: ['body', 'stripe', 'customer_email'],
+                msg: 'Invalid email domain',
+                input: 'bad@invalid.test',
+              },
+            ],
+          }),
+        ),
+      })
+
+      await act(async () => {
+        await expect(
+          getCtx().confirm({ customer_email: 'bad@invalid.test' }, null, null),
+        ).rejects.toBeDefined()
+      })
+
+      expect(getCtx().errors.customer_email?.message).toBe(
+        'Invalid email domain',
+      )
+      expect(getCtx().errors).not.toHaveProperty('stripe')
+    })
+
+    it('sets root error for a validation error on a field no input displays', async () => {
+      const getCtx = renderWithCheckout({
+        checkout: freeCheckout,
+        update: vi.fn(),
+        confirm: vi.fn<CheckoutContextProps['confirm']>(async () =>
+          confirmErrorResult({
+            error: 'PolarRequestValidationError',
+            detail: [
+              {
+                type: 'value_error',
+                loc: ['body', 'discount_id'],
+                msg: 'Discount is no longer redeemable.',
+                input: 'disc_1',
+              },
+            ],
+          }),
+        ),
+      })
+
+      let error: unknown
+      await act(async () => {
+        error = await getCtx()
+          .confirm({ customer_email: 'a@b.com' }, null, null)
+          .catch((e) => e)
+      })
+
+      expect(isShownToBuyer(error)).toBe(true)
+      expect(getCtx().errors.root?.message).toBe(
+        'Discount is no longer redeemable.',
+      )
+      expect(getCtx().errors).not.toHaveProperty('discount_id')
+    })
+
     it.each([
       'PaymentError',
       'AlreadyActiveSubscriptionError',

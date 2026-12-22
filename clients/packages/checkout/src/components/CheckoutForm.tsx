@@ -330,12 +330,19 @@ const BaseCheckoutForm = ({
     }
   }
 
+  // Server errors are re-checked by the server on confirm; letting them gate
+  // the submit would leave the buyer stuck if nothing clears them.
+  const submit: typeof handleSubmit = (onValid, onInvalid) => (event) => {
+    clearErrors()
+    return handleSubmit(onValid, onInvalid)(event)
+  }
+
   const submitForAgent = async (): Promise<CheckoutSubmitResult> => {
     let result: CheckoutSubmitResult = {
       status: 'failed',
       message: 'The checkout was not submitted',
     }
-    await handleSubmit(
+    await submit(
       async (data) => {
         const error = await onSubmit(data)
         result = error
@@ -400,7 +407,7 @@ const BaseCheckoutForm = ({
       <div className={cn('flex flex-col', embed ? 'gap-y-8' : 'gap-y-12')}>
         <Form {...form}>
           <form
-            onSubmit={handleSubmit(onSubmit)}
+            onSubmit={submit(onSubmit)}
             className={cn('flex flex-col', embed ? 'gap-y-8' : 'gap-y-12')}
           >
             <div className="flex flex-col gap-y-6">

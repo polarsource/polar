@@ -1538,4 +1538,114 @@ describe('CheckoutForm', () => {
       ).toBeInTheDocument()
     })
   })
+
+  describe('server validation errors on confirm', () => {
+    type ConfirmResult = Awaited<ReturnType<CheckoutContextProps['confirm']>>
+
+    const renderProviderForm = (detail: schemas['ValidationError'][]) => {
+      const checkout = createCheckout({
+        is_payment_form_required: false,
+        customer_email: 'buyer@example.com',
+        customer_billing_address: {
+          country: 'US',
+          line1: null,
+          line2: null,
+          postal_code: null,
+          city: null,
+          state: null,
+        },
+      })
+      const confirm = vi.fn<CheckoutContextProps['confirm']>(
+        async () =>
+          ({
+            ok: false,
+            error: { error: 'PolarRequestValidationError', detail },
+          }) as ConfirmResult,
+      )
+      const ProviderForm = () => {
+        const ctx = useCheckoutForm()
+        return (
+          <CheckoutForm
+            {...ctx}
+            themePreset={{ stripe: {} } as ThemingPresetProps}
+            locale="en"
+          />
+        )
+      }
+      render(
+        <CheckoutContext.Provider
+          value={{
+            checkout,
+            refresh: vi.fn(),
+            update: vi.fn<CheckoutContextProps['update']>(
+              async () =>
+                ({ ok: true, value: checkout }) as Awaited<
+                  ReturnType<CheckoutContextProps['update']>
+                >,
+            ),
+            confirm,
+            cancelPayment: vi.fn(),
+            client: {} as Client,
+          }}
+        >
+          <CheckoutFormProvider>
+            <ProviderForm />
+          </CheckoutFormProvider>
+        </CheckoutContext.Provider>,
+      )
+      const submit = () =>
+        act(async () => {
+          fireEvent.click(screen.getByRole('button', { name: 'Get for free' }))
+        })
+      return { confirm, submit }
+    }
+
+    it('shows an error on a field the form does not display and submits again on the next click', async () => {
+      const { confirm, submit } = renderProviderForm([
+        {
+          type: 'value_error',
+          loc: ['body', 'discount_id'],
+          msg: 'Discount is no longer redeemable.',
+          input: 'disc_1',
+        },
+      ])
+
+      await submit()
+
+      expect(
+        screen.getByText('Discount is no longer redeemable.'),
+      ).toBeInTheDocument()
+
+      await submit()
+
+      expect(confirm).toHaveBeenCalledTimes(2)
+    })
+
+    it('shows an email error of the payment union on the email field and submits once it is corrected', async () => {
+      const { confirm, submit } = renderProviderForm([
+        {
+          type: 'value_error',
+          loc: ['body', 'stripe', 'customer_email'],
+          msg: 'buyer@example.invalid is not a valid email address',
+          input: 'buyer@example.invalid',
+        },
+      ])
+
+      await submit()
+
+      expect(
+        screen.getByText('buyer@example.invalid is not a valid email address'),
+      ).toBeInTheDocument()
+
+      fireEvent.change(screen.getByLabelText('Email'), {
+        target: { value: 'buyer@example.org' },
+      })
+      await submit()
+
+      expect(confirm).toHaveBeenCalledTimes(2)
+      expect(confirm).toHaveBeenLastCalledWith(
+        expect.objectContaining({ customer_email: 'buyer@example.org' }),
+      )
+    })
+  })
 })

@@ -46,6 +46,11 @@ export const renderWithCheckout = ({
   const Capture = () => {
     const ctx = useCheckoutForm()
     const formState = useFormState({ control: ctx.form.control })
+    const { register } = ctx.form
+    useEffect(() => {
+      register('customer_email')
+      register('customer_name')
+    }, [register])
     useEffect(() => {
       ctxRef.current = { ...ctx, errors: formState.errors }
     })

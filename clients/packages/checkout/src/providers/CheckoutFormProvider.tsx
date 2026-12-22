@@ -16,7 +16,7 @@ import type {
 import { createContext, useCallback, useContext, useRef, useState } from 'react'
 import type { UseFormReturn } from 'react-hook-form'
 import { useForm } from 'react-hook-form'
-import { setValidationErrors } from '../utils/form'
+import { setServerValidationErrors } from '../utils/form'
 import { useCheckout } from './CheckoutProvider'
 
 const stub = (): never => {
@@ -52,6 +52,11 @@ export const isShownToBuyer = (error: unknown) =>
   errorsShownToBuyer.has(error as object)
 
 const CONTACT_FIELDS = new Set<string>(['customer_email', 'customer_name'])
+
+const SERVER_ERROR_OPTIONS = {
+  discriminators: ['stripe', 'shared_payment_token'],
+  aliases: { discount_id: 'discount_code' },
+}
 
 const isContactOnly = (data: schemas['CheckoutUpdatePublic']) =>
   Object.keys(data).every((field) => CONTACT_FIELDS.has(field))
@@ -105,7 +110,7 @@ export const CheckoutFormProvider = ({
     },
     shouldUnregister: true,
   })
-  const { setError } = form
+  const { setError, control } = form
 
   const setDiscountError = useCallback(
     (message: string) => {
@@ -130,7 +135,11 @@ export const CheckoutFormProvider = ({
           switch (error.error) {
             case 'PolarRequestValidationError':
             case 'RequestValidationError':
-              setValidationErrors(error.detail, setError)
+              setServerValidationErrors(
+                error.detail,
+                { control, setError },
+                SERVER_ERROR_OPTIONS,
+              )
               break
             case 'DiscountRedemptionLimitReached':
               setDiscountError(error.detail)
@@ -148,7 +157,7 @@ export const CheckoutFormProvider = ({
         throw error
       }
     },
-    [updateOuter, setError, setDiscountError],
+    [updateOuter, control, setError, setDiscountError],
   )
 
   // Debounce edits and serialize PATCHes to avoid CheckoutLocked responses.
@@ -231,7 +240,11 @@ export const CheckoutFormProvider = ({
         switch (error.error) {
           case 'PolarRequestValidationError':
           case 'RequestValidationError':
-            setValidationErrors(error.detail, setError)
+            setServerValidationErrors(
+              error.detail,
+              { control, setError },
+              SERVER_ERROR_OPTIONS,
+            )
             break
           case 'PaymentError':
           case 'AlreadyActiveSubscriptionError':
@@ -254,7 +267,14 @@ export const CheckoutFormProvider = ({
 
       throw error
     },
-    [confirmOuter, setError, setDiscountError, update, setTrialUnavailable],
+    [
+      confirmOuter,
+      control,
+      setError,
+      setDiscountError,
+      update,
+      setTrialUnavailable,
+    ],
   )
 
   const confirm = useCallback(

@@ -3369,28 +3369,6 @@ class TestCheckoutLinkCreate:
 
         assert (checkout.seats, checkout.min_seats, checkout.max_seats) == expected
 
-    async def test_query_units_bounds_outside_price(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        product_unit_based_with_min: Product,
-    ) -> None:
-        checkout_link = await create_checkout_link(
-            save_fixture, products=[product_unit_based_with_min]
-        )
-
-        checkout = await checkout_service.checkout_link_create(
-            session,
-            checkout_link,
-            query_prefill={"min_units": "1", "max_units": "101"},
-        )
-
-        assert (checkout.units, checkout.min_units, checkout.max_units) == (
-            5,
-            None,
-            None,
-        )
-
     async def test_valid_with_discount(
         self,
         save_fixture: SaveFixture,

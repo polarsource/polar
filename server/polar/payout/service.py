@@ -665,11 +665,31 @@ class PayoutService:
         """Update payout attempt status from Stripe webhook."""
         attempt_repository = PayoutAttemptRepository.from_session(session)
 
+        # Lock the payout first: the job that created it on Stripe holds this lock
+        # until it commits the attempt.
+        payout: Payout | None = None
+        if payout_id := getattr(stripe_payout.metadata, "payout_id", None):
+            payout_repository = PayoutRepository.from_session(session)
+            payout = await payout_repository.get_by_id(
+                uuid.UUID(payout_id), for_update=True
+            )
+
         attempt = await attempt_repository.get_by_processor_id(
             PayoutAccountType.stripe, stripe_payout.id
         )
         if attempt is None:
-            raise PayoutAttemptDoesNotExist(stripe_payout.id)
+            if payout is None:
+                raise PayoutAttemptDoesNotExist(stripe_payout.id)
+            attempt = await attempt_repository.create(
+                PayoutAttempt(
+                    payout=payout,
+                    processor=PayoutAccountType.stripe,
+                    processor_id=stripe_payout.id,
+                    amount=stripe_payout.amount,
+                    currency=stripe_payout.currency,
+                    status=PayoutAttemptStatus.pending,
+                )
+            )
 
         status = PayoutAttemptStatus.from_stripe(stripe_payout.status)
         update_dict: dict[str, Any] = {"status": status}

@@ -477,6 +477,7 @@ class TestPaymentRecovery:
         response = await recovery_client.get(url)
         assert response.status_code == 200, response.text
         assert response.json() == {
+            "type": "payment_recovery_order",
             "due_amount": renewal.due_amount,
             "currency": renewal.currency,
             "status": "pending",
@@ -577,6 +578,7 @@ class TestPaymentRecovery:
         )
         assert response.status_code == 202, response.text
         assert response.json() == {
+            "type": "payment_recovery_order",
             "due_amount": renewal.due_amount,
             "currency": renewal.currency,
             "status": "pending",

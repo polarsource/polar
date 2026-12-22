@@ -1,8 +1,10 @@
 from datetime import datetime
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import UUID4, AwareDatetime, Field
 
+from polar.kit.external_id import ExternalID
 from polar.kit.schemas import (
     EmptyStrToNone,
     IDSchema,
@@ -71,6 +73,42 @@ class CatalogUpdate(Schema):
     )
 
 
+class CatalogResource(StrEnum):
+    product = "product"
+    benefit = "benefit"
+    meter = "meter"
+
+
+class CatalogExternalIDAssignment(Schema):
+    resource: Literal[
+        CatalogResource.meter,
+        CatalogResource.benefit,
+        CatalogResource.product,
+    ] = Field(description="The type of resource.")
+    id: UUID4 = Field(description="The ID of a resource without an `external_id`.")
+    external_id: ExternalID = Field(
+        description="The `external_id` to give the resource."
+    )
+
+
+class CatalogEnable(Schema):
+    organization_id: OrganizationID | None = Field(
+        default=None,
+        description=(
+            "The ID of the organization to get ready for catalog versioning. "
+            "**Required unless you use an organization token.**"
+        ),
+    )
+    external_ids: list[CatalogExternalIDAssignment] = Field(
+        default_factory=list,
+        max_length=1000,
+        description=(
+            "External IDs to give existing resources that don't have one yet, "
+            "so they are part of the first catalog."
+        ),
+    )
+
+
 class CatalogPublish(Schema):
     name: str | None = Field(
         default=None,
@@ -115,12 +153,6 @@ class CatalogVersion(Catalog):
     )
 
 
-class RemovedCatalogItemResource(StrEnum):
-    product = "product"
-    benefit = "benefit"
-    meter = "meter"
-
-
 class RemovedCatalogItemStatus(StrEnum):
     deprecated = "deprecated"
     removed = "removed"
@@ -134,7 +166,7 @@ class RemovedCatalogItemVersion(IDSchema):
 class RemovedCatalogItem(Schema):
     """A key that was in a published catalog but isn't in the live one."""
 
-    resource: RemovedCatalogItemResource
+    resource: CatalogResource
     external_id: str = Field(description="Key of the item in the catalogs.")
     name: str = Field(description="Name of the item in its last version.")
     status: RemovedCatalogItemStatus = Field(

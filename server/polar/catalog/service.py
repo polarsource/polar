@@ -8,12 +8,17 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, cast
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload, undefer
 from sqlalchemy.orm.attributes import set_committed_value
 
 from polar.auth.models import Agent, AuthSubject, User
 from polar.auth.permission import OrganizationPermission
-from polar.authz.service import get_accessible_org_ids
+from polar.auth.scope import Scope
+from polar.authz.service import (
+    assert_organization_permission,
+    get_accessible_org_ids,
+)
 from polar.authz.types import AccessibleOrganizationID
 from polar.benefit.grant.repository import BenefitGrantRepository
 from polar.benefit.repository import BenefitRepository
@@ -44,11 +49,14 @@ from polar.models.catalog import CatalogStatus
 from polar.models.organization import resolve_default_customer_email_settings
 from polar.models.product_price import MeteredPrice
 from polar.models.webhook_endpoint import WebhookEventType
+from polar.oauth2.exceptions import InsufficientScopeError
 from polar.organization.repository import OrganizationRepository
+from polar.organization.resolver import get_payload_organization
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.product.repository import ProductRepository
 from polar.webhook.service import webhook as webhook_service
 
+from . import external_ids
 from .copy import copy_benefit, copy_product
 from .repository import (
     CatalogBenefitRepository,
@@ -61,9 +69,11 @@ from .repository import (
 from .schemas import (
     CatalogChangeCounts,
     CatalogChanges,
+    CatalogEnable,
+    CatalogExternalIDAssignment,
+    CatalogResource,
     CatalogUpdate,
     RemovedCatalogItem,
-    RemovedCatalogItemResource,
     RemovedCatalogItemStatus,
     RemovedCatalogItemVersion,
 )
@@ -213,6 +223,13 @@ class CatalogMembers:
     custom_fields: dict[str, CustomField] = field(default_factory=dict)
 
 
+_ASSIGNMENT_SCOPES = {
+    CatalogResource.meter: Scope.meters_write,
+    CatalogResource.benefit: Scope.benefits_write,
+    CatalogResource.product: Scope.products_write,
+}
+
+
 def _field(model: type[Product | Benefit | Meter | CustomField]) -> str:
     """The `CatalogMembers` and `CatalogRemovals` field that holds this model."""
     if issubclass(model, Product):
@@ -272,7 +289,7 @@ def _removed_memberships(
 
 
 def _removed_items(
-    resource: RemovedCatalogItemResource,
+    resource: CatalogResource,
     catalogs: Sequence[Catalog],
     removed: Mapping[str, _RemovedMembership],
     customers: Mapping[str, int],
@@ -304,7 +321,7 @@ def _removed_items(
     return items
 
 
-CatalogKeys = Mapping[tuple[RemovedCatalogItemResource, str], uuid.UUID]
+CatalogKeys = Mapping[tuple[CatalogResource, str], uuid.UUID]
 
 
 def _change_counts(before: CatalogKeys, after: CatalogKeys) -> CatalogChangeCounts:
@@ -326,7 +343,7 @@ def _catalog_changes(
     before = members.get(catalog.parent_id, {}) if catalog.parent_id else {}
     after = members.get(catalog.id, {})
 
-    def of(resource: RemovedCatalogItemResource) -> CatalogChangeCounts:
+    def of(resource: CatalogResource) -> CatalogChangeCounts:
         return _change_counts(
             {key: id for key, id in before.items() if key[0] == resource},
             {key: id for key, id in after.items() if key[0] == resource},
@@ -334,9 +351,9 @@ def _catalog_changes(
 
     return CatalogChanges(
         **_change_counts(before, after).model_dump(),
-        products=of(RemovedCatalogItemResource.product),
-        benefits=of(RemovedCatalogItemResource.benefit),
-        meters=of(RemovedCatalogItemResource.meter),
+        products=of(CatalogResource.product),
+        benefits=of(CatalogResource.benefit),
+        meters=of(CatalogResource.meter),
     )
 
 
@@ -391,6 +408,13 @@ class CatalogMeterInUse(PolarError):
             "A product or benefit still uses this meter, so it can't leave the "
             "catalog. Change or delete them first.",
             409,
+        )
+
+
+class CatalogExternalIDConflict(PolarError):
+    def __init__(self) -> None:
+        super().__init__(
+            "Another request gave a resource the same external ID. Try again.", 409
         )
 
 
@@ -479,23 +503,23 @@ class CatalogService:
             | {catalog.parent_id for catalog in catalogs if catalog.parent_id}
         )
         members: defaultdict[
-            uuid.UUID, dict[tuple[RemovedCatalogItemResource, str], uuid.UUID]
+            uuid.UUID, dict[tuple[CatalogResource, str], uuid.UUID]
         ] = defaultdict(dict)
         for resource, memberships in (
             (
-                RemovedCatalogItemResource.product,
+                CatalogResource.product,
                 await CatalogProductRepository.from_session(session).get_memberships(
                     catalog_ids
                 ),
             ),
             (
-                RemovedCatalogItemResource.benefit,
+                CatalogResource.benefit,
                 await CatalogBenefitRepository.from_session(session).get_memberships(
                     catalog_ids
                 ),
             ),
             (
-                RemovedCatalogItemResource.meter,
+                CatalogResource.meter,
                 await CatalogMeterRepository.from_session(session).get_memberships(
                     catalog_ids
                 ),
@@ -557,19 +581,19 @@ class CatalogService:
         return sorted(
             [
                 *_removed_items(
-                    RemovedCatalogItemResource.product,
+                    CatalogResource.product,
                     catalogs,
                     products,
                     product_customers,
                 ),
                 *_removed_items(
-                    RemovedCatalogItemResource.benefit,
+                    CatalogResource.benefit,
                     catalogs,
                     benefits,
                     benefit_customers,
                 ),
                 *_removed_items(
-                    RemovedCatalogItemResource.meter,
+                    CatalogResource.meter,
                     catalogs,
                     meters,
                     meter_customers,
@@ -924,6 +948,73 @@ class CatalogService:
             organization.id
         )
         return f"v{count + (2 if after_baseline else 1)}"
+
+    async def enable(
+        self,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
+        catalog_enable: CatalogEnable,
+    ) -> None:
+        """Make the catalog as it is now the organization's first version.
+
+        Polar staff turn versioning on for now, so it has to be on already."""
+        organization = await get_payload_organization(
+            session, auth_subject, catalog_enable
+        )
+        await assert_organization_permission(
+            session,
+            auth_subject,
+            organization.id,
+            OrganizationPermission.organization_manage,
+        )
+        if not organization.is_catalog_versioning_enabled:
+            raise NotPermitted(
+                "Catalog versioning isn't enabled for this organization."
+            )
+        try:
+            await self.adopt(
+                session, auth_subject, organization, catalog_enable.external_ids
+            )
+        except IntegrityError as e:
+            raise CatalogExternalIDConflict() from e
+
+    async def adopt(
+        self,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
+        organization: Organization,
+        assignments: Sequence[CatalogExternalIDAssignment],
+    ) -> None:
+        """Make the organization's catalog as it is now its first version:
+        existing meters, benefits and products get the requested external IDs,
+        archived products stop being current, and what has an external ID is
+        published as the live catalog, unless one is already live.
+
+        Assigning needs the write scope of each resource type it touches and
+        permission to manage products. It doesn't turn versioning on: the
+        caller sets its own flag."""
+        if assignments:
+            for resource in {assignment.resource for assignment in assignments}:
+                scope = _ASSIGNMENT_SCOPES[resource]
+                if scope not in auth_subject.scopes:
+                    raise InsufficientScopeError({str(scope)})
+            await assert_organization_permission(
+                session,
+                auth_subject,
+                organization.id,
+                OrganizationPermission.products_manage,
+            )
+            await external_ids.assign(session, organization, assignments)
+        product_repository = ProductRepository.from_session(session)
+        for product in await product_repository.get_all(
+            product_repository.get_organization_statement(organization.id).where(
+                Product.is_archived.is_(True)
+            )
+        ):
+            await product_repository.update(
+                product, update_dict={"is_current": False}, flush=True
+            )
+        await self.get_or_create_live(session, organization)
 
     async def get_or_create_live(
         self, session: AsyncSession, organization: Organization

@@ -7198,6 +7198,39 @@ export interface paths {
     patch: operations['catalogs:update']
     trace?: never
   }
+  '/v1/catalogs/enable': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Enable Catalog Versioning
+     * @description Get the organization's catalog ready for versioning.
+     *
+     *     With `external_ids`, also give existing meters, benefits and products
+     *     without an `external_id` the requested one. Requires the write scope of
+     *     each resource type the assignments touch.
+     *
+     *     The products, benefits and meters that have an `external_id` are published
+     *     as the first catalog, unless one is already live.
+     *
+     *     Catalog versioning has to be enabled for the organization, which Polar
+     *     does for now. From then on, changing them through the API changes the
+     *     draft catalog.
+     *
+     *     **Scopes**: `organizations:write`
+     */
+    post: operations['catalogs:enable']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/catalogs/{id}/publish': {
     parameters: {
       query?: never
@@ -15355,6 +15388,50 @@ export interface components {
       /** @description Changes to meters. */
       meters: components['schemas']['CatalogChangeCounts']
     }
+    /** CatalogEnable */
+    CatalogEnable: {
+      /**
+       * Organization Id
+       * @description The ID of the organization to get ready for catalog versioning. **Required unless you use an organization token.**
+       */
+      organization_id?: string | null
+      /**
+       * External Ids
+       * @description External IDs to give existing resources that don't have one yet, so they are part of the first catalog.
+       */
+      external_ids?: components['schemas']['CatalogExternalIDAssignment'][]
+    }
+    /** CatalogExternalIDAssignment */
+    CatalogExternalIDAssignment: {
+      /**
+       * Resource
+       * @description The type of resource.
+       * @enum {string}
+       */
+      resource: 'meter' | 'benefit' | 'product'
+      /**
+       * Id
+       * Format: uuid4
+       * @description The ID of a resource without an `external_id`.
+       */
+      id: string
+      /**
+       * External Id
+       * @description The `external_id` to give the resource.
+       */
+      external_id: string
+    }
+    /** CatalogExternalIDConflict */
+    CatalogExternalIDConflict: {
+      /**
+       * Error
+       * @example CatalogExternalIDConflict
+       * @constant
+       */
+      error: 'CatalogExternalIDConflict'
+      /** Detail */
+      detail: string
+    }
     /** CatalogImportBlocked */
     CatalogImportBlocked: {
       /**
@@ -15643,6 +15720,11 @@ export interface components {
        */
       name?: string | null
     }
+    /**
+     * CatalogResource
+     * @enum {string}
+     */
+    CatalogResource: 'product' | 'benefit' | 'meter'
     /**
      * CatalogStatus
      * @enum {string}
@@ -40554,7 +40636,7 @@ export interface components {
      * @description A key that was in a published catalog but isn't in the live one.
      */
     RemovedCatalogItem: {
-      resource: components['schemas']['RemovedCatalogItemResource']
+      resource: components['schemas']['CatalogResource']
       /**
        * External Id
        * @description Key of the item in the catalogs.
@@ -40585,11 +40667,6 @@ export interface components {
       /** @description The catalog published after the last one that listed it. */
       removed_in_catalog: components['schemas']['RemovedCatalogItemVersion']
     }
-    /**
-     * RemovedCatalogItemResource
-     * @enum {string}
-     */
-    RemovedCatalogItemResource: 'product' | 'benefit' | 'meter'
     /**
      * RemovedCatalogItemStatus
      * @enum {string}
@@ -71482,6 +71559,55 @@ export interface operations {
       }
     }
   }
+  'catalogs:enable': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CatalogEnable']
+      }
+    }
+    responses: {
+      /** @description Catalog ready for versioning. */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Not allowed to manage this organization, or catalog versioning isn't enabled for it. */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NotPermitted']
+        }
+      }
+      /** @description Another request gave a resource the same external ID. */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CatalogExternalIDConflict']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   'catalogs:publish': {
     parameters: {
       query?: never
@@ -80202,9 +80328,15 @@ export const canonicalPaymentMethodTypeValues: ReadonlyArray<
   'paypal',
   'other',
 ]
+export const catalogExternalIDAssignmentResourceValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['CatalogExternalIDAssignment']['resource']
+> = ['meter', 'benefit', 'product']
 export const catalogMigrationStatusValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['CatalogMigration']['status']
 > = ['running', 'completed']
+export const catalogResourceValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['CatalogResource']
+> = ['product', 'benefit', 'meter']
 export const catalogStatusValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['CatalogStatus']
 > = ['draft', 'live', 'archived']
@@ -83300,9 +83432,6 @@ export const refundSortPropertyValues: ReadonlyArray<
 export const refundStatusValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['RefundStatus']
 > = ['pending', 'succeeded', 'failed', 'canceled']
-export const removedCatalogItemResourceValues: ReadonlyArray<
-  FlattenedDeepRequired<components>['schemas']['RemovedCatalogItemResource']
-> = ['product', 'benefit', 'meter']
 export const removedCatalogItemStatusValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['RemovedCatalogItemStatus']
 > = ['deprecated', 'removed']

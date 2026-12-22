@@ -32,12 +32,6 @@ class MemberSession(RecordModel):
         TIMESTAMP(timezone=True), nullable=False, index=True, default=get_expires_at
     )
     return_url: Mapped[str | None] = mapped_column(String, nullable=True, default=None)
-    proof_nonce: Mapped[str | None] = mapped_column(
-        String, nullable=True, index=True, unique=True, default=None
-    )
-    proof_expires_at: Mapped[datetime | None] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True, default=None
-    )
 
     member_id: Mapped[UUID] = mapped_column(
         Uuid, ForeignKey("members.id", ondelete="cascade"), nullable=False, index=True

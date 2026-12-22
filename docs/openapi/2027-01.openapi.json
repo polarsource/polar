@@ -4054,7 +4054,7 @@
           "public"
         ],
         "summary": "Get Order",
-        "description": "Get an order by ID for the authenticated customer.",
+        "description": "Get an order. Payment recovery tokens return only the amount, currency and payment status.",
         "operationId": "customer_portal:orders:get",
         "security": [
           {
@@ -4067,6 +4067,11 @@
             "member_session": [
               "customer_portal:read",
               "customer_portal:write"
+            ]
+          },
+          {
+            "payment_recovery": [
+              "payment_recovery"
             ]
           }
         ],
@@ -4090,7 +4095,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CustomerOrder"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CustomerOrder"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PaymentRecoveryOrder"
+                    }
+                  ],
+                  "title": "Response Customer Portal:Orders:Get"
                 }
               }
             }
@@ -4224,7 +4237,7 @@
           "public"
         ],
         "summary": "Pay Order",
-        "description": "Submit payment for an order for asynchronous settlement.",
+        "description": "Submit payment for asynchronous settlement.\n\nA payment recovery token accepts only a replacement shared_payment_token_id\nand returns the same limited fields as the recovery order lookup.",
         "operationId": "customer_portal:orders:pay",
         "security": [
           {
@@ -4235,6 +4248,11 @@
           {
             "member_session": [
               "customer_portal:write"
+            ]
+          },
+          {
+            "payment_recovery": [
+              "payment_recovery"
             ]
           }
         ],
@@ -4268,7 +4286,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CustomerOrder"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CustomerOrder"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PaymentRecoveryOrder"
+                    }
+                  ],
+                  "title": "Response Customer Portal:Orders:Pay"
                 }
               }
             }
@@ -73618,6 +73644,37 @@
         ],
         "title": "PaymentProcessor"
       },
+      "PaymentRecoveryOrder": {
+        "properties": {
+          "due_amount": {
+            "type": "integer",
+            "title": "Due Amount"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          },
+          "payment_processor_metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Payment Processor Metadata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "due_amount",
+          "currency",
+          "status",
+          "payment_processor_metadata"
+        ],
+        "title": "PaymentRecoveryOrder",
+        "description": "Unpaid order details available with a payment recovery token."
+      },
       "PaymentSortProperty": {
         "type": "string",
         "enum": [
@@ -87467,6 +87524,11 @@
       "member_session": {
         "type": "http",
         "description": "Member session tokens are specific tokens that are used to authenticate members on your organization. You can create those sessions programmatically using the [Create Member Session endpoint](/api-reference/customer-sessions/create-customer-session).",
+        "scheme": "bearer"
+      },
+      "payment_recovery": {
+        "type": "http",
+        "description": "A payment recovery token exchanged for a shared payment token proof.",
         "scheme": "bearer"
       }
     }

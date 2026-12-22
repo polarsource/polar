@@ -1018,7 +1018,7 @@ export interface paths {
     }
     /**
      * Get Order
-     * @description Get an order by ID for the authenticated customer.
+     * @description Get an order. Payment recovery tokens return only the amount, currency and payment status.
      */
     get: operations['customer_portal:orders:get']
     put?: never
@@ -1048,7 +1048,10 @@ export interface paths {
     head?: never
     /**
      * Pay Order
-     * @description Submit payment for an order for asynchronous settlement.
+     * @description Submit payment for asynchronous settlement.
+     *
+     *     A payment recovery token accepts only a replacement shared_payment_token_id
+     *     and returns the same limited fields as the recovery order lookup.
      */
     patch: operations['customer_portal:orders:pay']
     trace?: never
@@ -37686,6 +37689,21 @@ export interface components {
      */
     PaymentProcessor: 'stripe'
     /**
+     * PaymentRecoveryOrder
+     * @description Unpaid order details available with a payment recovery token.
+     */
+    PaymentRecoveryOrder: {
+      /** Due Amount */
+      due_amount: number
+      /** Currency */
+      currency: string
+      status: components['schemas']['OrderStatus']
+      /** Payment Processor Metadata */
+      payment_processor_metadata: {
+        [key: string]: string
+      }
+    }
+    /**
      * PaymentSortProperty
      * @enum {string}
      */
@@ -53244,7 +53262,9 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['CustomerOrder']
+          'application/json':
+            | components['schemas']['CustomerOrder']
+            | components['schemas']['PaymentRecoveryOrder']
         }
       }
       /** @description Order not found. */
@@ -53334,7 +53354,9 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['CustomerOrder']
+          'application/json':
+            | components['schemas']['CustomerOrder']
+            | components['schemas']['PaymentRecoveryOrder']
         }
       }
       /** @description Payment failed. */

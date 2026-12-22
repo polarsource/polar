@@ -185,6 +185,10 @@ def cases_statement(
         # Soonest deadline first; appeals and undated disputes sink to the
         # bottom rather than being dropped.
         order_by = (Dispute.evidence_due_by.asc().nullslast(),)
+    elif sort == "amount":
+        # Largest first, comparing raw minor units across currencies;
+        # appeals have no dispute and sink to the bottom.
+        order_by = ((Dispute.amount + Dispute.tax_amount).desc().nullslast(),)
     elif sort == "oldest":
         order_by = (SupportCase.created_at.asc(),)
     else:

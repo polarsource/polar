@@ -145,6 +145,10 @@ export const CatalogMigrationStatus = ({
       const { leftover, leftoverCustomers, notMigrating } = view
       const credits =
         moved > 0 ? ` Meter balances moved for ${customers(moved)}.` : ''
+      const staying =
+        notMigrating > 0
+          ? ` ${subscriptions(notMigrating)} can't migrate right now.`
+          : ''
       if (leftover > 0 || leftoverCustomers > 0) {
         const stayingCredits =
           leftoverCustomers > 0
@@ -163,7 +167,7 @@ export const CatalogMigrationStatus = ({
               leftover > 0
                 ? `${count(leftover)} changed during the move and ${leftover === 1 ? 'stays' : 'stay'} on an older version.`
                 : ''
-            }${credits}${stayingCredits}`.trim()}
+            }${credits}${stayingCredits}${staying}`.trim()}
             onDismiss={onDismiss}
             actions={[{ text: 'Migrate the rest', onClick: onMigrate }]}
           />
@@ -182,12 +186,11 @@ export const CatalogMigrationStatus = ({
           }
           description={
             scheduled > 0
-              ? `${subscriptions(scheduled)} ${scheduled === 1 ? 'switches to the current version at its' : 'switch to the current version at their'} next renewal.${credits}`
-              : moved > 0
-                ? undefined
-                : notMigrating > 0
-                  ? `${subscriptions(notMigrating)} can't migrate right now.`
-                  : 'Everyone is already on the current version.'
+              ? `${subscriptions(scheduled)} ${scheduled === 1 ? 'switches to the current version at its' : 'switch to the current version at their'} next renewal.${credits}${staying}`
+              : staying.trim() ||
+                (moved > 0
+                  ? undefined
+                  : 'Everyone is already on the current version.')
           }
           onDismiss={onDismiss}
         />

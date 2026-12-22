@@ -82,17 +82,21 @@ export const isInjectedFetchWrapperRejection = (event: ErrorEvent): boolean => {
     return false
   }
 
-  const url: unknown = event.breadcrumbs?.findLast(
-    ({ category, level }) => category === 'fetch' && level === 'error',
-  )?.data?.url
-  if (typeof url !== 'string' || !LIBRARY_REQUEST.test(url)) {
-    return false
-  }
-
-  // Sentry appends the request host to the message. Requests can fail together,
-  // so check that the breadcrumb is for the same host.
-  const host = url.split('/')[2]
-  return exception.value === `Failed to fetch (${host})`
+  // Sentry appends the request host to the message. The rejection doesn't say
+  // which request failed, so require every failure on that host to be a library one.
+  const failedRequests =
+    event.breadcrumbs
+      ?.filter(
+        ({ category, level }) => category === 'fetch' && level === 'error',
+      )
+      .map(({ data }) => String(data?.url))
+      .filter(
+        (url) => exception.value === `Failed to fetch (${url.split('/')[2]})`,
+      ) ?? []
+  return (
+    failedRequests.length > 0 &&
+    failedRequests.every((url) => LIBRARY_REQUEST.test(url))
+  )
 }
 
 // Firebase/Google API error rejected by the Coupert browser extension's own

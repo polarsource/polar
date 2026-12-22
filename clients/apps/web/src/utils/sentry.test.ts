@@ -185,6 +185,13 @@ describe('isInjectedFetchWrapperRejection', () => {
       rejection(wrappedStack, [fetchBreadcrumb(SERVER_ACTION_URL)]),
     ],
     [
+      'wrapped server action failing alongside a prefetch',
+      rejection(wrappedStack, [
+        fetchBreadcrumb(SERVER_ACTION_URL),
+        fetchBreadcrumb(PREFETCH_URL),
+      ]),
+    ],
+    [
       'wrapped fetch we captured ourselves',
       rejection(wrappedStack, [fetchBreadcrumb(PREFETCH_URL)], {
         mechanismType: 'generic',
